@@ -1,5 +1,9 @@
+import hashlib
 import importlib.util
+import json
+import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -87,6 +91,78 @@ class StampTests(unittest.TestCase):
                 (self.root / name).read_text(),
                 original.replace('version = "2.0.0-beta-0"', 'version = "2.0.0-beta.1234"'),
             )
+
+
+@unittest.skipIf(os.name == "nt", "The release publisher runs in Bash on Ubuntu")
+class PublishTests(unittest.TestCase):
+    def test_both_channels_require_upload_and_checksum_both_windows_archives(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("publish-release.sh", "release.py"):
+                shutil.copy(ROOT / "scripts" / name, scripts / name)
+            (scripts / "publish-update.py").touch()
+            (root / "BETA_VERSION").write_text("2.6.0\n")
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+            git("init", "-q", "-b", "main")
+            git("-c", "user.name=Muxy", "-c", "user.email=muxy@example.com", "-c", "commit.gpgSign=false",
+                "commit", "-q", "--allow-empty", "-m", "beta")
+            git("-c", "tag.gpgSign=false", "tag", "v2.6.0-beta.1")
+            git("remote", "add", "origin", str(root))
+            gh = root / "gh"
+            gh.write_text("""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+if sys.argv[1:3] == ["release", "upload"]:
+    names = sys.argv[sys.argv.index("--clobber") + 1:]
+    Path("uploads.json").write_text(json.dumps([{"name": n, "size": Path(n).stat().st_size} for n in names]))
+elif sys.argv[1:3] == ["release", "view"]:
+    if sys.argv[-1] != "assets":
+        sys.exit(1)
+    print(json.dumps({"assets": json.loads(Path("uploads.json").read_text())}))
+""")
+            gh.chmod(0o755)
+            env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"], GITHUB_SHA=git("rev-parse", "HEAD"),
+                       GITHUB_REF="refs/heads/main", GITHUB_REPOSITORY="muxy-app/muxy", BETA_TAG="v2.6.0-beta.1",
+                       RELEASE_NOTES="Portable Windows release", DRAFT="true")
+            for version in ("2.6.0", "2.6.0-beta.1"):
+                with self.subTest(version=version):
+                    artifacts = root / version
+                    artifacts.mkdir()
+                    names = ["install-muxy.sh", "install-desktop-linux.py", "muxy-desktop.apparmor",
+                             f"muxy-mobile-{version}-ios.zip", f"muxy-mobile-{version}-android.zip", f"muxy-mobile-{version}.json"]
+                    stable = release.channel(version) == "stable"
+                    for arch, deb_arch in (("arm64", "arm64"), ("x86_64", "amd64")):
+                        names += [f"muxy-{version}-linux-{arch}.tar.gz", f"muxy-desktop-{version}-linux-{arch}.tar.gz",
+                                  f"Muxy-{version}-linux-{arch}.AppImage", f"muxy-desktop{'' if stable else '-beta'}_{version}_{deb_arch}.deb"]
+                        if stable or arch == "arm64":
+                            names += [f"Muxy-{version}-{arch}.dmg", f"muxy-{version}-macos-{arch}.zip"]
+                        if stable:
+                            names.append(f"appcast-{arch}.xml")
+                    for name in names:
+                        (artifacts / name).write_bytes(b"release")
+                    command = ["bash", str(scripts / "publish-release.sh"), version, str(artifacts)]
+                    windows = [f"muxy-{version}-windows-{arch}.zip" for arch in ("arm64", "x86_64")]
+                    for name in windows:
+                        (artifacts / name).write_bytes(name.encode())
+                    for name in windows:
+                        (artifacts / name).unlink()
+                        result = subprocess.run(command, env=env, capture_output=True, text=True)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(f"missing regular release asset: {name}", result.stderr)
+                        self.assertFalse((artifacts / "uploads.json").exists())
+                        (artifacts / name).write_bytes(name.encode())
+                    subprocess.run(command, env=env, check=True, capture_output=True)
+                    uploads = {asset["name"] for asset in json.loads((artifacts / "uploads.json").read_text())}
+                    self.assertIn("SHA256SUMS", uploads)
+                    checksums = (artifacts / "SHA256SUMS").read_text().splitlines()
+                    for name in windows:
+                        self.assertIn(name, uploads)
+                        self.assertIn(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}", checksums)
 
 
 if __name__ == "__main__":

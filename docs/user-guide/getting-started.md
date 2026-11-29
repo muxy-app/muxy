@@ -1,7 +1,7 @@
 # Getting Started
 
 Install: [macOS](#macos-desktop-app) · [Linux](#linux-desktop-app) ·
-[Windows (beta)](#windows-desktop-app-beta) · [CLI and server only](#cli-and-server-only)
+[Windows](#windows-desktop-app) · [CLI and server only](#cli-and-server-only)
 
 After installing: [First steps](#first-steps) · [Upgrading from 1.x](#upgrading-from-muxy-1x) ·
 [Beta builds](#beta)
@@ -12,7 +12,7 @@ After installing: [First steps](#first-steps) · [Upgrading from 1.x](#upgrading
 | --- | --- |
 | Desktop app | macOS 14 or newer, on Apple Silicon or Intel; experimental Linux packages target Ubuntu 24.04 on x86_64 and ARM64 |
 | `muxy` CLI and server | macOS 14 or newer, or Linux with glibc 2.35 or newer, on x86_64 or ARM64. musl is unsupported. |
-| Windows desktop app, CLI and server | Beta only: Windows 11 on x64 or ARM64 |
+| Windows desktop app, CLI and server | Windows 11 on x64 or ARM64 |
 
 ## macOS desktop app
 
@@ -141,26 +141,42 @@ saved session data.
   (`com.muxy-beta.app.desktop` for beta). Do not delete a copy still used by
   another running app or server.
 
-## Windows desktop app (beta)
+<a id="windows-desktop-app-beta"></a>
 
-Windows builds come with [beta](#beta) releases only for now.
+## Windows desktop app
 
-1. From the [releases page](https://github.com/muxy-app/muxy/releases), open the
-   newest `v<version>-beta.<N>` pre-release and download
-   `muxy-<version>-windows-x86_64.zip`, or `-arm64.zip` for an ARM PC.
-2. Unzip it anywhere and run `muxy-app.exe`. Windows warns about an unknown
-   publisher, since builds aren't signed yet: choose **More info**, then **Run
-   anyway**.
-3. To use [`muxy`](../features/muxy-cli.md) in a terminal, add the folder to your
-   `PATH`.
+1. Open the [latest stable release](https://github.com/muxy-app/muxy/releases/latest)
+   or choose a beta from [all releases](https://github.com/muxy-app/muxy/releases).
+   If the latest stable has no Windows ZIP yet, choose a beta.
+   Download `muxy-<version>-windows-x86_64.zip` for an Intel or AMD PC, or
+   `muxy-<version>-windows-arm64.zip` for an ARM PC.
+2. Download `SHA256SUMS` from the same release. In PowerShell, run
+   `Get-FileHash .\<downloaded-zip-name> -Algorithm SHA256` and compare the
+   hash with the entry for that ZIP. The executables are unsigned, so Windows
+   may show an unknown-publisher warning. Managed PCs may block them.
+3. Extract the ZIP, keep the three executables together and open `muxy-app.exe`.
+   For command-line access, add the folder containing `muxy.exe` to your user
+   `PATH` and open a new terminal. If you use both stable and beta, extract them
+   to separate folders and invoke the CLI from the channel you want.
+
+If Windows reports a missing `VCRUNTIME140.dll`, install the x64 or ARM64
+Visual C++ v14 Redistributable for your PC and open Muxy again.
+[Microsoft’s runtime downloads](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)
 
 Terminals run PowerShell 7 when it's installed, and Windows PowerShell
 otherwise. Not available on Windows yet: browser panes, the Quick Terminal,
 remote servers over SSH, extensions that run scripts or show pages, and
 automatic updates. Settings says why for each one.
 
-To update, quit Muxy and run `muxy server stop`, which ends running terminals,
-then unzip the newer beta over the same folder.
+**Update manually.** Finish your terminal sessions and quit Muxy. In a separate
+PowerShell window, run `.\muxy.exe server stop` from the old install folder.
+If the server reports running terminals, close them, or save your work and use
+`.\muxy.exe server stop --force` to end them. Verify the new ZIP and copy
+the contents of its inner folder into the old install folder. Open
+`muxy-app.exe` again. Each channel keeps its own settings and projects.
+
+**Remove.** Quit the app and stop its server as above. Delete the extracted
+folder and remove its entry from your user `PATH`. This keeps your saved data.
 
 ## CLI and server only
 
@@ -229,7 +245,7 @@ with separate settings and session data.
   (`python3 - install --channel beta`), or download a beta `.deb` or AppImage
   from the releases page. Use the same [update method](#updates) as stable.
   The quick installer and Debian package provide `muxy-beta` and `muxy-server-beta`.
-- **Windows:** see [Windows desktop app](#windows-desktop-app-beta).
+- **Windows:** see [Windows desktop app](#windows-desktop-app).
 - **CLI and server only:** give the [install script](#install-script) a beta
   version, such as `2.1.0-beta.1143`.
 

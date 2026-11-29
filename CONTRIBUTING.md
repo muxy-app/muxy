@@ -37,6 +37,8 @@ approach that fits Muxy best.
 
 Read [docs/product](docs/product/README.md) and [docs/tech](docs/tech/README.md) first. They describe how Muxy works and how it is built.
 
+For Windows releases, see the [portable ZIP checks and code signing process](packaging/windows/README.md).
+
 ### Prerequisites
 
 - macOS 14+ for the desktop app, or Linux for the CLI and server

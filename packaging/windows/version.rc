@@ -1,0 +1,20 @@
+1 VERSIONINFO
+FILEVERSION MUXY_VERSION_NUMBERS
+PRODUCTVERSION MUXY_VERSION_NUMBERS
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductName", "Muxy"
+            VALUE "ProductVersion", MUXY_VERSION_STRING
+            VALUE "FileVersion", MUXY_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

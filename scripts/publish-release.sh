@@ -48,6 +48,7 @@ check_source
 cd "$ARTIFACTS"
 ASSETS=(install-muxy.sh install-desktop-linux.py muxy-desktop.apparmor)
 for ARCH in arm64 x86_64; do
+    ASSETS+=("muxy-${VERSION}-windows-${ARCH}.zip")
     ASSETS+=("muxy-${VERSION}-linux-${ARCH}.tar.gz")
     ASSETS+=("muxy-desktop-${VERSION}-linux-${ARCH}.tar.gz" "Muxy-${VERSION}-linux-${ARCH}.AppImage")
     DEB_ARCH="$ARCH"
@@ -68,11 +69,6 @@ if [[ "$CHANNEL" == stable ]]; then
         cp appcast-arm64.xml appcast.xml
     fi
     ASSETS+=(appcast.xml)
-fi
-if [[ "$CHANNEL" == beta ]]; then
-    for ARCH in arm64 x86_64; do
-        ASSETS+=("muxy-${VERSION}-windows-${ARCH}.zip")
-    done
 fi
 ASSETS+=("muxy-mobile-${VERSION}-ios.zip" "muxy-mobile-${VERSION}-android.zip" "muxy-mobile-${VERSION}.json")
 for ASSET in "${ASSETS[@]}"; do
