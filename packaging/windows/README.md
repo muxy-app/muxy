@@ -18,7 +18,10 @@ GitHub Releases. An unsigned release needs no signing account or notarization.
 ## Check the downloads
 
 Use a clean Windows 11 x64 machine and a clean Windows 11 ARM64 machine,
-without developer tools. Record the tested tag and result for each.
+without developer tools. If the first launch reports a missing `VCRUNTIME140.dll`,
+install the matching Visual C++ v14 Redistributable from the
+[Windows install guide](../../docs/user-guide/getting-started.md#windows-desktop-app)
+and retry. Record the tag, whether the runtime was needed, and the result for each machine.
 
 1. Download the native ZIP and `SHA256SUMS` from the same release in a browser.
    In the download directory, compare `Get-FileHash -Algorithm SHA256 .\muxy-*-windows-*.zip`
