@@ -73,3 +73,6 @@ Muxy relies on these changes:
 - Place an IME composition caret from the Wayland preedit cursor and the X11
   preedit caret, counted in UTF-16 units of the composing text, and anchor the
   candidate window to that caret.
+- Route `WM_KEYDOWN` with `VK_PROCESSKEY` directly to the Windows IME. This
+  lets Sogou handle Space, Enter and Backspace in its candidate window before
+  the terminal can consume them. See [Zed #41259](https://github.com/zed-industries/zed/pull/41259).

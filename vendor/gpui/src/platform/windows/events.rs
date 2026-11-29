@@ -356,6 +356,10 @@ impl WindowsWindowInner {
     }
 
     fn handle_keydown_msg(&self, handle: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+        if VIRTUAL_KEY(wparam.loword()) == VK_PROCESSKEY {
+            translate_message(handle, wparam, lparam);
+            return Some(0);
+        }
         let mut lock = self.state.borrow_mut();
         let Some(input) = handle_key_event(handle, wparam, lparam, &mut lock, |keystroke| {
             PlatformInput::KeyDown(KeyDownEvent {
