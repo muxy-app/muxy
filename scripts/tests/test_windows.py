@@ -98,33 +98,43 @@ class WindowsPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             binaries = Path(directory) / "release"
             binaries.mkdir()
-            for name in PACKAGE.BINARIES:
+            programs = ("muxy-app.exe", "muxy.exe", "muxy-server.exe")
+            for name in programs:
                 (binaries / name).write_bytes(name.encode())
-            with patch.object(PACKAGE.release, "check_build") as check:
+
+            checked = []
+            def check_extracted_binary(version, path):
+                self.assertEqual(version, "2.1.0-beta.3")
+                self.assertNotEqual(path.parent, binaries)
+                self.assertEqual(path.read_bytes(), path.name.encode())
+                checked.append(path.name)
+
+            with patch.object(PACKAGE.release, "check_build", check_extracted_binary):
                 archive = PACKAGE.package("2.1.0-beta.3", "arm64", binaries, Path(directory) / "out")
             self.assertEqual(archive.name, "muxy-2.1.0-beta.3-windows-arm64.zip")
-            self.assertEqual(
-                [call.args for call in check.call_args_list],
-                [("2.1.0-beta.3", binaries / name) for name in PACKAGE.BINARIES],
-            )
+            self.assertCountEqual(checked, programs)
             with zipfile.ZipFile(archive) as zipped:
                 self.assertEqual(sorted(zipped.namelist()), sorted(
-                    f"muxy-2.1.0-beta.3-windows-arm64/{name}" for name in (*PACKAGE.BINARIES, "LICENSE")))
+                    f"muxy-2.1.0-beta.3-windows-arm64/{name}" for name in (*programs, "LICENSE")))
+                license = zipped.read(f"{archive.stem}/LICENSE")
+                for notice in ("LICENSE", "NOTICE", "crates/muxy-server/src/detection/THIRD_PARTY.md",
+                               "crates/muxy-server/src/detection/LICENSE-herdr"):
+                    self.assertIn((ROOT / notice).read_bytes(), license)
 
-    def test_a_build_that_reports_another_release_is_not_packaged(self):
+    def test_a_failed_check_preserves_the_previous_archive(self):
         with tempfile.TemporaryDirectory() as directory:
+            binaries = Path(directory)
+            for name in PACKAGE.BINARIES:
+                (binaries / name).write_bytes(name.encode())
+            output = binaries / "out"
+            output.mkdir()
+            previous = output / "muxy-2.6.0-windows-x86_64.zip"
+            previous.write_bytes(b"previous release archive")
             with patch.object(PACKAGE.release, "check_build", side_effect=ValueError("mismatch")):
-                with self.assertRaises(ValueError):
-                    PACKAGE.package("2.1.0-beta.3", "x86_64", Path(directory), Path(directory) / "out")
-            self.assertFalse((Path(directory) / "out").exists())
-
-    def test_only_betas_publish_windows_archives(self):
-        publish = (ROOT / "scripts/publish-release.sh").read_text()
-        self.assertIn('if [[ "$CHANNEL" == beta ]]; then\n    for ARCH in arm64 x86_64; do\n'
-                      '        ASSETS+=("muxy-${VERSION}-windows-${ARCH}.zip")', publish)
-        self.assertIn("windows: true", (ROOT / ".github/workflows/release-beta.yml").read_text())
-        self.assertNotIn("windows:", (ROOT / ".github/workflows/release.yml").read_text())
-        self.assertIn("if: inputs.windows", (ROOT / ".github/workflows/build-release.yml").read_text())
+                with self.assertRaisesRegex(ValueError, "mismatch"):
+                    PACKAGE.package("2.6.0", "x86_64", binaries, output)
+            self.assertEqual(list(output.iterdir()), [previous])
+            self.assertEqual(previous.read_bytes(), b"previous release archive")
 
 
 if __name__ == "__main__":

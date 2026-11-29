@@ -16,11 +16,6 @@ on:
         required: false
         type: string
         default: ''
-      windows:
-        description: Also build Windows, which ships in betas only for now
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -260,7 +255,6 @@ jobs:
 
   windows:
     name: Build (Windows, ${{ matrix.arch }})
-    if: inputs.windows
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
@@ -305,8 +299,22 @@ jobs:
           }
       - name: Stamp the build version without committing a bump
         run: python scripts/release.py stamp "$env:VERSION"
-      - name: Build the app, CLI and server
-        run: cargo build --locked --release --target "${{ matrix.target }}" -p muxy-app -p muxy-cli -p muxy-server
+      - name: Build the app, CLI and server with Windows version information
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $target = "${{ matrix.target }}"
+          $resource = Join-Path $env:RUNNER_TEMP "muxy-$env:VERSION.res"
+          $numbers = ($env:VERSION.Split('-')[0]).Replace('.', ',') + ',0'
+          zig rc /fo $resource /d "MUXY_VERSION_NUMBERS=$numbers" /d ('MUXY_VERSION_STRING="{0}"' -f $env:VERSION) packaging/windows/version.rc
+          $binaries = @{ 'muxy-app' = 'muxy-app'; 'muxy-cli' = 'muxy'; 'muxy-server' = 'muxy-server' }
+          foreach ($build in $binaries.GetEnumerator()) {
+            cargo rustc --locked --release --target $target -p $build.Key --bin $build.Value -- -C "link-arg=$resource"
+            $info = (Get-Item "target/$target/release/$($build.Value).exe").VersionInfo
+            if ($info.ProductName -cne 'Muxy' -or $info.ProductVersion -cne $env:VERSION) {
+              throw "Incorrect product name or version in $($build.Value).exe"
+            }
+          }
       - name: Package and verify the portable archive
         run: python scripts/package-windows.py "$env:VERSION" "${{ matrix.arch }}" "target/${{ matrix.target }}/release" "$env:PACKAGE_DIR"
       - name: Upload distribution archive

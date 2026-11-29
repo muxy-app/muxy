@@ -65,6 +65,10 @@ jobs:
             echo "Error: release a beta with AppImage and Debian packaging before promoting it" >&2
             exit 1
           fi
+          if ! git cat-file -e "$SOURCE:packaging/windows/version.rc"; then
+            echo "Error: release a beta with Windows stable packaging before promoting it" >&2
+            exit 1
+          fi
           if [[ "$(gh release view "$BETA_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)')" != true ]]; then
             echo "Error: $BETA_TAG is not a published beta release" >&2
             exit 1

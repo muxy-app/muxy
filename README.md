@@ -5,7 +5,7 @@
 <h1 align="center">Muxy</h1>
 
 <p align="center">Lightweight and Memory efficient terminal multiplexer built with Rust, GPUI and libghostty.</p>
-<p align="center"><a href="#install">Mac</a> | <a href="docs/user-guide/getting-started.md#linux-desktop-app">Linux</a> | <a href="https://apps.apple.com/de/app/muxy/id6762464046?l=en-GB">iOS</a> | <a href="https://play.google.com/store/apps/details?id=com.muxy.app">Android</a> | <a href="https://discord.gg/4eMXAmJQ2n">Discord</a></p>
+<p align="center"><a href="#install">Mac</a> | <a href="docs/user-guide/getting-started.md#windows-desktop-app">Windows</a> | <a href="docs/user-guide/getting-started.md#linux-desktop-app">Linux</a> | <a href="https://apps.apple.com/de/app/muxy/id6762464046?l=en-GB">iOS</a> | <a href="https://play.google.com/store/apps/details?id=com.muxy.app">Android</a> | <a href="https://discord.gg/4eMXAmJQ2n">Discord</a></p>
 
 ## Screenshots
 
@@ -32,6 +32,10 @@ brew install --cask muxy-app/tap/muxy
 ```
 
 Or download the DMG for your Mac from the [latest release](https://github.com/muxy-app/muxy/releases/latest).
+
+On **Windows 11**, download the portable ZIP for x64 or ARM64, extract it and
+run `muxy-app.exe`. See the [Windows guide](docs/user-guide/getting-started.md#windows-desktop-app)
+for stable and beta downloads, checksums and manual updates.
 
 On **Ubuntu 24.04**, use the [quick installer](docs/user-guide/getting-started.md#quick-installer-with-in-app-updates)
 for the latest stable release and in-app updates, or download a **`.deb`** or

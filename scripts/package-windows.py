@@ -4,6 +4,7 @@
 import argparse
 from pathlib import Path
 import sys
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,19 +17,27 @@ ARCHES = ("x86_64", "arm64")
 
 
 def package(version, arch, binaries, output):
-    """Checks each binary reports this release, then zips them into `output`."""
+    """Verify the packaged executables before moving the release ZIP into place."""
+    release.channel(version)
     if arch not in ARCHES:
         raise ValueError(f"unknown Windows architecture {arch}")
-    for name in BINARIES:
-        release.check_build(version, binaries / name)
     output.mkdir(parents=True, exist_ok=True)
-    archive = output / f"muxy-{version}-windows-{arch}.zip"
     folder = f"muxy-{version}-windows-{arch}"
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
+    destination = output / f"{folder}.zip"
+    with tempfile.TemporaryDirectory(dir=output) as temporary:
+        archive = Path(temporary) / destination.name
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
+            for name in BINARIES:
+                zipped.write(binaries / name, f"{folder}/{name}")
+            notices = ("LICENSE", "NOTICE", "crates/muxy-server/src/detection/THIRD_PARTY.md",
+                       "crates/muxy-server/src/detection/LICENSE-herdr")
+            zipped.writestr(f"{folder}/LICENSE", b"\n".join((ROOT / path).read_bytes() for path in notices))
+        with zipfile.ZipFile(archive) as zipped:
+            zipped.extractall(temporary)
         for name in BINARIES:
-            zipped.write(binaries / name, f"{folder}/{name}")
-        zipped.write(ROOT / "LICENSE", f"{folder}/LICENSE")
-    return archive
+            release.check_build(version, Path(temporary) / folder / name)
+        archive.replace(destination)
+    return destination
 
 
 def main():
