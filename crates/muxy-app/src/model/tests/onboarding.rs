@@ -633,7 +633,7 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
     assert!(
         work(&requests)
             .iter()
-            .any(|work| matches!(work, Work::StartPairing))
+            .any(|work| matches!(work, Work::StartPairing(addresses) if addresses.is_empty()))
     );
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
     view.read_with(cx, |model, _| {

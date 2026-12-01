@@ -23,6 +23,7 @@ pub(crate) const CODE_SIZE: f32 = 196.0;
 #[derive(Clone)]
 pub(crate) struct Pairing {
     link: String,
+    hosts: Vec<String>,
     code: Option<Arc<QrCode>>,
 }
 
@@ -35,6 +36,7 @@ impl Pairing {
         let link = offer.invite.to_link();
         Self {
             code: QrCode::encode(&link).map(Arc::new),
+            hosts: offer.invite.hosts.clone(),
             link,
         }
     }
@@ -85,6 +87,9 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 false,
                 model,
             )))
+            .when(state.settings.enabled, |card| {
+                card.child(pairing_address_row(model))
+            })
             .when(state.settings.enabled, |card| card.child(row(
                 "clients-status",
                 tr!("Status"),
@@ -135,6 +140,22 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         )
         .child(body)
         .into_any_element()
+}
+
+fn pairing_address_row(model: &AppModel) -> AnyElement {
+    row(
+        "clients-addresses",
+        tr!("Pairing address"),
+        Some(tr!(
+            "Optional IP or host name to put first in new pairing codes, such as an office LAN or VPN IP."
+        )),
+        model.servers_page.pairing_addresses_input().map_or_else(
+            || div().into_any_element(),
+            |input| controls::text_field(style(model), "clients-addresses", input, Some(220.0)),
+        ),
+        false,
+        model,
+    )
 }
 
 fn push_row(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
@@ -309,6 +330,19 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
         .flex_col()
         .gap(model.servers_page.metrics.scaled(10.0))
         .child(code(pairing.code.clone(), model.servers_page.metrics))
+        .when(!pairing.hosts.is_empty(), |box_div| {
+            box_div.child(
+                div()
+                    .min_w(px(0.0))
+                    .debug_selector(|| "clients-code-addresses".into())
+                    .text_size(model.servers_page.metrics.font_footnote())
+                    .text_color(model.theme.fg_muted)
+                    .child(accessibility::label(
+                        "clients-code-addresses",
+                        tr!("Addresses: %@", pairing.hosts.join(", ")),
+                    )),
+            )
+        })
         .child(div().min_w(px(0.0)).text_color(model.theme.fg_muted).child(accessibility::label(
             "clients-code-hint",
             tr!(

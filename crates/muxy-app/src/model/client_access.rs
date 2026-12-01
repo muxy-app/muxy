@@ -287,12 +287,34 @@ impl AppModel {
     }
 
     pub(crate) fn show_pairing_code(&mut self, cx: &mut Context<Self>) {
-        if self.client_access_available() && !self.client_access.busy {
-            self.client_access.error = None;
-            self.client_access.busy = self.send(ServerId::local(), Work::StartPairing, cx);
-            self.client_access.starting = self.client_access.busy;
-            cx.notify();
+        if !self.client_access_available() || self.client_access.busy {
+            return;
         }
+        let addresses = match self.pairing_addresses(cx) {
+            Ok(addresses) => addresses,
+            Err(error) => {
+                if self.client_access.copy_link {
+                    self.client_access.copy_link = false;
+                    self.fail(error.clone(), cx);
+                }
+                self.client_access.error = Some(error);
+                cx.notify();
+                return;
+            }
+        };
+        self.client_access.error = None;
+        self.client_access.busy = self.send(ServerId::local(), Work::StartPairing(addresses), cx);
+        self.client_access.starting = self.client_access.busy;
+        cx.notify();
+    }
+
+    fn pairing_addresses(&self, cx: &gpui::App) -> Result<Vec<String>, String> {
+        let raw = self
+            .servers_page
+            .pairing_addresses_input()
+            .map(|input| input.read(cx).text().to_owned())
+            .unwrap_or_default();
+        parse_pairing_addresses(&raw)
     }
 
     pub(crate) fn copy_pairing_link(&mut self, cx: &mut Context<Self>) {
@@ -510,4 +532,30 @@ impl AppModel {
             self.set_client_access(false, cx);
         }
     }
+}
+
+fn parse_pairing_addresses(raw: &str) -> Result<Vec<String>, String> {
+    let mut addresses: Vec<String> = Vec::new();
+    for entry in raw
+        .split(|character: char| character == ',' || character.is_whitespace())
+        .filter(|entry| !entry.is_empty())
+    {
+        if !addresses
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(entry))
+        {
+            addresses.push(entry.to_owned());
+        }
+    }
+    if addresses.len() > muxy_protocol::MAX_PAIRING_HOSTS {
+        return Err(tr!(
+            "Enter at most %lld pairing addresses",
+            muxy_protocol::MAX_PAIRING_HOSTS
+        )
+        .to_string());
+    }
+    if muxy_protocol::validate_pairing_hosts(&addresses).is_err() {
+        return Err(tr!("Use DNS names or IPv4 addresses, without ports").to_string());
+    }
+    Ok(addresses)
 }

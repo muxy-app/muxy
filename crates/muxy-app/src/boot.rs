@@ -367,7 +367,7 @@ pub(crate) enum Work {
     WriteServerSettings(muxy_protocol::ServerSettingsDoc),
     ReadRemoteAccess,
     WriteRemoteAccess(muxy_protocol::RemoteAccessSettings),
-    StartPairing,
+    StartPairing(Vec<String>),
     CancelPairing,
     RevokeDevice(muxy_protocol::DeviceId),
     SetPushNotifications(bool),
@@ -475,7 +475,7 @@ impl Work {
             Self::WriteServerSettings(..) => "WriteServerSettings",
             Self::ReadRemoteAccess => "ReadRemoteAccess",
             Self::WriteRemoteAccess(..) => "WriteRemoteAccess",
-            Self::StartPairing => "StartPairing",
+            Self::StartPairing(_) => "StartPairing",
             Self::CancelPairing => "CancelPairing",
             Self::RevokeDevice(..) => "RevokeDevice",
             Self::SetPushNotifications(..) => "SetPushNotifications",
@@ -1127,7 +1127,7 @@ fn rejected(work: Work, error: ClientError) -> Update {
         | Work::RevokeDevice(_)
         | Work::SetPushNotifications(_)
         | Work::ResetPush(_) => Update::RemoteAccess(Err(error)),
-        Work::StartPairing => Update::Pairing(Err(error)),
+        Work::StartPairing(_) => Update::Pairing(Err(error)),
         Work::StopServer { restart, .. } => Update::ServerStopped {
             restart,
             result: Err(error),
@@ -1266,7 +1266,9 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
         Work::WriteRemoteAccess(settings) => {
             return Some(Update::RemoteAccess(client.write_remote_access(settings)));
         }
-        Work::StartPairing => return Some(Update::Pairing(client.start_pairing())),
+        Work::StartPairing(addresses) => {
+            return Some(Update::Pairing(client.start_pairing_with(addresses)));
+        }
         Work::CancelPairing => return Some(Update::RemoteAccess(client.cancel_pairing())),
         Work::RevokeDevice(device) => {
             return Some(Update::RemoteAccess(client.revoke_device(device)));

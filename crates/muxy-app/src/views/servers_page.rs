@@ -23,6 +23,7 @@ pub(crate) struct ServersPage {
     search: Option<(Entity<TextInput>, Subscription)>,
     port: Option<(Entity<TextInput>, Subscription)>,
     port_edited: bool,
+    pairing_addresses: Option<(Entity<TextInput>, Subscription)>,
 }
 
 impl ServersPage {
@@ -32,6 +33,7 @@ impl ServersPage {
             search: None,
             port: None,
             port_edited: false,
+            pairing_addresses: None,
         }
     }
 
@@ -45,6 +47,10 @@ impl ServersPage {
 
     pub(crate) fn port_input(&self) -> Option<&Entity<TextInput>> {
         self.port.as_ref().map(|(input, _)| input)
+    }
+
+    pub(crate) fn pairing_addresses_input(&self) -> Option<&Entity<TextInput>> {
+        self.pairing_addresses.as_ref().map(|(input, _)| input)
     }
 }
 
@@ -108,6 +114,25 @@ impl AppModel {
                 InputEvent::Cancelled => {}
             });
             self.servers_page.port = Some((input, subscription));
+        }
+        if self.servers_page.pairing_addresses.is_none() {
+            let style = InputStyle::field(&self.theme, &self.servers_page.metrics);
+            let input = cx.new(|cx| {
+                TextInput::new(style, cx)
+                    .with_accessible_label(tr_key!("Pairing address"))
+                    .with_placeholder_key(tr_key!("Automatic (optional IP or host)"))
+                    .with_accessibility_id("settings-field-clients-addresses")
+            });
+            let subscription = cx.subscribe(&input, |model, _, event, cx| {
+                if matches!(event, InputEvent::Submitted)
+                    && model.client_access().state.as_ref().is_some_and(|state| {
+                        state.status == muxy_protocol::ListenerStatus::Listening
+                    })
+                {
+                    model.show_pairing_code(cx);
+                }
+            });
+            self.servers_page.pairing_addresses = Some((input, subscription));
         }
         if self.servers_page.search.is_some() {
             return;

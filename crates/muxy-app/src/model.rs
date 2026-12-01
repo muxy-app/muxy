@@ -324,6 +324,14 @@ impl AppModel {
                 );
             });
         }
+        if let Some(input) = self.servers_page.pairing_addresses_input() {
+            input.update(cx, |input, cx| {
+                input.set_style(
+                    muxy_ui::text_input::InputStyle::field(&self.theme, &self.servers_page.metrics),
+                    cx,
+                );
+            });
+        }
         if let Some(view) = &self.composer.view {
             view.update(cx, |view, cx| {
                 view.appearance(self.theme.clone(), self.metrics, cx);

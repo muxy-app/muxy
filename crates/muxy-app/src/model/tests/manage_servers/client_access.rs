@@ -356,7 +356,7 @@ fn closing_settings_withdraws_a_pending_code(cx: &mut TestAppContext) {
     assert!(
         work(&requests)
             .iter()
-            .any(|work| matches!(work, Work::StartPairing))
+            .any(|work| matches!(work, Work::StartPairing(_)))
     );
     close_servers_tab(&view, cx);
     view.update(cx, |model, cx| {
@@ -506,7 +506,8 @@ fn sent(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
 }
 
 fn asks_for_code(work: &[Work]) -> bool {
-    work.iter().any(|work| matches!(work, Work::StartPairing))
+    work.iter()
+        .any(|work| matches!(work, Work::StartPairing(_)))
 }
 
 fn reads_access(work: &[Work]) -> bool {
@@ -668,4 +669,47 @@ fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
         "7421",
         "once saved, the field follows the server again"
     );
+}
+
+#[gpui::test]
+fn custom_pairing_addresses_are_validated_and_sent_in_order(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let input = view.read_with(cx, |model, _| {
+        model
+            .servers_page
+            .pairing_addresses_input()
+            .cloned()
+            .expect("pairing addresses field")
+    });
+    assert!(cx.debug_bounds("clients-addresses-row").is_some());
+
+    input.update(cx, |input, cx| {
+        input.set_text("10.12.34.56:16000", cx);
+    });
+    copy_link(&view, cx);
+    assert!(
+        !asks_for_code(&sent(&requests)),
+        "an address with a port is rejected before calling the server"
+    );
+    view.read_with(cx, |model, _| {
+        assert!(model.client_access().error.is_some());
+        assert!(model.error.is_some());
+    });
+
+    input.update(cx, |input, cx| {
+        input.set_text("10.12.34.56, office.internal 10.12.34.56", cx);
+    });
+    view.update(cx, AppModel::show_pairing_code);
+    assert!(work(&requests).iter().any(|work| matches!(
+        work,
+        Work::StartPairing(addresses)
+            if addresses == &["10.12.34.56".to_owned(), "office.internal".to_owned()]
+    )));
+    view.update(cx, |model, cx| {
+        let mut custom = offer(now() + 300);
+        custom.invite.hosts = vec!["10.12.34.56".into(), "office.internal".into()];
+        model.receive_pairing(Ok(custom), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("clients-code-addresses").is_some());
 }
