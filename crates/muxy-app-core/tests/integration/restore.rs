@@ -3,7 +3,7 @@ use std::fs;
 
 use std::path::Path;
 
-use muxy_app_core::{Direction, ProjectId, ServerId, restore, store};
+use muxy_app_core::{AppState, Direction, ProjectId, ServerId, restore, store};
 use muxy_protocol::{ServerPath, SessionId, SessionInfo};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -134,6 +134,33 @@ fn a_terminal_renewed_after_its_server_stopped_keeps_its_place_folder_and_proxy(
     assert_eq!(
         restored.prepare_creation(gone, Path::new("/project")),
         ServerPath(b"/project".to_vec())
+    );
+    Ok(())
+}
+
+#[test]
+fn renewing_an_ended_terminal_succeeds_in_a_missing_project() -> TestResult {
+    let directory = std::env::temp_dir().join(format!("muxy-missing-renew-{}", ProjectId::new()));
+    fs::create_dir(&directory)?;
+    let mut state = AppState::bootstrap()?;
+    let project = state.add_project(ServerId::local(), directory.clone())?;
+    state.open_terminal_tab(project)?;
+    let pane = state.window().active_pane.ok_or("pane")?;
+    let session = SessionId::new(77).ok_or("zero ID")?;
+    state.set_pane_session(pane, Some(session))?;
+    state.set_pane_proxy(pane, true)?;
+    fs::remove_dir(&directory)?;
+    state.refresh_project_statuses();
+
+    assert!(state.restart_terminal(pane).is_err());
+
+    let renewed = state.renew_ended_terminal(pane, Path::is_dir)?;
+    assert_ne!(renewed, pane);
+    assert_eq!(state.pane_session(renewed), None);
+    assert_eq!(state.starting_proxy(renewed), Some(true));
+    assert_eq!(
+        restore::plan(&state, ServerId::local(), &[]),
+        restore::RestorePlan::default()
     );
     Ok(())
 }
