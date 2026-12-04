@@ -94,8 +94,20 @@ pub enum UserTabbingPreference {
     InFullScreen,
 }
 
+type DisplayReconfigurationCallback = unsafe extern "C" fn(CGDirectDisplayID, u32, *mut c_void);
+const DISPLAY_BEGIN_CONFIGURATION_FLAG: u32 = 1;
+const DISPLAY_CHANGE_SETTLE_SECONDS: f64 = 1.0;
+
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
+    fn CGDisplayRegisterReconfigurationCallback(
+        callback: DisplayReconfigurationCallback,
+        user_info: *mut c_void,
+    ) -> i32;
+    fn CGDisplayRemoveReconfigurationCallback(
+        callback: DisplayReconfigurationCallback,
+        user_info: *mut c_void,
+    ) -> i32;
     fn CGSMainConnectionID() -> id;
     fn CGSSetWindowBackgroundBlurRadius(
         connection_id: id,
@@ -330,6 +342,10 @@ unsafe fn build_window_class(
             window_did_change_screen as extern "C" fn(&Object, Sel, id),
         );
         decl.add_method(
+            sel!(restoreFrameAfterDisplayChange),
+            restore_frame_after_display_change as extern "C" fn(&Object, Sel),
+        );
+        decl.add_method(
             sel!(windowDidBecomeKey:),
             window_did_change_key_status as extern "C" fn(&Object, Sel, id),
         );
@@ -432,6 +448,7 @@ struct MacWindowState {
     select_previous_tab_callback: Option<Box<dyn FnMut()>>,
     toggle_tab_bar_callback: Option<Box<dyn FnMut()>>,
     activated_least_once: bool,
+    frame_before_display_change: Option<NSRect>,
 }
 
 impl MacWindowState {
@@ -755,6 +772,7 @@ impl MacWindow {
                 select_previous_tab_callback: None,
                 toggle_tab_bar_callback: None,
                 activated_least_once: false,
+                frame_before_display_change: None,
             })));
 
             (*native_window).set_ivar(
@@ -762,6 +780,10 @@ impl MacWindow {
                 Arc::into_raw(window.0.clone()) as *const c_void,
             );
             native_window.setDelegate_(native_window);
+            CGDisplayRegisterReconfigurationCallback(
+                display_reconfigured,
+                native_window as *mut c_void,
+            );
             (*native_view).set_ivar(
                 WINDOW_STATE_IVAR,
                 Arc::into_raw(window.0.clone()) as *const c_void,
@@ -953,6 +975,8 @@ impl Drop for MacWindow {
         let window = this.native_window;
         this.display_link.take();
         unsafe {
+            CGDisplayRemoveReconfigurationCallback(display_reconfigured, window as *mut c_void);
+            cancel_frame_restore(window);
             this.native_window.setDelegate_(nil);
         }
         this.input_handler.take();
@@ -2066,6 +2090,85 @@ extern "C" fn window_did_change_screen(this: &Object, _: Sel, _: id) {
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.as_ref().lock();
     lock.start_display_link();
+}
+
+unsafe extern "C" fn display_reconfigured(
+    _: CGDirectDisplayID,
+    flags: u32,
+    user_info: *mut c_void,
+) {
+    let native_window = user_info as id;
+    unsafe {
+        cancel_frame_restore(native_window);
+        if flags & DISPLAY_BEGIN_CONFIGURATION_FLAG == 0 {
+            let _: () = msg_send![
+                native_window,
+                performSelector: sel!(restoreFrameAfterDisplayChange)
+                withObject: nil
+                afterDelay: DISPLAY_CHANGE_SETTLE_SECONDS
+            ];
+            return;
+        }
+        let window_state = get_window_state(&*native_window);
+        let mut lock = window_state.lock();
+        if lock.frame_before_display_change.is_none() && !lock.is_fullscreen() {
+            lock.frame_before_display_change = Some(NSWindow::frame(native_window));
+        }
+    }
+}
+
+unsafe fn cancel_frame_restore(native_window: id) {
+    unsafe {
+        let _: () = msg_send![
+            class!(NSObject),
+            cancelPreviousPerformRequestsWithTarget: native_window
+            selector: sel!(restoreFrameAfterDisplayChange)
+            object: nil
+        ];
+    }
+}
+
+extern "C" fn restore_frame_after_display_change(this: &Object, _: Sel) {
+    let window_state = unsafe { get_window_state(this) };
+    let mut lock = window_state.lock();
+    let Some(frame) = lock.frame_before_display_change else {
+        return;
+    };
+    if lock.is_fullscreen() {
+        lock.frame_before_display_change = None;
+        return;
+    }
+    if !unsafe { fits_on_a_screen(frame) } {
+        return;
+    }
+    lock.frame_before_display_change = None;
+    let native_window = lock.native_window;
+    drop(lock);
+    unsafe {
+        if !same_rect(NSWindow::frame(native_window), frame) {
+            native_window.setFrame_display_(frame, YES);
+        }
+    }
+}
+
+unsafe fn fits_on_a_screen(frame: NSRect) -> bool {
+    unsafe {
+        let screens = NSScreen::screens(nil);
+        (0..NSArray::count(screens)).any(|index| {
+            let screen = NSScreen::frame(screens.objectAtIndex(index));
+            frame.origin.x >= screen.origin.x
+                && frame.origin.y >= screen.origin.y
+                && frame.origin.x + frame.size.width <= screen.origin.x + screen.size.width
+                && frame.origin.y + frame.size.height <= screen.origin.y + screen.size.height
+        })
+    }
+}
+
+fn same_rect(a: NSRect, b: NSRect) -> bool {
+    a.origin.x == b.origin.x
+        && a.origin.y == b.origin.y
+        && a.size.width == b.size.width
+        && a.size.height == b.size.height
 }
 
 extern "C" fn window_did_change_key_status(this: &Object, selector: Sel, _: id) {
