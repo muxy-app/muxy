@@ -1,12 +1,20 @@
 use std::cell::Cell;
-use std::ptr;
+use std::ptr::{self, NonNull};
 
+use block2::RcBlock;
 use gpui::{Bounds, Pixels, Rgba, Window};
 use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::NSView;
+use objc2_app_kit::{
+    NSView, NSWindowDidChangeOcclusionStateNotification, NSWindowOcclusionState, NSWorkspace,
+    NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+};
 use objc2_core_graphics::{CGColor, CGPath};
-use objc2_foundation::{NSNumber, NSPoint, NSRect, NSSize, ns_string};
+use objc2_foundation::{
+    NSNotification, NSNotificationCenter, NSNotificationName, NSNumber, NSObjectProtocol,
+    NSOperationQueue, NSPoint, NSRect, NSSize, ns_string,
+};
 use objc2_quartz_core::{
     CABasicAnimation, CAFrameRateRange, CAMediaTiming, CAMediaTimingFunction, CAShapeLayer,
     CATransaction, kCALineCapRound, kCAMediaTimingFunctionLinear,
@@ -26,6 +34,7 @@ pub struct NativeSpinner {
     color: Cell<Option<Rgba>>,
     scale_factor: Cell<Option<f32>>,
     visible: Cell<bool>,
+    turning: Cell<bool>,
 }
 
 impl std::fmt::Debug for NativeSpinner {
@@ -62,6 +71,7 @@ impl NativeSpinner {
             color: Cell::new(None),
             scale_factor: Cell::new(None),
             visible: Cell::new(false),
+            turning: Cell::new(false),
         })
     }
 
@@ -101,12 +111,32 @@ impl NativeSpinner {
     pub fn set_visible(&self, visible: bool) {
         if self.visible.replace(visible) != visible {
             self.view.setHidden(!visible);
-            if visible {
+        }
+        self.sync_motion();
+    }
+
+    pub fn sync_motion(&self) {
+        let turning = self.visible.get() && !self.motion_paused();
+        if self.turning.replace(turning) != turning {
+            if turning {
                 self.turn();
             } else {
                 self.arc.removeAllAnimations();
             }
         }
+    }
+
+    fn motion_paused(&self) -> bool {
+        if NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion() {
+            return true;
+        }
+        self.parent.window().is_none_or(|window| {
+            !window.isVisible()
+                || window.isMiniaturized()
+                || !window
+                    .occlusionState()
+                    .contains(NSWindowOcclusionState::Visible)
+        })
     }
 
     fn layout(&self, size: NSSize) {
@@ -148,6 +178,52 @@ impl NativeSpinner {
         });
         self.arc
             .addAnimation_forKey(&animation, Some(ns_string!("turn")));
+    }
+}
+
+pub struct MotionObserver {
+    observers: Vec<(
+        Retained<NSNotificationCenter>,
+        Retained<ProtocolObject<dyn NSObjectProtocol>>,
+    )>,
+}
+
+impl MotionObserver {
+    pub fn new(changed: impl Fn() + Clone + 'static) -> Self {
+        let observe = |center: Retained<NSNotificationCenter>, name: &NSNotificationName| {
+            let changed = changed.clone();
+            let block = RcBlock::new(move |_: NonNull<NSNotification>| changed());
+            let queue = NSOperationQueue::mainQueue();
+            let token = unsafe {
+                center.addObserverForName_object_queue_usingBlock(
+                    Some(name),
+                    None,
+                    Some(&queue),
+                    &block,
+                )
+            };
+            (center, token)
+        };
+        let observers = vec![
+            observe(NSNotificationCenter::defaultCenter(), unsafe {
+                NSWindowDidChangeOcclusionStateNotification
+            }),
+            observe(
+                NSWorkspace::sharedWorkspace().notificationCenter(),
+                unsafe { NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification },
+            ),
+        ];
+        Self { observers }
+    }
+}
+
+impl Drop for MotionObserver {
+    fn drop(&mut self) {
+        for (center, token) in &self.observers {
+            unsafe {
+                let _: () = objc2::msg_send![&**center, removeObserver: &**token];
+            }
+        }
     }
 }
 

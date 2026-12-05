@@ -11,7 +11,7 @@ use muxy_app_core::{
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
 use muxy_ui::l10n::{tr_key, translate};
 #[cfg(target_os = "macos")]
-use muxy_ui::spinner::NativeSpinner;
+use muxy_ui::spinner::{MotionObserver, NativeSpinner};
 use muxy_ui::tr;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -305,6 +305,7 @@ pub(crate) struct Spinners(Rc<RefCell<Registry>>);
 struct Registry {
     blocked: bool,
     natives: Vec<Weak<Native>>,
+    motion: Option<MotionObserver>,
 }
 
 #[cfg(target_os = "macos")]
@@ -320,6 +321,17 @@ struct Native {
 impl Spinners {
     pub(crate) fn set_blocked(&self, blocked: bool) {
         self.0.borrow_mut().blocked = blocked;
+    }
+
+    fn sync_motion(registry: &RefCell<Registry>) {
+        let Ok(registry) = registry.try_borrow() else {
+            return;
+        };
+        for native in registry.natives.iter().filter_map(Weak::upgrade) {
+            if let Some(spinner) = &native.spinner {
+                spinner.sync_motion();
+            }
+        }
     }
 
     pub(crate) fn present(&self, covers: &[(Option<gpui::EntityId>, muxy_ui::webview::Cover)]) {
@@ -366,6 +378,7 @@ impl Spinners {
             move |bounds, (), window, _| {
                 window.with_global_id(SharedString::from(id).into(), |id, window| {
                     window.with_element_state(id, |state: Option<Rc<Native>>, window| {
+                        let shared = registry.clone();
                         let mut registry = registry.borrow_mut();
                         let native = state.unwrap_or_else(|| {
                             let native = Rc::new(Native {
@@ -381,6 +394,14 @@ impl Spinners {
                             });
                             registry.natives.retain(|native| native.strong_count() > 0);
                             registry.natives.push(Rc::downgrade(&native));
+                            if registry.motion.is_none() && !cfg!(test) {
+                                let weak = Rc::downgrade(&shared);
+                                registry.motion = Some(MotionObserver::new(move || {
+                                    if let Some(shared) = weak.upgrade() {
+                                        Self::sync_motion(&shared);
+                                    }
+                                }));
+                            }
                             native
                         });
                         let mask = window.content_mask().bounds;
