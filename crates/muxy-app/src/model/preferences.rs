@@ -37,6 +37,7 @@ pub(crate) enum Change {
     Tips(bool),
     RememberProjectsWithoutTabs(bool),
     SidebarServers(bool),
+    SidebarFooter(bool),
     ConfirmProcess(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
     Terminal(&'static str, String),
@@ -731,6 +732,10 @@ impl AppModel {
             }
             Change::SidebarServers(value) => {
                 settings.appearance.sidebar_remote_servers = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
+            Change::SidebarFooter(value) => {
+                settings.appearance.sidebar_footer_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::ConfirmProcess(value) => {
@@ -1517,6 +1522,7 @@ fn change_id(change: &Change) -> &str {
         Change::Tips(_) => "tips",
         Change::RememberProjectsWithoutTabs(_) => "remember-projects-without-tabs",
         Change::SidebarServers(_) => "sidebar-servers",
+        Change::SidebarFooter(_) => "sidebar-footer",
         Change::ConfirmProcess(_) => "confirm-process",
         Change::CloseBehavior(_) => "close-behavior",
         Change::FileRule { .. } | Change::RemoveFileRule(_) | Change::MoveFileRule(..) => {

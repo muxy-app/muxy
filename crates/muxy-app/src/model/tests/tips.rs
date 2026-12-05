@@ -185,6 +185,29 @@ fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppC
     }
 }
 
+#[gpui::test]
+fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &mut TestAppContext) {
+    for footer in [true, false] {
+        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let mut model = AppModel::new(boot, window, cx);
+            model.appearance.layout = AppLayout::ProjectFocused;
+            model.appearance.sidebar_expanded = true;
+            model.appearance.sidebar_footer_visible = footer;
+            model
+        });
+        cx.simulate_resize(size(px(1200.0), px(800.0)));
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("sidebar-extensions").is_some(), footer);
+        assert_eq!(cx.debug_bounds("settings-button").is_some(), footer);
+        assert!(!view.read_with(cx, |model, _| model.settings_button_in_top_bar()));
+        assert!(
+            cx.debug_bounds("titlebar-actions").is_some(),
+            "the top bar is still drawn"
+        );
+    }
+}
+
 fn assert_settings_button(cx: &mut VisualTestContext, in_footer: bool, case: impl std::fmt::Debug) {
     let button = cx.debug_bounds("settings-button").expect("settings button");
     let actions = cx

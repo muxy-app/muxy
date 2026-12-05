@@ -64,7 +64,7 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
             && Some(tab.id) == model.active_tab()
             && (tab.zoomed.is_some() || tab.panes.len() > 1)
     });
-    let settings = !model.sidebar_footer_shown();
+    let settings = model.settings_button_in_top_bar();
     let rail = super::rail::toggle(model, cx);
     let controls = 1
         + u8::from(settings)
