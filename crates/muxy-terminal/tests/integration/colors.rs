@@ -17,7 +17,7 @@ fn colors(background: [u8; 3]) -> TerminalColors {
 }
 
 #[test]
-fn background_query_and_scheme_mode_report_a_dark_theme() -> TestResult {
+fn background_and_scheme_queries_report_dark_and_light_themes() -> TestResult {
     let mut terminal = terminal()?;
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
     assert!(terminal.take_pty_output().is_empty());
@@ -28,49 +28,51 @@ fn background_query_and_scheme_mode_report_a_dark_theme() -> TestResult {
         b"\x1b]11;rgb:1919/1717/1f1f\x07"
     );
 
-    terminal.feed(b"\x1b[?2031h");
+    terminal.feed(b"\x1b[?996n");
     assert_eq!(terminal.take_pty_output(), b"\x1b[?997;1n");
-    Ok(())
-}
 
-#[test]
-fn scheme_mode_reports_a_light_background() -> TestResult {
-    let mut terminal = terminal()?;
     terminal.set_defaults(&colors([0xf5, 0xf5, 0xf5]))?;
+    assert!(terminal.take_pty_output().is_empty());
 
-    terminal.feed(b"\x1b[?2031h");
+    terminal.feed(b"\x1b[?996n");
     assert_eq!(terminal.take_pty_output(), b"\x1b[?997;2n");
     Ok(())
 }
 
 #[test]
-fn scheme_mode_reports_on_each_rising_edge() -> TestResult {
+fn enabling_or_toggling_scheme_mode_stays_silent() -> TestResult {
     let mut terminal = terminal()?;
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
 
     terminal.feed(b"\x1b[?20");
     assert!(terminal.take_pty_output().is_empty());
     terminal.feed(b"31h");
-    assert_eq!(terminal.take_pty_output(), b"\x1b[?997;1n");
-
-    terminal.feed(b"\x1b[?2031h");
     assert!(terminal.take_pty_output().is_empty());
 
     terminal.feed(b"\x1b[?2031l");
     assert!(terminal.take_pty_output().is_empty());
     terminal.feed(b"\x1b[?2031h");
-    assert_eq!(terminal.take_pty_output(), b"\x1b[?997;1n");
+    assert!(terminal.take_pty_output().is_empty());
+    terminal.feed(b"\x1b[?2031l");
+    assert!(terminal.take_pty_output().is_empty());
     Ok(())
 }
 
 #[test]
-fn scheme_mode_follows_a_later_background_change() -> TestResult {
+fn scheme_mode_reports_only_when_colors_change_while_enabled() -> TestResult {
     let mut terminal = terminal()?;
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
     terminal.feed(b"\x1b[?2031h");
-    assert_eq!(terminal.take_pty_output(), b"\x1b[?997;1n");
+    assert!(terminal.take_pty_output().is_empty());
+
+    terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
+    assert!(terminal.take_pty_output().is_empty());
 
     terminal.set_defaults(&colors([0xf5, 0xf5, 0xf5]))?;
     assert_eq!(terminal.take_pty_output(), b"\x1b[?997;2n");
+
+    terminal.feed(b"\x1b[?2031l");
+    terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
+    assert!(terminal.take_pty_output().is_empty());
     Ok(())
 }
