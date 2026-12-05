@@ -97,6 +97,7 @@ fn events(host: &mut Host, worker: &Worker, mut ui: Ui) -> Result {
             }
             forget_closed(&shared, &mut ui);
         }
+        copy_clipboard(worker);
         if let Err(error) = report_focus(worker) {
             lock(&worker.shared).say(error);
         }
@@ -256,4 +257,16 @@ fn report_focus(worker: &Worker) -> Result {
         worker.input.send(client, channel, b"\x1b[I".to_vec())?;
     }
     Ok(())
+}
+
+fn copy_clipboard(worker: &Worker) {
+    let Some(text) = lock(&worker.shared).clipboard.take() else {
+        return;
+    };
+    let count = text.chars().count();
+    let message = match crate::clipboard::copy(&text) {
+        Ok(copied) => copied.message(count),
+        Err(error) => error.to_string(),
+    };
+    lock(&worker.shared).say(message);
 }

@@ -9,7 +9,7 @@ use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEven
 use ratatui::layout::Position;
 
 use super::{focused_pane, scroll};
-use crate::clipboard::{self, Copied};
+use crate::clipboard;
 use crate::selection::{Selection, Unit};
 use crate::state::Result;
 use crate::ui::{Mode, Overlay, Target, Ui, layout, layout::Divider, panes};
@@ -554,10 +554,9 @@ pub(super) fn copy(worker: &Worker, selection: Selection) -> Result {
         return Ok(());
     }
     let count = text.chars().count();
-    let message = match clipboard::copy(&text).map_err(|error| error.to_string())? {
-        Copied::System => format!("Copied {count} characters"),
-        Copied::Terminal => format!("Sent {count} characters to the terminal's clipboard"),
-    };
+    let message = clipboard::copy(&text)
+        .map_err(|error| error.to_string())?
+        .message(count);
     lock(&worker.shared).say(message);
     Ok(())
 }
