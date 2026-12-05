@@ -7,6 +7,15 @@ pub(crate) enum Copied {
     Terminal,
 }
 
+impl Copied {
+    pub(crate) fn message(self, count: usize) -> String {
+        match self {
+            Self::System => format!("Copied {count} characters"),
+            Self::Terminal => format!("Sent {count} characters to the terminal's clipboard"),
+        }
+    }
+}
+
 pub(crate) fn copy(text: &str) -> io::Result<Copied> {
     if !crate::terminal::over_ssh() && system(text) {
         return Ok(Copied::System);

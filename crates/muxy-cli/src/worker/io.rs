@@ -102,6 +102,7 @@ pub(crate) struct Shared {
     pub metadata: BTreeMap<SessionId, SessionMetadata>,
     pub activity: ActivitySnapshot,
     pub activity_dirty: bool,
+    pub clipboard: Option<String>,
     attaching: BTreeMap<u64, Attaching>,
     next_tag: u64,
     last_channel: u32,
@@ -111,6 +112,21 @@ impl Shared {
     pub(crate) fn say(&mut self, text: impl Into<String>) {
         self.message = text.into();
         self.message_id = self.message_id.wrapping_add(1);
+    }
+
+    fn accepts_clipboard(&self, channel: ChannelId) -> bool {
+        self.views
+            .values()
+            .any(|view| view.channel() == Some(channel) && !view.ended)
+    }
+
+    pub(crate) fn queue_clipboard(&mut self, channel: ChannelId, text: String) {
+        if self.accepts_clipboard(channel)
+            && !text.is_empty()
+            && text.len() <= muxy_protocol::MAX_CLIPBOARD_TEXT
+        {
+            self.clipboard = Some(text);
+        }
     }
 
     pub(crate) fn session_ended(&mut self, session: SessionId) {
@@ -241,8 +257,16 @@ pub(super) fn reader(client: Client, shared: Arc<Mutex<Shared>>) -> Result<JoinH
                             view.metadata(event);
                         }
                     }
+                    ClientEvent::ClipboardWrite { channel, write } => {
+                        // Take only for an eligible channel: taking advances the
+                        // shared watermark, which would drop an older write.
+                        if state.accepts_clipboard(channel)
+                            && let Some(text) = write.take()
+                        {
+                            state.queue_clipboard(channel, text);
+                        }
+                    }
                     ClientEvent::FilesChanged { .. }
-                    | ClientEvent::ClipboardWrite { .. }
                     | ClientEvent::GitChanged { .. }
                     | ClientEvent::RemoteAccessChanged { .. }
                     | ClientEvent::Progress { .. } => (),
@@ -476,5 +500,81 @@ impl Drop for Fetcher {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use muxy_client::RunGrid;
+    use muxy_protocol::{Cursor, CursorShape, Modes};
+
+    fn view(channel: u32) -> View {
+        let grid = RunGrid {
+            graphics: muxy_protocol::Graphics::default(),
+            prompts: BTreeSet::default(),
+            prompt_state: muxy_client::ScreenPrompts::default(),
+            links: muxy_client::ScreenLinks::default(),
+            size: Size { cols: 2, rows: 1 },
+            rows: vec![Vec::new()],
+            cursor: Cursor {
+                shape: CursorShape::default(),
+                row: 0,
+                col: 0,
+                visible: true,
+            },
+            modes: Modes::default(),
+            history: std::collections::VecDeque::default(),
+            history_cursor: None,
+            history_total: 0,
+            history_fresh: true,
+        };
+        View {
+            session: SessionId::new(1).unwrap(),
+            terminal: AttachedTerminal::new(ChannelId(channel), grid),
+            live: true,
+            process: None,
+            input: InputModes::default(),
+            title: String::new(),
+            viewport: Size { cols: 2, rows: 1 },
+            ended: false,
+            scroll: Scroll::default(),
+        }
+    }
+
+    fn shared() -> (Shared, PaneId) {
+        let mut shared = Shared::default();
+        let pane = PaneId::new();
+        shared.views.insert(pane, view(7));
+        (shared, pane)
+    }
+
+    #[test]
+    fn clipboard_write_from_a_live_view_is_queued() {
+        let (mut shared, _) = shared();
+        shared.queue_clipboard(ChannelId(7), "first".into());
+        shared.queue_clipboard(ChannelId(7), "second".into());
+        assert_eq!(shared.clipboard.as_deref(), Some("second"));
+    }
+
+    #[test]
+    fn clipboard_write_from_an_unknown_or_ended_view_is_dropped() {
+        let (mut shared, pane) = shared();
+        shared.queue_clipboard(ChannelId(8), "stray".into());
+        assert_eq!(shared.clipboard, None);
+        shared.views.get_mut(&pane).unwrap().ended = true;
+        shared.queue_clipboard(ChannelId(7), "late".into());
+        assert_eq!(shared.clipboard, None);
+    }
+
+    #[test]
+    fn empty_or_oversized_clipboard_write_is_dropped() {
+        let (mut shared, _) = shared();
+        shared.queue_clipboard(ChannelId(7), String::new());
+        shared.queue_clipboard(
+            ChannelId(7),
+            "x".repeat(muxy_protocol::MAX_CLIPBOARD_TEXT + 1),
+        );
+        assert_eq!(shared.clipboard, None);
     }
 }
