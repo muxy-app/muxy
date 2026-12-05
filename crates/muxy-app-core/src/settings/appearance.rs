@@ -135,6 +135,7 @@ pub struct Appearance {
     pub tab_focused_expanded: std::collections::BTreeMap<crate::ProjectId, bool>,
     pub sidebar_servers_expanded: std::collections::BTreeMap<crate::ServerId, bool>,
     pub sidebar_remote_servers: bool,
+    pub sidebar_footer_visible: bool,
     pub remember_projects_without_tabs: bool,
     pub projects_without_tabs_shown: bool,
     #[serde(rename = "tab_focused_focus")]
@@ -196,6 +197,7 @@ impl Default for Appearance {
             tab_focused_expanded: std::collections::BTreeMap::new(),
             sidebar_servers_expanded: std::collections::BTreeMap::new(),
             sidebar_remote_servers: true,
+            sidebar_footer_visible: true,
             remember_projects_without_tabs: false,
             projects_without_tabs_shown: false,
             sidebar_focus: false,

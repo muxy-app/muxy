@@ -1887,7 +1887,9 @@
 "Show project names alongside their icons in the workspace sidebar." = "Show project names alongside their icons in the workspace sidebar.";
 "Show rail" = "Show rail";
 "Show recently used paths" = "Show recently used paths";
+"Show sidebar footer" = "Show sidebar footer";
 "Show status bar" = "Show status bar";
+"Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette." = "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.";
 "Show the agents panel, or its button when the sidebar is collapsed." = "Show the agents panel, or its button when the sidebar is collapsed.";
 "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way." = "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.";
 "Show tips" = "Show tips";

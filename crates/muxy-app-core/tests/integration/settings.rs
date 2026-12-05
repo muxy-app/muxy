@@ -112,6 +112,28 @@ fn sidebar_servers_start_with_this_computer_expanded_and_keep_each_choice() -> R
 }
 
 #[test]
+fn sidebar_footer_is_shown_unless_the_saved_settings_hide_it() -> Result {
+    let fixture = Fixture::new()?;
+    for (source, visible) in [
+        ("[appearance]\nstatus_bar_visible = false\n", true),
+        ("[appearance]\nsidebar_footer_visible = false\n", false),
+    ] {
+        let path = fixture.write("settings.toml", source)?;
+        let mut settings = Settings::load(&path)?;
+        assert_eq!(settings.appearance.sidebar_footer_visible, visible);
+
+        let previous = settings.appearance.clone();
+        settings.appearance.tips_visible = false;
+        settings.appearance = settings.appearance.save_changes(&previous, &path)?;
+        assert_eq!(
+            Settings::load(&path)?.appearance.sidebar_footer_visible,
+            visible
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn agents_panel_visibility_preserves_saved_choices_and_older_settings() -> Result {
     let fixture = Fixture::new()?;
     for (source, visible) in [

@@ -15,7 +15,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | General | Closing behavior, file types, defaults, and opener rules, window size, worktree locations |
 | Quick Terminal | Global shortcut, pinning, size, transparency |
 | Composer | Clearing, image submission, font |
-| Appearance | Language, light and dark themes, interface size, sidebar, status bar, rail, pane headers, the Open in App button, tips |
+| Appearance | Language, light and dark themes, interface size, sidebar, sidebar footer, status bar, rail, pane headers, the Open in App button, tips |
 | Keyboard | Every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
 | Commands | Your own commands, each run in a new tab, with optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
@@ -159,6 +159,11 @@ With auto-hide on, `Cmd+B` shows or hides the floating sidebar instead of
 resizing it. A sidebar shown this way stays until you press `Cmd+B` again,
 click outside it, or pass the pointer over it and leave. A collapsed sidebar set
 to Hidden never floats, and `Cmd+B` expands it into the floating panel.
+
+The sidebar footer holds the Extensions, Remote Servers and Settings buttons.
+Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The
+Settings button does not move to the top bar then: open Settings with `Cmd+,`
+(`Ctrl+,` on Linux and Windows) and extensions from the command palette.
 
 ## Backup and restore
 

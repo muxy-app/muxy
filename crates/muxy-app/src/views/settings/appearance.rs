@@ -224,6 +224,18 @@ pub(super) fn rows(
             ),
         ));
     }
+    if category == Category::Appearance && pane.matches(category, tr_key!("Show sidebar footer")) {
+        rows.push(pane.row(
+            "sidebar-footer",
+            tr_key!("Show sidebar footer"),
+            pane.toggle(
+                "sidebar-footer",
+                appearance.sidebar_footer_visible,
+                Change::SidebarFooter(!appearance.sidebar_footer_visible),
+                cx,
+            ),
+        ));
+    }
     for (toggle, label, value) in [
         (
             WorktreeToggle::AutoExpand,

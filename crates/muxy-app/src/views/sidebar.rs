@@ -200,7 +200,9 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
                 .children(super::agents_panel::collapsed_button(model, cx)),
         )
         .children(super::agents_panel::docked(model, window, cx))
-        .child(footer(model, cx))
+        .when(model.appearance.sidebar_footer_visible, |sidebar| {
+            sidebar.child(footer(model, cx))
+        })
         .into_any_element()
 }
 
@@ -494,6 +496,10 @@ impl AppModel {
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
             menu.rises_from = anchor;
         }
+    }
+
+    pub(crate) fn settings_button_in_top_bar(&self) -> bool {
+        self.appearance.sidebar_footer_visible && !self.sidebar_footer_shown()
     }
 
     pub(crate) fn sidebar_footer_shown(&self) -> bool {

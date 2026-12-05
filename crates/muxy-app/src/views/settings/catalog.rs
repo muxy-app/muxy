@@ -495,6 +495,15 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Interface"),
     },
     Setting {
+        id: "sidebar-footer",
+        label: tr_key!("Show sidebar footer"),
+        description: tr_key!(
+            "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette."
+        ),
+        category: Category::Appearance,
+        section: tr_key!("Interface"),
+    },
+    Setting {
         id: "auto-expand-worktrees",
         label: tr_key!("Expand worktrees when switching projects"),
         description: tr_key!("Reveal worktrees when selecting a project in Project Focused."),
