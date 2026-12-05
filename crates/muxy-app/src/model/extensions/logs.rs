@@ -122,7 +122,11 @@ pub(crate) fn log_file(root: &Path) -> PathBuf {
 
 fn append(path: &Path, line: &str) -> std::io::Result<()> {
     if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)?;
+        match std::fs::create_dir(directory) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
     }
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -167,6 +171,19 @@ fn trim(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_log_line_for_a_removed_extension_does_not_recreate_its_directory() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let extension = root.path().join("extensions/sticky-notes");
+        std::fs::create_dir_all(&extension)?;
+        let path = log_file(&extension);
+        append(&path, "before")?;
+        std::fs::remove_dir_all(&extension)?;
+        assert!(append(&path, "after").is_err());
+        assert!(!extension.exists());
+        Ok(())
+    }
 
     #[test]
     fn a_full_log_keeps_its_newest_whole_lines_and_no_other_file() -> std::io::Result<()> {
