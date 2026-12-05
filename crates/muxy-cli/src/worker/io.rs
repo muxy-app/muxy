@@ -114,12 +114,17 @@ impl Shared {
         self.message_id = self.message_id.wrapping_add(1);
     }
 
-    pub(crate) fn queue_clipboard(&mut self, channel: ChannelId, text: String) {
-        let live = self
-            .views
+    fn accepts_clipboard(&self, channel: ChannelId) -> bool {
+        self.views
             .values()
-            .any(|view| view.channel() == Some(channel) && !view.ended);
-        if live && !text.is_empty() && text.len() <= muxy_protocol::MAX_CLIPBOARD_TEXT {
+            .any(|view| view.channel() == Some(channel) && !view.ended)
+    }
+
+    pub(crate) fn queue_clipboard(&mut self, channel: ChannelId, text: String) {
+        if self.accepts_clipboard(channel)
+            && !text.is_empty()
+            && text.len() <= muxy_protocol::MAX_CLIPBOARD_TEXT
+        {
             self.clipboard = Some(text);
         }
     }
@@ -253,7 +258,11 @@ pub(super) fn reader(client: Client, shared: Arc<Mutex<Shared>>) -> Result<JoinH
                         }
                     }
                     ClientEvent::ClipboardWrite { channel, write } => {
-                        if let Some(text) = write.take() {
+                        // Take only for an eligible channel: taking advances the
+                        // shared watermark, which would drop an older write.
+                        if state.accepts_clipboard(channel)
+                            && let Some(text) = write.take()
+                        {
                             state.queue_clipboard(channel, text);
                         }
                     }
