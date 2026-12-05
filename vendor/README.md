@@ -67,6 +67,10 @@ Muxy relies on these changes:
 - Accept file URL and path text drops, and keep panels from becoming the main
   window on macOS.
 - Hand an app the keystroke gpui would dispatch for a native key event.
+- Put a window back to the frame it had before a display reconfiguration on
+  macOS, such as the one around screen lock, once the frame fits a screen
+  again. AppKit shrinks the window to fit while the display is gone and never
+  restores it.
 - Hide a pressed element's tooltip until the mouse leaves it.
 - Leave the cursor to a native view the app places over the window on macOS,
   such as a web view, unless a window-wide cursor is set.
