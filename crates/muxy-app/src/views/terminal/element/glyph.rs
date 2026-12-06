@@ -29,6 +29,10 @@ pub(super) fn prepare(
         powerline(cp, bounds, pixel, color, paths);
         return true;
     }
+    if (0xe0b8..=0xe0bf).contains(&cp) {
+        slant(cp, bounds, pixel, color, paths);
+        return true;
+    }
     if !(0x2500..=0x257f).contains(&cp) {
         return false;
     }
@@ -99,6 +103,39 @@ fn powerline(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths:
         paths.push((path, color));
     }
 }
+
+fn slant(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths: &mut Paths) {
+    let filled = cp.is_multiple_of(2);
+    let backslash = matches!(cp, 0xe0b8 | 0xe0b9 | 0xe0be | 0xe0bf);
+    let (start, end) = if backslash {
+        (bounds.origin, bounds.bottom_right())
+    } else {
+        (bounds.bottom_left(), bounds.top_right())
+    };
+    let mut path = if filled {
+        PathBuilder::fill()
+    } else {
+        PathBuilder::stroke(pixel)
+    };
+    path.move_to(start);
+    if filled {
+        let corner = match cp {
+            0xe0b8 => bounds.bottom_left(),
+            0xe0ba => bounds.bottom_right(),
+            0xe0bc => bounds.origin,
+            _ => bounds.top_right(),
+        };
+        path.line_to(corner);
+    }
+    path.line_to(end);
+    if filled {
+        path.close();
+    }
+    if let Ok(path) = path.build() {
+        paths.push((path, color));
+    }
+}
+
 fn rounded(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths: &mut Paths) {
     let center = bounds.center();
     let right = cp == 0x256d || cp == 0x2570;
@@ -197,6 +234,31 @@ fn strokes(
                     segment(a.max(start), b.min(end));
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Bounds, hsla, point, px, size};
+
+    use super::{Paths, prepare};
+
+    #[test]
+    fn slant_glyphs_are_drawn_over_the_whole_cell() {
+        let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(8.0), px(20.0)));
+        for cp in 0xe0b8..=0xe0bf {
+            let text = char::from_u32(cp).unwrap().to_string();
+            let mut quads = Vec::new();
+            let mut paths = Paths::default();
+            assert!(prepare(
+                &text,
+                bounds,
+                hsla(0.0, 0.0, 1.0, 1.0),
+                1.0,
+                &mut quads,
+                &mut paths
+            ));
         }
     }
 }
