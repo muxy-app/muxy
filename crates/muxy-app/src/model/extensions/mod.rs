@@ -712,6 +712,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> gpui::Task<Result<(), String>> {
         let owner = owner.to_owned();
+        let flushed = self.extensions.logs.flush();
         self.change_extensions(
             move |state| {
                 state.registry.set_enabled(&owner, false)?;
@@ -720,6 +721,9 @@ impl AppModel {
                     .as_mut()
                     .map_err(|error| error.clone())?
                     .clear(&owner)?;
+                if let Ok(done) = flushed {
+                    let _ = done.recv_blocking();
+                }
                 state.registry.remove(&owner)
             },
             cx,
