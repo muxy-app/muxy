@@ -1891,8 +1891,10 @@
 "Show status bar" = "Show status bar";
 "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette." = "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.";
 "Show the agents panel, or its button when the sidebar is collapsed." = "Show the agents panel, or its button when the sidebar is collapsed.";
+"Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way." = "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.";
 "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way." = "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.";
 "Show tips" = "Show tips";
+"Show top bar buttons" = "Show top bar buttons";
 "Show unread completion counts beside worktrees." = "Show unread completion counts beside worktrees.";
 "Show unread worktree indicators" = "Show unread worktree indicators";
 "Show “%@”" = "Show “%@”";
@@ -2150,6 +2152,7 @@
 "Toggle Sidebar" = "Toggle Sidebar";
 "Toggle Status Bar" = "Toggle Status Bar";
 "Toggle Tab Pin" = "Toggle Tab Pin";
+"Toggle Top Bar Buttons" = "Toggle Top Bar Buttons";
 "Toggle Worktrees" = "Toggle Worktrees";
 "Top" = "Top";
 "Top padding" = "Top padding";
@@ -2565,6 +2568,7 @@
 "toggle status bar" = "toggle status bar";
 "toggle tab pin" = "toggle tab pin";
 "toggle theme picker" = "toggle theme picker";
+"toggle top bar buttons" = "toggle top bar buttons";
 "toggle worktrees" = "toggle worktrees";
 "toggle zoom pane" = "toggle zoom pane";
 "too many active extension scripts; reload extensions to stop them" = "too many active extension scripts; reload extensions to stop them";

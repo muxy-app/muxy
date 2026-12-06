@@ -409,6 +409,7 @@ fn menus() -> Vec<Menu> {
         menu_item(ToggleAgentSessions),
         menu_item(ToggleFloatingTerminals),
         menu_item(views::workspace::ToggleStatusBar),
+        menu_item(views::workspace::ToggleTopBarButtons),
         menu_item(ToggleFullScreen),
         MenuItem::separator(),
         menu_item(ToggleThemePicker),
