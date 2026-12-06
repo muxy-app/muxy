@@ -414,6 +414,7 @@ impl AppModel {
         runtime.retry.connecting();
         runtime.discarding.clear();
         runtime.catalog.cancelling.clear();
+        runtime.catalog.cleanup_failure = None;
         let work = if after_update && server.is_local() {
             Work::ReconnectAfterUpdate(instance)
         } else {

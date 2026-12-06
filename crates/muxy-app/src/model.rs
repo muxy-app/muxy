@@ -3753,6 +3753,100 @@ pub(crate) mod tests {
     }
 
     #[gpui::test]
+    fn dismissed_cleanup_failure_stays_dismissed_across_retries_and_clears_on_success(
+        cx: &mut TestAppContext,
+    ) {
+        let mut state = AppState::bootstrap().expect("state");
+        let tab = state.open_terminal_tab(state.home().id).expect("tab");
+        let pane = state.home().tabs[0].panes[0].id;
+        let session = SessionId::new(42).expect("session");
+        state
+            .set_pane_session(pane, Some(session))
+            .expect("session");
+        state.open_terminal_tab(state.home().id).expect("other tab");
+        let (boot, _requests) = stub_boot(state);
+        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        view.update(cx, |model, cx| {
+            model.receive(
+                (
+                    ServerId::local(),
+                    1,
+                    Update::Connected(vec![SessionInfo {
+                        project: model.state.home().id,
+                        id: session,
+                        directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
+                    }]),
+                ),
+                cx,
+            );
+            acknowledge_catalog(model, cx);
+            model.settings.window.confirm_running_process = false;
+            model.close_tab(tab, cx);
+            let discarded = |result| (ServerId::local(), 1, Update::Discarded { session, result });
+            model.receive(discarded(Err(muxy_client::ClientError::Timeout)), cx);
+            assert!(model.visible_error().is_some());
+            model.dismiss_problem(cx);
+            assert!(model.visible_error().is_none());
+            model.receive(
+                discarded(Err(muxy_client::ClientError::Protocol("stale".into()))),
+                cx,
+            );
+            assert!(model.visible_error().is_none());
+            assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
+            model.receive(discarded(Ok(())), cx);
+            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert!(model.error.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn reconnecting_lets_a_pending_cleanup_failure_be_reported_again(cx: &mut TestAppContext) {
+        let mut state = AppState::bootstrap().expect("state");
+        let tab = state.open_terminal_tab(state.home().id).expect("tab");
+        let pane = state.home().tabs[0].panes[0].id;
+        let session = SessionId::new(42).expect("session");
+        state
+            .set_pane_session(pane, Some(session))
+            .expect("session");
+        state.open_terminal_tab(state.home().id).expect("other tab");
+        let (boot, _requests) = stub_boot(state);
+        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        view.update(cx, |model, cx| {
+            model.receive(
+                (
+                    ServerId::local(),
+                    1,
+                    Update::Connected(vec![SessionInfo {
+                        project: model.state.home().id,
+                        id: session,
+                        directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
+                    }]),
+                ),
+                cx,
+            );
+            acknowledge_catalog(model, cx);
+            model.settings.window.confirm_running_process = false;
+            model.close_tab(tab, cx);
+            let discarded = |result| (ServerId::local(), 1, Update::Discarded { session, result });
+            model.receive(discarded(Err(muxy_client::ClientError::Timeout)), cx);
+            assert!(
+                model
+                    .servers
+                    .get(ServerId::local())
+                    .is_some_and(|runtime| runtime.catalog.cleanup_failure.is_some())
+            );
+            model.disconnect(ServerId::local(), cx);
+            model.connect_server(ServerId::local(), cx);
+            assert!(
+                model
+                    .servers
+                    .get(ServerId::local())
+                    .is_some_and(|runtime| runtime.catalog.cleanup_failure.is_none())
+            );
+        });
+    }
+
+    #[gpui::test]
     fn session_status_changes_preserve_the_final_rows_in_the_viewport(cx: &mut TestAppContext) {
         let mut state = AppState::bootstrap().expect("state");
         state.open_terminal_tab(state.home().id).expect("tab");
