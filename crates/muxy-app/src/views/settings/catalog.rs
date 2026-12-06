@@ -903,6 +903,15 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Scrolling"),
     },
     Setting {
+        id: "swipe-switch-tabs",
+        label: tr_key!("Swipe to switch tabs"),
+        description: tr_key!(
+            "Swipe left or right with two fingers over the terminal to select the previous or next tab."
+        ),
+        category: Category::Terminal,
+        section: tr_key!("Input"),
+    },
+    Setting {
         id: "mouse-reporting",
         label: tr_key!("Allow programs to use the mouse"),
         description: tr_key!(
