@@ -76,6 +76,9 @@ Use **Settings → Terminal** for:
 - **Smooth output scrolling** (off by default): new output slides the view up
   instead of jumping. Full-screen programs, AI agents, and bursts of more than
   half a screen still jump.
+- **Swipe to switch tabs** (off by default): a horizontal two-finger swipe over
+  the terminal selects the previous or next tab, one tab per swipe. Vertical
+  scrolling is unchanged.
 - Whether both, neither, left, or right Option keys act as Alt.
 - Whether new tabs and panes start in the focused pane's working directory
   (**Keep working directory**, off by default) or in the project folder.

@@ -22,10 +22,12 @@ use super::{
     scrollbar::Scrollbar,
     selection::{Point, SelectedRow, Selection},
     slide::Slide,
+    swipe::{Swipe, SwipeTracker},
 };
 
 pub(crate) enum PaneEvent {
     Focused,
+    SwitchTab(bool),
     OpenLink(muxy_app_core::opener::Target),
     ResolveLink(super::links::Candidate),
     Upload(crate::model::remote_files::Upload),
@@ -149,6 +151,7 @@ pub(crate) struct TerminalPane {
     held_buttons: Vec<MouseButton>,
     last_mouse: Option<MouseEvent>,
     wheel_remainder: f32,
+    swipe: SwipeTracker,
     pub(crate) geometry: Option<(Bounds<gpui::Pixels>, gpui::Size<gpui::Pixels>)>,
     pub(crate) cell_height: f32,
     pub(crate) native_visible: bool,
@@ -291,6 +294,7 @@ impl TerminalPane {
             held_buttons: Vec::new(),
             last_mouse: None,
             wheel_remainder: 0.0,
+            swipe: SwipeTracker::default(),
             geometry: None,
             cell_height: 16.0,
             native_visible: true,
@@ -1260,7 +1264,28 @@ impl TerminalPane {
         cx.emit(PaneEvent::Mouse(channel, event));
     }
 
+    fn swipe_tab(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) -> bool {
+        if !self.terminal.options.swipe_switches_tabs {
+            return false;
+        }
+        let gpui::ScrollDelta::Pixels(delta) = event.delta else {
+            return false;
+        };
+        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
+        let swipe = self
+            .swipe
+            .feed(dx, dy, event.touch_phase, std::time::Instant::now());
+        if let Some(swipe) = swipe {
+            cx.emit(PaneEvent::SwitchTab(swipe == Swipe::Next));
+        }
+        swipe.is_some() || dx.abs() > dy.abs()
+    }
+
     fn mouse_wheel(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
+        if self.swipe_tab(event, cx) {
+            cx.stop_propagation();
+            return;
+        }
         self.reclaim_size(cx);
         let (rows, multiplier) = match event.delta {
             gpui::ScrollDelta::Pixels(delta) => (
@@ -2946,6 +2971,52 @@ mod tests {
                 && event.column == 1
                 && event.row == 0));
         }
+    }
+
+    #[gpui::test]
+    fn horizontal_swipe_switches_tabs_only_when_enabled_and_leaves_vertical_scrolling(
+        cx: &mut TestAppContext,
+    ) {
+        let switched = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut results = Vec::new();
+        for enabled in [false, true] {
+            let pane = cx.new(|cx| {
+                let mut terminal = muxy_app_core::settings::TerminalSettings::default();
+                terminal.options.swipe_switches_tabs = enabled;
+                TerminalPane::new(Palette::new(true), terminal, cx)
+            });
+            let events = switched.clone();
+            cx.update(|cx| {
+                cx.subscribe(&pane, move |_, event, _| {
+                    if let PaneEvent::SwitchTab(forward) = event {
+                        events.borrow_mut().push(*forward);
+                    }
+                })
+                .detach();
+            });
+            pane.update(cx, |pane, cx| {
+                prepare_mouse(pane);
+                let swipe = |dx: f32, dy: f32, phase| gpui::ScrollWheelEvent {
+                    position: point(px(15.0), px(5.0)),
+                    delta: gpui::ScrollDelta::Pixels(point(px(dx), px(dy))),
+                    touch_phase: phase,
+                    ..gpui::ScrollWheelEvent::default()
+                };
+                pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+                for _ in 0..12 {
+                    pane.mouse_wheel(&swipe(-12.0, 0.0, gpui::TouchPhase::Moved), cx);
+                }
+                results.push(pane.scroll.view.is_some());
+                pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+                for _ in 0..12 {
+                    pane.mouse_wheel(&swipe(0.0, 30.0, gpui::TouchPhase::Moved), cx);
+                }
+                results.push(pane.scroll.view.is_some());
+            });
+            cx.run_until_parked();
+        }
+        assert_eq!(*switched.borrow(), [true]);
+        assert_eq!(results, [false, true, false, true]);
     }
 
     #[gpui::test]

@@ -2073,6 +2073,7 @@ impl AppModel {
         self.sync_tab_windows(cx);
     }
 
+    #[allow(clippy::too_many_lines, reason = "The pane event table stays together")]
     fn create_terminal_view(&mut self, id: PaneId, cx: &mut Context<Self>) {
         let mut terminal = self.terminal.clone();
         if let Some(font_size) = self.pane_zoom(id) {
@@ -2128,6 +2129,7 @@ impl AppModel {
                     model.focus_pane(id, cx);
                 }
             }
+            PaneEvent::SwitchTab(forward) => model.cycle_tab(*forward, cx),
             PaneEvent::History(request) => model.fetch_history(id, *request, cx),
             PaneEvent::ImageFrames { image, keys } => {
                 model.fetch_image_frames(id, *image, keys.clone(), cx);
