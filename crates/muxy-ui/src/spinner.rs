@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::ptr::{self, NonNull};
+use std::rc::Rc;
 
 use block2::RcBlock;
 use gpui::{Bounds, Pixels, Rgba, Window};
@@ -181,11 +182,10 @@ impl NativeSpinner {
     }
 }
 
+type ObserverToken = Retained<ProtocolObject<dyn NSObjectProtocol>>;
+
 pub struct MotionObserver {
-    observers: Vec<(
-        Retained<NSNotificationCenter>,
-        Retained<ProtocolObject<dyn NSObjectProtocol>>,
-    )>,
+    observers: Vec<(Retained<NSNotificationCenter>, ObserverToken)>,
 }
 
 impl std::fmt::Debug for MotionObserver {
@@ -197,9 +197,10 @@ impl std::fmt::Debug for MotionObserver {
 }
 
 impl MotionObserver {
-    pub fn new(changed: impl Fn() + Clone + 'static) -> Self {
+    pub fn new(changed: impl Fn() + 'static) -> Self {
+        let changed = Rc::new(changed);
         let observe = |center: Retained<NSNotificationCenter>, name: &NSNotificationName| {
-            let changed = changed.clone();
+            let changed = Rc::clone(&changed);
             let block = RcBlock::new(move |_: NonNull<NSNotification>| changed());
             let queue = NSOperationQueue::mainQueue();
             let token = unsafe {
