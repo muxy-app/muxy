@@ -294,6 +294,7 @@ pub(super) struct Synchronization {
     pub(super) identified: bool,
     pub(super) replaying: bool,
     pub(super) cancelling: std::collections::HashSet<OperationId>,
+    pub(super) cleanup_failure: Option<String>,
 }
 
 impl AppModel {
@@ -316,11 +317,48 @@ impl AppModel {
                     },
                     cx,
                 );
+                self.settle_cleanup(server, cx);
             }
-            Err(error) => self.fail(
+            Err(error) => self.report_cleanup_failure(
+                server,
                 tr!("Closed pane cleanup is pending: %@", error.to_string()).to_string(),
                 cx,
             ),
+        }
+    }
+
+    fn report_cleanup_failure(
+        &mut self,
+        server: ServerId,
+        message: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(runtime) = self.servers.get_mut(server) else {
+            return;
+        };
+        if runtime.catalog.cleanup_failure.is_some() {
+            return;
+        }
+        runtime.catalog.cleanup_failure = Some(message.clone());
+        self.fail(message, cx);
+    }
+
+    fn settle_cleanup(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        if !self.state.pending_discards(server).is_empty()
+            || !self.state.pending_cancellations(server).is_empty()
+        {
+            return;
+        }
+        let Some(message) = self
+            .servers
+            .get_mut(server)
+            .and_then(|runtime| runtime.catalog.cleanup_failure.take())
+        else {
+            return;
+        };
+        if self.error.as_deref() == Some(message.as_str()) {
+            self.set_banner_error(None);
+            cx.notify();
         }
     }
     pub(super) fn receive_discarded(
@@ -342,9 +380,11 @@ impl AppModel {
                     },
                     cx,
                 );
+                self.settle_cleanup(server, cx);
             }
             Err(ClientError::Disconnected) => self.disconnect(server, cx),
-            Err(error) => self.fail(
+            Err(error) => self.report_cleanup_failure(
+                server,
                 tr!(
                     "Tab closed; server cleanup is pending: %@",
                     error.to_string()
