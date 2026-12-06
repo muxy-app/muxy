@@ -174,7 +174,10 @@ forward arrows and the built-in buttons at the top of the window: Open in App,
 existing terminals, new browser tab, zoom, layouts, Agent Sessions and the
 Settings button that a collapsed sidebar moves there. The sidebar and rail
 toggles, extension buttons and window controls stay. What the hidden buttons
-do stays in the command palette and on their shortcuts.
+do stays in the command palette and on their shortcuts. One exception: the app
+list of Open in App has no command. **Open Project in Default App**
+(`Cmd+Opt+O`) still opens the project in the default app; show the buttons
+again to pick another app.
 
 ## Backup and restore
 
