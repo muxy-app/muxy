@@ -151,7 +151,6 @@ pub(crate) struct TerminalPane {
     held_buttons: Vec<MouseButton>,
     last_mouse: Option<MouseEvent>,
     wheel_remainder: f32,
-    swipe: SwipeTracker,
     pub(crate) geometry: Option<(Bounds<gpui::Pixels>, gpui::Size<gpui::Pixels>)>,
     pub(crate) cell_height: f32,
     pub(crate) native_visible: bool,
@@ -294,7 +293,6 @@ impl TerminalPane {
             held_buttons: Vec::new(),
             last_mouse: None,
             wheel_remainder: 0.0,
-            swipe: SwipeTracker::default(),
             geometry: None,
             cell_height: 16.0,
             native_visible: true,
@@ -1272,13 +1270,15 @@ impl TerminalPane {
             return false;
         };
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
-        let swipe = self
-            .swipe
-            .feed(dx, dy, event.touch_phase, std::time::Instant::now());
+        // One tracker for every pane: the swipe's momentum reaches the newly
+        // selected tab's pane, which must not start a second switch.
+        let tracker = cx.default_global::<SwipeTracker>();
+        let swipe = tracker.feed(dx, dy, event.touch_phase, std::time::Instant::now());
+        let consumed = tracker.fired();
         if let Some(swipe) = swipe {
             cx.emit(PaneEvent::SwitchTab(swipe == Swipe::Next));
         }
-        swipe.is_some() || dx.abs() > dy.abs()
+        consumed
     }
 
     fn mouse_wheel(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
@@ -3017,6 +3017,59 @@ mod tests {
         }
         assert_eq!(*switched.borrow(), [true]);
         assert_eq!(results, [false, true, false, true]);
+    }
+
+    #[gpui::test]
+    fn swipe_momentum_in_the_next_pane_does_not_switch_again_and_diagonal_still_scrolls(
+        cx: &mut TestAppContext,
+    ) {
+        let switched = std::rc::Rc::new(std::cell::RefCell::new(0));
+        let new_pane = |cx: &mut TestAppContext| {
+            let pane = cx.new(|cx| {
+                let mut terminal = muxy_app_core::settings::TerminalSettings::default();
+                terminal.options.swipe_switches_tabs = true;
+                TerminalPane::new(Palette::new(true), terminal, cx)
+            });
+            let count = switched.clone();
+            cx.update(|cx| {
+                cx.subscribe(&pane, move |_, event, _| {
+                    if matches!(event, PaneEvent::SwitchTab(_)) {
+                        *count.borrow_mut() += 1;
+                    }
+                })
+                .detach();
+            });
+            pane.update(cx, |pane, _| prepare_mouse(pane));
+            pane
+        };
+        let swipe = |dx: f32, dy: f32, phase| gpui::ScrollWheelEvent {
+            position: point(px(15.0), px(5.0)),
+            delta: gpui::ScrollDelta::Pixels(point(px(dx), px(dy))),
+            touch_phase: phase,
+            ..gpui::ScrollWheelEvent::default()
+        };
+        let (first, second) = (new_pane(cx), new_pane(cx));
+        first.update(cx, |pane, cx| {
+            pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+            for _ in 0..12 {
+                pane.mouse_wheel(&swipe(-12.0, 0.0, gpui::TouchPhase::Moved), cx);
+            }
+        });
+        second.update(cx, |pane, cx| {
+            for _ in 0..30 {
+                pane.mouse_wheel(&swipe(-12.0, 0.0, gpui::TouchPhase::Moved), cx);
+            }
+        });
+        assert_eq!(*switched.borrow(), 1);
+
+        second.update(cx, |pane, cx| {
+            pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+            for _ in 0..30 {
+                pane.mouse_wheel(&swipe(10.0, 8.0, gpui::TouchPhase::Moved), cx);
+            }
+            assert!(pane.scroll.view.is_some());
+        });
+        assert_eq!(*switched.borrow(), 1);
     }
 
     #[gpui::test]

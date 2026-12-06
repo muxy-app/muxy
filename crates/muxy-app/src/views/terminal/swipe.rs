@@ -20,7 +20,15 @@ pub(crate) struct SwipeTracker {
     last: Option<Instant>,
 }
 
+impl gpui::Global for SwipeTracker {}
+
 impl SwipeTracker {
+    /// True once the current gesture has switched a tab: its remaining events
+    /// belong to the swipe and must not scroll.
+    pub(crate) fn fired(&self) -> bool {
+        self.fired
+    }
+
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }
