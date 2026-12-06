@@ -259,6 +259,8 @@ mod tests {
                 &mut quads,
                 &mut paths
             ));
+            assert!(quads.is_empty(), "U+{cp:04X} emitted quads");
+            assert_eq!(paths.len(), 1, "U+{cp:04X} emitted no path");
         }
     }
 }
