@@ -706,12 +706,14 @@ impl AppModel {
                 .iter()
                 .any(|entry| entry.id == tab && entry.panes.iter().any(|entry| entry.id == pane))
         });
-        if !present || self.raise_pane_window(pane, cx) {
-            return;
-        }
-        self.select_project(project, cx);
-        self.select_tab(tab, cx);
-        self.focus_pane(pane, cx);
+        self.navigating(cx, |model, cx| {
+            if !present || model.raise_pane_window(pane, cx) {
+                return;
+            }
+            model.select_project(project, cx);
+            model.select_tab(tab, cx);
+            model.focus_pane(pane, cx);
+        });
     }
 
     pub(crate) fn sync_agents_panel(&mut self, cx: &mut Context<Self>) {

@@ -54,6 +54,12 @@ you can give any of them one.
 | Settings | `Cmd+,` |
 | Full screen | `Cmd+Ctrl+F` |
 
+Back and forward walk one history of where you have been: projects (also
+those with no tab open), tabs, floating and tab windows, and jumps to an
+agent's tab. The mouse side buttons, the command palette and the trackpad swipe (see
+[Settings](settings.md)) use the same history. When a browser tab is active,
+they go through its page history first.
+
 ## Terminal
 
 | Action | Shortcut |

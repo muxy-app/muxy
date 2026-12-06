@@ -33,6 +33,13 @@ const ADDRESS_SAVE_DELAY: std::time::Duration = std::time::Duration::from_secs(1
 pub(crate) struct Surface {
     pub view: Entity<BrowserView>,
     subscription: Subscription,
+    history: [bool; 2],
+}
+
+impl Surface {
+    pub(crate) fn page_history(&self, forward: bool) -> bool {
+        self.history[usize::from(forward)]
+    }
 }
 
 #[derive(Default)]
@@ -205,6 +212,7 @@ impl AppModel {
             Surface {
                 view: view.clone(),
                 subscription,
+                history: [false; 2],
             },
         );
         Ok(view)
@@ -239,6 +247,13 @@ impl AppModel {
                 self.cancel_layout_drag(cx);
             }
             BrowserViewEvent::TitleChanged => cx.notify(),
+            BrowserViewEvent::HistoryChanged => {
+                if let Some(surface) = self.browsers.views.get_mut(&pane) {
+                    let state = &surface.view.read(cx).page;
+                    surface.history = [state.can_go_back, state.can_go_forward];
+                }
+                cx.notify();
+            }
             BrowserViewEvent::Navigated(url) => {
                 cx.notify();
                 if self

@@ -484,9 +484,11 @@ impl AppModel {
             return Ok(pane.to_string().into());
         }
         let pane = if let Some((project, tab, pane)) = shown {
-            self.select_project(project, cx);
-            self.select_tab(tab, cx);
-            self.focus_pane(pane, cx);
+            self.navigating(cx, |model, cx| {
+                model.select_project(project, cx);
+                model.select_tab(tab, cx);
+                model.focus_pane(pane, cx);
+            });
             pane
         } else {
             let project = self

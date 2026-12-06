@@ -27,7 +27,7 @@ use super::{
 
 pub(crate) enum PaneEvent {
     Focused,
-    SwitchTab(bool),
+    Navigate(bool),
     OpenLink(muxy_app_core::opener::Target),
     ResolveLink(super::links::Candidate),
     Upload(crate::model::remote_files::Upload),
@@ -1262,7 +1262,7 @@ impl TerminalPane {
         cx.emit(PaneEvent::Mouse(channel, event));
     }
 
-    fn swipe_tab(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) -> bool {
+    fn swipe_navigate(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) -> bool {
         if !self.terminal.options.swipe_switches_tabs {
             return false;
         }
@@ -1276,13 +1276,13 @@ impl TerminalPane {
         let swipe = tracker.feed(dx, dy, event.touch_phase, std::time::Instant::now());
         let consumed = tracker.fired();
         if let Some(swipe) = swipe {
-            cx.emit(PaneEvent::SwitchTab(swipe == Swipe::Next));
+            cx.emit(PaneEvent::Navigate(swipe == Swipe::Next));
         }
         consumed
     }
 
     fn mouse_wheel(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
-        if self.swipe_tab(event, cx) {
+        if self.swipe_navigate(event, cx) {
             cx.stop_propagation();
             return;
         }
@@ -1409,6 +1409,9 @@ impl TerminalPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(event.button, MouseButton::Navigate(_)) {
+            return;
+        }
         self.focus.focus(window);
         cx.emit(PaneEvent::Focused);
         self.reclaim_size(cx);
@@ -2742,8 +2745,11 @@ mod tests {
         });
         cx.run_until_parked();
         let events = reported.borrow();
-        assert_eq!(events.len(), 15);
-        for (events, button) in events.chunks_exact(3).zip(MouseButton::all()) {
+        assert_eq!(events.len(), 9, "side buttons stay with the app");
+        let reported_buttons = MouseButton::all()
+            .into_iter()
+            .filter(|button| !matches!(button, MouseButton::Navigate(_)));
+        for (events, button) in events.chunks_exact(3).zip(reported_buttons) {
             assert_eq!(
                 events.iter().map(|event| event.action).collect::<Vec<_>>(),
                 [
@@ -2974,7 +2980,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn horizontal_swipe_switches_tabs_only_when_enabled_and_leaves_vertical_scrolling(
+    fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
         cx: &mut TestAppContext,
     ) {
         let switched = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -2988,7 +2994,7 @@ mod tests {
             let events = switched.clone();
             cx.update(|cx| {
                 cx.subscribe(&pane, move |_, event, _| {
-                    if let PaneEvent::SwitchTab(forward) = event {
+                    if let PaneEvent::Navigate(forward) = event {
                         events.borrow_mut().push(*forward);
                     }
                 })
@@ -3020,7 +3026,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn swipe_momentum_in_the_next_pane_does_not_switch_again_and_diagonal_still_scrolls(
+    fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_scrolls(
         cx: &mut TestAppContext,
     ) {
         let switched = std::rc::Rc::new(std::cell::RefCell::new(0));
@@ -3033,7 +3039,7 @@ mod tests {
             let count = switched.clone();
             cx.update(|cx| {
                 cx.subscribe(&pane, move |_, event, _| {
-                    if matches!(event, PaneEvent::SwitchTab(_)) {
+                    if matches!(event, PaneEvent::Navigate(_)) {
                         *count.borrow_mut() += 1;
                     }
                 })

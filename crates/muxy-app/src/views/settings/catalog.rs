@@ -913,9 +913,9 @@ pub(super) const SETTINGS: &[Setting] = &[
     },
     Setting {
         id: "swipe-switch-tabs",
-        label: tr_key!("Swipe to switch tabs"),
+        label: tr_key!("Swipe to go back and forward"),
         description: tr_key!(
-            "Swipe left or right with two fingers over the terminal to select the previous or next tab."
+            "Swipe right or left with two fingers over the terminal to go back or forward."
         ),
         category: Category::Terminal,
         section: tr_key!("Input"),

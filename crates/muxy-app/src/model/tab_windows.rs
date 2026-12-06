@@ -54,6 +54,10 @@ pub(crate) struct TabWindows {
 }
 
 impl TabWindows {
+    pub(crate) fn key(&self) -> Option<TabWindowId> {
+        self.key
+    }
+
     pub(crate) fn handle(&self, id: TabWindowId) -> Option<WindowHandle<TabWindowView>> {
         self.open.get(&id).copied()
     }
@@ -137,6 +141,7 @@ impl AppModel {
             Surface::Main => None,
             Surface::Tab(id) => Some(id),
         };
+        self.record_location();
     }
 
     pub(crate) fn header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
@@ -370,7 +375,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         if active {
-            self.tab_windows.key = Some(id);
+            self.enter_surface(Surface::Tab(id));
             self.tab_windows.focus.insert(id);
             if self.path.with_file_name("terminal.toml").exists() {
                 self.reload_configuration(cx);
@@ -458,6 +463,7 @@ impl AppModel {
         }
         self.tab_windows.focus.insert(id);
         self.tab_windows.key = Some(id);
+        self.record_location();
         if let Some(handle) = self.tab_windows.handle(id) {
             cx.defer(move |cx| {
                 let _ = handle.update(cx, |_, window, _| window.activate_window());

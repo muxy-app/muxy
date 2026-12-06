@@ -107,9 +107,11 @@ impl AppModel {
             self.dismiss_overlay(cx);
             return;
         }
-        self.select_project(project, cx);
-        self.select_tab(tab, cx);
-        self.focus_pane(pane, cx);
+        self.navigating(cx, |model, cx| {
+            model.select_project(project, cx);
+            model.select_tab(tab, cx);
+            model.focus_pane(pane, cx);
+        });
         self.dismiss_overlay(cx);
         self.focus_owner.request_active_pane();
         self.raise_window(cx);
@@ -209,8 +211,10 @@ impl AppModel {
                 .unwrap_or_else(ServerId::local),
             cx,
         );
-        self.select_project(project, cx);
-        self.select_tab(tab, cx);
+        self.navigating(cx, |model, cx| {
+            model.select_project(project, cx);
+            model.select_tab(tab, cx);
+        });
         let Some(source) = self.active_pane().filter(|pane| {
             self.state.pane_window(*pane).is_none()
                 && self

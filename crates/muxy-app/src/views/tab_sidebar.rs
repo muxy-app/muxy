@@ -569,8 +569,10 @@ fn new_tab_button(project: &Project, model: &AppModel, cx: &mut Context<AppModel
             )
             .on_click(cx.listener(move |model, _, window, cx| {
                 cx.stop_propagation();
-                model.select_project(id, cx);
-                model.new_tab(cx);
+                model.navigating(cx, |model, cx| {
+                    model.select_project(id, cx);
+                    model.new_tab(cx);
+                });
                 model.focus_active(window, cx);
             })),
         )
