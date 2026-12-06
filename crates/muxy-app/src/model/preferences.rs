@@ -34,6 +34,7 @@ pub(crate) enum Change {
     Rail(bool),
     PaneHeaders(bool),
     OpenInAppButton(bool),
+    TopBarButtons(bool),
     Tips(bool),
     RememberProjectsWithoutTabs(bool),
     SidebarServers(bool),
@@ -715,6 +716,10 @@ impl AppModel {
             }
             Change::OpenInAppButton(value) => {
                 settings.appearance.open_in_app_button = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
+            Change::TopBarButtons(value) => {
+                settings.appearance.top_bar_buttons_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::Tips(value) => {
@@ -1519,6 +1524,7 @@ fn change_id(change: &Change) -> &str {
         Change::Rail(_) => "rail",
         Change::PaneHeaders(_) => "pane-headers",
         Change::OpenInAppButton(_) => "open-in-app-button",
+        Change::TopBarButtons(_) => "top-bar-buttons",
         Change::Tips(_) => "tips",
         Change::RememberProjectsWithoutTabs(_) => "remember-projects-without-tabs",
         Change::SidebarServers(_) => "sidebar-servers",

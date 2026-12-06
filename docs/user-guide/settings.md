@@ -15,7 +15,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | General | Closing behavior, file types, defaults, and opener rules, window size, worktree locations |
 | Quick Terminal | Global shortcut, pinning, size, transparency |
 | Composer | Clearing, image submission, font |
-| Appearance | Language, light and dark themes, interface size, sidebar, sidebar footer, status bar, rail, pane headers, the Open in App button, tips |
+| Appearance | Language, light and dark themes, interface size, sidebar, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
 | Keyboard | Every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
 | Commands | Your own commands, each run in a new tab, with optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
@@ -167,6 +167,14 @@ The sidebar footer holds the Extensions, Remote Servers and Settings buttons.
 Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The
 Settings button does not move to the top bar then: open Settings with `Cmd+,`
 (`Ctrl+,` on Linux and Windows) and extensions from the command palette.
+
+Turn off **Show top bar buttons** in **Settings → Appearance**, or run
+**Toggle Top Bar Buttons** from the command palette, to hide the back and
+forward arrows and the built-in buttons at the top of the window: Open in App,
+existing terminals, new browser tab, zoom, layouts, Agent Sessions and the
+Settings button that a collapsed sidebar moves there. The sidebar and rail
+toggles, extension buttons and window controls stay. What the hidden buttons
+do stays in the command palette and on their shortcuts.
 
 ## Backup and restore
 

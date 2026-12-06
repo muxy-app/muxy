@@ -12,7 +12,7 @@ use crate::model::AppModel;
 use crate::model::project_apps::Listed;
 
 fn shown(model: &AppModel) -> Option<&Listed> {
-    if !model.appearance.open_in_app_button {
+    if !model.appearance.open_in_app_button || !model.appearance.top_bar_buttons_visible {
         return None;
     }
     model.project_apps_directory()?;

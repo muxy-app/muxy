@@ -134,6 +134,28 @@ fn sidebar_footer_is_shown_unless_the_saved_settings_hide_it() -> Result {
 }
 
 #[test]
+fn top_bar_buttons_are_shown_unless_the_saved_settings_hide_them() -> Result {
+    let fixture = Fixture::new()?;
+    for (source, visible) in [
+        ("[appearance]\nopen_in_app_button = false\n", true),
+        ("[appearance]\ntop_bar_buttons_visible = false\n", false),
+    ] {
+        let path = fixture.write("settings.toml", source)?;
+        let mut settings = Settings::load(&path)?;
+        assert_eq!(settings.appearance.top_bar_buttons_visible, visible);
+
+        let previous = settings.appearance.clone();
+        settings.appearance.tips_visible = false;
+        settings.appearance = settings.appearance.save_changes(&previous, &path)?;
+        assert_eq!(
+            Settings::load(&path)?.appearance.top_bar_buttons_visible,
+            visible
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn agents_panel_visibility_preserves_saved_choices_and_older_settings() -> Result {
     let fixture = Fixture::new()?;
     for (source, visible) in [

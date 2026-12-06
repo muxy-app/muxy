@@ -29,7 +29,7 @@ use super::{
     ShowWelcomeTour, SplitDown, SplitRight, SwitchProject, SwitchWorkspace, SwitchWorktree,
     ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
     ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
-    ToggleTabPin, ToggleThemePicker, ToggleWorktrees, ToggleZoomPane, Zoom,
+    ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
 use crate::model::AppModel;
 use crate::model::browsers::BrowserAction;
@@ -659,6 +659,12 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Toggle Status Bar Show Hide")
     .run(|model, _, cx| model.toggle_status_bar(cx)),
+    row::<ToggleTopBarButtons>(
+        ShortcutId::ToggleTopBarButtons,
+        Label::Key(tr_key!("Toggle Top Bar Buttons")),
+    )
+    .keywords("Toggle Top Bar Toolbar Title Bar Buttons Show Hide Zen Minimal")
+    .run(|model, _, cx| model.toggle_top_bar_buttons(cx)),
     row::<SwitchProject>(
         ShortcutId::SwitchProject,
         Label::Key(tr_key!("Switch Project…")),

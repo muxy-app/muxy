@@ -50,7 +50,8 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
     #[cfg(target_os = "macos")]
     let _ = window;
     let project = model.state.current_project();
-    let available = project.status() == muxy_app_core::ProjectStatus::Available;
+    let buttons = model.appearance.top_bar_buttons_visible;
+    let available = buttons && project.status() == muxy_app_core::ProjectStatus::Available;
     let existing_count = if available {
         model.existing_terminal_count()
     } else {
@@ -66,7 +67,7 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
     });
     let settings = model.settings_button_in_top_bar();
     let rail = super::rail::toggle(model, cx);
-    let controls = 1
+    let controls = u8::from(buttons)
         + u8::from(settings)
         + u8::from(rail.is_some())
         + u8::from(existing_count > 0)
@@ -108,7 +109,9 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
             bar.child(super::project_layouts::button(model, cx))
         })
         .child(model.extension_toolbar(cx))
-        .child(super::agent_sessions::button(model, cx))
+        .when(buttons, |bar| {
+            bar.child(super::agent_sessions::button(model, cx))
+        })
         .when(settings, |bar| {
             bar.child(super::tab_strip::settings_button(model, cx))
         })
@@ -275,6 +278,7 @@ pub(crate) fn navigation(
     let m = model.metrics;
     let theme = &model.theme;
     let toggle = sidebar_toggle(model, cx);
+    let arrows = model.appearance.top_bar_buttons_visible;
     background("titlebar-navigation")
         .occlude()
         .absolute()
@@ -317,12 +321,16 @@ pub(crate) fn navigation(
                             .child("Muxy"),
                     )
                 })
-                .child(arrow(model, false, cx))
-                .child(arrow(model, true, cx))
+                .when(arrows, |bar| {
+                    bar.child(arrow(model, false, cx))
+                        .child(arrow(model, true, cx))
+                })
             } else {
                 bar.gap(m.spacing1())
-                    .child(arrow(model, false, cx))
-                    .child(arrow(model, true, cx))
+                    .when(arrows, |bar| {
+                        bar.child(arrow(model, false, cx))
+                            .child(arrow(model, true, cx))
+                    })
                     .child(toggle)
             }
         })
@@ -373,15 +381,25 @@ pub(crate) fn initial_traffic_lights(
 }
 
 pub(super) fn navigation_width(model: &AppModel, _: &Window) -> f32 {
-    if cfg!(target_os = "linux") {
-        return f32::from(model.metrics.sidebar_collapsed_width() + model.metrics.scaled(52.0));
-    }
-    let arrows = model.metrics.navigation_arrows_width();
-    f32::from(if cfg!(target_os = "macos") {
-        model.metrics.traffic_light_width() + arrows
+    let m = model.metrics;
+    let hidden_arrows = if model.appearance.top_bar_buttons_visible {
+        0.0
     } else {
-        arrows
-    })
+        f32::from(m.scaled(22.0) * 2.0)
+            + if cfg!(target_os = "linux") {
+                0.0
+            } else {
+                f32::from(m.spacing1() * 2.0)
+            }
+    };
+    let width = if cfg!(target_os = "linux") {
+        m.sidebar_collapsed_width() + m.scaled(52.0)
+    } else if cfg!(target_os = "macos") {
+        m.traffic_light_width() + m.navigation_arrows_width()
+    } else {
+        m.navigation_arrows_width()
+    };
+    f32::from(width) - hidden_arrows
 }
 
 fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElement {

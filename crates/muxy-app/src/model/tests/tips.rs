@@ -208,6 +208,61 @@ fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &m
     }
 }
 
+#[gpui::test]
+fn hidden_top_bar_buttons_leave_the_sidebar_toggle_and_a_narrower_title_bar(
+    cx: &mut TestAppContext,
+) {
+    let mut widths = Vec::new();
+    for shown in [true, false] {
+        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        let (_view, cx) = cx.add_window_view(|window, cx| {
+            let mut model = AppModel::new(boot, window, cx);
+            model.appearance.layout = AppLayout::ProjectFocused;
+            model.appearance.sidebar_expanded = false;
+            model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Hidden;
+            model.appearance.top_bar_buttons_visible = shown;
+            model
+        });
+        cx.simulate_resize(size(px(1200.0), px(800.0)));
+        cx.run_until_parked();
+        for button in [
+            "nav-back",
+            "nav-forward",
+            "toggle-agent-sessions",
+            "settings-button",
+        ] {
+            assert_eq!(cx.debug_bounds(button).is_some(), shown, "{button}");
+        }
+        assert!(cx.debug_bounds("sidebar-toggle").is_some());
+        assert!(cx.debug_bounds("titlebar-actions").is_some());
+        widths.push(navigation_width(cx));
+    }
+    assert!(widths[1] < widths[0]);
+}
+
+#[gpui::test]
+fn toggling_the_top_bar_buttons_saves_the_choice(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    for shown in [false, true] {
+        cx.dispatch_action(crate::views::workspace::ToggleTopBarButtons);
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| {
+            assert_eq!(model.appearance.top_bar_buttons_visible, shown);
+            let saved =
+                muxy_app_core::settings::Settings::load(&model.configuration_path("settings.toml"))
+                    .expect("saved settings");
+            assert_eq!(saved.appearance.top_bar_buttons_visible, shown);
+        });
+    }
+}
+
+fn navigation_width(cx: &mut VisualTestContext) -> gpui::Pixels {
+    cx.debug_bounds("titlebar-navigation")
+        .expect("titlebar navigation")
+        .size
+        .width
+}
+
 fn assert_settings_button(cx: &mut VisualTestContext, in_footer: bool, case: impl std::fmt::Debug) {
     let button = cx.debug_bounds("settings-button").expect("settings button");
     let actions = cx

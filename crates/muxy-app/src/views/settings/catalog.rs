@@ -427,6 +427,15 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Interface"),
     },
     Setting {
+        id: "top-bar-buttons",
+        label: tr_key!("Show top bar buttons"),
+        description: tr_key!(
+            "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way."
+        ),
+        category: Category::Appearance,
+        section: tr_key!("Interface"),
+    },
+    Setting {
         id: "sidebar-collapsed-style",
         label: tr_key!("Collapsed sidebar style"),
         description: tr_key!(
