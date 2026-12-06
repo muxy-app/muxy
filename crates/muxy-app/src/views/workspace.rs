@@ -103,6 +103,7 @@ actions!(
         SwitchWorkspace,
         ShowServers,
         ToggleStatusBar,
+        ToggleTopBarButtons,
         OpenKeyboardShortcuts,
         RenameTab,
         ResetTabTitle,

@@ -119,6 +119,12 @@ pub(super) fn rows(
             Change::OpenInAppButton(!appearance.open_in_app_button),
         ),
         (
+            "top-bar-buttons",
+            tr_key!("Show top bar buttons"),
+            appearance.top_bar_buttons_visible,
+            Change::TopBarButtons(!appearance.top_bar_buttons_visible),
+        ),
+        (
             "confirm-process",
             tr_key!("Confirm before closing a running process"),
             pane.snapshot.settings.window.confirm_running_process,

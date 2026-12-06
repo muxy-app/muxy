@@ -499,7 +499,9 @@ impl AppModel {
     }
 
     pub(crate) fn settings_button_in_top_bar(&self) -> bool {
-        self.appearance.sidebar_footer_visible && !self.sidebar_footer_shown()
+        self.appearance.top_bar_buttons_visible
+            && self.appearance.sidebar_footer_visible
+            && !self.sidebar_footer_shown()
     }
 
     pub(crate) fn sidebar_footer_shown(&self) -> bool {

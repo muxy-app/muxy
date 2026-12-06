@@ -249,6 +249,7 @@ pub enum ShortcutId {
     ShowServers,
     ReloadConfiguration,
     ToggleStatusBar,
+    ToggleTopBarButtons,
     OpenKeyboardShortcuts,
     RenameTab,
     ResetTabTitle,
@@ -1600,6 +1601,12 @@ pub const ALL: &[Shortcut] = &[
     },
     Shortcut {
         id: "toggle_status_bar",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "toggle_top_bar_buttons",
         keys: &[],
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[],
