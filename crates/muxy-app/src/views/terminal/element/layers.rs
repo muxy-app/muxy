@@ -16,6 +16,11 @@ enum Shapes {
 }
 
 impl Paths {
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.groups.len()
+    }
+
     pub(super) fn push(&mut self, path: (Path<Pixels>, Hsla)) {
         self.groups.push(PathGroup {
             bounds: None,
