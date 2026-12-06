@@ -94,9 +94,11 @@ impl AppModel {
         if self.raise_pane_window(pane, cx) {
             return Ok(false);
         }
-        self.select_project(project, cx);
-        self.select_tab(tab, cx);
-        self.focus_pane(pane, cx);
+        self.navigating(cx, |model, cx| {
+            model.select_project(project, cx);
+            model.select_tab(tab, cx);
+            model.focus_pane(pane, cx);
+        });
         Ok(self.active_pane() == Some(pane))
     }
 

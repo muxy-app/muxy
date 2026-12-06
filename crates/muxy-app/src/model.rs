@@ -69,6 +69,7 @@ use muxy_client::ClientEvent;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
+use crate::navigation::{Location, Step};
 use crate::views::overlays::Overlay;
 use crate::views::terminal::colors::Palette;
 use crate::views::terminal::pane::{PaneEvent, PaneState, Screen, TerminalPane};
@@ -458,32 +459,130 @@ impl AppModel {
     }
 
     pub(crate) fn navigate(&mut self, forward: bool, cx: &mut Context<Self>) {
-        if let Some((index, (project, tab))) = self.navigation.target(forward, |(project, tab)| {
-            self.navigation_target_exists(project, tab)
-        }) && self.state.select_tab(project, tab).is_ok()
-        {
-            self.navigation.commit(index);
-            self.reveal_server(self.state.current_project().server_id, cx);
-            self.changed(cx);
-            self.focus_owner.request_active_pane();
-            self.connect_on_demand(self.state.current_project().server_id, cx);
+        if self.quitting != Quitting::Idle {
+            return;
+        }
+        self.record_location();
+        match self.navigation_step(forward) {
+            Some(Step::Page) => {
+                if let Some(view) = self.active_browser() {
+                    view.update(cx, |view, cx| {
+                        if forward {
+                            view.go_forward(cx);
+                        } else {
+                            view.go_back(cx);
+                        }
+                    });
+                }
+            }
+            Some(Step::Location(index, location)) => {
+                let before = self.current_location();
+                let held = self.navigation.hold();
+                let windowed = location
+                    .tab
+                    .and_then(|tab| self.tab(tab))
+                    .is_some_and(muxy_app_core::Tab::detached);
+                if !windowed {
+                    self.show_main_window(cx);
+                }
+                match location.tab {
+                    Some(tab) => self.select_tab(tab, cx),
+                    None => self.select_project(location.project, cx),
+                }
+                self.navigation.release(held);
+                if let Some(after) = self.current_location()
+                    && Some(after) != before
+                {
+                    self.navigation.arrive(index, after);
+                }
+                self.focus_owner.request_active_pane();
+                cx.notify();
+            }
+            None => {}
         }
     }
 
-    fn navigation_target_exists(&self, project: ProjectId, tab: TabId) -> bool {
-        self.state.project(project).is_some_and(|project| {
-            project.status() == ProjectStatus::Available
-                && self.project_listed(project)
-                && project.listed_tabs().any(|candidate| candidate.id == tab)
+    pub(crate) fn can_navigate(&self, forward: bool) -> bool {
+        self.navigation_step(forward).is_some()
+    }
+
+    fn navigation_step(&self, forward: bool) -> Option<Step> {
+        let page = self.active_pane().is_some_and(|pane| {
+            self.browsers
+                .views
+                .get(&pane)
+                .is_some_and(|surface| surface.page_history(forward))
+        });
+        self.navigation
+            .step(forward, page, self.current_location(), |location| {
+                self.resolve_location(location)
+            })
+    }
+
+    pub(crate) fn current_location(&self) -> Option<Location> {
+        if let Some((project, tab, window)) = self
+            .tab_windows
+            .key()
+            .and_then(|id| self.state.tab_window(id))
+            && (!window.is_floating() || self.float_shown(window.id))
+        {
+            return Some(Location {
+                project: project.id,
+                tab: Some(tab.id),
+            });
+        }
+        let project = self.state.current_project();
+        if project.status() != ProjectStatus::Available || !self.project_listed(project) {
+            return None;
+        }
+        let tab = if self.main_visible_tabs().is_empty() {
+            None
+        } else {
+            self.state.window().selected_tab.get(&project.id).copied()
+        };
+        Some(Location {
+            project: project.id,
+            tab,
         })
     }
 
-    pub(crate) fn can_navigate(&self, forward: bool) -> bool {
-        self.navigation
-            .target(forward, |(project, tab)| {
-                self.navigation_target_exists(project, tab)
-            })
-            .is_some()
+    fn resolve_location(&self, location: Location) -> Option<Location> {
+        let project = self.state.project(location.project)?;
+        if project.status() != ProjectStatus::Available || !self.project_listed(project) {
+            return None;
+        }
+        let Some(tab) = location.tab else {
+            let selected = self.state.window().selected_tab.get(&project.id);
+            let tab = selected.filter(|tab| project.listed_tabs().any(|item| item.id == **tab));
+            return Some(Location {
+                project: project.id,
+                tab: tab.copied(),
+            });
+        };
+        let tab = project.tabs.iter().find(|item| item.id == tab)?;
+        let reachable = tab
+            .window
+            .as_ref()
+            .is_none_or(|window| window.active_pane().is_some());
+        reachable.then_some(location)
+    }
+
+    pub(crate) fn record_location(&mut self) {
+        if let Some(location) = self.current_location() {
+            self.navigation.record(location);
+        }
+    }
+
+    pub(crate) fn navigating<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Self, &mut Context<Self>) -> R,
+    ) -> R {
+        let held = self.navigation.hold();
+        let result = change(self, cx);
+        self.navigation.release(held);
+        self.record_location();
+        result
     }
 
     fn activation_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -749,11 +848,7 @@ impl AppModel {
         model.save_bounds(window, cx);
         model.save(cx);
         model.focus.focus(window);
-        if let Some(tab) = model.active_tab() {
-            model
-                .navigation
-                .record((model.state.current_project().id, tab));
-        }
+        model.record_location();
         Self::start_diagnostics(cx);
         model.start_update_checks(cx);
         model.start_tips(window, cx);
@@ -903,6 +998,10 @@ impl AppModel {
     }
 
     pub(crate) fn focus_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        self.navigating(cx, |model, cx| model.switch_pane(pane, cx));
+    }
+
+    fn switch_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
         if let Some(id) = self.state.pane_window(pane) {
             if self.quitting == Quitting::Idle
                 && self.float_shown(id)
@@ -1121,10 +1220,7 @@ impl AppModel {
                 return false;
             }
         }
-        if let Some(tab) = self.active_tab() {
-            self.navigation
-                .record((self.state.current_project().id, tab));
-        }
+        self.record_location();
         self.replay_projects(cx);
         self.connect_for_project_edits(&waiting, cx);
         self.sync_visible(cx);
@@ -1341,6 +1437,10 @@ impl AppModel {
     }
 
     pub(crate) fn select_tab(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        self.navigating(cx, |model, cx| model.switch_tab(tab, cx));
+    }
+
+    fn switch_tab(&mut self, tab: TabId, cx: &mut Context<Self>) {
         if let Some(pane) = self
             .tab(tab)
             .and_then(|tab| tab.window.as_ref())
@@ -1460,10 +1560,7 @@ impl AppModel {
         if self.pending.contains_key(&pane) {
             self.detached_pending.insert(pane);
         }
-        if let Some(tab) = self.active_tab() {
-            self.navigation
-                .record((self.state.current_project().id, tab));
-        }
+        self.record_location();
         self.split_resize.end();
         self.dismiss_overlay(cx);
         self.focus_owner.request_active_pane();
@@ -1736,10 +1833,7 @@ impl AppModel {
                     .copied(),
             );
         }
-        if let Some(tab) = self.active_tab() {
-            self.navigation
-                .record((self.state.current_project().id, tab));
-        }
+        self.record_location();
         self.split_resize.end();
         self.focus_owner.request_active_pane();
         self.sync_visible(cx);
@@ -1841,12 +1935,7 @@ impl AppModel {
         self.state.reveal_current_project();
         self.sync_extension_events(cx);
         self.split_resize.end();
-        let project = self.state.current_project().id;
-        if !self.main_visible_tabs().is_empty()
-            && let Some(tab) = self.state.window().selected_tab.get(&project).copied()
-        {
-            self.navigation.record((project, tab));
-        }
+        self.record_location();
         self.save(cx);
         self.sync_visible(cx);
         cx.notify();
@@ -2129,7 +2218,7 @@ impl AppModel {
                     model.focus_pane(id, cx);
                 }
             }
-            PaneEvent::SwitchTab(forward) => model.cycle_tab(*forward, cx),
+            PaneEvent::Navigate(forward) => model.navigate(*forward, cx),
             PaneEvent::History(request) => model.fetch_history(id, *request, cx),
             PaneEvent::ImageFrames { image, keys } => {
                 model.fetch_image_frames(id, *image, keys.clone(), cx);
@@ -3351,6 +3440,7 @@ pub(crate) mod tests {
     mod links;
     #[cfg(unix)]
     mod manage_servers;
+    mod navigation;
     mod new_tab;
     mod onboarding;
     mod preferences;

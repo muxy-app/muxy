@@ -193,6 +193,7 @@ impl AppModel {
 
     pub(crate) fn enter_float(&mut self, id: TabWindowId, cx: &mut Context<Self>) {
         self.tab_windows.key = Some(id);
+        self.record_location();
         self.tab_windows.request_focus(id);
         self.raise_floating(&panel(id), cx);
         cx.notify();
@@ -226,11 +227,13 @@ impl AppModel {
             return;
         }
         self.state.set_floats_hidden(false);
-        if elsewhere {
-            self.select_project(project, cx);
-        }
-        self.changed(cx);
-        self.enter_float(id, cx);
+        self.navigating(cx, |model, cx| {
+            if elsewhere {
+                model.select_project(project, cx);
+            }
+            model.changed(cx);
+            model.enter_float(id, cx);
+        });
     }
 
     pub(crate) fn set_float_scope(

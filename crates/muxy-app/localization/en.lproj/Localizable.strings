@@ -1955,8 +1955,8 @@
 "Stopping…" = "Stopping…";
 "Suggestions" = "Suggestions";
 "Swatchpalette" = "Swatchpalette";
-"Swipe left or right with two fingers over the terminal to select the previous or next tab." = "Swipe left or right with two fingers over the terminal to select the previous or next tab.";
-"Swipe to switch tabs" = "Swipe to switch tabs";
+"Swipe right or left with two fingers over the terminal to go back or forward." = "Swipe right or left with two fingers over the terminal to go back or forward.";
+"Swipe to go back and forward" = "Swipe to go back and forward";
 "Switch Project…" = "Switch Project…";
 "Switch Workspace…" = "Switch Workspace…";
 "Switch Worktree…" = "Switch Worktree…";

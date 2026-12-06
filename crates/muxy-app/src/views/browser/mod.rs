@@ -29,6 +29,7 @@ pub(crate) enum BrowserViewEvent {
     Shortcut(gpui::Keystroke),
     Escape,
     Navigated(Option<String>),
+    HistoryChanged,
     TitleChanged,
     OpenTab(String),
     Close,
@@ -333,6 +334,7 @@ impl BrowserView {
             } => {
                 self.page.can_go_back = can_go_back;
                 self.page.can_go_forward = can_go_forward;
+                cx.emit(BrowserViewEvent::HistoryChanged);
             }
             BrowserEvent::FaviconChanged { url } => cx.emit(BrowserViewEvent::Favicon(url)),
             BrowserEvent::NewWindowRequested { url } => {
