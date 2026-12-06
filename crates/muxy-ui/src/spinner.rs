@@ -188,6 +188,14 @@ pub struct MotionObserver {
     )>,
 }
 
+impl std::fmt::Debug for MotionObserver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MotionObserver")
+            .field("observers", &self.observers.len())
+            .finish()
+    }
+}
+
 impl MotionObserver {
     pub fn new(changed: impl Fn() + Clone + 'static) -> Self {
         let observe = |center: Retained<NSNotificationCenter>, name: &NSNotificationName| {
