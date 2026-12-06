@@ -173,7 +173,7 @@ fn focusing_a_tab_window_is_a_step(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
-        model.move_tab_to_window(windowed, None, None, cx)
+        model.move_tab_to_window(windowed, None, None, cx);
     });
     cx.run_until_parked();
     view.update(cx, |model, cx| {
