@@ -311,7 +311,7 @@ impl AppModel {
             return;
         }
         let leaving = self.key_float().is_some();
-        self.enter_surface(Surface::Main);
+        self.tab_windows.key = None;
         if leaving {
             cx.notify();
         }

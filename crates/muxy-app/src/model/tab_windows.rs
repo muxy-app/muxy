@@ -375,7 +375,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         if active {
-            self.tab_windows.key = Some(id);
+            self.enter_surface(Surface::Tab(id));
             self.tab_windows.focus.insert(id);
             if self.path.with_file_name("terminal.toml").exists() {
                 self.reload_configuration(cx);
