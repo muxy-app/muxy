@@ -111,7 +111,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    READ["Reader"] -->|"input, acks, pings"| FAST["Handled right away"]
+    READ["Reader"] -->|"input, acks, pings, resizes"| FAST["Handled right away"]
     READ -->|"everything else"| WORKER["Ordered background worker"]
     OUTBOX["Outbox<br/>control messages first<br/>one merged frame per session"] --> WRITE["Writer"]
 ```

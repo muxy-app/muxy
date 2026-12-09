@@ -169,6 +169,10 @@ impl Requests {
         let connection = &self.connection;
         match body {
             RequestBody::Ping => Ok(Some(ReplyBody::Pong)),
+            RequestBody::Resize { channel, size } => {
+                connection.resize(channel, id, size)?;
+                Ok(None)
+            }
             RequestBody::Exec(request) => {
                 self.commands.start(
                     request,
@@ -428,10 +432,6 @@ pub(super) fn ordered_request(
             connection.detach(channel)?;
             ReplyBody::Detached
         }
-        RequestBody::Resize { channel, size } => {
-            connection.resize(channel, id, size)?;
-            return Ok(None);
-        }
         RequestBody::ClearScreen(channel) => {
             let handle = connection.handle(channel).ok_or_else(|| {
                 ServerError::new(ErrorCode::UnknownChannel, "terminal is no longer attached")
@@ -470,6 +470,7 @@ pub(super) fn ordered_request(
         }
         RequestBody::Upload(chunk) => ReplyBody::Uploaded(registry.upload(&chunk)?),
         RequestBody::Ping
+        | RequestBody::Resize { .. }
         | RequestBody::RegisterPush(_)
         | RequestBody::UnregisterPush
         | RequestBody::Exec(_)

@@ -1,5 +1,5 @@
 use crate::{Client, ClientError, Request};
-use muxy_protocol::{CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody};
+use muxy_protocol::{CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody, Size};
 use std::time::Duration;
 
 impl Client {
@@ -37,6 +37,17 @@ impl Client {
             crate::client::DEFAULT_TIMEOUT,
             |body| match body {
                 ReplyBody::Detached => Ok(()),
+                body => Err(ClientError::UnexpectedReply(Box::new(body))),
+            },
+        )
+    }
+
+    pub fn resize_async(&self, channel: ChannelId, size: Size) -> Request<()> {
+        self.request_async(
+            RequestBody::Resize { channel, size },
+            crate::client::DEFAULT_TIMEOUT,
+            |body| match body {
+                ReplyBody::Resized => Ok(()),
                 body => Err(ClientError::UnexpectedReply(Box::new(body))),
             },
         )

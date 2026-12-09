@@ -582,3 +582,75 @@ fn a_session_the_cli_creates_answers_color_queries_with_the_desktop_colors()
     assert!(answer.contains("rgb:1212/3434/5656"), "{answer:?}");
     Ok(())
 }
+
+#[test]
+fn a_resize_is_answered_while_a_slow_request_holds_the_ordered_worker()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::time::Duration;
+
+    use muxy_protocol::wire::{Decoder, Encoder};
+    use muxy_protocol::{
+        CONTROL, ChannelId, ErrorCode, Message, ReplyBody, RequestBody, RequestId, Size,
+    };
+
+    let (sender, _requests) = mpsc::channel();
+    let registry = Arc::new(Registry::new(ServerSettings::default(), sender));
+    let (client, server) = muxy_protocol::transport::socket_pair()?;
+    let serving = Arc::clone(&registry);
+    let connection = std::thread::spawn(move || super::serve(Box::new(server), serving));
+    client.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let mut decoder = Decoder::new(client.try_clone()?);
+    let mut encoder = Encoder::new(client.try_clone()?);
+    encoder.send(
+        CONTROL,
+        &Message::Hello {
+            versions: muxy_protocol::SUPPORTED.to_vec(),
+        },
+    )?;
+    assert!(matches!(
+        decoder.next()?,
+        (CONTROL, Message::HelloReply { .. })
+    ));
+
+    let held = registry.session_operation();
+    let (discard, resize) = (RequestId(1), RequestId(2));
+    encoder.send(
+        CONTROL,
+        &Message::Request {
+            id: discard,
+            body: RequestBody::DiscardSession(muxy_protocol::SessionId::new(9).ok_or("zero")?),
+        },
+    )?;
+    encoder.send(
+        CONTROL,
+        &Message::Request {
+            id: resize,
+            body: RequestBody::Resize {
+                channel: ChannelId(1),
+                size: Size { cols: 80, rows: 24 },
+            },
+        },
+    )?;
+    match decoder.next()? {
+        (
+            CONTROL,
+            Message::Reply {
+                id,
+                body: ReplyBody::Error(error),
+            },
+        ) if id == resize && error.code == ErrorCode::UnknownChannel => {}
+        other => return Err(format!("expected the resize reply first, got {other:?}").into()),
+    }
+    drop(held);
+    match decoder.next()? {
+        (CONTROL, Message::Reply { id, .. }) if id == discard => {}
+        other => return Err(format!("expected the discard reply, got {other:?}").into()),
+    }
+
+    client.shutdown(std::net::Shutdown::Both)?;
+    connection
+        .join()
+        .map_err(|_| "connection panicked")?
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
