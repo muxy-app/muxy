@@ -62,6 +62,6 @@ pub(super) fn quads(
     )
 }
 
-fn snap(value: Pixels, scale: f32) -> Pixels {
+pub(super) fn snap(value: Pixels, scale: f32) -> Pixels {
     px((f32::from(value) * scale).round() / scale)
 }

@@ -199,6 +199,7 @@ impl TerminalSettings {
             100.0,
         )?;
         bounded("cursor opacity", self.options.cursor_opacity, 0.0, 1.0)?;
+        bounded("minimum contrast", self.options.minimum_contrast, 1.0, 21.0)?;
         if let Some(opacity) = self.options.background_opacity {
             bounded("background opacity", opacity, 0.0, 1.0)?;
         }
@@ -321,6 +322,7 @@ impl TerminalSettings {
             "selection-clear-on-typing" => next.options.selection_clear_on_typing = flag()?,
             "selection-clear-on-copy" => next.options.selection_clear_on_copy = flag()?,
             "bold-is-bright" => next.options.bold_is_bright = flag()?,
+            "minimum-contrast" => next.options.minimum_contrast = number()?,
             "mouse-reporting" => next.options.mouse_reporting = flag()?,
             "scroll-on-keystroke" => next.options.scroll_on_keystroke = flag()?,
             "scroll-on-output" => next.options.scroll_on_output = flag()?,

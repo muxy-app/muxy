@@ -59,6 +59,10 @@ Muxy relies on these changes:
 - Return unavailable native handles for simulated test windows.
 - Release the window lock before resigning a spurious key window on macOS.
 - Composite translucent layers with "over" alpha on macOS.
+- Rasterize glyphs without CoreText font smoothing on macOS. CoreText smooths
+  by default, which widens each stroke by about a third of a pixel and
+  spreads it over an extra pixel column, so text looks heavy and soft next to
+  other terminals.
 - Truncate text from its full runs, and measure it again once its width is
   known.
 - Publish an accessibility tree through AccessKit, and roll its nodes back

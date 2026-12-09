@@ -84,6 +84,7 @@ mod views {
     pub(crate) mod terminal {
         pub(crate) mod clipboard;
         pub(crate) mod colors;
+        pub(crate) mod contrast;
         pub(crate) mod cursor;
         pub(crate) mod element;
         pub(crate) mod find;

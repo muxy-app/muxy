@@ -362,6 +362,7 @@
 "Branch: %@" = "Branch: %@";
 "Branch: %@, or a numbered one if your fork already has it" = "Branch: %@, or a numbered one if your fork already has it";
 "Bright colors for bold text" = "Bright colors for bold text";
+"Brighten or darken text that is too close to its background, keeping its hue. 1 turns it off; 4.5 suits body text." = "Brighten or darken text that is too close to its background, keeping its hue. 1 turns it off; 4.5 suits body text.";
 "Bring history, bookmarks, or sign-ins from a browser on this computer." = "Bring history, bookmarks, or sign-ins from a browser on this computer.";
 "Bring your servers in" = "Bring your servers in";
 "Broadcast to Split Panes" = "Broadcast to Split Panes";
@@ -632,6 +633,7 @@
 "Could not install the update: %@" = "Could not install the update: %@";
 "Could not install update (%@) or restore the previous app (%@). The previous app is at %@" = "Could not install update (%@) or restore the previous app (%@). The previous app is at %@";
 "Could not install update; the previous app was restored: %@" = "Could not install update; the previous app was restored: %@";
+"Could not keep your theme as a custom theme: %@" = "Could not keep your theme as a custom theme: %@";
 "Could not load .muxy/layouts: %@" = "Could not load .muxy/layouts: %@";
 "Could not load layout “%@”: %@" = "Could not load layout “%@”: %@";
 "Could not load logo: %@" = "Could not load logo: %@";
@@ -1217,6 +1219,7 @@
 "Message Fill" = "Message Fill";
 "Migration" = "Migration";
 "Minimize" = "Minimize";
+"Minimum contrast" = "Minimum contrast";
 "Missing application directory" = "Missing application directory";
 "Missing desktop update checksum" = "Missing desktop update checksum";
 "Missing installation directory" = "Missing installation directory";

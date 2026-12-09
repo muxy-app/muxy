@@ -664,7 +664,26 @@ impl AppModel {
             model.save(cx);
             model.flush_composer(cx)
         });
-        let themes = crate::theme::Catalog::load(&boot.state_path.with_file_name("themes"));
+        let theme_directory = boot.state_path.with_file_name("themes");
+        let kept = crate::theme::keep_retired(
+            &theme_directory,
+            [
+                boot.settings.appearance.dark_theme.as_str(),
+                boot.settings.appearance.light_theme.as_str(),
+                boot.settings.quick_terminal.dark_theme.as_str(),
+                boot.settings.quick_terminal.light_theme.as_str(),
+            ],
+        );
+        let mut themes = crate::theme::Catalog::load(&theme_directory);
+        if let Err(error) = kept {
+            themes.errors.push(
+                tr!(
+                    "Could not keep your theme as a custom theme: %@",
+                    error.to_string()
+                )
+                .to_string(),
+            );
+        }
         let (theme, palette) = themes.resolve(boot.settings.appearance.theme(dark), dark);
         let palette = palette.with_options(&boot.terminal.options);
         let metrics = Metrics::new(boot.settings.appearance.interface_size.multiplier());

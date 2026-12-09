@@ -18,6 +18,7 @@ struct Configuration {
 
 struct Row {
     runs: Vec<Run>,
+    selected: Option<std::ops::Range<u16>>,
     position: Point<Pixels>,
     collect_glyphs: bool,
     painting: Rc<RowPainting>,
@@ -64,6 +65,7 @@ impl Rows {
         &mut self,
         index: usize,
         runs: &[Run],
+        selected: Option<&std::ops::Range<u16>>,
         position: Point<Pixels>,
         collect_glyphs: bool,
         renderer: &mut RowRenderer<'_>,
@@ -72,12 +74,13 @@ impl Rows {
         if bypass {
             crate::profiler::count(crate::profiler::Metric::RowCacheMiss, 1);
             let mut painting = RowPainting::default();
-            renderer.row(runs, position, &mut painting, collect_glyphs);
+            renderer.row(runs, selected, position, &mut painting, collect_glyphs);
             return Rc::new(painting);
         }
         let slot = &mut self.entries[index];
         if let Some(row) = slot
             && row.runs == runs
+            && row.selected.as_ref() == selected
             && row.position == position
             && row.collect_glyphs == collect_glyphs
         {
@@ -86,10 +89,11 @@ impl Rows {
         }
         crate::profiler::count(crate::profiler::Metric::RowCacheMiss, 1);
         let mut painting = RowPainting::default();
-        renderer.row(runs, position, &mut painting, collect_glyphs);
+        renderer.row(runs, selected, position, &mut painting, collect_glyphs);
         let painting = Rc::new(painting);
         *slot = Some(Row {
             runs: runs.to_vec(),
+            selected: selected.cloned(),
             position,
             collect_glyphs,
             painting: painting.clone(),

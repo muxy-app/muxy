@@ -573,6 +573,7 @@ selection-clear-on-copy = true
 background-opacity = 0.8
 background-opacity-cells = true
 bold-is-bright = true
+minimum-contrast = 4.5
 copy-on-select = clipboard
 mouse-reporting = false
 mouse-scroll-multiplier = precision:2,discrete:4
@@ -596,6 +597,7 @@ window-save-state = always
     assert_eq!(options.cursor_blink, Some(false));
     assert_eq!(options.cursor_text, Some(TerminalColor::CellBackground));
     assert_eq!(options.padding_x, [4.0, 8.0]);
+    assert!((options.minimum_contrast - 4.5).abs() < f32::EPSILON);
     assert_eq!(options.padding_y, [6.0; 2]);
     assert_eq!(
         (options.scroll_precision, options.scroll_discrete),

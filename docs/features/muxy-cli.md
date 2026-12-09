@@ -148,7 +148,7 @@ still waiting. Nothing here answers them or changes what an extension may do.
 ```bash
 muxy config list                          # every setting, defaults included
 muxy config get terminal                  # one table, as TOML
-muxy config set appearance.dark_theme "Builtin Dark"
+muxy config set appearance.dark_theme "Nord"
 muxy config set terminal.font_size 14
 muxy config set 'keymap."settings.focus_navbar"' cmd-l
 muxy config unset terminal.font_size

@@ -12,6 +12,7 @@ pub(crate) struct Palette {
     pub(crate) selection_foreground: Option<muxy_app_core::settings::TerminalColor>,
     pub(crate) selection_background: Option<muxy_app_core::settings::TerminalColor>,
     bold_is_bright: bool,
+    minimum_contrast: f32,
 }
 
 impl Palette {
@@ -93,6 +94,14 @@ impl Palette {
         }
     }
 
+    pub(crate) fn readable(&self, foreground: u32, background: u32, text: &str) -> u32 {
+        if super::contrast::exempt(text) {
+            foreground
+        } else {
+            super::contrast::ensure(foreground, background, self.minimum_contrast)
+        }
+    }
+
     pub(crate) const fn new(dark: bool) -> Self {
         if dark {
             Self {
@@ -100,7 +109,7 @@ impl Palette {
                 foreground: 0xc9_c2_d9,
                 cursor: 0xc9_c2_d9,
                 colors: default_colors([
-                    0x46_40_56, 0xec_48_99, 0x34_d3_99, 0xe0_af_68, 0xc3_70_d3, 0x63_66_f1,
+                    0x46_40_56, 0xec_48_99, 0x34_d3_99, 0xe0_af_68, 0xc3_70_d3, 0x6b_70_fc,
                     0x22_d3_ee, 0xa9_b1_d6, 0x7c_73_93, 0xf4_72_b6, 0x6e_e7_b7, 0xfb_bf_24,
                     0xd9_9b_e5, 0x81_8c_f8, 0x67_e8_f9, 0xc9_c2_d9,
                 ]),
@@ -112,6 +121,7 @@ impl Palette {
                 selection_foreground: None,
                 selection_background: None,
                 bold_is_bright: false,
+                minimum_contrast: 1.0,
             }
         } else {
             Self {
@@ -119,9 +129,9 @@ impl Palette {
                 foreground: 0x1e_1e_2e,
                 cursor: 0x1e_1e_2e,
                 colors: default_colors([
-                    0xd5_d6_db, 0xa3_2d_68, 0x1a_7a_4e, 0x9a_70_24, 0x47_96_f0, 0x7c_3a_ed,
-                    0x0b_71_89, 0x3b_3f_5c, 0x7a_7e_94, 0xec_48_99, 0x34_d3_99, 0xe0_af_68,
-                    0x6b_ab_f5, 0xa7_8b_fa, 0x22_d3_ee, 0x1e_1e_2e,
+                    0xd5_d6_db, 0xa3_2d_68, 0x1a_7a_4e, 0x9a_70_24, 0x3d_8d_e6, 0x7c_3a_ed,
+                    0x0b_71_89, 0x3b_3f_5c, 0x7a_7e_94, 0xec_48_99, 0x0b_9e_6f, 0xb1_82_3a,
+                    0x4e_8d_d5, 0x95_78_e5, 0x1a_98_ab, 0x1e_1e_2e,
                 ]),
                 cursor_color: None,
                 cursor_style: None,
@@ -131,6 +141,7 @@ impl Palette {
                 selection_foreground: None,
                 selection_background: None,
                 bold_is_bright: false,
+                minimum_contrast: 1.0,
             }
         }
     }
@@ -163,6 +174,7 @@ impl Palette {
         self.selection_foreground = options.selection_foreground.or(self.selection_foreground);
         self.selection_background = options.selection_background.or(self.selection_background);
         self.bold_is_bright = options.bold_is_bright;
+        self.minimum_contrast = options.minimum_contrast;
         self
     }
 }
@@ -218,5 +230,53 @@ mod tests {
         assert_eq!(readable_on(0x10_10_10, candidates), 0xee_ee_ee);
         assert_eq!(readable_on(0xf0_f0_f0, candidates), 0x11_11_11);
         assert_eq!(readable_on(0x20_60_e0, candidates), 0xee_ee_ee);
+    }
+
+    #[test]
+    fn cell_text_meets_the_configured_minimum_contrast() {
+        let dim = muxy_protocol::Style {
+            fg: muxy_protocol::Color::Rgb(0x30, 0x30, 0x40),
+            ..muxy_protocol::Style::default()
+        };
+        let hidden = muxy_protocol::Style {
+            fg: muxy_protocol::Color::Rgb(0x50, 0x50, 0x50),
+            bg: muxy_protocol::Color::Rgb(0x50, 0x50, 0x50),
+            ..muxy_protocol::Style::default()
+        };
+        let mut options = muxy_app_core::settings::TerminalOptions::default();
+        let palette = Palette::new(true).with_options(&options);
+        let readable = |palette: &Palette, style, text| {
+            let (foreground, background) = palette.style(style);
+            (palette.readable(foreground, background, text), background)
+        };
+        let (lifted, background) = readable(&palette, dim, "text");
+        assert_ne!(lifted, 0x30_30_40);
+        assert_eq!(background, palette.background);
+        assert!(luminance_ratio(lifted, background) >= 3.0);
+        assert_ne!(readable(&palette, dim, "│ name │").0, 0x30_30_40);
+        assert_eq!(readable(&palette, hidden, "text").0, 0x50_50_50);
+        for art in ["\u{e0b0}", "▀▄█", "─┼─", "\u{1fb00}"] {
+            assert_eq!(readable(&palette, dim, art).0, 0x30_30_40, "{art}");
+        }
+        options.minimum_contrast = 1.0;
+        let off = Palette::new(true).with_options(&options);
+        assert_eq!(readable(&off, dim, "text").0, 0x30_30_40);
+    }
+
+    fn luminance_ratio(first: u32, second: u32) -> f32 {
+        let luminance = |color: u32| {
+            let [_, r, g, b] = color.to_be_bytes();
+            let linear = |channel: u8| {
+                let value = f32::from(channel) / 255.0;
+                if value <= 0.040_45 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        };
+        let (a, b) = (luminance(first), luminance(second));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 }

@@ -505,6 +505,15 @@ pub(super) fn rows(
                     "",
                     cx,
                 ),
+                "minimum-contrast" => slider(
+                    pane,
+                    id,
+                    options.minimum_contrast,
+                    (1.0, 21.0),
+                    0.5,
+                    ":1",
+                    cx,
+                ),
                 "cursor-opacity" => slider(
                     pane,
                     id,
