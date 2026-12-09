@@ -4870,6 +4870,7 @@ version = "2.0.0-beta-0"
 dependencies = [
  "base64 0.22.1",
  "image",
+ "libc",
  "libghostty-vt",
  "muxy-protocol",
  "portable-pty",

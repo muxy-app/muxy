@@ -13,5 +13,6 @@ mod program_status;
 mod progress;
 mod prompts;
 mod pty_env;
+mod pty_hang_up;
 mod resume_reports;
 mod screen;
