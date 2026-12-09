@@ -219,6 +219,40 @@ impl Pty {
         ChildKiller::kill(child).map_err(|error| PtyError::new(PtyStep::Kill, error))
     }
 
+    #[cfg(unix)]
+    #[allow(unsafe_code)]
+    pub fn hang_up(&mut self, grace: std::time::Duration) -> Result<(), PtyError> {
+        if self.try_wait().is_some() {
+            return Ok(());
+        }
+        let pid = libc::pid_t::try_from(self.child_pid)
+            .map_err(|_| PtyError::wrap(PtyStep::Kill, "child process ID is out of range"))?;
+        if unsafe { libc::kill(pid, libc::SIGHUP) } != 0 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() != Some(libc::ESRCH) {
+                return Err(PtyError::new(PtyStep::Kill, error));
+            }
+        }
+        let deadline = std::time::Instant::now() + grace;
+        while std::time::Instant::now() < deadline {
+            if self.try_wait().is_some() {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        match std::process::Child::kill(&mut self.child) {
+            Err(error) if error.kind() != std::io::ErrorKind::InvalidInput => {
+                Err(PtyError::new(PtyStep::Kill, error))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn hang_up(&mut self, _grace: std::time::Duration) -> Result<(), PtyError> {
+        self.kill()
+    }
+
     pub fn child_pid(&self) -> u32 {
         self.child_pid
     }

@@ -314,6 +314,25 @@ fn a_full_event_buffer_preserves_the_only_disconnect_after_history_completion() 
 }
 
 #[test]
+fn a_terminal_resized_quickly_sends_one_size_at_a_time_and_ends_on_the_last() {
+    let mut resizes = resizes::Resizes::default();
+    let size = |cols| Size { cols, rows: 24 };
+    let (left, right) = (ChannelId(1), ChannelId(2));
+    assert_eq!(resizes.request(left, size(80)), Some(size(80)));
+    assert_eq!(resizes.request(right, size(40)), Some(size(40)));
+    assert_eq!(resizes.request(left, size(90)), None);
+    assert_eq!(resizes.request(left, size(100)), None);
+    assert_eq!(resizes.finish(left), Some(size(100)));
+    assert_eq!(resizes.request(left, size(110)), None);
+    assert_eq!(resizes.finish(left), Some(size(110)));
+    assert_eq!(resizes.finish(left), None);
+    assert_eq!(resizes.request(left, size(120)), Some(size(120)));
+    assert_eq!(resizes.finish(right), None);
+    resizes.reset();
+    assert_eq!(resizes.request(left, size(130)), Some(size(130)));
+}
+
+#[test]
 fn resizing_or_detaching_a_session_that_already_ended_shows_no_error() -> TestResult {
     let client = answering_every_request_with(ErrorReply {
         code: ErrorCode::UnknownSession,
@@ -321,7 +340,7 @@ fn resizing_or_detaching_a_session_that_already_ended_shows_no_error() -> TestRe
     })?;
     let target = Target::Local(PathBuf::from("/nonexistent"));
     let size = Size { cols: 80, rows: 24 };
-    assert!(perform(Work::Resize(ChannelId(3), size), &client, &target).is_none());
+    assert!(resize_error(client.resize(ChannelId(3), size)).is_none());
     assert!(perform(Work::Detach(ChannelId(3)), &client, &target).is_none());
     Ok(())
 }
@@ -335,7 +354,7 @@ fn terminal_requests_lost_with_the_connection_show_no_error() -> TestResult {
     client.disconnect();
     let target = Target::Local(PathBuf::from("/nonexistent"));
     let size = Size { cols: 80, rows: 24 };
-    assert!(perform(Work::Resize(ChannelId(3), size), &client, &target).is_none());
+    assert!(resize_error(client.resize(ChannelId(3), size)).is_none());
     assert!(perform(Work::Detach(ChannelId(3)), &client, &target).is_none());
     Ok(())
 }
@@ -346,10 +365,9 @@ fn a_resize_the_server_refuses_for_another_reason_still_shows_an_error() -> Test
         code: ErrorCode::BadSize,
         message: "bad size".to_owned(),
     })?;
-    let target = Target::Local(PathBuf::from("/nonexistent"));
     let size = Size { cols: 80, rows: 24 };
     assert!(matches!(
-        perform(Work::Resize(ChannelId(3), size), &client, &target),
+        resize_error(client.resize(ChannelId(3), size)),
         Some(Update::Error(_))
     ));
     Ok(())

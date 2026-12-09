@@ -26,23 +26,7 @@ impl Requests {
     }
 
     pub(super) fn push(&mut self, work: Work, delivery: &mut Delivery) -> Option<Update> {
-        if let Work::Resize(channel, _) = &work {
-            let previous = self
-                .queued
-                .iter()
-                .enumerate()
-                .rev()
-                .take_while(|(_, work)| matches!(work, Work::Resize(_, _)))
-                .find_map(|(index, work)| {
-                    matches!(work, Work::Resize(previous, _) if previous == channel)
-                        .then_some(index)
-                });
-            if let Some(index) = previous {
-                self.queued.remove(index);
-                self.queued.push_back(work);
-                return None;
-            }
-        } else if self.queued.len() >= MAX_QUEUED_REQUESTS {
+        if self.queued.len() >= MAX_QUEUED_REQUESTS {
             return Some(rejected(
                 work,
                 std::io::Error::new(

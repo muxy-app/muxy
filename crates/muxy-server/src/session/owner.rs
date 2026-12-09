@@ -29,6 +29,7 @@ const SYNC_TIMEOUT: Duration = Duration::from_secs(1);
 const CHECKPOINT: Duration = Duration::from_secs(1);
 const CANCEL: &[u8] = b"\x18";
 const METADATA_POLL: Duration = Duration::from_millis(100);
+const HANG_UP_GRACE: Duration = Duration::from_secs(2);
 
 type Fault = Box<dyn Error + Send + Sync>;
 
@@ -1037,7 +1038,7 @@ impl Owner {
     }
 
     fn terminate(&mut self, reason: ExitReason) -> Result<ExitReason, Fault> {
-        self.shell.pty.kill()?;
+        self.shell.pty.hang_up(HANG_UP_GRACE)?;
         self.shell.pty.wait()?;
         Ok(reason)
     }

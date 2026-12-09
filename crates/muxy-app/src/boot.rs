@@ -417,6 +417,7 @@ pub(crate) enum Work {
     AsyncCompleted(Box<Update>),
     Detach(ChannelId),
     Resize(ChannelId, Size),
+    Resized(ChannelId, Result<(), ClientError>),
     Colors(TerminalColors),
     SessionColors(SessionId, Option<TerminalColors>),
     SessionName {
@@ -483,6 +484,7 @@ impl Work {
             Self::AsyncCompleted(..) => "AsyncCompleted",
             Self::Detach(..) => "Detach",
             Self::Resize(..) => "Resize",
+            Self::Resized(..) => "Resized",
             Self::Colors(..) => "Colors",
             Self::SessionColors(..) => "SessionColors",
             Self::SessionName { .. } => "SessionName",
@@ -625,6 +627,7 @@ pub(crate) fn worker(
     let (sender, work) = mpsc::channel();
     let event_sender = sender.clone();
     let mut requests = requests::Requests::new()?;
+    let mut resizes = resizes::Resizes::default();
     thread::Builder::new()
         .name("muxy-app-client".into())
         .spawn(move || {
@@ -659,6 +662,7 @@ pub(crate) fn worker(
                         generation = requested;
                         delivery = delivery::Delivery::default();
                         requests.reset();
+                        resizes.reset();
                         held.clear();
                         if let Some(client) = client.take() {
                             Client::disconnect(&client);
@@ -677,6 +681,7 @@ pub(crate) fn worker(
                         connecting = false;
                         delivery = delivery::Delivery::default();
                         requests.reset();
+                        resizes.reset();
                         held.clear();
                         if let Some(client) = client.take() {
                             Client::disconnect(&client);
@@ -747,6 +752,22 @@ pub(crate) fn worker(
                         }
                         Vec::new()
                     }
+                    Work::Resize(channel, size) => {
+                        if let Some(client) = &client
+                            && let Some(size) = resizes.request(channel, size)
+                        {
+                            dispatch_resize(client, channel, size, requested, &event_sender);
+                        }
+                        Vec::new()
+                    }
+                    Work::Resized(channel, result) => {
+                        if let Some(client) = &client
+                            && let Some(size) = resizes.finish(channel)
+                        {
+                            dispatch_resize(client, channel, size, requested, &event_sender);
+                        }
+                        resize_error(result).into_iter().collect()
+                    }
                     Work::AsyncCompleted(update) => vec![*update],
                     Work::Flush => delivery.flush(),
                     Work::Completed(update) => delivery.complete(*update),
@@ -804,6 +825,21 @@ fn dispatch_git(
                 generation,
                 Work::AsyncCompleted(Box::new(Update::Git { request, result })),
             ));
+        });
+}
+
+fn dispatch_resize(
+    client: &Client,
+    channel: ChannelId,
+    size: Size,
+    generation: u64,
+    completed: &Worker,
+) {
+    let completed = completed.clone();
+    client
+        .resize_async(channel, size)
+        .on_complete(move |result| {
+            let _ = completed.send((generation, Work::Resized(channel, result)));
         });
 }
 
@@ -1316,7 +1352,6 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
         }
         Work::EndAll(referenced) => return Some(Update::EndedAll(end_all(client, referenced))),
         Work::Detach(channel) => finished_if_gone(client.detach(channel)),
-        Work::Resize(channel, size) => finished_if_gone(client.resize(channel, size)),
         Work::Colors(colors) => client.set_terminal_colors(colors),
         Work::SessionColors(session, colors) => match client.set_session_colors(session, colors) {
             Err(ClientError::Server(reply))
@@ -1368,7 +1403,9 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
         | Work::Event(_)
         | Work::Stop
         | Work::Completed(_)
-        | Work::AsyncCompleted(_) => {
+        | Work::AsyncCompleted(_)
+        | Work::Resize(..)
+        | Work::Resized(..) => {
             return None;
         }
     };
@@ -1377,6 +1414,13 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
 
 fn reported_error(error: &ClientError) -> Option<Update> {
     (!matches!(error, ClientError::Disconnected)).then(|| Update::Error(error.to_string()))
+}
+
+fn resize_error(result: Result<(), ClientError>) -> Option<Update> {
+    finished_if_gone(result)
+        .err()
+        .as_ref()
+        .and_then(reported_error)
 }
 
 fn finished_if_gone(result: Result<(), ClientError>) -> Result<(), ClientError> {
@@ -1551,6 +1595,7 @@ pub(crate) fn missing_session(error: &ClientError) -> bool {
 mod delivery;
 mod project_layouts;
 mod requests;
+mod resizes;
 
 #[cfg(test)]
 mod tests;
