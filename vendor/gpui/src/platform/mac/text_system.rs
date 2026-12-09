@@ -383,6 +383,8 @@ impl MacTextSystemState {
             cx.set_gray_fill_color(0.0, 1.0);
             cx.set_allows_antialiasing(true);
             cx.set_should_antialias(true);
+            cx.set_allows_font_smoothing(false);
+            cx.set_should_smooth_fonts(false);
             cx.set_allows_font_subpixel_positioning(true);
             cx.set_should_subpixel_position_fonts(true);
             cx.set_allows_font_subpixel_quantization(false);
@@ -804,5 +806,62 @@ mod tests {
         let layout = fonts.layout_line(text, px(16.), font_runs);
         assert_eq!(layout.len, 0);
         assert!(layout.runs.is_empty());
+    }
+
+    #[test]
+    fn glyphs_are_rasterized_without_font_smoothing() {
+        use crate::{RenderGlyphParams, point};
+        use core_graphics::{
+            base::CGGlyph,
+            color_space::CGColorSpace,
+            context::{CGContext, CGTextDrawingMode},
+            display::CGPoint,
+        };
+
+        let fonts = MacTextSystem::new();
+        let font_id = fonts.font_id(&font("Menlo")).unwrap();
+        let glyph_id = fonts.glyph_for_char(font_id, 'r').unwrap();
+        let params = RenderGlyphParams {
+            font_id,
+            glyph_id,
+            font_size: px(21.),
+            subpixel_variant: point(0, 0),
+            scale_factor: 2.,
+            is_emoji: false,
+        };
+        let bounds = fonts.glyph_raster_bounds(&params).unwrap();
+        let (_, bytes) = fonts.rasterize_glyph(&params, bounds).unwrap();
+        let ink = |bytes: &[u8]| bytes.iter().map(|&byte| u64::from(byte)).sum::<u64>();
+
+        let reference = |smooth: bool| {
+            let side = 128;
+            let mut bytes = vec![0u8; side * side];
+            let cx = CGContext::create_bitmap_context(
+                Some(bytes.as_mut_ptr() as *mut _),
+                side,
+                side,
+                8,
+                side,
+                &CGColorSpace::create_device_gray(),
+                super::kCGImageAlphaOnly,
+            );
+            cx.translate(32., 32.);
+            cx.scale(2., 2.);
+            cx.set_text_drawing_mode(CGTextDrawingMode::CGTextFill);
+            cx.set_gray_fill_color(0.0, 1.0);
+            cx.set_allows_antialiasing(true);
+            cx.set_should_antialias(true);
+            cx.set_allows_font_smoothing(smooth);
+            cx.set_should_smooth_fonts(smooth);
+            fonts.0.read().fonts[font_id.0]
+                .native_font()
+                .clone_with_font_size(21.)
+                .draw_glyphs(&[glyph_id.0 as CGGlyph], &[CGPoint::new(0., 0.)], cx);
+            ink(&bytes)
+        };
+
+        let (crisp, smoothed) = (reference(false), reference(true));
+        assert!(smoothed > crisp + crisp / 20);
+        assert!(ink(&bytes).abs_diff(crisp) < crisp / 50);
     }
 }

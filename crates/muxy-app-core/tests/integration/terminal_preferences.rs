@@ -6,6 +6,20 @@ use muxy_app_core::settings::{
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
 #[test]
+fn minimum_contrast_turns_on_for_existing_files_and_an_opt_out_survives_saving() -> Result {
+    let existing = TerminalSettings::from_native_source("[options]\nbold_is_bright = true\n")?;
+    assert!((existing.options.minimum_contrast - 3.0).abs() < f32::EPSILON);
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("terminal.toml");
+    TerminalSettings::edit_native(&path, |settings| {
+        settings.set_preference("minimum-contrast", "1")
+    })?;
+    let reloaded = TerminalSettings::load_native(&path)?;
+    assert!((reloaded.options.minimum_contrast - 1.0).abs() < f32::EPSILON);
+    Ok(())
+}
+
+#[test]
 fn selection_word_characters_default_migrate_and_survive_preference_edits() -> Result {
     let defaults = TerminalSettings::from_native_source("[options]\n")?;
     assert_eq!(defaults.options.selection_word_chars, "/.-_~:@?&=%+#");
@@ -114,6 +128,9 @@ fn invalid_edits_and_corrupted_native_files_preserve_saved_preferences() -> Resu
         ("scroll-precision", "inf"),
         ("adjust-cursor-thickness", "-100%"),
         ("font-family", ""),
+        ("minimum-contrast", "0.5"),
+        ("minimum-contrast", "22"),
+        ("minimum-contrast", "NaN"),
     ] {
         assert!(settings.set_preference(id, value).is_err());
         assert_eq!(settings, original);
@@ -276,6 +293,7 @@ fn every_legacy_option_is_editable_and_survives_saving_and_backup_merges() -> Re
     settings.set_preference("palette-2", "#00ff00")?;
     settings.set_preference("palette-2", "")?;
     settings.set_preference("cursor-opacity", "40")?;
+    settings.set_preference("minimum-contrast", "4.5")?;
     settings.set_preference("window-padding-color", "extend-always")?;
     settings.set_preference("keybind-clear-defaults", "true")?;
     let chord = "ctrl-alt-x".parse()?;

@@ -18,6 +18,7 @@ impl Frame {
         outer: Bounds<Pixels>,
         cell: gpui::Size<Pixels>,
         options: &muxy_app_core::settings::TerminalOptions,
+        scale: f32,
     ) -> Self {
         let mut content = Bounds::new(
             outer.origin + point(px(options.padding_x[0]), px(options.padding_y[0])),
@@ -35,6 +36,7 @@ impl Frame {
             content.origin += point(remainder.width / 2.0, remainder.height / 2.0);
             content.size = content.size - remainder;
         }
+        content.origin = content.origin.map(|value| super::block::snap(value, scale));
         Self {
             color: options.padding_color,
             outer,

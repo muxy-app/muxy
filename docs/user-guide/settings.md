@@ -71,6 +71,10 @@ Use **Settings → Terminal** for:
   unused space and a padding color.
 - Background, text, cursor, selection, and the 16 ANSI colors. Each replaces
   the theme's color; leave it empty to use the theme.
+- **Minimum contrast** (3:1 by default): text closer to its background than
+  this is brightened or darkened, keeping its hue, so dim colors that themes
+  and programs pick stay readable. `1` turns it off and `4.5` suits body text.
+  Concealed text and text drawn in its own background color stay hidden.
 - Copy on select, clearing selection when typing or copying, mouse reporting,
   separate trackpad and mouse wheel speeds, and scrolling to live output.
 - **Smooth output scrolling** (off by default): new output slides the view up
@@ -138,9 +142,15 @@ command first if it's missing.
 
 ## Themes
 
-Muxy ships about 490 themes. Pick the app's light and dark themes in
-**Settings → Appearance**, or press `Cmd+Shift+K`. Muxy follows the macOS
-appearance.
+Muxy ships 41 themes, 26 dark and 15 light. Their colors are tuned for
+contrast against their background: text at least 7:1, accent colors at least
+4.5:1 on dark themes and 3:1 on light ones, and dim text at least 3:1. Pick the
+app's light and dark themes in **Settings → Appearance**, or press
+`Cmd+Shift+K`. Muxy follows the macOS appearance.
+
+Earlier versions shipped about 490. If your selected theme is no longer
+included, Muxy saves it to the profile's `themes/` folder unchanged, so it
+keeps working as a custom theme.
 
 Custom themes in the profile's `themes/` folder show up too. The chosen theme
 colors the app and its terminals.

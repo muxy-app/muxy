@@ -28,8 +28,11 @@ pub(super) fn prepare(
     if style.overline {
         line(snap(bounds.top()), foreground);
     }
-    let mut color: Hsla =
-        rgb(palette.resolve(style.underline_color, palette.style(style).0)).into();
+    let mut color: Hsla = if style.underline_color == muxy_protocol::Color::Default {
+        foreground
+    } else {
+        rgb(palette.resolve(style.underline_color, palette.foreground)).into()
+    };
     color.a = foreground.a;
     match style.underline {
         Underline::None => {}

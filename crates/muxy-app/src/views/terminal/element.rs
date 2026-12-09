@@ -75,7 +75,12 @@ pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl In
             let _span = crate::profiler::span(crate::profiler::Metric::TerminalPrepaint);
             let (base_font, font_size, cell) =
                 typography(&view.read(cx).terminal, &palette, window);
-            let frame = padding::Frame::configured(bounds, cell, &view.read(cx).terminal.options);
+            let frame = padding::Frame::configured(
+                bounds,
+                cell,
+                &view.read(cx).terminal.options,
+                window.scale_factor(),
+            );
             let viewport = frame.viewport;
             #[cfg(target_os = "macos")]
             if let Some(native) = &view.read(cx).native_scroll {
@@ -155,13 +160,14 @@ pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl In
                     let history = isize::try_from(grid.history.len()).unwrap_or(isize::MAX);
                     let start = isize::try_from(pane.visible_start(grid)).unwrap_or(isize::MAX);
                     if let Ok(offset) = i16::try_from(history - start) {
-                        let origin = frame.content.origin
+                        let origin = (frame.content.origin
                             + point(
                                 px(0.0),
                                 cell.height * f32::from(offset)
                                     + px(pane.scroll.pixel_remainder(f32::from(cell.height)))
                                     + cell.height * slide,
-                            );
+                            ))
+                        .map(|value| block::snap(value, window.scale_factor()));
                         let graphics = grid.graphics.clone();
                         let live = pane
                             .scroll
@@ -288,7 +294,12 @@ fn typography(
     let sample = window.text_system().shape_line(
         "M".into(),
         font_size,
-        &[text_run(1, Style::default(), palette, &base_font)],
+        &[text_run(
+            1,
+            Style::default(),
+            palette.foreground,
+            &base_font,
+        )],
         None,
     );
     let cell = size(
@@ -302,6 +313,10 @@ fn typography(
         )),
     );
     (base_font, font_size, cell)
+}
+
+fn baseline(cell_height: Pixels, ascent: Pixels, descent: Pixels, scale: f32) -> Pixels {
+    block::snap((cell_height - ascent - descent) / 2.0 + ascent, scale)
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -359,13 +374,16 @@ fn prepare(
     let start = view.visible_start(grid);
     let remainder = view.scroll.pixel_remainder(f32::from(cell.height));
     let slide = view.slide.sampled();
-    let origin = origin + point(px(0.0), px(remainder) + cell.height * slide);
+    let scale = window.scale_factor();
+    let origin = (origin + point(px(0.0), px(remainder) + cell.height * slide))
+        .map(|value| block::snap(value, scale));
     let metrics = window.text_system().shape_line(
         "M".into(),
         font_size,
-        &[text_run(1, Style::default(), palette, base_font)],
+        &[text_run(1, Style::default(), palette.foreground, base_font)],
         None,
     );
+    let baseline = baseline(cell.height, metrics.ascent, metrics.descent, scale);
     let painting_thickens = painting.thicken > 0.0;
     let mut renderer = RowRenderer {
         settings: &view.terminal.font,
@@ -373,7 +391,7 @@ fn prepare(
         palette,
         base_font,
         font_size,
-        metrics: (metrics.ascent, metrics.descent),
+        metrics: (baseline, cell.height - baseline),
         window,
     };
     let count = usize::from(height) + usize::from(remainder < 0.0);
@@ -390,6 +408,7 @@ fn prepare(
         painting.rows.push(rows.prepare(
             count + above,
             runs,
+            None,
             position,
             painting_thickens,
             &mut renderer,
@@ -436,12 +455,12 @@ fn prepare(
             let row =
                 isize::try_from(start + index).ok()? - isize::try_from(grid.history.len()).ok()?;
             let columns = selection.columns(row, grid);
-            (!columns.is_empty() && palette.selection_foreground.is_some())
-                .then(|| selected_runs(runs, columns, palette))
+            (!columns.is_empty()).then(|| (selected_runs(runs, columns.clone(), palette), columns))
         });
         painting.rows.push(rows.prepare(
             index,
-            selected.as_deref().unwrap_or(runs),
+            selected.as_ref().map_or(runs, |(runs, _)| runs),
+            selected.as_ref().map(|(_, columns)| columns),
             position,
             painting_thickens || (view.scroll.view.is_none() && row == grid.cursor.row),
             &mut renderer,
@@ -489,6 +508,21 @@ fn prepare(
     painting
 }
 
+fn text_color(
+    palette: &Palette,
+    run: &Run,
+    column: u16,
+    selected: Option<&std::ops::Range<u16>>,
+) -> u32 {
+    let (foreground, background) = palette.style(run.style);
+    let end = column.saturating_add(run.width);
+    if selected.is_some_and(|columns| columns.start < end && column < columns.end) {
+        foreground
+    } else {
+        palette.readable(foreground, background, &run.text)
+    }
+}
+
 fn selected_runs(runs: &[Run], selected: std::ops::Range<u16>, palette: &Palette) -> Vec<Run> {
     let mut result = Vec::new();
     let mut column = 0;
@@ -504,10 +538,18 @@ fn selected_runs(runs: &[Run], selected: std::ops::Range<u16>, palette: &Palette
                 let [_, r, g, b] = color.to_be_bytes();
                 muxy_protocol::Color::Rgb(r, g, b)
             };
+            let backdrop = palette.selection_background.map_or_else(
+                || super::contrast::mix(palette.indexed(4), background, 0.35),
+                |color| color.resolve(foreground, background),
+            );
             let style = Style {
-                fg: rgb(palette
-                    .selection_foreground
-                    .map_or(foreground, |color| color.resolve(foreground, background))),
+                fg: rgb(palette.readable(
+                    palette
+                        .selection_foreground
+                        .map_or(foreground, |color| color.resolve(foreground, background)),
+                    backdrop,
+                    &run.text,
+                )),
                 bg: if run.style.inverse {
                     rgb(background)
                 } else {
@@ -547,6 +589,7 @@ impl RowRenderer<'_> {
     fn row(
         &mut self,
         runs: &[Run],
+        selected: Option<&std::ops::Range<u16>>,
         position: Point<Pixels>,
         painting: &mut RowPainting,
         collect_glyphs: bool,
@@ -556,7 +599,8 @@ impl RowRenderer<'_> {
         let mut styles = Vec::new();
         let mut columns = Vec::new();
         for run in runs {
-            let (foreground, background) = self.palette.style(run.style);
+            let background = self.palette.style(run.style).1;
+            let foreground_color = text_color(self.palette, run, column, selected);
             let bounds = Bounds::new(
                 position + point(self.cell.width * f32::from(column), px(0.0)),
                 size(self.cell.width * f32::from(run.width), self.cell.height),
@@ -567,7 +611,7 @@ impl RowRenderer<'_> {
             {
                 push_quad(&mut painting.backgrounds, bounds, rgb(background).into());
             }
-            let mut foreground: Hsla = rgb(foreground).into();
+            let mut foreground: Hsla = rgb(foreground_color).into();
             if run.style.faint {
                 foreground.a = 0.5;
             }
@@ -617,7 +661,7 @@ impl RowRenderer<'_> {
                         &mut text,
                         &mut styles,
                         &mut columns,
-                        self.palette,
+                        foreground_color,
                         &font,
                     );
                     next_column += part.width;
@@ -782,7 +826,7 @@ fn append_run(
     text: &mut String,
     styles: &mut Vec<TextRun>,
     columns: &mut Vec<u16>,
-    palette: &Palette,
+    foreground: u32,
     base_font: &gpui::Font,
 ) {
     if run.text.bytes().all(|byte| byte == b' ') {
@@ -801,7 +845,12 @@ fn append_run(
         column.saturating_add(offset)
     }));
     columns.extend(std::iter::repeat_n(column, '\u{200c}'.len_utf8()));
-    styles.push(text_run(text.len() - start, run.style, palette, base_font));
+    styles.push(text_run(
+        text.len() - start,
+        run.style,
+        foreground,
+        base_font,
+    ));
 }
 
 fn font_parts(run: &Run, settings: &muxy_app_core::settings::FontOptions) -> Option<Vec<Run>> {
@@ -871,7 +920,7 @@ fn configure_codepoint(
     }
 }
 
-fn text_run(len: usize, style: Style, palette: &Palette, base_font: &gpui::Font) -> TextRun {
+fn text_run(len: usize, style: Style, color: u32, base_font: &gpui::Font) -> TextRun {
     let mut font = base_font.clone();
     font.weight = if style.bold {
         FontWeight::BOLD
@@ -883,7 +932,7 @@ fn text_run(len: usize, style: Style, palette: &Palette, base_font: &gpui::Font)
     } else {
         FontStyle::Normal
     };
-    let mut color: Hsla = rgb(palette.style(style).0).into();
+    let mut color: Hsla = rgb(color).into();
     if style.faint {
         color.a = 0.5;
     }
@@ -1116,7 +1165,7 @@ mod tests {
                     &mut text,
                     &mut styles,
                     &mut columns,
-                    &Palette::new(true),
+                    Palette::new(true).foreground,
                     &font("Menlo"),
                 );
                 assert_eq!(&text[start..], format!("{value}\u{200c}"));
@@ -1127,6 +1176,77 @@ mod tests {
             assert_eq!(styles.iter().map(|run| run.len).sum::<usize>(), text.len());
             let last = text.find('x').map(|index| columns[index]);
             assert_eq!(last, Some(column - 1));
+        }
+    }
+
+    #[test]
+    fn selected_text_is_readable_against_the_selection_it_is_drawn_on() {
+        use muxy_app_core::settings::TerminalColor;
+        let selection = 0xc3_70_d3;
+        let run = Run {
+            text: "ls".into(),
+            width: 2,
+            style: Style {
+                bg: muxy_protocol::Color::Indexed(0),
+                ..Style::default()
+            },
+        };
+        for (selection_foreground, selection_background) in [
+            (Some(0x19_17_1f), Some(selection)),
+            (Some(0xb0_60_c0), Some(selection)),
+            (None, Some(selection)),
+            (None, None),
+        ] {
+            let mut palette = Palette::new(true)
+                .with_options(&muxy_app_core::settings::TerminalOptions::default());
+            palette.selection_foreground = selection_foreground.map(TerminalColor::Rgb);
+            palette.selection_background = selection_background.map(TerminalColor::Rgb);
+            let backdrop = selection_background.unwrap_or_else(|| {
+                super::super::contrast::mix(palette.indexed(4), palette.indexed(0), 0.35)
+            });
+            let selected = 0..2;
+            let runs = selected_runs(std::slice::from_ref(&run), selected.clone(), &palette);
+            let color = text_color(&palette, &runs[0], 0, Some(&selected));
+            assert!(
+                super::super::contrast::contrast(color, backdrop) >= 3.0,
+                "{color:06x} on {backdrop:06x}"
+            );
+            if selection_foreground == Some(0x19_17_1f) {
+                assert_eq!(color, 0x19_17_1f);
+            }
+        }
+    }
+
+    #[test]
+    fn glyphs_sit_on_whole_device_pixels() {
+        let mut options = muxy_app_core::settings::TerminalOptions {
+            padding_balance: true,
+            ..Default::default()
+        };
+        options.padding_x = [2.3, 0.0];
+        options.padding_y = [1.1, 0.0];
+        let on_pixel = |value: Pixels, scale: f32| {
+            let device = f32::from(value) * scale;
+            (device - device.round()).abs() < 1e-3
+        };
+        for scale in [1.0_f32, 1.25, 1.5, 2.0, 3.0] {
+            for (ascent, descent) in [(15.375_f32, 5.125_f32), (12.067, 3.066), (13.923, 3.538)] {
+                let cell = size(
+                    px((8.3 * scale).round() / scale),
+                    px(((ascent + descent) * scale).round() / scale),
+                );
+                let baseline = baseline(cell.height, px(ascent), px(descent), scale);
+                assert!(
+                    on_pixel(baseline, scale),
+                    "baseline {baseline:?} at {scale}x"
+                );
+                let natural = (cell.height - px(ascent) - px(descent)) / 2.0 + px(ascent);
+                assert!(f32::from((baseline - natural).abs()) * scale <= 0.5);
+                let outer = Bounds::new(point(px(10.0), px(20.0)), size(px(301.7), px(203.9)));
+                let frame = padding::Frame::configured(outer, cell, &options, scale);
+                assert!(on_pixel(frame.content.origin.x, scale));
+                assert!(on_pixel(frame.content.origin.y, scale));
+            }
         }
     }
 }

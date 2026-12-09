@@ -21,6 +21,7 @@ pub(super) const KEYS: &[&str] = &[
     "background-opacity-cells",
     "background-blur",
     "bold-is-bright",
+    "minimum-contrast",
     "copy-on-select",
     "mouse-reporting",
     "mouse-scroll-multiplier",
@@ -30,6 +31,8 @@ pub(super) const KEYS: &[&str] = &[
     "window-padding-balance",
     "window-padding-color",
 ];
+
+const DEFAULT_MINIMUM_CONTRAST: f32 = 3.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -80,6 +83,7 @@ pub struct TerminalOptions {
     pub background_opacity_cells: bool,
     pub background_vibrancy: u8,
     pub bold_is_bright: bool,
+    pub minimum_contrast: f32,
     pub copy_on_select: Option<bool>,
     pub mouse_reporting: bool,
     pub scroll_precision: f32,
@@ -115,6 +119,7 @@ impl Default for TerminalOptions {
             background_opacity_cells: false,
             background_vibrancy: 0,
             bold_is_bright: false,
+            minimum_contrast: DEFAULT_MINIMUM_CONTRAST,
             copy_on_select: None,
             mouse_reporting: true,
             scroll_precision: 1.0,
@@ -211,6 +216,7 @@ impl TerminalOptions {
                 },
             ),
             ("bold-is-bright", self.bold_is_bright.to_string()),
+            ("minimum-contrast", self.minimum_contrast.to_string()),
             (
                 "copy-on-select",
                 self.copy_on_select
@@ -351,6 +357,13 @@ impl TerminalOptions {
                 };
             }
             "bold-is-bright" => self.bold_is_bright = boolean(value, false)?,
+            "minimum-contrast" => {
+                self.minimum_contrast = if value.is_empty() {
+                    DEFAULT_MINIMUM_CONTRAST
+                } else {
+                    number(value)?.clamp(1.0, 21.0)
+                }
+            }
             "copy-on-select" => {
                 self.copy_on_select = optional(value, |value| {
                     if value == "clipboard" {

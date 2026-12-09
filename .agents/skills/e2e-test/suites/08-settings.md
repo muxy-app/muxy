@@ -32,7 +32,7 @@ and `$E g $VM wait 'muxy@'`. Tests continue from each other in order.
 1. Run `$E g $VM config settings.toml` and note the `dark_theme` and `light_theme` lines.
 2. **Shot** `t08-3-before`.
 3. Press theme picker `$E press $VM theme-picker`, `$E type $VM 'dracula'`.
-   Wait: `sleep 1`. **Shot** `t08-3-list`. Check: rows "Dracula" and "Dracula+".
+   Wait: `sleep 1`. **Shot** `t08-3-list`. Check: a row "Dracula".
 4. `$E key $VM Return`, wait `sleep 2`, then `$E key $VM Escape`.
 5. **Shot** `t08-3-after`. Check: the window's colors changed to a dark purple-grey
    theme compared with `t08-3-before`.

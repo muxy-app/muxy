@@ -815,6 +815,15 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Colors"),
     },
     Setting {
+        id: "minimum-contrast",
+        label: tr_key!("Minimum contrast"),
+        description: tr_key!(
+            "Brighten or darken text that is too close to its background, keeping its hue. 1 turns it off; 4.5 suits body text."
+        ),
+        category: Category::Terminal,
+        section: tr_key!("Colors"),
+    },
+    Setting {
         id: "cursor-style",
         label: tr_key!("Cursor shape"),
         description: tr_key!("Choose the initial cursor shape. Terminal programs can change it."),

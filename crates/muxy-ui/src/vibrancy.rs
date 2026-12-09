@@ -28,7 +28,7 @@ impl SidebarVibrancy {
         let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), frame);
         let appearance = appearance(background);
         view.setAppearance(native_appearance(appearance).as_deref());
-        view.setMaterial(NSVisualEffectMaterial::Sidebar);
+        view.setMaterial(NSVisualEffectMaterial::UnderWindowBackground);
         view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
         view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewHeightSizable);
         content.addSubview_positioned_relativeTo(
@@ -76,9 +76,6 @@ pub struct TerminalVibrancy {
 impl TerminalVibrancy {
     pub fn new(window: &Window, offset: f32, width: f32, background: Hsla) -> Option<Self> {
         let effect = SidebarVibrancy::new(window, width, background)?;
-        effect
-            .view
-            .setMaterial(NSVisualEffectMaterial::UnderWindowBackground);
         effect.view.setState(NSVisualEffectState::Active);
         effect.view.setWantsLayer(true);
         effect
