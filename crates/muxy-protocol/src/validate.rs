@@ -214,6 +214,15 @@ fn validate_request(body: &RequestBody) -> Result<(), ErrorCode> {
             validate_absolute_path(path)
         }
         RequestBody::Upload(chunk) => chunk.validate(),
+        RequestBody::TunnelWrite(write) => write.validate(),
+        RequestBody::OpenTunnel(port) => {
+            if *port == 0 {
+                Err(ErrorCode::BadRequest)
+            } else {
+                Ok(())
+            }
+        }
+        RequestBody::TunnelRead(_) | RequestBody::CloseTunnel(_) => Ok(()),
         RequestBody::Exec(request) => request.validate(),
         RequestBody::SyncSessionReferences { sessions, .. } => {
             if sessions.len() > 16_384 {
@@ -348,6 +357,7 @@ fn validate_reply(body: &ReplyBody) -> Result<(), ErrorCode> {
         ReplyBody::Entries(entries) => crate::validate_path_entries(entries),
         ReplyBody::Uploaded(path) => crate::validate_uploaded(path.as_ref()),
         ReplyBody::Exec(reply) => reply.validate(),
+        ReplyBody::TunnelData(data) => data.validate(),
         ReplyBody::Catalog(page) => page.validate(),
         ReplyBody::ProjectSessions(page) => page.validate(),
         ReplyBody::ServerSettings(settings) => settings.validate(),
@@ -454,6 +464,9 @@ fn validate_reply(body: &ReplyBody) -> Result<(), ErrorCode> {
         | ReplyBody::SessionMetadataWatched
         | ReplyBody::Pong
         | ReplyBody::Error(_)
+        | ReplyBody::TunnelOpened(_)
+        | ReplyBody::TunnelWritten
+        | ReplyBody::TunnelClosed
         | ReplyBody::SessionDiscarded => Ok(()),
     }
 }

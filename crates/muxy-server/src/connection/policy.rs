@@ -27,6 +27,10 @@ pub(super) fn permit(device: Option<DeviceKind>, body: &RequestBody) -> Result<(
         | RequestBody::WriteServerSettings(_)
         | RequestBody::Exec(_)
         | RequestBody::CancelExec(_)
+        | RequestBody::OpenTunnel(_)
+        | RequestBody::TunnelRead(_)
+        | RequestBody::TunnelWrite(_)
+        | RequestBody::CloseTunnel(_)
         | RequestBody::IdentifyClient(ClientKind::Desktop | ClientKind::Tui | ClientKind::Cli) => {
             desktop_only(device)
         }
@@ -145,11 +149,12 @@ mod tests {
         }
     }
 
-    fn desktop_work() -> [RequestBody; 3] {
+    fn desktop_work() -> [RequestBody; 4] {
         [
             RequestBody::IdentifyClient(ClientKind::Desktop),
             RequestBody::CancelExec(1),
             RequestBody::StopServer,
+            RequestBody::OpenTunnel(3000),
         ]
     }
 
