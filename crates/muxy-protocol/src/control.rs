@@ -236,6 +236,14 @@ pub enum RequestBody {
     ListEntries(#[n(0)] ServerPath),
     #[n(56)]
     ShareImages,
+    #[n(57)]
+    OpenTunnel(#[n(0)] u16),
+    #[n(58)]
+    TunnelRead(#[n(0)] crate::TunnelId),
+    #[n(59)]
+    TunnelWrite(#[n(0)] crate::TunnelWrite),
+    #[n(60)]
+    CloseTunnel(#[n(0)] crate::TunnelId),
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]
@@ -369,6 +377,14 @@ pub enum ReplyBody {
     Entries(#[n(0)] Vec<crate::PathEntry>),
     #[n(49)]
     ImagesShared,
+    #[n(50)]
+    TunnelOpened(#[n(0)] crate::TunnelId),
+    #[n(51)]
+    TunnelData(#[n(0)] crate::TunnelData),
+    #[n(52)]
+    TunnelWritten,
+    #[n(53)]
+    TunnelClosed,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]

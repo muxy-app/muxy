@@ -7,6 +7,7 @@ use muxy_app_core::settings::{ServerEntry, Settings};
 mod client_access;
 mod commands;
 mod forms;
+mod forwards;
 mod groups;
 mod pairing;
 mod tab;

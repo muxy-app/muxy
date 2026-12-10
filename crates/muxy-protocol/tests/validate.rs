@@ -167,6 +167,22 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
                 ..
             } => ("Upload", ChannelKind::Control),
             Message::Request {
+                body: RequestBody::OpenTunnel(_),
+                ..
+            } => ("OpenTunnel", ChannelKind::Control),
+            Message::Request {
+                body: RequestBody::TunnelRead(_),
+                ..
+            } => ("TunnelRead", ChannelKind::Control),
+            Message::Request {
+                body: RequestBody::TunnelWrite(_),
+                ..
+            } => ("TunnelWrite", ChannelKind::Control),
+            Message::Request {
+                body: RequestBody::CloseTunnel(_),
+                ..
+            } => ("CloseTunnel", ChannelKind::Control),
+            Message::Request {
                 body: RequestBody::RevokeDevice(_),
                 ..
             } => ("RevokeDevice", ChannelKind::Control),
@@ -588,6 +604,26 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
                 body: ReplyBody::Uploaded(_),
                 ..
             } => ("Uploaded", ChannelKind::Control),
+            Message::Reply {
+                body: ReplyBody::TunnelOpened(_),
+                ..
+            } => ("TunnelOpened", ChannelKind::Control),
+            Message::Reply {
+                body: ReplyBody::TunnelData(data),
+                ..
+            } if data.end => ("TunnelEnded", ChannelKind::Control),
+            Message::Reply {
+                body: ReplyBody::TunnelData(_),
+                ..
+            } => ("TunnelData", ChannelKind::Control),
+            Message::Reply {
+                body: ReplyBody::TunnelWritten,
+                ..
+            } => ("TunnelWritten", ChannelKind::Control),
+            Message::Reply {
+                body: ReplyBody::TunnelClosed,
+                ..
+            } => ("TunnelClosed", ChannelKind::Control),
             Message::Reply { .. } => ("Reply", ChannelKind::Control),
             Message::SessionEnded { .. } => ("SessionEnded", ChannelKind::Control),
             Message::Fatal(_) => ("Fatal", ChannelKind::Control),
@@ -765,6 +801,15 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
             "Entries",
             "Upload",
             "Uploaded",
+            "OpenTunnel",
+            "TunnelOpened",
+            "TunnelRead",
+            "TunnelData",
+            "TunnelEnded",
+            "TunnelWrite",
+            "TunnelWritten",
+            "CloseTunnel",
+            "TunnelClosed",
             "CancelPairing",
             "RevokeDevice",
             "RegisterApnsPush",

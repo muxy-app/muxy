@@ -96,6 +96,11 @@ pub use push::{
     PUSH_KEY_BYTES, PushEnvironment, PushPlatform, PushRegistration, PushStatus, PushToken,
 };
 
+mod tunnel;
+pub use tunnel::{
+    MAX_TUNNEL_CHUNK, MAX_TUNNELS, TUNNEL_IDLE_SECONDS, TunnelData, TunnelId, TunnelWrite,
+};
+
 mod upload;
 pub use upload::{
     MAX_UPLOAD_BYTES, MAX_UPLOAD_CHUNK, MAX_UPLOAD_NAME, UploadChunk, validate_uploaded,

@@ -5,7 +5,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
     ParentElement, Pixels, Point, StatefulInteractiveElement, Styled, Window, div, px, size,
 };
-use muxy_app_core::{ProjectId, ProjectStatus, TabId, WorkspaceId};
+use muxy_app_core::{ProjectId, ProjectStatus, ServerId, TabId, WorkspaceId};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::tr;
 
@@ -27,6 +27,7 @@ enum Target {
     NewWorkspace(Option<ProjectId>),
     NewServerGroup(Servers),
     ServerGroup(usize),
+    NewForward(ServerId),
 }
 
 pub(crate) struct Editor {
@@ -119,6 +120,22 @@ impl AppModel {
         self.open_metadata_editor(target, String::new(), position, window, cx);
     }
 
+    pub(crate) fn open_forward_editor(
+        &mut self,
+        server: ServerId,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_metadata_editor(
+            Target::NewForward(server),
+            String::new(),
+            position,
+            window,
+            cx,
+        );
+    }
+
     pub(crate) fn open_group_rename_editor(
         &mut self,
         index: usize,
@@ -194,6 +211,17 @@ impl AppModel {
             Target::ServerGroup(index) => {
                 self.name_server_group(Servers::Group(Some(index)), &text, cx)
             }
+            Target::NewForward(server) => {
+                match crate::model::forwards::parse_port(&text)
+                    .and_then(|port| self.add_server_forward(server, port, cx))
+                {
+                    Ok(()) => matches!(self.overlay, Some(Overlay::ProjectEditor(_))),
+                    Err(error) => {
+                        self.fail(error, cx);
+                        false
+                    }
+                }
+            }
         };
         if saved {
             self.dismiss_overlay(cx);
@@ -228,6 +256,7 @@ fn title(target: Target) -> gpui::SharedString {
         Target::NewWorkspace(_) => tr!("New Workspace"),
         Target::NewServerGroup(_) => tr!("New Group"),
         Target::ServerGroup(_) => tr!("Rename Group"),
+        Target::NewForward(_) => tr!("Forward a Port"),
     }
 }
 
@@ -294,6 +323,8 @@ fn render(
                         Target::NewWorkspace(_) | Target::NewServerGroup(_)
                     ) {
                         tr!("Create")
+                    } else if matches!(editor.target, Target::NewForward(_)) {
+                        tr!("Forward")
                     } else {
                         tr!("Save")
                     }),

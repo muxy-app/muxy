@@ -631,6 +631,53 @@ fn server_names(settings: &Settings) -> Vec<&str> {
 }
 
 #[test]
+fn a_servers_forwarded_ports_are_saved_with_it_and_survive_other_edits() -> Result {
+    let fixture = Fixture::new()?;
+    let path = fixture.write("settings.toml", "")?;
+    let mut settings = Settings::load(&path)?;
+    let server = ServerEntry::new("box".into(), "dev@box".into());
+    let id = server.id;
+    settings.add_server(server, &path)?;
+
+    settings.set_server_forwards(id, vec![3000, 5173], &path)?;
+    assert!(fs::read_to_string(&path)?.contains("forwards = ["));
+    let loaded = Settings::load(&path)?;
+    assert_eq!(
+        loaded.server(id).map(|server| server.forwards.clone()),
+        Some(vec![3000, 5173])
+    );
+
+    let mut renamed = loaded.server(id).cloned().ok_or("missing server")?;
+    renamed.name = "renamed".into();
+    settings.update_server(renamed, &path)?;
+    assert_eq!(
+        Settings::load(&path)?
+            .server(id)
+            .map(|server| server.forwards.clone()),
+        Some(vec![3000, 5173])
+    );
+
+    for invalid in [vec![0], vec![3000, 3000], (1..=65).collect::<Vec<u16>>()] {
+        assert!(
+            settings
+                .set_server_forwards(id, invalid.clone(), &path)
+                .is_err(),
+            "{invalid:?}"
+        );
+    }
+    assert_eq!(
+        Settings::load(&path)?
+            .server(id)
+            .map(|server| server.forwards.clone()),
+        Some(vec![3000, 5173])
+    );
+
+    settings.set_server_forwards(id, Vec::new(), &path)?;
+    assert!(!fs::read_to_string(&path)?.contains("forwards"));
+    Ok(())
+}
+
+#[test]
 fn servers_load_and_saves_keep_other_settings_and_hand_edits() -> Result {
     let fixture = Fixture::new()?;
     let path = fixture.write(
@@ -650,6 +697,7 @@ fn servers_load_and_saves_keep_other_settings_and_hand_edits() -> Result {
             password_login: false,
             group: None,
             paired: None,
+            forwards: Vec::new(),
         }]
     );
     assert_eq!(

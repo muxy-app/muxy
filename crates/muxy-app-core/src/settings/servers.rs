@@ -24,7 +24,11 @@ pub struct ServerEntry {
     pub group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired: Option<PairedServer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forwards: Vec<u16>,
 }
+
+pub const MAX_FORWARDS: usize = 64;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -73,6 +77,7 @@ impl ServerEntry {
             password_login: false,
             group: None,
             paired: None,
+            forwards: Vec::new(),
         }
     }
 
@@ -139,6 +144,22 @@ impl ServerEntry {
         if let Some(group) = &self.group {
             Self::validate_group(group)?;
         }
+        self.validate_forwards()
+    }
+
+    fn validate_forwards(&self) -> Result<()> {
+        let mut seen = HashSet::new();
+        if self.forwards.len() > MAX_FORWARDS
+            || !self
+                .forwards
+                .iter()
+                .all(|port| *port != 0 && seen.insert(*port))
+        {
+            return Err(Error::new(
+                "servers",
+                "forwards must be at most 64 different ports from 1 to 65535",
+            ));
+        }
         Ok(())
     }
 
@@ -183,6 +204,23 @@ impl Settings {
                 .find(|entry| entry.id == server.id)
                 .ok_or_else(|| Error::new("servers", "this server is no longer listed"))?;
             *entry = server;
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    pub fn set_server_forwards(
+        &mut self,
+        id: ServerId,
+        forwards: Vec<u16>,
+        path: &Path,
+    ) -> Result<()> {
+        self.servers = edit_servers(path, |servers| {
+            let entry = servers
+                .iter_mut()
+                .find(|entry| entry.id == id)
+                .ok_or_else(|| Error::new("servers", "this server is no longer listed"))?;
+            entry.forwards = forwards;
             Ok(())
         })?;
         Ok(())

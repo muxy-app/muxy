@@ -5,6 +5,7 @@ mod clipboard;
 mod completion;
 mod config;
 mod extension;
+mod forward;
 mod input;
 mod manage;
 mod mobile;
@@ -74,6 +75,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .connect(Start::IfNeeded)
                 .map_err(|error| target.explain(error))?;
             mobile::run(command, &client).map_err(|error| target.explain(error))?;
+        }
+        Command::Forward(ports) => {
+            let host =
+                host.ok_or("forward needs --host: muxy --host DESTINATION forward <port>...")?;
+            forward::run(&ports, &Target::new(Some(host))?)?;
         }
         Command::Stdio(start) => {
             let _lease = muxy_client::local::bundle::acquire_runtime(

@@ -4844,6 +4844,7 @@ dependencies = [
  "libc",
  "libproc",
  "log",
+ "muxy-client",
  "muxy-core",
  "muxy-protocol",
  "muxy-terminal",

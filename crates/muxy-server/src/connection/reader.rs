@@ -35,6 +35,7 @@ pub(super) fn run(
 ) -> Result<Exit, WireError> {
     let requests = Requests {
         commands: crate::exec::Jobs::default(),
+        tunnels: crate::tunnel::Tunnels::default(),
         registry: Arc::clone(registry),
         connection: Arc::clone(connection),
         workers: WorkerPool::new("connection-work", 1, 32)?,
@@ -145,6 +146,7 @@ pub(super) fn run(
 
 struct Requests {
     commands: crate::exec::Jobs,
+    tunnels: crate::tunnel::Tunnels,
     registry: Arc<Registry>,
     connection: Arc<Connection>,
     workers: WorkerPool,
@@ -185,6 +187,19 @@ impl Requests {
             RequestBody::CancelExec(job) => {
                 self.commands.cancel(job);
                 Ok(Some(ReplyBody::ExecCancelled))
+            }
+            RequestBody::OpenTunnel(port) => {
+                self.tunnels.open(port, id, Arc::clone(connection))?;
+                Ok(None)
+            }
+            RequestBody::TunnelRead(tunnel) => self.tunnels.read(tunnel, id),
+            RequestBody::TunnelWrite(write) => {
+                self.tunnels.write(write, id)?;
+                Ok(None)
+            }
+            RequestBody::CloseTunnel(tunnel) => {
+                self.tunnels.close(tunnel);
+                Ok(Some(ReplyBody::TunnelClosed))
             }
             RequestBody::Files(request) => {
                 let watch = Arc::clone(&self.files_watch);
@@ -475,6 +490,10 @@ pub(super) fn ordered_request(
         | RequestBody::UnregisterPush
         | RequestBody::Exec(_)
         | RequestBody::CancelExec(_)
+        | RequestBody::OpenTunnel(_)
+        | RequestBody::TunnelRead(_)
+        | RequestBody::TunnelWrite(_)
+        | RequestBody::CloseTunnel(_)
         | RequestBody::Git(_)
         | RequestBody::Files(_)
         | RequestBody::ListEntries(_) => {

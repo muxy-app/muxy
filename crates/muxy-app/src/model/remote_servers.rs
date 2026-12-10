@@ -277,7 +277,10 @@ impl AppModel {
         if id.is_some_and(|id| self.settings.server(id).is_none()) {
             return Err(tr!("This remote server is no longer listed").to_string());
         }
-        let entry = form.entry(id)?;
+        let mut entry = form.entry(id)?;
+        if let Some(listed) = id.and_then(|id| self.settings.server(id)) {
+            entry.forwards.clone_from(&listed.forwards);
+        }
         let server = entry.id;
         let password_login = entry.password_login;
         if password_login && !form.password.is_empty() {
@@ -329,6 +332,7 @@ impl AppModel {
                 continue;
             };
             if runtime.target == target {
+                runtime.forwards.set_ports(&entry.forwards);
                 continue;
             }
             let connected = runtime.connection != ConnectionState::Disconnected;

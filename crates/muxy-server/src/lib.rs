@@ -12,6 +12,7 @@ mod search;
 mod session;
 mod settings;
 mod spawn;
+mod tunnel;
 
 pub use error::ServerError;
 pub use registry::{Registry, ServerEvent};

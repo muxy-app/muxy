@@ -35,6 +35,7 @@ pub(crate) struct Runtime {
     pub(crate) progress: HashMap<SessionId, SessionProgress>,
     pub(crate) activity: activity::ActivityView,
     pub(super) shown: Option<BTreeSet<SessionId>>,
+    pub(crate) forwards: std::sync::Arc<muxy_client::forward::Forwards>,
 }
 
 impl Runtime {
@@ -62,6 +63,7 @@ impl Runtime {
             progress: HashMap::new(),
             activity: activity::ActivityView::default(),
             shown: None,
+            forwards: std::sync::Arc::new(muxy_client::forward::Forwards::new(|| {})),
         }
     }
 }
@@ -139,9 +141,12 @@ impl Servers {
     fn add(&mut self, entry: &ServerEntry, generation: u64) {
         let mut runtime = Runtime::new(None, ConnectionState::Disconnected, generation);
         runtime.password_login = entry.password_login;
+        let forwards = self.workers.forwards(entry.id);
+        forwards.set_ports(&entry.forwards);
+        runtime.forwards = std::sync::Arc::clone(&forwards);
         match self.target(entry).and_then(|target| {
             runtime.target = Some(target.clone());
-            self.workers.start(entry.id, target)
+            self.workers.start(entry.id, target, forwards)
         }) {
             Ok(work) => runtime.work = Some(work),
             Err(error) => runtime.error = Some(format!("{}: {error}", entry.destination())),

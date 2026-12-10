@@ -27,6 +27,7 @@ Server and automation:
   exec            Execute a program in a project, without a shell
   git / files     Run advanced server actions using protocol JSON
   mobile          Enable phone access, pair devices and manage notifications
+  forward         Reach ports on a --host server at localhost
   status          Report program status to this terminal (OSC 7501)
   stdio           Bridge stdin/stdout to the server; used over SSH
 
@@ -53,6 +54,7 @@ Examples:
   muxy ls --project app
   muxy help session send
   muxy --host devbox project list --json
+  muxy --host devbox forward 3000
 
 Output and targeting:
   Terminals get readable tables; pipes keep the original text formats.

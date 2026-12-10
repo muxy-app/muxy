@@ -60,3 +60,6 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_WindowsProgramming",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+muxy-client = { path = "../muxy-client" }

@@ -13,12 +13,14 @@ mod events;
 #[cfg(test)]
 mod fake;
 mod files;
+pub mod forward;
 mod git;
 mod grid;
 mod handshake;
 pub mod input;
 mod requests;
 mod ssh;
+mod tunnel;
 
 pub use attachment::{AttachedTerminal, Attachment};
 pub use backoff::Backoff;

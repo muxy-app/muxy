@@ -44,4 +44,4 @@ pub use keymap::Keymap;
 pub use paired::PairingTokens;
 pub use proxy::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 pub use quick_terminal::QuickTerminalSettings;
-pub use servers::{PairedServer, ServerEntry};
+pub use servers::{MAX_FORWARDS, PairedServer, ServerEntry};

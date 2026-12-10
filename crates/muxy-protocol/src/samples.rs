@@ -89,6 +89,7 @@ impl Message {
             _ => None,
         });
         samples.extend(exec_samples());
+        samples.extend(tunnel_samples());
         samples.extend(git_samples());
         samples.extend(git_review_samples());
         samples.extend(files_samples());
@@ -1257,6 +1258,58 @@ fn acknowledged_input_samples() -> Vec<Message> {
         Message::Reply {
             id: RequestId(1),
             body: ReplyBody::InputWritten,
+        },
+    ]
+}
+
+fn tunnel_samples() -> Vec<Message> {
+    let tunnel = crate::TunnelId(7);
+    vec![
+        Message::Request {
+            id: RequestId(100),
+            body: RequestBody::OpenTunnel(3000),
+        },
+        Message::Reply {
+            id: RequestId(100),
+            body: ReplyBody::TunnelOpened(tunnel),
+        },
+        Message::Request {
+            id: RequestId(101),
+            body: RequestBody::TunnelRead(tunnel),
+        },
+        Message::Reply {
+            id: RequestId(101),
+            body: ReplyBody::TunnelData(crate::TunnelData {
+                bytes: b"HTTP/1.1 200 OK\r\n".to_vec(),
+                end: false,
+            }),
+        },
+        Message::Reply {
+            id: RequestId(102),
+            body: ReplyBody::TunnelData(crate::TunnelData {
+                bytes: Vec::new(),
+                end: true,
+            }),
+        },
+        Message::Request {
+            id: RequestId(103),
+            body: RequestBody::TunnelWrite(crate::TunnelWrite {
+                tunnel,
+                bytes: b"GET / HTTP/1.1\r\n\r\n".to_vec(),
+                end: false,
+            }),
+        },
+        Message::Reply {
+            id: RequestId(103),
+            body: ReplyBody::TunnelWritten,
+        },
+        Message::Request {
+            id: RequestId(104),
+            body: RequestBody::CloseTunnel(tunnel),
+        },
+        Message::Reply {
+            id: RequestId(104),
+            body: ReplyBody::TunnelClosed,
         },
     ]
 }
