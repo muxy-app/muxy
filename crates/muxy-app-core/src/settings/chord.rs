@@ -8,9 +8,45 @@ use crate::settings::{Error, Result};
 #[serde(try_from = "String", into = "String")]
 pub struct KeyChord(String);
 
+pub(super) const MAX_STEPS: usize = 4;
+
 impl KeyChord {
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub fn steps(&self) -> impl DoubleEndedIterator<Item = &str> {
+        self.0.split(' ')
+    }
+
+    pub fn is_sequence(&self) -> bool {
+        self.0.contains(' ')
+    }
+
+    pub fn step_count(&self) -> usize {
+        self.steps().count()
+    }
+
+    pub fn last_step(&self) -> &str {
+        self.steps().next_back().unwrap_or_default()
+    }
+
+    pub fn starts_with_steps(&self, other: &Self) -> bool {
+        let mut steps = self.steps();
+        other.steps().all(|step| steps.next() == Some(step))
+    }
+
+    pub fn is_prefix_of(&self, other: &Self) -> bool {
+        self.step_count() < other.step_count() && other.starts_with_steps(self)
+    }
+
+    pub fn prefixes(&self) -> Vec<String> {
+        let steps: Vec<&str> = self.steps().collect();
+        (1..steps.len()).map(|end| steps[..end].join(" ")).collect()
+    }
+
+    pub fn join(&self, step: &Self) -> Result<Self> {
+        format!("{self} {step}").parse()
     }
 
     pub(crate) fn default_binding(value: &str) -> Self {
@@ -22,6 +58,20 @@ impl FromStr for KeyChord {
     type Err = Error;
 
     fn from_str(source: &str) -> Result<Self> {
+        let steps: Vec<&str> = source.split_whitespace().collect();
+        if steps.is_empty() || steps.len() > MAX_STEPS {
+            return Err(Error::new("chord", format!("invalid key chord {source:?}")));
+        }
+        let steps = steps
+            .into_iter()
+            .map(parse_step)
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Self(steps.join(" ")))
+    }
+}
+
+fn parse_step(source: &str) -> Result<String> {
+    {
         let invalid = || Error::new("chord", format!("invalid key chord {source:?}"));
         let mut rest = source;
         let mut modifiers = [false; 5];
@@ -63,7 +113,7 @@ impl FromStr for KeyChord {
             }
         }
         canonical.push_str(&key);
-        Ok(Self(canonical))
+        Ok(canonical)
     }
 }
 

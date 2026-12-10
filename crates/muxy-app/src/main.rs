@@ -170,6 +170,7 @@ fn run_askpass() -> Option<ExitCode> {
     Some(askpass::run(&socket, &prompt))
 }
 
+#[allow(clippy::too_many_lines, reason = "Application startup")]
 fn run() -> ExitCode {
     #[cfg(target_os = "macos")]
     if std::env::args_os()
@@ -225,6 +226,7 @@ fn run() -> ExitCode {
         if let Some(profile) = profile {
             profile.finish_on_quit(cx);
         }
+        muxy_ui::shortcuts::install(cx);
         bind_keys(&boot.settings.keymap, cx);
         cx.on_action(|_: &HideApp, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());

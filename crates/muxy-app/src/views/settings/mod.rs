@@ -11,6 +11,7 @@ mod files;
 mod keyboard;
 mod layout;
 mod pickers;
+mod profiles;
 mod quick_terminal;
 mod results;
 mod server;
@@ -178,6 +179,8 @@ pub(crate) struct SettingsView {
     pub(crate) errors: HashMap<String, String>,
     recording: Option<String>,
     command_editor: Option<muxy_app_core::settings::CustomCommand>,
+    profile_editor: Option<profiles::Editor>,
+    sequence: keyboard::Sequence,
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
     compact: bool,
@@ -285,6 +288,8 @@ impl SettingsView {
             errors: HashMap::new(),
             recording: None,
             command_editor: None,
+            profile_editor: None,
+            sequence: keyboard::Sequence::default(),
             file_rule_editor: None,
             focus_initialized: false,
             compact: false,
@@ -334,6 +339,15 @@ impl SettingsView {
                     match event {
                         InputEvent::Submitted => pane.save_file_rule(cx),
                         InputEvent::Cancelled => pane.cancel_file_rule(cx),
+                        InputEvent::Changed => cx.notify(),
+                    }
+                    return;
+                }
+                if matches!(id, "profile-name" | "profile-path") {
+                    match event {
+                        InputEvent::Submitted if id == "profile-path" => pane.preview_import(cx),
+                        InputEvent::Submitted => pane.save_profile_editor(cx),
+                        InputEvent::Cancelled => pane.cancel_profile_editor(cx),
                         InputEvent::Changed => cx.notify(),
                     }
                     return;
@@ -539,6 +553,7 @@ impl SettingsView {
             self.errors.remove(id);
             match id {
                 "commands" => self.command_editor = None,
+                "profiles" => self.profile_editor = None,
                 "file-rules" => self.file_rule_editor = None,
                 "font-codepoint-map" => self.codepoint_editor = None,
                 "terminal-keybindings" => self.binding_editor = None,
@@ -862,6 +877,8 @@ fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
         "file-pattern",
         "command-name",
         "command-text",
+        "profile-name",
+        "profile-path",
         "composer-font",
         "worktree-template",
         "worktree-folder",

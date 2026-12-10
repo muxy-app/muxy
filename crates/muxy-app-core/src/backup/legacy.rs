@@ -232,7 +232,7 @@ fn import_bindings(
     report: &mut ImportReport,
 ) -> Result<()> {
     let bindings = value.as_object().ok_or("shortcuts.app must be an object")?;
-    let mut overrides = settings.keymap.overrides().clone();
+    let mut overrides = settings.keymap.overrides();
     let mut imported = Vec::new();
     for (action, value) in bindings {
         let id = action_id(action);
@@ -246,7 +246,7 @@ fn import_bindings(
         }
         match chord(value) {
             Ok(chord) => {
-                overrides.insert(id, chord.to_string());
+                overrides.insert(id, crate::settings::Bindings::One(chord.to_string()));
                 imported.push(action);
             }
             Err(_) => report.skipped.push(format!("shortcuts.app.{action}")),

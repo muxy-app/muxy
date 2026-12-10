@@ -38,7 +38,13 @@ pub(crate) fn with_shortcut(
 }
 
 pub(crate) fn chord_label(chord: &muxy_app_core::settings::KeyChord) -> String {
-    gpui::Keystroke::parse(chord.as_str()).map_or_else(|_| chord.to_string(), |key| key.to_string())
+    chord
+        .steps()
+        .map(|step| {
+            gpui::Keystroke::parse(step).map_or_else(|_| step.to_owned(), |key| key.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl AppModel {

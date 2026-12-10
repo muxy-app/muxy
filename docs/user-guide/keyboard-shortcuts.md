@@ -124,9 +124,77 @@ terminal keys (see [Terminal](#terminal)). A shortcut you give them in
 - In **Settings → Keyboard**, click a shortcut and press the new keys.
   **Reset** restores the default. Muxy refuses keys that are already taken.
 - Changes are saved to `settings.toml` under `[keymap]`, for example
-  `split_right = "cmd-alt-d"`.
+  `split_right = "cmd-alt-d"`. An action can have several shortcuts:
+  `new_tab = ["cmd-t", "ctrl-a c"]`. The first one is shown in menus and hints.
 - Terminal keys such as clear screen, line editing, and scrolling have built-in
   bindings. Add your own in **Settings → Terminal → Key bindings**; they take
   precedence while a terminal is focused.
 - Commands from **Settings → Commands** and extensions can have shortcuts too.
 - The Quick Terminal shortcut is set in **Settings → Quick Terminal**.
+
+## Profiles
+
+A profile is a named set of shortcuts. **Settings → Keyboard → Profiles** lists
+them:
+
+| Profile | What it is |
+| --- | --- |
+| Muxy | The default shortcuts plus your own changes (`[keymap]`). Existing custom shortcuts stay here |
+| tmux, Zellij, Herdr | Built in and read only. Duplicate one to change it |
+| Your own | Created with **Duplicate** or **Import…**; can be renamed, edited and deleted |
+
+The active profile is saved, so it is still active after a restart. Custom
+commands and extension shortcuts belong to the profile that holds them: give
+them a shortcut again after switching.
+
+Your profiles are stored in `settings.toml` under `[keymap_profiles]`, with the
+active one in `active`.
+
+## Multi-step shortcuts
+
+A shortcut can be several keys pressed one after the other, such as `Ctrl+B`,
+then `C`. In `settings.toml` the steps are separated by a space, up to four:
+`new_tab = "ctrl-b c"`.
+
+- Turn on **Record multi-step shortcuts** in **Settings → Keyboard → Profiles**
+  (it is on while the active profile has any). Press each step, then pause for a
+  moment to finish. Escape cancels.
+- After the first step Muxy waits one second for the next key. If you press a
+  key that completes no shortcut, or pause too long, the keys you typed go to
+  the focused terminal as if Muxy had not looked at them.
+- **Escape** after a prefix cancels the sequence and is not sent to the
+  terminal.
+- To send the prefix itself to a program, bind the action `terminal.send_key`
+  to the prefix twice, such as `"terminal.send_key" = "ctrl-b ctrl-b"`. It
+  sends the last key of the sequence to the focused terminal. The tmux profile
+  does this.
+- A key cannot be both a shortcut and the start of a longer one in the same
+  place, and two actions cannot share a sequence. Muxy refuses these.
+- Multi-step shortcuts work for app actions, commands and extensions. They are
+  not available for editing keys inside text fields, menus and pickers.
+
+## Importing from tmux, Zellij and Herdr
+
+**Import…** reads a configuration file, shows what it found, and creates a new
+profile only after you confirm. The file is read, never changed. Before you
+confirm, the preview lists:
+
+- **Conflicts**: shortcuts that clash with another imported one or with a Muxy
+  shortcut that cannot be replaced. They are left out.
+- **Actions without a Muxy equivalent** and **syntax that cannot be read**,
+  each with the line or setting it came from.
+- **Muxy shortcuts these replace**, and **approximations**.
+
+Imported shortcuts replace the Muxy default of the same action in that profile.
+
+| Source | Default file | What is imported |
+| --- | --- | --- |
+| tmux | `~/.tmux.conf` | tmux's default bindings, then `bind`, `unbind`, `set prefix` / `prefix2` / `base-index`. Prefix bindings become `prefix key` sequences, `-n` (root) bindings stay direct, and keys reached through `switch-client -T table` become longer sequences. `send-prefix` on the prefix key becomes `terminal.send_key`. Supported commands: new, kill, next, previous and select window, split, kill, select and resize pane, zoom, break pane, detach, rename window, swap window, even layouts, paste, switch client and a bare `command-prompt` |
+| Zellij | `~/.config/zellij/config.kdl` | Default `keybinds`, then yours (`bind`, `unbind`, `shared`, `shared_except`, `shared_among`, `clear-defaults`). A shortcut that enters a mode becomes the first step of every shortcut in that mode. Bindings with one action, optionally followed by `SwitchToMode "normal"`, are imported |
+| Herdr | `~/.config/herdr/config.toml` | The `[keys]` table: `prefix`, `prefix+key`, key lists per action and `1..9` ranges |
+
+Not imported, and listed in the preview: tmux key tables such as `copy-mode`,
+chained tmux commands (`\;`), `source-file`, `if-shell` and `%if`; Zellij
+bindings with several actions, plugins and `Run`; Herdr custom commands and the
+navigate and resize modes. Zellij modes stay active in Zellij until you leave
+them; in Muxy each shortcut runs once, and the preview says so.

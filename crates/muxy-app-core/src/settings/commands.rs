@@ -115,7 +115,10 @@ impl Settings {
         let values = (|| -> std::result::Result<_, toml::ser::Error> {
             Ok([
                 ("commands", toml::Value::try_from(&self.commands)?),
-                ("keymap", toml::Value::try_from(self.keymap.overrides())?),
+                (
+                    "keymap",
+                    toml::Value::try_from(self.muxy_keymap().overrides())?,
+                ),
             ])
         })()
         .map_err(|error| Error::new("commands", error))?;

@@ -623,7 +623,7 @@ impl AppModel {
 }
 
 fn combo_from_chord(chord: &str) -> Option<KeyCombo> {
-    let mut rest = chord;
+    let mut rest = chord.split(' ').next().unwrap_or(chord);
     let mut flags = 0;
     while let Some((modifier, tail)) = rest.split_once('-') {
         flags |= match modifier {

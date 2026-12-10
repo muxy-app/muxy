@@ -16,7 +16,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | Quick Terminal | Global shortcut, pinning, size, transparency |
 | Composer | Clearing, image submission, font |
 | Appearance | Language, light and dark themes, interface size, sidebar, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
-| Keyboard | Every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
+| Keyboard | Shortcut profiles, imports from tmux, Zellij and Herdr, and every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
 | Commands | Your own commands, each run in a new tab, with optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
 | Browser | The [built-in browser](../features/browser.md): terminal links, search engine, home page, profiles, import |
@@ -37,7 +37,7 @@ section opens its file.
 
 | File | Holds |
 | --- | --- |
-| `settings.toml` | App preferences, shortcuts (`[keymap]`), commands, remote servers |
+| `settings.toml` | App preferences, shortcuts (`[keymap]`) and shortcut profiles (`[keymap_profiles]`), commands, remote servers |
 | `terminal.toml` | Terminal preferences and key bindings |
 | `themes/` | Your own themes |
 | `server.toml` | Server settings |

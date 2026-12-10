@@ -1337,3 +1337,119 @@ fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestA
         );
     });
 }
+
+#[gpui::test]
+fn keymap_profiles_switch_edit_import_and_survive_a_restart(cx: &mut TestAppContext) {
+    use crate::model::preferences::ProfileChange;
+    use muxy_app_core::settings::{KeyChord, Settings, import};
+    let state = AppState::bootstrap().expect("state");
+    let (boot, _) = stub_boot(state);
+    let path = boot.state_path.with_file_name("settings.toml");
+    let (model, cx) = settings_tab(boot, cx);
+    let chord = |value: &str| value.parse::<KeyChord>().expect("chord");
+    model.update(cx, |model, cx| {
+        model.change_preference(
+            Change::Binding("split_right".into(), Some(chord("cmd-alt-d"))),
+            cx,
+        );
+        model.change_preference(Change::Profile(ProfileChange::Switch("tmux".into())), cx);
+        assert_eq!(model.settings.keymap.profile(), "tmux");
+        assert_eq!(
+            model.settings.keymap.binding("new_tab"),
+            Some(&chord("ctrl-b c"))
+        );
+        model.change_preference(
+            Change::Binding("new_tab".into(), Some(chord("ctrl-a n"))),
+            cx,
+        );
+        assert_eq!(
+            model.settings.keymap.binding("new_tab"),
+            Some(&chord("ctrl-b c")),
+            "built-in profiles are read-only"
+        );
+
+        model.change_preference(
+            Change::Profile(ProfileChange::Duplicate {
+                source: "tmux".into(),
+                name: "Mine".into(),
+            }),
+            cx,
+        );
+        assert_eq!(model.settings.keymap.profile(), "Mine");
+        model.change_preference(
+            Change::Binding("new_tab".into(), Some(chord("ctrl-a n"))),
+            cx,
+        );
+        assert_eq!(
+            model.settings.keymap.binding("new_tab"),
+            Some(&chord("ctrl-a n"))
+        );
+    });
+
+    let loaded = Settings::load(&path).expect("settings");
+    assert_eq!(loaded.active_profile(), "Mine");
+    assert_eq!(loaded.keymap.binding("new_tab"), Some(&chord("ctrl-a n")));
+    assert_eq!(
+        loaded.muxy_keymap().binding("split_right"),
+        Some(&chord("cmd-alt-d"))
+    );
+
+    model.update(cx, |model, cx| {
+        let imported = import::import(
+            import::Source::Tmux,
+            "set -g prefix C-a\nbind -n M-t new-window\n",
+        )
+        .resolve();
+        model.change_preference(
+            Change::Profile(ProfileChange::Import {
+                name: "Imported".into(),
+                table: imported.table,
+            }),
+            cx,
+        );
+        assert_eq!(model.settings.keymap.profile(), "Imported");
+        assert_eq!(
+            model.settings.keymap.chords("new_tab"),
+            [&chord("ctrl-a c"), &chord("alt-t")]
+        );
+
+        model.change_preference(
+            Change::Profile(ProfileChange::Delete("Imported".into())),
+            cx,
+        );
+        assert_eq!(model.settings.keymap.profile(), "muxy");
+        assert_eq!(
+            model.settings.keymap.binding("split_right"),
+            Some(&chord("cmd-alt-d"))
+        );
+    });
+}
+
+#[gpui::test]
+fn the_keyboard_page_renders_the_profile_controls_for_every_profile_kind(cx: &mut TestAppContext) {
+    use crate::model::preferences::ProfileChange;
+    let root = tempfile::tempdir().expect("directory");
+    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    boot.state_path = root.path().join("state.json");
+    let (model, cx) = settings_tab(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1400.0)));
+    click_preference(cx, "settings-category-Keyboard");
+    assert!(cx.debug_bounds("checkbox-record-sequences").is_some());
+    for change in [
+        ProfileChange::Switch("tmux".into()),
+        ProfileChange::Duplicate {
+            source: "tmux".into(),
+            name: "Mine".into(),
+        },
+    ] {
+        model.update(cx, |model, cx| {
+            model.change_preference(Change::Profile(change), cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("checkbox-record-sequences").is_some());
+    }
+    assert_eq!(
+        model.read_with(cx, |model, _| model.settings.keymap.profile().to_owned()),
+        "Mine"
+    );
+}

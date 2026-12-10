@@ -1,3 +1,4 @@
+"  and %@ more" = "  and %@ more";
 "%@\n\nChanges were staged before generating AI metadata." = "%@\n\nChanges were staged before generating AI metadata.";
 "%@\n\nVerify this fingerprint with your server administrator before trusting it." = "%@\n\nVerify this fingerprint with your server administrator before trusting it.";
 "%@  Focus navbar" = "%@  Focus navbar";
@@ -30,8 +31,10 @@
 "%@ is checked out in another worktree, so this one stays on its branch." = "%@ is checked out in another worktree, so this one stays on its branch.";
 "%@ is disconnected" = "%@ is disconnected";
 "%@ is installed with a command launcher, which Windows can't hand a prompt of several lines to." = "%@ is installed with a command launcher, which Windows can't hand a prompt of several lines to.";
+"%@ is larger than 1 MB" = "%@ is larger than 1 MB";
 "%@ is larger than 100 MiB, the most Muxy sends to %@." = "%@ is larger than 100 MiB, the most Muxy sends to %@.";
 "%@ is no longer available. Try again." = "%@ is no longer available. Try again.";
+"%@ is not a file" = "%@ is not a file";
 "%@ is not installed" = "%@ is not installed";
 "%@ is not installed, so there is nothing to open this with." = "%@ is not installed, so there is nothing to open this with.";
 "%@ is running" = "%@ is running";
@@ -47,6 +50,7 @@
 "%@ returned an empty response: %@" = "%@ returned an empty response: %@";
 "%@ returned invalid UTF-8" = "%@ returned invalid UTF-8";
 "%@ runs an older Muxy that lists only folders inside %@. Update it there to browse others, or type a full path." = "%@ runs an older Muxy that lists only folders inside %@. Update it there to browse others, or type a full path.";
+"%@ shortcuts can be imported." = "%@ shortcuts can be imported.";
 "%@ unit" = "%@ unit";
 "%@ updates available" = "%@ updates available";
 "%@ wants to delete a project." = "%@ wants to delete a project.";
@@ -114,6 +118,7 @@
 "A process is still running in this pane.\nRestarting the terminal ends it." = "A process is still running in this pane.\nRestarting the terminal ends it.";
 "A process is still running in this tab.\nAre you sure you want to close it?" = "A process is still running in this tab.\nAre you sure you want to close it?";
 "A process is still running in this terminal." = "A process is still running in this terminal.";
+"A profile is a named set of shortcuts. tmux, Zellij and Herdr profiles are built in; duplicate one to change it, or import your own configuration." = "A profile is a named set of shortcuts. tmux, Zellij and Herdr profiles are built in; duplicate one to change it, or import your own configuration.";
 "A profile needs a name" = "A profile needs a name";
 "A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it." = "A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it.";
 "A prompt is already being rewritten." = "A prompt is already being rewritten.";
@@ -136,6 +141,7 @@
 "About a minute" = "About a minute";
 "Action" = "Action";
 "Actions for %@" = "Actions for %@";
+"Actions without a Muxy equivalent" = "Actions without a Muxy equivalent";
 "Active pane" = "Active pane";
 "Active sidebar" = "Active sidebar";
 "Active system-wide" = "Active system-wide";
@@ -254,6 +260,7 @@
 "Apply Proxy" = "Apply Proxy";
 "Apply opacity to colored cells" = "Apply opacity to colored cells";
 "Apply “%@” to “%@”? This replaces all of this project's tabs, including pinned tabs, and runs the layout's commands. Terminals no longer shown by any app will end. Only apply layouts you trust." = "Apply “%@” to “%@”? This replaces all of this project's tabs, including pinned tabs, and runs the layout's commands. Terminals no longer shown by any app will end. Only apply layouts you trust.";
+"Approximations" = "Approximations";
 "Arrow Down" = "Arrow Down";
 "Arrow Down Circle" = "Arrow Down Circle";
 "Arrow Down Circle Fill" = "Arrow Down Circle Fill";
@@ -572,6 +579,7 @@
 "Configuration" = "Configuration";
 "Configuration contains too many files" = "Configuration contains too many files";
 "Configuration exceeds 64 MiB" = "Configuration exceeds 64 MiB";
+"Configuration file" = "Configuration file";
 "Configuration file exceeds 16 MiB" = "Configuration file exceeds 16 MiB";
 "Configuration filenames must be UTF-8" = "Configuration filenames must be UTF-8";
 "Configuration files" = "Configuration files";
@@ -580,6 +588,7 @@
 "Confirm before closing a running process" = "Confirm before closing a running process";
 "Conflict" = "Conflict";
 "Conflicts" = "Conflicts";
+"Conflicts, not imported" = "Conflicts, not imported";
 "Connect" = "Connect";
 "Connect %@" = "Connect %@";
 "Connect %lld Servers" = "Connect %lld Servers";
@@ -759,6 +768,7 @@
 "Delete Group…" = "Delete Group…";
 "Delete Workspace?" = "Delete Workspace?";
 "Delete Workspace…" = "Delete Workspace…";
+"Delete the profile %@? This cannot be undone." = "Delete the profile %@? This cannot be undone.";
 "Delete “%@”?" = "Delete “%@”?";
 "Delete “%@”? Its projects will not be removed." = "Delete “%@”? Its projects will not be removed.";
 "Delete “%@”? Its servers will not be removed." = "Delete “%@”? Its servers will not be removed.";
@@ -807,6 +817,7 @@
 "Draft · Open" = "Draft · Open";
 "Drag to reposition, scroll to zoom" = "Drag to reposition, scroll to zoom";
 "Draw terminal text with a heavier stroke." = "Draw terminal text with a heavier stroke.";
+"Duplicate" = "Duplicate";
 "Each marketplace.screenshots entry must be a file path." = "Each marketplace.screenshots entry must be a file path.";
 "Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar." = "Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar.";
 "Each project keeps its own draft, even across restarts." = "Each project keeps its own draft, even across restarts.";
@@ -1029,8 +1040,10 @@
 "Ignore Case" = "Ignore Case";
 "Ignore key" = "Ignore key";
 "Image submission" = "Image submission";
+"Import" = "Import";
 "Import %@ from %@" = "Import %@ from %@";
 "Import cancelled." = "Import cancelled.";
+"Import from" = "Import from";
 "Import from Muxy 1.x" = "Import from Muxy 1.x";
 "Import from another browser" = "Import from another browser";
 "Import installed 1.x" = "Import installed 1.x";
@@ -1043,6 +1056,7 @@
 "Imported %lld visits and %lld bookmarks from %@" = "Imported %lld visits and %lld bookmarks from %@";
 "Imported settings" = "Imported settings";
 "Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key." = "Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key.";
+"Import…" = "Import…";
 "In a Git project, click Commit in the status bar. Choose the AI CLI, whether to include unstaged changes, and whether to push. The CLI writes the message and Muxy commits." = "In a Git project, click Commit in the status bar. Choose the AI CLI, whether to include unstaged changes, and whether to push. The CLI writes the message and Muxy commits.";
 "In a Git project, right-click the project and choose Worktrees → Show Worktrees, then New Worktree…, to work on a branch in its own folder with its own tabs." = "In a Git project, right-click the project and choose Worktrees → Show Worktrees, then New Worktree…, to work on a branch in its own folder with its own tabs.";
 "Inactive" = "Inactive";
@@ -1275,6 +1289,7 @@
 "Muxy on %@ is %@, but its running server is another version. Restart it there, which ends its terminals: pkill -x muxy-server" = "Muxy on %@ is %@, but its running server is another version. Restart it there, which ends its terminals: pkill -x muxy-server";
 "Muxy on %@ is another version" = "Muxy on %@ is another version";
 "Muxy recognizes AI agents like Claude Code and Codex, marks panes, tabs, and projects when they're working or need you, and notifies you when they're in the background." = "Muxy recognizes AI agents like Claude Code and Codex, marks panes, tabs, and projects when they're working or need you, and notifies you when they're in the background.";
+"Muxy shortcuts these replace" = "Muxy shortcuts these replace";
 "Muxy updates" = "Muxy updates";
 "Muxy uses your SSH config, keys, and agent. A password is never saved." = "Muxy uses your SSH config, keys, and agent. A password is never saved.";
 "Muxy will ask the AI provider for a commit message, then commit." = "Muxy will ask the AI provider for a commit message, then commit.";
@@ -1522,6 +1537,7 @@
 "Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents." = "Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents.";
 "Press a key…" = "Press a key…";
 "Press a shortcut…" = "Press a shortcut…";
+"Preview" = "Preview";
 "Previous 7 days" = "Previous 7 days";
 "Previous Project" = "Previous Project";
 "Previous Prompt" = "Previous Prompt";
@@ -1605,6 +1621,7 @@
 "Record a key first." = "Record a key first.";
 "Record a shortcut in Settings → Quick Terminal → Shortcut to open a floating Home shell over any app." = "Record a shortcut in Settings → Quick Terminal → Shortcut to open a floating Home shell over any app.";
 "Record a system-wide shortcut to open Quick Terminal." = "Record a system-wide shortcut to open Quick Terminal.";
+"Record multi-step shortcuts" = "Record multi-step shortcuts";
 "Record shortcut" = "Record shortcut";
 "Rectangle 3 Group" = "Rectangle 3 Group";
 "Rectangle 3 Group Fill" = "Rectangle 3 Group Fill";
@@ -1651,6 +1668,7 @@
 "Remove…" = "Remove…";
 "Removing worktree" = "Removing worktree";
 "Removing…" = "Removing…";
+"Rename" = "Rename";
 "Rename %@ to Name Below" = "Rename %@ to Name Below";
 "Rename Group" = "Rename Group";
 "Rename Group…" = "Rename Group…";
@@ -1968,6 +1986,7 @@
 "Switch to a branch before committing" = "Switch to a branch before committing";
 "Switch to a branch before creating a pull request" = "Switch to a branch before creating a pull request";
 "Switched to %@ and brought it up to date." = "Switched to %@ and brought it up to date.";
+"Syntax that cannot be read" = "Syntax that cannot be read";
 "Tab %lld" = "Tab %lld";
 "Tab Focused" = "Tab Focused";
 "Tab closed; server cleanup is pending: %@" = "Tab closed; server cleanup is pending: %@";
@@ -2036,6 +2055,7 @@
 "The extension was updated but could not be enabled: %@" = "The extension was updated but could not be enabled: %@";
 "The extension's files changed while checking them. Publish again." = "The extension's files changed while checking them. Publish again.";
 "The extension's page could not be loaded." = "The extension's page could not be loaded.";
+"The file is only read, never changed." = "The file is only read, never changed.";
 "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching." = "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching.";
 "The folder operation was cancelled." = "The folder operation was cancelled.";
 "The image is empty." = "The image is empty.";
@@ -2128,6 +2148,7 @@
 "This path can't be typed safely into the program running here." = "This path can't be typed safely into the program running here.";
 "This path is a file. Choose a folder for the project." = "This path is a file. Choose a folder for the project.";
 "This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile." = "This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile.";
+"This profile is built in. Duplicate it to change its shortcuts." = "This profile is built in. Duplicate it to change its shortcuts.";
 "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs." = "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs.";
 "This prompt overrides Settings → AI only for this project." = "This prompt overrides Settings → AI only for this project.";
 "This release needs a new server. Wait for all terminal sessions to end, or confirm ending them to update now." = "This release needs a new server. Wait for all terminal sessions to end, or confirm ending them to update now.";
@@ -2253,6 +2274,7 @@
 "Use bright ANSI colors for bold text in the first eight palette colors." = "Use bright ANSI colors for bold text in the first eight palette colors.";
 "Use existing branch" = "Use existing branch";
 "Use for the whole app" = "Use for the whole app";
+"Use profile %@" = "Use profile %@";
 "Use the filter at the top of the expanded sidebar to show one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Use the filter at the top of the expanded sidebar to show one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "User" = "User";
 "Value" = "Value";
@@ -2297,6 +2319,7 @@
 "Window size" = "Window size";
 "Windows refused a notification: %@" = "Windows refused a notification: %@";
 "Windows refused to set up notifications: %@" = "Windows refused to set up notifications: %@";
+"With multi-step recording, press each step in turn, such as Ctrl+B then C, and pause to finish. A multi-step shortcut waits one second for its next key, then passes the typed keys to the terminal." = "With multi-step recording, press each step in turn, such as Ctrl+B then C, and pause to finish. A multi-step shortcut waits one second for its next key, then passes the typed keys to the terminal.";
 "Word selection characters" = "Word selection characters";
 "Work finished and is ready to review." = "Work finished and is ready to review.";
 "Work is in progress." = "Work is in progress.";

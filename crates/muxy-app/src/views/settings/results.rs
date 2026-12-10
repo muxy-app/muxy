@@ -1,4 +1,5 @@
 use super::{Category, SettingsView, appearance, keyboard, server, terminal};
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ListAlignment, ListState,
     ParentElement, Pixels, Styled, Window, div, px,
@@ -417,6 +418,10 @@ impl SettingsView {
                 .w_full()
                 .debug_selector(|| "settings-section-Keyboard".into())
                 .child(self.section_heading(Category::Keyboard, index == 0))
+                .when(self.query.is_empty(), |body| {
+                    body.child(self.subsection_heading(Category::Keyboard, tr_key!("Profiles")))
+                        .child(super::profiles::block(self, cx))
+                })
                 .child(self.subsection_heading(Category::Keyboard, tr_key!("Shortcuts")))
                 .child(self.note(&tr!("Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first."), false))
                 .into_any_element(),
