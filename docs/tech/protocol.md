@@ -81,6 +81,22 @@ It then reports movement within a cell too. Older servers ignore the
 position, and older apps never send it, so the server falls back to the
 middle of the cell.
 
+## Port forwarding
+
+A desktop app forwards a TCP port by asking the server to open a tunnel to a
+loopback port on the server's computer. Tunnels use requests only, so older
+servers reply "unsupported" and servers advertise `PORT_FORWARDING`.
+
+- `OpenTunnel` connects to the port and replies with a tunnel ID. Paired
+  phones may not open tunnels, and a connection has at most 256.
+- Each tunnel has at most one `TunnelRead` waiting. The server answers it when
+  bytes arrive, at the end of the stream, or with no bytes after 20 seconds, and
+  the app asks again. Unread bytes stop the server reading the socket, so a
+  slow app slows the service.
+- `TunnelWrite` replies once the bytes were written to the socket, and can end
+  the app's side of the stream. The app sends one at a time.
+- `CloseTunnel`, a closed connection, or a failed write closes the socket.
+
 ## Flow control
 
 Each attached session has at most one frame in flight to each app. While the

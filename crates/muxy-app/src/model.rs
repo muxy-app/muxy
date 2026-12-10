@@ -18,6 +18,7 @@ pub(crate) mod dialogs;
 pub(crate) mod extensions;
 pub(crate) mod floating;
 pub(crate) mod focus;
+pub(crate) mod forwards;
 pub(crate) mod git;
 mod insert_path;
 mod language;
@@ -2673,6 +2674,10 @@ impl AppModel {
         (server, generation, update): (ServerId, u64, Update),
         cx: &mut Context<Self>,
     ) {
+        if matches!(update, Update::ForwardsChanged) {
+            cx.notify();
+            return;
+        }
         if self.generation(server) != generation {
             return;
         }
@@ -2863,6 +2868,7 @@ impl AppModel {
             | Update::EndedAll(_) => {}
             Update::CloseSessionPanes(session) => self.close_ended_session(server, session, cx),
             Update::Event(event) => self.receive_event(server, event, cx),
+            Update::ForwardsChanged => {}
             Update::Error(error) => self.server_problem(server, error, cx),
         }
         cx.notify();

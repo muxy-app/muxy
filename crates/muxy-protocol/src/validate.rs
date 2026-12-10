@@ -222,7 +222,6 @@ fn validate_request(body: &RequestBody) -> Result<(), ErrorCode> {
                 Ok(())
             }
         }
-        RequestBody::TunnelRead(_) | RequestBody::CloseTunnel(_) => Ok(()),
         RequestBody::Exec(request) => request.validate(),
         RequestBody::SyncSessionReferences { sessions, .. } => {
             if sessions.len() > 16_384 {
@@ -311,6 +310,8 @@ fn validate_request(body: &RequestBody) -> Result<(), ErrorCode> {
         | RequestBody::DiscardSession(_)
         | RequestBody::SetTerminalColors(_)
         | RequestBody::SetSessionColors { .. }
+        | RequestBody::TunnelRead(_)
+        | RequestBody::CloseTunnel(_)
         | RequestBody::WatchSessionMetadata => Ok(()),
     }
 }

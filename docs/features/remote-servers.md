@@ -147,6 +147,44 @@ name = "Development VM"
 ssh_command = "swiftvm ssh my-vm"
 ```
 
+## Forwarding ports
+
+Forward a port on a remote server to this computer, so `localhost:<port>` here
+reaches a service listening there, such as a dev server or an API. The
+connections travel over the connection Muxy already has to the server, so it
+works for [paired](#pair-with-another-computer) servers too, which have no SSH.
+Only desktop apps may forward, and the server only reaches its own loopback
+addresses.
+
+- Right-click a server in the **Servers** popover and choose **Forwarded
+  Ports → Forward a Port…**, or use **Forward a Port…** in the status bar's
+  server popover. Enter the port on the server.
+- Muxy listens on the same port here when it's free, and on another port when
+  it isn't. The menu and the popover show each forward as
+  `localhost:<port here> → <port there>`.
+- **Open in Browser Pane** opens `http://localhost:<port here>` next to your
+  terminal. **Stop Forwarding** removes a forward and frees its port here.
+- Forwards belong to the server. They are saved in `settings.toml` and come
+  back when the server connects after you open Muxy. When the connection drops,
+  for example after you switch Wi-Fi networks, the forwards keep their ports
+  here and start working again as soon as it reconnects. Connections that were
+  open at the time end. **Disconnect** releases the ports until you connect
+  again.
+- When a connection through a forward can't reach the service, for example
+  because nothing listens on that port, the popover says why.
+- The server needs this version of Muxy or newer. For an older one, the popover
+  asks you to update it.
+
+In `settings.toml`, a server's forwards are a list of ports on the server:
+
+```toml
+[[servers]]
+id = "6f9619ff-8b86-4011-b42d-00c04fc964ff"
+name = "devbox"
+ssh = "devbox"
+forwards = [3000, 5173]
+```
+
 ## From a shell
 
 Put `--host` first to use another computer's server:

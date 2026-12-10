@@ -103,6 +103,7 @@ fn project_icons_wait_for_remote_creation_and_retry_after_file_reconnection(
         password_login: false,
         group: None,
         paired: None,
+        forwards: Vec::new(),
     };
     let (boot, _requests, _remotes) = crate::model::tests::remote_boot(state, vec![server]);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));

@@ -490,6 +490,11 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
         "Report idle, working, done, blocked, error or clear to this terminal (OSC 7501). Needs no server.",
     ),
     (
+        "forward",
+        "<port>...",
+        "With --host, make each port on that server reachable here at localhost, on the same port when it is free. Stays running, reconnects when the connection drops, and stops on Ctrl-C.",
+    ),
+    (
         "install-skills",
         "[--dir DIR]...",
         "Install the Muxy CLI skill into existing agent directories and any extra --dir folders.",

@@ -75,6 +75,7 @@
 "%@. Your changes are still uncommitted on %@." = "%@. Your changes are still uncommitted on %@.";
 "%@: %@" = "%@: %@";
 "%@; this app needs a version that speaks protocol V%lld, like %@. %@" = "%@; this app needs a version that speaks protocol V%lld, like %@. %@";
+"%lld (waiting for a connection)" = "%lld (waiting for a connection)";
 "%lld Changes" = "%lld Changes";
 "%lld Existing Terminals" = "%lld Existing Terminals";
 "%lld connecting" = "%lld connecting";
@@ -117,6 +118,7 @@
 "A profile needs a name" = "A profile needs a name";
 "A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it." = "A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it.";
 "A prompt is already being rewritten." = "A prompt is already being rewritten.";
+"A server can forward at most %lld ports" = "A server can forward at most %lld ports";
 "A sidebar of projects with their worktrees." = "A sidebar of projects with their worktrees.";
 "A single-line shell command, such as cargo test or npm run dev." = "A single-line shell command, such as cargo test or npm run dev.";
 "A small background program, muxy-server, runs every terminal. This app, the muxy command, and your phone are all clients of it." = "A small background program, muxy-server, runs every terminal. This app, the muxy command, and your phone are all clients of it.";
@@ -956,6 +958,9 @@
 "Fork: your fork of %@, created if needed" = "Fork: your fork of %@, created if needed";
 "Forward" = "Forward";
 "Forward Fill" = "Forward Fill";
+"Forward a Port" = "Forward a Port";
+"Forward a Port…" = "Forward a Port…";
+"Forwarded Ports" = "Forwarded Ports";
 "From 1024 to 65535. Press Return to save." = "From 1024 to 65535. Press Return to save.";
 "Gauge" = "Gauge";
 "Gear" = "Gear";
@@ -1274,6 +1279,8 @@
 "Muxy on %@ is %@" = "Muxy on %@ is %@";
 "Muxy on %@ is %@, but its running server is another version. Restart it there, which ends its terminals: pkill -x muxy-server" = "Muxy on %@ is %@, but its running server is another version. Restart it there, which ends its terminals: pkill -x muxy-server";
 "Muxy on %@ is another version" = "Muxy on %@ is another version";
+"Muxy on %@ is too old to forward ports. Update it there." = "Muxy on %@ is too old to forward ports. Update it there.";
+"Muxy on this server is too old to forward ports. Update it there." = "Muxy on this server is too old to forward ports. Update it there.";
 "Muxy recognizes AI agents like Claude Code and Codex, marks panes, tabs, and projects when they're working or need you, and notifies you when they're in the background." = "Muxy recognizes AI agents like Claude Code and Codex, marks panes, tabs, and projects when they're working or need you, and notifies you when they're in the background.";
 "Muxy updates" = "Muxy updates";
 "Muxy uses your SSH config, keys, and agent. A password is never saved." = "Muxy uses your SSH config, keys, and agent. A password is never saved.";
@@ -1411,6 +1418,7 @@
 "Open a live terminal before sending." = "Open a live terminal before sending.";
 "Open a new terminal tab to start working in this project." = "Open a new terminal tab to start working in this project.";
 "Open configuration files in the system editor. After editing app settings, run muxy config reload or restart Muxy. Terminal settings reload when Muxy or Settings becomes active." = "Open configuration files in the system editor. After editing app settings, run muxy config reload or restart Muxy. Terminal settings reload when Muxy or Settings becomes active.";
+"Open in Browser Pane" = "Open in Browser Pane";
 "Open in Default Browser" = "Open in Default Browser";
 "Open in External Browser" = "Open in External Browser";
 "Open on GitHub" = "Open on GitHub";
@@ -1517,6 +1525,8 @@
 "Pop Out Panel" = "Pop Out Panel";
 "Popular" = "Popular";
 "Port" = "Port";
+"Port %lld is already forwarded" = "Port %lld is already forwarded";
+"Port %lld is not forwarded yet. Connect to the server first." = "Port %lld is not forwarded yet. Connect to the server first.";
 "Press %@ for the agents panel, with every running agent in one list." = "Press %@ for the agents panel, with every running agent in one list.";
 "Press %@ to give a branch its own tabs and terminals." = "Press %@ to give a branch its own tabs and terminals.";
 "Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents." = "Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents.";
@@ -1952,6 +1962,7 @@
 "Still connecting to %@. Try again in a moment." = "Still connecting to %@. Try again in a moment.";
 "Stop" = "Stop";
 "Stop Always Allowing" = "Stop Always Allowing";
+"Stop Forwarding" = "Stop Forwarding";
 "Stop Server?" = "Stop Server?";
 "Stop Server…" = "Stop Server…";
 "Stop server…" = "Stop server…";

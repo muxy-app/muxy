@@ -19,6 +19,7 @@ pub(crate) enum Command {
     Interactive,
     Manage(Box<crate::manage::args::Invocation>),
     Mobile(Mobile),
+    Forward(Vec<u16>),
     Stdio(Start),
     Open(PathBuf),
     Browser(Box<crate::browser::Invocation>),
@@ -135,6 +136,7 @@ fn command(arguments: &[OsString]) -> io::Result<Command> {
             Ok(Command::Usage(help::MOBILE))
         }
         [command, rest @ ..] if command == "mobile" => mobile(rest).map(Command::Mobile),
+        [command, rest @ ..] if command == "forward" => forward(rest).map(Command::Forward),
         [command, rest @ ..] if command == "stdio" => stdio(rest).map(Command::Stdio),
         [command, .., flag]
             if command == "install-skills" && (flag == "--help" || flag == "-h") =>
@@ -190,6 +192,25 @@ fn names_folder(word: &OsStr) -> bool {
     !word.is_empty()
         && !word.as_encoded_bytes().starts_with(b"-")
         && word.to_str().is_none_or(|word| help::topic(word).is_none())
+}
+
+fn forward(arguments: &[OsString]) -> io::Result<Vec<u16>> {
+    let usage = || invalid("usage: muxy --host DESTINATION forward <port>...");
+    if arguments.is_empty() {
+        return Err(usage());
+    }
+    let mut ports = Vec::new();
+    for argument in arguments {
+        let port: u16 = argument
+            .to_str()
+            .and_then(|text| text.parse().ok())
+            .filter(|port| *port > 0)
+            .ok_or_else(usage)?;
+        if !ports.contains(&port) {
+            ports.push(port);
+        }
+    }
+    Ok(ports)
 }
 
 fn mobile(arguments: &[OsString]) -> io::Result<Mobile> {
@@ -374,6 +395,23 @@ mod tests {
         assert_eq!(words(&["help", "status"])?.1, Command::Usage(help::STATUS));
         assert!(!names_folder(OsStr::new("status")));
         assert!(words(&["--host", "example", "status", "working"]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn forward_takes_distinct_ports_and_only_over_a_host() -> io::Result<()> {
+        assert_eq!(
+            words(&["--host", "box", "forward", "3000", "5173", "3000"])?.1,
+            Command::Forward(vec![3000, 5173])
+        );
+        for invalid in [
+            vec!["forward"],
+            vec!["forward", "0"],
+            vec!["forward", "65536"],
+            vec!["forward", "web"],
+        ] {
+            assert!(words(&invalid).is_err(), "{invalid:?}");
+        }
         Ok(())
     }
 

@@ -8,6 +8,7 @@ use muxy_core::worker::WorkerPool;
 use std::thread;
 
 use muxy_app_core::{AppState, PaneId, ServerId, store};
+use muxy_client::forward::Forwards;
 use muxy_client::{Attachment, Client, ClientError, ClientEvent, RemoteEndpoint, SshTarget, Start};
 use muxy_protocol::{
     ChannelId, ErrorCode, ForegroundProcess, HistoryPage, MouseEvent, SavedScreen, SearchPage,
@@ -70,6 +71,7 @@ impl Boot {
         let work = workers.start(
             ServerId::local(),
             Target::Local(state_path.with_file_name("server.sock")),
+            workers.forwards(ServerId::local()),
         )?;
         work.send((1, Work::Connect))?;
         #[cfg(target_os = "macos")]
@@ -166,16 +168,25 @@ impl From<&str> for ProbeFailure {
 pub(crate) type Run =
     Arc<dyn Fn(&SshTarget, &str, Option<&std::path::Path>) -> Result<String, String> + Send + Sync>;
 
+type ForwardsChanged = Arc<dyn Fn(ServerId) + Send + Sync>;
+
 pub(crate) struct Workers {
-    start: Box<dyn Fn(ServerId, Target) -> std::io::Result<Worker>>,
+    start: Box<dyn Fn(ServerId, Target, Arc<Forwards>) -> std::io::Result<Worker>>,
+    forwards_changed: ForwardsChanged,
     probe: Probe,
     run: Run,
 }
 
 impl Workers {
     fn new(updates: async_channel::Sender<(ServerId, u64, Update)>) -> Self {
+        let notifications = updates.clone();
         Self {
-            start: Box::new(move |server, target| worker(server, target, updates.clone())),
+            start: Box::new(move |server, target, forwards| {
+                worker(server, target, forwards, updates.clone())
+            }),
+            forwards_changed: Arc::new(move |server| {
+                let _ = notifications.try_send((server, 0, Update::ForwardsChanged));
+            }),
             probe: Arc::new(probe),
             run: Arc::new(run),
         }
@@ -186,7 +197,8 @@ impl Workers {
         start: impl Fn(ServerId, Target) -> std::io::Result<Worker> + 'static,
     ) -> Self {
         Self {
-            start: Box::new(start),
+            start: Box::new(move |server, target, _| start(server, target)),
+            forwards_changed: Arc::new(|_| {}),
             probe: Arc::new(|_| Err("SSH is unavailable in tests".into())),
             run: Arc::new(|_, _, _| Err("SSH is unavailable in tests".into())),
         }
@@ -217,8 +229,18 @@ impl Workers {
         }
     }
 
-    pub(crate) fn start(&self, server: ServerId, target: Target) -> std::io::Result<Worker> {
-        (self.start)(server, target)
+    pub(crate) fn start(
+        &self,
+        server: ServerId,
+        target: Target,
+        forwards: Arc<Forwards>,
+    ) -> std::io::Result<Worker> {
+        (self.start)(server, target, forwards)
+    }
+
+    pub(crate) fn forwards(&self, server: ServerId) -> Arc<Forwards> {
+        let changed = Arc::clone(&self.forwards_changed);
+        Arc::new(Forwards::new(move || changed(server)))
     }
 
     pub(crate) fn probe(&self) -> Probe {
@@ -502,6 +524,7 @@ impl Work {
 
 #[derive(Debug)]
 pub(crate) enum Update {
+    ForwardsChanged,
     Activity(Result<muxy_protocol::ActivitySnapshot, ClientError>),
     ActivityAcknowledged {
         ids: Vec<u64>,
@@ -622,6 +645,7 @@ pub(crate) enum Update {
 pub(crate) fn worker(
     server: ServerId,
     target: Target,
+    forwards: Arc<Forwards>,
     updates: async_channel::Sender<(ServerId, u64, Update)>,
 ) -> std::io::Result<Worker> {
     let (sender, work) = mpsc::channel();
@@ -642,6 +666,7 @@ pub(crate) fn worker(
                     if let Some(client) = &client {
                         Client::disconnect(client);
                     }
+                    forwards.release();
                     break;
                 }
                 if connecting
@@ -664,6 +689,7 @@ pub(crate) fn worker(
                         requests.reset();
                         resizes.reset();
                         held.clear();
+                        forwards.detach();
                         if let Some(client) = client.take() {
                             Client::disconnect(&client);
                         }
@@ -683,6 +709,7 @@ pub(crate) fn worker(
                         requests.reset();
                         resizes.reset();
                         held.clear();
+                        forwards.release();
                         if let Some(client) = client.take() {
                             Client::disconnect(&client);
                         }
@@ -708,6 +735,9 @@ pub(crate) fn worker(
                                         info.instance
                                     ),
                                 );
+                                if connected.can_forward_ports() && !server.is_local() {
+                                    forwards.attach(connected.clone());
+                                }
                                 client = Some(connected);
                                 vec![
                                     Update::ServerInfo(info, features),

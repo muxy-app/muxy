@@ -163,6 +163,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                     tr!("Restarting or stopping this server ends all terminal sessions on %@, including sessions in other projects and clients.", &label)
                 })),
         );
+    let content = content.children(forwards(model, server, cx));
     let panel = popover::surface(theme, m)
         .id("server-popover")
         .role(Role::Dialog)
@@ -191,6 +192,109 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         )
         .child(content);
     panel.child(actions(model, cx)).into_any_element()
+}
+
+fn forwards(
+    model: &AppModel,
+    server: muxy_app_core::ServerId,
+    cx: &mut Context<AppModel>,
+) -> Option<AnyElement> {
+    if server.is_local() {
+        return None;
+    }
+    let m = model.metrics;
+    let theme = &model.theme;
+    let forwards = model.server_forwards(server);
+    let unsupported = model.forwards_unsupported(server);
+    let heading = div()
+        .flex()
+        .justify_between()
+        .items_center()
+        .gap(m.spacing6())
+        .child(
+            div()
+                .font_weight(FontWeight::MEDIUM)
+                .child(accessibility::label(
+                    "server-popover-forwards",
+                    tr!("Forwarded Ports"),
+                )),
+        )
+        .child(
+            controls::button(
+                Style { theme, metrics: &m },
+                "forward-port",
+                controls::Button::secondary(&tr!("Forward a Port…")).enabled(!unsupported),
+                cx.listener(move |model, _, window, cx| {
+                    let position = model.editor_position(window);
+                    model.dismiss_overlay(cx);
+                    model.open_forward_editor(server, position, window, cx);
+                }),
+            )
+            .debug_selector(|| "forward-port".into()),
+        );
+    let rows = forwards.into_iter().map(|forward| {
+        let port = forward.port;
+        let label = super::server_menu::forward_label(&forward);
+        let detail = forward.error.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(m.scaled(2.0))
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .items_center()
+                    .gap(m.spacing6())
+                    .child(div().child(accessibility::label(
+                        ("server-popover-forward", u32::from(port)),
+                        label,
+                    )))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(m.spacing6())
+                            .child(controls::button(
+                                Style { theme, metrics: &m },
+                                &format!("open-forward-{port}"),
+                                controls::Button::secondary(&tr!("Open"))
+                                    .enabled(forward.local_port.is_some()),
+                                cx.listener(move |model, _, _, cx| {
+                                    model.dismiss_overlay(cx);
+                                    model.open_server_forward(server, port, cx);
+                                }),
+                            ))
+                            .child(controls::button(
+                                Style { theme, metrics: &m },
+                                &format!("remove-forward-{port}"),
+                                controls::Button::secondary(&tr!("Remove")),
+                                cx.listener(move |model, _, _, cx| {
+                                    model.remove_server_forward(server, port, cx);
+                                }),
+                            )),
+                    ),
+            )
+            .children(detail.map(|detail| {
+                div()
+                    .text_size(m.font_footnote())
+                    .text_color(theme.danger)
+                    .child(detail)
+            }))
+    });
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(m.spacing6())
+            .child(heading)
+            .children(unsupported.then(|| {
+                div().text_color(theme.danger).child(tr!(
+                    "Muxy on this server is too old to forward ports. Update it there."
+                ))
+            }))
+            .children(rows)
+            .into_any_element(),
+    )
 }
 
 fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {

@@ -67,12 +67,16 @@ impl Forwards {
 
     pub fn set_ports(&self, ports: &[u16]) {
         let mut state = lock(&self.state);
+        let before = state.entries.len();
         state.entries.retain(|entry| ports.contains(&entry.port));
+        let mut changed = state.entries.len() != before;
         for &port in ports {
-            self.insert(&mut state, port);
+            changed |= self.insert(&mut state, port);
         }
         drop(state);
-        (self.changed)();
+        if changed {
+            (self.changed)();
+        }
     }
 
     pub fn add(&self, port: u16) -> Option<u16> {
@@ -136,9 +140,9 @@ impl Forwards {
             .collect()
     }
 
-    fn insert(&self, state: &mut State, port: u16) {
+    fn insert(&self, state: &mut State, port: u16) -> bool {
         if state.entries.iter().any(|entry| entry.port == port) {
-            return;
+            return false;
         }
         let mut entry = Entry {
             port,
@@ -150,6 +154,7 @@ impl Forwards {
             self.bind(&mut entry);
         }
         state.entries.push(entry);
+        true
     }
 
     fn bind(&self, entry: &mut Entry) {
@@ -226,7 +231,7 @@ impl Accepting {
             };
             let _ = thread::Builder::new()
                 .name("muxy-forward-connection".into())
-                .spawn(move || connection.run(local));
+                .spawn(move || connection.run(&local));
         }
     }
 }
@@ -239,7 +244,7 @@ struct Connection {
 }
 
 impl Connection {
-    fn run(self, local: TcpStream) {
+    fn run(self, local: &TcpStream) {
         let _ = local.set_nodelay(true);
         let tunnel = match self.client.open_tunnel(self.remote) {
             Ok(tunnel) => {

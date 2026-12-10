@@ -5,6 +5,7 @@ use muxy_ui::tr;
 use super::menu::{Command, Item};
 use super::overlays::Overlay;
 use crate::model::{AppModel, RemoteServer, ServerStatus};
+use muxy_client::forward::ForwardStatus;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Servers {
@@ -29,6 +30,9 @@ pub(crate) enum Action {
     Stop,
     Install,
     CopyUpdateCommand,
+    AddForward,
+    OpenForward(u16),
+    RemoveForward(u16),
     Remove,
 }
 
@@ -113,7 +117,48 @@ fn move_items(groups: &[&str], servers: Servers, members: &[&RemoteServer]) -> V
     items
 }
 
-fn single_server_items(server: &RemoteServer, groups: &[&str], controls: bool) -> Vec<Item> {
+pub(crate) fn forward_label(forward: &ForwardStatus) -> String {
+    match forward.local_port {
+        Some(local) => format!("localhost:{local} → {}", forward.port),
+        None => tr!("%lld (waiting for a connection)", i64::from(forward.port)).to_string(),
+    }
+}
+
+fn forward_items(servers: Servers, forwards: &[ForwardStatus]) -> Vec<Item> {
+    let mut items = vec![item(tr!("Forward a Port…"), servers, Action::AddForward)];
+    for (index, forward) in forwards.iter().enumerate() {
+        let open = item(
+            tr!("Open in Browser Pane"),
+            servers,
+            Action::OpenForward(forward.port),
+        );
+        let open = if forward.local_port.is_some() {
+            open
+        } else {
+            open.disabled()
+        };
+        let row = Item::submenu(
+            forward_label(forward),
+            vec![
+                open,
+                item(
+                    tr!("Stop Forwarding"),
+                    servers,
+                    Action::RemoveForward(forward.port),
+                ),
+            ],
+        );
+        items.push(if index == 0 { row.separated() } else { row });
+    }
+    items
+}
+
+fn single_server_items(
+    server: &RemoteServer,
+    groups: &[&str],
+    controls: bool,
+    forwards: &[ForwardStatus],
+) -> Vec<Item> {
     let servers = Servers::One(server.entry.id);
     let mut items = vec![
         item(tr!("New Tab"), servers, Action::NewTab),
@@ -126,6 +171,10 @@ fn single_server_items(server: &RemoteServer, groups: &[&str], controls: bool) -
             .map(|(index, row)| if index == 0 { row.separated() } else { row }),
     );
     items.push(item(tr!("Edit…"), servers, Action::Edit));
+    items.push(Item::submenu(
+        tr!("Forwarded Ports"),
+        forward_items(servers, forwards),
+    ));
     items.push(Item::submenu(
         tr!("Move to Group"),
         move_items(groups, servers, &[server]),
@@ -228,7 +277,12 @@ impl AppModel {
         let groups = self.settings.server_groups();
         let items = match members.as_slice() {
             [] => return,
-            [server] => single_server_items(server, &groups, self.control_enabled(server.entry.id)),
+            [server] => single_server_items(
+                server,
+                &groups,
+                self.control_enabled(server.entry.id),
+                &self.server_forwards(server.entry.id),
+            ),
             several => {
                 let mut items = connection_items(servers, several);
                 items.push(Item::submenu(
@@ -429,6 +483,9 @@ impl AppModel {
                 let restart = matches!(action, Action::Restart);
                 self.confirm_server_control(first, restart, window.window_handle(), cx);
             }
+            Action::AddForward => self.open_forward_editor(first, position, window, cx),
+            Action::OpenForward(port) => self.open_server_forward(first, port, cx),
+            Action::RemoveForward(port) => self.remove_server_forward(first, port, cx),
             Action::Install => self.confirm_install_server(first, window.window_handle(), cx),
             Action::CopyUpdateCommand => self.copy_update_command(cx),
             Action::Remove => self.confirm_forget_servers(ids, window.window_handle(), cx),

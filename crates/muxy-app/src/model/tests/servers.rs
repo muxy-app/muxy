@@ -14,6 +14,7 @@ pub(super) fn entry(id: ServerId, name: &str) -> ServerEntry {
         password_login: false,
         group: None,
         paired: None,
+        forwards: Vec::new(),
     }
 }
 
