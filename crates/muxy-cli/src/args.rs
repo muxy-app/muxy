@@ -195,7 +195,10 @@ fn names_folder(word: &OsStr) -> bool {
 }
 
 fn forward(arguments: &[OsString]) -> io::Result<Command> {
-    if asks_help(arguments) {
+    if arguments
+        .iter()
+        .any(|word| word == "--help" || word == "-h")
+    {
         return help::detail("forward")
             .map(Command::DetailedUsage)
             .ok_or_else(|| invalid("unknown command; run muxy --help"));
@@ -412,6 +415,7 @@ mod tests {
         for help in [
             vec!["forward", "--help"],
             vec!["--host", "box", "forward", "-h"],
+            vec!["forward", "3000", "5173", "--help"],
         ] {
             assert!(
                 matches!(words(&help)?.1, Command::DetailedUsage(_)),

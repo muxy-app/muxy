@@ -268,6 +268,7 @@ impl Connection {
         if let Ok(uplink) = uplink {
             if !self.downlink(tunnel, local) {
                 let _ = local.shutdown(Shutdown::Both);
+                let _ = self.client.close_tunnel(tunnel);
             }
             let _ = uplink.join();
         }
