@@ -26,6 +26,11 @@ fn a_servers_saved_forwards_are_restored_when_the_app_starts(cx: &mut TestAppCon
                 .all(|forward| forward.local_port.is_none()),
             "nothing listens locally before the server connects"
         );
+        assert_ne!(
+            model.connection(server),
+            ConnectionState::Disconnected,
+            "a server with saved forwards connects at start so they are restored"
+        );
     });
 }
 

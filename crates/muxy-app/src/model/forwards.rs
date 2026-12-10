@@ -34,6 +34,23 @@ impl AppModel {
             })
     }
 
+    pub(crate) fn connect_forwarding_servers(&mut self, cx: &mut Context<Self>) {
+        let servers: Vec<_> = self
+            .settings
+            .servers
+            .iter()
+            .filter(|entry| !entry.forwards.is_empty())
+            .map(|entry| entry.id)
+            .collect();
+        let servers: Vec<_> = servers
+            .into_iter()
+            .filter(|server| !self.server_needs_password(*server))
+            .collect();
+        for server in servers {
+            self.connect_on_demand(server, cx);
+        }
+    }
+
     pub(crate) fn add_server_forward(
         &mut self,
         server: ServerId,
@@ -61,7 +78,7 @@ impl AppModel {
         if entry.forwards.len() >= MAX_FORWARDS {
             return Err(tr!(
                 "A server can forward at most %lld ports",
-                MAX_FORWARDS as i64
+                i64::try_from(MAX_FORWARDS).unwrap_or(i64::MAX)
             )
             .to_string());
         }
@@ -74,6 +91,7 @@ impl AppModel {
         if let Some(runtime) = self.servers.get(server) {
             runtime.forwards.add(port);
         }
+        self.connect_on_demand(server, cx);
         cx.notify();
         Ok(())
     }

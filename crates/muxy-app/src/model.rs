@@ -874,6 +874,7 @@ impl AppModel {
         model.start_tips(window, cx);
         model.sync_ssh_proxy(cx);
         model.start_servers();
+        model.connect_forwarding_servers(cx);
         if stopped_in_background {
             model.explain_background_stop(cx);
         }
@@ -2865,10 +2866,10 @@ impl AppModel {
             | Update::RemoteAccess(_)
             | Update::Pairing(_)
             | Update::PreparedForInstall(_)
-            | Update::EndedAll(_) => {}
+            | Update::EndedAll(_)
+            | Update::ForwardsChanged => {}
             Update::CloseSessionPanes(session) => self.close_ended_session(server, session, cx),
             Update::Event(event) => self.receive_event(server, event, cx),
-            Update::ForwardsChanged => {}
             Update::Error(error) => self.server_problem(server, error, cx),
         }
         cx.notify();

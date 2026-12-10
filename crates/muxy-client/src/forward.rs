@@ -102,6 +102,7 @@ impl Forwards {
         let mut state = lock(&self.state);
         state.active = true;
         for entry in &mut state.entries {
+            *lock(&entry.shared.error) = None;
             self.bind(entry);
         }
         drop(state);
@@ -264,7 +265,7 @@ impl Connection {
                 .name("muxy-forward-uplink".into())
                 .spawn(move || uplink(&client, tunnel, source))
         });
-        let ended = self.downlink(tunnel, &local);
+        let ended = self.downlink(tunnel, local);
         if !ended {
             let _ = local.shutdown(Shutdown::Both);
         }

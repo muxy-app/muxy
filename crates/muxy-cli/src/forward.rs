@@ -70,7 +70,7 @@ fn report(status: &[ForwardStatus], shown: &mut Shown) -> Result {
         match (&forward.local_port, &forward.error) {
             (_, Some(error)) => writeln!(out, "port {}: {error}", forward.port)?,
             (Some(local), None) => writeln!(out, "localhost:{local} -> port {}", forward.port)?,
-            (None, None) => continue,
+            (None, None) => {}
         }
     }
     out.flush()?;
