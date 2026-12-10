@@ -5,6 +5,17 @@ use gpui::{
 };
 use muxy_ui::{controls, tr};
 
+fn bindings_label(keymap: &muxy_app_core::settings::Keymap, id: &str) -> Option<String> {
+    let chords = keymap.chords(id);
+    (!chords.is_empty()).then(|| {
+        chords
+            .iter()
+            .map(|chord| chord.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    })
+}
+
 pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
     pane.shortcut_names
         .iter()
@@ -99,14 +110,11 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         .and_then(|feature| pane.snapshot.capabilities.reason(feature))
         .or_else(|| shortcut.description().map(muxy_core::l10n::translate));
     let recording = pane.recording.as_deref() == Some(id);
-    let chord = pane.snapshot.settings.keymap.binding(id);
     let label = if recording {
-        tr!("Press a shortcut…")
+        pane.recording_label()
     } else {
-        chord.map_or_else(
-            || tr!("Not assigned"),
-            |chord| chord.as_str().to_owned().into(),
-        )
+        bindings_label(&pane.snapshot.settings.keymap, id)
+            .map_or_else(|| tr!("Not assigned"), Into::into)
     };
     let name = muxy_core::l10n::translate(&pane.shortcut_names[index]);
     let name = name.as_ref();
@@ -168,32 +176,96 @@ impl SettingsView {
         self.cancel_quick_recording(cx);
         self.results.dirty = true;
         self.recording = Some(id.into());
+        self.sequence.steps.clear();
+        self.sequence.task = None;
         self.errors.remove(id);
         self.focus.focus(window);
         cx.notify();
     }
 
+    pub(super) fn recording_label(&self) -> gpui::SharedString {
+        if self.sequence.steps.is_empty() {
+            tr!("Press a shortcut…")
+        } else {
+            format!("{} …", self.sequence.steps.join(" ")).into()
+        }
+    }
+
     pub(super) fn record_key(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) {
-        let Some(id) = self.recording.take() else {
+        let Some(id) = self.recording.clone() else {
             return;
         };
         self.results.dirty = true;
         cx.stop_propagation();
         if keystroke.key == "escape" && !keystroke.modifiers.modified() {
+            self.recording = None;
+            self.sequence.steps.clear();
+            self.sequence.task = None;
             cx.notify();
             return;
         }
+        let sequence = self.sequence_recording()
+            && id != super::terminal_lists::BINDING_CHORD
+            && muxy_app_core::settings::Keymap::allows_sequence(&id);
         match recorded_chord(keystroke) {
+            Ok(step) if sequence => {
+                self.sequence.steps.push(step.to_string());
+                if self.sequence.steps.len() >= muxy_app_core::settings::MAX_SEQUENCE_STEPS {
+                    self.commit_recording(cx);
+                } else {
+                    self.sequence.task = Some(cx.spawn(async move |pane, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(SEQUENCE_PAUSE_MS))
+                            .await;
+                        let _ = pane.update(cx, Self::commit_recording);
+                    }));
+                }
+            }
             Ok(chord) if id == super::terminal_lists::BINDING_CHORD => {
+                self.recording = None;
                 self.record_terminal_chord(chord);
             }
-            Ok(chord) => cx.emit(SettingsEvent::Change(Change::Binding(id, Some(chord)))),
+            Ok(chord) => {
+                self.recording = None;
+                cx.emit(SettingsEvent::Change(Change::Binding(id, Some(chord))));
+            }
             Err(error) => {
+                self.recording = None;
+                self.sequence.steps.clear();
+                self.sequence.task = None;
                 self.errors.insert(id, format!("{error}"));
             }
         }
         cx.notify();
     }
+
+    fn commit_recording(&mut self, cx: &mut Context<Self>) {
+        self.sequence.task = None;
+        let steps = std::mem::take(&mut self.sequence.steps);
+        let Some(id) = self.recording.take() else {
+            return;
+        };
+        if steps.is_empty() {
+            return;
+        }
+        match steps.join(" ").parse::<muxy_app_core::settings::KeyChord>() {
+            Ok(chord) => cx.emit(SettingsEvent::Change(Change::Binding(id, Some(chord)))),
+            Err(error) => {
+                self.errors.insert(id, format!("{error}"));
+            }
+        }
+        self.results.dirty = true;
+        cx.notify();
+    }
+}
+
+const SEQUENCE_PAUSE_MS: u64 = 900;
+
+#[derive(Default)]
+pub(super) struct Sequence {
+    pub(super) enabled: bool,
+    pub(super) steps: Vec<String>,
+    pub(super) task: Option<gpui::Task<()>>,
 }
 
 fn recorded_chord(

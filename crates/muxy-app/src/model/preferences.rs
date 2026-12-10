@@ -59,9 +59,28 @@ pub(crate) enum Change {
     Command(muxy_app_core::settings::CustomCommand),
     RemoveCommand(String),
     Unassign(String),
+    Profile(ProfileChange),
     ShellIntegration(bool),
     ResumePrograms(bool),
     Browser(BrowserChange),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum ProfileChange {
+    Switch(String),
+    Duplicate {
+        source: String,
+        name: String,
+    },
+    Rename {
+        from: String,
+        to: String,
+    },
+    Delete(String),
+    Import {
+        name: String,
+        table: std::collections::BTreeMap<String, muxy_app_core::settings::Bindings>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -573,6 +592,7 @@ impl AppModel {
             change,
             Change::Binding(..)
                 | Change::Unassign(_)
+                | Change::Profile(_)
                 | Change::Command(_)
                 | Change::RemoveCommand(_)
         );
@@ -832,10 +852,16 @@ impl AppModel {
             }
             Change::RemoveCommand(id) => {
                 settings.commands.retain(|command| command.id != id);
-                settings.keymap = settings
-                    .keymap
-                    .with_binding(&format!("command.{id}"), None)?;
-                settings.save_commands(&path)?;
+                if settings.keymap.read_only() {
+                    settings.save_commands(&path)?;
+                } else {
+                    let keymap = settings
+                        .keymap
+                        .with_binding(&format!("command.{id}"), None)?;
+                    settings.keymap = keymap.clone();
+                    settings.save_commands(&path)?;
+                    settings.set_active_keymap(keymap, &path)?;
+                }
             }
             Change::Binding(id, chord) => {
                 if let Some(chord) = &chord {
@@ -849,14 +875,20 @@ impl AppModel {
                         return Err(conflict.into());
                     }
                 }
-                settings.keymap = settings.keymap.with_binding(&id, chord)?;
-                settings.validate_command_shortcuts(&self.terminal)?;
-                settings.keymap.save(&path)?;
+                let keymap = settings.keymap.with_binding(&id, chord)?;
+                let mut trial = settings.clone();
+                trial.keymap = keymap.clone();
+                trial.validate_command_shortcuts(&self.terminal)?;
+                settings.set_active_keymap(keymap, &path)?;
                 cx.set_menus(crate::menus());
             }
             Change::Unassign(id) => {
-                settings.keymap = settings.keymap.with_unassigned(&id)?;
-                settings.keymap.save(&path)?;
+                let keymap = settings.keymap.with_unassigned(&id)?;
+                settings.set_active_keymap(keymap, &path)?;
+            }
+            Change::Profile(change) => {
+                self.apply_profile_change(&mut settings, change, &path)?;
+                cx.set_menus(crate::menus());
             }
             Change::Field(id @ ("worktree-template" | "worktree-folder"), value) => {
                 if id == "worktree-template" {
@@ -932,6 +964,40 @@ impl AppModel {
             _ => return Err(tr!("Unknown app setting").to_string().into()),
         }
         self.adopt_settings(settings, theme_changed, bindings_changed, cx);
+        Ok(())
+    }
+
+    fn apply_profile_change(
+        &self,
+        settings: &mut muxy_app_core::settings::Settings,
+        change: ProfileChange,
+        path: &std::path::Path,
+    ) -> Result<()> {
+        let activate = |profile: &str,
+                        settings: &mut muxy_app_core::settings::Settings,
+                        this: &Self|
+         -> Result<()> {
+            let keymap = settings.profile_keymap(profile)?;
+            let mut trial = settings.clone();
+            trial.keymap = keymap;
+            trial.validate_command_shortcuts(&this.terminal)?;
+            Self::quick_keymap_conflict(&trial.keymap, &trial.quick_terminal)?;
+            settings.switch_profile(profile, path)?;
+            Ok(())
+        };
+        match change {
+            ProfileChange::Switch(name) => activate(&name, settings, self)?,
+            ProfileChange::Duplicate { source, name } => {
+                settings.duplicate_profile(&source, &name, path)?;
+                activate(name.trim(), settings, self)?;
+            }
+            ProfileChange::Rename { from, to } => settings.rename_profile(&from, &to, path)?,
+            ProfileChange::Delete(name) => settings.delete_profile(&name, path)?,
+            ProfileChange::Import { name, table } => {
+                settings.create_profile(&name, table, path)?;
+                activate(name.trim(), settings, self)?;
+            }
+        }
         Ok(())
     }
 
@@ -1550,6 +1616,7 @@ fn change_id(change: &Change) -> &str {
             TerminalEdit::Binding { .. } => "terminal-keybindings",
         },
         Change::Binding(id, _) | Change::Unassign(id) => id,
+        Change::Profile(_) => "profiles",
         Change::ShellIntegration(_) => "shell-integration",
         Change::ResumePrograms(_) => "resume-programs",
         Change::Browser(change) => match change {

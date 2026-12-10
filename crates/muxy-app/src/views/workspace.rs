@@ -175,6 +175,14 @@ fn workspace_bindings(keymap: &impl muxy_core::shortcuts::ShortcutSettings) -> V
     menu::register_shortcuts(&mut registry);
     super::terminal::pane::register_shortcuts(&mut registry);
     super::settings::register_shortcuts(&mut registry);
+    for key in keymap.keys(muxy_app_core::settings::SEND_KEY, None) {
+        let sent = key.rsplit(' ').next().unwrap_or_default().to_owned();
+        registry.register_dynamic(
+            &key,
+            super::terminal::pane::SendKey { key: sent },
+            Some("TerminalPane"),
+        );
+    }
     registry.into_bindings()
 }
 

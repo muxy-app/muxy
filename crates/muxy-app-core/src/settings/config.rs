@@ -19,6 +19,8 @@ pub struct Settings {
     pub appearance: Appearance,
     pub window: WindowSettings,
     pub keymap: Keymap,
+    #[serde(skip_serializing_if = "super::KeymapProfiles::is_default")]
+    pub keymap_profiles: super::KeymapProfiles,
     pub projects: ProjectSettings,
     pub worktrees: super::WorktreeSettings,
     pub panes: PaneSettings,
@@ -275,8 +277,9 @@ impl Settings {
             &toml::to_string_pretty(&Self::default())
                 .map_err(|error| Error::new("settings defaults", error))?,
         )?;
-        let settings: Self = toml::from_str(&source)
+        let mut settings: Self = toml::from_str(&source)
             .map_err(|error| Error::new(path.display().to_string(), error))?;
+        settings.select_profile();
         settings.validate()?;
         Ok(settings)
     }

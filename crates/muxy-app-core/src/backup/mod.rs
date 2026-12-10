@@ -22,7 +22,7 @@ pub struct ImportReport {
 pub fn settings_source(settings: &Settings) -> Result<String> {
     settings.validate()?;
     let mut value = toml::Value::try_from(settings)?;
-    value["keymap"] = toml::Value::try_from(settings.keymap.overrides())?;
+    value["keymap"] = toml::Value::try_from(settings.muxy_keymap().overrides())?;
     Ok(toml::to_string_pretty(&value)?)
 }
 

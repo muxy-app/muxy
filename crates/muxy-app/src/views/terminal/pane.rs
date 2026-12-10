@@ -52,6 +52,12 @@ pub(crate) enum PaneEvent {
 
 gpui::actions!(terminal, [CloseFind]);
 
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = terminal, no_json)]
+pub(crate) struct SendKey {
+    pub(crate) key: String,
+}
+
 const SHORTEST_IMAGE_FRAME: Duration = Duration::from_millis(8);
 const IMAGE_RETRY: Duration = Duration::from_secs(1);
 const SCROLL_SETTLE: Duration = Duration::from_millis(200);
@@ -2019,6 +2025,21 @@ impl TerminalPane {
         }
     }
 
+    fn send_key_action(&mut self, action: &SendKey, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(keystroke) = gpui::Keystroke::parse(&action.key) else {
+            return;
+        };
+        self.terminal_key_down(
+            &gpui::KeyDownEvent {
+                keystroke,
+                is_held: false,
+            },
+            window,
+            cx,
+        );
+        cx.stop_propagation();
+    }
+
     fn terminal_key_down(
         &mut self,
         event: &gpui::KeyDownEvent,
@@ -2159,6 +2180,7 @@ impl Render for TerminalPane {
             )
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::send_key_action))
             .on_scroll_wheel(cx.listener(|pane, event: &gpui::ScrollWheelEvent, _, cx| {
                 pane.mouse_wheel(event, cx);
             }))
@@ -2341,6 +2363,101 @@ mod tests {
         pane.update(cx, |pane, cx| pane.set_state(PaneState::Disconnected, cx));
         cx.simulate_keystrokes("a ctrl-c alt-left enter");
         assert!(input.borrow().is_empty());
+    }
+
+    gpui::actions!(sequence_tests, [Probe]);
+
+    fn sequence_pane(
+        cx: &mut TestAppContext,
+        probes: std::rc::Rc<std::cell::Cell<usize>>,
+    ) -> (
+        gpui::Entity<TerminalPane>,
+        &mut gpui::VisualTestContext,
+        std::rc::Rc<std::cell::RefCell<Vec<u8>>>,
+    ) {
+        let (pane, cx) = cx.add_window_view(|window, cx| {
+            let mut pane = TerminalPane::new(
+                Palette::new(true),
+                muxy_app_core::settings::TerminalSettings::default(),
+                cx,
+            );
+            prepare_mouse(&mut pane);
+            pane.focus.focus(window);
+            pane
+        });
+        let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        cx.update(|_, cx| {
+            let input = input.clone();
+            cx.subscribe(&pane, move |_, event, _| {
+                if let PaneEvent::Input(_, bytes) = event {
+                    input.borrow_mut().extend_from_slice(bytes);
+                }
+            })
+            .detach();
+            muxy_ui::shortcuts::install(cx);
+            cx.on_action(move |_: &Probe, _| probes.set(probes.get() + 1));
+            let mut registry = muxy_ui::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults);
+            registry.register_dynamic("ctrl-b c", Probe, Some("TerminalPane"));
+            registry.register_dynamic(
+                "ctrl-b ctrl-b",
+                SendKey {
+                    key: "ctrl-b".into(),
+                },
+                Some("TerminalPane"),
+            );
+            cx.bind_keys(registry.into_bindings());
+        });
+        (pane, cx, input)
+    }
+
+    #[gpui::test]
+    fn a_prefix_sequence_runs_its_action_without_typing_into_the_terminal(cx: &mut TestAppContext) {
+        let probes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let (_pane, cx, input) = sequence_pane(cx, probes.clone());
+        cx.simulate_keystrokes("ctrl-b c");
+        assert_eq!(probes.get(), 1);
+        assert_eq!(&*input.borrow(), b"");
+    }
+
+    #[gpui::test]
+    fn an_unmatched_second_key_sends_both_keys_to_the_terminal(cx: &mut TestAppContext) {
+        let probes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let (_pane, cx, input) = sequence_pane(cx, probes.clone());
+        cx.simulate_keystrokes("ctrl-b x");
+        assert_eq!(probes.get(), 0);
+        assert_eq!(&*input.borrow(), b"\x02x");
+    }
+
+    #[gpui::test]
+    fn the_prefix_twice_passes_one_prefix_through(cx: &mut TestAppContext) {
+        let probes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let (_pane, cx, input) = sequence_pane(cx, probes.clone());
+        cx.simulate_keystrokes("ctrl-b ctrl-b");
+        assert_eq!(probes.get(), 0);
+        assert_eq!(&*input.borrow(), b"\x02");
+    }
+
+    #[gpui::test]
+    fn escape_cancels_a_pending_sequence_without_reaching_the_terminal(cx: &mut TestAppContext) {
+        let probes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let (_pane, cx, input) = sequence_pane(cx, probes.clone());
+        cx.simulate_keystrokes("ctrl-b escape");
+        cx.simulate_keystrokes("c");
+        assert_eq!(probes.get(), 0);
+        assert_eq!(&*input.borrow(), b"c");
+    }
+
+    #[gpui::test]
+    fn an_unfinished_sequence_passes_the_prefix_through_after_the_pause(cx: &mut TestAppContext) {
+        let probes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let (_pane, cx, input) = sequence_pane(cx, probes.clone());
+        cx.simulate_keystrokes("ctrl-b");
+        assert_eq!(&*input.borrow(), b"");
+        cx.executor().advance_clock(Duration::from_millis(1100));
+        cx.run_until_parked();
+        assert_eq!(&*input.borrow(), b"\x02");
+        cx.simulate_keystrokes("c");
+        assert_eq!(probes.get(), 0);
     }
 
     #[gpui::test]
