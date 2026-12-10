@@ -265,11 +265,10 @@ impl Connection {
                 .name("muxy-forward-uplink".into())
                 .spawn(move || uplink(&client, tunnel, source))
         });
-        let ended = self.downlink(tunnel, local);
-        if !ended {
-            let _ = local.shutdown(Shutdown::Both);
-        }
         if let Ok(uplink) = uplink {
+            if !self.downlink(tunnel, local) {
+                let _ = local.shutdown(Shutdown::Both);
+            }
             let _ = uplink.join();
         }
         let _ = local.shutdown(Shutdown::Both);
@@ -321,7 +320,12 @@ fn uplink(client: &Client, tunnel: muxy_protocol::TunnelId, mut source: TcpStrea
                     return;
                 }
             }
-            Err(_) => return,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => {
+                let _ = client.close_tunnel(tunnel);
+                let _ = source.shutdown(Shutdown::Both);
+                return;
+            }
         }
     }
 }

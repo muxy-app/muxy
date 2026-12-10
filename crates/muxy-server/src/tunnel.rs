@@ -208,8 +208,15 @@ fn attach(
         Ok(tunnel) if !guard.closed => {
             guard.open.insert(id, Arc::clone(&tunnel.0));
             drop(guard);
-            tunnel.spawn_workers();
-            ReplyBody::TunnelOpened(id)
+            match tunnel.spawn_workers() {
+                Ok(()) => ReplyBody::TunnelOpened(id),
+                Err(error) => {
+                    lock(table).open.remove(&id);
+                    ReplyBody::Error(
+                        ServerError::new(ErrorCode::BadRequest, error.to_string()).to_reply(),
+                    )
+                }
+            }
         }
         Ok(tunnel) => {
             drop(guard);
@@ -240,7 +247,7 @@ fn start(socket: TcpStream, output: &Arc<Connection>) -> io::Result<Started> {
 }
 
 impl Started {
-    fn spawn_workers(self) {
+    fn spawn_workers(self) -> io::Result<()> {
         let Self(tunnel, reader, receiver) = self;
         let writer = Arc::clone(&tunnel);
         let spawned = std::thread::Builder::new()
@@ -254,9 +261,11 @@ impl Started {
                     .name("tunnel-write".into())
                     .spawn(move || writer.drain(&receiver))
             });
-        if spawned.is_err() {
+        if let Err(error) = spawned {
             tunnel.close();
+            return Err(error);
         }
+        Ok(())
     }
 }
 

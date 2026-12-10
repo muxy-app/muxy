@@ -8,6 +8,17 @@ use super::*;
 
 const WAIT: Duration = Duration::from_secs(5);
 
+fn hung_up(stream: &mut TcpStream) -> bool {
+    let mut buffer = [0; 1];
+    match stream.read(&mut buffer) {
+        Ok(count) => count == 0,
+        Err(error) => matches!(
+            error.kind(),
+            io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted
+        ),
+    }
+}
+
 fn reply_to(connection: &Connection, request: RequestId) -> ReplyBody {
     let deadline = Instant::now() + WAIT;
     let mut stashed = Vec::new();
@@ -168,8 +179,8 @@ fn closing_a_tunnel_ends_a_pending_read_and_hangs_up_on_the_service() {
         ReplyBody::TunnelData(data) => assert!(data.end),
         other => panic!("unexpected reply {other:?}"),
     }
-    let mut buffer = [0; 1];
-    assert_eq!(served.read(&mut buffer).unwrap_or(0), 0);
+    served.set_read_timeout(Some(WAIT)).unwrap();
+    assert!(hung_up(&mut served));
     assert_eq!(
         tunnels.read(tunnel, RequestId(3)).unwrap_err().code(),
         ErrorCode::UnknownChannel
@@ -185,8 +196,7 @@ fn dropping_the_connection_state_hangs_up_every_tunnel() {
     let (mut served, _) = listener.accept().unwrap();
     drop(tunnels);
     served.set_read_timeout(Some(WAIT)).unwrap();
-    let mut buffer = [0; 1];
-    assert_eq!(served.read(&mut buffer).unwrap_or(0), 0);
+    assert!(hung_up(&mut served));
 }
 
 #[test]

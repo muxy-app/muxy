@@ -81,6 +81,28 @@ fn editing_a_server_keeps_its_forwards(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+fn forwarding_on_a_password_server_leaves_its_password_prompt_open(cx: &mut TestAppContext) {
+    let server = ServerId::new();
+    let mut saved = entry(server, "devbox");
+    saved.password_login = true;
+    let (boot, _, _) = boot_with(vec![saved]);
+    let path = boot.state_path.with_file_name("settings.toml");
+    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings()));
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update_in(cx, |model, window, cx| {
+        model.open_forward_editor(server, gpui::point(px(0.), px(0.)), window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("3000");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.update(cx, |model, _| {
+        assert_eq!(listed(&path)[0].forwards, [3000]);
+        assert!(matches!(model.overlay, Some(Overlay::Password(_))));
+    });
+}
+
 #[test]
 fn a_port_is_a_number_from_one_to_65535() {
     use crate::model::forwards::parse_port;

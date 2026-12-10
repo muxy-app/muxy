@@ -67,6 +67,10 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
             Some([3; 32])
         );
         assert_eq!(model.connection(studio), ConnectionState::Connecting);
+        model
+            .settings
+            .set_server_forwards(studio, vec![3000], &path)
+            .expect("forwarded");
 
         let again = model
             .save_paired_server(None, &PairingForm::default(), &invite(1), &paired(4), cx)
@@ -75,6 +79,11 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
         let saved = listed(&path);
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].group.as_deref(), Some("Office"));
+        assert_eq!(
+            saved[0].forwards,
+            [3000],
+            "pairing again keeps the forwards"
+        );
         assert_eq!(
             credential(model, studio).map(|credential| credential.token),
             Some([4; 32]),

@@ -14,6 +14,17 @@ type Result<T = ()> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 const WAIT: Duration = Duration::from_secs(10);
 
+fn hung_up(stream: &mut TcpStream) -> bool {
+    let mut buffer = [0; 1];
+    match stream.read(&mut buffer) {
+        Ok(count) => count == 0,
+        Err(error) => matches!(
+            error.kind(),
+            std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+        ),
+    }
+}
+
 struct Server {
     client: Client,
     _events: Receiver<ServerEvent>,
@@ -106,8 +117,7 @@ fn a_forward_keeps_its_local_port_when_the_connection_is_replaced() -> Result {
     forwards.detach();
     let mut stranded = reach(local)?;
     let _ = stranded.write_all(b"nobody listens");
-    let mut buffer = [0; 1];
-    assert_eq!(stranded.read(&mut buffer).unwrap_or(0), 0);
+    assert!(hung_up(&mut stranded));
 
     let second = server()?;
     forwards.attach(second.client.clone());
@@ -152,8 +162,7 @@ fn a_remote_port_nobody_listens_on_reports_why() -> Result {
     assert_ne!(local, closed);
     drop(service);
     let mut stream = reach(local)?;
-    let mut buffer = [0; 1];
-    assert_eq!(stream.read(&mut buffer).unwrap_or(0), 0);
+    assert!(hung_up(&mut stream));
     let deadline = Instant::now() + WAIT;
     while forwards.status()[0].error.is_none() {
         assert!(Instant::now() < deadline, "no error was reported");
@@ -181,5 +190,49 @@ fn removing_a_forward_frees_its_local_port() -> Result {
         assert!(Instant::now() < deadline, "the port stayed in use");
         std::thread::sleep(Duration::from_millis(10));
     }
+    Ok(())
+}
+
+#[test]
+fn an_upload_survives_a_service_that_stops_reading_for_a_while() -> Result {
+    let server = server()?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let service = listener.local_addr()?.port();
+    let receiving = std::thread::spawn(move || -> std::io::Result<Vec<u8>> {
+        let (mut stream, _) = listener.accept()?;
+        std::thread::sleep(Duration::from_secs(7));
+        let mut received = Vec::new();
+        stream.read_to_end(&mut received)?;
+        Ok(received)
+    });
+    let forwards = forwards();
+    forwards.attach(server.client.clone());
+    let local = forwards.add(service).ok_or("no local port")?;
+    let payload: Vec<u8> = (0..=250).cycle().take(32 * 1024 * 1024).collect();
+    let mut stream = reach(local)?;
+    stream.write_all(&payload)?;
+    stream.shutdown(Shutdown::Write)?;
+    let received = receiving.join().map_err(|_| "the service panicked")??;
+    assert_eq!(received.len(), payload.len());
+    assert!(received == payload, "the upload arrived changed");
+    Ok(())
+}
+
+#[test]
+fn a_local_client_that_resets_hangs_up_on_the_service() -> Result {
+    let muxy = server()?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let service = listener.local_addr()?.port();
+    let forwards = forwards();
+    forwards.attach(muxy.client.clone());
+    let local = forwards.add(service).ok_or("no local port")?;
+    let stream = reach(local)?;
+    let (mut served, _) = listener.accept()?;
+    served.write_all(b"hello")?;
+    let mut buffer = [0; 1];
+    stream.peek(&mut buffer)?;
+    drop(stream);
+    served.set_read_timeout(Some(WAIT))?;
+    assert!(hung_up(&mut served));
     Ok(())
 }

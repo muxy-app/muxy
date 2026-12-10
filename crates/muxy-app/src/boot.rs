@@ -737,6 +737,8 @@ pub(crate) fn worker(
                                 );
                                 if connected.can_forward_ports() && !server.is_local() {
                                     forwards.attach(connected.clone());
+                                } else {
+                                    forwards.release();
                                 }
                                 client = Some(connected);
                                 vec![

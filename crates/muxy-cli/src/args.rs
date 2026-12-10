@@ -136,7 +136,7 @@ fn command(arguments: &[OsString]) -> io::Result<Command> {
             Ok(Command::Usage(help::MOBILE))
         }
         [command, rest @ ..] if command == "mobile" => mobile(rest).map(Command::Mobile),
-        [command, rest @ ..] if command == "forward" => forward(rest).map(Command::Forward),
+        [command, rest @ ..] if command == "forward" => forward(rest),
         [command, rest @ ..] if command == "stdio" => stdio(rest).map(Command::Stdio),
         [command, .., flag]
             if command == "install-skills" && (flag == "--help" || flag == "-h") =>
@@ -194,7 +194,12 @@ fn names_folder(word: &OsStr) -> bool {
         && word.to_str().is_none_or(|word| help::topic(word).is_none())
 }
 
-fn forward(arguments: &[OsString]) -> io::Result<Vec<u16>> {
+fn forward(arguments: &[OsString]) -> io::Result<Command> {
+    if asks_help(arguments) {
+        return help::detail("forward")
+            .map(Command::DetailedUsage)
+            .ok_or_else(|| invalid("unknown command; run muxy --help"));
+    }
     let usage = || invalid("usage: muxy --host DESTINATION forward <port>...");
     if arguments.is_empty() {
         return Err(usage());
@@ -210,7 +215,7 @@ fn forward(arguments: &[OsString]) -> io::Result<Vec<u16>> {
             ports.push(port);
         }
     }
-    Ok(ports)
+    Ok(Command::Forward(ports))
 }
 
 fn mobile(arguments: &[OsString]) -> io::Result<Mobile> {
@@ -404,6 +409,15 @@ mod tests {
             words(&["--host", "box", "forward", "3000", "5173", "3000"])?.1,
             Command::Forward(vec![3000, 5173])
         );
+        for help in [
+            vec!["forward", "--help"],
+            vec!["--host", "box", "forward", "-h"],
+        ] {
+            assert!(
+                matches!(words(&help)?.1, Command::DetailedUsage(_)),
+                "{help:?}"
+            );
+        }
         for invalid in [
             vec!["forward"],
             vec!["forward", "0"],

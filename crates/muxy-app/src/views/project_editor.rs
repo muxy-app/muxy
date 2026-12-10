@@ -215,7 +215,7 @@ impl AppModel {
                 match crate::model::forwards::parse_port(&text)
                     .and_then(|port| self.add_server_forward(server, port, cx))
                 {
-                    Ok(()) => true,
+                    Ok(()) => matches!(self.overlay, Some(Overlay::ProjectEditor(_))),
                     Err(error) => {
                         self.fail(error, cx);
                         false

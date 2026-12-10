@@ -7,6 +7,7 @@ use muxy_protocol::{
 use crate::{Client, ClientError};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(TUNNEL_IDLE_SECONDS + 40);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(600);
 
 impl Client {
     pub fn can_forward_ports(&self) -> bool {
@@ -33,7 +34,10 @@ impl Client {
         bytes: Vec<u8>,
         end: bool,
     ) -> Result<(), ClientError> {
-        match self.request(RequestBody::TunnelWrite(TunnelWrite { tunnel, bytes, end }))? {
+        match self.request_with_timeout(
+            RequestBody::TunnelWrite(TunnelWrite { tunnel, bytes, end }),
+            WRITE_TIMEOUT,
+        )? {
             ReplyBody::TunnelWritten => Ok(()),
             other => Err(ClientError::UnexpectedReply(Box::new(other))),
         }

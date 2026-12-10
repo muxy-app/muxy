@@ -222,6 +222,7 @@ impl AppModel {
         };
         if let Some(existing) = &existing {
             entry.id = existing.id;
+            entry.forwards.clone_from(&existing.forwards);
         }
         entry.validate().map_err(|error| error.to_string())?;
         let server = entry.id;
