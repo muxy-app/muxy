@@ -436,10 +436,19 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Interface"),
     },
     Setting {
+        id: "sidebar-layout",
+        label: tr_key!("Sidebar layout"),
+        description: tr_key!(
+            "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused)."
+        ),
+        category: Category::Appearance,
+        section: tr_key!("Interface"),
+    },
+    Setting {
         id: "sidebar-collapsed-style",
         label: tr_key!("Collapsed sidebar style"),
         description: tr_key!(
-            "Show project icons or hide the sidebar in Project Focused. Tab Focused and Agents Focused always hide it when collapsed."
+            "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed."
         ),
         category: Category::Appearance,
         section: tr_key!("Interface"),
@@ -461,22 +470,6 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Interface"),
     },
     Setting {
-        id: "sidebar-vibrancy",
-        label: tr_key!("Sidebar vibrancy"),
-        description: tr_key!("Use a translucent macOS background while the sidebar is expanded."),
-        category: Category::Appearance,
-        section: tr_key!("Interface"),
-    },
-    Setting {
-        id: "sidebar-vibrancy-level",
-        label: tr_key!("Sidebar vibrancy level"),
-        description: tr_key!(
-            "How much of the macOS background effect shows through the theme color, from 0 to 100. Collapsed sidebars stay solid."
-        ),
-        category: Category::Appearance,
-        section: tr_key!("Interface"),
-    },
-    Setting {
         id: "tips",
         label: tr_key!("Show tips"),
         description: tr_key!(
@@ -488,9 +481,7 @@ pub(super) const SETTINGS: &[Setting] = &[
     Setting {
         id: "remember-projects-without-tabs",
         label: tr_key!("Remember shown projects without tabs"),
-        description: tr_key!(
-            "Keep projects without tabs shown after a restart in Tab Focused and Agents Focused."
-        ),
+        description: tr_key!("Keep projects without tabs shown after a restart in Tab Focused."),
         category: Category::Appearance,
         section: tr_key!("Interface"),
     },
@@ -499,6 +490,15 @@ pub(super) const SETTINGS: &[Setting] = &[
         label: tr_key!("Show other servers in the sidebar"),
         description: tr_key!(
             "List other computers' servers and their projects under this computer's. When off, the sidebar shows only this computer's projects; the Servers button still manages the others."
+        ),
+        category: Category::Appearance,
+        section: tr_key!("Interface"),
+    },
+    Setting {
+        id: "sidebar-header",
+        label: tr_key!("Show sidebar header"),
+        description: tr_key!(
+            "Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette."
         ),
         category: Category::Appearance,
         section: tr_key!("Interface"),

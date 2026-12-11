@@ -404,7 +404,7 @@ fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
     sent_since(&view, cx);
 
     assert_eq!(
-        call(&view, cx, "ui.setLayout", json!({"layout": "agents"})),
+        call(&view, cx, "ui.setLayout", json!({"layout": "tab"})),
         Ok(Value::Null)
     );
     assert_eq!(
@@ -412,7 +412,7 @@ fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
         Ok(Value::Null)
     );
     let state = call(&view, cx, "ui.state", json!({})).expect("state");
-    assert_eq!(state["layout"], "agents");
+    assert_eq!(state["layout"], "tab");
     assert_eq!(state["sidebar"], false);
     assert!(sent_since(&view, cx).contains(&"ui.changed".to_owned()));
 
@@ -421,6 +421,19 @@ fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
         Ok(Value::Null)
     );
     view.read_with(cx, |model, _| assert!(!model.appearance.sidebar_expanded));
+    assert_eq!(
+        call(&view, cx, "ui.setLayout", json!({"layout": "project"})),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        call(&view, cx, "ui.setLayout", json!({"layout": "agents"})),
+        Ok(Value::Null)
+    );
+    let state = call(&view, cx, "ui.state", json!({})).expect("state");
+    assert_eq!(
+        state["layout"], "tab",
+        "older extensions still reach a layout"
+    );
     assert_eq!(
         call(&view, cx, "ui.setLayout", json!({"layout": "grid"})),
         Err("invalid layout 'grid'".into())

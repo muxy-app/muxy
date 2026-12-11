@@ -15,7 +15,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | General | Closing behavior, file types, defaults, and opener rules, window size, worktree locations |
 | Quick Terminal | Global shortcut, pinning, size, transparency |
 | Composer | Clearing, image submission, font |
-| Appearance | Language, light and dark themes, interface size, sidebar, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
+| Appearance | Language, light and dark themes, interface size, sidebar, sidebar layout, sidebar header, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
 | Keyboard | Every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
 | Commands | Your own commands, each run in a new tab, with optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
@@ -157,7 +157,16 @@ colors the app and its terminals.
 
 ## Sidebar
 
-`Cmd+B` expands and collapses the sidebar. **Collapsed sidebar style** in
+`Cmd+B` expands and collapses the sidebar. **Sidebar layout** in
+**Settings → Appearance** lists projects with their worktrees (**Project
+Focused**) or projects with their tabs (**Tab Focused**).
+
+The sidebar header holds the workspace filter, the project sort menu and the
+layout menu. It is hidden by default. Turn on **Show sidebar header** in
+**Settings → Appearance** to show it. Without it, switch workspaces with
+**Switch Workspace** in the command palette.
+
+**Collapsed sidebar style** in
 **Settings → Appearance** picks what a collapsed sidebar leaves: **Icons**, a
 narrow column of project icons in Project Focused or of an extension sidebar,
 or **Hidden**.

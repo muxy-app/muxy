@@ -11,8 +11,8 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 pub enum AppLayout {
     #[default]
     ProjectFocused,
+    #[serde(alias = "agents_focused")]
     TabFocused,
-    AgentsFocused,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -114,8 +114,6 @@ pub struct Appearance {
     pub light_theme: String,
     pub interface_size: InterfaceSize,
     pub sidebar_expanded: bool,
-    pub sidebar_vibrancy: bool,
-    pub sidebar_vibrancy_level: u8,
     pub sidebar_expanded_width: Option<f32>,
     pub sidebar_collapsed_style: SidebarCollapsedStyle,
     pub sidebar_auto_hide: bool,
@@ -136,6 +134,7 @@ pub struct Appearance {
     pub tab_focused_expanded: std::collections::BTreeMap<crate::ProjectId, bool>,
     pub sidebar_servers_expanded: std::collections::BTreeMap<crate::ServerId, bool>,
     pub sidebar_remote_servers: bool,
+    pub sidebar_header_visible: bool,
     pub sidebar_footer_visible: bool,
     pub remember_projects_without_tabs: bool,
     pub projects_without_tabs_shown: bool,
@@ -177,8 +176,6 @@ impl Default for Appearance {
             light_theme: "Muxy Light".into(),
             interface_size: InterfaceSize::default(),
             sidebar_expanded: false,
-            sidebar_vibrancy: true,
-            sidebar_vibrancy_level: 50,
             sidebar_expanded_width: None,
             sidebar_collapsed_style: SidebarCollapsedStyle::default(),
             sidebar_auto_hide: false,
@@ -199,6 +196,7 @@ impl Default for Appearance {
             tab_focused_expanded: std::collections::BTreeMap::new(),
             sidebar_servers_expanded: std::collections::BTreeMap::new(),
             sidebar_remote_servers: true,
+            sidebar_header_visible: false,
             sidebar_footer_visible: true,
             remember_projects_without_tabs: false,
             projects_without_tabs_shown: false,

@@ -13,14 +13,18 @@ How people use Muxy: the apps, navigation, settings, and updates.
 Every project knows which server it lives on. The desktop app works with every
 server at once: the sidebar lists each server under its own heading, **This
 Mac** (**This Computer** on Linux) first, then the other computers' servers in
-the order of the Servers popover. A heading shows how its server is doing and
-expands or collapses its Home and projects. This computer's starts expanded and
+the order of the Servers popover. A heading shows how its server is doing, with
+a dot left of its name in the colors of the Servers popover: accent when
+connected, amber while connecting or restarting, red after an error, and dim
+when offline. Clicking it expands or collapses its Home and projects. This computer's starts expanded and
 the others collapsed; each app remembers the choice in `settings.toml`. Opening
 something in a collapsed server expands it, and expanding a server whose
 projects aren't known yet connects to it. Other computers' servers start
 disconnected each time the app opens, until you connect one or open one of its
 projects or tabs. **Show other servers in the sidebar** in Settings → Appearance
-hides the other servers' headings and projects, leaving this computer's. Remote projects are marked with their
+hides the other servers' headings and projects, leaving this computer's. With
+no other server listed, the sidebar shows no heading at all, only this
+computer's projects. Remote projects are marked with their
 server and path where they show outside the sidebar.
 
 Terminals another client shows on this computer's server, such as another
@@ -60,8 +64,8 @@ servers and their clients lives:
   disconnects, regroups, or removes several at once. Disconnecting leaves a
   server's terminals running there.
 
-**Add Project** (the row below each server's projects, or the sidebar's filter
-menu in **Focus Current Project**) offers **Folder…** on that server and its
+**Add Project** (the row below each server's projects, or the sidebar header's
+filter menu in **Focus Current Project**) offers **Folder…** on that server and its
 **Recently Removed** projects. ⌘O does the same on the current project's
 server. ⌘O searches folders that aren't projects yet and completes typed paths
 with Tab; **Finder…** (**Browse…** on Linux) picks one in the system dialog
@@ -96,7 +100,9 @@ flowchart LR
     SIDEBAR --> PROJECT["Project"] --> TAB["Tab"] --> PANE["Focused pane"]
 ```
 
-- The sidebar shows **All projects** by default. Pick a workspace to filter it.
+- The sidebar shows **All projects** by default. Pick a workspace to filter it
+  from the sidebar header (**Settings → Appearance → Show sidebar header**) or
+  the command palette.
   Home stays first and worktrees appear under their parent.
 - One project order applies under every filter.
 - Picking a project shows its tabs.

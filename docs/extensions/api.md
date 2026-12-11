@@ -80,7 +80,7 @@ IDs work across projects. `split` and `zoom` work on panes of the main window.
 | `app.openExternal(url)` | Opens an `http` or `https` link in the default browser |
 | `ui.state()` | `{ sidebar, agentsPanel, agentSessions, composer, quickTerminal, floatsHidden, layout }` |
 | `ui.setSidebar(visible?)`, `setAgentsPanel(visible?)`, `setAgentSessions(visible?)` | Shows or hides it; without `visible` it toggles |
-| `ui.setLayout(layout)` | `project`, `tab`, or `agents` |
+| `ui.setLayout(layout)` | `project` or `tab` |
 | `ui.openCommandPalette()`, `ui.openSettings(section = "general")` | `section` is `general`, `ai`, `composer`, `quickTerminal`, `appearance`, `terminal`, `keyboard`, `commands`, `browser`, `servers`, `extensions`, `backup`, or `about` |
 | `ui.back()`, `ui.forward()` | Moves through tab history; `false` when there is nowhere to go |
 | `ui.toggleFloats()` | Shows or hides every floating terminal |

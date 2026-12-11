@@ -10,14 +10,14 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use crate::theme::Appearance;
 
 #[derive(Debug)]
-pub struct SidebarVibrancy {
+struct EffectView {
     view: Retained<NSVisualEffectView>,
     width: f32,
     appearance: Appearance,
 }
 
-impl SidebarVibrancy {
-    pub fn new(window: &Window, width: f32, background: Hsla) -> Option<Self> {
+impl EffectView {
+    fn new(window: &Window, width: f32, background: Hsla) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
         let gpui_view = crate::appkit::gpui_view(window).ok()?;
         let content = unsafe { gpui_view.superview() }?;
@@ -43,7 +43,7 @@ impl SidebarVibrancy {
         })
     }
 
-    pub fn set_width(&mut self, width: f32) {
+    fn set_width(&mut self, width: f32) {
         if self.width.to_bits() != width.to_bits() {
             self.width = width;
             self.view
@@ -51,7 +51,7 @@ impl SidebarVibrancy {
         }
     }
 
-    pub fn set_appearance(&mut self, background: Hsla) {
+    fn set_appearance(&mut self, background: Hsla) {
         let appearance = appearance(background);
         if self.appearance != appearance {
             self.appearance = appearance;
@@ -61,7 +61,7 @@ impl SidebarVibrancy {
     }
 }
 
-impl Drop for SidebarVibrancy {
+impl Drop for EffectView {
     fn drop(&mut self) {
         self.view.removeFromSuperview();
     }
@@ -69,13 +69,13 @@ impl Drop for SidebarVibrancy {
 
 #[derive(Debug)]
 pub struct TerminalVibrancy {
-    effect: SidebarVibrancy,
+    effect: EffectView,
     offset: f32,
 }
 
 impl TerminalVibrancy {
     pub fn new(window: &Window, offset: f32, width: f32, background: Hsla) -> Option<Self> {
-        let effect = SidebarVibrancy::new(window, width, background)?;
+        let effect = EffectView::new(window, width, background)?;
         effect.view.setState(NSVisualEffectState::Active);
         effect.view.setWantsLayer(true);
         effect

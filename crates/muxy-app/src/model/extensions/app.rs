@@ -13,7 +13,6 @@ fn layout_name(layout: AppLayout) -> &'static str {
     match layout {
         AppLayout::ProjectFocused => "project",
         AppLayout::TabFocused => "tab",
-        AppLayout::AgentsFocused => "agents",
     }
 }
 
@@ -127,8 +126,7 @@ impl AppModel {
             "ui.setLayout" => {
                 let layout = match call.args["layout"].as_str().unwrap_or("") {
                     "project" => AppLayout::ProjectFocused,
-                    "tab" => AppLayout::TabFocused,
-                    "agents" => AppLayout::AgentsFocused,
+                    "tab" | "agents" => AppLayout::TabFocused,
                     other => return Err(format!("invalid layout '{other}'")),
                 };
                 self.set_layout(layout, cx);

@@ -88,15 +88,7 @@ fn projects_without_tabs_wait_behind_a_toggle_even_when_current(cx: &mut TestApp
         .expect("toggle");
     cx.simulate_click(toggle.center(), Modifiers::none());
     cx.run_until_parked();
-    view.update(cx, |model, cx| {
-        assert!(!listed(model).contains(&idle));
-        model.set_layout(AppLayout::AgentsFocused, cx);
-        assert!(
-            listed(model).is_empty(),
-            "a terminal tab without an agent does not count"
-        );
-        assert_eq!(without_tabs(model), 4);
-    });
+    view.read_with(cx, |model, _| assert!(!listed(model).contains(&idle)));
 }
 
 #[gpui::test]
@@ -119,6 +111,14 @@ fn closing_the_last_tab_hides_the_current_project_at_once(cx: &mut TestAppContex
 fn projects_are_not_indented_under_their_servers_heading(cx: &mut TestAppContext) {
     let (state, [with_tab, ..], _) = three_projects();
     let (view, cx) = open(state, AppLayout::TabFocused, cx);
+    view.update(cx, |model, cx| {
+        model
+            .settings
+            .servers
+            .push(servers::entry(ServerId::new(), "box"));
+        cx.notify();
+    });
+    cx.run_until_parked();
     let title = row(cx, format!("tab-project-title-{with_tab}")).expect("project title");
     let chevron = row(cx, format!("tab-project-toggle-{with_tab}")).expect("chevron");
     let heading = cx
@@ -150,6 +150,7 @@ fn project_rows_line_up_with_the_header_and_focus_from_their_menu(cx: &mut TestA
     state.open_terminal_tab(current).expect("tab");
     let (view, cx) = open(state, AppLayout::TabFocused, cx);
     view.update(cx, |model, cx| {
+        model.appearance.sidebar_header_visible = true;
         model.appearance.tab_focused_expanded.insert(with_tab, true);
         cx.notify();
     });
@@ -362,8 +363,6 @@ fn the_titlebar_opens_tabs_unless_the_sidebar_shows_them(cx: &mut TestAppContext
         (AppLayout::ProjectFocused, false, true),
         (AppLayout::TabFocused, true, false),
         (AppLayout::TabFocused, false, true),
-        (AppLayout::AgentsFocused, true, false),
-        (AppLayout::AgentsFocused, false, true),
     ] {
         let (state, [with_tab, _, _], _) = three_projects();
         let (view, cx) = open_with_sidebar(state, layout, expanded, cx);
@@ -380,5 +379,93 @@ fn the_titlebar_opens_tabs_unless_the_sidebar_shows_them(cx: &mut TestAppContext
                 "the sidebar opens tabs instead"
             );
         }
+    }
+}
+
+#[gpui::test]
+fn the_sidebar_header_stays_hidden_until_settings_show_it(cx: &mut TestAppContext) {
+    let (state, _, _) = three_projects();
+    let (view, cx) = open(state, AppLayout::ProjectFocused, cx);
+    assert!(cx.debug_bounds("sidebar-project-filter").is_none());
+    assert!(cx.debug_bounds("layout-menu").is_none());
+
+    view.update(cx, |model, cx| {
+        model.change_preference(crate::model::preferences::Change::SidebarHeader(true), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("sidebar-project-filter").is_some());
+    assert!(cx.debug_bounds("layout-menu").is_some());
+}
+
+#[gpui::test]
+fn settings_switch_the_sidebar_layout_and_keep_it(cx: &mut TestAppContext) {
+    let (state, [with_tab, _, _], _) = three_projects();
+    let (view, cx) = open(state, AppLayout::ProjectFocused, cx);
+    view.update(cx, |model, cx| {
+        model.change_preference(
+            crate::model::preferences::Change::Layout(AppLayout::TabFocused),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert!(row(cx, format!("tab-project-{with_tab}")).is_some());
+    let path = view.read_with(cx, |model, _| {
+        assert_eq!(model.appearance.layout, AppLayout::TabFocused);
+        model.path.with_file_name("settings.toml")
+    });
+    assert_eq!(
+        Appearance::load(&path).expect("saved appearance").layout,
+        AppLayout::TabFocused
+    );
+}
+
+#[gpui::test]
+fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
+    for layout in [AppLayout::ProjectFocused, AppLayout::TabFocused] {
+        let (state, [with_tab, ..], _) = three_projects();
+        let (view, cx) = open(state, layout, cx);
+        view.update(cx, |model, cx| {
+            model
+                .appearance
+                .sidebar_servers_expanded
+                .insert(ServerId::local(), false);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("sidebar-server-local").is_none(),
+            "{layout:?}"
+        );
+        view.read_with(cx, |model, _| {
+            assert!(
+                model
+                    .sidebar_projects()
+                    .iter()
+                    .any(|project| project.id == with_tab),
+                "a collapsed lone server still lists its projects"
+            );
+        });
+
+        view.update(cx, |model, cx| {
+            model
+                .settings
+                .servers
+                .push(servers::entry(ServerId::new(), "box"));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("sidebar-server-local").is_some(),
+            "{layout:?}"
+        );
+        view.read_with(cx, |model, _| {
+            assert!(
+                !model
+                    .sidebar_projects()
+                    .iter()
+                    .any(|project| project.id == with_tab),
+                "beside other servers, the heading collapses them"
+            );
+        });
     }
 }

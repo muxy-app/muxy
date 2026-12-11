@@ -19,7 +19,6 @@ pub(crate) enum Change {
     Theme(bool, String),
     Sidebar(bool),
     SidebarAutoHide(bool),
-    SidebarVibrancy(bool),
     ExtensionSidebar(String),
     Language(String),
     Worktrees(WorktreeToggle, bool),
@@ -38,7 +37,9 @@ pub(crate) enum Change {
     Tips(bool),
     RememberProjectsWithoutTabs(bool),
     SidebarServers(bool),
+    SidebarHeader(bool),
     SidebarFooter(bool),
+    Layout(muxy_app_core::settings::AppLayout),
     ConfirmProcess(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
     Terminal(&'static str, String),
@@ -680,26 +681,12 @@ impl AppModel {
                 }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
-            Change::SidebarVibrancy(value) => {
-                settings.appearance.sidebar_vibrancy = value;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-            }
             Change::ExtensionSidebar(owner) => {
                 settings.appearance.extension_sidebar = owner;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::Language(selection) => {
                 settings.appearance.language = selection;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-            }
-            Change::Field("sidebar-vibrancy-level", value) => {
-                let level: u8 = value
-                    .parse()
-                    .map_err(|_| tr!("Enter a whole number from 0 to 100").to_string())?;
-                if level > 100 {
-                    return Err(tr!("Enter a whole number from 0 to 100").to_string().into());
-                }
-                settings.appearance.sidebar_vibrancy_level = level;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::StatusBar(value) => {
@@ -739,9 +726,23 @@ impl AppModel {
                 settings.appearance.sidebar_remote_servers = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
+            Change::SidebarHeader(value) => {
+                settings.appearance.sidebar_header_visible = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
             Change::SidebarFooter(value) => {
                 settings.appearance.sidebar_footer_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
+            Change::Layout(layout) => {
+                if self.appearance.layout != layout {
+                    settings.appearance.layout = layout;
+                    settings.appearance =
+                        settings.appearance.save_changes(&self.appearance, &path)?;
+                    self.cancel_titlebar_drag(cx);
+                    self.tab_sidebar_selection = None;
+                    self.dismiss_overlay(cx);
+                }
             }
             Change::ConfirmProcess(value) => {
                 settings.window.confirm_running_process = value;
@@ -1107,7 +1108,6 @@ impl AppModel {
 
     #[cfg(all(target_os = "macos", not(test)))]
     pub(crate) fn sync_background_effects(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.sync_sidebar_vibrancy(window);
         let options = &self.terminal.options;
         if options.background_vibrancy == 0 || !self.terminal_effects_allowed() {
             self.terminal_background.native = None;
@@ -1509,7 +1509,6 @@ fn change_id(change: &Change) -> &str {
         Change::Theme(true, _) => "dark-theme",
         Change::Sidebar(_) => "sidebar",
         Change::SidebarAutoHide(_) => "sidebar-auto-hide",
-        Change::SidebarVibrancy(_) => "sidebar-vibrancy",
         Change::ExtensionSidebar(_) => "extension-sidebar",
         Change::Language(_) => "app-language",
         Change::Worktrees(toggle, _) => toggle.id(),
@@ -1528,7 +1527,9 @@ fn change_id(change: &Change) -> &str {
         Change::Tips(_) => "tips",
         Change::RememberProjectsWithoutTabs(_) => "remember-projects-without-tabs",
         Change::SidebarServers(_) => "sidebar-servers",
+        Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",
+        Change::Layout(_) => "sidebar-layout",
         Change::ConfirmProcess(_) => "confirm-process",
         Change::CloseBehavior(_) => "close-behavior",
         Change::FileRule { .. } | Change::RemoveFileRule(_) | Change::MoveFileRule(..) => {
