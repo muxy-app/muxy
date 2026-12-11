@@ -98,6 +98,100 @@ fn custom_probes_and_installation_use_the_same_target_without_app_credentials(
 }
 
 #[gpui::test]
+fn a_saved_plain_ssh_command_connects_without_opening_a_tab(cx: &mut TestAppContext) {
+    let mut entry = ServerEntry::new("devbox".into(), String::new());
+    entry.ssh_command = Some("ssh dev@box".into());
+    let server = entry.id;
+    let (boot, _, remotes) = boot_with(vec![entry]);
+    let proxy = muxy_app_core::settings::ProxySettings {
+        global: true,
+        host: "127.0.0.1".into(),
+        port: 8080,
+        ..Default::default()
+    };
+    proxy
+        .save(&boot.state_path.with_file_name("proxy.toml"))
+        .expect("saved proxy");
+    let proxy = crate::proxy::ssh_command(&proxy).expect("SSH proxy");
+    let direct = muxy_client::SshTarget::new("dev@box")
+        .expect("destination")
+        .with_program("ssh");
+    let proxied = direct.clone().with_proxy(proxy);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let worker = remotes.borrow_mut().remove(&server).expect("worker");
+    let batch_connection = |expected: &muxy_client::SshTarget| {
+        let (generation, request) = worker.try_recv().expect("automatic connection request");
+        let Work::ConnectWithSsh(target) = request else {
+            panic!("expected a non-interactive SSH connection");
+        };
+        assert_eq!(target.as_ref(), expected);
+        generation
+    };
+    let generation = batch_connection(&proxied);
+    view.update(cx, |model, cx| {
+        let unreachable = Some(muxy_client::RemoteReason::Unreachable);
+        let failed = Update::ConnectFailed("offline".into(), unreachable);
+        model.receive((server, generation, failed), cx);
+    });
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    let generation = batch_connection(&proxied);
+    view.update(cx, |model, cx| {
+        model.receive((server, generation, Update::Connected(vec![])), cx);
+        assert_eq!(model.status_of(server), ServerStatus::Connected);
+        assert!(model.active_tab().is_none());
+    });
+    work(&worker);
+    view.update(cx, |model, cx| {
+        model.set_proxy(None, cx).expect("removed proxy");
+    });
+    assert!(batch_connection(&direct) > generation);
+}
+
+#[gpui::test]
+fn a_version_probe_reuses_the_ssh_target_that_reached_the_server(cx: &mut TestAppContext) {
+    let saved = "ssh dev@box";
+    let mut entry = ServerEntry::new("devbox".into(), String::new());
+    entry.ssh_command = Some(saved.into());
+    let server = entry.id;
+    let (mut boot, _, remotes) = boot_with(vec![entry]);
+    let (runs, probes) = std::sync::mpsc::channel();
+    boot.workers = boot.workers.with_run(move |target, _, _| {
+        runs.send(target.clone()).expect("probe listener");
+        Ok("muxy 1.8.4".into())
+    });
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let worker = remotes.borrow_mut().remove(&server).expect("worker");
+    let failed = || {
+        Update::ConnectFailed(
+            "incompatible".into(),
+            Some(muxy_client::RemoteReason::Incompatible),
+        )
+    };
+    let (generation, Work::ConnectWithSsh(batch)) = worker.try_recv().expect("launch connection")
+    else {
+        panic!("expected a non-interactive SSH connection");
+    };
+    view.update(cx, |model, cx| {
+        model.receive((server, generation, failed()), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(probes.try_recv().expect("automatic version probe"), *batch);
+
+    view.update(cx, |model, cx| model.connect_remote_server(server, cx));
+    let (generation, work) = worker.try_recv().expect("manual connection");
+    assert!(matches!(work, Work::Connect));
+    view.update(cx, |model, cx| {
+        model.receive((server, generation, failed()), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        probes.try_recv().expect("manual version probe"),
+        muxy_client::SshTarget::custom_command(saved).expect("saved command")
+    );
+}
+
+#[gpui::test]
 fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
     cx: &mut TestAppContext,
 ) {
@@ -109,13 +203,16 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
     let first = remotes.borrow_mut().remove(&server).expect("worker");
     view.update(cx, |model, cx| {
         connect_local(model, cx);
-        assert_eq!(
-            model.connection(server),
-            ConnectionState::Disconnected,
-            "servers start disconnected"
+        assert!(
+            work(&first).is_empty(),
+            "a custom command waits for Connect"
         );
         let home = connect_remote(model, server, vec![], &[], cx);
-        work(&first);
+        assert!(
+            work(&first)
+                .iter()
+                .any(|work| matches!(work, Work::Connect))
+        );
         let renamed = ServerFields {
             name: "Renamed VM".into(),
             ..custom("vm ssh one")

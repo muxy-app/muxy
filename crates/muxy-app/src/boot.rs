@@ -119,11 +119,13 @@ pub(crate) enum Target {
     },
 }
 
+type SshConnector = Arc<dyn Fn(&SshTarget, Start) -> Result<Client, ClientError> + Send + Sync>;
+
 impl Target {
-    fn connect(&self) -> Result<Client, ClientError> {
+    fn connect(&self, start: Start, ssh: &SshConnector) -> Result<Client, ClientError> {
         match self {
             Self::Local(socket) => Client::connect(socket),
-            Self::Ssh(host) => Client::connect_ssh(host, Start::Never),
+            Self::Ssh(host) => ssh(host, start),
             Self::Paired {
                 endpoint,
                 credential,
@@ -349,6 +351,7 @@ pub(crate) enum Work {
         request: SearchRequest,
     },
     Connect,
+    ConnectWithSsh(Box<SshTarget>),
     Disconnect,
     ReconnectAfterUpdate(u64),
     Connected(Box<Result<(Client, Vec<SessionInfo>), ClientError>>),
@@ -454,6 +457,7 @@ impl Work {
             Self::MutateProject(..) => "MutateProject",
             Self::Search { .. } => "Search",
             Self::Connect => "Connect",
+            Self::ConnectWithSsh(..) => "ConnectWithSsh",
             Self::Disconnect => "Disconnect",
             Self::ReconnectAfterUpdate(..) => "ReconnectAfterUpdate",
             Self::Connected(..) => "Connected",
@@ -615,14 +619,23 @@ pub(crate) enum Update {
     Error(String),
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "Keep connection and request routing together"
-)]
 pub(crate) fn worker(
     server: ServerId,
     target: Target,
     updates: async_channel::Sender<(ServerId, u64, Update)>,
+) -> std::io::Result<Worker> {
+    worker_with_ssh(server, target, updates, Arc::new(Client::connect_ssh))
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep connection and request routing together"
+)]
+fn worker_with_ssh(
+    server: ServerId,
+    configured_target: Target,
+    updates: async_channel::Sender<(ServerId, u64, Update)>,
+    ssh: SshConnector,
 ) -> std::io::Result<Worker> {
     let (sender, work) = mpsc::channel();
     let event_sender = sender.clone();
@@ -632,6 +645,7 @@ pub(crate) fn worker(
         .name("muxy-app-client".into())
         .spawn(move || {
             let mut client: Option<Client> = None;
+            let mut target = configured_target.clone();
             let mut generation = 0;
             let mut delivery = delivery::Delivery::default();
             let mut connecting = false;
@@ -648,7 +662,10 @@ pub(crate) fn worker(
                     && requested == generation
                     && !matches!(
                         work,
-                        Work::Connect | Work::ReconnectAfterUpdate(_) | Work::Connected(_)
+                        Work::Connect
+                            | Work::ConnectWithSsh(_)
+                            | Work::ReconnectAfterUpdate(_)
+                            | Work::Connected(_)
                     )
                 {
                     held.push_back((requested, work));
@@ -658,7 +675,7 @@ pub(crate) fn worker(
                     requests.running = false;
                 }
                 let mut ready = match work {
-                    Work::Connect | Work::ReconnectAfterUpdate(_) => {
+                    Work::Connect | Work::ConnectWithSsh(_) | Work::ReconnectAfterUpdate(_) => {
                         generation = requested;
                         delivery = delivery::Delivery::default();
                         requests.reset();
@@ -667,12 +684,21 @@ pub(crate) fn worker(
                         if let Some(client) = client.take() {
                             Client::disconnect(&client);
                         }
-                        let after_update = match work {
-                            Work::ReconnectAfterUpdate(instance) => Some(instance),
-                            _ => None,
+                        let (next_target, after_update) = match work {
+                            Work::ConnectWithSsh(ssh) => (Target::Ssh(*ssh), None),
+                            Work::ReconnectAfterUpdate(instance) => {
+                                (configured_target.clone(), Some(instance))
+                            }
+                            _ => (configured_target.clone(), None),
                         };
-                        let failed =
-                            start_connect(&target, generation, &event_sender, after_update);
+                        target = next_target;
+                        let failed = start_connect(
+                            &target,
+                            generation,
+                            &event_sender,
+                            after_update,
+                            ssh.clone(),
+                        );
                         connecting = failed.is_empty();
                         failed
                     }
@@ -727,7 +753,12 @@ pub(crate) fn worker(
                     }
                     Work::ExtensionConnection(reply) => {
                         if let Some(client) = &client {
-                            open_connection(&target, client.server_info().instance, reply);
+                            open_connection(
+                                &target,
+                                client.server_info().instance,
+                                reply,
+                                ssh.clone(),
+                            );
                         }
                         Vec::new()
                     }
@@ -848,12 +879,13 @@ fn start_connect(
     generation: u64,
     worker: &Worker,
     after_update: Option<u64>,
+    ssh: SshConnector,
 ) -> Vec<Update> {
     let (target, worker) = (target.clone(), worker.clone());
     let spawned = thread::Builder::new()
         .name("muxy-app-connect".into())
         .spawn(move || {
-            let connection = connect(&target, generation, &worker, after_update);
+            let connection = connect(&target, generation, &worker, after_update, &ssh);
             if let Err(mpsc::SendError((_, Work::Connected(connection)))) =
                 worker.send((generation, Work::Connected(Box::new(connection))))
                 && let Ok((client, _)) = *connection
@@ -890,14 +922,14 @@ fn connect(
     generation: u64,
     sender: &Worker,
     after_update: Option<u64>,
+    ssh: &SshConnector,
 ) -> Result<(Client, Vec<SessionInfo>), ClientError> {
     let client = match target {
         Target::Local(socket) => match after_update {
             Some(instance) => crate::server::reconnect_after_update(socket, instance)?,
             None => crate::server::ensure_server_running(socket)?,
         },
-        Target::Ssh(host) => Client::connect_ssh(host, Start::IfNeeded)?,
-        Target::Paired { .. } => target.connect()?,
+        _ => target.connect(Start::IfNeeded, ssh)?,
     };
     client.identify(muxy_protocol::ClientKind::Desktop)?;
     request_images(&client, matches!(target, Target::Local(_)))?;
@@ -953,13 +985,14 @@ fn open_connection(
     target: &Target,
     instance: u64,
     reply: async_channel::Sender<Result<Client, String>>,
+    ssh: SshConnector,
 ) {
     let (target, failed) = (target.clone(), reply.clone());
     let spawned = thread::Builder::new()
         .name("muxy-app-connect".into())
         .spawn(move || {
             let connection = target
-                .connect()
+                .connect(Start::Never, &ssh)
                 .map_err(|error| error.to_string())
                 .and_then(|client| {
                     if client.server_info().instance == instance {
@@ -1395,6 +1428,7 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
         Work::CellSize(channel, cell) => client.send_cell_size(channel, cell),
         Work::Ack(channel, seq) => client.ack(channel, seq),
         Work::Connect
+        | Work::ConnectWithSsh(_)
         | Work::Disconnect
         | Work::ReconnectAfterUpdate(_)
         | Work::Connected(_)

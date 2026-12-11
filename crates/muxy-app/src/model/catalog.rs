@@ -127,10 +127,10 @@ impl AppModel {
         result: Result<CatalogPage, ClientError>,
         cx: &mut Context<Self>,
     ) {
-        let local = ServerId::local();
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
+        let identifying_local = server.is_local() && !runtime.catalog.identified;
         runtime.catalog.pending = false;
         let page = match result {
             Ok(page) => page,
@@ -154,7 +154,7 @@ impl AppModel {
         } else if page.revision < self.state.catalog_revision(server) {
             return;
         }
-        if !server.is_local() && self.state.server_identity(local).is_none() {
+        if self.waiting_for_local_catalog(server) {
             return;
         }
         if self
@@ -165,7 +165,6 @@ impl AppModel {
             self.refresh_catalog(server, cx);
             return;
         }
-        let first = self.state.server_identity(server).is_none();
         if !self.take_catalog(server, &page, cx) {
             return;
         }
@@ -174,9 +173,9 @@ impl AppModel {
         }
         self.prune_dismissed(server, cx);
         self.sync_session_names(cx);
-        if server.is_local() && first {
+        if identifying_local {
             for remote in self.servers.ids() {
-                if self.state.server_identity(remote).is_none() {
+                if !self.identified(remote) {
                     self.refresh_catalog(remote, cx);
                 }
             }
@@ -225,6 +224,13 @@ impl AppModel {
         self.resume_session_link(cx);
         self.check_remote_projects(server, cx);
         cx.notify();
+    }
+
+    fn waiting_for_local_catalog(&self, server: ServerId) -> bool {
+        !server.is_local()
+            && !self.servers.local.catalog.identified
+            && (self.state.server_identity(ServerId::local()).is_none()
+                || self.state.server_identity(server).is_none())
     }
 
     fn take_catalog(

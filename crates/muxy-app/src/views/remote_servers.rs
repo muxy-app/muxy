@@ -4,7 +4,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, FontWeight, Hsla, InteractiveElement,
     IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas, div, px,
+    Subscription, Toggled, Window, canvas, div, px,
 };
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
@@ -19,6 +19,7 @@ use muxy_ui::tr;
 
 use super::command_palette::Handler;
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
+use crate::model::preferences::Change;
 use crate::model::{AppModel, ConnectionTest, RemoteServer, ServerFields, ServerStatus};
 
 pub(crate) struct ServerForm {
@@ -496,6 +497,46 @@ pub(crate) fn list(
                 model.show_servers_settings(window, cx);
             })),
         )
+        .child(muxy_ui::popover::divider(theme, m))
+        .child(sidebar_visibility(model, cx))
+}
+
+fn sidebar_visibility(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Stateful<gpui::Div> {
+    const ID: &str = "remote-sidebar-visibility";
+    let theme = &model.theme;
+    let m = model.metrics;
+    let label = tr!("Show other servers in the sidebar");
+    let visible = model.appearance.sidebar_remote_servers;
+    muxy_ui::popover::row(theme, m, ID, true, false)
+        .role(Role::CheckBox)
+        .accessibility_id(ID)
+        .aria_label(label.clone())
+        .aria_toggled(if visible {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .debug_selector(|| ID.into())
+        .focus(|style| style.bg(theme.hover))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .w(m.font_body())
+                .when(visible, |slot| {
+                    slot.child(IconGlyph::new(Icon::Check, m.font_body(), theme.fg))
+                }),
+        )
+        .child(div().min_w(px(0.0)).truncate().child(label))
+        .button_interaction(cx.listener(|model, _, _, cx| {
+            let change = Change::SidebarServers(!model.appearance.sidebar_remote_servers);
+            model.dismiss_overlay(cx);
+            if let Err(error) = model.try_change_preference(change, cx) {
+                model.fail(tr!("Could not save appearance: %@", error).to_string(), cx);
+            }
+        }))
 }
 
 pub(crate) fn command(model: &AppModel, cx: &Context<AppModel>) -> Command<Handler> {

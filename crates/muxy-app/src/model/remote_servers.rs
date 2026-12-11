@@ -763,7 +763,7 @@ impl AppModel {
             return;
         };
         runtime.error = Some(incompatible_guidance(&name, None));
-        let Some(crate::boot::Target::Ssh(target)) = runtime.target.clone() else {
+        let Some(target) = runtime.connection_ssh_target().cloned() else {
             return;
         };
         let generation = runtime.generation;

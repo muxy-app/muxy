@@ -84,10 +84,14 @@ impl AppModel {
             let Some(runtime) = self.servers.get(entry.id) else {
                 continue;
             };
+            let connected = runtime.connection != ConnectionState::Disconnected;
             if runtime.target == target {
+                if connected && runtime.ssh_override.is_some() {
+                    self.disconnect(entry.id, cx);
+                    self.retry_server_connection(entry.id, cx);
+                }
                 continue;
             }
-            let connected = runtime.connection != ConnectionState::Disconnected;
             self.disconnect(entry.id, cx);
             self.servers.restart(&entry);
             if connected {

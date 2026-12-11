@@ -70,7 +70,7 @@ impl AppModel {
             && runtime.connection == ConnectionState::Disconnected
             && !runtime.retry.held
         {
-            self.connect_server(server, cx);
+            self.retry_server_connection(server, cx);
         }
     }
 

@@ -1,8 +1,12 @@
 use super::*;
 use std::error::Error;
+use std::time::Duration;
 
 use muxy_protocol::wire::{Decoder, Encoder};
-use muxy_protocol::{CONTROL, ErrorReply, Message, ReplyBody, SUPPORTED, ServerInfo};
+use muxy_protocol::{
+    CONTROL, ClientId, ErrorReply, Message, ReplyBody, RequestBody, SUPPORTED, ServerInfo,
+    SessionClient,
+};
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
@@ -373,7 +377,81 @@ fn a_resize_the_server_refuses_for_another_reason_still_shows_an_error() -> Test
     Ok(())
 }
 
-fn answering_every_request_with(error: ErrorReply) -> Result<Client, Box<dyn Error + Send + Sync>> {
+#[test]
+fn a_plain_ssh_startup_keeps_the_extension_connection_non_interactive() -> TestResult {
+    let remote = muxy_client::bridge::command(Start::IfNeeded);
+    for program in ["ssh", "/usr/bin/ssh"] {
+        let saved = SshTarget::custom_command(&format!("{program} dev@box"))?;
+        let batch = saved.as_plain_ssh().ok_or("not a plain SSH command")?;
+        let (updates, _received) = async_channel::unbounded();
+        let (calls, attempts) = mpsc::channel();
+        let worker = worker_with_ssh(
+            ServerId::new(),
+            Target::Ssh(saved),
+            updates,
+            Arc::new(move |target, start| {
+                calls
+                    .send((target.clone(), start))
+                    .map_err(|_| std::io::Error::other("test SSH listener is closed"))?;
+                answer_requests(|request| match request {
+                    RequestBody::IdentifyClient(kind) => {
+                        ReplyBody::ClientIdentified(SessionClient {
+                            id: ClientId::from_u128(1),
+                            kind,
+                        })
+                    }
+                    RequestBody::StreamImages => ReplyBody::ImagesStreamed,
+                    RequestBody::ListSessions => ReplyBody::Sessions(vec![]),
+                    _ => ReplyBody::Error(ErrorReply {
+                        code: ErrorCode::Unsupported,
+                        message: "unexpected test request".into(),
+                    }),
+                })
+            }),
+        )?;
+        let attempt = || attempts.recv_timeout(Duration::from_secs(5));
+        let send = |generation, request| {
+            worker
+                .send((generation, request))
+                .map_err(|_| "worker stopped")
+        };
+        send(1, Work::ConnectWithSsh(Box::new(batch)))?;
+        let (primary, start) = attempt()?;
+        assert_eq!(start, Start::IfNeeded);
+        let command = primary.command(remote)?;
+        assert_eq!(command.get_program(), program);
+        let args: Vec<_> = command.get_args().collect();
+        assert!(args.windows(2).any(|pair| pair == ["-o", "BatchMode=yes"]));
+        assert!(
+            args.windows(3)
+                .any(|tail| tail == ["--", "dev@box", remote])
+        );
+
+        let (reply, result) = async_channel::bounded(1);
+        send(1, Work::ExtensionConnection(reply))?;
+        let (extension, start) = attempt()?;
+        assert_eq!(start, Start::Never);
+        assert_eq!(extension, primary);
+        drop(result);
+
+        send(2, Work::Connect)?;
+        let (manual, start) = attempt()?;
+        assert_eq!(start, Start::IfNeeded);
+        let command = manual.command(remote)?;
+        assert_eq!(command.get_program(), program);
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["dev@box", remote]);
+        send(2, Work::Stop)?;
+    }
+    Ok(())
+}
+
+fn answering_every_request_with(error: ErrorReply) -> Result<Client, ClientError> {
+    answer_requests(move |_| ReplyBody::Error(error.clone()))
+}
+
+fn answer_requests(
+    answer: impl Fn(RequestBody) -> ReplyBody + Send + 'static,
+) -> Result<Client, ClientError> {
     let (client, server) = muxy_protocol::transport::socket_pair()?;
     let mut decoder = Decoder::new(server.try_clone()?);
     let mut encoder = Encoder::new(server);
@@ -389,15 +467,15 @@ fn answering_every_request_with(error: ErrorReply) -> Result<Client, Box<dyn Err
         if encoder.send(CONTROL, &hello).is_err() {
             return;
         }
-        while let Ok((_, Message::Request { id, .. })) = decoder.next() {
+        while let Ok((_, Message::Request { id, body })) = decoder.next() {
             let reply = Message::Reply {
                 id,
-                body: ReplyBody::Error(error.clone()),
+                body: answer(body),
             };
             if encoder.send(CONTROL, &reply).is_err() {
                 return;
             }
         }
     });
-    Ok(Client::from_stream(Box::new(client))?)
+    Client::from_stream(Box::new(client))
 }
