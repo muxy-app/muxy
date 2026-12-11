@@ -346,6 +346,61 @@ fn remote_home_leaves_the_sidebar_when_its_last_tab_closes(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn a_hidden_remote_home_stays_unfocused_when_settings_cannot_be_saved(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
+    let (path, saved) = view.update(cx, |model, cx| {
+        model.new_remote_home_tab(remote, cx);
+        model.set_project_focus(Some(home), cx);
+        let path = model.path.with_file_name("settings.toml");
+        let saved = std::fs::read(&path).expect("settings");
+        std::fs::write(&path, "damaged = [").expect("damaged settings");
+        let expanded = model.appearance.sidebar_expanded;
+        model.appearance.sidebar_expanded = !expanded;
+        model.close_tab(model.active_tab().expect("remote Home tab"), cx);
+        assert!(
+            model
+                .state
+                .project(home)
+                .expect("remote Home")
+                .tabs
+                .is_empty()
+        );
+        assert!(!model.appearance.sidebar_focus);
+        assert_eq!(model.appearance.sidebar_expanded, expanded);
+        assert!(model.error.is_some(), "the save error is reported");
+        assert!(model.settings.appearance.sidebar_focus, "not saved yet");
+        model.save_appearance(cx);
+        assert!(
+            !model.appearance.sidebar_focus,
+            "later failed saves keep navigation usable"
+        );
+        (path, saved)
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(!model.appearance.sidebar_focus);
+        let projects: Vec<_> = model
+            .sidebar_projects()
+            .iter()
+            .map(|project| project.id)
+            .collect();
+        assert_eq!(projects, [model.state.home().id, api]);
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("settings"),
+        "damaged = ["
+    );
+    std::fs::write(&path, saved).expect("repaired settings");
+    view.update(cx, |model, cx| {
+        model.save_appearance(cx);
+        assert!(!model.settings.appearance.sidebar_focus);
+    });
+    let saved = muxy_app_core::settings::Appearance::load(&path).expect("saved appearance");
+    assert!(!saved.sidebar_focus, "the reset persists once saving works");
+}
+
+#[gpui::test]
 fn an_empty_workspace_does_not_select_an_idle_remote_home(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _, _, _) = two_servers(remote, api, cx);

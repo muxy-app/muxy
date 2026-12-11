@@ -446,6 +446,9 @@ impl AppModel {
             }
             Err(error) => {
                 self.appearance = self.settings.appearance.clone();
+                if !self.project_in_sidebar(self.state.current_project()) {
+                    self.appearance.sidebar_focus = false;
+                }
                 self.refresh_theme(cx);
                 self.fail(
                     tr!("Could not save appearance: %@", error.to_string()).to_string(),
