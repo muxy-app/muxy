@@ -343,6 +343,7 @@ pub(crate) enum Work {
         layout: muxy_app_core::project_layouts::Descriptor,
     },
     ReadCatalog,
+    ReadRestoreSessions,
     CancelCreation(muxy_protocol::OperationId),
     MutateProject(muxy_protocol::ProjectIntent),
     Search {
@@ -453,6 +454,7 @@ impl Work {
             Self::ProjectLayouts { .. } => "ProjectLayouts",
             Self::LoadProjectLayout { .. } => "LoadProjectLayout",
             Self::ReadCatalog => "ReadCatalog",
+            Self::ReadRestoreSessions => "ReadRestoreSessions",
             Self::CancelCreation(..) => "CancelCreation",
             Self::MutateProject(..) => "MutateProject",
             Self::Search { .. } => "Search",
@@ -540,6 +542,7 @@ pub(crate) enum Update {
         result: Result<muxy_app_core::project_layouts::Config, String>,
     },
     Catalog(Result<muxy_protocol::CatalogPage, ClientError>),
+    RestoreSessions(Result<Vec<SessionInfo>, ClientError>),
     ProjectMutated {
         operation: muxy_protocol::OperationId,
         result: Result<u64, ClientError>,
@@ -1085,6 +1088,7 @@ fn rejected(work: Work, error: ClientError) -> Update {
             result: Err(error),
         },
         Work::ReadCatalog => Update::Catalog(Err(error)),
+        Work::ReadRestoreSessions => Update::RestoreSessions(Err(error)),
         Work::MutateProject(intent) => Update::ProjectMutated {
             operation: intent.operation,
             result: Err(error),
@@ -1234,6 +1238,7 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
             });
         }
         Work::ReadCatalog => return Some(Update::Catalog(client.catalog())),
+        Work::ReadRestoreSessions => return Some(Update::RestoreSessions(client.list_sessions())),
         Work::MutateProject(intent) => {
             return Some(Update::ProjectMutated {
                 operation: intent.operation,

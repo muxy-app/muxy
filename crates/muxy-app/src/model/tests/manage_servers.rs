@@ -162,11 +162,13 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
     state
         .apply_local_catalog(&page(1, state.home().id, &[]), false)
         .expect("cached local");
-    let (boot, _local_worker, remotes) =
+    let (boot, local_worker, remotes) =
         remote_boot(state, vec![entry(alias, "alias"), entry(remote, "box")]);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let worker = remotes.borrow_mut().remove(&alias).expect("alias worker");
-    let replacement = page(2, ProjectId::new(), &[]);
+    let folder = tempfile::tempdir().expect("local Home");
+    let mut replacement = page(2, ProjectId::new(), &[]);
+    replacement.projects[0].directory = folder.path().into();
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         model.receive((alias, 1, Update::Connected(vec![])), cx);
@@ -188,6 +190,12 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
             .state
             .open_terminal_tab(replacement.home)
             .expect("alias tab");
+        let pane = model.state.server_home(alias).expect("alias Home").tabs[0].panes[0].id;
+        let session = SessionId::new(73).expect("live session");
+        model
+            .state
+            .set_pane_session(pane, Some(session))
+            .expect("alias session");
         let other = page(3, ProjectId::new(), &[]);
         model.receive((remote, 1, Update::Connected(vec![])), cx);
         model.receive((remote, 1, Update::Catalog(Ok(other.clone()))), cx);
@@ -199,6 +207,94 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
         assert!(model.state.server_identity(alias).is_none());
         assert!(model.server_error(alias).is_some());
         assert_eq!(model.state.project_server(other.home), Some(remote));
+        let requests = work(&local_worker);
+        assert!(
+            !requests.iter().any(
+                |work| matches!(work, Work::ReadEndReason { session: id, .. } if *id == session)
+            ),
+            "the local handshake predates the alias terminal"
+        );
+        assert!(
+            requests
+                .iter()
+                .any(|work| matches!(work, Work::ReadRestoreSessions))
+        );
+        let live = SessionInfo {
+            project: replacement.home,
+            id: session,
+            directory: folder.path().into(),
+        };
+        model.receive(local(1, Update::RestoreSessions(Ok(vec![live]))), cx);
+        let size = Size { cols: 80, rows: 24 };
+        model.start_attach(pane, size, cx);
+        assert!(work(&local_worker).iter().any(|work| matches!(
+            work,
+            Work::Attach { pane: id, session: Some(live), .. } if *id == pane && *live == session
+        )));
+    });
+}
+
+#[gpui::test]
+fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
+    let alias = ServerId::new();
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .apply_local_catalog(&page(1, state.home().id, &[]), false)
+        .expect("cached local");
+    let replacement = page(2, ProjectId::new(), &[]);
+    state
+        .apply_provisional_catalog(alias, &replacement)
+        .expect("saved alias");
+    let (boot, local_worker, remotes) = remote_boot(state, vec![entry(alias, "alias")]);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let worker = remotes.borrow_mut().remove(&alias).expect("alias worker");
+    view.update(cx, |model, cx| {
+        model.receive(local(1, Update::Connected(vec![])), cx);
+        model.receive((alias, 1, Update::Connected(vec![])), cx);
+        model.receive((alias, 1, Update::Catalog(Ok(replacement.clone()))), cx);
+        let path = model.path.clone();
+        model.path = path.join("blocked");
+        model.receive(local(1, Update::Catalog(Ok(replacement.clone()))), cx);
+        assert_eq!(model.state.project_server(replacement.home), Some(alias));
+        assert_eq!(model.status_of(alias), ServerStatus::Connected);
+        assert!(
+            !work(&worker)
+                .iter()
+                .any(|work| matches!(work, Work::Disconnect))
+        );
+        assert_eq!(
+            store::load(&path)
+                .expect("saved alias")
+                .project_server(replacement.home),
+            Some(alias)
+        );
+        model.path = path;
+        model.receive(local(1, Update::Catalog(Ok(replacement.clone()))), cx);
+        assert!(
+            work(&worker)
+                .iter()
+                .any(|work| matches!(work, Work::Disconnect))
+        );
+        assert_eq!(
+            store::load(&model.path)
+                .expect("saved adoption")
+                .project_server(replacement.home),
+            Some(ServerId::local())
+        );
+        work(&local_worker);
+        model.receive(
+            local(
+                1,
+                Update::RestoreSessions(Err(muxy_client::ClientError::Timeout)),
+            ),
+            cx,
+        );
+        assert!(
+            local_worker
+                .try_iter()
+                .any(|(generation, work)| generation > 1 && matches!(work, Work::Connect))
+        );
+        assert_eq!(model.status_of(alias), ServerStatus::Disconnected);
     });
 }
 

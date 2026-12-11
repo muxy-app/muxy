@@ -177,9 +177,42 @@ impl AppModel {
             self.refresh_catalog(server, cx);
             return;
         }
-        if !self.take_catalog(server, &page, cx) {
+        if self.take_catalog(server, &page, cx) {
+            self.finish_catalog(server, page.revision, cx);
+        }
+    }
+
+    pub(super) fn receive_restore_sessions(
+        &mut self,
+        result: Result<Vec<muxy_protocol::SessionInfo>, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
+        let local = ServerId::local();
+        if !self.ready(local) {
             return;
         }
+        self.servers.local.catalog.pending = false;
+        let sessions = match result {
+            Ok(sessions) => sessions,
+            Err(error) => {
+                self.disconnect(local, cx);
+                self.server_problem(local, error.to_string(), cx);
+                self.connect_server(local, cx);
+                return;
+            }
+        };
+        self.updates.sessions = sessions.len();
+        self.servers.local.catalog.restore = Some(sessions);
+        let revision = self.state.catalog_revision(local);
+        if self.servers.local.catalog.dirty > revision {
+            self.refresh_catalog(local, cx);
+        } else {
+            self.finish_catalog(local, revision, cx);
+            self.refresh_unidentified_remotes(cx);
+        }
+    }
+
+    fn finish_catalog(&mut self, server: ServerId, revision: u64, cx: &mut Context<Self>) {
         if let Some(runtime) = self.servers.get_mut(server) {
             runtime.catalog.identified = true;
         }
@@ -219,7 +252,7 @@ impl AppModel {
         if self
             .servers
             .get(server)
-            .is_some_and(|runtime| runtime.catalog.dirty > page.revision)
+            .is_some_and(|runtime| runtime.catalog.dirty > revision)
         {
             self.refresh_catalog(server, cx);
         }
@@ -285,14 +318,13 @@ impl AppModel {
                 return false;
             }
         };
+        if !self.finish_save(muxy_app_core::store::save(&self.path, &next), cx) {
+            return false;
+        }
         if let Some(alias) = alias {
             self.retire_remote_connection(alias, cx);
         }
-        let previous = std::mem::replace(&mut self.state, next);
-        if !self.save(cx) {
-            self.state = previous;
-            return false;
-        }
+        self.state = next;
         if let Some(alias) = alias {
             self.server_failed(
                 alias,
@@ -318,6 +350,10 @@ impl AppModel {
             );
         }
         self.forget_expired_calls(cx);
+        if alias.is_some() {
+            self.servers.local.catalog.pending = self.send(server, Work::ReadRestoreSessions, cx);
+            return false;
+        }
         true
     }
 
