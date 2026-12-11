@@ -410,6 +410,7 @@ impl AppModel {
         };
         runtime.generation = generation;
         runtime.connection = ConnectionState::Connecting;
+        self.tab_windows.forget_session_moves(server);
         runtime.stopping = false;
         runtime.retry.connecting();
         runtime.discarding.clear();

@@ -54,6 +54,11 @@ pub(crate) struct TabWindows {
 }
 
 impl TabWindows {
+    pub(super) fn forget_session_moves(&mut self, server: ServerId) {
+        self.moving.retain(|(owner, _), _| *owner != server);
+        self.retried.retain(|(owner, _)| *owner != server);
+    }
+
     pub(crate) fn key(&self) -> Option<TabWindowId> {
         self.key
     }
@@ -637,21 +642,16 @@ impl AppModel {
         result: Result<(), muxy_client::ClientError>,
         cx: &mut Context<Self>,
     ) {
-        let origin = self.tab_windows.moving.remove(&(server, session));
-        if !matches!(&result, Err(error) if !refused(error)) {
+        let origin = if matches!(&result, Err(error) if !refused(error)) {
+            self.tab_windows.moving.get(&(server, session)).copied()
+        } else {
             self.tab_windows.retried.remove(&(server, session));
-        }
+            self.tab_windows.moving.remove(&(server, session))
+        };
         let error = match result {
             Ok(()) => {
                 self.state.settle_session_move(server, session);
                 self.save(cx);
-                if let Some(root) = origin
-                    .and_then(|id| self.state.project(id))
-                    .map(|project| project.parent_id.unwrap_or(project.id))
-                    && !self.has_pending_outbound_move(server, root)
-                {
-                    self.project_emptied(root, cx);
-                }
                 self.resume_empty_project_cleanup(server, cx);
                 return;
             }
@@ -677,6 +677,9 @@ impl AppModel {
                 return;
             }
         };
+        if let Some(source) = origin.and_then(|id| self.state.project(id)) {
+            self.retire_cleanup_candidate(server, source.parent_id.unwrap_or(source.id), cx);
+        }
         self.undo_session_move(server, session, origin, cx);
         self.resume_empty_project_cleanup(server, cx);
         self.server_problem(
@@ -807,7 +810,7 @@ impl AppModel {
             self.state = previous;
             return None;
         }
-        let emptied = self.emptied_roots_after_move(&previous, moves.is_empty());
+        let emptied = self.emptied_roots_after_move(&previous);
         self.dispatch_session_moves(&previous, moves, cx);
         self.refresh_open_contexts(cx);
         self.cancel_tab_and_layout_drags(cx);
@@ -854,19 +857,13 @@ impl AppModel {
         }
     }
 
-    fn emptied_roots_after_move(&self, previous: &AppState, immediate: bool) -> Vec<ProjectId> {
-        if !immediate || !self.settings.projects.remove_on_last_tab {
+    fn emptied_roots_after_move(&self, previous: &AppState) -> Vec<ProjectId> {
+        if !self.settings.projects.remove_on_last_tab {
             return Vec::new();
         }
-        previous
-            .projects()
-            .iter()
-            .filter(|project| !project.home && project.parent_id.is_none())
-            .map(|project| project.id)
-            .filter(|root| {
-                !previous.empty_after_closing(*root, &[])
-                    && self.state.empty_after_closing(*root, &[])
-            })
+        super::tabs::occupied_roots(previous)
+            .difference(&super::tabs::occupied_roots(&self.state))
+            .copied()
             .collect()
     }
 }

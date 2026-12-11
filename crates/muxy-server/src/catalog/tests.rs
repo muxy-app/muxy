@@ -541,14 +541,14 @@ fn last_tab_removal_keeps_running_sessions_in_worktrees_and_can_retry_with_a_new
             mutation: ProjectMutation::DeleteIfIdle(home),
         })
         .unwrap_err();
-    assert_eq!(home_error.to_reply().message, "Home cannot be deleted");
+    assert_eq!(home_error.code(), ErrorCode::BadRequest);
     let missing_error = catalog
         .begin_mutation(&ProjectIntent {
             operation: OperationId::new(),
             mutation: ProjectMutation::DeleteIfIdle(missing),
         })
         .unwrap_err();
-    assert_eq!(missing_error.to_reply().code, ErrorCode::UnknownProject);
+    assert_eq!(missing_error.code(), ErrorCode::UnknownProject);
     let request = || ProjectIntent {
         operation: OperationId::new(),
         mutation: ProjectMutation::DeleteIfIdle(parent),

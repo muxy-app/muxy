@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::Path;
 
 use gpui::{Context, Pixels, Point, Window};
@@ -50,6 +50,36 @@ pub(super) struct EmptyProjectCleanup {
     sweep_confirmed: bool,
     queued: VecDeque<QueuedRemoval>,
     active: Option<EmptyRemoval>,
+}
+
+pub(super) fn occupied_roots(state: &AppState) -> HashSet<ProjectId> {
+    state
+        .projects()
+        .iter()
+        .filter(|project| !project.tabs.is_empty())
+        .map(|project| project.parent_id.unwrap_or(project.id))
+        .collect()
+}
+
+impl EmptyProjectCleanup {
+    pub(super) fn forget_reopened(&mut self, state: &AppState) -> Option<DialogId> {
+        if self.queued.is_empty()
+            && self.sweep.is_empty()
+            && !matches!(self.active, Some(EmptyRemoval::Prompt { .. }))
+        {
+            return None;
+        }
+        let occupied = occupied_roots(state);
+        self.queued.retain(|item| !occupied.contains(&item.project));
+        self.sweep.retain(|project| !occupied.contains(project));
+        self.active
+            .take_if(|active| match active {
+                EmptyRemoval::Sent(_) => false,
+                EmptyRemoval::Prompt { project, .. } => occupied.contains(project),
+                EmptyRemoval::BatchPrompt { .. } => self.sweep.is_empty(),
+            })
+            .and_then(|active| active.dialog())
+    }
 }
 
 pub(crate) struct OpenTerminal<'a> {
@@ -295,19 +325,14 @@ impl AppModel {
     }
 
     fn project_empty_after_closing(&self, root: ProjectId, closing: &[PaneId]) -> bool {
-        self.state.project_server(root).is_some_and(|server| {
-            self.can_remove_empty_projects(server) && !self.has_pending_outbound_move(server, root)
-        }) && self.state.empty_after_closing(root, closing)
+        self.state
+            .project_server(root)
+            .is_some_and(|server| self.can_remove_empty_projects(server))
+            && self.state.empty_after_closing(root, closing)
     }
 
     pub(super) fn update_empty_project_cleanup(&mut self, cx: &mut Context<Self>) {
-        let occupied: std::collections::HashSet<_> = self
-            .state
-            .projects()
-            .iter()
-            .filter(|project| !project.tabs.is_empty())
-            .map(|project| project.parent_id.unwrap_or(project.id))
-            .collect();
+        let occupied = occupied_roots(&self.state);
         for server in self.servers.ids() {
             self.cancel_empty_project_cleanup(server, cx);
             if self.can_remove_empty_projects(server)
@@ -511,7 +536,7 @@ impl AppModel {
         true
     }
 
-    fn retire_cleanup_candidate(
+    pub(super) fn retire_cleanup_candidate(
         &mut self,
         server: ServerId,
         project: ProjectId,
@@ -549,26 +574,13 @@ impl AppModel {
         confirmed: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(runtime) = self.servers.get_mut(server) else {
-            return;
-        };
-        let cleanup = &mut runtime.catalog.empty_cleanup;
-        cleanup.sweep.retain(|id| *id != project);
-        if cleanup
-            .active
-            .as_ref()
-            .is_some_and(|active| active.project() == Some(project))
+        self.retire_cleanup_candidate(server, project, cx);
+        if self.can_remove_empty_projects(server)
+            && let Some(runtime) = self.servers.get_mut(server)
         {
-            return;
-        }
-        if let Some(existing) = cleanup
-            .queued
-            .iter_mut()
-            .find(|item| item.project == project)
-        {
-            existing.confirmed |= confirmed;
-        } else {
-            cleanup
+            runtime
+                .catalog
+                .empty_cleanup
                 .queued
                 .push_back(QueuedRemoval { project, confirmed });
         }
@@ -588,7 +600,9 @@ impl AppModel {
             self.enqueue_empty_project_removal(server, project, false, cx);
             return;
         };
-        if !self.settings.projects.confirm_empty_project_removal {
+        if !self.settings.projects.confirm_empty_project_removal
+            || self.has_pending_outbound_move(server, project)
+        {
             self.close_confirmed(cx);
             self.enqueue_empty_project_removal(server, project, false, cx);
             return;
@@ -625,6 +639,7 @@ impl AppModel {
                 };
                 if !confirmed {
                     model.close_request = None;
+                    model.resume_empty_project_cleanup(server, cx);
                     return;
                 }
                 let empties = model.state.empty_after_closing(project, &request.panes);

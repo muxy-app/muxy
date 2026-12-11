@@ -2153,6 +2153,10 @@ impl AppModel {
             let sessions = self.state.session_references(server);
             if let Some(runtime) = self.servers.get_mut(server) {
                 runtime.progress.retain(|id, _| sessions.contains(id));
+                if let Some(dialog) = runtime.catalog.empty_cleanup.forget_reopened(&self.state) {
+                    self.dismiss_dialog(dialog, cx);
+                    self.resume_empty_project_cleanup(server, cx);
+                }
             }
             self.sync_activity_panes(server, sessions);
         }

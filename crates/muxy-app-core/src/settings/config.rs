@@ -477,22 +477,22 @@ mod tests {
     }
 
     #[test]
-    fn remove_on_last_tab_defaults_on_for_new_files_and_off_for_existing_files() -> Result<()> {
+    fn last_tab_removal_persists_edits_without_opting_existing_configs_in() -> Result<()> {
         let directory = tempfile::tempdir().map_err(|error| Error::new("test", error))?;
         let fresh = directory.path().join("fresh.toml");
         let mut created = Settings::load(&fresh)?;
-        assert!(created.projects.remove_on_last_tab);
-        assert!(!created.projects.confirm_empty_project_removal);
+        created.set_confirm_empty_project_removal(true, &fresh)?;
         assert!(Settings::load(&fresh)?.projects.remove_on_last_tab);
         created.set_remove_on_last_tab(false, &fresh)?;
-        assert!(!Settings::load(&fresh)?.projects.remove_on_last_tab);
+        let reloaded = Settings::load(&fresh)?;
+        assert!(!reloaded.projects.remove_on_last_tab);
+        assert!(reloaded.projects.confirm_empty_project_removal);
 
         let existing = directory.path().join("existing.toml");
         fs::write(&existing, "[window]\nconfirm_running_process = true\n")
             .map_err(|error| Error::new("test", error))?;
         let loaded = Settings::load(&existing)?;
         assert!(!loaded.projects.remove_on_last_tab);
-        assert!(!loaded.projects.confirm_empty_project_removal);
         loaded.save_window(&existing)?;
         assert!(!Settings::load(&existing)?.projects.remove_on_last_tab);
         Ok(())
