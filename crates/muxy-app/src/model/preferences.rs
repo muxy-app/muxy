@@ -735,8 +735,14 @@ impl AppModel {
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::Layout(layout) => {
-                self.set_layout(layout, cx);
-                return Ok(());
+                if self.appearance.layout != layout {
+                    settings.appearance.layout = layout;
+                    settings.appearance =
+                        settings.appearance.save_changes(&self.appearance, &path)?;
+                    self.cancel_titlebar_drag(cx);
+                    self.tab_sidebar_selection = None;
+                    self.dismiss_overlay(cx);
+                }
             }
             Change::ConfirmProcess(value) => {
                 settings.window.confirm_running_process = value;
