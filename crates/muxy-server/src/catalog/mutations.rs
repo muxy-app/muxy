@@ -1,5 +1,8 @@
 use super::{Catalog, Receipt, ServerError, State, bad, unknown};
-use muxy_protocol::{MAX_PROJECTS, ProjectId, ProjectIntent, ProjectMutation, SessionId};
+use muxy_protocol::{
+    MAX_PROJECTS, ProjectId, ProjectIntent, ProjectMutation, SessionId, SessionStatus,
+};
+use std::collections::BTreeSet;
 
 impl Catalog {
     pub(crate) fn begin_mutation(&self, intent: &ProjectIntent) -> Result<bool, ServerError> {
@@ -20,20 +23,28 @@ impl Catalog {
             .mutation
             .validate()
             .map_err(|_| bad("invalid project mutation"))?;
+        let deletes = matches!(
+            intent.mutation,
+            ProjectMutation::Delete(_) | ProjectMutation::DeleteIfIdle(_)
+        );
+        let ended = if matches!(intent.mutation, ProjectMutation::DeleteIfIdle(_)) {
+            self.ended_pending_exits()
+        } else {
+            BTreeSet::new()
+        };
         self.update(|state| {
-            let result = state.apply_mutation(&intent.mutation);
+            let result = state.apply_mutation(&intent.mutation, &ended);
             state.receipts.insert(
                 intent.operation,
                 Receipt {
                     intent: intent.clone(),
                     error: result.as_ref().err().map(ServerError::to_reply),
-                    complete: !matches!(intent.mutation, ProjectMutation::Delete(_))
-                        || result.is_err(),
+                    complete: !deletes || result.is_err(),
                 },
             );
             Ok(result)
         })??;
-        Ok(!matches!(intent.mutation, ProjectMutation::Delete(_)))
+        Ok(!deletes)
     }
 
     pub(crate) fn deleting(&self) -> Vec<ProjectId> {
@@ -62,7 +73,8 @@ impl Catalog {
                 state.projects.remove(project);
             }
             for receipt in state.receipts.values_mut() {
-                if let ProjectMutation::Delete(project) = receipt.intent.mutation
+                if let ProjectMutation::Delete(project) | ProjectMutation::DeleteIfIdle(project) =
+                    receipt.intent.mutation
                     && state.deleting.contains(&project)
                 {
                     receipt.complete = true;
@@ -75,7 +87,11 @@ impl Catalog {
 }
 
 impl State {
-    fn apply_mutation(&mut self, mutation: &ProjectMutation) -> Result<(), ServerError> {
+    fn apply_mutation(
+        &mut self,
+        mutation: &ProjectMutation,
+        ended_pending: &BTreeSet<SessionId>,
+    ) -> Result<(), ServerError> {
         match mutation {
             ProjectMutation::Create(project) => {
                 if self.projects.contains_key(&project.id) || self.projects.len() == MAX_PROJECTS {
@@ -108,11 +124,17 @@ impl State {
                     Err(unknown())
                 }
             }
-            ProjectMutation::Delete(project) => {
+            ProjectMutation::Delete(project) | ProjectMutation::DeleteIfIdle(project) => {
                 if *project == self.home {
                     Err(bad("Home cannot be deleted"))
                 } else if !self.projects.contains_key(project) {
                     Err(unknown())
+                } else if matches!(mutation, ProjectMutation::DeleteIfIdle(_))
+                    && self.has_running_sessions(*project, ended_pending)
+                {
+                    Err(bad(
+                        "Project kept because it still has running terminal sessions",
+                    ))
                 } else {
                     self.deleting.insert(*project);
                     self.deleting.extend(
@@ -131,6 +153,21 @@ impl State {
                 Ok(())
             }
         }
+    }
+
+    fn has_running_sessions(&self, root: ProjectId, ended_pending: &BTreeSet<SessionId>) -> bool {
+        self.sessions.values().any(|session| {
+            !ended_pending.contains(&session.info.id)
+                && !matches!(
+                    session.status,
+                    SessionStatus::Ended | SessionStatus::Unavailable
+                )
+                && (session.info.project == root
+                    || self
+                        .projects
+                        .get(&session.info.project)
+                        .is_some_and(|p| p.parent_id == Some(root)))
+        })
     }
 
     fn can_prune_worktree(&self, id: ProjectId) -> bool {

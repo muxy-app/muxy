@@ -301,6 +301,8 @@ pub enum ProjectMutation {
     Delete(#[n(0)] ProjectId),
     #[n(3)]
     PruneWorktree(#[n(0)] ProjectId),
+    #[n(4)]
+    DeleteIfIdle(#[n(0)] ProjectId),
 }
 
 impl ProjectMutation {
@@ -313,7 +315,7 @@ impl ProjectMutation {
             }
             Self::Create(project) => project.validate(),
             Self::Patch { patch, .. } => patch.validate(),
-            Self::Delete(_) | Self::PruneWorktree(_) => Ok(()),
+            Self::Delete(_) | Self::PruneWorktree(_) | Self::DeleteIfIdle(_) => Ok(()),
         }
     }
 }

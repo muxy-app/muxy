@@ -642,9 +642,17 @@ impl AppModel {
                 } else if let Some(panel) = panel {
                     self.remove_webview_panel(&panel, cx);
                 } else if let Some(pane) = pane {
-                    let _ = self.transact(|state| state.close_pane(pane), cx);
-                    self.sync_visible(cx);
-                    self.focus_owner.request_active_pane();
+                    let root = self
+                        .state
+                        .pane_project(pane)
+                        .map(|p| p.parent_id.unwrap_or(p.id));
+                    if let Ok(Some(())) = self.transact(|state| state.close_pane(pane), cx) {
+                        self.sync_visible(cx);
+                        self.focus_owner.request_active_pane();
+                        if let Some(root) = root {
+                            self.project_emptied(root, cx);
+                        }
+                    }
                 }
                 return None;
             }

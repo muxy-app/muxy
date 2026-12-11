@@ -458,6 +458,7 @@ impl AppModel {
         };
         runtime.generation = generation;
         runtime.connection = ConnectionState::Connecting;
+        self.tab_windows.forget_session_moves(server);
         runtime.stopping = false;
         runtime.retry.connecting();
         runtime.discarding.clear();
@@ -512,6 +513,7 @@ impl AppModel {
             self.stop_extension_tasks(cx);
         }
         self.disconnect_extensions(server);
+        self.cancel_empty_project_cleanup(server, cx);
         let current = self.state.current_project().server_id == server;
         if current {
             self.git.reset_context();

@@ -265,6 +265,9 @@ impl AppState {
     }
 
     pub fn forget_remote_statuses(&mut self, server: ServerId) {
+        if let Some(state) = self.servers.get_mut(&server) {
+            state.removing_empty.clear();
+        }
         for project in &mut self.projects {
             if project.server_id == server && !server.is_local() {
                 project.status = ProjectStatus::Available;
@@ -423,13 +426,38 @@ impl AppState {
         let sessions =
             self.remove_project_with_mutation(id, muxy_protocol::ProjectMutation::Delete(id))?;
         if let Some(removed) = removed {
-            self.removed_projects.retain(|entry| {
-                entry.server_id != removed.server_id || entry.directory != removed.directory
-            });
-            self.removed_projects.insert(0, removed);
-            self.removed_projects.truncate(REMOVED_PROJECTS);
+            self.remember_removed_project(removed);
         }
         Ok(sessions)
+    }
+
+    fn remember_removed_project(&mut self, removed: RemovedProject) {
+        self.removed_projects.retain(|entry| {
+            entry.server_id != removed.server_id || entry.directory != removed.directory
+        });
+        self.removed_projects.insert(0, removed);
+        self.removed_projects.truncate(REMOVED_PROJECTS);
+    }
+
+    pub(crate) fn forget_empty_project(&mut self, root: ProjectId, removed: RemovedProject) {
+        self.remember_removed_project(removed);
+        let mut removed_ids: HashSet<_> = self
+            .projects
+            .iter()
+            .filter(|project| project.id == root || project.parent_id == Some(root))
+            .map(|project| project.id)
+            .collect();
+        removed_ids.insert(root);
+        self.projects
+            .retain(|project| !removed_ids.contains(&project.id));
+        self.window
+            .selected_tab
+            .retain(|id, _| !removed_ids.contains(id));
+        self.retain_workspace_members();
+        if self.project(self.window.current_project).is_none() {
+            self.window.current_project = self.home().id;
+            self.focus_selected_tab();
+        }
     }
 
     pub(crate) fn remove_project_with_mutation(
@@ -445,6 +473,7 @@ impl AppState {
         if self.projects[index].home {
             return Err(AppError::InvalidState("Home cannot be removed".into()));
         }
+        self.check_pending_removal(&self.projects[index])?;
         let server = self.projects[index].server_id;
         self.queue_project(server, mutation)?;
         let project = self.projects.remove(index);

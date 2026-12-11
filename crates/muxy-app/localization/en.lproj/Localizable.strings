@@ -275,7 +275,9 @@
 "Arrowshape Fill" = "Arrowshape Fill";
 "Arrowshape Forward" = "Arrowshape Forward";
 "Ask Agent…" = "Ask Agent…";
+"Ask before each automatic project removal, instead of removing empty projects immediately." = "Ask before each automatic project removal, instead of removing empty projects immediately.";
 "Ask before ending a running command. Detaching never requires confirmation." = "Ask before ending a running command. Detaching never requires confirmation.";
+"Ask to remove already-empty projects when turned on, then remove projects when their last tab closes or moves away. Applies to every app and discards saved terminal output, not files." = "Ask to remove already-empty projects when turned on, then remove projects when their last tab closes or moves away. Applies to every app and discards saved terminal output, not files.";
 "Asked when connecting if empty" = "Asked when connecting if empty";
 "Asks for: %@" = "Asks for: %@";
 "Attach" = "Attach";
@@ -577,6 +579,7 @@
 "Confirm" = "Confirm";
 "Confirm Git Operation" = "Confirm Git Operation";
 "Confirm before closing a running process" = "Confirm before closing a running process";
+"Confirm before removing empty projects" = "Confirm before removing empty projects";
 "Conflict" = "Conflict";
 "Conflicts" = "Conflicts";
 "Connect" = "Connect";
@@ -1628,7 +1631,10 @@
 "Remove" = "Remove";
 "Remove %@" = "Remove %@";
 "Remove %@ %@ %@" = "Remove %@ %@ %@";
+"Remove %@ empty projects and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects." = "Remove %@ empty projects and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects.";
+"Remove %@ empty projects on %@ and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects." = "Remove %@ empty projects on %@ and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects.";
 "Remove %lld Servers…" = "Remove %lld Servers…";
+"Remove Empty Projects?" = "Remove Empty Projects?";
 "Remove Icon" = "Remove Icon";
 "Remove Logo" = "Remove Logo";
 "Remove Project?" = "Remove Project?";
@@ -1639,11 +1645,13 @@
 "Remove Worktree?" = "Remove Worktree?";
 "Remove Worktree…" = "Remove Worktree…";
 "Remove built-in binding" = "Remove built-in binding";
+"Remove projects with no open tabs" = "Remove projects with no open tabs";
 "Remove the selected range after copying its text." = "Remove the selected range after copying its text.";
 "Remove the selected range when sending text to the terminal." = "Remove the selected range when sending text to the terminal.";
 "Remove worktree after merge" = "Remove worktree after merge";
 "Remove worktree “%@” and delete its files? Local processes running from this worktree will stop." = "Remove worktree “%@” and delete its files? Local processes running from this worktree will stop.";
 "Remove worktree “%@” and permanently discard its uncommitted changes? Local processes will stop and its files will be deleted." = "Remove worktree “%@” and permanently discard its uncommitted changes? Local processes will stop and its files will be deleted.";
+"Remove “%@” (%@) and its worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps the project." = "Remove “%@” (%@) and its worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps the project.";
 "Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk." = "Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk.";
 "Remove “%@” from every client? Its folder is already gone. All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded." = "Remove “%@” from every client? Its folder is already gone. All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded.";
 "Remove…" = "Remove…";

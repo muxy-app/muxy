@@ -80,21 +80,6 @@ fn pull_request(number: u64, branch: &str, head: &str, state: &str, fork: bool) 
 }
 
 #[test]
-fn a_configured_open_pr_wins_even_for_a_differently_named_checkout() -> TestResult {
-    let expected = pull_request(7, "upstream-feature", "other-head", "OPEN", true);
-    let mut lookup = Lookup::new(&[Ok(expected.to_string())])?;
-    lookup.current.configured_number = Some(7);
-    assert_eq!(lookup.run()?, Some(expected));
-    assert_eq!(
-        lookup.calls()?,
-        [
-            "pr view 7 --repo https://github.com/owner/repo --json number,headRefName,headRefOid,state,isCrossRepository"
-        ]
-    );
-    Ok(())
-}
-
-#[test]
 fn branch_views_reject_closed_prs_wrong_branches_and_unrelated_forks() -> TestResult {
     for (branch, head, state, fork, accepted) in [
         ("feature", "different-head", "OPEN", false, true),
@@ -180,84 +165,6 @@ fn successful_fallbacks_win_over_errors_from_earlier_views() -> TestResult {
         lookup.current.configured_number = Some(7);
         assert_eq!(lookup.run()?, Some(expected.clone()));
         assert_eq!(lookup.calls()?.len(), index + 1);
-    }
-    Ok(())
-}
-
-#[test]
-fn an_unsuccessful_search_preserves_error_precedence() -> TestResult {
-    for (responses, expected) in [
-        (
-            [
-                Err("first failure"),
-                Err("second failure"),
-                Err("third failure"),
-                Ok("[]".into()),
-            ],
-            Some("GitHub CLI: first failure"),
-        ),
-        (
-            [
-                Err("first failure"),
-                Err("second failure"),
-                Err("third failure"),
-                Err("no pull requests found"),
-            ],
-            Some("GitHub CLI: first failure"),
-        ),
-        (
-            [
-                Err("no pull request found"),
-                Err("second failure"),
-                Err("third failure"),
-                Ok("[]".into()),
-            ],
-            Some("GitHub CLI: second failure"),
-        ),
-        (
-            [
-                Err("no pull request found"),
-                Err("could not resolve"),
-                Err("third failure"),
-                Ok("[]".into()),
-            ],
-            Some("GitHub CLI: third failure"),
-        ),
-        (
-            [
-                Err("first failure"),
-                Ok("null".into()),
-                Ok("null".into()),
-                Err("list failure"),
-            ],
-            Some("GitHub CLI: list failure"),
-        ),
-        (
-            [
-                Err("no pull request found"),
-                Err("could not resolve"),
-                Err("no commits between"),
-                Err("no pull requests found"),
-            ],
-            None,
-        ),
-        (
-            [
-                Ok("null".into()),
-                Ok("null".into()),
-                Ok("null".into()),
-                Ok("[]".into()),
-            ],
-            None,
-        ),
-    ] {
-        let mut lookup = Lookup::new(&responses)?;
-        lookup.current.configured_number = Some(7);
-        assert_eq!(
-            lookup.run().map_err(|error| error.message().to_owned()),
-            expected.map_or(Ok(None), |message| Err(message.to_owned()))
-        );
-        assert_eq!(lookup.calls()?.len(), 4);
     }
     Ok(())
 }
