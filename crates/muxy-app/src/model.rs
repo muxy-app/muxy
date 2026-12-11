@@ -127,6 +127,7 @@ struct CloseRequest {
     behavior: muxy_app_core::settings::CloseBehavior,
     restart: Option<bool>,
     dialog: Option<dialogs::DialogId>,
+    confirming_empty_project: bool,
 }
 
 #[allow(
@@ -1518,7 +1519,9 @@ impl AppModel {
                 .state
                 .move_tab(self.state.current_project().id, from, to)
             {
-                Ok(()) => self.changed(cx),
+                Ok(()) => {
+                    self.changed(cx);
+                }
                 Err(error) => self.fail(error.to_string(), cx),
             }
         }
@@ -1631,6 +1634,7 @@ impl AppModel {
             },
             restart,
             dialog: None,
+            confirming_empty_project: false,
         });
         self.check_webview_closes(cx);
     }
@@ -1641,7 +1645,11 @@ impl AppModel {
                 || !self.settings.window.confirm_running_process
                 || request.checking == request.ending.len()
             {
-                self.close_confirmed(cx);
+                if let Some((project, tab)) = self.closing_last_tab() {
+                    self.remove_empty_project(project, Some(tab), cx);
+                } else {
+                    self.close_confirmed(cx);
+                }
                 return;
             }
             let tab = request.tab;
@@ -1933,14 +1941,15 @@ impl AppModel {
         }
     }
 
-    fn changed(&mut self, cx: &mut Context<Self>) {
+    fn changed(&mut self, cx: &mut Context<Self>) -> bool {
         self.state.reveal_current_project();
         self.sync_extension_events(cx);
         self.split_resize.end();
         self.record_location();
-        self.save(cx);
+        let saved = self.save(cx);
         self.sync_visible(cx);
         cx.notify();
+        saved
     }
 
     pub(crate) fn save_split_resize(&mut self, cx: &mut Context<Self>) {
@@ -2158,6 +2167,13 @@ impl AppModel {
             let sessions = self.state.session_references(server);
             if let Some(runtime) = self.servers.get_mut(server) {
                 runtime.progress.retain(|id, _| sessions.contains(id));
+                let (resume, dialog) = runtime.catalog.empty_cleanup.forget_reopened(&self.state);
+                if let Some(dialog) = dialog {
+                    self.dismiss_dialog(dialog, cx);
+                }
+                if resume {
+                    self.resume_empty_project_cleanup(server, cx);
+                }
             }
             self.sync_activity_panes(server, sessions);
         }
@@ -3339,6 +3355,14 @@ impl AppModel {
             self.close_ended_quick_terminal(cx);
         }
         let active = self.active_pane();
+        let projects = self.settings.projects.remove_on_last_tab.then(|| {
+            self.state
+                .panes()
+                .filter(|placed| placed.server == server && placed.pane.session() == Some(session))
+                .filter_map(|placed| placed.project)
+                .map(|project| project.parent_id.unwrap_or(project.id))
+                .collect::<std::collections::BTreeSet<_>>()
+        });
         if let Err(error) = self.state.close_session_panes(server, session) {
             self.fail(error.to_string(), cx);
             return;
@@ -3358,8 +3382,13 @@ impl AppModel {
         if active != self.active_pane() {
             self.focus_owner.request_active_pane();
         }
-        self.changed(cx);
+        let saved = self.changed(cx);
         self.discard_pending(server, cx);
+        if saved {
+            for project in projects.into_iter().flatten() {
+                self.project_emptied(project, cx);
+            }
+        }
     }
 
     fn receive_search(

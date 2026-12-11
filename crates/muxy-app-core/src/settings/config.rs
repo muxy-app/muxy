@@ -119,6 +119,8 @@ pub enum NewPaneDirectory {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectSettings {
+    pub remove_on_last_tab: bool,
+    pub confirm_empty_project_removal: bool,
     pub search_root: Option<PathBuf>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub search_skip: Vec<String>,
@@ -252,6 +254,24 @@ impl Settings {
         Ok(())
     }
 
+    pub fn set_remove_on_last_tab(&mut self, enabled: bool, path: &Path) -> Result<()> {
+        let values = BTreeMap::from([("remove_on_last_tab", enabled)]);
+        let saved = super::document::save_section(path, "projects", &values);
+        super::document::apply_saved_value(&mut self.projects.remove_on_last_tab, enabled, saved)
+            .map_err(|error| Error::new("projects.remove_on_last_tab", error))
+    }
+
+    pub fn set_confirm_empty_project_removal(&mut self, enabled: bool, path: &Path) -> Result<()> {
+        let values = BTreeMap::from([("confirm_empty_project_removal", enabled)]);
+        let saved = super::document::save_section(path, "projects", &values);
+        super::document::apply_saved_value(
+            &mut self.projects.confirm_empty_project_removal,
+            enabled,
+            saved,
+        )
+        .map_err(|error| Error::new("projects.confirm_empty_project_removal", error))
+    }
+
     pub fn set_project_search_root(&mut self, root: PathBuf, path: &Path) -> Result<()> {
         let values = toml::Table::from_iter([(
             "search_root".into(),
@@ -270,9 +290,11 @@ impl Settings {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
+        let mut initial = Self::default();
+        initial.projects.remove_on_last_tab = true;
         let source = read_or_create(
             path,
-            &toml::to_string_pretty(&Self::default())
+            &toml::to_string_pretty(&initial)
                 .map_err(|error| Error::new("settings defaults", error))?,
         )?;
         let settings: Self = toml::from_str(&source)
@@ -453,6 +475,28 @@ mod tests {
         loaded.composer.clear_after_sending = true;
         loaded.save_composer(&path)?;
         assert!(Settings::load(&path)?.composer.clear_after_sending);
+        Ok(())
+    }
+
+    #[test]
+    fn last_tab_removal_persists_edits_without_opting_existing_configs_in() -> Result<()> {
+        let directory = tempfile::tempdir().map_err(|error| Error::new("test", error))?;
+        let fresh = directory.path().join("fresh.toml");
+        let mut created = Settings::load(&fresh)?;
+        created.set_confirm_empty_project_removal(true, &fresh)?;
+        assert!(Settings::load(&fresh)?.projects.remove_on_last_tab);
+        created.set_remove_on_last_tab(false, &fresh)?;
+        let reloaded = Settings::load(&fresh)?;
+        assert!(!reloaded.projects.remove_on_last_tab);
+        assert!(reloaded.projects.confirm_empty_project_removal);
+
+        let existing = directory.path().join("existing.toml");
+        fs::write(&existing, "[window]\nconfirm_running_process = true\n")
+            .map_err(|error| Error::new("test", error))?;
+        let loaded = Settings::load(&existing)?;
+        assert!(!loaded.projects.remove_on_last_tab);
+        loaded.save_window(&existing)?;
+        assert!(!Settings::load(&existing)?.projects.remove_on_last_tab);
         Ok(())
     }
 }

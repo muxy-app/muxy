@@ -58,6 +58,7 @@ impl Operations {
             ProjectMutation::Create(project) => [Some(project.id), project.parent_id],
             ProjectMutation::Patch { project, .. }
             | ProjectMutation::Delete(project)
+            | ProjectMutation::DeleteIfIdle(project)
             | ProjectMutation::PruneWorktree(project) => [Some(*project), None],
         };
         let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
@@ -201,6 +202,7 @@ mod tests {
                     patch: ProjectPatch::Name("renamed".into()),
                 },
                 ProjectMutation::Delete(project),
+                ProjectMutation::DeleteIfIdle(project),
                 ProjectMutation::PruneWorktree(project),
             ] {
                 let expected = if project == busy {

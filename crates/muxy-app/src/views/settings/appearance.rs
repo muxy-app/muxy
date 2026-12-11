@@ -130,8 +130,32 @@ pub(super) fn rows(
             pane.snapshot.settings.window.confirm_running_process,
             Change::ConfirmProcess(!pane.snapshot.settings.window.confirm_running_process),
         ),
+        (
+            "remove-on-last-tab",
+            tr_key!("Remove projects with no open tabs"),
+            pane.snapshot.settings.projects.remove_on_last_tab,
+            Change::RemoveOnLastTab(!pane.snapshot.settings.projects.remove_on_last_tab),
+        ),
+        (
+            "confirm-empty-project-removal",
+            tr_key!("Confirm before removing empty projects"),
+            pane.snapshot
+                .settings
+                .projects
+                .confirm_empty_project_removal,
+            Change::ConfirmEmptyProjectRemoval(
+                !pane
+                    .snapshot
+                    .settings
+                    .projects
+                    .confirm_empty_project_removal,
+            ),
+        ),
     ] {
-        let target = if id == "confirm-process" {
+        let target = if matches!(
+            id,
+            "confirm-process" | "remove-on-last-tab" | "confirm-empty-project-removal"
+        ) {
             Category::General
         } else {
             Category::Appearance

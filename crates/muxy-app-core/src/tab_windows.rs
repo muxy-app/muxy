@@ -326,6 +326,7 @@ impl AppState {
             .ok_or(AppError::UnknownProject(target))?;
         from.require_available()?;
         to.require_available()?;
+        self.check_pending_removal(to)?;
         if from.server_id == to.server_id {
             Ok(())
         } else {

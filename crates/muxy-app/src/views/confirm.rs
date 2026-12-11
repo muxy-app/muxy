@@ -74,6 +74,55 @@ async fn prompt(
     }))
 }
 
+pub(crate) async fn prompt_remove_empty_project(
+    parent: &Parent,
+    name: &str,
+    location: &str,
+    cx: &mut AsyncApp,
+) -> Result<bool, String> {
+    let message = tr!(
+        "Remove “%@” (%@) and its worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps the project.",
+        name,
+        location
+    );
+    server_prompt(
+        parent,
+        &tr!("Remove Project?"),
+        &tr!("Remove"),
+        &message,
+        cx,
+    )
+    .await
+}
+
+pub(crate) async fn prompt_remove_empty_projects(
+    parent: &Parent,
+    count: usize,
+    server: Option<&str>,
+    cx: &mut AsyncApp,
+) -> Result<bool, String> {
+    let count = count.to_string();
+    let message = match server {
+        Some(server) => tr!(
+            "Remove %@ empty projects on %@ and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects.",
+            count,
+            server
+        ),
+        None => tr!(
+            "Remove %@ empty projects and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects.",
+            count
+        ),
+    };
+    server_prompt(
+        parent,
+        &tr!("Remove Empty Projects?"),
+        &tr!("Remove"),
+        &message,
+        cx,
+    )
+    .await
+}
+
 pub(crate) async fn prompt_server(
     parent: &Parent,
     restart: bool,

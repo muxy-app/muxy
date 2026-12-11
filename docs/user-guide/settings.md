@@ -29,6 +29,18 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 To pair phones and computers, see [Mobile](../features/mobile.md) and
 [Remote servers](../features/remote-servers.md#pair-with-another-computer).
 
+Under **General → Closing terminals**, turn on **Remove projects with no open
+tabs** to ask before removing already-empty [projects](../features/projects.md)
+and remove projects when their last tab closes or moves to another project. Tabs
+in worktrees and other windows count. Muxy keeps Home, offline projects, and
+projects with running terminals. Reconnecting does not retry skipped removals.
+Removal affects every app and discards saved terminal output, not files.
+
+Turn on **Confirm before removing empty projects** to confirm each automatic
+removal individually (off by default). **Remove projects with no open tabs** is
+on by default for new installs and stays off for existing setups. The
+running-command warning is separate.
+
 ## Files
 
 Settings are plain files in Muxy's

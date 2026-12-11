@@ -47,16 +47,17 @@ impl Drop for Fixture {
 #[test]
 fn editing_the_search_root_preserves_project_settings_from_other_builds() -> Result {
     let fixture = Fixture::new()?;
-    let path = fixture.write("settings.toml", "[projects]\nremove_on_last_tab = true\n")?;
+    let path = fixture.write(
+        "settings.toml",
+        "[projects]\nremove_on_last_tab = true\nfuture_setting = true\n",
+    )?;
     let mut settings = Settings::load(&path)?;
     settings.set_project_search_root(fixture.0.clone(), &path)?;
     let saved = Settings::load(&path)?;
     assert_eq!(saved.projects.search_root.as_ref(), Some(&fixture.0));
+    assert!(saved.projects.remove_on_last_tab);
     let document: toml::Table = fs::read_to_string(&path)?.parse()?;
-    assert_eq!(
-        document["projects"]["remove_on_last_tab"].as_bool(),
-        Some(true)
-    );
+    assert_eq!(document["projects"]["future_setting"].as_bool(), Some(true));
     Ok(())
 }
 
