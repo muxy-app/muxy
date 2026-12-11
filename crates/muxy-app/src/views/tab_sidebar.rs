@@ -232,8 +232,6 @@ fn add_project_button(
         .gap(m.spacing3())
         .rounded(m.radius_md())
         .cursor_pointer()
-        .text_size(m.font_body())
-        .font_weight(FontWeight::MEDIUM)
         .text_color(theme.fg_muted)
         .hover(|style| style.bg(theme.hover).text_color(theme.fg))
         .focus(|style| style.bg(theme.hover).text_color(theme.fg))
@@ -243,7 +241,12 @@ fn add_project_button(
             }),
         )
         .child(IconGlyph::new(Icon::Plus, m.font_body(), theme.fg_muted))
-        .child(tr!("Add Project"))
+        .child(
+            div()
+                .text_size(m.font_body())
+                .font_weight(FontWeight::MEDIUM)
+                .child(tr!("Add Project")),
+        )
         .into_any_element()
 }
 
