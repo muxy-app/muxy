@@ -750,9 +750,16 @@ impl AppModel {
                 settings.window.confirm_running_process = value;
                 settings.save_window(&path)?;
             }
-            Change::RemoveOnLastTab(value) => settings.set_remove_on_last_tab(value, &path)?,
-            Change::ConfirmEmptyProjectRemoval(value) => {
-                settings.set_confirm_empty_project_removal(value, &path)?;
+            Change::RemoveOnLastTab(value) | Change::ConfirmEmptyProjectRemoval(value) => {
+                let saved = if matches!(change, Change::RemoveOnLastTab(_)) {
+                    settings.set_remove_on_last_tab(value, &path)
+                } else {
+                    settings.set_confirm_empty_project_removal(value, &path)
+                };
+                if settings.projects != self.settings.projects {
+                    self.adopt_settings(settings, false, false, cx);
+                }
+                return saved.map_err(Into::into);
             }
             Change::CloseBehavior(value) => {
                 settings.window.close_behavior = value;

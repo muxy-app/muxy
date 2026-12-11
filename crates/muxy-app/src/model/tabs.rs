@@ -62,23 +62,29 @@ pub(super) fn occupied_roots(state: &AppState) -> HashSet<ProjectId> {
 }
 
 impl EmptyProjectCleanup {
-    pub(super) fn forget_reopened(&mut self, state: &AppState) -> Option<DialogId> {
+    pub(super) fn forget_reopened(&mut self, state: &AppState) -> (bool, Option<DialogId>) {
         if self.queued.is_empty()
             && self.sweep.is_empty()
             && !matches!(self.active, Some(EmptyRemoval::Prompt { .. }))
         {
-            return None;
+            return (false, None);
         }
         let occupied = occupied_roots(state);
+        let queued = self.queued.len();
+        let candidates = self.sweep.len();
         self.queued.retain(|item| !occupied.contains(&item.project));
         self.sweep.retain(|project| !occupied.contains(project));
-        self.active
+        let sweep_changed = candidates != self.sweep.len();
+        let dialog = self
+            .active
             .take_if(|active| match active {
                 EmptyRemoval::Sent(_) => false,
                 EmptyRemoval::Prompt { project, .. } => occupied.contains(project),
-                EmptyRemoval::BatchPrompt { .. } => self.sweep.is_empty(),
+                EmptyRemoval::BatchPrompt { .. } => sweep_changed,
             })
-            .and_then(|active| active.dialog())
+            .and_then(|active| active.dialog());
+        let resume = sweep_changed || queued != self.queued.len() || dialog.is_some();
+        (resume, dialog)
     }
 }
 

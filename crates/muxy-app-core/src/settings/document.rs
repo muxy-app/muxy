@@ -8,6 +8,21 @@ use serde::Serialize;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
+pub(super) fn apply_saved_value<T>(target: &mut T, value: T, saved: Result<()>) -> Result<()> {
+    let replaced = saved.as_ref().map_or_else(
+        |error| {
+            error
+                .downcast_ref::<muxy_core::fs::WriteError>()
+                .is_some_and(|error| error.renamed)
+        },
+        |()| true,
+    );
+    if replaced {
+        *target = value;
+    }
+    saved
+}
+
 pub(crate) fn save_section(path: &Path, section: &str, values: &impl Serialize) -> Result<()> {
     let values = toml::Value::try_from(values)?;
     let values = values
@@ -110,7 +125,7 @@ pub(crate) fn atomic_write(path: &Path, source: &str) -> Result<()> {
         .parent()
         .ok_or_else(|| io::Error::other("settings path has no parent"))?;
     fs::create_dir_all(parent)?;
-    muxy_core::fs::write_atomic(path, source.as_bytes(), 0o644).map_err(io::Error::from)?;
+    muxy_core::fs::write_atomic(path, source.as_bytes(), 0o644)?;
     Ok(())
 }
 
@@ -125,6 +140,19 @@ pub(super) fn read_document(path: &Path) -> Result<toml::Table> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_tab_removal_tracks_the_replaced_file_even_when_directory_sync_fails() {
+        let mut enabled = false;
+        for renamed in [false, true] {
+            let failure = muxy_core::fs::WriteError {
+                renamed,
+                error: io::Error::other("write failed"),
+            };
+            assert!(apply_saved_value(&mut enabled, true, Err(failure.into())).is_err());
+            assert_eq!(enabled, renamed);
+        }
+    }
 
     #[test]
     fn concurrent_saves_of_different_sections_all_land() -> Result<()> {

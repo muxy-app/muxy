@@ -433,6 +433,63 @@ fn last_tab_removal_cleans_up_existing_empty_projects_without_touching_open_work
 }
 
 #[gpui::test]
+fn last_tab_removal_picks_up_ready_projects_when_a_pending_source_reopens(cx: &mut TestAppContext) {
+    let (mut state, first, second, pane, other) = two_projects();
+    let tab = state.pane_tab(pane).expect("tab");
+    let session = SessionId::new(73).expect("session");
+    state
+        .set_pane_session(pane, Some(session))
+        .expect("session");
+    state.close_pane(other).expect("empty second");
+    let home = state.home().id;
+    let (boot, work) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.servers.local.features = vec![muxy_protocol::Feature::SESSION_MOVE];
+        acknowledge_catalog(model, cx);
+        model.move_tab_to_place(tab, muxy_app_core::TabPlace::end(home), cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        assert!(!model.dialogs.is_open());
+        model.new_tab_in(first, cx);
+        assert!(model.dialogs.is_open());
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    assert!(idle_removal(work.try_iter(), second).is_some());
+}
+
+#[gpui::test]
+fn last_tab_removal_replaces_batch_consent_when_only_one_candidate_remains(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, first, second, pane, other) = two_projects();
+    state.close_pane(pane).expect("empty first");
+    state.close_pane(other).expect("empty second");
+    let (boot, work) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        model.change_preference(Change::ConfirmEmptyProjectRemoval(true), cx);
+        model.new_tab_in(first, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(idle_removal(work.try_iter(), second).is_some());
+        assert!(!model.dialogs.is_open());
+        assert_eq!(
+            model.state.project(first).expect("kept first").tabs.len(),
+            1
+        );
+    });
+}
+
+#[gpui::test]
 fn last_tab_removal_batch_sweep_can_be_declined_while_future_closes_remove_immediately(
     cx: &mut TestAppContext,
 ) {
@@ -706,6 +763,30 @@ fn last_tab_removal_waits_for_the_last_worktree_pane_and_for_confirmation(cx: &m
             assert!(directory.path().join(id.to_string()).is_dir());
         }
         assert_eq!(saved.removed_projects().len(), 1);
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_keeps_the_project_if_saving_a_terminal_exit_fails(cx: &mut TestAppContext) {
+    let (mut state, project, _, pane, _) = two_projects();
+    let session = SessionId::new(74).expect("session");
+    state
+        .set_pane_session(pane, Some(session))
+        .expect("session");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        let path = model.path.clone();
+        model.path = path.join("invalid/state.json");
+        model.close_ended_session(ServerId::local(), session, cx);
+        assert!(model.error.is_some());
+        assert!(model.state.project(project).expect("kept").tabs.is_empty());
+        model.path = path;
+        acknowledge_catalog(model, cx);
+        assert!(idle_removal(work.try_iter(), project).is_none());
     });
 }
 
@@ -1095,10 +1176,12 @@ fn last_tab_removal_skips_replayed_moves_after_reconnect(cx: &mut TestAppContext
             legacy_home: None,
         };
         model.receive_catalog(server, Ok(catalog), cx);
-        assert!(work.try_iter().any(|(_, work)| matches!(
+        let replay: Vec<_> = work.try_iter().collect();
+        assert!(replay.iter().any(|(_, work)| matches!(
             work,
-            Work::MoveSession(session, project) if session == id && project == second
+            Work::MoveSession(session, project) if *session == id && *project == second
         )));
+        assert!(idle_removal(replay.into_iter(), first).is_none());
         model.session_moved(server, id, Ok(()), cx);
         assert!(idle_removal(work.try_iter(), first).is_none());
         assert!(!model.dialogs.is_open());

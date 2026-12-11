@@ -256,18 +256,20 @@ impl Settings {
 
     pub fn set_remove_on_last_tab(&mut self, enabled: bool, path: &Path) -> Result<()> {
         let values = BTreeMap::from([("remove_on_last_tab", enabled)]);
-        crate::settings::document::save_section(path, "projects", &values)
-            .map_err(|error| Error::new("projects.remove_on_last_tab", error))?;
-        self.projects.remove_on_last_tab = enabled;
-        Ok(())
+        let saved = super::document::save_section(path, "projects", &values);
+        super::document::apply_saved_value(&mut self.projects.remove_on_last_tab, enabled, saved)
+            .map_err(|error| Error::new("projects.remove_on_last_tab", error))
     }
 
     pub fn set_confirm_empty_project_removal(&mut self, enabled: bool, path: &Path) -> Result<()> {
         let values = BTreeMap::from([("confirm_empty_project_removal", enabled)]);
-        crate::settings::document::save_section(path, "projects", &values)
-            .map_err(|error| Error::new("projects.confirm_empty_project_removal", error))?;
-        self.projects.confirm_empty_project_removal = enabled;
-        Ok(())
+        let saved = super::document::save_section(path, "projects", &values);
+        super::document::apply_saved_value(
+            &mut self.projects.confirm_empty_project_removal,
+            enabled,
+            saved,
+        )
+        .map_err(|error| Error::new("projects.confirm_empty_project_removal", error))
     }
 
     pub fn set_project_search_root(&mut self, root: PathBuf, path: &Path) -> Result<()> {
