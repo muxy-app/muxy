@@ -960,6 +960,65 @@ fn last_tab_removal_waits_for_queued_project_intents_and_handles_disconnect_repl
 }
 
 #[gpui::test]
+fn last_tab_removal_respects_confirmation_toggle_for_queued_items_and_waits_for_outbound_moves(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, first, second, first_pane, second_pane) = two_projects();
+    let server = ServerId::local();
+    let first_tab = state.pane_tab(first_pane).expect("first tab");
+    let session = SessionId::new(66).expect("session");
+    state
+        .set_pane_session(first_pane, Some(session))
+        .expect("session");
+    let extra = state.open_terminal_tab(first).expect("extra tab");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    boot.settings.window.confirm_running_process = false;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model
+            .servers
+            .local
+            .features
+            .push(muxy_protocol::Feature::SESSION_MOVE);
+        acknowledge_catalog(model, cx);
+        model.move_tab_to_place(first_tab, muxy_app_core::TabPlace::end(second), cx);
+        model.close_tab(extra, cx);
+        assert!(idle_removal(work.try_iter(), first).is_none());
+        model.session_moved(
+            server,
+            session,
+            Err(muxy_client::ClientError::Server(
+                muxy_protocol::ErrorReply {
+                    code: ErrorCode::BadRequest,
+                    message: "move refused".into(),
+                },
+            )),
+            cx,
+        );
+        assert_eq!(model.state.project(first).expect("first").tabs.len(), 1);
+        assert!(idle_removal(work.try_iter(), first).is_none());
+
+        let moved_tab = model.state.project(first).expect("first").tabs[0].id;
+        model.close_tab(moved_tab, cx);
+        let first_op = idle_removal(work.try_iter(), first).expect("first removal");
+        model.close_pane(second_pane, cx);
+        model.change_preference(Change::ConfirmEmptyProjectRemoval(true), cx);
+        model.receive_project_mutation(server, first_op, Ok(2), cx);
+        assert!(model.dialogs.is_open());
+        assert!(idle_removal(work.try_iter(), second).is_none());
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(model.state.project(second).is_some());
+        assert!(idle_removal(work.try_iter(), second).is_none());
+    });
+}
+
+#[gpui::test]
 fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, _) = two_projects();
     let session = SessionId::new(71).expect("session");

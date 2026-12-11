@@ -295,10 +295,9 @@ impl AppModel {
     }
 
     fn project_empty_after_closing(&self, root: ProjectId, closing: &[PaneId]) -> bool {
-        self.state
-            .project_server(root)
-            .is_some_and(|server| self.can_remove_empty_projects(server))
-            && self.state.empty_after_closing(root, closing)
+        self.state.project_server(root).is_some_and(|server| {
+            self.can_remove_empty_projects(server) && !self.has_pending_outbound_move(server, root)
+        }) && self.state.empty_after_closing(root, closing)
     }
 
     pub(super) fn update_empty_project_cleanup(&mut self, cx: &mut Context<Self>) {
@@ -373,10 +372,19 @@ impl AppModel {
             {
                 return;
             }
-            if let Some(next) = self
-                .servers
-                .get_mut(server)
-                .and_then(|runtime| runtime.catalog.empty_cleanup.queued.pop_front())
+            let ready = self.servers.get(server).and_then(|runtime| {
+                runtime
+                    .catalog
+                    .empty_cleanup
+                    .queued
+                    .iter()
+                    .position(|item| !self.has_pending_outbound_move(server, item.project))
+            });
+            if let Some(index) = ready
+                && let Some(next) = self
+                    .servers
+                    .get_mut(server)
+                    .and_then(|runtime| runtime.catalog.empty_cleanup.queued.remove(index))
             {
                 if self.advance_queued_empty_removal(server, next, cx) {
                     return;
@@ -418,7 +426,7 @@ impl AppModel {
     }
 
     fn advance_sweep_empty_removal(&mut self, server: ServerId, cx: &mut Context<Self>) -> bool {
-        let Some(runtime) = self.servers.get_mut(server) else {
+        let Some(runtime) = self.servers.get(server) else {
             return false;
         };
         let retained: VecDeque<_> = runtime
@@ -429,6 +437,11 @@ impl AppModel {
             .copied()
             .filter(|project| self.state.empty_after_closing(*project, &[]))
             .collect();
+        let ready: Vec<_> = retained
+            .iter()
+            .copied()
+            .filter(|project| !self.has_pending_outbound_move(server, *project))
+            .collect();
         let Some(runtime) = self.servers.get_mut(server) else {
             return false;
         };
@@ -437,10 +450,16 @@ impl AppModel {
             runtime.catalog.empty_cleanup.sweep_confirmed = false;
             return false;
         }
+        if ready.is_empty() {
+            return false;
+        }
         if self.settings.projects.confirm_empty_project_removal {
-            let Some(project) = runtime.catalog.empty_cleanup.sweep.pop_front() else {
-                return false;
-            };
+            let project = ready[0];
+            runtime
+                .catalog
+                .empty_cleanup
+                .sweep
+                .retain(|id| *id != project);
             if let Some(dialog) = self.prompt_single_empty_removal(server, project, cx)
                 && let Some(runtime) = self.servers.get_mut(server)
             {
@@ -451,10 +470,13 @@ impl AppModel {
             return true;
         }
         if !runtime.catalog.empty_cleanup.sweep_confirmed {
-            if runtime.catalog.empty_cleanup.sweep.len() == 1 {
-                let Some(project) = runtime.catalog.empty_cleanup.sweep.pop_front() else {
-                    return false;
-                };
+            if ready.len() == 1 && runtime.catalog.empty_cleanup.sweep.len() == 1 {
+                let project = ready[0];
+                runtime
+                    .catalog
+                    .empty_cleanup
+                    .sweep
+                    .retain(|id| *id != project);
                 if let Some(dialog) = self.prompt_single_empty_removal(server, project, cx)
                     && let Some(runtime) = self.servers.get_mut(server)
                 {
@@ -464,16 +486,22 @@ impl AppModel {
                 }
                 return true;
             }
-            let count = runtime.catalog.empty_cleanup.sweep.len();
+            if ready.len() < runtime.catalog.empty_cleanup.sweep.len() {
+                return false;
+            }
+            let count = ready.len();
             let dialog = self.prompt_batch_empty_removal(server, count, cx);
             if let Some(runtime) = self.servers.get_mut(server) {
                 runtime.catalog.empty_cleanup.active = Some(EmptyRemoval::BatchPrompt { dialog });
             }
             return false;
         }
-        let Some(project) = runtime.catalog.empty_cleanup.sweep.pop_front() else {
-            return false;
-        };
+        let project = ready[0];
+        runtime
+            .catalog
+            .empty_cleanup
+            .sweep
+            .retain(|id| *id != project);
         if self.send_empty_project_removal(server, project, cx)
             && let Some(runtime) = self.servers.get_mut(server)
         {
@@ -557,17 +585,12 @@ impl AppModel {
             return;
         };
         let Some(tab) = closing else {
-            self.enqueue_empty_project_removal(
-                server,
-                project,
-                !self.settings.projects.confirm_empty_project_removal,
-                cx,
-            );
+            self.enqueue_empty_project_removal(server, project, false, cx);
             return;
         };
         if !self.settings.projects.confirm_empty_project_removal {
             self.close_confirmed(cx);
-            self.enqueue_empty_project_removal(server, project, true, cx);
+            self.enqueue_empty_project_removal(server, project, false, cx);
             return;
         }
         let Some(record) = self.state.project(project) else {
@@ -713,6 +736,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> bool {
         if self.can_remove_empty_projects(server)
+            && !self.has_pending_outbound_move(server, project)
             && let Some(intent) = self.state.begin_empty_project_removal(project)
         {
             let operation = intent.operation;

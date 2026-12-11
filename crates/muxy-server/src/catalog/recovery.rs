@@ -1,6 +1,6 @@
 use super::{Catalog, PoisonError};
 use muxy_protocol::{SessionId, SessionStatus};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,6 +38,18 @@ impl Catalog {
             Ok(_) => pending.retrying = true,
             Err(error) => log::error!("session exit retry could not start: {error}"),
         }
+    }
+
+    pub(super) fn ended_pending_exits(&self) -> BTreeSet<SessionId> {
+        self.pending_exits
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .statuses
+            .iter()
+            .filter_map(|(id, (status, _))| {
+                matches!(status, SessionStatus::Ended | SessionStatus::Unavailable).then_some(*id)
+            })
+            .collect()
     }
 
     pub(super) fn retry_exits(&self) {

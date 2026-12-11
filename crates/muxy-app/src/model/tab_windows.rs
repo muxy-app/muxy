@@ -599,6 +599,17 @@ impl AppModel {
         }
     }
 
+    pub(super) fn has_pending_outbound_move(&self, server: ServerId, root: ProjectId) -> bool {
+        self.tab_windows.moving.iter().any(|((s, _), orig)| {
+            *s == server
+                && self
+                    .state
+                    .project(*orig)
+                    .map(|project| project.parent_id.unwrap_or(project.id))
+                    == Some(root)
+        })
+    }
+
     pub(crate) fn resend_session_move(
         &mut self,
         moved: SessionMove,
@@ -637,19 +648,11 @@ impl AppModel {
                 if let Some(root) = origin
                     .and_then(|id| self.state.project(id))
                     .map(|project| project.parent_id.unwrap_or(project.id))
+                    && !self.has_pending_outbound_move(server, root)
                 {
-                    let still_moving = self.tab_windows.moving.iter().any(|((s, _), orig)| {
-                        *s == server
-                            && self
-                                .state
-                                .project(*orig)
-                                .map(|project| project.parent_id.unwrap_or(project.id))
-                                == Some(root)
-                    });
-                    if !still_moving {
-                        self.project_emptied(root, cx);
-                    }
+                    self.project_emptied(root, cx);
                 }
+                self.resume_empty_project_cleanup(server, cx);
                 return;
             }
             Err(error) if refused(&error) => error,
@@ -675,6 +678,7 @@ impl AppModel {
             }
         };
         self.undo_session_move(server, session, origin, cx);
+        self.resume_empty_project_cleanup(server, cx);
         self.server_problem(
             server,
             tr!(

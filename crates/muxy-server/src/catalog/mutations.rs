@@ -2,6 +2,7 @@ use super::{Catalog, Receipt, ServerError, State, bad, unknown};
 use muxy_protocol::{
     MAX_PROJECTS, ProjectId, ProjectIntent, ProjectMutation, SessionId, SessionStatus,
 };
+use std::collections::BTreeSet;
 
 impl Catalog {
     pub(crate) fn begin_mutation(&self, intent: &ProjectIntent) -> Result<bool, ServerError> {
@@ -26,8 +27,13 @@ impl Catalog {
             intent.mutation,
             ProjectMutation::Delete(_) | ProjectMutation::DeleteIfIdle(_)
         );
+        let ended = if matches!(intent.mutation, ProjectMutation::DeleteIfIdle(_)) {
+            self.ended_pending_exits()
+        } else {
+            BTreeSet::new()
+        };
         self.update(|state| {
-            let result = state.apply_mutation(&intent.mutation);
+            let result = state.apply_mutation(&intent.mutation, &ended);
             state.receipts.insert(
                 intent.operation,
                 Receipt {
@@ -81,7 +87,11 @@ impl Catalog {
 }
 
 impl State {
-    fn apply_mutation(&mut self, mutation: &ProjectMutation) -> Result<(), ServerError> {
+    fn apply_mutation(
+        &mut self,
+        mutation: &ProjectMutation,
+        ended_pending: &BTreeSet<SessionId>,
+    ) -> Result<(), ServerError> {
         match mutation {
             ProjectMutation::Create(project) => {
                 if self.projects.contains_key(&project.id) || self.projects.len() == MAX_PROJECTS {
@@ -120,7 +130,7 @@ impl State {
                 } else if !self.projects.contains_key(project) {
                     Err(unknown())
                 } else if matches!(mutation, ProjectMutation::DeleteIfIdle(_))
-                    && self.has_running_sessions(*project)
+                    && self.has_running_sessions(*project, ended_pending)
                 {
                     Err(bad(
                         "Project kept because it still has running terminal sessions",
@@ -145,16 +155,18 @@ impl State {
         }
     }
 
-    fn has_running_sessions(&self, root: ProjectId) -> bool {
+    fn has_running_sessions(&self, root: ProjectId, ended_pending: &BTreeSet<SessionId>) -> bool {
         self.sessions.values().any(|session| {
-            !matches!(
-                session.status,
-                SessionStatus::Ended | SessionStatus::Unavailable
-            ) && (session.info.project == root
-                || self
-                    .projects
-                    .get(&session.info.project)
-                    .is_some_and(|p| p.parent_id == Some(root)))
+            !ended_pending.contains(&session.info.id)
+                && !matches!(
+                    session.status,
+                    SessionStatus::Ended | SessionStatus::Unavailable
+                )
+                && (session.info.project == root
+                    || self
+                        .projects
+                        .get(&session.info.project)
+                        .is_some_and(|p| p.parent_id == Some(root)))
         })
     }
 
