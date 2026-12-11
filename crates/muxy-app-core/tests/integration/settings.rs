@@ -45,6 +45,35 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn editing_the_search_root_preserves_project_removal_settings() -> Result {
+    let fixture = Fixture::new()?;
+    let path = fixture.write(
+        "settings.toml",
+        "[projects]\nremove_on_last_tab = true\nconfirm_empty_project_removal = true\n",
+    )?;
+    let mut settings = Settings::load(&path)?;
+    settings.set_project_search_root(fixture.0.clone(), &path)?;
+    let saved = Settings::load(&path)?;
+    assert_eq!(saved.projects.search_root.as_ref(), Some(&fixture.0));
+    assert!(saved.projects.remove_on_last_tab);
+    assert!(saved.projects.confirm_empty_project_removal);
+    Ok(())
+}
+
+#[test]
+fn unknown_project_settings_are_reported_on_load_and_restore() -> Result {
+    let fixture = Fixture::new()?;
+    let source = "[projects]\nsearch_skp = [\"private\"]\n";
+    let path = fixture.write("settings.toml", source)?;
+    let loaded = Settings::load(&path);
+    let state = muxy_app_core::AppState::bootstrap()?;
+    let restored = muxy_app_core::backup::remap_settings(source, &state, &state);
+    assert!(matches!(loaded, Err(error) if error.to_string().contains("search_skp")));
+    assert!(matches!(restored, Err(error) if error.to_string().contains("search_skp")));
+    Ok(())
+}
+
+#[test]
 fn project_sort_modes_preserve_legacy_name_settings_and_unrelated_preferences() -> Result {
     use muxy_app_core::settings::{Appearance, ProjectOrder};
 

@@ -37,15 +37,14 @@ can't be removed. `Cmd+N` opens a tab in Home.
 ## Sidebar
 
 - `Cmd+B` shows or hides the sidebar.
-- Pick a layout in **Settings → Appearance → Sidebar layout**:
-  - **Project Focused** (default): projects, with worktrees under them.
-  - **Tab Focused**: projects with their tabs listed in the sidebar.
+- Pick a layout in **Settings → Appearance → Sidebar layout**.
+  - **Project Focused** (the default) lists worktrees under their projects.
+  - **Tab Focused** lists local and remote projects with their tabs, including
+    projects with no open tabs. [Remote Home](remote-servers.md#in-the-sidebar)
+    has no project row. Its tabs appear directly under the server heading.
 - The sidebar header holds the workspace filter and the sort and layout menus.
   It is hidden by default; turn on **Settings → Appearance → Show sidebar
   header** to show it.
-- In Tab Focused, projects without tabs hide behind **N more
-  projects** at the bottom. Turn on **Settings → Appearance → Remember shown
-  projects without tabs** to keep them shown after a restart.
 - Sort from the header's sort menu by **Manual Order** and drag to reorder, or
   by **Name**.
 - Drop a dragged tab or pane on a project to move it there as a new tab. See

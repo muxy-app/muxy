@@ -79,7 +79,6 @@
 "%lld Existing Terminals" = "%lld Existing Terminals";
 "%lld connecting" = "%lld connecting";
 "%lld failing" = "%lld failing";
-"%lld more projects" = "%lld more projects";
 "%lld need input" = "%lld need input";
 "%lld of %lld" = "%lld of %lld";
 "%lld of %lld…" = "%lld of %lld…";
@@ -99,7 +98,6 @@
 "+ New Worktree" = "+ New Worktree";
 "1 Change" = "1 Change";
 "1 Existing Terminal" = "1 Existing Terminal";
-"1 more project" = "1 more project";
 "1 unread notification" = "1 unread notification";
 "1 update available" = "1 update available";
 "A Git action is already pending" = "A Git action is already pending";
@@ -1000,7 +998,6 @@
 "Hide %@" = "Hide %@";
 "Hide Others" = "Hide Others";
 "Hide agents panel" = "Hide agents panel";
-"Hide projects without tabs" = "Hide projects without tabs";
 "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off." = "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.";
 "Hides the panel" = "Hides the panel";
 "Hides when it loses focus" = "Hides when it loses focus";
@@ -1114,7 +1111,6 @@
 "Keep Waiting" = "Keep Waiting";
 "Keep a layout in .muxy/layouts to reopen the same workspace." = "Keep a layout in .muxy/layouts to reopen the same workspace.";
 "Keep extension icons that ask for the rail in a column on the right, opened from the top bar. Off puts them in the top bar." = "Keep extension icons that ask for the rail in a column on the right, opened from the top bar. Off puts them in the top bar.";
-"Keep projects without tabs shown after a restart in Tab Focused." = "Keep projects without tabs shown after a restart in Tab Focused.";
 "Keep terminals running after quitting" = "Keep terminals running after quitting";
 "Keep working directory" = "Keep working directory";
 "Key" = "Key";
@@ -1623,7 +1619,6 @@
 "Reload terminal settings" = "Reload terminal settings";
 "Reloaded" = "Reloaded";
 "Reloading…" = "Reloading…";
-"Remember shown projects without tabs" = "Remember shown projects without tabs";
 "Remote file actions" = "Remote file actions";
 "Remote project on %@" = "Remote project on %@";
 "Remote projects sit beside your local ones." = "Remote projects sit beside your local ones.";

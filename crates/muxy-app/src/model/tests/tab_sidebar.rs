@@ -37,73 +37,39 @@ fn open_with_sidebar(
     (view, cx)
 }
 
-fn listed(model: &AppModel) -> Vec<ProjectId> {
-    model
-        .tab_sidebar_groups()
-        .iter()
-        .flat_map(|(group, _)| &group.projects)
-        .map(|project| project.id)
-        .collect()
-}
-
-fn without_tabs(model: &AppModel) -> usize {
-    model
-        .tab_sidebar_groups()
-        .iter()
-        .map(|(_, count)| count)
-        .sum()
-}
-
 fn row(cx: &mut VisualTestContext, selector: String) -> Option<gpui::Bounds<gpui::Pixels>> {
     cx.debug_bounds(selector.leak())
 }
 
 #[gpui::test]
-fn projects_without_tabs_wait_behind_a_toggle_even_when_current(cx: &mut TestAppContext) {
+fn projects_with_and_without_tabs_are_listed_together(cx: &mut TestAppContext) {
     let (state, [with_tab, current, idle], _) = three_projects();
-    let (view, cx) = open(state, AppLayout::TabFocused, cx);
-    view.read_with(cx, |model, _| {
-        let home = model.state.home().id;
-        assert!(model.state.home().tabs.is_empty());
-        assert_eq!(model.state.current_project().id, current);
-        assert_eq!(listed(model), [with_tab]);
-        assert_eq!(without_tabs(model), 3, "Home, current, and idle are hidden");
-        assert!(!listed(model).contains(&home));
-    });
-    assert!(row(cx, format!("tab-project-{idle}")).is_none());
-
-    let toggle = cx
-        .debug_bounds("tab-sidebar-projects-without-tabs")
-        .expect("toggle");
-    cx.simulate_click(toggle.center(), Modifiers::none());
-    cx.run_until_parked();
-    assert!(row(cx, format!("tab-project-{idle}")).is_some());
-    view.read_with(cx, |model, _| {
-        assert_eq!(listed(model).len(), 4);
-        assert_eq!(without_tabs(model), 3);
-    });
-
-    let toggle = cx
-        .debug_bounds("tab-sidebar-projects-without-tabs")
-        .expect("toggle");
-    cx.simulate_click(toggle.center(), Modifiers::none());
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| assert!(!listed(model).contains(&idle)));
+    let home = state.home().id;
+    let (_view, cx) = open(state, AppLayout::TabFocused, cx);
+    for id in [home, with_tab, current, idle] {
+        assert!(row(cx, format!("tab-project-{id}")).is_some(), "{id}");
+    }
 }
 
 #[gpui::test]
-fn closing_the_last_tab_hides_the_current_project_at_once(cx: &mut TestAppContext) {
+fn closing_the_last_tab_keeps_the_project_available_for_a_new_tab(cx: &mut TestAppContext) {
     let (state, [with_tab, _, _], tab) = three_projects();
     let (view, cx) = open(state, AppLayout::TabFocused, cx);
     view.update(cx, |model, cx| {
         model.select_project(with_tab, cx);
-        assert_eq!(listed(model), [with_tab]);
         model.close_tab(tab, cx);
     });
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(model.state.current_project().id, with_tab);
-        assert!(listed(model).is_empty());
+        assert!(model.state.current_project().tabs.is_empty());
+    });
+    let new_tab = row(cx, format!("project-new-tab-{with_tab}")).expect("new tab");
+    cx.simulate_click(new_tab.center(), Modifiers::none());
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project().id, with_tab);
+        assert!(model.active_tab().is_some());
     });
 }
 
@@ -234,7 +200,7 @@ fn project_rows_line_up_with_the_header_and_focus_from_their_menu(cx: &mut TestA
     view.read_with(cx, |model, _| {
         assert!(model.appearance.sidebar_focus);
         assert_eq!(model.state.current_project().id, with_tab);
-        assert_eq!(listed(model), [with_tab]);
+        assert!(matches!(model.sidebar_projects().as_slice(), [project] if project.id == with_tab));
     });
     cx.simulate_resize(size(px(1201.0), px(800.0)));
     cx.run_until_parked();
@@ -250,7 +216,7 @@ fn project_rows_line_up_with_the_header_and_focus_from_their_menu(cx: &mut TestA
 }
 
 #[gpui::test]
-fn a_project_without_tabs_hides_even_when_its_worktree_has_tabs(cx: &mut TestAppContext) {
+fn a_worktree_with_tabs_is_listed_alongside_its_empty_parent_and_siblings(cx: &mut TestAppContext) {
     let (mut state, root, [first, second, with_tab], _directory) = pruning_fixture();
     for tab in state.project(root).expect("root").tabs.clone() {
         state.close_tab(root, tab.id).expect("close");
@@ -258,47 +224,9 @@ fn a_project_without_tabs_hides_even_when_its_worktree_has_tabs(cx: &mut TestApp
     state.open_terminal_tab(with_tab).expect("tab");
     let home = state.home().id;
     state.select_project(home).expect("home");
-    let (view, cx) = open(state, AppLayout::TabFocused, cx);
-    view.read_with(cx, |model, _| {
-        let projects = listed(model);
-        assert!(projects.contains(&with_tab));
-        for hidden in [root, first, second] {
-            assert!(!projects.contains(&hidden));
-        }
-    });
-}
-
-#[gpui::test]
-fn the_shown_choice_lasts_the_session_unless_remembered(cx: &mut TestAppContext) {
-    let (state, _, _) = three_projects();
-    let (view, window) = open(state, AppLayout::TabFocused, cx);
-    let saved = |model: &AppModel| {
-        Appearance::load(&model.path.with_file_name("settings.toml"))
-            .expect("settings")
-            .projects_without_tabs_shown
-    };
-    view.update(window, |model, cx| {
-        model.toggle_projects_without_tabs(cx);
-        assert!(model.projects_without_tabs_shown);
-        assert!(!saved(model), "off by default, the choice is not saved");
-
-        model.appearance.remember_projects_without_tabs = true;
-        model.save_appearance(cx);
-        model.toggle_projects_without_tabs(cx);
-        model.toggle_projects_without_tabs(cx);
-        assert!(saved(model), "remembered, the choice is saved");
-    });
-
-    for remember in [true, false] {
-        let (state, _, _) = three_projects();
-        let (mut boot, _requests) = stub_boot(state);
-        boot.settings.appearance.remember_projects_without_tabs = remember;
-        boot.settings.appearance.projects_without_tabs_shown = true;
-        let (view, window) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-        assert_eq!(
-            view.read_with(window, |model, _| model.projects_without_tabs_shown),
-            remember
-        );
+    let (_view, cx) = open(state, AppLayout::TabFocused, cx);
+    for id in [root, first, second, with_tab] {
+        assert!(row(cx, format!("tab-project-{id}")).is_some(), "{id}");
     }
 }
 

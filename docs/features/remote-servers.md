@@ -83,9 +83,11 @@ or closing tabs.
 The popover still manages hidden servers, and **New Tab in Project…** still
 offers their projects.
 
-A remote server's Home appears under its heading only while it has tabs in
-this app. From the server's menu, choose **New Tab** to open a terminal there
-or **Existing Terminals…** to reopen one without starting a new shell.
+In **Tab Focused**, tabs in a remote server's Home appear directly under the
+server heading. In **Project Focused**, Home appears as a project only while
+it has tabs in this app. From the server's menu, choose **New Tab** to open a
+terminal there or **Existing Terminals…** to reopen one without starting a new
+shell.
 
 Nothing switches the app between servers. **Add Project** adds to its own
 server; ⌘O and **New Tab in Project…** browse the current project's server, and

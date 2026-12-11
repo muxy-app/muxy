@@ -2,6 +2,7 @@
 use super::servers::work;
 use super::servers::{connect_remote, entry, page};
 use super::*;
+use muxy_app_core::settings::AppLayout;
 use muxy_protocol::{ProjectSession, ProjectSessions, SessionStatus};
 
 fn info(project: ProjectId, id: u64) -> SessionInfo {
@@ -570,29 +571,97 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn each_server_counts_its_own_projects_without_tabs(cx: &mut TestAppContext) {
+fn empty_remote_projects_can_open_tabs_directly_from_the_sidebar(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
-        model.appearance.sidebar_expanded = true;
-        model.set_layout(muxy_app_core::settings::AppLayout::TabFocused, cx);
+        model.set_layout(AppLayout::TabFocused, cx);
         model.toggle_server_group(remote, cx);
-        let counts: Vec<_> = model
-            .tab_sidebar_groups()
-            .iter()
-            .map(|(group, count)| (group.server, *count))
-            .collect();
-        assert_eq!(counts, [(ServerId::local(), 1), (remote, 1)]);
     });
     cx.run_until_parked();
     assert!(
-        cx.debug_bounds("tab-sidebar-projects-without-tabs")
-            .is_some()
+        cx.debug_bounds(format!("tab-project-{home}").leak())
+            .is_none()
     );
+    let new_tab = cx
+        .debug_bounds(format!("project-new-tab-{api}").leak())
+        .expect("new tab in remote project");
+    cx.simulate_click(new_tab.center(), Modifiers::none());
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project().id, api);
+        assert!(model.active_tab().is_some());
+    });
+}
+
+#[gpui::test]
+fn remote_home_tabs_stay_reachable_without_a_home_project_row(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
+    let tab = view.update(cx, |model, cx| {
+        model.set_layout(AppLayout::TabFocused, cx);
+        model.new_remote_home_tab(remote, cx);
+        let tab = model.active_tab().expect("remote Home tab");
+        model.select_project(api, cx);
+        model.appearance.tab_focused_expanded.insert(home, false);
+        tab
+    });
+    cx.run_until_parked();
     assert!(
-        cx.debug_bounds(format!("tab-sidebar-projects-without-tabs-{remote}").leak())
-            .is_some()
+        cx.debug_bounds(format!("tab-project-{home}").leak())
+            .is_none()
     );
+    assert!(view.read_with(cx, |model, _| model.navigation_tabs().contains(&tab)));
+    let remote_tab = cx
+        .debug_bounds(format!("sidebar-tab-{tab}").leak())
+        .expect("remote Home tab");
+    cx.simulate_click(remote_tab.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |model, _| model.active_tab()), Some(tab));
+    let new_tab = cx.debug_bounds("new-tab-button").expect("new tab");
+    cx.simulate_click(new_tab.center(), Modifiers::none());
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project().id, home);
+        assert_eq!(model.state.current_project().tabs.len(), 2);
+    });
+}
+
+#[gpui::test]
+fn a_detached_remote_home_tab_cannot_leave_the_tab_sidebar_focused_and_empty(
+    cx: &mut TestAppContext,
+) {
+    for layout in [AppLayout::TabFocused, AppLayout::ProjectFocused] {
+        let (remote, api) = (ServerId::new(), ProjectId::new());
+        let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
+        view.update(cx, |model, cx| {
+            model.set_layout(layout, cx);
+            model.new_remote_home_tab(remote, cx);
+            model.set_project_focus(Some(home), cx);
+            let tab = model.active_tab().expect("remote Home tab");
+            model.move_tab_to_window(tab, None, None, cx);
+        });
+        cx.run_until_parked();
+        if layout == AppLayout::ProjectFocused {
+            view.update(cx, |model, cx| {
+                assert!(model.appearance.sidebar_focus);
+                muxy_app_core::settings::keys::Profile::new(model.path.parent().expect("profile"))
+                    .set("appearance.layout", "tab_focused")
+                    .expect("change layout");
+                model.reload_settings(cx).expect("reload");
+            });
+            cx.run_until_parked();
+        }
+        view.read_with(cx, |model, _| {
+            assert!(!model.appearance.sidebar_focus);
+            assert!(
+                model
+                    .sidebar_projects()
+                    .iter()
+                    .any(|project| project.id == api)
+            );
+        });
+    }
 }
 
 #[cfg(not(windows))]

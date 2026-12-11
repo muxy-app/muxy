@@ -102,6 +102,7 @@ pub(super) fn sidebar_opens_tabs(model: &AppModel) -> bool {
     model.appearance.layout != muxy_app_core::settings::AppLayout::ProjectFocused
         && model.sidebar_docks_expanded()
         && !model.extension_sidebar_active()
+        && !model.state.current_project().is_remote_home()
 }
 
 pub(crate) fn group_strip(

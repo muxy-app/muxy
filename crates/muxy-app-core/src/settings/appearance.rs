@@ -136,8 +136,6 @@ pub struct Appearance {
     pub sidebar_remote_servers: bool,
     pub sidebar_header_visible: bool,
     pub sidebar_footer_visible: bool,
-    pub remember_projects_without_tabs: bool,
-    pub projects_without_tabs_shown: bool,
     #[serde(rename = "tab_focused_focus")]
     pub sidebar_focus: bool,
     #[serde(rename = "tab_focused_project_order")]
@@ -198,8 +196,6 @@ impl Default for Appearance {
             sidebar_remote_servers: true,
             sidebar_header_visible: false,
             sidebar_footer_visible: true,
-            remember_projects_without_tabs: false,
-            projects_without_tabs_shown: false,
             sidebar_focus: false,
             sidebar_project_order: ProjectOrder::default(),
             extension_sidebar: String::new(),
