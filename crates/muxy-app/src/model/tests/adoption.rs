@@ -362,14 +362,14 @@ fn hiding_other_servers_leaves_only_this_computer_in_the_sidebar(cx: &mut TestAp
         assert!(model.project_listed(model.state.project(api).expect("api")));
     });
     cx.run_until_parked();
-    assert!(cx.debug_bounds("sidebar-server-local").is_some());
     view.read_with(cx, |model, _| {
-        let shown: Vec<_> = model
-            .sidebar_groups()
-            .iter()
-            .map(|group| group.server)
-            .collect();
+        let groups = model.sidebar_groups();
+        let shown: Vec<_> = groups.iter().map(|group| group.server).collect();
         assert_eq!(shown, [ServerId::local()]);
+        assert!(
+            groups.iter().all(|group| !group.heading),
+            "a lone server shows no heading"
+        );
     });
 }
 
