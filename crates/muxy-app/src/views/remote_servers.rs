@@ -586,13 +586,15 @@ fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> C
     let title = format!("{}  ·  {}", server.entry.name, status_label(server));
     Command::list(format!("remote-{id}"), title, move |cx| {
         let mut actions = Registry::default();
-        let Some(server) = model.upgrade().and_then(|model| {
-            model
-                .read(cx)
-                .remote_servers()
-                .into_iter()
-                .find(|server| server.entry.id == id)
-        }) else {
+        let Some(model) = model.upgrade() else {
+            return actions;
+        };
+        let model = model.read(cx);
+        let Some(server) = model
+            .remote_servers()
+            .into_iter()
+            .find(|server| server.entry.id == id)
+        else {
             return actions;
         };
         let handler =
@@ -631,7 +633,7 @@ fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> C
             )
             .keywords(if connected { "Reconnect" } else { "Connect" }),
         );
-        if connected {
+        if model.can_disconnect_remote(id) {
             actions.register(
                 Command::new(
                     "disconnect",

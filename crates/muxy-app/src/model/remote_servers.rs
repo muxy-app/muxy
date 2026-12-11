@@ -644,42 +644,52 @@ impl AppModel {
         );
     }
 
+    pub(crate) fn can_disconnect_remote(&self, server: ServerId) -> bool {
+        !server.is_local()
+            && self.servers.get(server).is_some_and(|runtime| {
+                !runtime.stopping
+                    && (runtime.connection != ConnectionState::Disconnected
+                        || runtime.retry.waiting())
+            })
+    }
+
     pub(crate) fn disconnect_remote_servers(
         &mut self,
         servers: &[ServerId],
         cx: &mut Context<Self>,
     ) {
         for &server in servers {
-            if server.is_local() || self.connection(server) == ConnectionState::Disconnected {
-                continue;
+            if self.can_disconnect_remote(server) {
+                self.retire_remote_connection(server, cx);
             }
-            let Some(runtime) = self
-                .servers
-                .get_mut(server)
-                .filter(|runtime| !runtime.stopping)
-            else {
-                continue;
-            };
-            let Some(generation) = runtime.generation.checked_add(1) else {
-                continue;
-            };
-            runtime.generation = generation;
-            runtime.retry.hold();
-            runtime.error = None;
-            runtime.failure = None;
-            if let Some(worker) = &runtime.work {
-                let _ = worker.send((generation, super::Work::Disconnect));
-            }
-            if self
-                .pending_remote
-                .is_some_and(|pending| pending.server == server)
-            {
-                self.pending_remote = None;
-            }
-            self.disconnect(server, cx);
         }
         self.sync_preferences(cx);
         cx.notify();
+    }
+
+    pub(super) fn retire_remote_connection(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        let Some(runtime) = self.servers.get_mut(server) else {
+            return;
+        };
+        let Some(generation) = runtime.generation.checked_add(1) else {
+            return;
+        };
+        runtime.generation = generation;
+        runtime.retry.hold();
+        runtime.stopping = false;
+        runtime.catalog.identified = false;
+        runtime.error = None;
+        runtime.failure = None;
+        if let Some(worker) = &runtime.work {
+            let _ = worker.send((generation, super::Work::Disconnect));
+        }
+        if self
+            .pending_remote
+            .is_some_and(|pending| pending.server == server)
+        {
+            self.pending_remote = None;
+        }
+        self.disconnect(server, cx);
     }
 
     pub(crate) fn confirm_install_server(

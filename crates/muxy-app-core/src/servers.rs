@@ -11,6 +11,8 @@ use crate::{AppError, AppState, PaneContent, PaneId, Project, ProjectId, ServerI
 pub(crate) struct ServerState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) identity: Option<ServerIdentity>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) provisional: bool,
     pub(crate) catalog_revision: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) project_intents: Vec<ProjectIntent>,

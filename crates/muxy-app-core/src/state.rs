@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
 use muxy_protocol::SessionId;
@@ -97,9 +97,7 @@ impl TryFrom<StoredState> for AppState {
                     pending_cancellations: stored.pending_cancellations,
                     pending_discards: stored.pending_discards,
                     close_operations: stored.close_operations,
-                    given_names: BTreeMap::new(),
-                    dismissed: BTreeSet::new(),
-                    recent_paths: Vec::new(),
+                    ..ServerState::default()
                 },
             )])
         } else {

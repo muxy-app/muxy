@@ -208,6 +208,41 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
 }
 
 #[gpui::test]
+fn disconnect_from_the_server_menu_cancels_a_waiting_startup_retry(cx: &mut TestAppContext) {
+    let remote = ServerId::new();
+    let (view, cx, _, remotes) = tab_window(vec![grouped(remote, "box", None)], cx);
+    let worker = remotes.borrow_mut().remove(&remote).expect("worker");
+    open_tab(&view, cx);
+    let (generation, request) = worker.try_recv().expect("startup request");
+    assert!(matches!(request, Work::Connect));
+    view.update(cx, |model, cx| {
+        let unreachable = Some(muxy_client::RemoteReason::Unreachable);
+        model.receive(
+            (
+                remote,
+                generation,
+                Update::ConnectFailed("offline".into(), unreachable),
+            ),
+            cx,
+        );
+    });
+    right_click(cx, format!("servers-row-{remote}"));
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.connection(remote), ConnectionState::Disconnected);
+    });
+    press(cx, "menu-label-Disconnect".into());
+    cx.executor().advance_clock(Duration::from_secs(120));
+    cx.run_until_parked();
+    assert!(
+        !work(&worker)
+            .iter()
+            .any(|work| matches!(work, Work::Connect | Work::ConnectWithSsh(_)))
+    );
+    view.update(cx, |model, cx| model.connect_remote_server(remote, cx));
+    assert!(matches!(worker.try_recv(), Ok((_, Work::Connect))));
+}
+
+#[gpui::test]
 fn a_disconnected_server_waits_for_connect_or_its_project(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (view, cx, _, remotes) = tab_window(vec![grouped(remote, "box", None)], cx);

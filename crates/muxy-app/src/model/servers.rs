@@ -533,6 +533,9 @@ impl AppModel {
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
+        let identifying_local = server.is_local()
+            && runtime.connection != ConnectionState::Disconnected
+            && !runtime.catalog.identified;
         runtime.connection = ConnectionState::Disconnected;
         for progress in runtime.progress.values_mut() {
             progress.progress = None;
@@ -566,6 +569,9 @@ impl AppModel {
         self.forget_requests(server);
         self.forget_pane_loads(server);
         self.set_server_panes(server, PaneState::Disconnected, cx);
+        if identifying_local {
+            self.refresh_unidentified_remotes(cx);
+        }
         cx.notify();
     }
 

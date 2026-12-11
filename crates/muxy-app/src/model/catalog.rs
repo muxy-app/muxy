@@ -127,10 +127,22 @@ impl AppModel {
         result: Result<CatalogPage, ClientError>,
         cx: &mut Context<Self>,
     ) {
+        let identifying_local = server.is_local() && !self.servers.local.catalog.identified;
+        self.apply_catalog_result(server, result, cx);
+        if identifying_local {
+            self.refresh_unidentified_remotes(cx);
+        }
+    }
+
+    fn apply_catalog_result(
+        &mut self,
+        server: ServerId,
+        result: Result<CatalogPage, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
-        let identifying_local = server.is_local() && !runtime.catalog.identified;
         runtime.catalog.pending = false;
         let page = match result {
             Ok(page) => page,
@@ -173,13 +185,6 @@ impl AppModel {
         }
         self.prune_dismissed(server, cx);
         self.sync_session_names(cx);
-        if identifying_local {
-            for remote in self.servers.ids() {
-                if !self.identified(remote) {
-                    self.refresh_catalog(remote, cx);
-                }
-            }
-        }
         if !self.state.project_intents(server).is_empty() {
             self.replay_server_projects(server, cx);
         } else if let Some(sessions) = self
@@ -227,10 +232,24 @@ impl AppModel {
     }
 
     fn waiting_for_local_catalog(&self, server: ServerId) -> bool {
+        let local = &self.servers.local;
+        let identifying = match local.connection {
+            ConnectionState::Connecting => true,
+            ConnectionState::Ready => local.catalog.pending,
+            ConnectionState::Disconnected => false,
+        };
         !server.is_local()
-            && !self.servers.local.catalog.identified
+            && !local.catalog.identified
             && (self.state.server_identity(ServerId::local()).is_none()
-                || self.state.server_identity(server).is_none())
+                || (identifying && self.state.server_identity(server).is_none()))
+    }
+
+    pub(super) fn refresh_unidentified_remotes(&mut self, cx: &mut Context<Self>) {
+        for remote in self.servers.ids() {
+            if !self.identified(remote) && !self.waiting_for_local_catalog(remote) {
+                self.refresh_catalog(remote, cx);
+            }
+        }
     }
 
     fn take_catalog(
@@ -239,14 +258,24 @@ impl AppModel {
         page: &CatalogPage,
         cx: &mut Context<Self>,
     ) -> bool {
-        let previous = self.state.clone();
+        let alias = server
+            .is_local()
+            .then(|| self.state.provisional_alias(page.server))
+            .flatten();
+        if alias.is_some_and(|alias| self.state.catalog_revision(alias) > page.revision) {
+            self.refresh_catalog(server, cx);
+            return false;
+        }
+        let mut next = self.state.clone();
         let kept = self.kept_catalog().filter(|_| server.is_local());
         let first = self.state.server_identity(server).is_none();
         let applied = if server.is_local() {
-            self.state.apply_local_catalog(page, kept.is_some())
+            next.apply_local_catalog(page, kept.is_some())
+        } else if first && !self.servers.local.catalog.identified {
+            next.apply_provisional_catalog(server, page)
+                .map(|()| LocalCatalog::Applied)
         } else {
-            self.state
-                .apply_catalog(server, page)
+            next.apply_catalog(server, page)
                 .map(|()| LocalCatalog::Applied)
         };
         let applied = match applied {
@@ -256,9 +285,23 @@ impl AppModel {
                 return false;
             }
         };
+        if let Some(alias) = alias {
+            self.retire_remote_connection(alias, cx);
+        }
+        let previous = std::mem::replace(&mut self.state, next);
         if !self.save(cx) {
             self.state = previous;
             return false;
+        }
+        if let Some(alias) = alias {
+            self.server_failed(
+                alias,
+                &AppError::DuplicateServer {
+                    server: alias,
+                    existing: server,
+                },
+                cx,
+            );
         }
         if applied != LocalCatalog::Applied
             && let Some(runtime) = self.servers.get_mut(server)

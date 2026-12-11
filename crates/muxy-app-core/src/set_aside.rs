@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 
-use muxy_protocol::CatalogPage;
+use muxy_protocol::{CatalogPage, ServerIdentity};
 use serde::{Deserialize, Serialize};
 
 use crate::servers::ServerState;
@@ -24,6 +24,32 @@ pub enum LocalCatalog {
 }
 
 impl AppState {
+    pub fn apply_provisional_catalog(
+        &mut self,
+        server: ServerId,
+        page: &CatalogPage,
+    ) -> Result<(), AppError> {
+        if self
+            .set_aside
+            .as_ref()
+            .is_some_and(|view| view.server.identity == Some(page.server))
+        {
+            return Err(AppError::DuplicateServer {
+                server,
+                existing: ServerId::local(),
+            });
+        }
+        self.apply_catalog(server, page)?;
+        self.servers.entry(server).or_default().provisional = true;
+        Ok(())
+    }
+
+    pub fn provisional_alias(&self, identity: ServerIdentity) -> Option<ServerId> {
+        self.servers.iter().find_map(|(&id, state)| {
+            (state.provisional && !id.is_local() && state.identity == Some(identity)).then_some(id)
+        })
+    }
+
     pub fn apply_local_catalog(
         &mut self,
         page: &CatalogPage,
@@ -34,7 +60,7 @@ impl AppState {
             .server_identity(local)
             .is_none_or(|known| known == page.server)
         {
-            self.apply_catalog(local, page)?;
+            self.confirm_local_catalog(page)?;
             if !kept_catalog {
                 self.set_aside = None;
             }
@@ -48,12 +74,47 @@ impl AppState {
                 next.remove_saved_devices_panes()?;
                 LocalCatalog::Restored
             }
-            _ => LocalCatalog::Fresh,
+            _ => {
+                if let Some(alias) = next.provisional_alias(page.server) {
+                    next.adopt_local_alias(alias);
+                }
+                LocalCatalog::Fresh
+            }
         };
         next.set_aside = kept_catalog.then_some(previous);
-        next.apply_catalog(local, page)?;
+        next.confirm_local_catalog(page)?;
         *self = next;
         Ok(outcome)
+    }
+
+    fn confirm_local_catalog(&mut self, page: &CatalogPage) -> Result<(), AppError> {
+        self.apply_catalog(ServerId::local(), page)?;
+        for server in self.servers.values_mut() {
+            server.provisional = false;
+        }
+        Ok(())
+    }
+
+    fn adopt_local_alias(&mut self, alias: ServerId) {
+        let local = ServerId::local();
+        if let Some(server) = self.servers.remove(&alias) {
+            self.servers.insert(local, server);
+        }
+        for project in &mut self.projects {
+            if project.server_id == alias {
+                project.server_id = local;
+            }
+        }
+        for removed in &mut self.removed_projects {
+            if removed.server_id == alias {
+                removed.server_id = local;
+            }
+        }
+        for moved in &mut self.session_moves {
+            if moved.server == alias {
+                moved.server = local;
+            }
+        }
     }
 
     fn take_local_view(&mut self) -> SetAsideView {

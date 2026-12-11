@@ -98,6 +98,111 @@ fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &m
 }
 
 #[gpui::test]
+fn remote_catalogs_use_the_cached_local_identity_after_local_startup_fails(
+    cx: &mut TestAppContext,
+) {
+    let (early, late, alias) = (ServerId::new(), ServerId::new(), ServerId::new());
+    let mut state = AppState::bootstrap().expect("state");
+    let cached = page(1, state.home().id, &[]);
+    state
+        .apply_local_catalog(&cached, false)
+        .expect("cached local");
+    let servers = vec![
+        entry(early, "early"),
+        entry(late, "late"),
+        entry(alias, "alias"),
+    ];
+    let (boot, _local_worker, remotes) = remote_boot(state, servers);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let worker = remotes.borrow_mut().remove(&early).expect("early worker");
+    let early_page = page(2, ProjectId::new(), &[]);
+    view.update(cx, |model, cx| {
+        model.receive((early, 1, Update::Connected(vec![])), cx);
+        work(&worker);
+        model.receive((early, 1, Update::Catalog(Ok(early_page.clone()))), cx);
+        assert!(model.state.server_home(early).is_none());
+        model.receive(local(1, Update::ConnectFailed("offline".into(), None)), cx);
+        assert!(
+            work(&worker)
+                .iter()
+                .any(|work| matches!(work, Work::ReadCatalog))
+        );
+        model.receive((early, 1, Update::Catalog(Ok(early_page.clone()))), cx);
+        assert_eq!(
+            model.state.server_home(early).expect("early Home").id,
+            early_page.home
+        );
+
+        let late_page = page(3, ProjectId::new(), &[]);
+        model.receive((late, 1, Update::Connected(vec![])), cx);
+        model.receive((late, 1, Update::Catalog(Ok(late_page.clone()))), cx);
+        assert_eq!(
+            model.state.server_home(late).expect("late Home").id,
+            late_page.home
+        );
+
+        model.receive((alias, 1, Update::Connected(vec![])), cx);
+        model.receive(
+            (
+                alias,
+                1,
+                Update::Catalog(Ok(page(1, ProjectId::new(), &[]))),
+            ),
+            cx,
+        );
+        assert!(model.state.server_home(alias).is_none());
+        assert!(model.server_error(alias).is_some());
+    });
+}
+
+#[gpui::test]
+fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppContext) {
+    let (alias, remote) = (ServerId::new(), ServerId::new());
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .apply_local_catalog(&page(1, state.home().id, &[]), false)
+        .expect("cached local");
+    let (boot, _local_worker, remotes) =
+        remote_boot(state, vec![entry(alias, "alias"), entry(remote, "box")]);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let worker = remotes.borrow_mut().remove(&alias).expect("alias worker");
+    let replacement = page(2, ProjectId::new(), &[]);
+    view.update(cx, |model, cx| {
+        model.receive(local(1, Update::Connected(vec![])), cx);
+        model.receive((alias, 1, Update::Connected(vec![])), cx);
+        work(&worker);
+        model.receive((alias, 1, Update::Catalog(Ok(replacement.clone()))), cx);
+        assert!(model.state.server_home(alias).is_none());
+        model.receive(
+            local(1, Update::Catalog(Err(muxy_client::ClientError::Timeout))),
+            cx,
+        );
+        assert!(
+            work(&worker)
+                .iter()
+                .any(|work| matches!(work, Work::ReadCatalog))
+        );
+        model.receive((alias, 1, Update::Catalog(Ok(replacement.clone()))), cx);
+        assert_eq!(model.state.project_server(replacement.home), Some(alias));
+        let tab = model
+            .state
+            .open_terminal_tab(replacement.home)
+            .expect("alias tab");
+        let other = page(3, ProjectId::new(), &[]);
+        model.receive((remote, 1, Update::Connected(vec![])), cx);
+        model.receive((remote, 1, Update::Catalog(Ok(other.clone()))), cx);
+        assert_eq!(model.state.project_server(other.home), Some(remote));
+        model.state = store::load(&model.path).expect("saved fallback catalogs");
+        model.receive(local(1, Update::Catalog(Ok(replacement.clone()))), cx);
+        assert_eq!(model.state.home().id, replacement.home);
+        assert!(model.state.home().tabs.iter().any(|entry| entry.id == tab));
+        assert!(model.state.server_identity(alias).is_none());
+        assert!(model.server_error(alias).is_some());
+        assert_eq!(model.state.project_server(other.home), Some(remote));
+    });
+}
+
+#[gpui::test]
 fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
     cx: &mut TestAppContext,
 ) {
