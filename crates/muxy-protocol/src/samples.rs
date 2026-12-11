@@ -871,6 +871,13 @@ fn project_samples() -> Vec<Message> {
     samples.extend(project_session_samples(project.id, project.directory));
     samples.extend(changed_samples());
     samples.push(prune_worktree_sample());
+    samples.push(Message::Request {
+        id: RequestId(7),
+        body: RequestBody::MutateProject(ProjectIntent {
+            operation,
+            mutation: ProjectMutation::DeleteIfIdle(project.id),
+        }),
+    });
     samples
 }
 

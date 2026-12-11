@@ -191,6 +191,7 @@ enum StoredMutation {
     },
     Delete(ProjectId),
     PruneWorktree(ProjectId),
+    DeleteIfIdle(ProjectId),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -524,6 +525,7 @@ impl From<&ProjectMutation> for StoredMutation {
                 },
             },
             ProjectMutation::Delete(project) => Self::Delete(*project),
+            ProjectMutation::DeleteIfIdle(project) => Self::DeleteIfIdle(*project),
             ProjectMutation::PruneWorktree(project) => Self::PruneWorktree(*project),
         }
     }
@@ -543,6 +545,7 @@ impl From<StoredMutation> for ProjectMutation {
                 },
             },
             StoredMutation::Delete(project) => Self::Delete(project),
+            StoredMutation::DeleteIfIdle(project) => Self::DeleteIfIdle(project),
             StoredMutation::PruneWorktree(project) => Self::PruneWorktree(project),
         }
     }

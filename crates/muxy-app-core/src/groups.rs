@@ -373,6 +373,10 @@ impl AppState {
         tab: Tab,
         near: Option<TabId>,
     ) -> Result<(), AppError> {
+        self.check_pending_removal(
+            self.project(project)
+                .ok_or(AppError::UnknownProject(project))?,
+        )?;
         let target = self.project_mut(project)?;
         if let Some(groups) = &mut target.groups {
             groups.insert(tab.id, near);

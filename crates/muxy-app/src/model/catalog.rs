@@ -11,16 +11,6 @@ use muxy_ui::tr;
 use serde_json::Value;
 
 impl AppModel {
-    fn created_project(&self, server: ServerId, operation: OperationId) -> Option<ProjectId> {
-        self.state
-            .project_intents(server)
-            .iter()
-            .find_map(|intent| match &intent.mutation {
-                ProjectMutation::Create(record) if intent.operation == operation => Some(record.id),
-                _ => None,
-            })
-    }
-
     pub(crate) fn can_open_local_folders(&self) -> bool {
         self.servers.get(ServerId::local()).is_some_and(|runtime| {
             runtime.catalog.identified || runtime.connection == ConnectionState::Disconnected
@@ -73,7 +63,26 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let accepted = result.is_ok();
-        let created = self.created_project(server, operation);
+        let previous_project = self.state.current_project().id;
+        if let Some(project) = self
+            .state
+            .finish_empty_project_removal(server, operation, accepted)
+        {
+            self.receive_empty_project_removal(server, project, previous_project, result, cx);
+            return;
+        }
+        let Some(pending) = self
+            .state
+            .project_intents(server)
+            .first()
+            .filter(|intent| intent.operation == operation)
+        else {
+            return;
+        };
+        let created = match &pending.mutation {
+            ProjectMutation::Create(record) => Some(record.id),
+            _ => None,
+        };
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
@@ -119,6 +128,54 @@ impl AppModel {
         } else {
             self.replay_server_projects(server, cx);
         }
+    }
+
+    fn receive_empty_project_removal(
+        &mut self,
+        server: ServerId,
+        project: ProjectId,
+        previous_project: ProjectId,
+        result: Result<u64, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(revision) => {
+                if let Some(runtime) = self.servers.get_mut(server) {
+                    runtime.catalog.dirty = runtime.catalog.dirty.max(revision);
+                }
+                self.save(cx);
+                if matches!(&self.overlay, Some(Overlay::Menu(menu)) if menu.restores_removed_projects())
+                {
+                    self.dismiss_overlay(cx);
+                }
+                self.sync_git(cx);
+                self.sync_extension_events(cx);
+                self.record_location();
+                self.sync_visible(cx);
+                self.forget_expired_calls(cx);
+                if previous_project != self.state.current_project().id {
+                    self.focus_owner.request_active_pane();
+                }
+                self.refresh_catalog(server, cx);
+            }
+            Err(ClientError::Disconnected) => {
+                self.disconnect(server, cx);
+                return;
+            }
+            Err(ClientError::Server(error))
+                if matches!(
+                    error.code,
+                    ErrorCode::BadRequest | ErrorCode::Unsupported | ErrorCode::UnknownProject
+                ) =>
+            {
+                if error.code == ErrorCode::UnknownProject {
+                    self.refresh_catalog(server, cx);
+                }
+            }
+            Err(error) => self.fail(self.server_message(server, &error.to_string()), cx),
+        }
+        self.finish_empty_project_cleanup(server, project, cx);
+        cx.notify();
     }
 
     pub(super) fn receive_catalog(
@@ -212,6 +269,7 @@ impl AppModel {
         }
         self.sync_visible(cx);
         self.resume_worktree_pruning(server, cx);
+        self.resume_empty_project_cleanup(server, cx);
         if self
             .servers
             .get(server)
@@ -293,6 +351,7 @@ pub(super) struct Synchronization {
     pub(super) restore: Option<Vec<muxy_protocol::SessionInfo>>,
     pub(super) identified: bool,
     pub(super) replaying: bool,
+    pub(super) empty_cleanup: super::tabs::EmptyProjectCleanup,
     pub(super) cancelling: std::collections::HashSet<OperationId>,
     pub(super) cleanup_failure: Option<String>,
 }

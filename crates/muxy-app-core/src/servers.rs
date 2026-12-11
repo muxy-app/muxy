@@ -14,6 +14,8 @@ pub(crate) struct ServerState {
     pub(crate) catalog_revision: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) project_intents: Vec<ProjectIntent>,
+    #[serde(skip)]
+    pub(crate) removing_empty: BTreeMap<OperationId, (ProjectId, crate::RemovedProject)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_cancellations: Vec<OperationId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

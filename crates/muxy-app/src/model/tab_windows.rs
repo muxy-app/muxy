@@ -634,6 +634,22 @@ impl AppModel {
             Ok(()) => {
                 self.state.settle_session_move(server, session);
                 self.save(cx);
+                if let Some(root) = origin
+                    .and_then(|id| self.state.project(id))
+                    .map(|project| project.parent_id.unwrap_or(project.id))
+                {
+                    let still_moving = self.tab_windows.moving.iter().any(|((s, _), orig)| {
+                        *s == server
+                            && self
+                                .state
+                                .project(*orig)
+                                .map(|project| project.parent_id.unwrap_or(project.id))
+                                == Some(root)
+                    });
+                    if !still_moving {
+                        self.project_emptied(root, cx);
+                    }
+                }
                 return;
             }
             Err(error) if refused(&error) => error,
@@ -787,6 +803,24 @@ impl AppModel {
             self.state = previous;
             return None;
         }
+        let emptied = self.emptied_roots_after_move(&previous, moves.is_empty());
+        self.dispatch_session_moves(&previous, moves, cx);
+        self.refresh_open_contexts(cx);
+        self.cancel_tab_and_layout_drags(cx);
+        self.changed(cx);
+        self.focus_owner.request_active_pane();
+        for root in emptied {
+            self.project_emptied(root, cx);
+        }
+        Some(value)
+    }
+
+    fn dispatch_session_moves(
+        &mut self,
+        previous: &AppState,
+        moves: Vec<SessionMove>,
+        cx: &mut Context<Self>,
+    ) {
         for moved in moves {
             if let Some(origin) = previous
                 .session_panes(moved.server, moved.session)
@@ -814,11 +848,22 @@ impl AppModel {
                 );
             }
         }
-        self.refresh_open_contexts(cx);
-        self.cancel_tab_and_layout_drags(cx);
-        self.changed(cx);
-        self.focus_owner.request_active_pane();
-        Some(value)
+    }
+
+    fn emptied_roots_after_move(&self, previous: &AppState, immediate: bool) -> Vec<ProjectId> {
+        if !immediate || !self.settings.projects.remove_on_last_tab {
+            return Vec::new();
+        }
+        previous
+            .projects()
+            .iter()
+            .filter(|project| !project.home && project.parent_id.is_none())
+            .map(|project| project.id)
+            .filter(|root| {
+                !previous.empty_after_closing(*root, &[])
+                    && self.state.empty_after_closing(*root, &[])
+            })
+            .collect()
     }
 }
 

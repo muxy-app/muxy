@@ -187,6 +187,64 @@ impl AppState {
         }
     }
 
+    pub fn empty_after_closing(&self, root: ProjectId, panes: &[PaneId]) -> bool {
+        self.project(root)
+            .is_some_and(|p| !p.home && p.parent_id.is_none())
+            && self
+                .projects
+                .iter()
+                .filter(|p| p.id == root || p.parent_id == Some(root))
+                .flat_map(|p| &p.tabs)
+                .all(|tab| tab.panes.iter().all(|pane| panes.contains(&pane.id)))
+    }
+
+    pub fn begin_empty_project_removal(&mut self, root: ProjectId) -> Option<ProjectIntent> {
+        let project = self.project(root)?;
+        if !self.empty_after_closing(root, &[]) || self.check_pending_removal(project).is_err() {
+            return None;
+        }
+        let (server, removed) = (project.server_id, crate::RemovedProject::from(project));
+        let operation = OperationId::new();
+        self.servers
+            .entry(server)
+            .or_default()
+            .removing_empty
+            .insert(operation, (root, removed));
+        Some(ProjectIntent {
+            operation,
+            mutation: ProjectMutation::DeleteIfIdle(root),
+        })
+    }
+
+    pub fn finish_empty_project_removal(
+        &mut self,
+        server: ServerId,
+        operation: OperationId,
+        accepted: bool,
+    ) -> Option<ProjectId> {
+        let (root, removed) = self
+            .servers
+            .get_mut(&server)?
+            .removing_empty
+            .remove(&operation)?;
+        if accepted {
+            self.forget_empty_project(root, removed);
+        }
+        Some(root)
+    }
+
+    pub(crate) fn check_pending_removal(&self, project: &Project) -> Result<(), AppError> {
+        let root = project.parent_id.unwrap_or(project.id);
+        if self
+            .servers
+            .get(&project.server_id)
+            .is_some_and(|state| state.removing_empty.values().any(|(id, _)| *id == root))
+        {
+            return Err(AppError::InvalidState("project removal is pending".into()));
+        }
+        Ok(())
+    }
+
     pub fn prune_worktree(&mut self, id: ProjectId) -> Result<(), AppError> {
         let Some(project) = self.project(id) else {
             return Ok(());
@@ -194,14 +252,15 @@ impl AppState {
         if project.kind != Some(crate::ProjectKind::Worktree)
             || project.parent_id.is_none()
             || !project.tabs.is_empty()
+            || self.check_pending_removal(project).is_err()
             || self
                 .project_intents(project.server_id)
                 .iter()
                 .any(|intent| match &intent.mutation {
                     ProjectMutation::Create(project) => project.id == id,
-                    ProjectMutation::Delete(project) | ProjectMutation::PruneWorktree(project) => {
-                        *project == id
-                    }
+                    ProjectMutation::Delete(project)
+                    | ProjectMutation::DeleteIfIdle(project)
+                    | ProjectMutation::PruneWorktree(project) => *project == id,
                     ProjectMutation::Patch { .. } => false,
                 })
         {
@@ -280,6 +339,7 @@ impl AppState {
                         patch.apply(project);
                     }
                 }
+                ProjectMutation::DeleteIfIdle(_) => {}
                 ProjectMutation::Delete(project) | ProjectMutation::PruneWorktree(project) => {
                     descriptors.retain(|id, descriptor| {
                         id != project && descriptor.parent_id != Some(*project)
@@ -380,9 +440,11 @@ impl AppState {
         project: ProjectId,
         patch: ProjectPatch,
     ) -> Result<(), AppError> {
-        let server = self
-            .project_server(project)
+        let target = self
+            .project(project)
             .ok_or(AppError::UnknownProject(project))?;
+        self.check_pending_removal(target)?;
+        let server = target.server_id;
         self.queue_project(server, ProjectMutation::Patch { project, patch })
     }
 }

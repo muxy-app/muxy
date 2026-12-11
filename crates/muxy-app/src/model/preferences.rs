@@ -41,6 +41,8 @@ pub(crate) enum Change {
     SidebarFooter(bool),
     Layout(muxy_app_core::settings::AppLayout),
     ConfirmProcess(bool),
+    RemoveOnLastTab(bool),
+    ConfirmEmptyProjectRemoval(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
     Terminal(&'static str, String),
     TerminalEdit(TerminalEdit),
@@ -748,6 +750,10 @@ impl AppModel {
                 settings.window.confirm_running_process = value;
                 settings.save_window(&path)?;
             }
+            Change::RemoveOnLastTab(value) => settings.set_remove_on_last_tab(value, &path)?,
+            Change::ConfirmEmptyProjectRemoval(value) => {
+                settings.set_confirm_empty_project_removal(value, &path)?;
+            }
             Change::CloseBehavior(value) => {
                 settings.window.close_behavior = value;
                 settings.save_window(&path)?;
@@ -954,8 +960,13 @@ impl AppModel {
         {
             self.projects_without_tabs_shown = settings.appearance.projects_without_tabs_shown;
         }
+        let removal_changed =
+            self.settings.projects.remove_on_last_tab != settings.projects.remove_on_last_tab;
         self.appearance = settings.appearance.clone();
         self.settings = settings;
+        if removal_changed {
+            self.update_empty_project_cleanup(cx);
+        }
         self.sync_agents_panel(cx);
         self.sync_agent_sessions(cx);
         self.filter_agent_sessions(cx);
@@ -1531,6 +1542,8 @@ fn change_id(change: &Change) -> &str {
         Change::SidebarFooter(_) => "sidebar-footer",
         Change::Layout(_) => "sidebar-layout",
         Change::ConfirmProcess(_) => "confirm-process",
+        Change::RemoveOnLastTab(_) => "remove-on-last-tab",
+        Change::ConfirmEmptyProjectRemoval(_) => "confirm-empty-project-removal",
         Change::CloseBehavior(_) => "close-behavior",
         Change::FileRule { .. } | Change::RemoveFileRule(_) | Change::MoveFileRule(..) => {
             "file-rules"

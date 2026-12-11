@@ -529,6 +529,52 @@ fn a_saved_session_name_that_is_not_valid_is_dropped() {
 }
 
 #[test]
+fn last_tab_removal_keeps_running_sessions_in_worktrees_and_can_retry_with_a_new_intent() {
+    let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
+    let home = ProjectId::from_u128(1);
+    let parent = ProjectId::from_u128(2);
+    let child = ProjectId::from_u128(3);
+    let missing = ProjectId::from_u128(99);
+    let home_error = catalog
+        .begin_mutation(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::DeleteIfIdle(home),
+        })
+        .unwrap_err();
+    assert_eq!(home_error.to_reply().message, "Home cannot be deleted");
+    let missing_error = catalog
+        .begin_mutation(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::DeleteIfIdle(missing),
+        })
+        .unwrap_err();
+    assert_eq!(missing_error.to_reply().code, ErrorCode::UnknownProject);
+    let request = || ProjectIntent {
+        operation: OperationId::new(),
+        mutation: ProjectMutation::DeleteIfIdle(parent),
+    };
+    let refused = request();
+    assert!(catalog.begin_mutation(&refused).is_err());
+    assert!(catalog.deleting().is_empty());
+    assert!(catalog.owned(child).contains(&session(21)));
+    for id in [20, 21] {
+        catalog
+            .set_status(session(id), SessionStatus::Ended)
+            .unwrap();
+    }
+    assert!(catalog.begin_mutation(&refused).is_err());
+    let accepted = request();
+    assert_eq!(catalog.begin_mutation(&accepted), Ok(false));
+    assert_eq!(catalog.deleting(), vec![parent, child]);
+    for id in catalog.owned(child) {
+        catalog.finish_discard(id).unwrap();
+    }
+    catalog.finish_deletions().unwrap();
+    assert_eq!(catalog.begin_mutation(&accepted), Ok(true));
+    assert!(!catalog.lock().projects.contains_key(&parent));
+}
+
+#[test]
 fn project_deletion_stays_pending_until_child_sessions_are_discarded() {
     let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
     let parent = ProjectId::from_u128(2);

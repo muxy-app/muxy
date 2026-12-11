@@ -119,6 +119,8 @@ pub enum NewPaneDirectory {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ProjectSettings {
+    pub remove_on_last_tab: bool,
+    pub confirm_empty_project_removal: bool,
     pub search_root: Option<PathBuf>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub search_skip: Vec<String>,
@@ -252,6 +254,22 @@ impl Settings {
         Ok(())
     }
 
+    pub fn set_remove_on_last_tab(&mut self, enabled: bool, path: &Path) -> Result<()> {
+        let values = BTreeMap::from([("remove_on_last_tab", enabled)]);
+        crate::settings::document::save_section(path, "projects", &values)
+            .map_err(|error| Error::new("projects.remove_on_last_tab", error))?;
+        self.projects.remove_on_last_tab = enabled;
+        Ok(())
+    }
+
+    pub fn set_confirm_empty_project_removal(&mut self, enabled: bool, path: &Path) -> Result<()> {
+        let values = BTreeMap::from([("confirm_empty_project_removal", enabled)]);
+        crate::settings::document::save_section(path, "projects", &values)
+            .map_err(|error| Error::new("projects.confirm_empty_project_removal", error))?;
+        self.projects.confirm_empty_project_removal = enabled;
+        Ok(())
+    }
+
     pub fn set_project_search_root(&mut self, root: PathBuf, path: &Path) -> Result<()> {
         let values = toml::Table::from_iter([(
             "search_root".into(),
@@ -270,9 +288,11 @@ impl Settings {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
+        let mut initial = Self::default();
+        initial.projects.remove_on_last_tab = true;
         let source = read_or_create(
             path,
-            &toml::to_string_pretty(&Self::default())
+            &toml::to_string_pretty(&initial)
                 .map_err(|error| Error::new("settings defaults", error))?,
         )?;
         let settings: Self = toml::from_str(&source)
@@ -453,6 +473,28 @@ mod tests {
         loaded.composer.clear_after_sending = true;
         loaded.save_composer(&path)?;
         assert!(Settings::load(&path)?.composer.clear_after_sending);
+        Ok(())
+    }
+
+    #[test]
+    fn remove_on_last_tab_defaults_on_for_new_files_and_off_for_existing_files() -> Result<()> {
+        let directory = tempfile::tempdir().map_err(|error| Error::new("test", error))?;
+        let fresh = directory.path().join("fresh.toml");
+        let mut created = Settings::load(&fresh)?;
+        assert!(created.projects.remove_on_last_tab);
+        assert!(!created.projects.confirm_empty_project_removal);
+        assert!(Settings::load(&fresh)?.projects.remove_on_last_tab);
+        created.set_remove_on_last_tab(false, &fresh)?;
+        assert!(!Settings::load(&fresh)?.projects.remove_on_last_tab);
+
+        let existing = directory.path().join("existing.toml");
+        fs::write(&existing, "[window]\nconfirm_running_process = true\n")
+            .map_err(|error| Error::new("test", error))?;
+        let loaded = Settings::load(&existing)?;
+        assert!(!loaded.projects.remove_on_last_tab);
+        assert!(!loaded.projects.confirm_empty_project_removal);
+        loaded.save_window(&existing)?;
+        assert!(!Settings::load(&existing)?.projects.remove_on_last_tab);
         Ok(())
     }
 }

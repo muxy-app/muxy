@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::preferences::Change;
 use muxy_protocol::ErrorCode;
 
 #[gpui::test]
@@ -345,6 +346,616 @@ fn tab_close_confirmation_keeps_its_target_after_project_switch(cx: &mut TestApp
                 .try_iter()
                 .any(|(_, work)| matches!(work, Work::Discard(id, _) if id == session))
         );
+    });
+}
+
+fn idle_removal(
+    mut work: impl Iterator<Item = (u64, Work)>,
+    project: ProjectId,
+) -> Option<muxy_protocol::OperationId> {
+    work.find_map(|(_, work)| match work {
+        Work::MutateProject(intent)
+            if intent.mutation == muxy_protocol::ProjectMutation::DeleteIfIdle(project) =>
+        {
+            Some(intent.operation)
+        }
+        _ => None,
+    })
+}
+
+#[gpui::test]
+fn last_tab_removal_cleans_up_existing_empty_projects_without_touching_open_worktrees(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, root, children, directory) = worktrees::pruning_fixture();
+    let server = ServerId::local();
+    let tab = state.project(root).expect("parent").tabs[0].id;
+    state.close_tab(root, tab).expect("empty parent");
+    let tab = state.open_terminal_tab(children[0]).expect("worktree tab");
+    state
+        .move_tab_to_window(tab, None)
+        .expect("separate window");
+    let (boot, work) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let mut ids = None;
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        let [first, reopened, last] = ["first", "reopened", "last"].map(|name| {
+            let path = directory.path().join(name);
+            std::fs::create_dir(&path).expect("folder");
+            model.add_project(path, cx).expect("empty project")
+        });
+        ids = Some([first, reopened, last]);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        assert!(!model.dialogs.is_open());
+        assert!(idle_removal(work.try_iter(), first).is_none());
+        while let Some(intent) = model.state.project_intents(server).first() {
+            model.receive_project_mutation(server, intent.operation, Ok(2), cx);
+        }
+        acknowledge_catalog(model, cx);
+        assert!(model.dialogs.is_open());
+        assert!(idle_removal(work.try_iter(), first).is_none());
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    let [first, reopened, last] = ids.expect("project ids");
+    view.update(cx, |model, cx| {
+        let sent = idle_removal(work.try_iter(), first).expect("remove after confirmation");
+        let layout =
+            muxy_app_core::project_layouts::Config::parse("panes: [{tab: bash}]").expect("layout");
+        assert!(model.state.apply_project_layout(first, &layout).is_err());
+        assert!(model.state.rename_project(first, "Renamed").is_err());
+        assert!(model.state.remove_project(first).is_err());
+        model
+            .state
+            .open_background_terminal_tab(reopened)
+            .expect("reopen during cleanup");
+        model.receive_project_mutation(server, sent, Ok(3), cx);
+        let sent = idle_removal(work.try_iter(), last).expect("next empty project");
+        model.receive_project_mutation(server, sent, Ok(4), cx);
+        assert!(model.state.project(first).is_none() && model.state.project(last).is_none());
+        assert!(!model.state.window().selected_tab.contains_key(&first));
+        assert!(model.state.project(root).is_some());
+        assert!(model.tab(tab).is_some());
+        assert_eq!(
+            model.state.project(reopened).expect("reopened").tabs.len(),
+            1
+        );
+        assert!(model.state.home().home);
+        assert!(
+            !work
+                .try_iter()
+                .any(|(_, work)| matches!(work, Work::MutateProject(_)))
+        );
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_batch_sweep_can_be_declined_while_future_closes_remove_immediately(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, first, second, first_pane, second_pane) = two_projects();
+    state.close_pane(first_pane).expect("close first");
+    state.close_pane(second_pane).expect("close second");
+    let (boot, work) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        assert!(model.dialogs.is_open());
+        assert!(
+            !work
+                .try_iter()
+                .any(|(_, work)| matches!(work, Work::MutateProject(_)))
+        );
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert!(!model.dialogs.is_open());
+        assert!(
+            !work
+                .try_iter()
+                .any(|(_, work)| matches!(work, Work::MutateProject(_)))
+        );
+        let tab = model.state.open_terminal_tab(first).expect("reopen first");
+        model.close_tab(tab, cx);
+        assert!(!model.dialogs.is_open());
+        assert!(idle_removal(work.try_iter(), first).is_some());
+        assert!(model.state.project(second).is_some());
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_can_decline_an_existing_project_without_repeating_cleanup_on_reload(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, first, second, first_pane, second_pane) = two_projects();
+    state.close_pane(first_pane).expect("close first");
+    state.close_pane(second_pane).expect("close second");
+    let (boot, work) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let server = ServerId::local();
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.change_preference(Change::ConfirmEmptyProjectRemoval(true), cx);
+        let path = model.path.with_file_name("settings.toml");
+        muxy_app_core::settings::Settings::load(&path)
+            .expect("settings")
+            .set_remove_on_last_tab(true, &path)
+            .expect("enable removal in config");
+        model.reload_settings(cx).expect("apply config");
+        assert!(
+            !work
+                .try_iter()
+                .any(|(_, work)| matches!(work, Work::MutateProject(_)))
+        );
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        let sent = idle_removal(work.try_iter(), second).expect("confirmed project");
+        model.receive_project_mutation(server, sent, Ok(2), cx);
+        model.change_preference(Change::ConfirmEmptyProjectRemoval(false), cx);
+        model
+            .reload_settings(cx)
+            .expect("reload unrelated to enabling removal");
+        assert!(!model.dialogs.is_open());
+        assert!(idle_removal(work.try_iter(), first).is_none());
+        let tab = model
+            .state
+            .open_terminal_tab(first)
+            .expect("cancelled project");
+        model.close_tab(tab, cx);
+        assert!(idle_removal(work.try_iter(), first).is_some());
+        assert!(!model.dialogs.is_open());
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_does_not_revisit_a_cancelled_exit_during_cleanup(cx: &mut TestAppContext) {
+    let (mut state, first, second, first_pane, second_pane) = two_projects();
+    state.close_pane(first_pane).expect("close first");
+    state.close_pane(second_pane).expect("close second");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.confirm_empty_project_removal = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let server = ServerId::local();
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    let sent = idle_removal(work.try_iter(), first).expect("first request");
+    view.update(cx, |model, cx| {
+        let pane = model
+            .state
+            .open_background_terminal_tab(second)
+            .expect("reopen");
+        let session = SessionId::new(64).expect("session");
+        model
+            .state
+            .set_pane_session(pane, Some(session))
+            .expect("session");
+        model.close_ended_session(server, session, cx);
+        model.receive_project_mutation(server, sent, Ok(2), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.change_preference(Change::ConfirmEmptyProjectRemoval(false), cx);
+        assert!(idle_removal(work.try_iter(), second).is_none());
+        model
+            .state
+            .open_terminal_tab(second)
+            .expect("cancelled project");
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_cancels_open_and_queued_cleanup_prompts(cx: &mut TestAppContext) {
+    let (mut state, first, _, first_pane, _) = two_projects();
+    state.close_pane(first_pane).expect("empty local project");
+    let remote = ServerId::new();
+    let (mut boot, work, _remotes) = remote_boot(state, vec![servers::entry(remote, "box")]);
+    boot.settings.projects.confirm_empty_project_removal = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.receive(local(1, Update::Connected(vec![])), cx);
+        acknowledge_catalog(model, cx);
+        servers::connect_remote(model, remote, vec![], &[(ProjectId::new(), "api")], cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        model.disconnect(remote, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert!(!model.dialogs.is_open());
+        model.change_preference(Change::RemoveOnLastTab(false), cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        assert!(model.dialogs.is_open());
+        model.change_preference(Change::RemoveOnLastTab(false), cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(!model.dialogs.is_open());
+        assert!(idle_removal(work.try_iter(), first).is_none());
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_waits_for_the_last_worktree_pane_and_for_confirmation(cx: &mut TestAppContext) {
+    let (mut state, root, children, directory) = worktrees::pruning_fixture();
+    let server = ServerId::local();
+    let root_tab = state.project(root).expect("parent").tabs[0].id;
+    let tab = state.open_terminal_tab(children[0]).expect("worktree tab");
+    let pane = state.window().active_pane.expect("pane");
+    let split = state.split_pane(pane, Direction::Right).expect("split");
+    state
+        .move_tab_to_window(tab, None)
+        .expect("separate window");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let session = SessionId::new(60).expect("session");
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.change_preference(Change::ConfirmEmptyProjectRemoval(true), cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        model.close_tab(root_tab, cx);
+        model.close_pane(split, cx);
+        assert!(!model.dialogs.is_open());
+        model.close_pane(pane, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert!(model.state.pane(pane).is_some());
+        assert!(idle_removal(requests.try_iter(), root).is_none());
+        model
+            .state
+            .set_pane_session(pane, Some(session))
+            .expect("session");
+        model.close_pane(pane, cx);
+        let check = model
+            .pending_close
+            .expect("check the running process first");
+        model.receive_close_checked(
+            check,
+            session,
+            Ok(Some(muxy_protocol::ForegroundProcess {
+                name: "vim".into(),
+                is_shell: false,
+            })),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Close");
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        let mut work = requests.try_iter();
+        assert!(work.any(|(_, work)| matches!(work, Work::Discard(id, _) if id == session)));
+        let operation = idle_removal(work, root).expect("remove after closing the terminal");
+        assert!(
+            model
+                .state
+                .open_background_terminal_tab(children[0])
+                .is_err()
+        );
+        assert!(
+            store::load(&model.path)
+                .expect("saved close")
+                .project_intents(server)
+                .is_empty()
+        );
+        model.receive_project_mutation(server, operation, Ok(2), cx);
+        let saved = store::load(&model.path).expect("saved removal");
+        assert!(saved.project(root).is_none());
+        for id in children {
+            assert!(saved.project(id).is_none());
+            assert!(directory.path().join(id.to_string()).is_dir());
+        }
+        assert_eq!(saved.removed_projects().len(), 1);
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_rechecks_after_exit_and_keeps_a_refused_project(cx: &mut TestAppContext) {
+    let (mut state, project, _, pane, _) = two_projects();
+    let server = ServerId::local();
+    let workspace = state.create_workspace("Work").expect("workspace");
+    state
+        .set_workspace_member(workspace, project, true)
+        .expect("member");
+    let session = SessionId::new(61).expect("session");
+    state
+        .set_pane_session(pane, Some(session))
+        .expect("session");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    boot.settings.projects.confirm_empty_project_removal = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let next = SessionId::new(62).expect("new session");
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.close_ended_session(server, session, cx);
+        let pane = model
+            .state
+            .open_background_terminal_tab(project)
+            .expect("reopen before the answer");
+        model
+            .state
+            .set_pane_session(pane, Some(next))
+            .expect("session");
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert!(idle_removal(work.try_iter(), project).is_none());
+        model.close_ended_session(server, next, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        let operation = idle_removal(work.try_iter(), project).expect("request");
+        let error = muxy_protocol::ErrorReply {
+            code: ErrorCode::BadRequest,
+            message: "another terminal is running".into(),
+        };
+        model.receive_project_mutation(
+            server,
+            operation,
+            Err(muxy_client::ClientError::Server(error)),
+            cx,
+        );
+        assert!(model.error.is_none());
+        assert!(
+            model
+                .state
+                .workspace(workspace)
+                .expect("workspace")
+                .projects
+                .contains(&project)
+        );
+        assert!(model.state.removed_projects().is_empty());
+        assert!(
+            model
+                .state
+                .project(project)
+                .expect("kept project")
+                .tabs
+                .is_empty()
+        );
+        model
+            .state
+            .open_terminal_tab(project)
+            .expect("reopen after refusal");
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_never_replays_an_offline_close(cx: &mut TestAppContext) {
+    let (mut state, project, other, pane, other_pane) = two_projects();
+    let server = ServerId::local();
+    let session = SessionId::new(63).expect("session");
+    state
+        .set_pane_session(pane, Some(session))
+        .expect("session");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.close_pane(other_pane, cx);
+        assert!(!model.dialogs.is_open());
+        let sent = idle_removal(work.try_iter(), other).expect("request while online");
+        model.disconnect(server, cx);
+        model.close_pane(pane, cx);
+        model.change_preference(Change::RemoveOnLastTab(false), cx);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        assert!(!model.dialogs.is_open());
+        model.receive_project_mutation(
+            server,
+            sent,
+            Err(muxy_client::ClientError::Disconnected),
+            cx,
+        );
+        assert!(model.error.is_none());
+        model.state = store::load(&model.path).expect("relaunch offline");
+        assert!(
+            model
+                .state
+                .project(project)
+                .expect("kept project")
+                .tabs
+                .is_empty()
+        );
+        assert!(model.state.project_intents(server).is_empty());
+        model.connect(cx);
+        model.receive(
+            local(model.generation(server), Update::Connected(vec![])),
+            cx,
+        );
+        acknowledge_catalog(model, cx);
+        assert!(
+            !work
+                .try_iter()
+                .any(|(_, work)| matches!(work, Work::MutateProject(_)))
+        );
+        for kept in [project, other] {
+            model
+                .state
+                .open_terminal_tab(kept)
+                .expect("reopen after reconnect");
+        }
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_spares_home_and_detaching_a_terminal(cx: &mut TestAppContext) {
+    let (mut state, _, project, _, pane) = two_projects();
+    state
+        .set_pane_session(pane, SessionId::new(64))
+        .expect("session");
+    let home = state.open_terminal_tab(state.home().id).expect("Home tab");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.close_tab(home, cx);
+        model.settings.window.close_behavior = muxy_app_core::settings::CloseBehavior::Detach;
+        model.close_pane(pane, cx);
+        assert!(!model.dialogs.is_open());
+        assert!(model.state.home().tabs.is_empty());
+        assert!(
+            model
+                .state
+                .project(project)
+                .expect("project")
+                .tabs
+                .is_empty()
+        );
+        assert!(model.state.pending_discards(ServerId::local()).is_empty());
+        assert!(idle_removal(work.try_iter(), project).is_none());
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_handles_tab_moves_disconnects_and_concurrent_tab_opens(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, first, second, first_pane, _) = two_projects();
+    let server = ServerId::local();
+    let first_tab = state.pane_tab(first_pane).expect("first tab");
+    let session = SessionId::new(65).expect("session");
+    state
+        .set_pane_session(first_pane, Some(session))
+        .expect("session");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model
+            .servers
+            .local
+            .features
+            .push(muxy_protocol::Feature::SESSION_MOVE);
+        acknowledge_catalog(model, cx);
+        model.move_tab_to_place(first_tab, muxy_app_core::TabPlace::end(second), cx);
+        assert!(idle_removal(work.try_iter(), first).is_none());
+        model.session_moved(server, session, Ok(()), cx);
+        let operation = idle_removal(work.try_iter(), first).expect("remove after session move");
+        model.receive_project_mutation(
+            server,
+            operation,
+            Err(muxy_client::ClientError::Server(
+                muxy_protocol::ErrorReply {
+                    code: ErrorCode::Unsupported,
+                    message: "unsupported request".into(),
+                },
+            )),
+            cx,
+        );
+        assert!(model.error.is_none());
+        assert!(model.state.project(first).is_some());
+        let reopened = model.state.open_terminal_tab(first).expect("reopen first");
+        model.change_preference(Change::ConfirmEmptyProjectRemoval(true), cx);
+        model.close_tab(reopened, cx);
+        assert!(model.dialogs.is_open());
+        model
+            .state
+            .open_background_terminal_tab(first)
+            .expect("tab opened during prompt");
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Remove");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert_eq!(model.state.project(first).expect("first").tabs.len(), 1);
+        assert!(idle_removal(work.try_iter(), first).is_none());
+        let last_tab = model.state.project(first).expect("first").tabs[0].id;
+        model.close_tab(last_tab, cx);
+        assert!(model.dialogs.is_open());
+        model.change_preference(Change::RemoveOnLastTab(false), cx);
+    });
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert!(!model.dialogs.is_open());
+        assert_eq!(model.state.project(first).expect("first").tabs.len(), 1);
+        model.change_preference(Change::RemoveOnLastTab(true), cx);
+        let last_tab = model.state.project(first).expect("first").tabs[0].id;
+        model.close_tab(last_tab, cx);
+        assert!(model.dialogs.is_open());
+        model.disconnect(server, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(!model.dialogs.is_open());
+        assert_eq!(model.state.project(first).expect("first").tabs.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn last_tab_removal_waits_for_queued_project_intents_and_handles_disconnect_reply(
+    cx: &mut TestAppContext,
+) {
+    let (state, first, _, _, _) = two_projects();
+    let server = ServerId::local();
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model
+            .state
+            .rename_project(first, "Renamed")
+            .expect("rename");
+        let added_path = directory.path().join("queued");
+        std::fs::create_dir(&added_path).expect("folder");
+        let added = model.add_project(added_path, cx).expect("add queued");
+        let tab = model.state.open_terminal_tab(added).expect("open tab");
+        model.close_tab(tab, cx);
+        assert!(idle_removal(work.try_iter(), added).is_none());
+        while let Some(intent) = model.state.project_intents(server).first() {
+            model.receive_project_mutation(server, intent.operation, Ok(2), cx);
+        }
+        acknowledge_catalog(model, cx);
+        let operation =
+            idle_removal(work.try_iter(), added).expect("send after project intents drain");
+        model.receive_project_mutation(
+            server,
+            operation,
+            Err(muxy_client::ClientError::Disconnected),
+            cx,
+        );
+        assert!(model.error.is_none());
+        assert_eq!(model.connection(server), ConnectionState::Disconnected);
     });
 }
 
