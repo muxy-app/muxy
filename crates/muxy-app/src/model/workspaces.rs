@@ -80,7 +80,12 @@ impl AppModel {
             .into_iter()
             .find(|project| !project.home && project.status() == ProjectStatus::Available)
             .map(|project| self.preferred_worktree(project.id))
-            .or_else(|| self.state.server_home(server).map(|home| home.id))
+            .or_else(|| {
+                self.state
+                    .server_home(server)
+                    .filter(|home| self.project_in_sidebar(home))
+                    .map(|home| home.id)
+            })
             .unwrap_or(self.state.home().id);
         self.select_project(target, cx);
     }

@@ -187,9 +187,9 @@ impl AppModel {
         }
     }
 
-    fn existing_terminals(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn existing_terminals(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         if !self.dialogs.is_open() {
-            self.open_session_picker(self.state.current_project().id, window, cx);
+            self.open_session_picker(self.state.current_project().id, cx);
         }
     }
 

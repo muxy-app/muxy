@@ -16,6 +16,7 @@ pub(crate) enum Servers {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Action {
     NewTab,
+    HomeTerminals,
     AddProject,
     Connect,
     Reconnect,
@@ -117,6 +118,7 @@ fn single_server_items(server: &RemoteServer, groups: &[&str], controls: bool) -
     let servers = Servers::One(server.entry.id);
     let mut items = vec![
         item(tr!("New Tab"), servers, Action::NewTab),
+        item(tr!("Existing Terminals…"), servers, Action::HomeTerminals),
         item(tr!("Add Project…"), servers, Action::AddProject),
     ];
     items.extend(
@@ -367,6 +369,7 @@ impl AppModel {
         let leaves = matches!(
             action,
             Action::NewTab
+                | Action::HomeTerminals
                 | Action::AddProject
                 | Action::Restart
                 | Action::Stop
@@ -386,6 +389,7 @@ impl AppModel {
         };
         match action {
             Action::NewTab => self.new_remote_home_tab(first, cx),
+            Action::HomeTerminals => self.open_remote_home_sessions(first, cx),
             Action::AddProject => self.open_remote_project_picker(first, cx),
             Action::Connect if first.is_local() => {
                 if self.connect_enabled(first) {

@@ -326,9 +326,9 @@ impl AppState {
         self.starting_directories.retain(|id, _| still_here(id));
         self.starting_proxies.retain(|id, _| still_here(id));
         if !projects.contains(&self.window.current_project) {
-            self.window.current_project = page.home;
-        }
-        if self
+            self.window.current_project = self.home().id;
+            self.focus_selected_tab();
+        } else if self
             .window
             .active_pane
             .is_some_and(|id| !panes.contains(&id))

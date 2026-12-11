@@ -2101,6 +2101,9 @@ impl AppModel {
             let _ = self.state.select_project(home);
             self.state.reveal_current_project();
         }
+        if self.appearance.sidebar_focus && !self.project_in_sidebar(self.state.current_project()) {
+            self.set_project_focus(None, cx);
+        }
         self.sync_agent_sessions(cx);
         self.sync_composer(cx);
         self.sync_project_layouts(cx);
