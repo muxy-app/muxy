@@ -216,7 +216,6 @@ pub(crate) struct AppModel {
     pub(crate) window_moves_begun: usize,
     #[cfg(test)]
     pub(crate) window_move_cancels: usize,
-    #[cfg(target_os = "macos")]
     pub(crate) overlay_subscription: Option<Subscription>,
     pub(crate) picker_search: crate::picker::search::SearchService,
     pub(crate) navigation: crate::navigation::Navigation,
@@ -810,7 +809,6 @@ impl AppModel {
             window_moves_begun: 0,
             #[cfg(test)]
             window_move_cancels: 0,
-            #[cfg(target_os = "macos")]
             overlay_subscription: None,
             picker_search: crate::picker::search::SearchService::default(),
             navigation: crate::navigation::Navigation::default(),
