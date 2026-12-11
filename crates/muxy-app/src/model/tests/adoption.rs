@@ -265,7 +265,7 @@ fn opening_something_on_a_collapsed_server_expands_it_and_the_choice_is_kept(
     cx: &mut TestAppContext,
 ) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
     cx.run_until_parked();
     assert!(cx.debug_bounds("sidebar-server-local").is_some());
     assert!(cx.debug_bounds("add-project").is_some());
@@ -313,7 +313,171 @@ fn opening_something_on_a_collapsed_server_expands_it_and_the_choice_is_kept(
         model.select_project(api, cx);
         assert!(model.server_expanded(remote), "opening it expands it");
         assert!(!model.server_expanded(ServerId::local()));
-        assert_eq!(model.navigation_projects(), [home, api]);
+        assert_eq!(model.navigation_projects(), [api]);
+    });
+}
+
+#[gpui::test]
+fn remote_home_leaves_the_sidebar_when_its_last_tab_closes(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _, _, home) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        let local = model.state.home().id;
+        model.new_remote_home_tab(remote, cx);
+        assert_eq!(model.navigation_projects(), [local, home, api]);
+        model.set_project_focus(Some(home), cx);
+        model.close_tab(model.active_tab().expect("remote Home tab"), cx);
+        assert!(
+            model
+                .state
+                .project(home)
+                .expect("remote Home")
+                .tabs
+                .is_empty()
+        );
+        assert_eq!(model.navigation_projects(), [local, api]);
+        assert!(
+            model
+                .sidebar_projects()
+                .iter()
+                .any(|project| project.id == api)
+        );
+    });
+}
+
+#[gpui::test]
+fn a_hidden_remote_home_stays_unfocused_when_settings_cannot_be_saved(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
+    let (path, saved) = view.update(cx, |model, cx| {
+        model.new_remote_home_tab(remote, cx);
+        model.set_project_focus(Some(home), cx);
+        let path = model.path.with_file_name("settings.toml");
+        let saved = std::fs::read(&path).expect("settings");
+        std::fs::write(&path, "damaged = [").expect("damaged settings");
+        let expanded = model.appearance.sidebar_expanded;
+        model.appearance.sidebar_expanded = !expanded;
+        model.close_tab(model.active_tab().expect("remote Home tab"), cx);
+        assert!(
+            model
+                .state
+                .project(home)
+                .expect("remote Home")
+                .tabs
+                .is_empty()
+        );
+        assert!(!model.appearance.sidebar_focus);
+        assert_eq!(model.appearance.sidebar_expanded, expanded);
+        assert!(model.error.is_some(), "the save error is reported");
+        assert!(model.settings.appearance.sidebar_focus, "not saved yet");
+        model.save_appearance(cx);
+        assert!(
+            !model.appearance.sidebar_focus,
+            "later failed saves keep navigation usable"
+        );
+        (path, saved)
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(!model.appearance.sidebar_focus);
+        let projects: Vec<_> = model
+            .sidebar_projects()
+            .iter()
+            .map(|project| project.id)
+            .collect();
+        assert_eq!(projects, [model.state.home().id, api]);
+    });
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("settings"),
+        "damaged = ["
+    );
+    std::fs::write(&path, saved).expect("repaired settings");
+    view.update(cx, |model, cx| {
+        model.save_appearance(cx);
+        assert!(!model.settings.appearance.sidebar_focus);
+    });
+    let saved = muxy_app_core::settings::Appearance::load(&path).expect("saved appearance");
+    assert!(!saved.sidebar_focus, "the reset persists once saving works");
+}
+
+#[gpui::test]
+fn an_empty_workspace_does_not_select_an_idle_remote_home(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _, _, _) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        model.select_project(api, cx);
+        let workspace = model
+            .create_workspace("Empty", None, cx)
+            .expect("workspace");
+        model.select_workspace(Some(workspace), cx);
+        assert_eq!(model.state.current_project().id, model.state.home().id);
+    });
+}
+
+#[cfg(not(windows))]
+#[gpui::test]
+fn a_hidden_remote_home_terminal_can_be_reopened_from_the_server_menu(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _, remotes, home) = two_servers(remote, api, cx);
+    let terminal = listed(home, 9, false, false);
+    view.update(cx, |model, cx| {
+        model.toggle_server_group(remote, cx);
+        model.disconnect_remote_servers(&[remote], cx);
+        assert!(!model.navigation_projects().contains(&home));
+    });
+    let _ = work(&remotes.borrow()[&remote]);
+    cx.run_until_parked();
+    let menu = cx
+        .debug_bounds(format!("sidebar-server-menu-{remote}").leak())
+        .expect("server actions");
+    cx.simulate_click(menu.center(), Modifiers::none());
+    cx.run_until_parked();
+    let existing = cx
+        .debug_bounds("menu-label-Existing Terminals…")
+        .expect("terminal recovery action");
+    cx.simulate_click(existing.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        work(&remotes.borrow()[&remote])
+            .iter()
+            .any(|work| matches!(work, Work::Connect))
+    );
+
+    let generation = view.update(cx, |model, cx| {
+        let generation = model.generation(remote);
+        model.receive(
+            (
+                remote,
+                generation,
+                Update::Connected(vec![terminal.info.clone()]),
+            ),
+            cx,
+        );
+        model.receive(
+            (
+                remote,
+                generation,
+                Update::Catalog(Ok(page(2, home, &[(api, "api")]))),
+            ),
+            cx,
+        );
+        assert_eq!(model.state.current_project().id, model.state.home().id);
+        assert!(!model.navigation_projects().contains(&home));
+        generation
+    });
+    assert!(asked_for_sessions(&remotes.borrow()[&remote], home));
+    let id = terminal.info.id;
+    let (_, _, listing) = listing(remote, home, vec![terminal]);
+    view.update(cx, |model, cx| {
+        model.receive((remote, generation, listing), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project().id, home);
+        assert!(model.navigation_projects().contains(&home));
+        assert_eq!(sessions_in(model, home), [id]);
     });
 }
 
@@ -418,7 +582,7 @@ fn each_server_counts_its_own_projects_without_tabs(cx: &mut TestAppContext) {
             .iter()
             .map(|(group, count)| (group.server, *count))
             .collect();
-        assert_eq!(counts, [(ServerId::local(), 1), (remote, 2)]);
+        assert_eq!(counts, [(ServerId::local(), 1), (remote, 1)]);
     });
     cx.run_until_parked();
     assert!(

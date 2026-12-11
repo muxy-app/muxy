@@ -66,16 +66,20 @@ On Linux hosts that end your processes when you log out, run
 
 The sidebar lists every server under its own heading: **This Mac** (**This
 Computer** on Linux) first, then the others in the Servers popover's order.
-Each heading shows how its server is doing, and clicking it expands or
-collapses that server's Home, projects, and **Add Project** row. This computer
-starts expanded and the others collapsed, and the app remembers each choice,
-also after a restart. Opening something on a collapsed server, such as from
+Each heading shows how its server is doing. Click it to expand or collapse
+the server's projects and **Add Project** row. This computer starts expanded
+and the others collapsed. The app remembers each choice after a restart.
+Opening something on a collapsed server, such as from
 **New Tab in Project…**, expands it, and expanding a server that hasn't listed
 its projects yet connects to it. Workspaces filter the projects under every
 heading, and **Focus Current Project** shows only the current project, without
 headings. To list only this computer's projects, turn off **Settings →
 Appearance → Show other servers in the sidebar**; the Servers button still
 manages the others, and **New Tab in Project…** still offers their projects.
+
+A remote server's Home appears under its heading only while it has tabs in
+this app. From the server's menu, choose **New Tab** to open a terminal there
+or **Existing Terminals…** to reopen one without starting a new shell.
 
 Nothing switches the app between servers. **Add Project** adds to its own
 server; ⌘O and **New Tab in Project…** browse the current project's server, and

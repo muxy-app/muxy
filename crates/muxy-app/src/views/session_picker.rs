@@ -42,12 +42,7 @@ impl OverlayView for SessionPicker {
 }
 
 impl AppModel {
-    pub(crate) fn open_session_picker(
-        &mut self,
-        project: ProjectId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn open_session_picker(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         let picker = cx.new(|cx| {
             Picker::new(
                 PickerConfig::new("project-terminals", tr!("Filter terminals or owners…")),
@@ -56,7 +51,7 @@ impl AppModel {
                 cx,
             )
         });
-        picker.focus_handle(cx).focus(window);
+        self.focus_owner.request(&picker.focus_handle(cx));
         self.overlay_subscription =
             Some(cx.subscribe(&picker, |model, _, event, cx| match event {
                 PickerEvent::Confirmed(selection) => {
@@ -68,6 +63,7 @@ impl AppModel {
             }));
         self.open_overlay(Overlay::Sessions(SessionPicker { project, picker }), cx);
         self.refresh_session_picker(cx);
+        cx.notify();
     }
 
     pub(crate) fn existing_terminal_count(&self) -> usize {

@@ -148,6 +148,26 @@ fn catalogs_from_two_servers_keep_each_others_projects_and_homes() -> TestResult
 }
 
 #[test]
+fn a_removed_current_remote_project_returns_to_local_home() -> TestResult {
+    let TwoServers {
+        mut state,
+        remote,
+        remote_home,
+        api,
+    } = two_servers()?;
+    state.open_terminal_tab(state.home().id)?;
+    let local_pane = state.window().active_pane;
+    state.open_terminal_tab(api)?;
+
+    let mut page = remote_catalog(2, remote_home, &[]);
+    page.revision += 1;
+    state.apply_catalog(remote, &page)?;
+    assert_eq!(state.current_project().id, state.home().id);
+    assert_eq!(state.window().active_pane, local_pane);
+    Ok(())
+}
+
+#[test]
 fn pane_lookups_cover_tab_panes_and_the_quick_terminal() -> TestResult {
     let TwoServers {
         mut state,

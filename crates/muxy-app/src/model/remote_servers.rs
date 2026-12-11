@@ -30,6 +30,7 @@ pub(crate) struct PendingRemote {
 pub(crate) enum RemoteIntent {
     Folders(crate::views::project_picker::Purpose),
     HomeTab,
+    HomeSessions,
 }
 
 impl PendingRemote {
@@ -840,6 +841,23 @@ impl AppModel {
         cx.notify();
     }
 
+    pub(crate) fn open_remote_home_sessions(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        if self.server_name(server).is_none() {
+            return;
+        }
+        if self.ready(server)
+            && self.identified(server)
+            && let Some(home) = self.state.server_home(server)
+        {
+            self.pending_remote = None;
+            self.open_session_picker(home.id, cx);
+            return;
+        }
+        self.pending_remote = Some(PendingRemote::new(server, RemoteIntent::HomeSessions));
+        self.connect_remote_server(server, cx);
+        cx.notify();
+    }
+
     pub(crate) fn resume_remote(&mut self, server: ServerId, cx: &mut Context<Self>) {
         const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
         let Some(pending) = self
@@ -861,7 +879,10 @@ impl AppModel {
             RemoteIntent::HomeTab if self.state.server_home(server).is_some() => {
                 self.new_remote_home_tab(server, cx);
             }
-            RemoteIntent::HomeTab => {}
+            RemoteIntent::HomeSessions if self.ready(server) && self.identified(server) => {
+                self.open_remote_home_sessions(server, cx);
+            }
+            RemoteIntent::HomeTab | RemoteIntent::HomeSessions => {}
         }
     }
 

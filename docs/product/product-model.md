@@ -53,9 +53,10 @@ workspaces, and project order stay in the app that made them.
 ## Home
 
 Every server has one Home project for the user's home folder. Quick Terminal
-and other one-off terminals live there. Home is always first in the sidebar. It
-can't be deleted, have worktrees, or join a workspace. A remote server's Home
-goes by the server's name.
+and other one-off terminals live there. Home can't be deleted, have worktrees,
+or join a workspace. Local Home is first in the project list. A remote server's
+Home goes by the server's name and shows in the sidebar only while it has tabs
+in that app.
 
 ## Workspaces
 

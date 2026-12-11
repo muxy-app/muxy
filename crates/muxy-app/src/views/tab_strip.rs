@@ -263,9 +263,9 @@ pub(super) fn existing_terminals_button(
         .aria_label(name)
         .accessibility_id("existing-terminals-button")
         .debug_selector(|| "existing-terminals-button".into())
-        .on_click(cx.listener(move |model, _, window, cx| {
+        .on_click(cx.listener(move |model, _, _, cx| {
             cx.stop_propagation();
-            model.open_session_picker(project, window, cx);
+            model.open_session_picker(project, cx);
         }))
         .into_any_element()
 }

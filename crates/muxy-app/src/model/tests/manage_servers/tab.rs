@@ -148,7 +148,7 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
         assert!(matches!(model.overlay, Some(Overlay::Menu(_))));
         assert_eq!(model.remote_selection, [api], "right-click selects nothing");
     });
-    press(cx, "menu-item-5".into());
+    press(cx, "menu-label-Remove…".into());
     cx.simulate_prompt_answer("Forget");
     cx.run_until_parked();
     assert_eq!(

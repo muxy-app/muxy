@@ -446,6 +446,9 @@ impl AppModel {
             }
             Err(error) => {
                 self.appearance = self.settings.appearance.clone();
+                if !self.project_in_sidebar(self.state.current_project()) {
+                    self.appearance.sidebar_focus = false;
+                }
                 self.refresh_theme(cx);
                 self.fail(
                     tr!("Could not save appearance: %@", error.to_string()).to_string(),
@@ -2100,6 +2103,9 @@ impl AppModel {
             let home = self.state.home().id;
             let _ = self.state.select_project(home);
             self.state.reveal_current_project();
+        }
+        if self.appearance.sidebar_focus && !self.project_in_sidebar(self.state.current_project()) {
+            self.set_project_focus(None, cx);
         }
         self.sync_agent_sessions(cx);
         self.sync_composer(cx);

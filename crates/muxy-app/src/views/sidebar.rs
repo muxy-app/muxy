@@ -659,6 +659,10 @@ impl AppModel {
         )
     }
 
+    pub(crate) fn project_in_sidebar(&self, project: &Project) -> bool {
+        self.project_listed(project) && (!project.is_remote_home() || !project.tabs.is_empty())
+    }
+
     pub(crate) fn listed_parents(&self) -> Vec<&Project> {
         self.sidebar_servers()
             .into_iter()
@@ -676,7 +680,7 @@ impl AppModel {
                 project.server_id == server
                     && project.parent_id.is_none()
                     && self.state.is_listed(project)
-                    && self.project_listed(project)
+                    && self.project_in_sidebar(project)
             })
             .collect();
         self.sort_parents(&mut parents);

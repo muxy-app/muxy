@@ -201,7 +201,7 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         ),
         (
             "sessions",
-            Box::new(move |model, window, cx| model.open_session_picker(project, window, cx)),
+            Box::new(move |model, _, cx| model.open_session_picker(project, cx)),
         ),
         ("worktrees", Box::new(AppModel::toggle_worktree_switcher)),
         (

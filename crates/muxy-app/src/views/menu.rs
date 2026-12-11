@@ -641,7 +641,7 @@ impl AppModel {
                 return;
             }
             Command::ExistingSessions(project) => {
-                self.open_session_picker(project, window, cx);
+                self.open_session_picker(project, cx);
                 return;
             }
             Command::DetachTerminal(pane) => self.detach_terminal(pane, cx),
