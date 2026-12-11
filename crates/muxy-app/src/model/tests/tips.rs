@@ -163,12 +163,6 @@ fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppC
             SidebarCollapsedStyle::Icons,
             false,
         ),
-        (
-            AppLayout::AgentsFocused,
-            false,
-            SidebarCollapsedStyle::Icons,
-            false,
-        ),
     ] {
         view.update(cx, |model, cx| {
             model.appearance.layout = layout;

@@ -209,11 +209,6 @@ shell. Other agents come
 back the same way once they report how to resume (OSC 7577). See
 [Program resume](server.md#program-resume) for the settings and limits.
 
-## Agents Focused sidebar
-
-Choose **Agents Focused** from the sidebar layout menu to list only the tabs
-that run an agent.
-
 ## From a shell and extensions
 
 - `muxy activity list --json` prints agent status and unread alerts as JSON.

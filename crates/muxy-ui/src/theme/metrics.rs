@@ -96,7 +96,6 @@ impl Metrics {
         status_bar_height = 28.0;
 
         traffic_light_width = 75.0;
-        navigation_arrows_width = 78.0;
     }
 }
 

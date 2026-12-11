@@ -713,7 +713,6 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate_in_each_layout(
     for (layout, expanded) in [
         (AppLayout::ProjectFocused, true),
         (AppLayout::TabFocused, true),
-        (AppLayout::AgentsFocused, true),
         (AppLayout::ProjectFocused, false),
     ] {
         view.update(cx, |model, cx| {
@@ -808,12 +807,6 @@ fn the_add_project_row_follows_the_project_list_and_opens_the_source_menu(cx: &m
             "tab-add-project",
             "tab-sidebar-scroll",
         ),
-        (
-            AppLayout::AgentsFocused,
-            true,
-            "tab-add-project",
-            "tab-sidebar-scroll",
-        ),
     ] {
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
         let (_view, window) = cx.add_window_view(|window, cx| {
@@ -840,16 +833,13 @@ fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
 ) {
     use muxy_app_core::settings::AppLayout;
 
-    for layout in [
-        AppLayout::ProjectFocused,
-        AppLayout::TabFocused,
-        AppLayout::AgentsFocused,
-    ] {
+    for layout in [AppLayout::ProjectFocused, AppLayout::TabFocused] {
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
         let (_view, window) = cx.add_window_view(|window, cx| {
             let mut model = AppModel::new(boot, window, cx);
             model.appearance.layout = layout;
             model.appearance.sidebar_expanded = true;
+            model.appearance.sidebar_header_visible = true;
             model.appearance.sidebar_focus = true;
             model
         });

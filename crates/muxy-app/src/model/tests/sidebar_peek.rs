@@ -40,6 +40,7 @@ fn open_boot(
     boot.settings.appearance.sidebar_expanded = sidebar.expanded;
     boot.settings.appearance.sidebar_collapsed_style = sidebar.collapsed;
     boot.settings.appearance.sidebar_auto_hide = sidebar.auto_hide;
+    boot.settings.appearance.sidebar_header_visible = true;
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.simulate_resize(size(px(1200.0), px(800.0)));
     cx.update(|window, _| window.activate_window());

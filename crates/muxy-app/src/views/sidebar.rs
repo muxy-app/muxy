@@ -1,6 +1,6 @@
+mod background;
 mod island;
 mod resize;
-mod vibrancy;
 pub(super) mod worktrees;
 
 pub(super) use island::layer as island;
@@ -174,9 +174,7 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
     let header = header(model, cx);
     let contents = match model.appearance.layout {
         AppLayout::ProjectFocused => project_list(model, cx),
-        AppLayout::TabFocused | AppLayout::AgentsFocused => {
-            tab_sidebar::contents(model, window, cx)
-        }
+        AppLayout::TabFocused => tab_sidebar::contents(model, window, cx),
     };
     div()
         .debug_selector(|| "workspace-sidebar".into())
@@ -749,11 +747,12 @@ impl AppModel {
                 projects,
             }];
         }
+        let heading = self.sidebar_server_headings();
         self.sidebar_servers()
             .into_iter()
             .map(|server| ServerGroup {
                 server,
-                heading: true,
+                heading,
                 projects: if self.server_expanded(server) {
                     self.listed_parents_on(server)
                         .into_iter()
@@ -838,6 +837,11 @@ pub(super) fn server_heading(
         .button_interaction(cx.listener(move |model, _, _, cx| {
             model.toggle_server_group(server, cx);
         }))
+        .child({
+            let badge = format!("sidebar-server-status-{server}");
+            super::remote_servers::dot(server_status_color(server, model), model)
+                .debug_selector(move || badge.clone())
+        })
         .on_mouse_down(
             gpui::MouseButton::Right,
             cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
@@ -913,6 +917,17 @@ fn server_menu_button(
         .into_any_element()
 }
 
+fn server_status_color(server: ServerId, model: &AppModel) -> Hsla {
+    if let Some(remote) = model
+        .remote_servers()
+        .into_iter()
+        .find(|remote| remote.entry.id == server)
+    {
+        return super::remote_servers::status_color(&remote, model);
+    }
+    super::remote_servers::status_tone(model.status_of(server), false, model)
+}
+
 fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
     if let Some(remote) = model
         .remote_servers()
@@ -947,7 +962,7 @@ fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
 }
 
 fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    if !model.appearance.sidebar_expanded {
+    if !model.appearance.sidebar_expanded || !model.appearance.sidebar_header_visible {
         return div().into_any_element();
     }
     let m = model.metrics;
@@ -1125,11 +1140,6 @@ fn layout_selector(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                     Item::action(tr!("Tab Focused"), Command::Layout(AppLayout::TabFocused))
                         .checked_if(model.appearance.layout == AppLayout::TabFocused),
                     Item::action(
-                        tr!("Agents Focused"),
-                        Command::Layout(AppLayout::AgentsFocused),
-                    )
-                    .checked_if(model.appearance.layout == AppLayout::AgentsFocused),
-                    Item::action(
                         if model.appearance.agents_panel_visible {
                             tr!("Hide agents panel")
                         } else {
@@ -1229,7 +1239,11 @@ fn project_list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                 .flex_col()
                 .px(if wide { m.spacing3() } else { m.spacing4() })
                 .gap(if wide { m.spacing2() } else { m.spacing3() })
-                .pt(if wide { m.spacing5() } else { m.spacing2() })
+                .pt(if wide && model.appearance.sidebar_header_visible {
+                    m.spacing5()
+                } else {
+                    m.spacing2()
+                })
                 .pb(m.spacing3())
                 .when(!wide, Styled::items_center)
                 .children(rows)

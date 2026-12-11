@@ -470,17 +470,11 @@ fn move_pointer(
     if target != last_target
         && let Some(target) = target
     {
-        if source == Source::Sidebar
-            && model.appearance.layout == muxy_app_core::settings::AppLayout::AgentsFocused
-        {
-            model.move_agent_tab(tab, target, cx);
-        } else {
-            model.move_tab(tab, target, cx);
-        }
+        model.move_tab(tab, target, cx);
         let project = model.state.current_project();
         let order: Vec<_> = match source {
             Source::Strip => project.group_tabs(tab),
-            Source::Sidebar => model.sidebar_tabs(project).map(|tab| tab.id).collect(),
+            Source::Sidebar => project.listed_tabs().map(|tab| tab.id).collect(),
         };
         model.tab_drag.slides.shift(&order, axis);
     }

@@ -4,8 +4,8 @@ use crate::model::preferences::{AgentsPanelToggle, Change, WorktreeToggle};
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement};
 use muxy_app_core::localization;
 use muxy_app_core::settings::{
-    AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CloseBehavior, InterfaceSize,
-    SidebarCollapsedStyle,
+    AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, AppLayout, CloseBehavior,
+    InterfaceSize, SidebarCollapsedStyle,
 };
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::l10n::tr_key;
@@ -148,6 +148,9 @@ pub(super) fn rows(
     if category == Category::Appearance && pane.matches(category, tr_key!("Active sidebar")) {
         rows.push(active_sidebar(pane, cx));
     }
+    if category == Category::Appearance && pane.matches(category, tr_key!("Sidebar layout")) {
+        rows.push(sidebar_layout(pane, cx));
+    }
     if category == Category::Appearance && pane.matches(category, tr_key!("Auto-hide sidebar")) {
         rows.push(pane.row(
             "sidebar-auto-hide",
@@ -156,36 +159,6 @@ pub(super) fn rows(
                 "sidebar-auto-hide",
                 appearance.sidebar_auto_hide,
                 Change::SidebarAutoHide(!appearance.sidebar_auto_hide),
-                cx,
-            ),
-        ));
-    }
-    if category == Category::Appearance && pane.matches(category, tr_key!("Sidebar vibrancy")) {
-        rows.push(pane.row(
-            "sidebar-vibrancy",
-            tr_key!("Sidebar vibrancy"),
-            pane.toggle(
-                "sidebar-vibrancy",
-                appearance.sidebar_vibrancy,
-                Change::SidebarVibrancy(!appearance.sidebar_vibrancy),
-                cx,
-            ),
-        ));
-    }
-    if category == Category::Appearance && pane.matches(category, tr_key!("Sidebar vibrancy level"))
-    {
-        rows.push(pane.row(
-            "sidebar-vibrancy-level",
-            tr_key!("Sidebar vibrancy level"),
-            pane.slider(
-                Slider::new(
-                    "sidebar-vibrancy-level",
-                    (0.0, 100.0),
-                    1.0,
-                    "%",
-                    Commit::Field,
-                ),
-                f32::from(appearance.sidebar_vibrancy_level),
                 cx,
             ),
         ));
@@ -226,6 +199,18 @@ pub(super) fn rows(
                 "sidebar-servers",
                 appearance.sidebar_remote_servers,
                 Change::SidebarServers(!appearance.sidebar_remote_servers),
+                cx,
+            ),
+        ));
+    }
+    if category == Category::Appearance && pane.matches(category, tr_key!("Show sidebar header")) {
+        rows.push(pane.row(
+            "sidebar-header",
+            tr_key!("Show sidebar header"),
+            pane.toggle(
+                "sidebar-header",
+                appearance.sidebar_header_visible,
+                Change::SidebarHeader(!appearance.sidebar_header_visible),
                 cx,
             ),
         ));
@@ -560,6 +545,35 @@ fn interface_size(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyEle
                         "extra_large" => InterfaceSize::ExtraLarge,
                         "huge" => InterfaceSize::Huge,
                         _ => InterfaceSize::Regular,
+                    },
+                )));
+            }),
+        ),
+    )
+}
+
+fn sidebar_layout(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+    pane.row(
+        "sidebar-layout",
+        tr_key!("Sidebar layout"),
+        controls::segmented(
+            pane.style(),
+            "sidebar-layout",
+            &tr!("Sidebar layout"),
+            &[
+                Choice::new("project", tr!("Project Focused")),
+                Choice::new("tab", tr!("Tab Focused")),
+            ],
+            match pane.snapshot.settings.appearance.layout {
+                AppLayout::ProjectFocused => "project",
+                AppLayout::TabFocused => "tab",
+            },
+            cx.listener(|_, selected: &gpui::SharedString, _, cx| {
+                cx.emit(SettingsEvent::Change(Change::Layout(
+                    if selected.as_ref() == "tab" {
+                        AppLayout::TabFocused
+                    } else {
+                        AppLayout::ProjectFocused
                     },
                 )));
             }),

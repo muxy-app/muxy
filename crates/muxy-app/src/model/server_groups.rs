@@ -18,8 +18,13 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn sidebar_server_headings(&self) -> bool {
+        self.appearance.sidebar_remote_servers && !self.settings.servers.is_empty()
+    }
+
     pub(crate) fn server_expanded(&self, server: ServerId) -> bool {
-        self.appearance.server_expanded(server)
+        (server.is_local() && !self.sidebar_server_headings())
+            || self.appearance.server_expanded(server)
     }
 
     pub(crate) fn toggle_server_group(&mut self, server: ServerId, cx: &mut Context<Self>) {

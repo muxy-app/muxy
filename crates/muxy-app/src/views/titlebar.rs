@@ -326,12 +326,19 @@ pub(crate) fn navigation(
                         .child(arrow(model, true, cx))
                 })
             } else {
-                bar.gap(m.spacing1())
-                    .when(arrows, |bar| {
-                        bar.child(arrow(model, false, cx))
-                            .child(arrow(model, true, cx))
-                    })
+                bar.justify_between()
+                    .pl(toggle_inset(m))
                     .child(toggle)
+                    .when(arrows, |bar| {
+                        bar.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(m.spacing1())
+                                .child(arrow(model, false, cx))
+                                .child(arrow(model, true, cx)),
+                        )
+                    })
             }
         })
         .into_any_element()
@@ -380,26 +387,29 @@ pub(crate) fn initial_traffic_lights(
     traffic_light_position(Metrics::new(appearance.interface_size.multiplier()), 1.0)
 }
 
+fn toggle_inset(m: Metrics) -> Pixels {
+    if cfg!(target_os = "macos") {
+        m.traffic_light_width() + m.spacing4()
+    } else {
+        m.spacing4()
+    }
+}
+
 pub(super) fn navigation_width(model: &AppModel, _: &Window) -> f32 {
     let m = model.metrics;
-    let hidden_arrows = if model.appearance.top_bar_buttons_visible {
-        0.0
-    } else {
-        f32::from(m.scaled(22.0) * 2.0)
-            + if cfg!(target_os = "linux") {
-                0.0
-            } else {
-                f32::from(m.spacing1() * 2.0)
-            }
-    };
+    let arrows = model.appearance.top_bar_buttons_visible;
+    let button = m.scaled(22.0);
     let width = if cfg!(target_os = "linux") {
-        m.sidebar_collapsed_width() + m.scaled(52.0)
-    } else if cfg!(target_os = "macos") {
-        m.traffic_light_width() + m.navigation_arrows_width()
+        m.sidebar_collapsed_width() + m.scaled(52.0) - if arrows { px(0.0) } else { button * 2.0 }
     } else {
-        m.navigation_arrows_width()
+        let arrows = if arrows {
+            m.spacing4() + button * 2.0 + m.spacing1()
+        } else {
+            px(0.0)
+        };
+        toggle_inset(m) + button + arrows + m.spacing4()
     };
-    f32::from(width) - hidden_arrows
+    f32::from(width)
 }
 
 fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElement {

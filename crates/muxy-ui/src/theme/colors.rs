@@ -67,10 +67,8 @@ impl Theme {
     }
 
     pub fn sidebar(&self) -> Hsla {
-        blend(
-            self.fg_alpha(if self.bg.l > 0.5 { 0.052 } else { 0.037 }),
-            self.bg,
-        )
+        let alpha = if self.bg.l > 0.5 { 0.04 } else { 0.25 };
+        blend(gpui::hsla(0.0, 0.0, 0.0, alpha), self.bg)
     }
 
     pub fn sunken(&self) -> Hsla {

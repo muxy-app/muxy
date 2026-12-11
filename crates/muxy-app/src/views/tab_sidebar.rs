@@ -104,18 +104,9 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn sidebar_tabs<'a>(
-        &'a self,
-        project: &'a Project,
-    ) -> impl Iterator<Item = &'a Tab> {
-        project.listed_tabs().filter(|tab| {
-            self.appearance.layout != AppLayout::AgentsFocused || self.agent_tab_pane(tab).is_some()
-        })
-    }
-
     pub(crate) fn tab_sidebar_groups(&self) -> Vec<(super::sidebar::ServerGroup<'_>, usize)> {
         let listed = |project: &&Project| {
-            self.appearance.sidebar_focus || self.sidebar_tabs(project).next().is_some()
+            self.appearance.sidebar_focus || project.listed_tabs().next().is_some()
         };
         self.sidebar_groups()
             .into_iter()
@@ -181,7 +172,11 @@ pub(super) fn contents(
     let mut rows = div()
         .flex()
         .flex_col()
-        .pt(model.metrics.spacing5())
+        .pt(if model.appearance.sidebar_header_visible {
+            model.metrics.spacing5()
+        } else {
+            model.metrics.spacing2()
+        })
         .pb(model.metrics.spacing3());
     for (position, (group, without_tabs)) in model.tab_sidebar_groups().into_iter().enumerate() {
         if group.heading {
@@ -208,7 +203,7 @@ pub(super) fn contents(
                 cx,
             ));
         }
-        if group.heading && model.server_expanded(group.server) && !model.appearance.sidebar_focus {
+        if model.server_expanded(group.server) && !model.appearance.sidebar_focus {
             rows = rows.child(add_project_button(group.server, model, cx));
         }
     }
@@ -345,7 +340,7 @@ fn project_group(
         .flex_col()
         .child(project_header(project, model, cx));
     if expanded && !missing {
-        let tabs: Vec<_> = model.sidebar_tabs(project).collect();
+        let tabs: Vec<_> = project.listed_tabs().collect();
         let measured: Vec<_> = tabs.iter().map(|tab| tab.id).collect();
         let slides = model.tab_drag.slides.clone();
         group = group.child(
@@ -668,14 +663,7 @@ fn tab_row(
             .terminal(&pane.id)
             .is_some_and(|pane| pane.view.read(cx).bell_flashing)
     });
-    let agent = (model.appearance.layout == AppLayout::AgentsFocused)
-        .then(|| model.agent_tab_pane(tab))
-        .flatten();
-    let agent_pane = agent.map(|(pane, _)| pane.id);
-    let title = agent_pane.map_or_else(
-        || model.webview_title(tab, cx),
-        |pane| tab.title(Some(pane)),
-    );
+    let title = model.webview_title(tab, cx);
     let color = tab
         .color
         .as_ref()
@@ -700,9 +688,6 @@ fn tab_row(
             AccessibleAction::Click,
             client_press(cx, move |model, window, cx| {
                 model.select_tab(id, cx);
-                if let Some(pane) = agent_pane {
-                    model.focus_pane(pane, cx);
-                }
                 model.focus_active(window, cx);
             }),
         )
@@ -753,9 +738,6 @@ fn tab_row(
                 cx.stop_propagation();
                 model.begin_tab_drag(id, event.position, tab_strip::drag::Source::Sidebar, cx);
                 model.select_tab(id, cx);
-                if let Some(pane) = agent_pane {
-                    model.focus_pane(pane, cx);
-                }
                 model.focus_active(window, cx);
             }),
         )
@@ -793,16 +775,12 @@ fn tab_row(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(if let Some((_, agent)) = agent {
-                    tab_activity::provider_icon(agent.provider, m.icon_sm(), model)
-                } else {
-                    tab_activity::icon(
-                        tab,
-                        model,
-                        m.icon_sm(),
-                        webview_tab_icon(tab, model, active, cx),
-                    )
-                }),
+                .child(tab_activity::icon(
+                    tab,
+                    model,
+                    m.icon_sm(),
+                    webview_tab_icon(tab, model, active, cx),
+                )),
         )
         .child(
             div()

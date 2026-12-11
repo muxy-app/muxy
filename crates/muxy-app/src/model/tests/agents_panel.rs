@@ -905,11 +905,11 @@ fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_docked_panel_lines_up_with_the_agents_focused_sidebar(cx: &mut TestAppContext) {
+fn the_docked_panel_lines_up_with_the_tab_focused_sidebar(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     cx.simulate_resize(size(px(1200.0), px(800.0)));
     let tab = view.update(cx, |model, cx| {
-        model.appearance.layout = muxy_app_core::settings::AppLayout::AgentsFocused;
+        model.appearance.layout = muxy_app_core::settings::AppLayout::TabFocused;
         model.appearance.sidebar_expanded = true;
         model.appearance.agents_panel_visible = true;
         model
@@ -918,7 +918,7 @@ fn the_docked_panel_lines_up_with_the_agents_focused_sidebar(cx: &mut TestAppCon
             .insert(fixture.root, true);
         cx.notify();
         let root = model.state.project(fixture.root).expect("root");
-        model.sidebar_tabs(root).next().expect("agent tab").id
+        root.listed_tabs().next().expect("agent tab").id
     });
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();

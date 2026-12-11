@@ -181,7 +181,6 @@
 "Agent" = "Agent";
 "Agent Sessions" = "Agent Sessions";
 "Agents" = "Agents";
-"Agents Focused" = "Agents Focused";
 "Agents Panel" = "Agents Panel";
 "Agents panel" = "Agents panel";
 "Agents panel density" = "Agents panel density";
@@ -445,7 +444,7 @@
 "Choose Logo" = "Choose Logo";
 "Choose Muxy backup or 1.x settings.json" = "Choose Muxy backup or 1.x settings.json";
 "Choose Provider for %@" = "Choose Provider for %@";
-"Choose Tab Focused from the layout menu at the top of the expanded sidebar to list every project's tabs there. By default, ⌘1–⌘9 then select tabs across projects." = "Choose Tab Focused from the layout menu at the top of the expanded sidebar to list every project's tabs there. By default, ⌘1–⌘9 then select tabs across projects.";
+"Choose Tab Focused in Settings → Appearance → Sidebar layout to list every project's tabs in the sidebar. By default, ⌘1–⌘9 then select tabs across projects." = "Choose Tab Focused in Settings → Appearance → Sidebar layout to list every project's tabs in the sidebar. By default, ⌘1–⌘9 then select tabs across projects.";
 "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch." = "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch.";
 "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded." = "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded.";
 "Choose a branch…" = "Choose a branch…";
@@ -843,7 +842,6 @@
 "Enter a summary of up to 10,000 characters" = "Enter a summary of up to 10,000 characters";
 "Enter a title of up to 256 characters" = "Enter a title of up to 256 characters";
 "Enter a user name without @ or :" = "Enter a user name without @ or :";
-"Enter a whole number from 0 to 100" = "Enter a whole number from 0 to 100";
 "Enter a worktree name." = "Enter a worktree name.";
 "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address" = "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address";
 "Enter the password to test logging in with it." = "Enter the password to test logging in with it.";
@@ -1017,7 +1015,6 @@
 "House" = "House";
 "House Fill" = "House Fill";
 "How much heavier text is drawn when Thicken font is on." = "How much heavier text is drawn when Thicken font is on.";
-"How much of the macOS background effect shows through the theme color, from 0 to 100. Collapsed sidebars stay solid." = "How much of the macOS background effect shows through the theme color, from 0 to 100. Collapsed sidebars stay solid.";
 "How opaque the cursor is." = "How opaque the cursor is.";
 "Huge" = "Huge";
 "Icon" = "Icon";
@@ -1114,7 +1111,7 @@
 "Keep Waiting" = "Keep Waiting";
 "Keep a layout in .muxy/layouts to reopen the same workspace." = "Keep a layout in .muxy/layouts to reopen the same workspace.";
 "Keep extension icons that ask for the rail in a column on the right, opened from the top bar. Off puts them in the top bar." = "Keep extension icons that ask for the rail in a column on the right, opened from the top bar. Off puts them in the top bar.";
-"Keep projects without tabs shown after a restart in Tab Focused and Agents Focused." = "Keep projects without tabs shown after a restart in Tab Focused and Agents Focused.";
+"Keep projects without tabs shown after a restart in Tab Focused." = "Keep projects without tabs shown after a restart in Tab Focused.";
 "Keep terminals running after quitting" = "Keep terminals running after quitting";
 "Keep working directory" = "Keep working directory";
 "Key" = "Key";
@@ -1156,6 +1153,7 @@
 "List each agent and open its pane, or each project and worktree running agents and open it." = "List each agent and open its pane, or each project and worktree running agents and open it.";
 "List other computers' servers and their projects under this computer's. When off, the sidebar shows only this computer's projects; the Servers button still manages the others." = "List other computers' servers and their projects under this computer's. When off, the sidebar shows only this computer's projects; the Servers button still manages the others.";
 "List program names, such as claude or nvim, separated by commas" = "List program names, such as claude or nvim, separated by commas";
+"List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused)." = "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused).";
 "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees." = "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.";
 "Listening on port %lld" = "Listening on port %lld";
 "Little to set up" = "Little to set up";
@@ -1886,16 +1884,18 @@
 "Show other servers in the sidebar" = "Show other servers in the sidebar";
 "Show pane headers" = "Show pane headers";
 "Show project colors" = "Show project colors";
-"Show project icons or hide the sidebar in Project Focused. Tab Focused and Agents Focused always hide it when collapsed." = "Show project icons or hide the sidebar in Project Focused. Tab Focused and Agents Focused always hide it when collapsed.";
+"Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed." = "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed.";
 "Show project names alongside their icons in the workspace sidebar." = "Show project names alongside their icons in the workspace sidebar.";
 "Show rail" = "Show rail";
 "Show recently used paths" = "Show recently used paths";
 "Show sidebar footer" = "Show sidebar footer";
+"Show sidebar header" = "Show sidebar header";
 "Show status bar" = "Show status bar";
 "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette." = "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.";
 "Show the agents panel, or its button when the sidebar is collapsed." = "Show the agents panel, or its button when the sidebar is collapsed.";
 "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way." = "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.";
 "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way." = "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.";
+"Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette." = "Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette.";
 "Show tips" = "Show tips";
 "Show top bar buttons" = "Show top bar buttons";
 "Show unread completion counts beside worktrees." = "Show unread completion counts beside worktrees.";
@@ -1903,8 +1903,7 @@
 "Show “%@”" = "Show “%@”";
 "Shown in the sidebar" = "Shown in the sidebar";
 "Shows only the current project in the sidebar, or every project again." = "Shows only the current project in the sidebar, or every project again.";
-"Sidebar vibrancy" = "Sidebar vibrancy";
-"Sidebar vibrancy level" = "Sidebar vibrancy level";
+"Sidebar layout" = "Sidebar layout";
 "Size" = "Size";
 "Skip Tour" = "Skip Tour";
 "Skip whenever you like. You can replay it from the command palette." = "Skip whenever you like. You can replay it from the command palette.";
@@ -2170,6 +2169,7 @@
 "Turn On Push Notifications?" = "Turn On Push Notifications?";
 "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours." = "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours.";
 "Turn on Allow clients in Settings → Servers to copy a pairing link." = "Turn on Allow clients in Settings → Servers to copy a pairing link.";
+"Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "Type" = "Type";
 "Type or speak…" = "Type or speak…";
 "Unassign" = "Unassign";
@@ -2246,14 +2246,12 @@
 "Use a port from 1 to 65535" = "Use a port from 1 to 65535";
 "Use a port from 1024 to 65535" = "Use a port from 1024 to 65535";
 "Use a specific font for a Unicode range, such as U+E000-U+F8FF for icons." = "Use a specific font for a Unicode range, such as U+E000-U+F8FF for icons.";
-"Use a translucent macOS background while the sidebar is expanded." = "Use a translucent macOS background while the sidebar is expanded.";
 "Use an absolute folder path of at most 4096 bytes, without NUL characters." = "Use an absolute folder path of at most 4096 bytes, without NUL characters.";
 "Use an absolute shell path and a history budget between 0 and 65536 MiB" = "Use an absolute shell path and a history budget between 0 and 65536 MiB";
 "Use both Option keys, neither, or just one as the terminal Alt modifier." = "Use both Option keys, neither, or just one as the terminal Alt modifier.";
 "Use bright ANSI colors for bold text in the first eight palette colors." = "Use bright ANSI colors for bold text in the first eight palette colors.";
 "Use existing branch" = "Use existing branch";
 "Use for the whole app" = "Use for the whole app";
-"Use the filter at the top of the expanded sidebar to show one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Use the filter at the top of the expanded sidebar to show one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "User" = "User";
 "Value" = "Value";
 "Version" = "Version";

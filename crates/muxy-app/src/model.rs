@@ -217,7 +217,6 @@ pub(crate) struct AppModel {
     #[cfg(test)]
     pub(crate) window_move_cancels: usize,
     #[cfg(target_os = "macos")]
-    pub(crate) sidebar_vibrancy: Option<muxy_ui::vibrancy::SidebarVibrancy>,
     pub(crate) overlay_subscription: Option<Subscription>,
     pub(crate) picker_search: crate::picker::search::SearchService,
     pub(crate) navigation: crate::navigation::Navigation,
@@ -812,7 +811,6 @@ impl AppModel {
             #[cfg(test)]
             window_move_cancels: 0,
             #[cfg(target_os = "macos")]
-            sidebar_vibrancy: None,
             overlay_subscription: None,
             picker_search: crate::picker::search::SearchService::default(),
             navigation: crate::navigation::Navigation::default(),
@@ -1525,19 +1523,6 @@ impl AppModel {
                 Ok(()) => self.changed(cx),
                 Err(error) => self.fail(error.to_string(), cx),
             }
-        }
-    }
-
-    pub(crate) fn move_agent_tab(&mut self, from: TabId, to: TabId, cx: &mut Context<Self>) {
-        let project = self.state.current_project();
-        let id = project.id;
-        let visible: Vec<_> = self.sidebar_tabs(project).map(|tab| tab.id).collect();
-        if !visible.contains(&from) || !visible.contains(&to) {
-            return;
-        }
-        match self.state.move_visible_tab(id, from, to, &visible) {
-            Ok(()) => self.changed(cx),
-            Err(error) => self.fail(error.to_string(), cx),
         }
     }
 

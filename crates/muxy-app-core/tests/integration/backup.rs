@@ -40,7 +40,7 @@ fn one_x_settings_keep_unrelated_preferences_and_skip_unsupported_values() {
     );
     assert_eq!(
         settings.appearance.layout,
-        muxy_app_core::settings::AppLayout::AgentsFocused
+        muxy_app_core::settings::AppLayout::TabFocused
     );
     assert_eq!(settings.appearance.extension_sidebar, "workspace-nav");
     assert!(settings.appearance.rail_expanded);

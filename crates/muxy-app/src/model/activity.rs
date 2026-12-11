@@ -91,16 +91,6 @@ impl AppModel {
             .find(|agent| agent.session == session)
     }
 
-    pub(crate) fn agent_tab_pane<'a>(
-        &'a self,
-        tab: &'a muxy_app_core::Tab,
-    ) -> Option<(&'a muxy_app_core::Pane, &'a AgentActivity)> {
-        tab.panes
-            .iter()
-            .filter_map(|pane| Some((pane, self.pane_agent(pane.id)?)))
-            .min_by_key(|(pane, _)| Some(pane.id) != self.state.window().active_pane)
-    }
-
     pub(super) fn session_pane(
         &self,
         server: ServerId,

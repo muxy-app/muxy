@@ -148,7 +148,7 @@ declare namespace Muxy {
     composer: boolean;
     quickTerminal: boolean;
     floatsHidden: boolean;
-    layout: "project" | "tab" | "agents";
+    layout: "project" | "tab";
   }
 
   interface ModalItem {

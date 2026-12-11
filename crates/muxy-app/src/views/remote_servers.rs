@@ -95,13 +95,17 @@ pub(crate) struct PasswordPrompt {
 }
 
 pub(crate) fn status_color(server: &RemoteServer, model: &AppModel) -> Hsla {
+    status_tone(server.status, server.error.is_some(), model)
+}
+
+pub(crate) fn status_tone(status: ServerStatus, failed: bool, model: &AppModel) -> Hsla {
     let theme = &model.theme;
-    match server.status {
+    match status {
         ServerStatus::Connected => theme.accent,
         ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
             theme.warning
         }
-        ServerStatus::Disconnected if server.error.is_some() => theme.danger,
+        ServerStatus::Disconnected if failed => theme.danger,
         ServerStatus::Disconnected => theme.fg_dim,
     }
 }

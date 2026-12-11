@@ -37,14 +37,17 @@ can't be removed. `Cmd+N` opens a tab in Home.
 ## Sidebar
 
 - `Cmd+B` shows or hides the sidebar.
-- Pick a layout from the sidebar header:
+- Pick a layout in **Settings → Appearance → Sidebar layout**:
   - **Project Focused** (default): projects, with worktrees under them.
   - **Tab Focused**: projects with their tabs listed in the sidebar.
-  - **Agents Focused**: only tabs running an [AI agent](ai-agents.md).
-- In Tab Focused and Agents Focused, projects without tabs hide behind **N more
+- The sidebar header holds the workspace filter and the sort and layout menus.
+  It is hidden by default; turn on **Settings → Appearance → Show sidebar
+  header** to show it.
+- In Tab Focused, projects without tabs hide behind **N more
   projects** at the bottom. Turn on **Settings → Appearance → Remember shown
   projects without tabs** to keep them shown after a restart.
-- Sort by **Manual Order** and drag to reorder, or by **Name**.
+- Sort from the header's sort menu by **Manual Order** and drag to reorder, or
+  by **Name**.
 - Drop a dragged tab or pane on a project to move it there as a new tab. See
   [Moving tabs and panes](../product/app-model.md#moving-tabs-and-panes).
 - `Ctrl+1`–`Ctrl+9` jumps to a project. Hold a modifier to see the numbers.
@@ -52,7 +55,8 @@ can't be removed. `Cmd+N` opens a tab in Home.
 ## Workspaces
 
 A workspace is a named filter for the sidebar. Create one from the workspace
-menu in the sidebar header. Add projects from a project's **Workspaces** menu.
+menu in the sidebar header, or switch between them with **Switch Workspace** in
+the command palette. Add projects from a project's **Workspaces** menu.
 A project can be in any number of workspaces. Deleting a workspace never
 removes its projects.
 
