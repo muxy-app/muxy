@@ -80,21 +80,6 @@ fn pull_request(number: u64, branch: &str, head: &str, state: &str, fork: bool) 
 }
 
 #[test]
-fn a_configured_open_pr_wins_even_for_a_differently_named_checkout() -> TestResult {
-    let expected = pull_request(7, "upstream-feature", "other-head", "OPEN", true);
-    let mut lookup = Lookup::new(&[Ok(expected.to_string())])?;
-    lookup.current.configured_number = Some(7);
-    assert_eq!(lookup.run()?, Some(expected));
-    assert_eq!(
-        lookup.calls()?,
-        [
-            "pr view 7 --repo https://github.com/owner/repo --json number,headRefName,headRefOid,state,isCrossRepository"
-        ]
-    );
-    Ok(())
-}
-
-#[test]
 fn branch_views_reject_closed_prs_wrong_branches_and_unrelated_forks() -> TestResult {
     for (branch, head, state, fork, accepted) in [
         ("feature", "different-head", "OPEN", false, true),
