@@ -19,13 +19,16 @@ connected, amber while connecting or restarting, red after an error, and dim
 when offline. Clicking it expands or collapses its Home and projects. This computer's starts expanded and
 the others collapsed; each app remembers the choice in `settings.toml`. Opening
 something in a collapsed server expands it, and expanding a server whose
-projects aren't known yet connects to it. Other computers' servers start
-disconnected each time the app opens, until you connect one or open one of its
-projects or tabs. **Show other servers in the sidebar** in Settings → Appearance
-hides the other servers' headings and projects, leaving this computer's. With
-no other server listed, the sidebar shows no heading at all, only this
-computer's projects. Remote projects are marked with their
-server and path where they show outside the sidebar.
+projects aren't known yet connects to it.
+
+The app connects to saved paired and SSH servers in the background at launch
+without opening new tabs. Servers that need a password or use a custom command
+other than plain `ssh <host>` wait for you to connect. Turn off **Show other
+servers in the sidebar** in the **Servers** popover or **Settings → Appearance**
+to hide remote headings and projects without disconnecting their servers.
+**Focus Current Project** still shows the current project, even if it is remote.
+With no other server shown, this computer's projects have no heading. Remote
+projects are marked with their server and path outside the sidebar.
 
 Terminals another client shows on this computer's server, such as another
 desktop, the terminal UI, or a phone, open here too, as tabs in their project

@@ -106,6 +106,19 @@ impl SshTarget {
         self.custom_arguments.is_some()
     }
 
+    pub fn as_plain_ssh(&self) -> Option<Self> {
+        let [destination] = self.custom_arguments.as_deref()? else {
+            return None;
+        };
+        let program = self.program.as_deref()?;
+        if !matches!(program.to_str()?, "ssh" | "/usr/bin/ssh") {
+            return None;
+        }
+        Self::new(destination)
+            .ok()
+            .map(|target| target.with_program(program))
+    }
+
     #[must_use]
     pub fn with_identity(mut self, identity: impl Into<PathBuf>) -> Self {
         self.identity = Some(identity.into());
@@ -324,6 +337,22 @@ mod tests {
             target.has_own_route().err().map(|error| error.kind()),
             Some(io::ErrorKind::Unsupported)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn commands_with_extra_options_or_a_different_program_are_not_plain_ssh() -> io::Result<()> {
+        for source in [
+            "vm ssh box",
+            "wrapper box",
+            "./ssh box",
+            "ssh -p 2222 box",
+            "ssh box command",
+            "ssh -G",
+            "ssh 'two words'",
+        ] {
+            assert!(SshTarget::custom_command(source)?.as_plain_ssh().is_none());
+        }
         Ok(())
     }
 

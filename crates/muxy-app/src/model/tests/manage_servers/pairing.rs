@@ -162,19 +162,31 @@ fn a_paired_server_is_renamed_from_its_own_form(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_revoked_pairing_waits_for_the_user(cx: &mut TestAppContext) {
-    let (boot, _, remotes) = boot_with(Vec::new());
+fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut TestAppContext) {
+    let invite = invite(1);
+    let paired = paired(3);
+    let entry = ServerEntry::paired(
+        paired.name,
+        muxy_app_core::settings::PairedServer {
+            hosts: invite.hosts,
+            port: invite.port,
+            fingerprint: muxy_core::hex::encode(&invite.fingerprint),
+            device: paired.credential.device,
+        },
+    );
+    let studio = entry.id;
+    let (boot, _, remotes) = boot_with(vec![entry]);
+    PairingTokens::set(
+        &boot.state_path.with_file_name("paired-servers.toml"),
+        studio,
+        &paired.credential.token,
+    )
+    .expect("token");
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    let studio = view.update(cx, |model, cx| {
-        connect_local(model, cx);
-        model
-            .save_paired_server(None, &PairingForm::default(), &invite(1), &paired(3), cx)
-            .expect("paired")
-    });
     let worker = remotes.borrow_mut().remove(&studio).expect("worker");
-    work(&worker);
+    let (generation, request) = worker.try_recv().expect("connect at launch");
+    assert!(matches!(request, Work::Connect));
     view.update(cx, |model, cx| {
-        let generation = model.generation(studio);
         let unpaired = Some(muxy_client::RemoteReason::Unpaired);
         model.receive(
             (

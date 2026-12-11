@@ -15,7 +15,7 @@ use muxy_ui::theme::Metrics;
 use muxy_ui::tr;
 
 use super::remote_servers::{dot, status_color, status_label};
-use super::server_menu::{Action, Servers, connect_choice, live};
+use super::server_menu::{Action, Servers, connect_choice};
 use crate::model::{AppModel, RemoteServer, ServerStatus};
 
 pub(crate) struct ServersPage {
@@ -408,7 +408,9 @@ fn select_bar(
     let offline = selected
         .iter()
         .any(|server| server.status == ServerStatus::Disconnected);
-    let connected = selected.iter().any(|server| live(server));
+    let can_disconnect = selected
+        .iter()
+        .any(|server| model.can_disconnect_remote(server.entry.id));
     let button = |id: &'static str, label: SharedString, enabled: bool, action: Action| {
         controls::button(
             style(model),
@@ -476,7 +478,7 @@ fn select_bar(
             .child(button(
                 "servers-disconnect",
                 tr!("Disconnect"),
-                connected,
+                can_disconnect,
                 Action::Disconnect,
             ))
             .child(

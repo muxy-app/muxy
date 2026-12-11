@@ -23,6 +23,7 @@ pub(crate) struct Runtime {
     pub(super) failure: Option<muxy_client::RemoteReason>,
     pub(super) install: Option<super::remote_servers::Install>,
     pub(super) target: Option<Target>,
+    pub(super) ssh_override: Option<Box<SshTarget>>,
     pub(super) retry: super::reconnect::Retry,
     pub(super) status_checks: u64,
     pub(super) password_login: bool,
@@ -50,6 +51,7 @@ impl Runtime {
             failure: None,
             install: None,
             target: None,
+            ssh_override: None,
             retry: super::reconnect::Retry::default(),
             status_checks: 0,
             password_login: false,
@@ -62,6 +64,14 @@ impl Runtime {
             progress: HashMap::new(),
             activity: activity::ActivityView::default(),
             shown: None,
+        }
+    }
+
+    pub(super) fn connection_ssh_target(&self) -> Option<&SshTarget> {
+        match (&self.ssh_override, &self.target) {
+            (Some(ssh), _) => Some(ssh),
+            (None, Some(Target::Ssh(ssh))) => Some(ssh),
+            _ => None,
         }
     }
 }
@@ -204,6 +214,21 @@ impl Servers {
         self.add(entry, generation);
     }
 
+    fn background_connection(&self, server: ServerId) -> Option<Work> {
+        let runtime = self.get(server)?;
+        runtime.work.as_ref()?;
+        match runtime.target.as_ref()? {
+            Target::Ssh(ssh) if ssh.is_custom_command() => {
+                let mut ssh = ssh.as_plain_ssh()?;
+                if let Some(proxy) = &self.proxy {
+                    ssh = ssh.with_proxy(proxy.clone());
+                }
+                Some(Work::ConnectWithSsh(Box::new(ssh)))
+            }
+            _ => Some(Work::Connect),
+        }
+    }
+
     pub(super) fn probe(&self) -> crate::boot::Probe {
         self.workers.probe()
     }
@@ -214,9 +239,15 @@ impl Servers {
 }
 
 impl AppModel {
-    pub(super) fn start_servers(&mut self) {
+    pub(super) fn start_servers(&mut self, cx: &mut Context<Self>) {
         for entry in self.settings.servers.clone() {
+            let server = entry.id;
             self.servers.add(&entry, 0);
+            if !self.server_needs_password(server)
+                && let Some(work) = self.servers.background_connection(server)
+            {
+                self.request_connection(server, work, cx);
+            }
         }
     }
 
@@ -376,12 +407,34 @@ impl AppModel {
         }
     }
 
+    pub(super) fn retry_server_connection(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        let work = self
+            .servers
+            .background_connection(server)
+            .unwrap_or(Work::Connect);
+        self.request_connection(server, work, cx);
+    }
+
     pub(super) fn connect_to_server(
         &mut self,
         server: ServerId,
         after_update: bool,
         cx: &mut Context<Self>,
     ) {
+        let work = if after_update && server.is_local() {
+            let instance = self
+                .updates
+                .server
+                .as_ref()
+                .map_or(0, |server| server.instance);
+            Work::ReconnectAfterUpdate(instance)
+        } else {
+            Work::Connect
+        };
+        self.request_connection(server, work, cx);
+    }
+
+    fn request_connection(&mut self, server: ServerId, work: Work, cx: &mut Context<Self>) {
         if self.quitting != Quitting::Idle
             || (server.is_local() && self.server_preferences.control_busy)
             || (!server.is_local() && !self.supports(Feature::SshRemotes))
@@ -394,11 +447,6 @@ impl AppModel {
             }
             return;
         }
-        let instance = self
-            .updates
-            .server
-            .as_ref()
-            .map_or(0, |server| server.instance);
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
@@ -415,10 +463,9 @@ impl AppModel {
         runtime.discarding.clear();
         runtime.catalog.cancelling.clear();
         runtime.catalog.cleanup_failure = None;
-        let work = if after_update && server.is_local() {
-            Work::ReconnectAfterUpdate(instance)
-        } else {
-            Work::Connect
+        runtime.ssh_override = match &work {
+            Work::ConnectWithSsh(ssh) => Some(ssh.clone()),
+            _ => None,
         };
         let sent = runtime
             .work
@@ -486,6 +533,9 @@ impl AppModel {
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
+        let identifying_local = server.is_local()
+            && runtime.connection != ConnectionState::Disconnected
+            && !runtime.catalog.identified;
         runtime.connection = ConnectionState::Disconnected;
         for progress in runtime.progress.values_mut() {
             progress.progress = None;
@@ -519,6 +569,9 @@ impl AppModel {
         self.forget_requests(server);
         self.forget_pane_loads(server);
         self.set_server_panes(server, PaneState::Disconnected, cx);
+        if identifying_local {
+            self.refresh_unidentified_remotes(cx);
+        }
         cx.notify();
     }
 

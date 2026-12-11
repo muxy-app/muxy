@@ -70,6 +70,44 @@ fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_servers_popover_toggles_the_saved_sidebar_visibility_without_closing_remote_tabs(
+    cx: &mut TestAppContext,
+) {
+    let (remote, project) = (ServerId::new(), ProjectId::new());
+    let (view, cx, path, _) = tab_window(vec![grouped(remote, "devbox", None)], cx);
+    let tab = view.update(cx, |model, cx| {
+        connect_remote(model, remote, vec![], &[(project, "api")], cx);
+        model.new_tab_in(project, cx);
+        model.active_tab().expect("remote tab")
+    });
+    let remote_row: &'static str = format!("remote-server-{remote}").leak();
+    for visible in [false, true] {
+        press(cx, "remote-servers-section".into());
+        assert!(cx.debug_bounds(remote_row).is_some());
+        press(cx, "remote-sidebar-visibility".into());
+        view.read_with(cx, |model, _| {
+            assert_eq!(model.sidebar_servers().contains(&remote), visible);
+            assert_eq!(
+                model
+                    .sidebar_projects()
+                    .iter()
+                    .any(|entry| entry.id == project),
+                visible
+            );
+            assert_eq!(model.active_tab(), Some(tab));
+            assert_eq!(model.status_of(remote), ServerStatus::Connected);
+        });
+        assert_eq!(
+            Settings::load(&path)
+                .expect("settings")
+                .appearance
+                .sidebar_remote_servers,
+            visible
+        );
+    }
+}
+
+#[gpui::test]
 fn searching_settings_finds_the_servers_page(cx: &mut TestAppContext) {
     let (view, cx, _, _) = tab_window(Vec::new(), cx);
     cx.update(|window, cx| view.update(cx, |model, cx| model.open_settings(window, cx)));
@@ -167,6 +205,41 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
         groups(&path).is_empty(),
         "a selected server's menu acts on all"
     );
+}
+
+#[gpui::test]
+fn disconnect_from_the_server_menu_cancels_a_waiting_startup_retry(cx: &mut TestAppContext) {
+    let remote = ServerId::new();
+    let (view, cx, _, remotes) = tab_window(vec![grouped(remote, "box", None)], cx);
+    let worker = remotes.borrow_mut().remove(&remote).expect("worker");
+    open_tab(&view, cx);
+    let (generation, request) = worker.try_recv().expect("startup request");
+    assert!(matches!(request, Work::Connect));
+    view.update(cx, |model, cx| {
+        let unreachable = Some(muxy_client::RemoteReason::Unreachable);
+        model.receive(
+            (
+                remote,
+                generation,
+                Update::ConnectFailed("offline".into(), unreachable),
+            ),
+            cx,
+        );
+    });
+    right_click(cx, format!("servers-row-{remote}"));
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.connection(remote), ConnectionState::Disconnected);
+    });
+    press(cx, "menu-label-Disconnect".into());
+    cx.executor().advance_clock(Duration::from_secs(120));
+    cx.run_until_parked();
+    assert!(
+        !work(&worker)
+            .iter()
+            .any(|work| matches!(work, Work::Connect | Work::ConnectWithSsh(_)))
+    );
+    view.update(cx, |model, cx| model.connect_remote_server(remote, cx));
+    assert!(matches!(worker.try_recv(), Ok((_, Work::Connect))));
 }
 
 #[gpui::test]

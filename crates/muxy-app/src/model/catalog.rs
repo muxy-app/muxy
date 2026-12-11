@@ -127,7 +127,19 @@ impl AppModel {
         result: Result<CatalogPage, ClientError>,
         cx: &mut Context<Self>,
     ) {
-        let local = ServerId::local();
+        let identifying_local = server.is_local() && !self.servers.local.catalog.identified;
+        self.apply_catalog_result(server, result, cx);
+        if identifying_local {
+            self.refresh_unidentified_remotes(cx);
+        }
+    }
+
+    fn apply_catalog_result(
+        &mut self,
+        server: ServerId,
+        result: Result<CatalogPage, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
@@ -154,7 +166,7 @@ impl AppModel {
         } else if page.revision < self.state.catalog_revision(server) {
             return;
         }
-        if !server.is_local() && self.state.server_identity(local).is_none() {
+        if self.waiting_for_local_catalog(server) {
             return;
         }
         if self
@@ -165,22 +177,47 @@ impl AppModel {
             self.refresh_catalog(server, cx);
             return;
         }
-        let first = self.state.server_identity(server).is_none();
-        if !self.take_catalog(server, &page, cx) {
+        if self.take_catalog(server, &page, cx) {
+            self.finish_catalog(server, page.revision, cx);
+        }
+    }
+
+    pub(super) fn receive_restore_sessions(
+        &mut self,
+        result: Result<Vec<muxy_protocol::SessionInfo>, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
+        let local = ServerId::local();
+        if !self.ready(local) {
             return;
         }
+        self.servers.local.catalog.pending = false;
+        let sessions = match result {
+            Ok(sessions) => sessions,
+            Err(error) => {
+                self.disconnect(local, cx);
+                self.server_problem(local, error.to_string(), cx);
+                self.connect_server(local, cx);
+                return;
+            }
+        };
+        self.updates.sessions = sessions.len();
+        self.servers.local.catalog.restore = Some(sessions);
+        let revision = self.state.catalog_revision(local);
+        if self.servers.local.catalog.dirty > revision {
+            self.refresh_catalog(local, cx);
+        } else {
+            self.finish_catalog(local, revision, cx);
+            self.refresh_unidentified_remotes(cx);
+        }
+    }
+
+    fn finish_catalog(&mut self, server: ServerId, revision: u64, cx: &mut Context<Self>) {
         if let Some(runtime) = self.servers.get_mut(server) {
             runtime.catalog.identified = true;
         }
         self.prune_dismissed(server, cx);
         self.sync_session_names(cx);
-        if server.is_local() && first {
-            for remote in self.servers.ids() {
-                if self.state.server_identity(remote).is_none() {
-                    self.refresh_catalog(remote, cx);
-                }
-            }
-        }
         if !self.state.project_intents(server).is_empty() {
             self.replay_server_projects(server, cx);
         } else if let Some(sessions) = self
@@ -215,7 +252,7 @@ impl AppModel {
         if self
             .servers
             .get(server)
-            .is_some_and(|runtime| runtime.catalog.dirty > page.revision)
+            .is_some_and(|runtime| runtime.catalog.dirty > revision)
         {
             self.refresh_catalog(server, cx);
         }
@@ -227,20 +264,51 @@ impl AppModel {
         cx.notify();
     }
 
+    fn waiting_for_local_catalog(&self, server: ServerId) -> bool {
+        let local = &self.servers.local;
+        let identifying = match local.connection {
+            ConnectionState::Connecting => true,
+            ConnectionState::Ready => local.catalog.pending,
+            ConnectionState::Disconnected => false,
+        };
+        !server.is_local()
+            && !local.catalog.identified
+            && (self.state.server_identity(ServerId::local()).is_none()
+                || (identifying && self.state.server_identity(server).is_none()))
+    }
+
+    pub(super) fn refresh_unidentified_remotes(&mut self, cx: &mut Context<Self>) {
+        for remote in self.servers.ids() {
+            if !self.identified(remote) && !self.waiting_for_local_catalog(remote) {
+                self.refresh_catalog(remote, cx);
+            }
+        }
+    }
+
     fn take_catalog(
         &mut self,
         server: ServerId,
         page: &CatalogPage,
         cx: &mut Context<Self>,
     ) -> bool {
-        let previous = self.state.clone();
+        let alias = server
+            .is_local()
+            .then(|| self.state.provisional_alias(page.server))
+            .flatten();
+        if alias.is_some_and(|alias| self.state.catalog_revision(alias) > page.revision) {
+            self.refresh_catalog(server, cx);
+            return false;
+        }
+        let mut next = self.state.clone();
         let kept = self.kept_catalog().filter(|_| server.is_local());
         let first = self.state.server_identity(server).is_none();
         let applied = if server.is_local() {
-            self.state.apply_local_catalog(page, kept.is_some())
+            next.apply_local_catalog(page, kept.is_some())
+        } else if first && !self.servers.local.catalog.identified {
+            next.apply_provisional_catalog(server, page)
+                .map(|()| LocalCatalog::Applied)
         } else {
-            self.state
-                .apply_catalog(server, page)
+            next.apply_catalog(server, page)
                 .map(|()| LocalCatalog::Applied)
         };
         let applied = match applied {
@@ -250,9 +318,22 @@ impl AppModel {
                 return false;
             }
         };
-        if !self.save(cx) {
-            self.state = previous;
+        if !self.finish_save(muxy_app_core::store::save(&self.path, &next), cx) {
             return false;
+        }
+        if let Some(alias) = alias {
+            self.retire_remote_connection(alias, cx);
+        }
+        self.state = next;
+        if let Some(alias) = alias {
+            self.server_failed(
+                alias,
+                &AppError::DuplicateServer {
+                    server: alias,
+                    existing: server,
+                },
+                cx,
+            );
         }
         if applied != LocalCatalog::Applied
             && let Some(runtime) = self.servers.get_mut(server)
@@ -269,6 +350,10 @@ impl AppModel {
             );
         }
         self.forget_expired_calls(cx);
+        if alias.is_some() {
+            self.servers.local.catalog.pending = self.send(server, Work::ReadRestoreSessions, cx);
+            return false;
+        }
         true
     }
 

@@ -34,15 +34,16 @@ On Linux hosts that end your processes when you log out, run
 4. Expand it in the sidebar, then add projects with its **Add Project →
    Folder…**, which browses its folders.
 
-- Servers start disconnected each time Muxy opens, and their projects show
-  what was last known. Opening one of a server's projects or tabs, expanding it
-  in the sidebar before its projects are known, or **Connect** in its menu
-  connects it. So does renaming or removing one of its projects, which waits
-  for it. A server you add or pair connects right away. Its terminals that
-  have nothing to show yet say it is disconnected, with **Connect**.
-- Passwords are asked when connecting and kept only in memory until you quit.
-- A connected server that drops reconnects on its own, waiting longer each time. It stops
-  retrying when it needs you, for example for a password or a new host key.
+- Muxy connects to saved paired and SSH servers in the background when it opens,
+  without opening new tabs. Until a server connects, the sidebar shows its last
+  known projects. A server you add or pair connects right away.
+- Servers that need a password or use a [custom command](#custom-ssh-commands)
+  other than plain `ssh <host>` wait for you to connect. Open one of their
+  projects or choose **Connect**. Muxy keeps passwords in memory only until you
+  quit. Renaming or removing a remote project waits for its server to connect.
+- If a server is unreachable or its connection drops, Muxy retries with longer
+  waits. It stops retrying when it needs you, for example for a password or a
+  new host key.
 - Right-click a server in the **Servers** popover for its actions, or hover it
   and use its pencil to edit it.
 - Put servers in a **Group** from **Add Server…** or **Edit…**, or with
@@ -55,8 +56,8 @@ On Linux hosts that end your processes when you log out, run
     regroups, or forgets the ticked servers, and so does right-clicking one.
   - Each group heading connects its servers, and renames or deletes the group.
     Deleting a group keeps its servers.
-- **Disconnect** hangs up without ending terminals there. The server stays
-  disconnected until you connect it or open one of its projects.
+- **Disconnect** hangs up without ending terminals there. It stays disconnected
+  for the rest of this app run unless you use it again.
 - **Forget** a server to remove it and its projects from this app. Nothing on
   the server changes.
 - The status bar shows the current project's server, with connect, restart,
@@ -73,9 +74,14 @@ Opening something on a collapsed server, such as from
 **New Tab in Project…**, expands it, and expanding a server that hasn't listed
 its projects yet connects to it. Workspaces filter the projects under every
 heading, and **Focus Current Project** shows only the current project, without
-headings. To list only this computer's projects, turn off **Settings →
-Appearance → Show other servers in the sidebar**; the Servers button still
-manages the others, and **New Tab in Project…** still offers their projects.
+headings.
+
+Outside **Focus Current Project**, uncheck **Show other servers in the sidebar**
+in the **Servers** popover to list only this computer's projects. This changes
+the same setting as **Settings → Appearance** without disconnecting any servers
+or closing tabs.
+The popover still manages hidden servers, and **New Tab in Project…** still
+offers their projects.
 
 A remote server's Home appears under its heading only while it has tabs in
 this app. From the server's menu, choose **New Tab** to open a terminal there
@@ -120,9 +126,12 @@ swiftvm ssh my-vm
 
 Muxy runs that local program directly and appends its remote command as **one
 argument**. The prefix must include the target machine and any flags or `--`
-separator your tool needs. Muxy does not add SSH flags, a host, or a port in this
-mode. The same prefix is used for Test Connection, installation, normal
-connections, and reconnects.
+separator your tool needs. Muxy uses it as written for **Connect**, **Test
+Connection**, and installation.
+
+A command with only `ssh <host>` or `/usr/bin/ssh <host>` also connects at launch.
+Muxy uses non-interactive SSH options for that connection and automatic retries.
+Other custom commands do not connect at launch.
 
 - The tool must accept a remote shell command as its last argument and relay
   stdin/stdout unchanged **without allocating a TTY**. Interactive-shell-only

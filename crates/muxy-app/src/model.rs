@@ -871,7 +871,7 @@ impl AppModel {
         model.start_update_checks(cx);
         model.start_tips(window, cx);
         model.sync_ssh_proxy(cx);
-        model.start_servers();
+        model.start_servers(cx);
         if stopped_in_background {
             model.explain_background_stop(cx);
         }
@@ -1974,8 +1974,16 @@ impl AppModel {
     }
 
     fn save(&mut self, cx: &mut Context<Self>) -> bool {
+        self.finish_save(store::save(&self.path, &self.state), cx)
+    }
+
+    fn finish_save(
+        &mut self,
+        result: Result<(), muxy_app_core::AppError>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         self.deferred_save = None;
-        match store::save(&self.path, &self.state) {
+        match result {
             Ok(()) => true,
             Err(error) => {
                 self.fail(
@@ -2694,6 +2702,7 @@ impl AppModel {
                 self.receive_creation_cancelled(server, operation, result, cx);
             }
             Update::Catalog(result) => self.receive_catalog(server, result, cx),
+            Update::RestoreSessions(result) if local => self.receive_restore_sessions(result, cx),
             Update::ProjectMutated { operation, result } => {
                 self.receive_project_mutation(server, operation, result, cx);
             }
@@ -2843,6 +2852,7 @@ impl AppModel {
                 self.flush_before_update(server, cx);
             }
             Update::ReferencesSynced(Ok(()))
+            | Update::RestoreSessions(_)
             | Update::Flushed
             | Update::ServerChecked(_)
             | Update::ServerSettings(_)

@@ -37,13 +37,6 @@ fn item(label: SharedString, servers: Servers, action: Action) -> Item {
     Item::action(label, Command::RemoteServers(servers, action))
 }
 
-pub(crate) fn live(server: &RemoteServer) -> bool {
-    matches!(
-        server.status,
-        ServerStatus::Connected | ServerStatus::Connecting
-    )
-}
-
 pub(crate) fn connect_choice(members: &[&RemoteServer]) -> (SharedString, Action) {
     let offline = members
         .iter()
@@ -63,15 +56,18 @@ pub(crate) fn connect_choice(members: &[&RemoteServer]) -> (SharedString, Action
     (label, action)
 }
 
-fn connection_items(servers: Servers, members: &[&RemoteServer]) -> Vec<Item> {
+fn connection_items(model: &AppModel, servers: Servers, members: &[&RemoteServer]) -> Vec<Item> {
     let (label, action) = connect_choice(members);
     let mut items = vec![item(label, servers, action)];
-    let live = members.iter().filter(|server| live(server)).count();
-    if live > 0 {
-        let label = if live == 1 {
+    let count = members
+        .iter()
+        .filter(|server| model.can_disconnect_remote(server.entry.id))
+        .count();
+    if count > 0 {
+        let label = if count == 1 {
             tr!("Disconnect")
         } else {
-            tr!("Disconnect %lld Servers", live)
+            tr!("Disconnect %lld Servers", count)
         };
         items.push(item(label, servers, Action::Disconnect));
     }
@@ -114,7 +110,8 @@ fn move_items(groups: &[&str], servers: Servers, members: &[&RemoteServer]) -> V
     items
 }
 
-fn single_server_items(server: &RemoteServer, groups: &[&str], controls: bool) -> Vec<Item> {
+fn single_server_items(model: &AppModel, server: &RemoteServer, groups: &[&str]) -> Vec<Item> {
+    let controls = model.control_enabled(server.entry.id);
     let servers = Servers::One(server.entry.id);
     let mut items = vec![
         item(tr!("New Tab"), servers, Action::NewTab),
@@ -122,7 +119,7 @@ fn single_server_items(server: &RemoteServer, groups: &[&str], controls: bool) -
         item(tr!("Add Project…"), servers, Action::AddProject),
     ];
     items.extend(
-        connection_items(servers, &[server])
+        connection_items(model, servers, &[server])
             .into_iter()
             .enumerate()
             .map(|(index, row)| if index == 0 { row.separated() } else { row }),
@@ -230,9 +227,9 @@ impl AppModel {
         let groups = self.settings.server_groups();
         let items = match members.as_slice() {
             [] => return,
-            [server] => single_server_items(server, &groups, self.control_enabled(server.entry.id)),
+            [server] => single_server_items(self, server, &groups),
             several => {
-                let mut items = connection_items(servers, several);
+                let mut items = connection_items(self, servers, several);
                 items.push(Item::submenu(
                     tr!("Move to Group"),
                     move_items(&groups, servers, several),
@@ -333,7 +330,7 @@ impl AppModel {
         let named = matches!(servers, Servers::Group(Some(_)));
         let members = self.menu_members(servers);
         let members: Vec<_> = members.iter().collect();
-        let mut items = connection_items(servers, &members);
+        let mut items = connection_items(self, servers, &members);
         if named {
             items.push(item(tr!("Rename Group…"), servers, Action::RenameGroup).separated());
             items.push(item(tr!("Delete Group…"), servers, Action::DeleteGroup));
