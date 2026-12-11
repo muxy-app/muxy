@@ -97,18 +97,22 @@ fn custom_probes_and_installation_use_the_same_target_without_app_credentials(
     );
 }
 
+fn global_proxy() -> muxy_app_core::settings::ProxySettings {
+    muxy_app_core::settings::ProxySettings {
+        global: true,
+        host: "127.0.0.1".into(),
+        port: 8080,
+        ..Default::default()
+    }
+}
+
 #[gpui::test]
 fn a_saved_plain_ssh_command_connects_without_opening_a_tab(cx: &mut TestAppContext) {
     let mut entry = ServerEntry::new("devbox".into(), String::new());
     entry.ssh_command = Some("ssh dev@box".into());
     let server = entry.id;
     let (boot, _, remotes) = boot_with(vec![entry]);
-    let proxy = muxy_app_core::settings::ProxySettings {
-        global: true,
-        host: "127.0.0.1".into(),
-        port: 8080,
-        ..Default::default()
-    };
+    let proxy = global_proxy();
     proxy
         .save(&boot.state_path.with_file_name("proxy.toml"))
         .expect("saved proxy");
@@ -146,6 +150,44 @@ fn a_saved_plain_ssh_command_connects_without_opening_a_tab(cx: &mut TestAppCont
         model.set_proxy(None, cx).expect("removed proxy");
     });
     assert!(batch_connection(&direct) > generation);
+}
+
+#[gpui::test]
+fn changing_the_proxy_does_not_interrupt_a_remote_stop(cx: &mut TestAppContext) {
+    let mut entry = ServerEntry::new("devbox".into(), String::new());
+    entry.ssh_command = Some("ssh dev@box".into());
+    let server = entry.id;
+    let (boot, _, remotes) = boot_with(vec![entry]);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let worker = remotes.borrow_mut().remove(&server).expect("worker");
+    let (generation, Work::ConnectWithSsh(_)) = worker.try_recv().expect("startup connection")
+    else {
+        panic!("expected a non-interactive SSH connection");
+    };
+    view.update(cx, |model, cx| {
+        model.receive((server, generation, Update::Connected(vec![])), cx);
+        model.confirm_server_control(server, false, model.window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Stop");
+    cx.run_until_parked();
+    assert!(
+        work(&worker)
+            .iter()
+            .any(|work| matches!(work, Work::StopServer { restart: false }))
+    );
+    view.update(cx, |model, cx| {
+        model
+            .set_proxy(Some(global_proxy()), cx)
+            .expect("saved proxy");
+        assert_eq!(model.status_of(server), ServerStatus::Stopping);
+        let stopped = Update::ServerStopped {
+            restart: false,
+            result: Ok(()),
+        };
+        model.receive((server, generation, stopped), cx);
+        assert_eq!(model.status_of(server), ServerStatus::Disconnected);
+    });
 }
 
 #[gpui::test]

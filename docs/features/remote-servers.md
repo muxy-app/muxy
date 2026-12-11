@@ -76,9 +76,10 @@ its projects yet connects to it. Workspaces filter the projects under every
 heading, and **Focus Current Project** shows only the current project, without
 headings.
 
-To list only this computer's projects, open the **Servers** popover and uncheck
-**Show other servers in the sidebar**. This changes the same setting as
-**Settings → Appearance** without disconnecting any servers or closing tabs.
+Outside **Focus Current Project**, uncheck **Show other servers in the sidebar**
+in the **Servers** popover to list only this computer's projects. This changes
+the same setting as **Settings → Appearance** without disconnecting any servers
+or closing tabs.
 The popover still manages hidden servers, and **New Tab in Project…** still
 offers their projects.
 
