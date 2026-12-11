@@ -479,13 +479,6 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Interface"),
     },
     Setting {
-        id: "remember-projects-without-tabs",
-        label: tr_key!("Remember shown projects without tabs"),
-        description: tr_key!("Keep projects without tabs shown after a restart in Tab Focused."),
-        category: Category::Appearance,
-        section: tr_key!("Interface"),
-    },
-    Setting {
         id: "sidebar-servers",
         label: tr_key!("Show other servers in the sidebar"),
         description: tr_key!(

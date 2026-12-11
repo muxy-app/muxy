@@ -208,7 +208,6 @@ pub(crate) struct AppModel {
     pub(crate) project_logos: crate::views::project_editor::logo::Cache,
     pub(crate) expanded_worktrees: HashSet<ProjectId>,
     pub(crate) tab_sidebar_selection: Option<(ProjectId, Option<TabId>)>,
-    pub(crate) projects_without_tabs_shown: bool,
     pub(crate) shortcut_hints: crate::views::shortcut_hints::ShortcutHints,
     #[cfg(target_os = "macos")]
     pub(crate) window_drag: Option<muxy_ui::window_drag::WindowDrag>,
@@ -758,8 +757,6 @@ impl AppModel {
             project_icons: project_icons::ProjectIcons::default(),
             expanded_worktrees: HashSet::new(),
             tab_sidebar_selection: None,
-            projects_without_tabs_shown: boot.settings.appearance.remember_projects_without_tabs
-                && boot.settings.appearance.projects_without_tabs_shown,
             shortcut_hints: crate::views::shortcut_hints::ShortcutHints::default(),
             settings: boot.settings,
             terminal: boot.terminal,

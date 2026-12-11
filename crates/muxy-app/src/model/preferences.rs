@@ -35,7 +35,6 @@ pub(crate) enum Change {
     OpenInAppButton(bool),
     TopBarButtons(bool),
     Tips(bool),
-    RememberProjectsWithoutTabs(bool),
     SidebarServers(bool),
     SidebarHeader(bool),
     SidebarFooter(bool),
@@ -716,12 +715,6 @@ impl AppModel {
                     self.hide_tip(cx);
                 }
             }
-            Change::RememberProjectsWithoutTabs(value) => {
-                settings.appearance.remember_projects_without_tabs = value;
-                settings.appearance.projects_without_tabs_shown =
-                    value && self.projects_without_tabs_shown;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-            }
             Change::SidebarServers(value) => {
                 settings.appearance.sidebar_remote_servers = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
@@ -948,12 +941,6 @@ impl AppModel {
             || self.appearance.light_theme != settings.appearance.light_theme
             || self.appearance.interface_size != settings.appearance.interface_size;
         let language_changed = self.appearance.language != settings.appearance.language;
-        if settings.appearance.remember_projects_without_tabs
-            && settings.appearance.projects_without_tabs_shown
-                != self.appearance.projects_without_tabs_shown
-        {
-            self.projects_without_tabs_shown = settings.appearance.projects_without_tabs_shown;
-        }
         self.appearance = settings.appearance.clone();
         self.settings = settings;
         self.sync_agents_panel(cx);
@@ -1525,7 +1512,6 @@ fn change_id(change: &Change) -> &str {
         Change::OpenInAppButton(_) => "open-in-app-button",
         Change::TopBarButtons(_) => "top-bar-buttons",
         Change::Tips(_) => "tips",
-        Change::RememberProjectsWithoutTabs(_) => "remember-projects-without-tabs",
         Change::SidebarServers(_) => "sidebar-servers",
         Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",

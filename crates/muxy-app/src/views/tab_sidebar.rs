@@ -6,7 +6,6 @@ use gpui::{
 };
 use muxy_app_core::{Project, ProjectId, ProjectStatus, Tab, TabId, settings::AppLayout};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::accessibility::OnPress;
 use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::translate;
@@ -50,16 +49,21 @@ impl AppModel {
     }
 
     pub(crate) fn sync_tab_sidebar(&mut self, cx: &mut Context<Self>) {
-        let selected = (self.state.current_project().id, self.active_tab());
+        let project = self.state.current_project();
+        let selected = (project.id, self.active_tab());
         let previous = self.tab_sidebar_selection.replace(selected);
-        if previous == Some(selected) {
+        let clear_focus = self.appearance.sidebar_focus && !self.project_in_sidebar(project);
+        if previous == Some(selected) && !clear_focus {
             return;
         }
-        let project = self.state.current_project();
         let id = project.id;
         let parent = project.parent_id.unwrap_or(id);
         let switched = previous.is_none_or(|previous| previous.0 != id);
         let mut changed = false;
+        if clear_focus {
+            self.appearance.sidebar_focus = false;
+            changed = true;
+        }
         if switched {
             if self.appearance.project_recent.is_empty() {
                 let parents: std::collections::HashMap<_, _> = self
@@ -93,6 +97,7 @@ impl AppModel {
             changed = true;
         }
         if self.appearance.layout != AppLayout::ProjectFocused
+            && !project.is_remote_home()
             && (!self.appearance.tab_focused_expanded.contains_key(&id)
                 || (previous.is_some() && !self.project_expanded(id)))
         {
@@ -104,33 +109,9 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn tab_sidebar_groups(&self) -> Vec<(super::sidebar::ServerGroup<'_>, usize)> {
-        let listed = |project: &&Project| {
-            self.appearance.sidebar_focus || project.listed_tabs().next().is_some()
-        };
-        self.sidebar_groups()
-            .into_iter()
-            .map(|mut group| {
-                let without_tabs = group
-                    .projects
-                    .iter()
-                    .filter(|project| !listed(project))
-                    .count();
-                if !self.projects_without_tabs_shown {
-                    group.projects.retain(listed);
-                }
-                (group, without_tabs)
-            })
-            .collect()
-    }
-
-    pub(crate) fn toggle_projects_without_tabs(&mut self, cx: &mut Context<Self>) {
-        self.projects_without_tabs_shown = !self.projects_without_tabs_shown;
-        if self.appearance.remember_projects_without_tabs {
-            self.appearance.projects_without_tabs_shown = self.projects_without_tabs_shown;
-            self.save_appearance(cx);
-        }
-        cx.notify();
+    fn project_tabs_visible(&self, project: &Project) -> bool {
+        project.status() == ProjectStatus::Available
+            && (project.is_remote_home() || self.project_expanded(project.id))
     }
 
     pub(crate) fn navigation_tabs(&self) -> Vec<TabId> {
@@ -150,9 +131,7 @@ impl AppModel {
         }
         self.sidebar_projects()
             .into_iter()
-            .filter(|project| {
-                project.status() == ProjectStatus::Available && self.project_expanded(project.id)
-            })
+            .filter(|project| self.project_tabs_visible(project))
             .flat_map(|project| project.listed_tabs().map(|tab| tab.id))
             .collect()
     }
@@ -178,7 +157,7 @@ pub(super) fn contents(
             model.metrics.spacing2()
         })
         .pb(model.metrics.spacing3());
-    for (position, (group, without_tabs)) in model.tab_sidebar_groups().into_iter().enumerate() {
+    for (position, group) in model.sidebar_groups().into_iter().enumerate() {
         if group.heading {
             rows = rows.child(
                 div()
@@ -194,14 +173,6 @@ pub(super) fn contents(
         }
         for project in group.projects {
             rows = rows.child(project_group(project, &numbers, targets.clone(), model, cx));
-        }
-        if without_tabs > 0 {
-            rows = rows.child(projects_without_tabs_toggle(
-                group.server,
-                without_tabs,
-                model,
-                cx,
-            ));
         }
         if model.server_expanded(group.server) && !model.appearance.sidebar_focus {
             rows = rows.child(add_project_button(group.server, model, cx));
@@ -276,55 +247,6 @@ fn add_project_button(
         .into_any_element()
 }
 
-fn projects_without_tabs_toggle(
-    server: muxy_app_core::ServerId,
-    count: usize,
-    model: &AppModel,
-    cx: &mut Context<AppModel>,
-) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
-    let shown = model.projects_without_tabs_shown;
-    let label = if shown {
-        tr!("Hide projects without tabs")
-    } else if count == 1 {
-        tr!("1 more project")
-    } else {
-        tr!("%lld more projects", count)
-    };
-    let id = SharedString::from(if server.is_local() {
-        "tab-sidebar-projects-without-tabs".to_owned()
-    } else {
-        format!("tab-sidebar-projects-without-tabs-{server}")
-    });
-    div()
-        .my(m.spacing1())
-        .h(row_height(model))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .child(
-            div()
-                .id(id.clone())
-                .role(Role::Button)
-                .accessibility_id(id.clone())
-                .aria_label(label.clone())
-                .aria_expanded(shown)
-                .debug_selector(move || id.to_string())
-                .cursor_pointer()
-                .text_size(m.font_footnote())
-                .text_color(theme.fg_dim)
-                .hover(|style| style.text_color(theme.fg_muted))
-                .on_press(cx.listener(|model, _, window, cx| {
-                    model.toggle_projects_without_tabs(cx);
-                    model.focus_active(window, cx);
-                }))
-                .child(label),
-        )
-        .into_any_element()
-}
-
 fn project_group(
     project: &Project,
     numbers: &[TabId],
@@ -333,13 +255,13 @@ fn project_group(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let id = project.id;
-    let missing = project.status() == ProjectStatus::Missing;
-    let expanded = model.project_expanded(id);
     let mut group = div()
         .flex()
         .flex_col()
-        .child(project_header(project, model, cx));
-    if expanded && !missing {
+        .when(!project.is_remote_home(), |group| {
+            group.child(project_header(project, model, cx))
+        });
+    if model.project_tabs_visible(project) {
         let tabs: Vec<_> = project.listed_tabs().collect();
         let measured: Vec<_> = tabs.iter().map(|tab| tab.id).collect();
         let slides = model.tab_drag.slides.clone();

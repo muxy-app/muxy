@@ -660,7 +660,16 @@ impl AppModel {
     }
 
     pub(crate) fn project_in_sidebar(&self, project: &Project) -> bool {
-        self.project_listed(project) && (!project.is_remote_home() || !project.tabs.is_empty())
+        if !self.project_listed(project) {
+            return false;
+        }
+        if !project.is_remote_home() {
+            return true;
+        }
+        match self.appearance.layout {
+            AppLayout::ProjectFocused => !project.tabs.is_empty(),
+            AppLayout::TabFocused => project.listed_tabs().next().is_some(),
+        }
     }
 
     pub(crate) fn listed_parents(&self) -> Vec<&Project> {
