@@ -117,7 +117,7 @@ pub enum NewPaneDirectory {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ProjectSettings {
     pub remove_on_last_tab: bool,
     pub confirm_empty_project_removal: bool,

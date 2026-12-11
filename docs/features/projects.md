@@ -39,8 +39,9 @@ can't be removed. `Cmd+N` opens a tab in Home.
 - `Cmd+B` shows or hides the sidebar.
 - Pick a layout in **Settings → Appearance → Sidebar layout**.
   - **Project Focused** (the default) lists worktrees under their projects.
-  - **Tab Focused** lists local and remote projects, including those with no
-    open tabs. Open tabs appear under their project.
+  - **Tab Focused** lists local and remote projects with their tabs, including
+    projects with no open tabs. [Remote Home](remote-servers.md#in-the-sidebar)
+    has no project row. Its tabs appear directly under the server heading.
 - The sidebar header holds the workspace filter and the sort and layout menus.
   It is hidden by default; turn on **Settings → Appearance → Show sidebar
   header** to show it.
