@@ -14,7 +14,14 @@ fn new_projects_take_an_unused_color_until_every_color_is_taken() {
         }
         taken.push(project.color);
     }
-    let home = ProjectDescriptor::home(ServerPath(b"/home/dev".to_vec()));
+}
+
+#[test]
+fn clients_cannot_assign_the_v2_home_marker_on_creation() {
+    let home = ProjectDescriptor::home(ServerPath::from("/home/dev"));
     assert_eq!(home.validate(), Ok(()));
-    assert!(PROJECT_COLORS.contains(&home.color.as_str()));
+    assert_eq!(
+        muxy_protocol::ProjectMutation::Create(home).validate(),
+        Err(muxy_protocol::ErrorCode::BadRequest)
+    );
 }

@@ -33,10 +33,10 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
             });
         }
         view.read_with(cx, |model, _| {
-            assert_eq!(model.state.home().tabs.is_empty(), whole_tab);
+            assert_eq!(first_project(&model.state).tabs.is_empty(), whole_tab);
             if !whole_tab {
                 assert_eq!(model.active_pane(), Some(first));
-                assert_eq!(model.state.home().tabs[0].panes.len(), 1);
+                assert_eq!(first_project(&model.state).tabs[0].panes.len(), 1);
             }
             assert!(
                 model
@@ -67,8 +67,8 @@ fn configured_detach_during_creation_preserves_late_sessions_and_releases_owners
     cx: &mut TestAppContext,
 ) {
     for succeeds in [false, true] {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("tab");
+        let mut state = state_with_project();
+        state.open_terminal_tab(project_id(&state)).expect("tab");
         let pane = state.window().active_pane.expect("pane");
         state.prepare_creation(pane, std::path::Path::new("/tmp"));
         let (mut boot, requests) = stub_boot(state);
@@ -94,7 +94,7 @@ fn configured_detach_during_creation_preserves_late_sessions_and_releases_owners
                 );
             }
             assert!(model.detached_pending.is_empty());
-            assert!(model.state.home().tabs.is_empty());
+            assert!(first_project(&model.state).tabs.is_empty());
             assert!(
                 model
                     .state

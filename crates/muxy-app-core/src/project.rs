@@ -69,8 +69,8 @@ pub fn initial(name: &str) -> &str {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub id: ProjectId,
-    #[serde(default)]
-    pub home: bool,
+    #[serde(default, rename = "home", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) server_required: bool,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<std::time::SystemTime>,
@@ -140,10 +140,6 @@ pub const PROJECT_COLORS: [(&str, &str); 12] = [
 impl Project {
     pub fn status(&self) -> ProjectStatus {
         self.status
-    }
-
-    pub fn is_remote_home(&self) -> bool {
-        self.home && !self.server_id.is_local()
     }
 
     pub(crate) fn refresh_status(&mut self) {

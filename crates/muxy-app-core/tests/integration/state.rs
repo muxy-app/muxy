@@ -6,27 +6,38 @@ use muxy_protocol::SessionId;
 type TestResult = Result<(), Box<dyn Error>>;
 
 #[test]
-fn legacy_home_migrates_and_renamed_home_wins_over_another_home_name() -> TestResult {
+fn home_project_is_created_on_demand_reused_and_removable() -> TestResult {
     let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let tab = state.open_terminal_tab(home)?;
-    let mut legacy = serde_json::to_value(&state)?;
-    legacy["projects"][0]
-        .as_object_mut()
-        .ok_or("project object")?
-        .remove("home");
-    let mut migrated: AppState = serde_json::from_value(legacy)?;
-    assert!(migrated.home().home);
-    assert_eq!(migrated.home().id, home);
-    assert_eq!(migrated.home().tabs[0].id, tab);
-    migrated.rename_project(home, "Personal")?;
-    let other = migrated.add_project(ServerId::local(), std::env::temp_dir())?;
-    migrated.rename_project(other, "Home")?;
-    let restored: AppState = serde_json::from_value(serde_json::to_value(&migrated)?)?;
-    assert_eq!(restored.home().id, home);
-    assert_eq!(restored.home().name, "Personal");
-    assert_eq!(restored.current_project().id, other);
-    assert_eq!(restored, migrated);
+    assert!(state.projects().is_empty());
+    assert!(state.current_project().is_none());
+
+    let first_tab = state.open_home_tab(ServerId::local())?;
+    let home = state
+        .home_project(ServerId::local())
+        .ok_or("home project")?
+        .id;
+    assert_eq!(state.projects().len(), 1);
+    assert_eq!(state.project(home).ok_or("home")?.name, "Home");
+    assert_eq!(
+        state.current_project().map(|project| project.id),
+        Some(home)
+    );
+    assert_eq!(state.project(home).ok_or("home")?.tabs.len(), 1);
+    assert_eq!(state.project(home).ok_or("home")?.tabs[0].id, first_tab);
+
+    let second_tab = state.open_home_tab(ServerId::local())?;
+    assert_eq!(state.projects().len(), 1);
+    assert_eq!(state.project(home).ok_or("home")?.tabs.len(), 2);
+    assert_eq!(state.project(home).ok_or("home")?.tabs[1].id, second_tab);
+
+    let session = SessionId::new(17).ok_or("session")?;
+    let pane = state.project(home).ok_or("home")?.tabs[0].panes[0].id;
+    state.set_pane_session(pane, Some(session))?;
+    assert_eq!(state.remove_project(home)?, [session]);
+    assert!(state.projects().is_empty());
+    assert!(state.current_project().is_none());
+    assert_eq!(state.window().current_project, None);
+    assert_eq!(state.window().active_pane, None);
     Ok(())
 }
 
@@ -36,17 +47,17 @@ fn missing_projects_preserve_tabs_and_only_allow_removal() -> TestResult {
     std::fs::create_dir(&directory)?;
     let marker = directory.join("keep.txt");
     std::fs::write(&marker, "keep")?;
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
+    let (mut state, fallback) = crate::state_with_project()?;
     let project = state.add_project(ServerId::local(), directory.clone())?;
     let tab = state.open_terminal_tab(project)?;
     let session = SessionId::new(24).ok_or("session")?;
-    state.set_pane_session(state.current_project().tabs[0].panes[0].id, Some(session))?;
+    let pane = state.current_project().ok_or("current")?.tabs[0].panes[0].id;
+    state.set_pane_session(pane, Some(session))?;
     let moved = directory.with_extension("moved");
     std::fs::rename(&directory, &moved)?;
     state.refresh_project_statuses();
     assert_eq!(
-        state.current_project().status(),
+        state.current_project().ok_or("current")?.status(),
         muxy_app_core::ProjectStatus::Missing
     );
     assert!(state.open_terminal_tab(project).is_err());
@@ -60,11 +71,14 @@ fn missing_projects_preserve_tabs_and_only_allow_removal() -> TestResult {
     assert!(json["projects"][1].get("status").is_none());
     let mut loaded: AppState = serde_json::from_value(json)?;
     assert_eq!(
-        loaded.current_project().status(),
+        loaded.current_project().ok_or("current")?.status(),
         muxy_app_core::ProjectStatus::Missing
     );
     assert_eq!(loaded.remove_project(project)?, [session]);
-    assert_eq!(loaded.current_project().id, home);
+    assert_eq!(
+        loaded.current_project().map(|project| project.id),
+        Some(fallback)
+    );
     assert!(!loaded.window().selected_tab.contains_key(&project));
     assert_eq!(std::fs::read_to_string(moved.join("keep.txt"))?, "keep");
     std::fs::remove_dir_all(moved)?;

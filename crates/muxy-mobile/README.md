@@ -254,7 +254,7 @@ to the server can throw.
 | --- | --- |
 | `ServerCredential` | `serverId`, `serverName`, `hosts`, `port`, `fingerprint` (32 bytes), `deviceId`, `token` (32 bytes) |
 | `PairingLink` | `hosts`, `port` |
-| `Project` | `id`, `name`, `directory`, `color`, `icon?`, `logo?`, `parentId?`, `isHome`, `isWorktree` |
+| `Project` | `id`, `name`, `directory`, `color`, `icon?`, `logo?`, `parentId?`, `isWorktree` |
 | `Session` | `id`, `projectId`, `directory`, `status`, `owner?`, `attached`, `title` |
 | `SessionStatus` | `starting`, `live`, `ended`, `unavailable` |
 | `ClientKind` | `desktop`, `tui`, `cli`, `mobile`, `other` |
@@ -603,7 +603,7 @@ A project is a folder on the computer. A session is a terminal running in it.
   an `sf:` prefix; on Android, map the symbols you support and ignore the
   rest. `logo` is square PNG data; prefer it over `icon`.
 - Worktrees have `isWorktree` set, and `parentId` names the project they
-  belong to. `isHome` marks the project for the user's home folder.
+  belong to.
 - `sessions(projectId:)` includes ended sessions whose output the server
   keeps. Attach only to `live` ones.
 - `Session.owner` is the kind of client that attached first, if any.

@@ -87,8 +87,11 @@ pub(super) struct StoredState {
     git: BTreeMap<OperationId, StoredGitReceipt>,
     version: u32,
     server: ServerIdentity,
+    #[serde(default)]
     home: ProjectId,
     legacy_home: Option<ProjectId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    home_placeholder: bool,
     revision: u64,
     projects: BTreeMap<ProjectId, StoredProject>,
     deleting: BTreeSet<ProjectId>,
@@ -129,6 +132,7 @@ where
 #[derive(Serialize, Deserialize)]
 struct StoredProject {
     id: ProjectId,
+    #[serde(default)]
     home: bool,
     directory: ServerPath,
     name: String,
@@ -301,6 +305,7 @@ impl TryFrom<&State> for StoredState {
             server: state.server,
             home: state.home,
             legacy_home: state.legacy_home,
+            home_placeholder: state.home_placeholder,
             revision: state.revision,
             projects: state
                 .projects
@@ -343,6 +348,10 @@ impl From<StoredState> for State {
             server: stored.server,
             home: stored.home,
             legacy_home: stored.legacy_home,
+            home_placeholder: stored.home_placeholder,
+            home_directory: ServerPath::from(
+                std::env::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/")),
+            ),
             revision: stored.revision,
             projects: stored
                 .projects

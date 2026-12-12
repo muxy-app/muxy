@@ -18,8 +18,8 @@ fn windows(cx: &mut VisualTestContext) -> usize {
 
 #[gpui::test]
 fn a_tab_moves_into_its_own_window_and_back(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let a = state.open_terminal_tab(home).expect("tab");
     let b = state.open_terminal_tab(home).expect("tab");
     let (boot, _requests) = stub_boot(state);
@@ -50,8 +50,8 @@ fn a_tab_moves_into_its_own_window_and_back(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_tab_window_answers_for_its_own_tab_and_pane(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let a = state.open_terminal_tab(home).expect("tab");
     let main_pane = state.window().active_pane.expect("pane");
     let b = state.open_terminal_tab(home).expect("tab");
@@ -80,8 +80,8 @@ fn a_tab_window_answers_for_its_own_tab_and_pane(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn closing_a_tab_window_closes_its_tab(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let a = state.open_terminal_tab(home).expect("tab");
     let b = state.open_terminal_tab(home).expect("tab");
     let (boot, _requests) = stub_boot(state);
@@ -102,8 +102,8 @@ fn closing_a_tab_window_closes_its_tab(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn terminals_change_project_only_on_servers_that_can_follow(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let other = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
@@ -126,7 +126,7 @@ fn terminals_change_project_only_on_servers_that_can_follow(cx: &mut TestAppCont
         model.move_tab_to_place(a, TabPlace::end(other), cx);
         assert_eq!(listed(model, other), [a]);
         assert!(listed(model, home).is_empty());
-        assert_eq!(model.state.current_project().id, other);
+        assert_eq!(model.state.current_project_id(), Some(other));
         assert!(requests.try_iter().any(|(_, work)| matches!(
             work,
             Work::MoveSession(moved, project) if moved == session && project == other
@@ -136,8 +136,8 @@ fn terminals_change_project_only_on_servers_that_can_follow(cx: &mut TestAppCont
 
 #[gpui::test]
 fn pane_menu_moves_a_pane_into_a_new_tab(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let a = state.open_terminal_tab(home).expect("tab");
     let first = state.window().active_pane.expect("pane");
     let second = state.split_pane(first, Direction::Right).expect("split");
@@ -188,8 +188,8 @@ fn release(cx: &mut VisualTestContext, position: Point<gpui::Pixels>) {
 
 #[gpui::test]
 fn dragging_a_pane_onto_a_tab_cell_makes_it_a_tab_beside_that_tab(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let a = state.open_terminal_tab(home).expect("tab");
     let first = state.window().active_pane.expect("pane");
     let second = state.split_pane(first, Direction::Right).expect("split");
@@ -228,8 +228,8 @@ fn dragging_a_pane_onto_a_tab_cell_makes_it_a_tab_beside_that_tab(cx: &mut TestA
 
 #[gpui::test]
 fn dragging_a_tab_out_of_the_window_opens_it_in_its_own(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let a = state.open_terminal_tab(home).expect("tab");
     let b = state.open_terminal_tab(home).expect("tab");
     let (boot, _requests) = stub_boot(state);
@@ -250,8 +250,8 @@ fn dragging_a_tab_out_of_the_window_opens_it_in_its_own(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn a_move_the_server_refuses_puts_the_terminal_back(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let other = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
@@ -314,8 +314,8 @@ fn a_move_the_server_refuses_puts_the_terminal_back(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_terminal_still_starting_keeps_its_project(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let other = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
@@ -339,8 +339,8 @@ fn a_terminal_still_starting_keeps_its_project(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_terminal_two_panes_show_moves_only_with_both(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let other = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
@@ -370,8 +370,8 @@ fn a_terminal_two_panes_show_moves_only_with_both(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_terminal_moves_again_only_once_its_server_answered(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let other = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
@@ -399,8 +399,8 @@ fn a_terminal_moves_again_only_once_its_server_answered(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn a_move_whose_answer_timed_out_is_sent_again_once(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let other = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
@@ -452,8 +452,8 @@ fn a_move_whose_answer_timed_out_is_sent_again_once(cx: &mut TestAppContext) {
 fn a_lone_panes_title_moves_its_window_and_a_split_panes_title_moves_the_pane(
     cx: &mut TestAppContext,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let b = state.open_terminal_tab(home).expect("tab");
     let (boot, _requests) = stub_boot(state);

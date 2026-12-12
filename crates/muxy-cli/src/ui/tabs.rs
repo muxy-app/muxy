@@ -31,21 +31,21 @@ pub(super) fn draw(frame: &mut Frame<'_>, shared: &Shared, state: &State, ui: &m
             .catalog
             .as_ref()
             .and_then(|catalog| {
-                catalog
-                    .projects
-                    .iter()
-                    .find(|project| project.id == state.active)
+                let active = state.active?;
+                catalog.projects.iter().find(|project| project.id == active)
             })
-            .map_or("Home".into(), |project| clean(&project.name));
-        let label = format!(" {} ", truncate(&name, 20));
-        let width = u16::try_from(Span::raw(&label).width())
-            .unwrap_or(0)
-            .min(area.right() - left);
-        frame.render_widget(
-            Paragraph::new(label).style(theme::button()),
-            Rect::new(left, area.y, width, 1),
-        );
-        left = (left + width + 1).min(area.right());
+            .map(|project| clean(&project.name));
+        if let Some(name) = name {
+            let label = format!(" {} ", truncate(&name, 20));
+            let width = u16::try_from(Span::raw(&label).width())
+                .unwrap_or(0)
+                .min(area.right() - left);
+            frame.render_widget(
+                Paragraph::new(label).style(theme::button()),
+                Rect::new(left, area.y, width, 1),
+            );
+            left = (left + width + 1).min(area.right());
+        }
     }
     let mut right = area.right();
     if state.tab().is_some_and(|tab| tab.zoom) && right - left > 12 {
@@ -53,7 +53,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, shared: &Shared, state: &State, ui: &m
         frame.render_widget(Paragraph::new(" ZOOM ").style(theme::pill()), zoom);
         right = zoom.x.saturating_sub(1);
     }
-    let existing = if shared.sessions_project == Some(state.active) {
+    let existing = if shared.sessions_project.is_some() && shared.sessions_project == state.active {
         shared.sessions.len()
     } else {
         0
@@ -105,7 +105,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, shared: &Shared, state: &State, ui: &m
 type Label<'a> = (u16, Vec<Span<'a>>);
 
 fn labels<'a>(shared: &Shared, state: &State) -> Vec<Label<'a>> {
-    let Some(project) = state.projects.get(&state.active) else {
+    let Some(project) = state.active_project() else {
         return Vec::new();
     };
     project
@@ -143,10 +143,7 @@ fn strip(frame: &mut Frame<'_>, state: &State, ui: &mut Ui, tabs: &[Label<'_>], 
     if area.width == 0 {
         return;
     }
-    let active = state
-        .projects
-        .get(&state.active)
-        .map_or(0, |project| project.active);
+    let active = state.active_project().map_or(0, |project| project.active);
     let room = area.width.saturating_sub(3);
     let fits = |start: usize| {
         let mut used = if start > 0 { 2 } else { 0 };
@@ -176,8 +173,7 @@ fn strip(frame: &mut Frame<'_>, state: &State, ui: &mut Ui, tabs: &[Label<'_>], 
         x = (x + 2).min(area.right());
     }
     let panes: Vec<_> = state
-        .projects
-        .get(&state.active)
+        .active_project()
         .map(|project| project.tabs.iter().map(|tab| tab.focus).collect())
         .unwrap_or_default();
     for ((width, spans), pane) in tabs.iter().zip(panes).take(end).skip(start) {

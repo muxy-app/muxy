@@ -26,7 +26,7 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
         Capability::Unsupported,
         Capability::Unavailable("Updates need an installed release".into()),
     ] {
-        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        let (boot, _requests) = stub_boot(state_with_project());
         let (model, cx) = preferences::settings_tab(boot, cx);
         let has_backend = capability != Capability::Unsupported;
         model.update(cx, |model, cx| {
@@ -51,7 +51,7 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
 
 #[gpui::test]
 fn about_version_is_searchable(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (_model, cx) = preferences::settings_tab(boot, cx);
     preferences::click_preference(cx, "settings-search");
     cx.simulate_input("version");
@@ -66,7 +66,7 @@ fn about_version_is_searchable(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (model, cx) = preferences::settings_tab(boot, cx);
     model.update(cx, |model, cx| {
         model.capabilities.set(
@@ -90,7 +90,7 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppContext) {
-    let (mut boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (mut boot, requests) = stub_boot(state_with_project());
     boot.settings.quick_terminal.enabled = true;
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update_in(cx, |model, _, cx| {
@@ -103,7 +103,7 @@ fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppConte
                 Feature::ExtensionWebviews,
             ],
         );
-        let tabs = model.state.home().tabs.len();
+        let tabs = first_project(&model.state).tabs.len();
         let _ = requests.try_iter().count();
 
         model.toggle_quick_terminal(cx);
@@ -129,21 +129,21 @@ fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppConte
                 .err(),
             Some(reason(Feature::ExtensionWebviews))
         );
-        assert_eq!(model.state.home().tabs.len(), tabs);
+        assert_eq!(first_project(&model.state).tabs.len(), tabs);
         assert_eq!(requests.try_iter().count(), 0);
     });
 }
 
 #[gpui::test]
 fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         without(model, &[Feature::BrowserPanes, Feature::SshRemotes]);
-        let tabs = model.state.home().tabs.len();
+        let tabs = first_project(&model.state).tabs.len();
         model.new_browser_tab(cx);
         assert_eq!(model.error, Some(reason(Feature::BrowserPanes)));
-        assert_eq!(model.state.home().tabs.len(), tabs);
+        assert_eq!(first_project(&model.state).tabs.len(), tabs);
         assert!(!model.browser_enabled(), "browser commands are hidden");
         let form = ServerFields {
             name: "box".into(),
@@ -183,7 +183,7 @@ fn windows_reports_why_each_missing_feature_is_unavailable() {
 
 #[gpui::test]
 fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
@@ -204,7 +204,7 @@ fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn preferences_for_features_without_a_backend_survive_use_and_edits(cx: &mut TestAppContext) {
-    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (mut boot, _requests) = stub_boot(state_with_project());
     let path = boot.state_path.with_file_name("settings.toml");
     boot.settings.composer.image_strategy = ImageSubmissionStrategy::Clipboard;
     boot.settings.quick_terminal.enabled = true;

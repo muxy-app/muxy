@@ -37,14 +37,12 @@ impl OverlayView for WorktreePicker {
 
 impl AppModel {
     pub(crate) fn worktree_switcher_project(&self) -> Option<ProjectId> {
-        let current = self.state.current_project();
+        let current = self.state.current_project()?;
         let project = self
             .state
             .project(current.parent_id.unwrap_or(current.id))?;
-        (!project.home
-            && project.status() == ProjectStatus::Available
-            && self.worktrees_visible(project.id))
-        .then_some(project.id)
+        (project.status() == ProjectStatus::Available && self.worktrees_visible(project.id))
+            .then_some(project.id)
     }
 
     pub(crate) fn toggle_worktree_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -91,8 +89,9 @@ impl AppModel {
             );
         self.open_overlay(Overlay::Worktrees(WorktreePicker { project, picker }), cx);
         self.update_worktree_switcher(cx);
-        let current = self.state.current_project().id.to_string();
-        if let Some(Overlay::Worktrees(switcher)) = &self.overlay {
+        if let Some(current) = self.state.current_project_id().map(|id| id.to_string())
+            && let Some(Overlay::Worktrees(switcher)) = &self.overlay
+        {
             switcher.picker.update(cx, |picker, cx| {
                 let _ = picker.select_row(&current, cx);
             });
@@ -112,7 +111,7 @@ impl AppModel {
             return;
         };
         let query = switcher.picker.read(cx).query().to_lowercase();
-        let current = self.state.current_project().id;
+        let current = self.state.current_project_id();
         let mut items: Vec<_> = self
             .worktree_switcher_order(project)
             .into_iter()
@@ -123,7 +122,7 @@ impl AppModel {
                         .contains(&query)
             })
             .map(|(project, primary)| {
-                PickerItem::Row(self.worktree_row(project, primary, project.id == current))
+                PickerItem::Row(self.worktree_row(project, primary, Some(project.id) == current))
             })
             .collect();
         items.extend(
@@ -170,10 +169,10 @@ impl AppModel {
             )
             .collect();
         if self.appearance.worktree_recent_order {
-            let current = self.state.current_project().id;
+            let current = self.state.current_project_id();
             let recent = &self.appearance.worktree_recent;
             rows.sort_by_key(|(row, _)| {
-                if row.id == current {
+                if Some(row.id) == current {
                     0
                 } else {
                     recent

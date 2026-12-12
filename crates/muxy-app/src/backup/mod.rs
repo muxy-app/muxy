@@ -157,7 +157,7 @@ fn migrate_once(
         return Ok(None);
     }
     let state = muxy_app_core::store::load(profile.join("desktop-state.json"))?;
-    let untouched = state.projects().iter().all(|project| project.home)
+    let untouched = state.projects().is_empty()
         && state.workspaces().is_empty()
         && !transaction::applied_before(profile);
     let notice = if untouched {

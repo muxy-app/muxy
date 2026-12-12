@@ -17,3 +17,18 @@ pub(crate) fn folder() -> PathBuf {
         PathBuf::from("/tmp")
     }
 }
+
+pub(crate) fn add_project(registry: &crate::Registry) -> muxy_protocol::ProjectId {
+    let project = muxy_protocol::ProjectDescriptor::new(
+        muxy_protocol::ServerPath::from(folder().as_path()),
+        [],
+    );
+    let id = project.id;
+    registry
+        .mutate_project(&muxy_protocol::ProjectIntent {
+            operation: muxy_protocol::OperationId::new(),
+            mutation: muxy_protocol::ProjectMutation::Create(project),
+        })
+        .expect("test project");
+    id
+}

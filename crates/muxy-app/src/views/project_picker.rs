@@ -699,8 +699,7 @@ impl AppModel {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
-        let server = self.state.current_project().server_id;
-        self.toggle_project_picker(server, Purpose::AddProject, window, cx);
+        self.toggle_project_picker(self.status_server(), Purpose::AddProject, window, cx);
     }
 
     pub(crate) fn open_project_picker_on(
@@ -717,8 +716,7 @@ impl AppModel {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
-        let server = self.state.current_project().server_id;
-        self.toggle_project_picker(server, Purpose::NewTab, window, cx);
+        self.toggle_project_picker(self.status_server(), Purpose::NewTab, window, cx);
     }
 
     fn toggle_project_picker(
@@ -748,8 +746,9 @@ impl AppModel {
             .settings
             .projects
             .search_root
-            .as_ref()
-            .unwrap_or(&self.state.home().directory)
+            .clone()
+            .or_else(|| self.state.server_home_directory(ServerId::local()))
+            .unwrap_or_else(|| PathBuf::from("/"))
             .to_string_lossy()
             .into_owned();
         self.picker_search
@@ -795,14 +794,13 @@ impl AppModel {
         let Some(name) = self.server_name(server).map(str::to_owned) else {
             return;
         };
-        let home: Option<(muxy_app_core::ProjectId, String)> = self
+        let home = self
             .state
-            .server_home(server)
-            .map(|home| (home.id, home.directory.to_string_lossy().into_owned()));
+            .server_home_directory(server)
+            .map(|home| home.to_string_lossy().into_owned());
         let ready = self.server_ready(server);
         let client = self.extensions.client(server);
-        let (Some((project, home)), true, true, Some(client)) =
-            (home, ready, self.confirmed(server), client)
+        let (Some(home), true, true, Some(client)) = (home, ready, self.confirmed(server), client)
         else {
             self.pending_remote = Some(PendingRemote::new(server, RemoteIntent::Folders(purpose)));
             if ready && self.extensions.client(server).is_none() {
@@ -814,6 +812,7 @@ impl AppModel {
             return;
         };
         self.pending_remote = None;
+        let project = self.state.home_project(server).map(|project| project.id);
         let folders = RemoteFolders::through(client, name, project, &home);
         let paths = self.project_paths(server);
         let targets = match purpose {
@@ -838,11 +837,7 @@ impl AppModel {
         self.state
             .projects()
             .iter()
-            .filter(|project| {
-                project.server_id == server
-                    && self.project_listed(project)
-                    && !project.is_remote_home()
-            })
+            .filter(|project| project.server_id == server && self.project_listed(project))
             .map(|project| path_service::from_native(&project.directory.to_string_lossy()))
             .collect()
     }
@@ -925,7 +920,7 @@ impl AppModel {
                 let purpose = picker.read(cx).purpose();
                 self.dismiss_overlay(cx);
                 if secondary {
-                    self.new_remote_home_tab(server, cx);
+                    self.new_home_tab(server, cx);
                 } else {
                     self.open_remote_folders(server, purpose, cx);
                 }
@@ -1059,18 +1054,7 @@ impl AppModel {
 
     fn open_remote_project_path(&mut self, server: ServerId, path: &str, cx: &mut Context<Self>) {
         let path = path_service::standardize(path);
-        let existing = self.project_at(server, &path);
-        if self
-            .state
-            .server_home(server)
-            .is_some_and(|home| Some(home.id) == existing)
-        {
-            let message = match self.server_name(server) {
-                Some(name) => tr!("Choose a folder inside the home folder on %@.", name),
-                None => tr!("Choose a folder inside the home folder on the server."),
-            };
-            self.project_picker_error(message.to_string(), cx);
-        } else if let Some(id) = existing {
+        if let Some(id) = self.project_at(server, &path) {
             self.open_tab_in_project(id, cx);
         } else if self
             .add_project_on(server, PathBuf::from(path), true, cx)

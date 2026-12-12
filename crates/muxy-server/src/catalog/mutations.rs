@@ -94,7 +94,9 @@ impl State {
     ) -> Result<(), ServerError> {
         match mutation {
             ProjectMutation::Create(project) => {
-                if self.projects.contains_key(&project.id) || self.projects.len() == MAX_PROJECTS {
+                if self.projects.contains_key(&project.id)
+                    || (self.projects.len() >= MAX_PROJECTS && !self.replaces_placeholder(project))
+                {
                     Err(bad("project identity already exists or catalog is full"))
                 } else if !is_folder(&project.directory) {
                     Err(ServerError::new(
@@ -109,7 +111,7 @@ impl State {
                         {
                             return Err(unknown());
                         }
-                        self.projects.insert(project.id, project.clone());
+                        self.insert_project(project.clone());
                         Ok(())
                     })
                 }
@@ -119,15 +121,16 @@ impl State {
                     Err(unknown())
                 } else if let Some(project) = self.projects.get_mut(project) {
                     patch.apply(project);
+                    if project.id == self.home {
+                        self.home_placeholder = false;
+                    }
                     Ok(())
                 } else {
                     Err(unknown())
                 }
             }
             ProjectMutation::Delete(project) | ProjectMutation::DeleteIfIdle(project) => {
-                if *project == self.home {
-                    Err(bad("Home cannot be deleted"))
-                } else if !self.projects.contains_key(project) {
+                if !self.projects.contains_key(project) {
                     Err(unknown())
                 } else if matches!(mutation, ProjectMutation::DeleteIfIdle(_))
                     && self.has_running_sessions(*project, ended_pending)
@@ -174,8 +177,7 @@ impl State {
         let Some(project) = self.projects.get(&id) else {
             return false;
         };
-        !project.home
-            && project.kind == Some(muxy_protocol::ProjectKind::Worktree)
+        project.kind == Some(muxy_protocol::ProjectKind::Worktree)
             && !self.deleting.contains(&id)
             && project
                 .parent_id

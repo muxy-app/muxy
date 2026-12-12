@@ -889,7 +889,14 @@ impl AppModel {
                     .is_some_and(|surface| surface.view == *view)
             })
             .and_then(|placed| placed.project)
-            .map_or_else(|| self.state.current_project().id, |project| project.id)
+            .map_or_else(
+                || {
+                    self.state
+                        .current_project_id()
+                        .unwrap_or_else(|| ProjectId::from_u128(0))
+                },
+                |project| project.id,
+            )
     }
 
     fn extension_project(&self, args: &Value, default: ProjectId) -> Result<ProjectId, String> {
@@ -952,9 +959,6 @@ impl AppModel {
                             call.args["identifier"].as_str().unwrap_or("")
                         )
                     })?;
-                if project.home {
-                    return Err("the home project cannot be deleted".into());
-                }
                 return Ok(Some(Request::project_delete(
                     &project.name,
                     &project.directory.display().to_string(),

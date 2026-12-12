@@ -42,7 +42,7 @@ impl AppModel {
         };
         !self.state.floats_hidden()
             && (floating.scope == FloatScope::AllProjects
-                || project.id == self.state.current_project().id)
+                || self.state.current_project_id() == Some(project.id))
     }
 
     fn float_shows(&self, project: &Project, window: &TabWindow) -> bool {
@@ -221,7 +221,7 @@ impl AppModel {
         let elsewhere = window
             .floating()
             .is_some_and(|floating| floating.scope == FloatScope::Project)
-            && project.id != self.state.current_project().id;
+            && self.state.current_project_id() != Some(project.id);
         let project = project.id;
         if self.state.set_float_minimized(id, false).is_err() {
             return;

@@ -8,8 +8,8 @@ fn refresh_keeps_selection_and_scroll_while_changed_files_wait_for_a_batch(
     cx: &mut TestAppContext,
 ) {
     let directory = tempfile::tempdir().expect("directory");
-    let state = AppState::bootstrap().expect("state");
-    let cwd = state.current_project().directory.clone();
+    let state = state_with_project();
+    let cwd = state.current_project().expect("project").directory.clone();
     let claude = directory.path().join(".claude/projects/project");
     std::fs::create_dir_all(&claude).expect("claude directory");
     for index in 0..10 {

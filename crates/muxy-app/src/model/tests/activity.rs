@@ -40,8 +40,8 @@ fn claims(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Vec<u64>> {
 
 #[gpui::test]
 fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
@@ -92,8 +92,8 @@ fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mu
 fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
     cx: &mut TestAppContext,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
@@ -151,10 +151,10 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
             "the remaining pane still owns the session's alerts"
         );
         model.detach_terminal(sibling, cx);
-        assert!(model.state.home().tabs.is_empty());
+        assert!(first_project(&model.state).tabs.is_empty());
         model.navigate_activity(ServerId::local(), 100, cx);
         assert!(
-            model.state.home().tabs.is_empty(),
+            first_project(&model.state).tabs.is_empty(),
             "stale clicks cannot reopen detached panes"
         );
         snapshot.events[0].id = 101;
@@ -171,8 +171,8 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
 fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
     cx: &mut TestAppContext,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
@@ -214,8 +214,8 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
 
 #[gpui::test]
 fn opening_an_alert_raises_the_window_only_for_a_terminal_it_shows(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");

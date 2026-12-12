@@ -253,6 +253,30 @@ impl AppModel {
         self.sync_preferences(cx);
     }
 
+    pub(super) fn prepare_quick_terminal_session(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Result<PaneId, String> {
+        let before = self.state.projects().len();
+        let quick = self
+            .transact(
+                |state| {
+                    let quick = state.ensure_quick_terminal();
+                    if state.pane_project(quick).is_none() {
+                        state.ensure_local_project()?;
+                    }
+                    Ok::<_, muxy_app_core::AppError>(quick)
+                },
+                cx,
+            )
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| tr!("Could not save Quick Terminal session").to_string())?;
+        if self.state.projects().len() > before {
+            self.replay_projects(cx);
+        }
+        Ok(quick)
+    }
+
     fn show_quick_terminal(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
         if self.connection(ServerId::local()) == ConnectionState::Disconnected {
             self.connect(cx);
@@ -304,10 +328,7 @@ impl AppModel {
         panel
             .update(cx, |view, window, _| view.prepare(window))
             .map_err(|error| error.to_string())??;
-        let quick = self.state.ensure_quick_terminal();
-        if !self.save(cx) {
-            return Err(tr!("Could not save Quick Terminal session").to_string());
-        }
+        let quick = self.prepare_quick_terminal_session(cx)?;
         self.quick.visible = true;
         self.set_pane_completed(quick, false);
         self.sync_visible(cx);

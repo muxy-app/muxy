@@ -89,6 +89,7 @@ pub struct ProjectDescriptor {
     #[n(0)]
     pub id: ProjectId,
     #[n(1)]
+    #[serde(default)]
     pub home: bool,
     #[n(2)]
     pub directory: ServerPath,
@@ -328,8 +329,17 @@ pub struct ProjectIntent {
     pub mutation: ProjectMutation,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CatalogPage {
+    pub server: ServerIdentity,
+    pub home_directory: ServerPath,
+    pub revision: u64,
+    pub projects: Vec<ProjectDescriptor>,
+    pub next: Option<ProjectId>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]
+pub struct WireCatalogPage {
     #[n(0)]
     pub server: ServerIdentity,
     #[n(1)]
@@ -342,6 +352,8 @@ pub struct CatalogPage {
     pub next: Option<ProjectId>,
     #[n(5)]
     pub legacy_home: Option<ProjectId>,
+    #[n(6)]
+    pub home_placeholder: Option<bool>,
 }
 
 open_enum! {
@@ -380,7 +392,30 @@ pub struct ProjectSessions {
     pub next: Option<SessionId>,
 }
 
-impl CatalogPage {
+impl WireCatalogPage {
+    pub fn into_catalog(mut self) -> Result<CatalogPage, ErrorCode> {
+        let index = self
+            .projects
+            .iter()
+            .position(|project| project.id == self.home && project.home)
+            .ok_or(ErrorCode::BadRequest)?;
+        let home_directory = match self.home_placeholder {
+            Some(true) => self.projects.remove(index).directory,
+            Some(false) => {
+                self.projects[index].home = false;
+                self.projects[index].directory.clone()
+            }
+            None => self.projects[index].directory.clone(),
+        };
+        Ok(CatalogPage {
+            server: self.server,
+            home_directory,
+            revision: self.revision,
+            projects: self.projects,
+            next: self.next,
+        })
+    }
+
     pub fn validate(&self) -> Result<(), ErrorCode> {
         if self.projects.len() > CATALOG_PAGE_SIZE
             || self

@@ -16,7 +16,7 @@ impl Registry {
                 .parent_id
                 .ok_or_else(|| error("Missing worktree parent"))?,
         )?;
-        if parent.home || parent.parent_id.is_some() {
+        if parent.parent_id.is_some() {
             return Err(error("Invalid worktree parent"));
         }
         let directory = path(&project.directory)?;
@@ -243,7 +243,7 @@ impl Registry {
         id: ProjectId,
         directory: &ServerPath,
     ) -> Result<()> {
-        if parent.home || parent.parent_id.is_some() || parent.kind.is_some() {
+        if parent.parent_id.is_some() || parent.kind.is_some() {
             return Err(error("Worktrees require an ordinary top-level parent"));
         }
         let directory = path(directory)?;

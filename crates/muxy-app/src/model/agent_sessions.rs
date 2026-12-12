@@ -71,7 +71,7 @@ impl AgentSessions {
 
 impl AppModel {
     pub(crate) fn agent_sessions_scope(&self) -> Option<Scope> {
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         (self.appearance.agent_sessions_visible
             && project.server_id.is_local()
             && project.status() == ProjectStatus::Available)
@@ -320,9 +320,12 @@ impl AppModel {
             );
             return;
         }
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let opened = self.open_terminal(
             super::tabs::OpenTerminal {
-                project: self.state.current_project().id,
+                project,
                 title: None,
                 command: Some(&command),
                 directory: None,

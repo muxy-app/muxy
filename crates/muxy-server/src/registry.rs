@@ -147,9 +147,6 @@ impl Registry {
         }
     }
 
-    pub fn home_project(&self) -> muxy_protocol::ProjectId {
-        self.catalog.home()
-    }
     pub fn catalog_revision(&self) -> u64 {
         self.catalog.revision()
     }
@@ -158,7 +155,7 @@ impl Registry {
         &self,
         after: Option<muxy_protocol::ProjectId>,
         revision: Option<u64>,
-    ) -> Result<muxy_protocol::CatalogPage, ServerError> {
+    ) -> Result<muxy_protocol::WireCatalogPage, ServerError> {
         self.catalog.page(after, revision)
     }
 
@@ -456,15 +453,6 @@ impl Registry {
 
     pub fn request_stop(&self) {
         let _ = self.events.send(ServerEvent::StopRequested);
-    }
-
-    pub fn create(&self, directory: &Path, size: Size) -> Result<SessionInfo, ServerError> {
-        self.create_project_session(
-            self.home_project(),
-            muxy_protocol::OperationId::new(),
-            directory,
-            size,
-        )
     }
 
     pub fn create_project_session(

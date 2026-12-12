@@ -8,11 +8,12 @@ use super::Connection;
 fn a_phone_that_connects_first_never_receives_desktop_notifications() {
     let (sender, _events) = mpsc::channel();
     let registry = Registry::new(ServerSettings::default(), sender);
+    let project = crate::test_support::add_project(&registry);
     let session = muxy_protocol::SessionId::new(1).expect("nonzero");
     registry.activity.update(
         muxy_protocol::AgentActivity {
             session,
-            project: registry.home_project(),
+            project,
             provider: muxy_protocol::AgentProvider::Claude,
             state: muxy_protocol::AgentState::Blocked,
             title: None,
@@ -77,21 +78,22 @@ fn a_catalog_change_reaches_a_watching_connection_which_is_otherwise_quiet()
             },
         },
     )?;
-    let home = match decoder.next()? {
+    let project = crate::test_support::add_project(&registry);
+    match decoder.next()? {
         (
             CONTROL,
             Message::Reply {
                 id: replied,
-                body: ReplyBody::Catalog(page),
+                body: ReplyBody::Catalog(_),
             },
-        ) if replied == id => page.home,
+        ) if replied == id => {}
         other => return Err(format!("expected the catalog, got {other:?}").into()),
-    };
+    }
 
     let revision = registry.mutate_project(&muxy_protocol::ProjectIntent {
         operation: muxy_protocol::OperationId::new(),
         mutation: ProjectMutation::Patch {
-            project: home,
+            project,
             patch: muxy_protocol::ProjectPatch::Name("Renamed".into()),
         },
     })?;
@@ -146,11 +148,17 @@ fn every_session_ended_reaches_connections_before_they_close_at_shutdown()
     );
     let connection = Arc::new(Connection::new(Arc::clone(&registry.notifier)));
     registry.notifier.register(&connection);
+    let project = crate::test_support::add_project(&registry);
     let size = muxy_protocol::Size { cols: 80, rows: 24 };
     let mut sessions: Vec<_> = (0..8)
         .map(|_| {
             registry
-                .create(&crate::test_support::folder(), size)
+                .create_project_session(
+                    project,
+                    muxy_protocol::OperationId::new(),
+                    &crate::test_support::folder(),
+                    size,
+                )
                 .map(|info| info.id)
         })
         .collect::<Result<_, _>>()?;
@@ -196,8 +204,11 @@ fn connections_of_one_owner_share_its_references_until_the_last_one_closes()
             .filter(|message| matches!(message, Message::SessionMetadata { .. }))
             .count()
     };
+    let project = crate::test_support::add_project(&registry);
     let session = registry
-        .create(
+        .create_project_session(
+            project,
+            OperationId::new(),
             &crate::test_support::folder(),
             muxy_protocol::Size { cols: 80, rows: 24 },
         )?
@@ -359,7 +370,7 @@ fn a_session_name_reaches_listing_clients_with_a_sessions_change()
 
     let (sender, _requests) = mpsc::channel();
     let registry = Arc::new(Registry::new(ServerSettings::default(), sender));
-    let project = registry.home_project();
+    let project = crate::test_support::add_project(&registry);
     let session = SessionId::new(1).expect("nonzero");
     registry.catalog.reserve(
         muxy_protocol::OperationId::new(),
@@ -446,7 +457,13 @@ fn a_metadata_watcher_hears_titles_of_sessions_it_does_not_show()
         },
         sender,
     ));
-    let info = registry.create(&directory, muxy_protocol::Size { cols: 80, rows: 24 })?;
+    let project = crate::test_support::add_project(&registry);
+    let info = registry.create_project_session(
+        project,
+        muxy_protocol::OperationId::new(),
+        &directory,
+        muxy_protocol::Size { cols: 80, rows: 24 },
+    )?;
     let (client, server) = muxy_protocol::transport::socket_pair()?;
     let ((mut encoder, mut decoder), connection) = greeted(&registry, &client, server)?;
     encoder.send(
@@ -554,11 +571,12 @@ fn a_session_the_cli_creates_answers_color_queries_with_the_desktop_colors()
             ..TerminalColors::default()
         }),
     )?;
+    let project = crate::test_support::add_project(&registry);
     let cli = connect(ClientKind::Cli);
     request(
         &cli,
         RequestBody::CreateSession {
-            project: registry.home_project(),
+            project,
             operation: muxy_protocol::OperationId::new(),
             directory: muxy_protocol::ServerPath::from(crate::test_support::folder().as_path()),
             size: muxy_protocol::Size { cols: 80, rows: 24 },

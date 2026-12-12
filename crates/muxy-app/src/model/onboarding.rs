@@ -269,7 +269,6 @@ impl AppModel {
                 .state
                 .projects()
                 .iter()
-                .filter(|project| !project.home)
                 .rfind(|project| !known.contains(&project.id))
         {
             tour.added_project = Some(project.name.clone());

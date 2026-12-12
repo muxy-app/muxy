@@ -125,7 +125,7 @@ fn projects_on_other_computers_have_no_open_in_ide_control(cx: &mut TestAppConte
     let mut state = AppState::bootstrap().expect("state");
     let server = ServerId::new();
     state
-        .apply_catalog(server, &servers::page(2, ProjectId::new(), &[]))
+        .apply_catalog(server, &servers::page(2, &[]))
         .expect("remote catalog");
     let project = state
         .add_project(server, PathBuf::from("/srv/app"))

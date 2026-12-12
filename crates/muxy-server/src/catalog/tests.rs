@@ -282,7 +282,9 @@ pub(super) fn sample() -> State {
         git,
         version: 1,
         server: ServerIdentity::from_u128(0xabc),
+        home_directory: home.directory.clone(),
         home: home.id,
+        home_placeholder: false,
         legacy_home: Some(home.id),
         revision: 17,
         projects: [home, project, worktree]
@@ -345,10 +347,139 @@ fn saved_catalog_keeps_its_disk_format() {
 #[test]
 fn saved_catalog_opens() -> std::io::Result<()> {
     let state = open(&fixture())?;
-    assert_eq!(state.projects.len(), 3);
+    assert_eq!(
+        state.projects.len() - usize::from(state.home_placeholder),
+        3
+    );
     assert_eq!(state.sessions.len(), 4);
     assert!(state.revision > sample().revision);
     Ok(())
+}
+
+#[test]
+fn catalogs_without_home_fields_keep_their_projects_and_sessions() -> std::io::Result<()> {
+    let mut json = fixture();
+    for key in ["home", "legacy_home"] {
+        json.as_object_mut().unwrap().remove(key);
+    }
+    for project in json["projects"].as_object_mut().unwrap().values_mut() {
+        project.as_object_mut().unwrap().remove("home");
+    }
+    let state = open(&json)?;
+    assert_eq!(state.server, sample().server);
+    for (id, session) in sample().sessions {
+        assert_eq!(state.sessions[&id].info, session.info);
+    }
+    let catalog = Catalog::from_state(state, None, std::sync::Arc::default());
+    let wire = catalog.page(None, None).unwrap();
+    wire.validate().unwrap();
+    assert_eq!(wire.into_catalog().unwrap().projects.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn an_empty_catalog_stays_empty_if_the_home_directory_moves() {
+    let mut state = State::fresh(std::path::Path::new("/old"));
+    state.home_directory = ServerPath::from("/new");
+    let catalog = Catalog::from_state(state, None, std::sync::Arc::default());
+    let page = catalog.page(None, None).unwrap().into_catalog().unwrap();
+    assert!(page.projects.is_empty());
+    assert_eq!(page.home_directory, ServerPath::from("/new"));
+}
+
+#[test]
+fn deleting_home_at_capacity_never_remaps_it_to_an_existing_project() {
+    let directory = crate::test_support::folder();
+    let mut state = State::fresh(&directory);
+    state.home_placeholder = false;
+    let home = state.home;
+    let mut duplicate = ProjectDescriptor::new(ServerPath::from(&directory), []);
+    for id in 1..muxy_protocol::MAX_PROJECTS as u128 {
+        duplicate.id = ProjectId::from_u128(id);
+        state.projects.insert(duplicate.id, duplicate.clone());
+    }
+    let catalog = Catalog::from_state(state, None, std::sync::Arc::default());
+    let delete = ProjectIntent {
+        operation: OperationId::new(),
+        mutation: ProjectMutation::Delete(home),
+    };
+    assert_eq!(catalog.begin_mutation(&delete), Ok(false));
+    catalog.finish_deletions().unwrap();
+    let wire = catalog.page(None, None).unwrap();
+    assert_ne!(wire.home, home);
+    assert!(
+        !(1..muxy_protocol::MAX_PROJECTS as u128).any(|id| ProjectId::from_u128(id) == wire.home)
+    );
+    let new = ProjectDescriptor::new(ServerPath::from(&directory), []);
+    let id = new.id;
+    let create = ProjectIntent {
+        operation: OperationId::new(),
+        mutation: ProjectMutation::Create(new),
+    };
+    assert_eq!(catalog.begin_mutation(&create), Ok(true));
+    assert_eq!(catalog.page(None, None).unwrap().home, id);
+    assert_eq!(catalog.lock().projects.len(), muxy_protocol::MAX_PROJECTS);
+}
+
+#[test]
+fn home_with_worktrees_remains_an_ordinary_parent_for_older_clients() {
+    let mut state = sample();
+    let parent = state.home;
+    let child = ProjectId::from_u128(3);
+    state.projects.get_mut(&child).unwrap().parent_id = Some(parent);
+    let catalog = Catalog::from_state(state, None, std::sync::Arc::default());
+    let wire = catalog.page(None, None).unwrap();
+    wire.validate().unwrap();
+    assert_ne!(wire.home, parent);
+    assert!(
+        wire.projects
+            .iter()
+            .any(|project| project.id == wire.home && project.home)
+    );
+    let visible = wire.into_catalog().unwrap();
+    assert_eq!(visible.projects.len(), 3);
+    assert!(
+        visible
+            .projects
+            .iter()
+            .any(|project| project.id == parent && !project.home)
+    );
+    assert!(
+        visible
+            .projects
+            .iter()
+            .any(|project| project.id == child && project.parent_id == Some(parent))
+    );
+}
+
+#[test]
+fn a_session_from_an_older_client_makes_the_placeholder_visible_and_durable() {
+    let catalog = Catalog::memory(std::sync::Arc::default());
+    let page = catalog.page(None, None).unwrap();
+    let id = page.home;
+    let directory = page.into_catalog().unwrap().home_directory;
+    let info = SessionInfo {
+        project: id,
+        id: session(42),
+        directory,
+    };
+    catalog.reserve(OperationId::new(), &info).unwrap();
+    let saved = saved(&catalog.lock());
+    let reopened = Catalog::from_state(load(&saved), None, std::sync::Arc::default());
+    let catalog = reopened.page(None, None).unwrap().into_catalog().unwrap();
+    assert_eq!(catalog.projects[0].id, id);
+    assert_eq!(reopened.session_project(info.id), Some(id));
+    reopened.finish_discard(info.id).unwrap();
+    assert_eq!(
+        reopened
+            .page(None, None)
+            .unwrap()
+            .into_catalog()
+            .unwrap()
+            .projects[0]
+            .id,
+        id
+    );
 }
 
 #[test]
@@ -434,13 +565,8 @@ fn an_unreadable_catalog_is_moved_aside_and_startup_continues() -> std::io::Resu
             .ok_or_else(|| std::io::Error::other("the unreadable catalog is not reported"))?;
         assert_eq!(std::fs::read(kept)?, contents);
         assert!(path.exists(), "the fresh catalog is saved");
-        let state = catalog.lock().clone();
-        assert_eq!(
-            state.projects.len(),
-            1,
-            "only Home, without the legacy import"
-        );
-        assert!(state.projects[&state.home].home);
+        let page = catalog.page(None, None).expect("wire catalog");
+        assert!(page.into_catalog().expect("catalog").projects.is_empty());
         std::fs::remove_dir_all(&directory)?;
     }
     Ok(())
@@ -531,17 +657,10 @@ fn a_saved_session_name_that_is_not_valid_is_dropped() {
 #[test]
 fn last_tab_removal_keeps_running_sessions_in_worktrees_and_can_retry_with_a_new_intent() {
     let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
-    let home = ProjectId::from_u128(1);
+    let first = ProjectId::from_u128(1);
     let parent = ProjectId::from_u128(2);
     let child = ProjectId::from_u128(3);
     let missing = ProjectId::from_u128(99);
-    let home_error = catalog
-        .begin_mutation(&ProjectIntent {
-            operation: OperationId::new(),
-            mutation: ProjectMutation::DeleteIfIdle(home),
-        })
-        .unwrap_err();
-    assert_eq!(home_error.code(), ErrorCode::BadRequest);
     let missing_error = catalog
         .begin_mutation(&ProjectIntent {
             operation: OperationId::new(),
@@ -549,6 +668,18 @@ fn last_tab_removal_keeps_running_sessions_in_worktrees_and_can_retry_with_a_new
         })
         .unwrap_err();
     assert_eq!(missing_error.code(), ErrorCode::UnknownProject);
+    assert_eq!(
+        catalog.begin_mutation(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::DeleteIfIdle(first),
+        }),
+        Ok(false)
+    );
+    for id in catalog.owned(first) {
+        catalog.finish_discard(id).unwrap();
+    }
+    catalog.finish_deletions().unwrap();
+    assert!(!catalog.lock().projects.contains_key(&first));
     let request = || ProjectIntent {
         operation: OperationId::new(),
         mutation: ProjectMutation::DeleteIfIdle(parent),
@@ -664,7 +795,6 @@ fn project_deletion_stays_pending_until_child_sessions_are_discarded() {
 #[test]
 fn a_session_moves_only_to_a_project_that_stays_and_never_while_discarded() {
     let mut state = State::fresh(std::path::Path::new("/home/muxy"));
-    let home = state.home;
     let project = |id: u128| ProjectDescriptor {
         id: ProjectId::from_u128(id),
         home: false,
@@ -676,7 +806,9 @@ fn a_session_moves_only_to_a_project_that_stays_and_never_while_discarded() {
         kind: None,
         parent_id: None,
     };
-    let (app, leaving) = (project(2), project(3));
+    let (origin, app, leaving) = (project(1), project(2), project(3));
+    let home = origin.id;
+    state.projects.insert(origin.id, origin);
     state.projects.insert(app.id, app.clone());
     state.projects.insert(leaving.id, leaving.clone());
     state.deleting.insert(leaving.id);

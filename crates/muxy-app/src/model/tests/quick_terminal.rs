@@ -5,7 +5,7 @@ use crate::model::quick_terminal::QuickClose;
 fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide(
     cx: &mut TestAppContext,
 ) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_home());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
@@ -17,7 +17,7 @@ fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide
         model.sync_visible(cx);
         model.start_attach(quick, Size { cols: 100, rows: 30 }, cx);
         let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
-        assert!(work.iter().any(|work| matches!(work, Work::Attach { pane, session: None, directory, .. } if *pane == quick && *directory == model.state.home().directory)));
+        assert!(work.iter().any(|work| matches!(work, Work::Attach { pane, session: None, directory, .. } if *pane == quick && *directory == home_project(&model.state).directory)));
         assert_eq!(model.state.window(), &window);
         assert!(!model.visible_panes().contains(&quick));
         let session = SessionId::new(701).expect("session");
@@ -109,7 +109,7 @@ fn close_quick_terminal_running(
 
 #[gpui::test]
 fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -136,9 +136,9 @@ fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAp
             .expect("session");
         model
             .state
-            .open_terminal_tab(model.state.home().id)
+            .open_terminal_tab(project_id(&model.state))
             .expect("tab");
-        let tab_pane = model.state.home().tabs[0].panes[0].id;
+        let tab_pane = first_project(&model.state).tabs[0].panes[0].id;
         model
             .state
             .set_pane_session(tab_pane, Some(session))
@@ -287,7 +287,7 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
 
 #[gpui::test]
 fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
@@ -367,5 +367,111 @@ fn quick_terminal_takes_session_titles_and_marks_completions_only_while_hidden(
         model.quick.visible = false;
         model.receive_progress(ServerId::local(), session, finished(2), cx);
         assert!(model.pane_completed(quick));
+    });
+}
+
+#[gpui::test]
+fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_local_project(
+    cx: &mut TestAppContext,
+) {
+    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        assert!(model.state.projects().is_empty());
+        let quick = model
+            .prepare_quick_terminal_session(cx)
+            .expect("quick terminal");
+        let home = home_project(&model.state);
+        assert_eq!(home.name, "Home");
+        assert_eq!(model.state.projects().len(), 1);
+        assert_eq!(
+            model.state.pane_project(quick).map(|project| project.id),
+            Some(home.id)
+        );
+        assert!(requests.try_iter().any(|(_, work)| matches!(
+            work,
+            Work::MutateProject(intent)
+                if matches!(&intent.mutation, muxy_protocol::ProjectMutation::Create(project) if project.id == home.id)
+        )));
+    });
+
+    let mut state = AppState::bootstrap().expect("state");
+    let existing = state
+        .add_project(ServerId::local(), crate::test_support::project_directory())
+        .expect("project");
+    let operation = state.project_intents(ServerId::local())[0].operation;
+    state
+        .complete_project_intent(ServerId::local(), operation, true)
+        .expect("acknowledged");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        let quick = model
+            .prepare_quick_terminal_session(cx)
+            .expect("quick terminal");
+        assert_eq!(
+            model.state.pane_project(quick).map(|project| project.id),
+            Some(existing)
+        );
+        assert_eq!(model.state.projects().len(), 1);
+        assert!(model.state.home_project(ServerId::local()).is_none());
+        assert!(
+            !requests
+                .try_iter()
+                .any(|(_, work)| matches!(work, Work::MutateProject(_)))
+        );
+    });
+}
+
+#[gpui::test]
+fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_removal(
+    cx: &mut TestAppContext,
+) {
+    let mut state = state_with_project();
+    let existing = project_id(&state);
+    let tab = state.open_terminal_tab(existing).expect("tab");
+    let (mut boot, requests) = stub_boot(state);
+    boot.settings.projects.remove_on_last_tab = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
+        acknowledge_catalog(model, cx);
+        requests.try_iter().for_each(drop);
+
+        let quick = model
+            .prepare_quick_terminal_session(cx)
+            .expect("quick terminal");
+        assert!(model.state.home_project(ServerId::local()).is_none());
+        assert_eq!(
+            model.state.pane_project(quick).map(|project| project.id),
+            Some(existing)
+        );
+        model.quick.visible = true;
+        model.sync_visible(cx);
+        model.start_attach(quick, Size { cols: 100, rows: 30 }, cx);
+        let home_dir = muxy_core::paths::home_dir().expect("home directory");
+        assert!(requests.try_iter().any(|(_, work)| matches!(
+            work,
+            Work::Attach { pane, project, directory, session: None, .. }
+                if pane == quick && project == existing && directory == home_dir
+        )));
+
+        model.close_tab(tab, cx);
+        model.update_empty_project_cleanup(cx);
+        assert!(model.state.project(existing).is_some());
+        assert!(!model.state.empty_after_closing(existing, &[]));
+        assert!(
+            !requests.try_iter().any(|(_, work)| matches!(
+                work,
+                Work::MutateProject(intent)
+                    if matches!(intent.mutation, muxy_protocol::ProjectMutation::Delete(id) if id == existing)
+            ))
+        );
+
+        model.request_close_quick_terminal(cx);
+        assert!(model.state.quick_terminal().is_none());
+        assert!(model.state.empty_after_closing(existing, &[]));
     });
 }

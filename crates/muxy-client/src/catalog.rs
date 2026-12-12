@@ -3,7 +3,7 @@ use std::future::Future;
 use crate::{Client, ClientError};
 use muxy_protocol::{
     CatalogPage, ErrorCode, MAX_PROJECTS, ProjectId, ProjectIntent, ProjectSession,
-    ProjectSessions, ReplyBody, RequestBody, SessionId, SessionStatus,
+    ProjectSessions, ReplyBody, RequestBody, SessionId, SessionStatus, WireCatalogPage,
 };
 
 const PAGED_ATTEMPTS: usize = 8;
@@ -41,12 +41,13 @@ pub(crate) async fn consistent_async<T, F: Future<Output = Result<T, ClientError
 }
 
 pub(crate) fn append_page(
-    result: &mut CatalogPage,
-    page: CatalogPage,
+    result: &mut WireCatalogPage,
+    page: WireCatalogPage,
     after: ProjectId,
 ) -> Result<(), ClientError> {
     if page.server != result.server
         || page.home != result.home
+        || page.home_placeholder != result.home_placeholder
         || page.next.is_some_and(|next| next <= after)
         || page
             .projects
@@ -181,7 +182,7 @@ impl Client {
         &self,
         after: Option<ProjectId>,
         revision: Option<u64>,
-    ) -> Result<CatalogPage, ClientError> {
+    ) -> Result<WireCatalogPage, ClientError> {
         match self.request(RequestBody::ReadCatalog { after, revision })? {
             ReplyBody::Catalog(page)
                 if revision.is_none_or(|revision| page.revision == revision)
@@ -206,7 +207,7 @@ impl Client {
             let page = self.catalog_page(Some(after), Some(result.revision))?;
             append_page(&mut result, page, after)?;
         }
-        Ok(result)
+        result.into_catalog().map_err(ClientError::Invalid)
     }
 
     pub fn mutate_project(&self, intent: ProjectIntent) -> Result<u64, ClientError> {

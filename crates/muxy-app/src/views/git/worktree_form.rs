@@ -117,7 +117,7 @@ impl AppModel {
                 &location,
                 form.name.read(cx).text().trim(),
                 form.branch_input().read(cx).text().trim(),
-                self.remote_home(project.server_id),
+                self.remote_home(project.server_id).as_deref(),
             )
             .map_err(|e| e.to_string())
     }

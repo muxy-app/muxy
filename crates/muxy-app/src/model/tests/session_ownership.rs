@@ -19,8 +19,8 @@ fn session(project: ProjectId, id: u64) -> ProjectSession {
 fn session_availability_coalesces_refreshes_and_retries_changes_during_a_fetch(
     cx: &mut TestAppContext,
 ) {
-    let state = AppState::bootstrap().expect("state");
-    let project = state.home().id;
+    let state = state_with_project();
+    let project = project_id(&state);
     let (boot, requests) = stub_boot(state);
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));

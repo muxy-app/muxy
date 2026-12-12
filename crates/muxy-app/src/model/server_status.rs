@@ -29,7 +29,9 @@ impl ServerStatus {
 
 impl AppModel {
     pub(crate) fn status_server(&self) -> ServerId {
-        self.state.current_project().server_id
+        self.state
+            .current_project()
+            .map_or_else(ServerId::local, |project| project.server_id)
     }
 
     pub(crate) fn server_label(&self, server: ServerId) -> String {

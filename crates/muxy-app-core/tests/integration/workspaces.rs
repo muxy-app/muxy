@@ -19,11 +19,8 @@ fn workspaces_persist_and_older_or_stale_state_files_still_load() -> Result {
     assert_eq!(store::load(&path)?, state);
 
     let mut dangling = serde_json::to_value(&state)?;
-    dangling["workspaces"][0]["projects"] = serde_json::json!([
-        project.to_string(),
-        state.home().id.to_string(),
-        ProjectId::new().to_string(),
-    ]);
+    dangling["workspaces"][0]["projects"] =
+        serde_json::json!([project.to_string(), ProjectId::new().to_string()]);
     dangling["window"]["workspace"] = serde_json::json!(WorkspaceId::new().to_string());
     let loaded: AppState = serde_json::from_value(dangling)?;
     assert_eq!(

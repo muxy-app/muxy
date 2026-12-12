@@ -792,8 +792,8 @@ fn project_session_samples(project: crate::ProjectId, directory: ServerPath) -> 
 
 fn project_samples() -> Vec<Message> {
     use crate::{
-        CatalogPage, OperationId, ProjectDescriptor, ProjectId, ProjectIntent, ProjectMutation,
-        ServerIdentity,
+        OperationId, ProjectDescriptor, ProjectId, ProjectIntent, ProjectMutation, ServerIdentity,
+        WireCatalogPage,
     };
     let project = ProjectDescriptor {
         id: ProjectId::from_u128(1),
@@ -847,7 +847,7 @@ fn project_samples() -> Vec<Message> {
         },
         Message::Reply {
             id: RequestId(1),
-            body: ReplyBody::Catalog(CatalogPage {
+            body: ReplyBody::Catalog(WireCatalogPage {
                 server: ServerIdentity::from_u128(3),
                 home: project.id,
                 revision: 1,
@@ -857,6 +857,7 @@ fn project_samples() -> Vec<Message> {
                 }],
                 next: None,
                 legacy_home: Some(project.id),
+                home_placeholder: Some(true),
             }),
         },
         Message::Reply {

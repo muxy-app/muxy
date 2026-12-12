@@ -28,7 +28,7 @@ impl AppModel {
             format_args!(
                 "quitting={:?} project={:?} tab={:?} active={:?} pending={:?} replacing={} panels={}",
                 self.quitting,
-                self.state.current_project().id,
+                self.state.current_project_id(),
                 self.active_tab(),
                 self.active_pane(),
                 self.pending,

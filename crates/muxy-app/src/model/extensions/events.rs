@@ -393,18 +393,19 @@ impl AppModel {
                 );
             }
         }
-        let project = self.state.current_project().id;
         let focused = self
-            .active_tab()
+            .state
+            .current_project_id()
+            .zip(self.active_tab())
             .zip(self.active_pane())
-            .map(|(tab, pane)| (project, tab, pane));
+            .map(|((project, tab), pane)| (project, tab, pane));
         let previous = std::mem::replace(&mut self.extensions.events.focused, focused);
         if let (Some((project, tab, pane)), Some((was_project, was_tab, was_pane))) =
             (focused, previous)
             && (project, tab) == (was_project, was_tab)
             && pane != was_pane
+            && let Some(project) = self.state.current_project()
         {
-            let project = self.state.current_project();
             emit(
                 self,
                 "pane.focused",
@@ -423,7 +424,9 @@ impl AppModel {
     }
 
     fn sync_project_events(&mut self, emit: &mut impl FnMut(&Self, &str, Value)) {
-        let project = self.state.current_project();
+        let Some(project) = self.state.current_project() else {
+            return;
+        };
         let (root, current) = (root_of(project), project.id);
         if self.extensions.events.root != Some(root) {
             self.extensions.events.root = Some(root);
@@ -586,7 +589,7 @@ impl AppModel {
             .active()
             .any(|extension| extension.allows_event("file.changed"))
         {
-            desired.insert(self.state.current_project().id);
+            desired.extend(self.state.current_project_id());
             for project in self.state.projects() {
                 if desired.len() == 32 {
                     break;

@@ -63,7 +63,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let accepted = result.is_ok();
-        let previous_project = self.state.current_project().id;
+        let previous_project = self.state.current_project_id();
         if let Some(project) = self
             .state
             .finish_empty_project_removal(server, operation, accepted)
@@ -134,7 +134,7 @@ impl AppModel {
         &mut self,
         server: ServerId,
         project: ProjectId,
-        previous_project: ProjectId,
+        previous_project: Option<ProjectId>,
         result: Result<u64, ClientError>,
         cx: &mut Context<Self>,
     ) {
@@ -153,7 +153,7 @@ impl AppModel {
                 self.record_location();
                 self.sync_visible(cx);
                 self.forget_expired_calls(cx);
-                if previous_project != self.state.current_project().id {
+                if previous_project != self.state.current_project_id() {
                     self.focus_owner.request_active_pane();
                 }
                 self.refresh_catalog(server, cx);
@@ -287,6 +287,12 @@ impl AppModel {
                 self.resume_update_attaches(cx);
             }
             self.sync_all_worktrees(cx);
+        }
+        if server.is_local()
+            && std::mem::take(&mut self.fresh_launch)
+            && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
+        {
+            self.new_home_tab(ServerId::local(), cx);
         }
         if let Some((_, project, context)) = self
             .git
@@ -542,7 +548,7 @@ impl AppModel {
 
 impl AppModel {
     pub(crate) fn session_listing_ready(&self) -> bool {
-        self.ready(self.state.current_project().server_id)
+        self.ready(self.status_server())
     }
 
     pub(crate) fn sessions_revision(&self, project: ProjectId) -> Option<u64> {

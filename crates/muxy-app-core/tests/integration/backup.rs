@@ -128,10 +128,9 @@ fn portable_restore_clears_sessions_and_queues_projects_before_catalog_reconcili
             &muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::new(),
                 revision: 0,
-                home: current.home().id,
-                projects: vec![current.home().descriptor()],
+                home_directory: muxy_protocol::ServerPath::from(std::env::temp_dir()),
+                projects: Vec::new(),
                 next: None,
-                legacy_home: None,
             },
         )
         .unwrap();
@@ -177,10 +176,12 @@ fn legacy_projects_restore_groups_and_split_terminal_layouts_and_skip_remote_dat
 fn matching_project_directories_keep_local_identity_and_remap_project_preferences() {
     let directory = tempfile::tempdir().unwrap();
     let mut current = AppState::bootstrap().unwrap();
+    let current_home = current.ensure_home_project(ServerId::local()).unwrap();
     let current_id = current
         .add_project(ServerId::local(), directory.path().into())
         .unwrap();
     let mut backup = AppState::bootstrap().unwrap();
+    let backup_home = backup.ensure_home_project(ServerId::local()).unwrap();
     let backup_id = backup
         .add_project(ServerId::local(), directory.path().into())
         .unwrap();
@@ -197,7 +198,7 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
     );
     let mut settings = Settings::default();
     settings.appearance.hidden_worktrees.insert(backup_id);
-    settings.appearance.project_recent = vec![backup_id, backup.home().id];
+    settings.appearance.project_recent = vec![backup_id, backup_home];
     settings
         .ai
         .project_pr_prompts
@@ -212,7 +213,7 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
     assert!(settings.appearance.hidden_worktrees.contains(&current_id));
     assert_eq!(
         settings.appearance.project_recent,
-        [current_id, current.home().id]
+        [current_id, current_home]
     );
     assert_eq!(
         settings.ai.project_pr_prompts[&current_id.to_string()],
@@ -293,11 +294,12 @@ fn one_x_import_keeps_every_usable_project_when_some_details_are_stale() {
     assert_eq!(emoji.color.as_str(), "#e5484d");
     let outdated = state.project(outdated.parse().unwrap()).unwrap();
     assert!(outdated.icon.is_none() && outdated.logo.is_none());
-    assert_eq!(state.home().tabs.len(), 1);
-    assert_eq!(state.home().tabs[0].panes.len(), 2);
-    assert_eq!(state.home().tabs[0].custom_title.as_deref(), Some("日本語"));
-    assert_eq!(state.home().tabs[0].panes[0].title, "Shell");
-    assert_eq!(state.home().tabs[0].panes[1].title, "Terminal");
+    let home = state.home_project(ServerId::local()).unwrap();
+    assert_eq!(home.tabs.len(), 1);
+    assert_eq!(home.tabs[0].panes.len(), 2);
+    assert_eq!(home.tabs[0].custom_title.as_deref(), Some("日本語"));
+    assert_eq!(home.tabs[0].panes[0].title, "Shell");
+    assert_eq!(home.tabs[0].panes[1].title, "Terminal");
     for item in [
         "Icon of Stale",
         "Logo of Stale",
@@ -316,6 +318,7 @@ fn merging_one_x_keeps_existing_projects_tabs_workspaces_and_preferences() {
     let shared = tempfile::tempdir().unwrap();
     let added = tempfile::tempdir().unwrap();
     let mut current = AppState::bootstrap().unwrap();
+    current.ensure_home_project(ServerId::local()).unwrap();
     let mine = current
         .add_project(ServerId::local(), shared.path().into())
         .unwrap();
@@ -355,7 +358,10 @@ fn merging_one_x_keeps_existing_projects_tabs_workspaces_and_preferences() {
     assert!(merged.project(old_shared.parse().unwrap()).is_none());
     let added: muxy_app_core::ProjectId = old_added.parse().unwrap();
     assert_eq!(merged.projects().last().unwrap().id, added);
-    assert_eq!(merged.home().tabs.len(), 1);
+    assert_eq!(
+        merged.home_project(ServerId::local()).unwrap().tabs.len(),
+        1
+    );
     assert_eq!(
         merged.window().current_project,
         current.window().current_project
@@ -446,9 +452,9 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
         muxy_app_core::ProjectId::new(),
         muxy_app_core::ProjectId::new(),
     );
-    let descriptor = |id, home, name: &str| muxy_protocol::ProjectDescriptor {
+    let descriptor = |id, name: &str| muxy_protocol::ProjectDescriptor {
         id,
-        home,
+        home: false,
         name: name.into(),
         icon: None,
         logo: None,
@@ -463,14 +469,10 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
             remote,
             &muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::from_u128(2),
-                home: remote_home,
                 revision: 7,
-                projects: vec![
-                    descriptor(remote_home, true, "Home"),
-                    descriptor(api, false, "api"),
-                ],
+                home_directory: muxy_protocol::ServerPath::from("/home/dev"),
+                projects: vec![descriptor(remote_home, "Home"), descriptor(api, "api")],
                 next: None,
-                legacy_home: None,
             },
         )
         .unwrap();
@@ -495,7 +497,7 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
         let copies = restored
             .projects()
             .iter()
-            .filter(|project| project.server_id.is_local() && !project.home)
+            .filter(|project| project.server_id.is_local())
             .filter(|project| project.id != api)
             .count();
         assert_eq!(copies, 1);
@@ -542,7 +544,7 @@ fn one_x_projects_share_logos_and_stop_at_the_logo_budget() {
             .iter()
             .all(|logo| std::sync::Arc::ptr_eq(logo, &logos[0]))
     );
-    assert_eq!(state.projects().len(), 81);
+    assert_eq!(state.projects().len(), 80);
     assert_eq!(
         report
             .attention

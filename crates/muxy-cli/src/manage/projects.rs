@@ -58,7 +58,7 @@ fn select(
 
 pub(super) fn record(project: &ProjectDescriptor) -> Value {
     json!({"id":project.id, "name":project.name, "directory":path_text(&project.directory),
-        "directory_bytes":project.directory.0, "home":project.home, "parent_id":project.parent_id,
+        "directory_bytes":project.directory.0, "parent_id":project.parent_id,
         "kind":project.kind, "color":project.color, "icon":project.icon})
 }
 
@@ -80,7 +80,6 @@ pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Pat
                 "id",
                 "name",
                 "directory",
-                "home",
                 "parent_id",
                 "kind",
                 "color",
@@ -103,14 +102,11 @@ pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Pat
                     return Err("project directory must exist".into());
                 }
             }
-            let projects = client.catalog()?.projects;
-            if reuse && let Some(existing) = existing(&projects, &directory, paths) {
+            let catalog = client.catalog()?;
+            if reuse && let Some(existing) = existing(&catalog.projects, &directory, paths) {
                 return output.record(&record(existing), &["id", "name"]);
             }
-            let mut project = ProjectDescriptor::new(
-                ServerPath::from(&directory),
-                projects.iter().map(|project| project.color.as_str()),
-            );
+            let mut project = new_project(&catalog, &directory, paths);
             if let Some(name) = name {
                 project.name = name.trim().into();
             }
@@ -137,16 +133,35 @@ pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Pat
 }
 
 pub(crate) fn folder_project(client: &Client, folder: &Path) -> Result<ProjectId> {
-    let projects = client.catalog()?.projects;
-    if let Some(project) = existing(&projects, folder, Paths::Local) {
+    let catalog = client.catalog()?;
+    if let Some(project) = existing(&catalog.projects, folder, Paths::Local) {
         return Ok(project.id);
     }
-    let project = ProjectDescriptor::new(
-        ServerPath::from(folder),
-        projects.iter().map(|project| project.color.as_str()),
-    );
+    let project = new_project(&catalog, folder, Paths::Local);
     mutate(client, ProjectMutation::Create(project.clone()))?;
     Ok(project.id)
+}
+
+fn new_project(
+    catalog: &muxy_protocol::CatalogPage,
+    directory: &Path,
+    paths: Paths,
+) -> ProjectDescriptor {
+    let home = catalog.home_directory.as_path();
+    let directory = if paths == Paths::Local
+        && canonicalize(home).is_ok_and(|path| path_eq(&path, directory))
+    {
+        home
+    } else {
+        directory
+    };
+    ProjectDescriptor::new(
+        ServerPath::from(directory),
+        catalog
+            .projects
+            .iter()
+            .map(|project| project.color.as_str()),
+    )
 }
 
 fn make_directory(client: &Client, directory: &Path, paths: Paths) -> Result {
@@ -356,12 +371,7 @@ fn default_directory(
     let location = settings.projects.get(&root.id).cloned().unwrap_or_default();
     let home = match paths {
         Paths::Local => None,
-        Paths::Remote => client
-            .catalog()?
-            .projects
-            .iter()
-            .find(|project| project.home)
-            .map(|home| home.directory.as_path().to_path_buf()),
+        Paths::Remote => Some(client.catalog()?.home_directory.as_path().to_path_buf()),
     };
     Ok(settings.directory_in(
         &root.name,
@@ -504,6 +514,25 @@ mod tests {
             Some(&projects[0])
         );
         assert!(existing(&projects[..1], &target, Paths::Remote).is_none());
+        let catalog = muxy_protocol::CatalogPage {
+            server: muxy_protocol::ServerIdentity::new(),
+            revision: 1,
+            home_directory: ServerPath::from(&alias),
+            projects: Vec::new(),
+            next: None,
+        };
+        assert_eq!(
+            new_project(&catalog, &target, Paths::Local)
+                .directory
+                .as_path(),
+            alias
+        );
+        assert_eq!(
+            new_project(&catalog, &target, Paths::Remote)
+                .directory
+                .as_path(),
+            target
+        );
         Ok(())
     }
 

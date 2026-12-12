@@ -187,12 +187,14 @@ impl TabDragState {
         self.gesture.take().is_some_and(|drag| drag.active)
     }
 
-    pub(crate) fn cancel_unavailable(&mut self, project: &Project, blocked: bool) {
+    pub(crate) fn cancel_unavailable(&mut self, project: Option<&Project>, blocked: bool) {
         if blocked
             || self.gesture.as_ref().is_some_and(|drag| {
-                drag.project != project.id
-                    || project.status() == ProjectStatus::Missing
-                    || !project.tabs.iter().any(|tab| tab.id == drag.tab)
+                project.is_none_or(|project| {
+                    drag.project != project.id
+                        || project.status() == ProjectStatus::Missing
+                        || !project.tabs.iter().any(|tab| tab.id == drag.tab)
+                })
             })
         {
             self.end();
@@ -272,7 +274,7 @@ impl AppModel {
         tab: TabId,
         position: Point<Pixels>,
     ) -> Option<(TabDrop, Bounds<Pixels>)> {
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         let visible = self.visible_tabs();
         let siblings = project.group_tabs(tab);
         let strip = self
@@ -312,7 +314,7 @@ impl AppModel {
         target: TabId,
         before: Option<TabId>,
     ) -> Option<(TabDrop, Bounds<Pixels>)> {
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         if project.group_tabs(tab).contains(&target) {
             return None;
         }
@@ -430,7 +432,9 @@ fn move_pointer(
         Source::Strip => Axis::Horizontal,
         Source::Sidebar => Axis::Vertical,
     };
-    let project = model.state.current_project();
+    let Some(project) = model.state.current_project() else {
+        return;
+    };
     let snapshot = bounds.borrow().clone();
     let own = snapshot
         .iter()
@@ -471,12 +475,13 @@ fn move_pointer(
         && let Some(target) = target
     {
         model.move_tab(tab, target, cx);
-        let project = model.state.current_project();
-        let order: Vec<_> = match source {
-            Source::Strip => project.group_tabs(tab),
-            Source::Sidebar => project.listed_tabs().map(|tab| tab.id).collect(),
-        };
-        model.tab_drag.slides.shift(&order, axis);
+        if let Some(project) = model.state.current_project() {
+            let order: Vec<_> = match source {
+                Source::Strip => project.group_tabs(tab),
+                Source::Sidebar => project.listed_tabs().map(|tab| tab.id).collect(),
+            };
+            model.tab_drag.slides.shift(&order, axis);
+        }
     }
 }
 

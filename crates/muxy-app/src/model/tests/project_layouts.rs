@@ -97,7 +97,7 @@ fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut Tes
     cx.simulate_prompt_answer("Apply Layout");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().id, first);
+        assert_eq!(model.state.current_project_id(), Some(first));
         assert_eq!(model.state.project(second).expect("other").tabs, other_tabs);
         let tab = &model.state.project(first).expect("project").tabs[0];
         assert_ne!(tab.id, old);
@@ -193,10 +193,10 @@ fn project_layouts_reject_bad_files_stale_replies_and_failed_saves(cx: &mut Test
 fn project_layout_commands_survive_restore_and_run_once_even_for_hidden_tabs(
     cx: &mut TestAppContext,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let panes = state
         .apply_project_layout(
-            state.home().id,
+            project_id(&state),
             &Config::parse("tabs: ['echo first', 'echo hidden']").expect("config"),
         )
         .expect("layout");

@@ -5,12 +5,15 @@ type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
 #[test]
 fn nested_splits_focus_zoom_and_collapse_survive_roundtrip() -> Result {
-    let mut state = AppState::bootstrap()?;
-    let tab = state.open_terminal_tab(state.home().id)?;
-    let left = state.home().tabs[0].panes[0].id;
+    let (mut state, project) = crate::state_with_project()?;
+    let tab = state.open_terminal_tab(project)?;
+    let left = state.projects()[0].tabs[0].panes[0].id;
     let right = state.split_pane(left, Direction::Right)?;
     let bottom = state.split_pane(right, Direction::Down)?;
-    assert_eq!(state.home().tabs[0].layout.leaves(), [left, right, bottom]);
+    assert_eq!(
+        state.projects()[0].tabs[0].layout.leaves(),
+        [left, right, bottom]
+    );
     assert_eq!(state.neighbor(left, Direction::Right), Some(right));
     assert_eq!(state.neighbor(right, Direction::Down), Some(bottom));
     assert_eq!(state.neighbor(bottom, Direction::Up), Some(right));
@@ -22,40 +25,43 @@ fn nested_splits_focus_zoom_and_collapse_survive_roundtrip() -> Result {
     state.focus_pane(right)?;
     state.set_pane_title(right, "editor")?;
     assert_eq!(
-        state.home().tabs[0].title(state.window().active_pane),
+        state.projects()[0].tabs[0].title(state.window().active_pane),
         "editor"
     );
     state.toggle_zoom(right)?;
-    assert_eq!(state.home().tabs[0].visible_panes(), [right]);
+    assert_eq!(state.projects()[0].tabs[0].visible_panes(), [right]);
     let restored: AppState = serde_json::from_value(serde_json::to_value(&state)?)?;
     assert_eq!(restored, state);
     state.focus_pane(bottom)?;
-    assert_eq!(state.home().tabs[0].visible_panes(), [bottom]);
+    assert_eq!(state.projects()[0].tabs[0].visible_panes(), [bottom]);
     state.toggle_zoom(bottom)?;
-    assert_eq!(state.home().tabs[0].visible_panes(), [left, right, bottom]);
+    assert_eq!(
+        state.projects()[0].tabs[0].visible_panes(),
+        [left, right, bottom]
+    );
     state.close_pane(right)?;
-    assert_eq!(state.home().tabs[0].layout.leaves(), [left, bottom]);
+    assert_eq!(state.projects()[0].tabs[0].layout.leaves(), [left, bottom]);
     assert_eq!(state.window().active_pane, Some(bottom));
     state.toggle_zoom(bottom)?;
     state.close_pane(bottom)?;
-    assert_eq!(state.home().tabs[0].layout, Layout::Leaf(left));
+    assert_eq!(state.projects()[0].tabs[0].layout, Layout::Leaf(left));
     assert_eq!(state.window().active_pane, Some(left));
-    assert_eq!(state.home().tabs[0].zoomed, None);
+    assert_eq!(state.projects()[0].tabs[0].zoomed, None);
     state.close_pane(left)?;
-    assert!(state.home().tabs.is_empty());
+    assert!(state.projects()[0].tabs.is_empty());
     assert!(state.window().selected_tab.is_empty());
     Ok(())
 }
 
 #[test]
 fn resizing_a_pane_moves_its_nearest_divider_on_that_axis() -> Result {
-    let mut state = AppState::bootstrap()?;
-    state.open_terminal_tab(state.home().id)?;
-    let left = state.home().tabs[0].panes[0].id;
+    let (mut state, project) = crate::state_with_project()?;
+    state.open_terminal_tab(project)?;
+    let left = state.projects()[0].tabs[0].panes[0].id;
     let right = state.split_pane(left, Direction::Right)?;
     let bottom = state.split_pane(right, Direction::Down)?;
     let share = |state: &AppState, pane: PaneId, dimension: usize| {
-        let rects = state.home().tabs[0].layout.rects();
+        let rects = state.projects()[0].tabs[0].layout.rects();
         rects
             .iter()
             .find(|(id, _)| *id == pane)
@@ -84,7 +90,7 @@ fn resizing_a_pane_moves_its_nearest_divider_on_that_axis() -> Result {
     assert!(!state.can_resize_pane(left, Direction::Up, 0.05));
     assert!(!state.resize_pane(left, Direction::Left, 0.05)?);
     assert_eq!(state, narrowest);
-    state.home().tabs[0].layout.validate()?;
+    state.projects()[0].tabs[0].layout.validate()?;
     let restored: AppState = serde_json::from_value(serde_json::to_value(&state)?)?;
     assert_eq!(restored, state);
 
@@ -109,17 +115,17 @@ fn resizing_a_pane_moves_its_nearest_divider_on_that_axis() -> Result {
 
 #[test]
 fn equalizing_splits_evens_a_long_row_and_keeps_the_zoom() -> Result {
-    let mut state = AppState::bootstrap()?;
-    state.open_terminal_tab(state.home().id)?;
-    let first = state.home().tabs[0].panes[0].id;
+    let (mut state, project) = crate::state_with_project()?;
+    state.open_terminal_tab(project)?;
+    let first = state.projects()[0].tabs[0].panes[0].id;
     let mut last = first;
     for _ in 0..9 {
         last = state.split_pane(last, Direction::Right)?;
     }
-    let panes = state.home().tabs[0].layout.leaves();
+    let panes = state.projects()[0].tabs[0].layout.leaves();
     state.toggle_zoom(last)?;
     state.equalize_splits(first)?;
-    let tab = &state.home().tabs[0];
+    let tab = &state.projects()[0].tabs[0];
     assert_eq!(tab.zoomed, Some(last));
     assert_eq!(tab.layout.leaves(), panes);
     let mut left = 0.0;
@@ -139,8 +145,8 @@ fn equalizing_splits_evens_a_long_row_and_keeps_the_zoom() -> Result {
 
 #[test]
 fn m1_tabs_load_and_malformed_layouts_are_rejected() -> Result {
-    let mut state = AppState::bootstrap()?;
-    state.open_terminal_tab(state.home().id)?;
+    let (mut state, project) = crate::state_with_project()?;
+    state.open_terminal_tab(project)?;
     let mut legacy = serde_json::to_value(&state)?;
     let tab = legacy["projects"][0]["tabs"][0]
         .as_object_mut()
@@ -148,7 +154,7 @@ fn m1_tabs_load_and_malformed_layouts_are_rejected() -> Result {
     tab.remove("layout");
     tab.remove("zoomed");
     assert_eq!(serde_json::from_value::<AppState>(legacy)?, state);
-    let first = state.home().tabs[0].panes[0].id;
+    let first = state.projects()[0].tabs[0].panes[0].id;
     state.split_pane(first, Direction::Right)?;
     let valid = serde_json::to_value(&state)?;
     for (pointer, replacement) in [
@@ -178,9 +184,9 @@ fn m1_tabs_load_and_malformed_layouts_are_rejected() -> Result {
 
 #[test]
 fn restore_accounts_for_each_leaf_even_when_zoomed() -> Result {
-    let mut state = AppState::bootstrap()?;
-    state.open_terminal_tab(state.home().id)?;
-    let first = state.home().tabs[0].panes[0].id;
+    let (mut state, project) = crate::state_with_project()?;
+    state.open_terminal_tab(project)?;
+    let first = state.projects()[0].tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right)?;
     let third = state.split_pane(second, Direction::Down)?;
     let live = SessionId::new(23).ok_or("session")?;
@@ -192,7 +198,7 @@ fn restore_accounts_for_each_leaf_even_when_zoomed() -> Result {
         &state,
         ServerId::local(),
         &[SessionInfo {
-            project: state.home().id,
+            project,
             id: live,
             directory: ServerPath(b"/tmp".to_vec()),
         }],
@@ -206,8 +212,8 @@ fn restore_accounts_for_each_leaf_even_when_zoomed() -> Result {
 
 #[test]
 fn closing_the_focused_pane_returns_focus_to_the_pane_focused_before_it() -> Result {
-    let mut state = AppState::bootstrap()?;
-    state.open_terminal_tab(state.home().id)?;
+    let (mut state, project) = crate::state_with_project()?;
+    state.open_terminal_tab(project)?;
     let left = state.window().active_pane.ok_or("focus")?;
     let right = state.split_pane(left, Direction::Right)?;
     let bottom = state.split_pane(right, Direction::Down)?;
@@ -224,33 +230,32 @@ fn closing_the_focused_pane_returns_focus_to_the_pane_focused_before_it() -> Res
 
 #[test]
 fn window_owns_focus_and_closing_chooses_neighbors_without_stealing_focus() -> Result {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let first_tab = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let first_tab = state.open_terminal_tab(project)?;
     let first = state.window().active_pane.ok_or("focus")?;
     let middle = state.split_pane(first, Direction::Right)?;
     let last = state.split_pane(middle, Direction::Right)?;
     state.close_pane(last)?;
     assert_eq!(state.window().active_pane, Some(middle));
-    let second_tab = state.open_terminal_tab(home)?;
+    let second_tab = state.open_terminal_tab(project)?;
     let second_first = state.window().active_pane.ok_or("focus")?;
     let second_last = state.split_pane(second_first, Direction::Right)?;
     state.toggle_zoom(second_last)?;
-    state.select_tab(home, first_tab)?;
+    state.select_tab(project, first_tab)?;
     state.focus_pane(middle)?;
-    state.close_tab(home, first_tab)?;
+    state.close_tab(project, first_tab)?;
     assert_eq!(state.window().active_pane, Some(second_first));
     assert_eq!(
-        state.home().tabs[0].visible_panes(),
+        state.projects()[0].tabs[0].visible_panes(),
         [second_first, second_last]
     );
-    let third_tab = state.open_terminal_tab(home)?;
+    let third_tab = state.open_terminal_tab(project)?;
     let third_first = state.window().active_pane.ok_or("focus")?;
     state.close_pane(second_last)?;
     assert_eq!(state.window().active_pane, Some(third_first));
-    state.close_tab(home, second_tab)?;
+    state.close_tab(project, second_tab)?;
     assert_eq!(state.window().active_pane, Some(third_first));
-    state.close_tab(home, third_tab)?;
+    state.close_tab(project, third_tab)?;
     assert_eq!(state.window().active_pane, None);
     Ok(())
 }

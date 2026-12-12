@@ -37,6 +37,21 @@ sequenceDiagram
 - For shared state, such as projects, sessions, and AI activity, the server
   sends a short "changed" notice and apps read the new state again.
 
+## Projects
+
+V2 catalogs always name a Home project. Older clients need its ID to start
+sessions and run commands. If no ordinary project can fill that role, the
+server supplies a placeholder. Updated clients read the home folder from the
+marked project and omit it from the list only when `home_placeholder` is
+true. Starting a session there or editing the placeholder makes it a real
+project.
+
+Older servers omit `home_placeholder`. They still require their Home project
+and do not allow deleting it or adding worktrees to it. They also drop the
+marker when saving `catalog.json`. A copy of the placeholder in
+`home-placeholder.json` lets an updated server recognize it after a downgrade.
+A changed project or one with sessions stays visible.
+
 ## Screen updates
 
 - A row is a list of style runs: text, its style, and its cell widths. Apps need

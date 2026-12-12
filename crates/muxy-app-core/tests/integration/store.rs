@@ -40,12 +40,11 @@ impl Drop for Fixture {
 }
 
 fn populated() -> Result<AppState, Box<dyn Error>> {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let first = state.open_terminal_tab(home)?;
-    state.open_terminal_tab(home)?;
-    state.select_tab(home, first)?;
-    let pane = state.home().tabs[0].panes[0].id;
+    let (mut state, project) = crate::state_with_project()?;
+    let first = state.open_terminal_tab(project)?;
+    state.open_terminal_tab(project)?;
+    state.select_tab(project, first)?;
+    let pane = state.projects()[0].tabs[0].panes[0].id;
     state.set_pane_title(pane, "日本語 — editor")?;
     state.set_pane_session(pane, SessionId::new(u64::MAX))?;
     state.set_window_bounds(Some(WindowBounds {
@@ -61,15 +60,15 @@ fn populated() -> Result<AppState, Box<dyn Error>> {
 fn removed_tab_groups_load_as_ordinary_tabs_without_losing_panes() -> TestResult {
     let fixture = Fixture::new()?;
     let mut state = populated()?;
-    let pane = state.home().tabs[0].panes[0].id;
+    let pane = state.projects()[0].tabs[0].panes[0].id;
     state.split_pane(pane, muxy_app_core::Direction::Down)?;
-    let home = state.home().id;
-    let first = state.home().tabs[0].id;
-    let second = state.home().tabs[1].id;
-    state.select_tab(home, second)?;
+    let project = state.projects()[0].id;
+    let first = state.projects()[0].tabs[0].id;
+    let second = state.projects()[0].tabs[1].id;
+    state.select_tab(project, second)?;
     let mut value = serde_json::to_value(&state)?;
     value["window"]["tab_layouts"] = json!({
-        home.to_string(): {
+        project.to_string(): {
             "Split": {
                 "axis": "Horizontal",
                 "ratio": 0.6,
@@ -95,8 +94,8 @@ fn save_replaces_file_atomically_and_reuses_abandoned_temporary_file() -> TestRe
     store::save(fixture.path(), &state)?;
     let old_bytes = fs::read_to_string(fixture.path())?;
     let mut old_file = File::open(fixture.path())?;
-    let home = state.home().id;
-    state.open_terminal_tab(home)?;
+    let project = state.projects()[0].id;
+    state.open_terminal_tab(project)?;
     fs::write(fixture.temporary(), "interrupted write")?;
     store::save(fixture.path(), &state)?;
     let mut still_old = String::new();
@@ -257,17 +256,11 @@ fn older_files_keep_everything_and_move_server_state_to_the_local_entry() -> Tes
             assert_eq!(local[new], legacy[old], "{old}");
         }
         let mut expected = legacy.clone();
-        let home = std::env::home_dir().ok_or("home directory")?;
-        #[cfg(unix)]
-        let directory = {
-            use std::os::unix::ffi::OsStrExt;
-            json!(home.as_os_str().as_bytes())
-        };
-        #[cfg(windows)]
-        let directory = json!(home.to_str().ok_or("home directory")?);
-        expected["projects"][0]["directory"] = directory;
-        #[cfg(windows)]
         for project in expected["projects"].as_array_mut().ok_or("projects")? {
+            if project["home"] == false {
+                project.as_object_mut().ok_or("project")?.remove("home");
+            }
+            #[cfg(windows)]
             if let Some(bytes) = project["directory"].as_array() {
                 let bytes: Vec<u8> = bytes
                     .iter()

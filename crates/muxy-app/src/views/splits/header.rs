@@ -279,7 +279,7 @@ fn directory(pane: &Pane, title: &str, model: &AppModel, cx: &App) -> Option<Str
         .terminal(&pane.id)?
         .view
         .read(cx)
-        .header_directory(model.state.pane_home(pane.id))
+        .header_directory(model.state.pane_home(pane.id).as_deref())
         .filter(|directory| !title.ends_with(directory.as_str()))
 }
 
@@ -349,7 +349,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
             model.float_scope(window.id) == Some(muxy_app_core::FloatScope::AllProjects);
         let project = model
             .tab_project(tab.id)
-            .map(|project| model.project_title(project))
+            .map(|project| project.name.as_str())
             .unwrap_or_default();
         actions.push(Action {
             name: "float-scope",
@@ -359,7 +359,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
                 Icon::Folder
             },
             label: if everywhere {
-                tr!("Show Only in %@", project.as_str())
+                tr!("Show Only in %@", project)
             } else {
                 tr!("Show in All Projects")
             },

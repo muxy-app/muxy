@@ -17,11 +17,11 @@ pub(super) fn entry(id: ServerId, name: &str) -> ServerEntry {
     }
 }
 
-pub(super) fn descriptor(id: ProjectId, home: bool, name: &str) -> ProjectDescriptor {
+pub(super) fn descriptor(id: ProjectId, directory: &str, name: &str) -> ProjectDescriptor {
     ProjectDescriptor {
         id,
-        home,
-        directory: ServerPath(format!("/home/dev/{name}").into_bytes()),
+        home: false,
+        directory: ServerPath(directory.as_bytes().to_vec()),
         name: name.into(),
         icon: None,
         logo: None,
@@ -31,24 +31,23 @@ pub(super) fn descriptor(id: ProjectId, home: bool, name: &str) -> ProjectDescri
     }
 }
 
-pub(super) fn page(
-    identity: u128,
-    home: ProjectId,
-    projects: &[(ProjectId, &str)],
-) -> muxy_protocol::CatalogPage {
+pub(super) fn page(identity: u128, projects: &[(ProjectId, &str)]) -> muxy_protocol::CatalogPage {
     muxy_protocol::CatalogPage {
         server: muxy_protocol::ServerIdentity::from_u128(identity),
-        home,
+        home_directory: ServerPath(b"/home/dev".to_vec()),
         revision: 1,
-        projects: std::iter::once(descriptor(home, true, "Home"))
-            .chain(
-                projects
-                    .iter()
-                    .map(|(id, name)| descriptor(*id, false, name)),
-            )
+        projects: projects
+            .iter()
+            .map(|(id, name)| {
+                let directory = if *name == "Home" {
+                    "/home/dev".to_owned()
+                } else {
+                    format!("/home/dev/{name}")
+                };
+                descriptor(*id, &directory, name)
+            })
             .collect(),
         next: None,
-        legacy_home: None,
     }
 }
 
@@ -58,24 +57,15 @@ pub(super) fn connect_remote(
     sessions: Vec<SessionInfo>,
     projects: &[(ProjectId, &str)],
     cx: &mut Context<AppModel>,
-) -> ProjectId {
-    let home = ProjectId::new();
+) {
     model.connect_on_demand(server, cx);
     let generation = model.generation(server);
     model.receive((server, generation, Update::Connected(sessions)), cx);
     model.receive(
-        (
-            server,
-            generation,
-            Update::Catalog(Ok(page(2, home, projects))),
-        ),
+        (server, generation, Update::Catalog(Ok(page(2, projects)))),
         cx,
     );
-    assert_eq!(
-        model.state.server_home(server).map(|home| home.id),
-        Some(home)
-    );
-    home
+    assert!(model.state.server_home_directory(server).is_some());
 }
 
 pub(super) fn work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
@@ -159,7 +149,7 @@ fn attach_local_and_remote(
 #[gpui::test]
 fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut TestAppContext) {
     let remote = ServerId::new();
-    let state = AppState::bootstrap().expect("state");
+    let state = state_with_project();
     let (boot, local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let session = SessionId::new(1).expect("session");
@@ -241,11 +231,11 @@ fn show_local_and_remote(
     cx: &mut TestAppContext,
 ) -> (Scene, Entity<AppModel>, &mut VisualTestContext) {
     let remote = ServerId::new();
-    let mut state = AppState::bootstrap().expect("state");
-    let local_home = state.home().id;
+    let mut state = state_with_project();
+    let local_home = project_id(&state);
     state.open_terminal_tab(local_home).expect("local tab");
     let session = SessionId::new(42).expect("session");
-    let local_pane = state.home().tabs[0].panes[0].id;
+    let local_pane = first_project(&state).tabs[0].panes[0].id;
     state
         .set_pane_session(local_pane, Some(session))
         .expect("session");
@@ -318,7 +308,7 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
 
 #[gpui::test]
 fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let listings = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
         work(requests)
@@ -327,7 +317,7 @@ fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) 
             .count()
     };
     view.update(cx, |model, cx| {
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         let page = |revision| Update::ProjectSessions {
             project: home,
             result: Ok(muxy_protocol::ProjectSessions {
@@ -375,7 +365,7 @@ fn reconnect(
 #[gpui::test]
 fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestAppContext) {
     let remote = ServerId::new();
-    let state = AppState::bootstrap().expect("state");
+    let state = state_with_project();
     let (boot, _local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
@@ -388,9 +378,9 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
     view.update(cx, |model, cx| {
         model.receive(from(ServerId::local(), Update::Connected(vec![])), cx);
         acknowledge_catalog(model, cx);
-        let local_home = model.state.home().id;
+        let local_home = project_id(&model.state);
         let api = ProjectId::new();
-        let home = connect_remote(model, remote, vec![], &[(api, "api")], cx);
+        connect_remote(model, remote, vec![], &[(api, "api")], cx);
         let offline = Update::Event(ClientEvent::Disconnected);
         model.receive(from(remote, offline), cx);
         assert!(model.edit_project(|state| state.rename_project(api, "renamed"), cx));
@@ -402,14 +392,14 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
         assert!(model.edit_project(|state| state.rename_project(local_home, "Home"), cx));
         assert_eq!(edits(), 0, "the catalog has not shown which server this is");
 
-        let other = page(3, ProjectId::new(), &[]);
+        let other = page(3, &[]);
         model.receive((remote, generation, Update::Catalog(Ok(other))), cx);
         assert!(model.server_error(remote).is_some());
         assert!(model.edit_project(|state| state.rename_project(local_home, "Home"), cx));
         assert_eq!(edits(), 0, "another server never gets this one's edits");
         assert_eq!(model.state.project_intents(remote).len(), 1);
 
-        reconnect(model, remote, page(2, home, &[(api, "api")]), cx);
+        reconnect(model, remote, page(2, &[(api, "api")]), cx);
         assert_eq!(edits(), 1, "the server they were made for gets them");
     });
 }
@@ -448,10 +438,9 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
-        let home = model.state.home().id;
         let project = ProjectId::new();
         model.receive(local(1, Update::Connected(Vec::new())), cx);
-        let mut known = page(1, home, &[(project, "api")]);
+        let mut known = page(1, &[(project, "api")]);
         known.revision = 40;
         model.receive(local(1, Update::Catalog(Ok(known))), cx);
         assert!(model.state.project(project).is_some());
@@ -470,9 +459,12 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
         assert!(reported.ends_with("/state/remote.json.unreadable-1"));
         assert!(!reported.contains("catalog.json"));
 
-        let fresh_home = ProjectId::from_u128(9);
-        model.receive(local(1, Update::Catalog(Ok(page(2, fresh_home, &[])))), cx);
-        assert_eq!(model.state.home().id, fresh_home);
+        let fresh = ProjectId::from_u128(9);
+        model.receive(
+            local(1, Update::Catalog(Ok(page(2, &[(fresh, "fresh")])))),
+            cx,
+        );
+        assert!(model.state.project(fresh).is_some());
         assert!(model.state.project(project).is_none());
         assert_eq!(model.error_detail, None);
         assert_eq!(
@@ -488,9 +480,12 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
 
         model.notice = None;
         model.receive(local(1, Update::Connected(Vec::new())), cx);
-        model.receive(local(1, Update::Catalog(Ok(page(2, fresh_home, &[])))), cx);
+        model.receive(
+            local(1, Update::Catalog(Ok(page(2, &[(fresh, "fresh")])))),
+            cx,
+        );
         assert_eq!(model.notice, None);
-        assert_eq!(model.state.home().id, fresh_home);
+        assert!(model.state.project(fresh).is_some());
     });
 }
 
@@ -508,9 +503,12 @@ fn a_first_catalog_names_the_catalog_the_server_kept(cx: &mut TestAppContext) {
         };
         model.receive(local(1, Update::ServerInfo(info, Vec::new())), cx);
         model.receive(local(1, Update::Connected(Vec::new())), cx);
-        let home = ProjectId::new();
-        model.receive(local(1, Update::Catalog(Ok(page(2, home, &[])))), cx);
-        assert_eq!(model.state.home().id, home);
+        let project = ProjectId::new();
+        model.receive(
+            local(1, Update::Catalog(Ok(page(2, &[(project, "api")])))),
+            cx,
+        );
+        assert!(model.state.project(project).is_some());
         assert!(
             model
                 .notice_body

@@ -52,7 +52,7 @@ impl AppState {
     pub fn check_restore_directories(&self, current: &Self) -> Result<()> {
         let matched = self.match_restore_projects(current);
         for project in self.local_projects() {
-            if !project.home && !matched.contains_key(&project.id) && !project.directory.is_dir() {
+            if !matched.contains_key(&project.id) && !project.directory.is_dir() {
                 return Err(format!("Project folder unavailable: {} ({}). Make this folder available before importing the backup.", project.name, project.directory.display()).into());
             }
         }
@@ -69,14 +69,10 @@ impl AppState {
         let mut ids = BTreeMap::new();
         let mut claimed = HashSet::new();
         for project in self.local_projects() {
-            let existing = current.local_projects().find(|candidate| {
-                if project.home {
-                    candidate.home
-                } else {
-                    !candidate.home && candidate.id == project.id
-                }
-            });
-            if let Some(existing) = existing {
+            if let Some(existing) = current
+                .local_projects()
+                .find(|candidate| candidate.id == project.id)
+            {
                 ids.insert(project.id, existing.id);
                 claimed.insert(existing.id);
             }
@@ -86,8 +82,7 @@ impl AppState {
                 continue;
             }
             if let Some(existing) = current.local_projects().find(|candidate| {
-                !candidate.home
-                    && muxy_core::paths::path_eq(&candidate.directory, &project.directory)
+                muxy_core::paths::path_eq(&candidate.directory, &project.directory)
                     && !claimed.contains(&candidate.id)
             }) {
                 ids.insert(project.id, existing.id);
@@ -114,7 +109,10 @@ impl AppState {
                 }
             });
         }
-        restored.window.current_project = ids[&restored.window.current_project];
+        restored.window.current_project = restored
+            .window
+            .current_project
+            .and_then(|id| ids.get(&id).copied());
         let selected = restored.window.selected_tab.clone();
         let active = restored.window.active_pane;
         restored.window.selected_tab.clear();
@@ -204,7 +202,7 @@ impl AppState {
         let creates: Vec<_> = restored
             .projects
             .iter()
-            .filter(|project| !project.home && current.project(project.id).is_none())
+            .filter(|project| current.project(project.id).is_none())
             .map(Project::descriptor)
             .collect();
         restored.queue_creates(&creates)?;
@@ -235,7 +233,7 @@ impl AppState {
         for (project, patch) in patches {
             restored.patch_project(project, patch)?;
         }
-        restored.ensure_home()?;
+        restored.normalize();
         restored.focus_selected_tab();
         restored.retain_one_settings_pane()?;
         restored.remove_saved_devices_panes()?;
@@ -262,9 +260,7 @@ impl AppState {
             let parent = match project.parent_id {
                 None => None,
                 Some(parent) => match ids.get(&parent).and_then(|id| merged.project(*id)) {
-                    Some(parent)
-                        if !parent.home && parent.kind.is_none() && parent.parent_id.is_none() =>
-                    {
+                    Some(parent) if parent.kind.is_none() && parent.parent_id.is_none() => {
                         Some(parent.id)
                     }
                     _ => continue,
@@ -302,7 +298,7 @@ impl AppState {
             }
         }
         merged.retain_workspace_members();
-        merged.ensure_home()?;
+        merged.normalize();
         merged.focus_selected_tab();
         merged.retain_one_settings_pane()?;
         merged.remove_saved_devices_panes()?;

@@ -11,6 +11,8 @@ use crate::{AppError, AppState, PaneContent, PaneId, Project, ProjectId, ServerI
 pub(crate) struct ServerState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) identity: Option<ServerIdentity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) home_directory: Option<muxy_protocol::ServerPath>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) provisional: bool,
     pub(crate) catalog_revision: u64,
@@ -94,10 +96,33 @@ impl AppState {
         true
     }
 
-    pub fn server_home(&self, server: ServerId) -> Option<&Project> {
-        self.projects
-            .iter()
-            .find(|project| project.home && project.server_id == server)
+    pub fn server_requires_project(&self, project: ProjectId) -> bool {
+        self.project(project)
+            .is_some_and(|project| project.server_required)
+    }
+
+    pub fn server_home_directory(&self, server: ServerId) -> Option<std::path::PathBuf> {
+        if server.is_local() {
+            muxy_core::paths::home_dir().ok()
+        } else {
+            self.servers
+                .get(&server)
+                .and_then(|state| state.home_directory.as_ref())
+                .and_then(|path| path.to_path_buf().ok())
+        }
+    }
+
+    pub fn home_project(&self, server: ServerId) -> Option<&Project> {
+        let home = self.server_home_directory(server)?;
+        self.projects.iter().find(|project| {
+            project.server_id == server
+                && project.parent_id.is_none()
+                && if server.is_local() {
+                    muxy_core::paths::path_eq(&project.directory, &home)
+                } else {
+                    project.directory == home
+                }
+        })
     }
 
     pub fn session_references(&self, server: ServerId) -> Vec<SessionId> {
@@ -255,8 +280,12 @@ impl AppState {
         self.starting_proxies
             .retain(|pane, _| !panes.contains(pane));
         self.retain_workspace_members();
-        if projects.contains(&self.window.current_project) {
-            self.window.current_project = self.home().id;
+        if self
+            .window
+            .current_project
+            .is_some_and(|current| projects.contains(&current))
+        {
+            self.window.current_project = self.projects.first().map(|project| project.id);
             self.window.active_pane = None;
             self.focus_selected_tab();
         }

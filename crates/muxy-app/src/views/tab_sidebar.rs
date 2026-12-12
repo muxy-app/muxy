@@ -34,10 +34,7 @@ impl AppModel {
             .tab_focused_expanded
             .get(&id)
             .copied()
-            .unwrap_or_else(|| {
-                let active = self.state.current_project();
-                active.id == id
-            })
+            .unwrap_or_else(|| self.state.current_project_id() == Some(id))
     }
 
     fn toggle_project_tabs(&mut self, id: ProjectId, cx: &mut Context<Self>) {
@@ -49,10 +46,13 @@ impl AppModel {
     }
 
     pub(crate) fn sync_tab_sidebar(&mut self, cx: &mut Context<Self>) {
-        let project = self.state.current_project();
+        let Some(project) = self.state.current_project() else {
+            self.tab_sidebar_selection = None;
+            return;
+        };
         let selected = (project.id, self.active_tab());
         let previous = self.tab_sidebar_selection.replace(selected);
-        let clear_focus = self.appearance.sidebar_focus && !self.project_in_sidebar(project);
+        let clear_focus = self.appearance.sidebar_focus && !self.project_listed(project);
         if previous == Some(selected) && !clear_focus {
             return;
         }
@@ -97,7 +97,6 @@ impl AppModel {
             changed = true;
         }
         if self.appearance.layout != AppLayout::ProjectFocused
-            && !project.is_remote_home()
             && (!self.appearance.tab_focused_expanded.contains_key(&id)
                 || (previous.is_some() && !self.project_expanded(id)))
         {
@@ -110,13 +109,12 @@ impl AppModel {
     }
 
     fn project_tabs_visible(&self, project: &Project) -> bool {
-        project.status() == ProjectStatus::Available
-            && (project.is_remote_home() || self.project_expanded(project.id))
+        project.status() == ProjectStatus::Available && self.project_expanded(project.id)
     }
 
     pub(crate) fn navigation_tabs(&self) -> Vec<TabId> {
-        let project = self.state.current_project();
-        if project.groups().is_some()
+        if let Some(project) = self.state.current_project()
+            && project.groups().is_some()
             && let Some(tab) = self.active_tab()
         {
             return project.group_tabs(tab);
@@ -125,7 +123,8 @@ impl AppModel {
             return self
                 .state
                 .current_project()
-                .listed_tabs()
+                .into_iter()
+                .flat_map(Project::listed_tabs)
                 .map(|tab| tab.id)
                 .collect();
         }
@@ -261,9 +260,7 @@ fn project_group(
     let mut group = div()
         .flex()
         .flex_col()
-        .when(!project.is_remote_home(), |group| {
-            group.child(project_header(project, model, cx))
-        });
+        .child(project_header(project, model, cx));
     if model.project_tabs_visible(project) {
         let tabs: Vec<_> = project.listed_tabs().collect();
         let measured: Vec<_> = tabs.iter().map(|tab| tab.id).collect();
@@ -305,7 +302,7 @@ fn project_group(
                 })
                 .id(SharedString::from(format!("tab-project-tabs-{id}")))
                 .role(Role::TabList)
-                .aria_label(tr!("Tabs in %@", model.project_title(project).as_str())),
+                .aria_label(tr!("Tabs in %@", project.name.as_str())),
         );
     }
     group.into_any_element()
@@ -315,7 +312,7 @@ fn project_header(project: &Project, model: &AppModel, cx: &mut Context<AppModel
     let id = project.id;
     let m = model.metrics;
     let missing = project.status() == ProjectStatus::Missing;
-    let title = model.project_title(project);
+    let title = project.name.clone();
     let activity = tab_activity::project_status(id, model);
     let description = project_description(
         missing,
@@ -327,7 +324,7 @@ fn project_header(project: &Project, model: &AppModel, cx: &mut Context<AppModel
         .role(Role::TreeItem)
         .accessibility_id(format!("tab-project-{}", project.name))
         .aria_label(title.clone())
-        .aria_selected(model.state.current_project().id == id)
+        .aria_selected(model.state.current_project_id() == Some(id))
         .aria_level(super::sidebar::project_level(project))
         .when(!missing, |row| {
             row.aria_expanded(model.project_expanded(id))
@@ -378,7 +375,7 @@ fn project_header(project: &Project, model: &AppModel, cx: &mut Context<AppModel
 
 fn project_title(project: &Project, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let id = project.id;
-    let title = SharedString::from(model.project_title(project));
+    let title = SharedString::from(project.name.clone());
     let group = SharedString::from(format!("tab-project-title-{id}"));
     div()
         .id(group.clone())
@@ -483,7 +480,7 @@ fn new_tab_button(project: &Project, model: &AppModel, cx: &mut Context<AppModel
             .accessibility_id(format!("project-new-tab-{}", project.name))
             .tooltip(theme)
             .shortcut(
-                (id == model.state.current_project().id)
+                (model.state.current_project_id() == Some(id))
                     .then(|| model.shortcut_label(ShortcutId::NewTab))
                     .flatten(),
             )
@@ -582,7 +579,8 @@ fn tab_row(
     let id = tab.id;
     let m = model.metrics;
     let theme = &model.theme;
-    let active = model.active_tab() == Some(id) && model.state.current_project().id == project;
+    let active =
+        model.active_tab() == Some(id) && model.state.current_project_id() == Some(project);
     let bell = tab.panes.iter().any(|pane| {
         model
             .terminal(&pane.id)
@@ -759,12 +757,12 @@ pub(super) fn titlebar(
                 .text_size(model.metrics.scaled(12.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.fg_muted)
-                .child(model.project_title(project)),
+                .child(project.map_or_else(String::new, |project| project.name.clone())),
         )
         .when(
-            project.status() == ProjectStatus::Available
-                && project.groups().is_none()
-                && !tab_strip::sidebar_opens_tabs(model),
+            project.is_some_and(|project| {
+                project.status() == ProjectStatus::Available && project.groups().is_none()
+            }) && !tab_strip::sidebar_opens_tabs(model),
             |bar| bar.child(tab_strip::new_tab_button(None, model, cx)),
         )
         .child(actions)

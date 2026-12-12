@@ -10,9 +10,9 @@ use muxy_app_core::settings::ComposerPresentation;
 fn attached_terminal(
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, &mut VisualTestContext, PaneId) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let pane = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let pane = first_project(&state).tabs[0].panes[0].id;
     let session = SessionId::new(12).expect("session");
     state
         .set_pane_session(pane, Some(session))

@@ -63,7 +63,7 @@ fn prefix(key: KeyEvent, worker: &Worker, ui: &mut Ui) -> Result {
                     |(catalog, state)| {
                         crate::projects::cycle(
                             catalog,
-                            state.active,
+                            state.active?,
                             key.code == KeyCode::Char(')'),
                         )
                     },
@@ -83,7 +83,7 @@ fn prefix(key: KeyEvent, worker: &Worker, ui: &mut Ui) -> Result {
                     .and_then(|(catalog, state)| {
                         ui::project_choices(catalog, "")
                             .iter()
-                            .position(|entry| entry.project.id == state.active)
+                            .position(|entry| Some(entry.project.id) == state.active)
                     })
                     .unwrap_or(0);
                 ui.overlay = Overlay::Projects {

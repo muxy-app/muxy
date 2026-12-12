@@ -98,7 +98,12 @@ impl Panel {
                 .any(|focus| focus.is_focused(window))
     }
 
-    fn apply_style(&mut self, options: &PanelOptions, root: ProjectId, area: gpui::Size<f32>) {
+    fn apply_style(
+        &mut self,
+        options: &PanelOptions,
+        root: Option<ProjectId>,
+        area: gpui::Size<f32>,
+    ) {
         let size = |size: SizeSpec| gpui::Size {
             width: size.width,
             height: size.height,
@@ -117,7 +122,7 @@ impl Panel {
         self.movable = options.movable.unwrap_or(self.movable);
         self.resizable = options.resizable.unwrap_or(self.resizable);
         if let Some(scope) = options.scope {
-            self.scope = (scope == PanelScope::Project).then_some(root);
+            self.scope = (scope == PanelScope::Project).then_some(root).flatten();
         }
         if let Some(title) = &options.title {
             self.title = title.clone().into_option();
@@ -384,11 +389,11 @@ impl AppModel {
         let data = Some(&args["data"]).filter(|data| !data.is_null());
         if self.webviews.panels.contains_key(&id) {
             self.update_webview_panel(&id, &options, window, cx)?;
-            let root = root_of(self.state.current_project());
+            let root = self.state.current_project().map(root_of);
             if let Some(panel) = self.webviews.panels.get_mut(&id)
                 && panel.scope.is_some()
             {
-                panel.scope = Some(root);
+                panel.scope = root;
             }
             let Some(panel) = self.webviews.panels.get(&id) else {
                 return Ok(Value::Null);
@@ -435,7 +440,11 @@ impl AppModel {
         Ok(self.panel_state(&id).unwrap_or(Value::Null))
     }
 
-    #[allow(clippy::too_many_arguments, reason = "One panel's whole opening")]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        reason = "One panel's whole opening"
+    )]
     fn create_panel(
         &mut self,
         owner: &str,
@@ -493,7 +502,7 @@ impl AppModel {
             .frame
             .unwrap_or_else(|| self.first_frame(owner, &definition.style));
         let style = &definition.style;
-        let root = root_of(self.state.current_project());
+        let root = self.state.current_project().map(root_of);
         self.webviews.panels.insert(
             id.clone(),
             Panel {
@@ -514,7 +523,9 @@ impl AppModel {
                 click_through: style.click_through,
                 movable: style.movable,
                 resizable: style.resizable,
-                scope: (style.scope == PanelScope::Project).then_some(root),
+                scope: (style.scope == PanelScope::Project)
+                    .then_some(root)
+                    .flatten(),
                 hidden_controls: None,
                 hit_regions: None,
                 drag_regions: Vec::new(),
@@ -624,7 +635,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         use muxy_app_core::extensions::{PanelMode as Mode, PanelPosition as Position};
-        let root = root_of(self.state.current_project());
+        let root = self.state.current_project().map(root_of);
         let Some(panel) = self.webviews.panels.get(id) else {
             return Err("panel is not open".into());
         };
@@ -709,9 +720,9 @@ impl AppModel {
         self.panels.placement(id).is_some()
             || self.webviews.panels.get(id).is_some_and(|panel| {
                 panel.detached
-                    && panel
-                        .scope
-                        .is_none_or(|scope| scope == root_of(self.state.current_project()))
+                    && panel.scope.is_none_or(|scope| {
+                        self.state.current_project().map(root_of) == Some(scope)
+                    })
             })
     }
 
@@ -830,7 +841,9 @@ impl AppModel {
     }
 
     pub(in crate::model) fn switch_panel_session(&mut self, cx: &mut Context<Self>) {
-        let root = root_of(self.state.current_project());
+        let Some(root) = self.state.current_project().map(root_of) else {
+            return;
+        };
         let Some(previous) = self.webviews.panel_sessions.enter(root) else {
             return;
         };

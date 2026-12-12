@@ -42,25 +42,23 @@ fn listed(state: &AppState, project: ProjectId) -> Vec<TabId> {
 }
 
 fn two_projects() -> TestResult<(AppState, ProjectId, ProjectId)> {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
+    let (mut state, first) = crate::state_with_project()?;
     let other = state.add_project(ServerId::local(), std::env::temp_dir())?;
-    Ok((state, home, other))
+    Ok((state, first, other))
 }
 
 #[test]
 fn a_detached_tab_leaves_the_main_window_and_survives_a_restart() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     let b_pane = first_pane(&state, b)?;
     let window = state.move_tab_to_window(b, Some(BOUNDS))?;
-    assert_eq!(listed(&state, home), [a]);
-    assert_eq!(state.window().selected_tab.get(&home), Some(&a));
+    assert_eq!(listed(&state, project), [a]);
+    assert_eq!(state.window().selected_tab.get(&project), Some(&a));
     assert_eq!(state.window().active_pane, Some(first_pane(&state, a)?));
     assert_eq!(state.pane_window(b_pane), Some(window));
-    assert!(state.select_tab(home, b).is_err());
+    assert!(state.select_tab(project, b).is_err());
     let restored = reload(&state)?;
     let (_, tab, saved) = restored.tab_window(window).ok_or("window")?;
     assert_eq!((tab.id, saved.bounds), (b, Some(BOUNDS)));
@@ -70,12 +68,11 @@ fn a_detached_tab_leaves_the_main_window_and_survives_a_restart() -> TestResult 
 
 #[test]
 fn detaching_the_only_tab_leaves_the_project_without_a_selection() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
     state.move_tab_to_window(a, None)?;
-    assert!(listed(&state, home).is_empty());
-    assert_eq!(state.window().selected_tab.get(&home), None);
+    assert!(listed(&state, project).is_empty());
+    assert_eq!(state.window().selected_tab.get(&project), None);
     assert_eq!(state.window().active_pane, None);
     reload(&state)?;
     Ok(())
@@ -83,10 +80,9 @@ fn detaching_the_only_tab_leaves_the_project_without_a_selection() -> TestResult
 
 #[test]
 fn focus_inside_a_tab_window_never_moves_the_main_windows_focus() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     let window = state.move_tab_to_window(b, None)?;
     let b_first = first_pane(&state, b)?;
     let b_second = state.split_pane(b_first, Direction::Right)?;
@@ -109,9 +105,9 @@ fn focus_inside_a_tab_window_never_moves_the_main_windows_focus() -> TestResult 
 
 #[test]
 fn a_tab_window_returns_to_any_place_in_any_project() -> TestResult {
-    let (mut state, home, other) = two_projects()?;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, first, other) = two_projects()?;
+    let a = state.open_terminal_tab(first)?;
+    let b = state.open_terminal_tab(first)?;
     let c = state.open_terminal_tab(other)?;
     let pane = first_pane(&state, b)?;
     state.set_pane_session(pane, Some(session(7)?))?;
@@ -131,9 +127,9 @@ fn a_tab_window_returns_to_any_place_in_any_project() -> TestResult {
             project: other,
         }]
     );
-    assert_eq!(listed(&state, home), [a]);
+    assert_eq!(listed(&state, first), [a]);
     assert_eq!(listed(&state, other), [b, c]);
-    assert_eq!(state.window().current_project, other);
+    assert_eq!(state.window().current_project, Some(other));
     assert_eq!(state.window().selected_tab.get(&other), Some(&b));
     assert_eq!(state.window().active_pane, Some(pane));
     assert!(state.tab_window(window).is_none());
@@ -143,15 +139,15 @@ fn a_tab_window_returns_to_any_place_in_any_project() -> TestResult {
 
 #[test]
 fn a_tab_moves_between_projects_and_the_old_project_selects_its_neighbor() -> TestResult {
-    let (mut state, home, other) = two_projects()?;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, first, other) = two_projects()?;
+    let a = state.open_terminal_tab(first)?;
+    let b = state.open_terminal_tab(first)?;
     let moves = state.move_tab_to(b, TabPlace::end(other))?;
     assert!(moves.is_empty());
-    assert_eq!(listed(&state, home), [a]);
-    assert_eq!(state.window().selected_tab.get(&home), Some(&a));
+    assert_eq!(listed(&state, first), [a]);
+    assert_eq!(state.window().selected_tab.get(&first), Some(&a));
     assert_eq!(listed(&state, other), [b]);
-    assert_eq!(state.window().current_project, other);
+    assert_eq!(state.window().current_project, Some(other));
     assert!(
         state
             .move_tab_to(
@@ -226,10 +222,9 @@ fn a_pane_docks_into_another_tab_and_its_emptied_tab_closes() -> TestResult {
 
 #[test]
 fn a_pane_swaps_with_a_pane_in_a_tab_window() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     let a_first = first_pane(&state, a)?;
     let a_second = state.split_pane(a_first, Direction::Right)?;
     let window = state.move_tab_to_window(b, None)?;
@@ -241,8 +236,7 @@ fn a_pane_swaps_with_a_pane_in_a_tab_window() -> TestResult {
     assert_eq!(saved.active_pane(), Some(a_second));
     assert_eq!(state.window().active_pane, Some(b_pane));
     assert_eq!(
-        state
-            .home()
+        state.projects()[0]
             .tabs
             .iter()
             .find(|tab| tab.id == a)
@@ -255,10 +249,9 @@ fn a_pane_swaps_with_a_pane_in_a_tab_window() -> TestResult {
 
 #[test]
 fn the_last_pane_leaving_a_tab_window_closes_it() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     let window = state.move_tab_to_window(b, None)?;
     let b_pane = first_pane(&state, b)?;
     state.move_pane_to(
@@ -270,32 +263,31 @@ fn the_last_pane_leaving_a_tab_window_closes_it() -> TestResult {
         },
     )?;
     assert!(state.tab_window(window).is_none());
-    assert_eq!(listed(&state, home), [a]);
+    assert_eq!(listed(&state, project), [a]);
     reload(&state)?;
     Ok(())
 }
 
 #[test]
 fn tab_groups_ignore_tabs_in_their_own_window() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
-    let c = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
+    let c = state.open_terminal_tab(project)?;
     state.split_tab(b, a, Direction::Right)?;
     let window = state.move_tab_to_window(c, None)?;
     assert!(state.split_tab(c, a, Direction::Left).is_err());
-    let groups = state.home().groups().ok_or("groups")?;
+    let groups = state.projects()[0].groups().ok_or("groups")?;
     assert!(groups.group_of(c).is_none());
     reload(&state)?;
     state.return_tab(
         window,
         TabPlace {
-            project: home,
+            project,
             before: Some(a),
         },
     )?;
-    let groups = state.home().groups().ok_or("groups")?;
+    let groups = state.projects()[0].groups().ok_or("groups")?;
     assert_eq!(
         groups.group_of(c).map(|group| group.tabs().to_vec()),
         Some(vec![c, a])
@@ -306,35 +298,33 @@ fn tab_groups_ignore_tabs_in_their_own_window() -> TestResult {
 
 #[test]
 fn closing_a_tab_windows_tab_keeps_the_main_window_as_it_was() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     state.move_tab_to_window(b, None)?;
     let main = state.window().clone();
-    state.close_tab(home, b)?;
+    state.close_tab(project, b)?;
     assert_eq!(state.window(), &main);
-    assert_eq!(listed(&state, home), [a]);
+    assert_eq!(listed(&state, project), [a]);
     reload(&state)?;
     Ok(())
 }
 
 #[test]
 fn moves_between_servers_are_refused() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
     let remote = ServerId::new();
-    let remote_home = ProjectId::new();
+    let remote_project = ProjectId::new();
     state.apply_catalog(
         remote,
         &CatalogPage {
             server: ServerIdentity::from_u128(2),
-            home: remote_home,
             revision: 1,
+            home_directory: ServerPath::from("/home/dev".to_owned()),
             projects: vec![ProjectDescriptor {
-                id: remote_home,
-                home: true,
+                id: remote_project,
+                home: false,
                 name: "Home".into(),
                 icon: None,
                 logo: None,
@@ -344,15 +334,14 @@ fn moves_between_servers_are_refused() -> TestResult {
                 parent_id: None,
             }],
             next: None,
-            legacy_home: None,
         },
     )?;
     let before = state.clone();
-    assert!(!state.can_move_into(home, remote_home));
-    assert!(state.move_tab_to(a, TabPlace::end(remote_home)).is_err());
+    assert!(!state.can_move_into(project, remote_project));
+    assert!(state.move_tab_to(a, TabPlace::end(remote_project)).is_err());
     assert!(
         state
-            .move_pane_to_new_tab(first_pane(&state, a)?, TabPlace::end(remote_home))
+            .move_pane_to_new_tab(first_pane(&state, a)?, TabPlace::end(remote_project))
             .is_err()
     );
     assert_eq!(state, before);
@@ -361,10 +350,9 @@ fn moves_between_servers_are_refused() -> TestResult {
 
 #[test]
 fn a_tab_window_shows_its_own_focused_pane() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     let first = first_pane(&state, b)?;
     state.move_tab_to_window(b, None)?;
     let second = state.split_pane(first, Direction::Right)?;
@@ -382,14 +370,13 @@ fn a_tab_window_shows_its_own_focused_pane() -> TestResult {
 
 #[test]
 fn a_pane_stays_put_when_its_destination_is_gone() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
     let first = first_pane(&state, a)?;
     let second = state.split_pane(first, Direction::Right)?;
     let before = state.clone();
     let place = TabPlace {
-        project: home,
+        project,
         before: Some(TabId::new()),
     };
     assert!(state.move_pane_to_new_tab(second, place).is_err());
@@ -462,18 +449,17 @@ fn floating_scope(state: &AppState, tab: TabId) -> Option<FloatScope> {
 
 #[test]
 fn a_floating_pane_leaves_its_tab_and_floats_after_a_restart() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
     let first = first_pane(&state, a)?;
     let second = state.split_pane(first, Direction::Right)?;
     let window = state.float_pane(second, FloatScope::Project)?;
-    let (project, floating, saved) = state.tab_window(window).ok_or("window")?;
-    assert_eq!(project.id, home);
+    let (owner, floating, saved) = state.tab_window(window).ok_or("window")?;
+    assert_eq!(owner.id, project);
     assert_eq!(floating.layout.leaves(), [second]);
     assert_eq!(saved.active_pane(), Some(second));
     assert!(floating.floating() && floating.detached());
-    assert_eq!(listed(&state, home), [a]);
+    assert_eq!(listed(&state, project), [a]);
     assert_eq!(state.window().active_pane, Some(first));
     state.set_float_frame(window, [10.0, 20.0, 400.0, 300.0])?;
     state.set_float_scope(window, FloatScope::AllProjects)?;
@@ -498,13 +484,12 @@ fn a_floating_pane_leaves_its_tab_and_floats_after_a_restart() -> TestResult {
 
 #[test]
 fn a_tab_alone_floats_whole_and_a_tab_window_floats_in_place() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     let window = state.float_pane(first_pane(&state, b)?, FloatScope::Project)?;
     assert_eq!(state.tab_window(window).map(|(_, tab, _)| tab.id), Some(b));
-    assert_eq!(listed(&state, home), [a]);
+    assert_eq!(listed(&state, project), [a]);
     assert_eq!(
         state.float_pane(first_pane(&state, b)?, FloatScope::AllProjects)?,
         window
@@ -519,10 +504,9 @@ fn a_tab_alone_floats_whole_and_a_tab_window_floats_in_place() -> TestResult {
 
 #[test]
 fn a_floating_tab_becomes_a_window_or_docks_back_as_a_tab() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
-    let b = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
+    let b = state.open_terminal_tab(project)?;
     let window = state.float_tab(b, FloatScope::Project)?;
     assert_eq!(
         state.move_pane_to_window(first_pane(&state, b)?, Some(BOUNDS))?,
@@ -532,8 +516,8 @@ fn a_floating_tab_becomes_a_window_or_docks_back_as_a_tab() -> TestResult {
     assert!(!saved.is_floating());
     assert_eq!(saved.bounds, Some(BOUNDS));
     state.float_tab(b, FloatScope::Project)?;
-    state.return_tab(window, TabPlace::end(home))?;
-    assert_eq!(listed(&state, home), [a, b]);
+    state.return_tab(window, TabPlace::end(project))?;
+    assert_eq!(listed(&state, project), [a, b]);
     assert_eq!(state.floating_tabs().count(), 0);
     assert_eq!(state.window().active_pane, Some(first_pane(&state, b)?));
     Ok(())
@@ -573,11 +557,10 @@ fn panes_drag_between_a_floating_tab_and_other_projects() -> TestResult {
 
 #[test]
 fn only_terminals_float() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let a = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let a = state.open_terminal_tab(project)?;
     let terminal = first_pane(&state, a)?;
-    let (_, page) = state.open_browser(home, BrowserPane::new(None, None), true)?;
+    let (_, page) = state.open_browser(project, BrowserPane::new(None, None), true)?;
     let page_tab = state.pane_tab(page).ok_or("tab")?;
     assert!(state.float_pane(page, FloatScope::Project).is_err());
     assert!(state.float_tab(page_tab, FloatScope::Project).is_err());
@@ -613,9 +596,8 @@ fn floating_tabs_hide_together_and_stay_hidden_after_a_restart() -> TestResult {
 
 #[test]
 fn minimized_floats_keep_their_layout_sessions_and_frame_after_restart() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let tab = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let tab = state.open_terminal_tab(project)?;
     let pane = first_pane(&state, tab)?;
     state.set_pane_session(pane, Some(session(12)?))?;
     let window = state.float_tab(tab, FloatScope::AllProjects)?;
@@ -654,8 +636,8 @@ fn existing_floats_default_to_restored_and_only_floats_can_minimize() -> TestRes
     let floating: muxy_app_core::Floating =
         serde_json::from_str(r#"{"frame":[40.0,60.0,500.0,300.0],"scope":"all_projects"}"#)?;
     assert!(!floating.minimized);
-    let mut state = AppState::bootstrap()?;
-    let tab = state.open_terminal_tab(state.home().id)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let tab = state.open_terminal_tab(project)?;
     let window = state.move_tab_to_window(tab, None)?;
     assert!(state.set_float_minimized(window, true).is_err());
     assert!(

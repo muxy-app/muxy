@@ -15,7 +15,7 @@ use crate::model::AppModel;
 
 impl AppModel {
     pub(crate) fn worktrees_visible(&self, id: ProjectId) -> bool {
-        !self.appearance.hidden_worktrees.contains(&id)
+        !self.state.server_requires_project(id) && !self.appearance.hidden_worktrees.contains(&id)
     }
 
     pub(crate) fn toggle_worktree_visibility(&mut self, id: ProjectId, cx: &mut Context<Self>) {
@@ -25,7 +25,11 @@ impl AppModel {
         self.save_appearance(cx);
         if !self.worktrees_visible(id) {
             self.expanded_worktrees.remove(&id);
-            if self.state.current_project().parent_id == Some(id) {
+            if self
+                .state
+                .current_project()
+                .is_some_and(|project| project.parent_id == Some(id))
+            {
                 self.select_project(id, cx);
             }
         }
@@ -34,8 +38,7 @@ impl AppModel {
     }
 
     pub(crate) fn has_worktrees(&self, project: &Project) -> bool {
-        !project.home
-            && project.parent_id.is_none()
+        project.parent_id.is_none()
             && self.worktrees_visible(project.id)
             && (self
                 .state
@@ -61,8 +64,8 @@ impl AppModel {
         if !self.worktrees_visible(parent) {
             return parent;
         }
-        let active = self.state.current_project();
-        if (active.id == parent || active.parent_id == Some(parent))
+        if let Some(active) = self.state.current_project()
+            && (active.id == parent || active.parent_id == Some(parent))
             && active.status() == ProjectStatus::Available
         {
             return active.id;
@@ -88,12 +91,11 @@ impl AppModel {
     }
 
     pub(crate) fn new_worktree_target(&self) -> Option<ProjectId> {
-        let current = self.state.current_project();
+        let current = self.state.current_project()?;
         let project = self
             .state
             .project(current.parent_id.unwrap_or(current.id))?;
-        (!project.home
-            && project.status() == ProjectStatus::Available
+        (project.status() == ProjectStatus::Available
             && self.worktrees_visible(project.id)
             && !self.not_a_repository(project.id))
         .then_some(project.id)
@@ -187,7 +189,7 @@ fn row(
     let id = project.id;
     let m = model.metrics;
     let theme = &model.theme;
-    let active = model.state.current_project().id == id;
+    let active = model.state.current_project_id() == Some(id);
     let missing = project.status() == ProjectStatus::Missing;
     let unavailable = missing || model.worktree_removing(id);
     let activity = super::super::tab_activity::worktree_status(id, model);

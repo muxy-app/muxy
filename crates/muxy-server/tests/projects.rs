@@ -67,7 +67,15 @@ fn exact_identity_duplicate_paths_private_catalog_and_idempotent_mutations() -> 
     registry.mutate_project(&create)?;
     registry.mutate_project(&create)?;
     registry.mutate_project(&intent(ProjectMutation::Create(second.clone())))?;
-    assert_eq!(registry.read_catalog(None, None)?.projects.len(), 3);
+    assert_eq!(
+        registry
+            .read_catalog(None, None)?
+            .into_catalog()
+            .map_err(|_| "catalog")?
+            .projects
+            .len(),
+        2
+    );
     let rename = intent(ProjectMutation::Patch {
         project: first.id,
         patch: ProjectPatch::Name("Shared".into()),
@@ -105,11 +113,93 @@ fn exact_identity_duplicate_paths_private_catalog_and_idempotent_mutations() -> 
             .iter()
             .any(|project| project.id == first.id && project.name == "Shared")
     );
+    reopened.mutate_project(&intent(ProjectMutation::Delete(first.id)))?;
+    reopened.mutate_project(&intent(ProjectMutation::Delete(second.id)))?;
     assert!(
         reopened
-            .mutate_project(&intent(ProjectMutation::Delete(after.home)))
-            .is_err()
+            .read_catalog(None, None)?
+            .into_catalog()
+            .map_err(|_| "catalog")?
+            .projects
+            .is_empty()
     );
+    Ok(())
+}
+
+#[test]
+fn deleting_and_recreating_home_keeps_a_usable_v2_catalog_without_restoring_the_project() -> Result
+{
+    let fixture = Fixture::new()?;
+    let registry = fixture.registry(LegacyImport::default())?;
+    let initial = registry.read_catalog(None, None)?;
+    let directory = initial
+        .into_catalog()
+        .map_err(|_| "catalog")?
+        .home_directory;
+    let mut home = ProjectDescriptor::new(directory.clone(), []);
+    home.name = "Personal".into();
+    registry.mutate_project(&intent(ProjectMutation::Create(home.clone())))?;
+    let wire = registry.read_catalog(None, None)?;
+    assert_eq!(wire.home, home.id);
+    assert_eq!(
+        wire.into_catalog().map_err(|_| "catalog")?.projects,
+        [home.clone()]
+    );
+    registry.mutate_project(&intent(ProjectMutation::Delete(home.id)))?;
+    drop(registry);
+
+    let registry = fixture.registry(LegacyImport::default())?;
+    let wire = registry.read_catalog(None, None)?;
+    wire.validate().map_err(|_| "invalid v2 catalog")?;
+    assert_ne!(wire.home, home.id);
+    assert!(wire.projects.iter().any(|p| p.home && p.id == wire.home));
+    assert!(
+        registry
+            .list_project_sessions(wire.home, None, None)?
+            .sessions
+            .is_empty()
+    );
+    let catalog = wire.into_catalog().map_err(|_| "catalog")?;
+    assert!(catalog.projects.is_empty());
+    assert_eq!(catalog.home_directory, directory);
+    let recreated = ProjectDescriptor::new(directory, []);
+    registry.mutate_project(&intent(ProjectMutation::Create(recreated.clone())))?;
+    let wire = registry.read_catalog(None, None)?;
+    assert_eq!(wire.home, recreated.id);
+    assert_eq!(
+        wire.into_catalog().map_err(|_| "catalog")?.projects,
+        [recreated]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_legacy_catalog_rewrite_preserves_absence_but_never_hides_an_edited_home() -> Result {
+    let fixture = Fixture::new()?;
+    let registry = fixture.registry(LegacyImport::default())?;
+    let id = registry.read_catalog(None, None)?.home;
+    drop(registry);
+    let path = fixture.0.join("sessions/catalog.json");
+    for edited in [false, true] {
+        let mut stored: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+        stored
+            .as_object_mut()
+            .ok_or("catalog")?
+            .remove("home_placeholder");
+        if edited {
+            stored["projects"][id.to_string()]["name"] = "Personal".into();
+        }
+        fs::write(&path, serde_json::to_vec(&stored)?)?;
+        let registry = fixture.registry(LegacyImport::default())?;
+        let wire = registry.read_catalog(None, None)?;
+        assert_eq!(wire.home, id);
+        let projects = wire.into_catalog().map_err(|_| "catalog")?.projects;
+        if edited {
+            assert_eq!(projects[0].name, "Personal");
+        } else {
+            assert!(projects.is_empty());
+        }
+    }
     Ok(())
 }
 
@@ -140,7 +230,7 @@ fn failed_creation_is_replayed_after_restart_even_when_the_folder_now_exists() -
 
     let reused = ProjectIntent {
         operation: create.operation,
-        mutation: ProjectMutation::Delete(registry.home_project()),
+        mutation: ProjectMutation::Delete(ProjectId::new()),
     };
     let failure = registry.mutate_project(&reused).unwrap_err();
     assert_eq!(failure.code(), ErrorCode::BadRequest);
@@ -160,30 +250,36 @@ fn failed_creation_is_replayed_after_restart_even_when_the_folder_now_exists() -
 }
 
 #[test]
-fn import_is_once_preserves_home_and_rejects_missing_membership_without_committing() -> Result {
+fn import_preserves_legacy_home_and_rejects_missing_membership_without_committing() -> Result {
     let fixture = Fixture::new()?;
-    let mut home = project(&fixture.0);
-    home.home = true;
+    let mut second = project(&fixture.0);
+    second.home = true;
+    let session = muxy_protocol::SessionId::new(99).ok_or("ID")?;
     let first = project(&fixture.0);
     let legacy = LegacyImport {
-        projects: vec![first.clone(), home.clone()],
-        sessions: std::collections::BTreeMap::new(),
+        projects: vec![first.clone(), second.clone()],
+        sessions: [(session, second.id)].into(),
     };
     let registry = fixture.registry(legacy.clone())?;
-    assert_eq!(registry.home_project(), home.id);
     registry.mutate_project(&intent(ProjectMutation::Delete(first.id)))?;
     drop(registry);
     let registry = fixture.registry(legacy)?;
-    assert!(
-        !registry
-            .read_catalog(None, None)?
-            .projects
-            .iter()
-            .any(|project| project.id == first.id)
+    let wire = registry.read_catalog(None, None)?;
+    wire.validate().map_err(|_| "invalid v2 catalog")?;
+    assert_eq!(wire.legacy_home, Some(second.id));
+    assert_eq!(
+        registry
+            .list_project_sessions(second.id, None, None)?
+            .sessions[0]
+            .info
+            .id,
+        session
     );
+    let projects = wire.into_catalog().map_err(|_| "catalog")?.projects;
+    second.home = false;
+    assert_eq!(projects, vec![second]);
     drop(registry);
     let invalid = Fixture::new()?;
-    let session = muxy_protocol::SessionId::new(99).ok_or("ID")?;
     assert!(
         invalid
             .registry(LegacyImport {

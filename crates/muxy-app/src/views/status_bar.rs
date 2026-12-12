@@ -42,7 +42,7 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
                 .gap(m.scaled(8.0))
                 .h_full()
                 .px(m.scaled(10.0))
-                .child(path_chip(model, cx))
+                .children(path_chip(model, cx))
                 .children(path_actions(model, cx))
                 .children(git_controls(model, cx))
                 .children(
@@ -168,7 +168,7 @@ fn pull_request_name(number: u64, checks: Option<SharedString>) -> SharedString 
 }
 
 fn path_actions(model: &AppModel, cx: &Context<AppModel>) -> Option<AnyElement> {
-    let project = model.state.current_project();
+    let project = model.state.current_project()?;
     let id = project.id;
     let local = project.server_id.is_local();
     (project.status() == muxy_app_core::ProjectStatus::Available).then(|| {
@@ -195,8 +195,8 @@ fn path_items(project: muxy_app_core::ProjectId, local: bool) -> Vec<Item> {
     items
 }
 
-fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let project = model.state.current_project();
+fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoElement> {
+    let project = model.state.current_project()?;
     let id = project.id;
     let available = project.status() == muxy_app_core::ProjectStatus::Available;
     let local = project.server_id.is_local();
@@ -208,49 +208,51 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     } else {
         display
     };
-    div()
-        .id("status-path")
-        .role(Role::Button)
-        .accessibility_id("status-path")
-        .aria_label(name)
-        .aria_disabled(!(available && local))
-        .debug_selector(|| "status-path".into())
-        .flex()
-        .flex_initial()
-        .min_w(px(0.0))
-        .items_center()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(model.theme.fg_muted)
-        .when(available, |path| {
-            path.when(local, Styled::cursor_pointer)
-                .on_click(cx.listener(move |model, _, _, cx| {
-                    if let Some(project) = model.state.project(id)
-                        && local
-                    {
-                        cx.reveal_path(&project.directory);
-                    }
-                }))
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
-                        model.open_menu(path_items(id, local), event.position, window, cx);
-                    }),
-                )
-        })
-        .child(IconGlyph::new(
-            Icon::Folder,
-            model.metrics.font_caption(),
-            model.theme.fg_muted,
-        ))
-        .child(
-            div()
-                .min_w(px(0.0))
-                .truncate()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
-                .child(display),
-        )
+    Some(
+        div()
+            .id("status-path")
+            .role(Role::Button)
+            .accessibility_id("status-path")
+            .aria_label(name)
+            .aria_disabled(!(available && local))
+            .debug_selector(|| "status-path".into())
+            .flex()
+            .flex_initial()
+            .min_w(px(0.0))
+            .items_center()
+            .gap(model.metrics.scaled(4.0))
+            .h_full()
+            .text_color(model.theme.fg_muted)
+            .when(available, |path| {
+                path.when(local, Styled::cursor_pointer)
+                    .on_click(cx.listener(move |model, _, _, cx| {
+                        if let Some(project) = model.state.project(id)
+                            && local
+                        {
+                            cx.reveal_path(&project.directory);
+                        }
+                    }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+                            model.open_menu(path_items(id, local), event.position, window, cx);
+                        }),
+                    )
+            })
+            .child(IconGlyph::new(
+                Icon::Folder,
+                model.metrics.font_caption(),
+                model.theme.fg_muted,
+            ))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(model.metrics.font_footnote())
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(display),
+            ),
+    )
 }
 
 fn separator(model: &AppModel) -> AnyElement {
@@ -264,7 +266,9 @@ fn separator(model: &AppModel) -> AnyElement {
 }
 
 fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement> {
-    let project = model.state.current_project().id;
+    let Some(project) = model.state.current_project_id() else {
+        return vec![];
+    };
     let repository = model.git.projects.get(&project);
     let Some(summary) = repository.and_then(|r| r.summary.as_ref()) else {
         return vec![];
@@ -358,7 +362,7 @@ fn ai_action_chip(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
-    let project = model.state.current_project().id;
+    let project = model.state.current_project_id()?;
     let step = model
         .ai
         .running_step(project)
@@ -540,7 +544,9 @@ fn pull_request_chip(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let anchor = model.git.pull_request_anchor.clone();
-    let project = model.state.current_project().id;
+    let Some(project) = model.state.current_project_id() else {
+        return div().into_any_element();
+    };
     let color = if state == "OPEN" {
         if checks.failing > 0 {
             model.theme.danger
@@ -610,7 +616,9 @@ fn pull_request_chip(
 }
 
 fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let project = model.state.current_project().id;
+    let Some(project) = model.state.current_project_id() else {
+        return div().into_any_element();
+    };
     div()
         .id("git-pr-unavailable")
         .role(Role::Button)
@@ -660,7 +668,9 @@ fn repository_chip(
             model.git.changes_anchor.clone(),
         ),
     };
-    let project = model.state.current_project().id;
+    let Some(project) = model.state.current_project_id() else {
+        return div().into_any_element();
+    };
     let color = if enabled { color } else { model.theme.fg_dim };
     let name = match kind {
         Kind::Branches => branch_name(&label),
