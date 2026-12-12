@@ -331,6 +331,8 @@ impl AppModel {
 
     pub(crate) fn project_listed(&self, project: &Project) -> bool {
         self.project_shown(project)
+            && !self.state.project_removal_pending(project)
+            && !self.queued_for_removal(project.server_id, project.parent_id.unwrap_or(project.id))
     }
 
     pub(crate) fn server_name(&self, server: ServerId) -> Option<&str> {
@@ -575,7 +577,7 @@ impl AppModel {
         if identifying_local {
             self.refresh_unidentified_remotes(cx);
         }
-        cx.notify();
+        self.sync_removal_selection(cx);
     }
 
     pub(super) fn send(&mut self, server: ServerId, work: Work, cx: &mut Context<Self>) -> bool {

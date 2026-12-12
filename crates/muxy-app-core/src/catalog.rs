@@ -244,13 +244,15 @@ impl AppState {
         Some(root)
     }
 
-    pub(crate) fn check_pending_removal(&self, project: &Project) -> Result<(), AppError> {
+    pub fn project_removal_pending(&self, project: &Project) -> bool {
         let root = project.parent_id.unwrap_or(project.id);
-        if self
-            .servers
+        self.servers
             .get(&project.server_id)
             .is_some_and(|state| state.removing_empty.values().any(|(id, _)| *id == root))
-        {
+    }
+
+    pub(crate) fn check_pending_removal(&self, project: &Project) -> Result<(), AppError> {
+        if self.project_removal_pending(project) {
             return Err(AppError::InvalidState("project removal is pending".into()));
         }
         Ok(())

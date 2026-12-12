@@ -246,12 +246,14 @@ impl AppModel {
         if current.is_some_and(|id| self.state.project_creation_pending(id)) {
             return;
         }
+        if (self.git.current != current || current.is_none())
+            && self.overlay.as_ref().is_some_and(Overlay::is_git)
+        {
+            self.dismiss_overlay(cx);
+        }
         if self.git.current != current {
             self.git.current = current;
             self.git.interaction = self.git.interaction.wrapping_add(1);
-            if self.overlay.as_ref().is_some_and(Overlay::is_git) {
-                self.dismiss_overlay(cx);
-            }
             let Some(current) = current else {
                 return;
             };

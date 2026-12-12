@@ -365,6 +365,59 @@ fn idle_removal(
 }
 
 #[gpui::test]
+fn last_tab_removal_switches_projects_without_waiting_for_server_replies(cx: &mut TestAppContext) {
+    let (mut state, first, second, first_pane, second_pane) = two_projects();
+    let server = ServerId::local();
+    let session = SessionId::new(73).expect("session");
+    state
+        .set_pane_session(second_pane, Some(session))
+        .expect("session");
+    let tab = state.pane_tab(second_pane).expect("tab");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.appearance.layout = muxy_app_core::settings::AppLayout::TabFocused;
+    boot.settings.projects.remove_on_last_tab = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        model.close_tab(tab, cx);
+        let check = model.pending_close.expect("check before closing");
+        assert_eq!(model.navigation_projects(), [first, second]);
+        model.receive_close_checked(check, session, Ok(None), cx);
+        let sent = idle_removal(work.try_iter(), second).expect("remove second");
+        assert!(matches!(model.sidebar_projects().as_slice(), [p] if p.id == first));
+        assert_eq!(model.active_pane(), Some(first_pane));
+        let saved = store::load(&model.path).expect("saved close");
+        let pending = saved.project(second).expect("not yet removed");
+        assert!(pending.tabs.is_empty());
+        assert!(saved.removed_projects().is_empty());
+
+        model.close_pane(first_pane, cx);
+        assert!(idle_removal(work.try_iter(), first).is_none());
+        assert!(model.sidebar_projects().is_empty());
+        assert!(model.state.current_project().is_none());
+        model.receive_project_mutation(server, sent, Ok(2), cx);
+        let sent = idle_removal(work.try_iter(), first).expect("remove first");
+        assert!(model.sidebar_projects().is_empty());
+        assert!(model.state.current_project().is_none());
+        let error = muxy_protocol::ErrorReply {
+            code: ErrorCode::BadRequest,
+            message: "another terminal is running".into(),
+        };
+        model.receive_project_mutation(
+            server,
+            sent,
+            Err(muxy_client::ClientError::Server(error)),
+            cx,
+        );
+        assert_eq!(model.navigation_projects(), [first]);
+        assert_eq!(model.state.current_project_id(), Some(first));
+        model.new_tab(cx);
+        assert!(model.active_pane().is_some());
+    });
+}
+
+#[gpui::test]
 fn last_tab_removal_cleans_up_existing_empty_projects_without_touching_open_worktrees(
     cx: &mut TestAppContext,
 ) {
@@ -743,6 +796,10 @@ fn last_tab_removal_waits_for_the_last_worktree_pane_and_for_confirmation(cx: &m
         let mut work = requests.try_iter();
         assert!(work.any(|(_, work)| matches!(work, Work::Discard(id, _) if id == session)));
         let operation = idle_removal(work, root).expect("remove after closing the terminal");
+        assert!(!model.navigation_projects().contains(&root));
+        assert!(children.iter().all(|id| {
+            !model.project_listed(model.state.project(*id).expect("worktree awaiting removal"))
+        }));
         assert!(
             model
                 .state
@@ -798,6 +855,8 @@ fn last_tab_removal_rechecks_after_exit_and_keeps_a_refused_project(cx: &mut Tes
     state
         .set_workspace_member(workspace, project, true)
         .expect("member");
+    state.select_workspace(Some(workspace)).expect("filter");
+    state.select_project(project).expect("current");
     let session = SessionId::new(61).expect("session");
     state
         .set_pane_session(pane, Some(session))
@@ -843,6 +902,7 @@ fn last_tab_removal_rechecks_after_exit_and_keeps_a_refused_project(cx: &mut Tes
             cx,
         );
         assert!(model.error.is_none());
+        assert_eq!(model.navigation_projects(), [project]);
         assert!(
             model
                 .state
@@ -884,7 +944,9 @@ fn last_tab_removal_never_replays_an_offline_close(cx: &mut TestAppContext) {
         model.close_pane(other_pane, cx);
         assert!(!model.dialogs.is_open());
         let sent = idle_removal(work.try_iter(), other).expect("request while online");
+        assert_eq!(model.navigation_projects(), [project]);
         model.disconnect(server, cx);
+        assert_eq!(model.navigation_projects(), [project, other]);
         model.close_pane(pane, cx);
         model.change_preference(Change::RemoveOnLastTab(false), cx);
         model.change_preference(Change::RemoveOnLastTab(true), cx);
@@ -1346,7 +1408,12 @@ fn last_tab_removal_requires_new_consent_after_reopening_a_confirmed_project(
 fn last_tab_removal_waits_for_queued_project_intents_and_handles_disconnect_reply(
     cx: &mut TestAppContext,
 ) {
-    let (state, first, _, _, _) = two_projects();
+    let (mut state, first, second, _, _) = two_projects();
+    let workspace = state.create_workspace("Work").expect("workspace");
+    state
+        .set_workspace_member(workspace, second, true)
+        .expect("member");
+    state.select_workspace(Some(workspace)).expect("filter");
     let server = ServerId::local();
     let (mut boot, work) = stub_boot(state);
     boot.settings.projects.remove_on_last_tab = true;
@@ -1364,6 +1431,8 @@ fn last_tab_removal_waits_for_queued_project_intents_and_handles_disconnect_repl
         let added = model.add_project(added_path, cx).expect("add queued");
         let tab = model.state.open_terminal_tab(added).expect("open tab");
         model.close_tab(tab, cx);
+        assert_eq!(model.navigation_projects(), [second]);
+        assert_eq!(model.state.current_project_id(), Some(second));
         assert!(idle_removal(work.try_iter(), added).is_none());
         while let Some(intent) = model.state.project_intents(server).first() {
             model.receive_project_mutation(server, intent.operation, Ok(2), cx);
@@ -1379,6 +1448,7 @@ fn last_tab_removal_waits_for_queued_project_intents_and_handles_disconnect_repl
         );
         assert!(model.error.is_none());
         assert_eq!(model.connection(server), ConnectionState::Disconnected);
+        assert!(model.navigation_projects().contains(&added));
     });
 }
 
@@ -1427,7 +1497,10 @@ fn last_tab_removal_respects_confirmation_toggle_for_queued_items_and_waits_for_
         model.close_tab(moved_tab, cx);
         let first_op = idle_removal(work.try_iter(), first).expect("first removal");
         model.close_pane(second_pane, cx);
+        assert!(model.state.current_project().is_none());
         model.change_preference(Change::ConfirmEmptyProjectRemoval(true), cx);
+        assert_eq!(model.state.current_project_id(), Some(second));
+        assert_eq!(model.navigation_projects(), [second]);
         model.receive_project_mutation(server, first_op, Ok(2), cx);
         assert!(model.dialogs.is_open());
         assert!(idle_removal(work.try_iter(), second).is_none());
