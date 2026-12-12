@@ -424,20 +424,20 @@ impl AppModel {
     }
 
     fn sync_project_events(&mut self, emit: &mut impl FnMut(&Self, &str, Value)) {
-        let Some(project) = self.state.current_project() else {
-            return;
-        };
-        let (root, current) = (root_of(project), project.id);
-        if self.extensions.events.root != Some(root) {
-            self.extensions.events.root = Some(root);
+        let project = self.state.current_project();
+        let root = project.map(root_of);
+        let current = project.map(|project| project.id);
+        let events = &mut self.extensions.events;
+        let previous_root = std::mem::replace(&mut events.root, root);
+        let previous_current = std::mem::replace(&mut events.current, current);
+        if let Some(root) = root.filter(|_| root != previous_root) {
             emit(
                 self,
                 "project.switched",
                 strings([("projectID", root.to_string())]),
             );
         }
-        if self.extensions.events.current != Some(current) {
-            self.extensions.events.current = Some(current);
+        if let Some((root, current)) = root.zip(current).filter(|_| current != previous_current) {
             emit(
                 self,
                 "worktree.switched",

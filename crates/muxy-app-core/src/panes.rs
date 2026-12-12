@@ -54,14 +54,8 @@ impl AppState {
     pub fn pane_project(&self, id: PaneId) -> Option<&Project> {
         let placed = self.placed_pane(id)?;
         placed.project.or_else(|| {
-            self.home_project(ServerId::local())
-                .filter(|project| project.status() == crate::ProjectStatus::Available)
-                .or_else(|| {
-                    self.projects.iter().find(|project| {
-                        project.server_id.is_local()
-                            && project.status() == crate::ProjectStatus::Available
-                    })
-                })
+            self.project(self.quick_terminal_project?)
+                .filter(|project| project.server_id.is_local())
         })
     }
 

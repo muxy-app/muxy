@@ -603,6 +603,13 @@ impl AppState {
     }
 
     pub fn settle_session_moves(&mut self, server: ServerId, sessions: &[SessionInfo]) {
+        if server.is_local()
+            && let Some(id) = self.quick_terminal().and_then(crate::Pane::session)
+            && let Some(owner) = sessions.iter().find(|session| session.id == id)
+            && self.project_server(owner.project) == Some(server)
+        {
+            self.quick_terminal_project = Some(owner.project);
+        }
         self.session_moves.retain(|pending| {
             pending.server != server
                 || !sessions.iter().any(|session| {

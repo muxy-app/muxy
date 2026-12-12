@@ -1372,11 +1372,15 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn remove_project_confirmed(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+    pub(crate) fn remove_project_confirmed(
+        &mut self,
+        project: ProjectId,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(server) = self.state.project_server(project) else {
-            return;
+            return false;
         };
-        if self.edit_project(
+        if !self.edit_project(
             |state| {
                 for session in state.remove_project(project)? {
                     state.queue_discard(server, session);
@@ -1385,9 +1389,11 @@ impl AppModel {
             },
             cx,
         ) {
-            self.discard_pending(server, cx);
-            self.forget_expired_calls(cx);
+            return false;
         }
+        self.discard_pending(server, cx);
+        self.forget_expired_calls(cx);
+        true
     }
 
     pub(crate) fn refresh_project_statuses(&mut self, cx: &mut Context<Self>) {
@@ -2177,6 +2183,9 @@ impl AppModel {
     }
 
     fn sync_visible(&mut self, cx: &mut Context<Self>) {
+        if self.quick.visible && self.state.quick_terminal().is_none() {
+            self.hide_quick_terminal(true, cx);
+        }
         if self
             .state
             .current_project()

@@ -26,6 +26,7 @@ impl AppState {
         state.starting_directories.clear();
         state.starting_proxies.clear();
         state.quick_terminal = None;
+        state.quick_terminal_project = None;
         for tab in state
             .projects
             .iter_mut()
@@ -49,11 +50,30 @@ impl AppState {
         state
     }
 
+    fn restore_source(&self) -> Result<Self> {
+        let mut imported = self.configuration_backup();
+        for project in &mut imported.projects {
+            if project.server_required {
+                project.directory = muxy_core::paths::home_dir()?;
+                project.server_required = false;
+            }
+        }
+        Ok(imported)
+    }
+
     pub fn check_restore_directories(&self, current: &Self) -> Result<()> {
         let matched = self.match_restore_projects(current);
         for project in self.local_projects() {
-            if !matched.contains_key(&project.id) && !project.directory.is_dir() {
-                return Err(format!("Project folder unavailable: {} ({}). Make this folder available before importing the backup.", project.name, project.directory.display()).into());
+            if matched.contains_key(&project.id) {
+                continue;
+            }
+            let home = project
+                .server_required
+                .then(muxy_core::paths::home_dir)
+                .transpose()?;
+            let directory = home.as_ref().unwrap_or(&project.directory);
+            if !directory.is_dir() {
+                return Err(format!("Project folder unavailable: {} ({}). Make this folder available before importing the backup.", project.name, directory.display()).into());
             }
         }
         Ok(())
@@ -68,10 +88,21 @@ impl AppState {
     fn match_restore_projects(&self, current: &Self) -> BTreeMap<ProjectId, ProjectId> {
         let mut ids = BTreeMap::new();
         let mut claimed = HashSet::new();
+        let home = current.server_home_directory(ServerId::local());
+        let same_folder = |project: &Project, candidate: &Project| {
+            if project.server_required {
+                candidate.parent_id.is_none()
+                    && home
+                        .as_ref()
+                        .is_some_and(|path| muxy_core::paths::path_eq(&candidate.directory, path))
+            } else {
+                muxy_core::paths::path_eq(&candidate.directory, &project.directory)
+            }
+        };
         for project in self.local_projects() {
-            if let Some(existing) = current
-                .local_projects()
-                .find(|candidate| candidate.id == project.id)
+            if let Some(existing) = current.project(project.id)
+                && existing.server_id.is_local()
+                && (!project.server_required || same_folder(project, existing))
             {
                 ids.insert(project.id, existing.id);
                 claimed.insert(existing.id);
@@ -82,8 +113,7 @@ impl AppState {
                 continue;
             }
             if let Some(existing) = current.local_projects().find(|candidate| {
-                muxy_core::paths::path_eq(&candidate.directory, &project.directory)
-                    && !claimed.contains(&candidate.id)
+                !claimed.contains(&candidate.id) && same_folder(project, candidate)
             }) {
                 ids.insert(project.id, existing.id);
                 claimed.insert(existing.id);
@@ -98,7 +128,7 @@ impl AppState {
     )]
     pub fn restore_configuration(&self, current: &Self) -> Result<Self> {
         self.check_restore_directories(current)?;
-        let mut restored = self.configuration_backup();
+        let mut restored = self.restore_source()?;
         let mut ids = self.match_restore_projects(current);
         for project in &restored.projects {
             ids.entry(project.id).or_insert_with(|| {
@@ -124,6 +154,7 @@ impl AppState {
             project.parent_id = project.parent_id.map(|id| ids[&id]);
             if let Some(existing) = current.project(project.id) {
                 project.directory.clone_from(&existing.directory);
+                project.server_required = existing.server_required;
                 project.kind = existing.kind;
                 project.parent_id = existing.parent_id;
             }
@@ -242,8 +273,8 @@ impl AppState {
     }
 
     pub fn merge_configuration(&self, current: &Self) -> Result<Self> {
-        let imported = self.configuration_backup();
-        let mut ids = imported.match_restore_projects(current);
+        let imported = self.restore_source()?;
+        let mut ids = self.match_restore_projects(current);
         let mut merged = current.clone();
         let mut creates = Vec::new();
         for project in imported.local_projects() {

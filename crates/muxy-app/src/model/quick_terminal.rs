@@ -259,16 +259,7 @@ impl AppModel {
     ) -> Result<PaneId, String> {
         let before = self.state.projects().len();
         let quick = self
-            .transact(
-                |state| {
-                    let quick = state.ensure_quick_terminal();
-                    if state.pane_project(quick).is_none() {
-                        state.ensure_local_project()?;
-                    }
-                    Ok::<_, muxy_app_core::AppError>(quick)
-                },
-                cx,
-            )
+            .transact(muxy_app_core::AppState::prepare_quick_terminal, cx)
             .map_err(|error| error.to_string())?
             .ok_or_else(|| tr!("Could not save Quick Terminal session").to_string())?;
         if self.state.projects().len() > before {

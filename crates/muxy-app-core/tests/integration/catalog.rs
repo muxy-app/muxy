@@ -118,6 +118,93 @@ fn an_older_servers_required_project_keeps_its_tabs_until_the_server_upgrades() 
 }
 
 #[test]
+fn removing_home_is_durable_before_the_server_acknowledges_its_worktrees() -> Result {
+    let directory = tempfile::tempdir()?;
+    let local = ServerId::local();
+    let mut state = AppState::bootstrap()?;
+    let kept = state.add_project(local, directory.path().into())?;
+    state.open_terminal_tab(kept)?;
+    let selected = state.window().active_pane;
+    let home = state.ensure_home_project(local)?;
+    acknowledge(&mut state)?;
+    let mut catalog = snapshot(&state);
+    let checkout = directory.path().join("checkout");
+    fs::create_dir(&checkout)?;
+    fs::write(checkout.join(".git"), "gitdir: ../.git/worktrees/checkout")?;
+    let mut child = muxy_protocol::ProjectDescriptor::new(ServerPath::from(&checkout), []);
+    child.parent_id = Some(home);
+    child.kind = Some(muxy_protocol::ProjectKind::Worktree);
+    let worktree = child.id;
+    catalog.projects.push(child);
+    state.apply_catalog(local, &catalog)?;
+    state.open_terminal_tab(worktree)?;
+    let pane = state.window().active_pane.ok_or("active")?;
+    let session = SessionId::new(17).ok_or("session")?;
+    state.set_pane_session(pane, Some(session))?;
+    state.plan_creation(pane, Some(directory.path()), Some(true));
+    assert_eq!(state.remove_project(home)?, [session]);
+    let path = directory.path().join("state.json");
+    store::save(&path, &state)?;
+    let mut loaded = store::load(&path)?;
+    assert_eq!(loaded.projects().len(), 1);
+    assert_eq!(loaded.current_project_id(), Some(kept));
+    assert_eq!(loaded.window().active_pane, selected);
+    assert!(!loaded.window().selected_tab.contains_key(&worktree));
+    assert!(loaded.starting_proxy(pane).is_none());
+    loaded.apply_catalog(local, &catalog)?;
+    assert!(loaded.project(worktree).is_none());
+    assert_eq!(loaded.project_intents(local).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn quick_terminal_keeps_its_session_owner_when_home_is_recreated() -> Result {
+    let folder = tempfile::tempdir()?;
+    let local = ServerId::local();
+    let mut state = AppState::bootstrap()?;
+    let owner = state.add_project(local, folder.path().into())?;
+    let quick = state.prepare_quick_terminal()?;
+    let session = SessionId::new(37).ok_or("session")?;
+    state.set_pane_session(quick, Some(session))?;
+    let tab = state.open_home_tab(local)?;
+    let home = state.current_project_id().ok_or("Home")?;
+    state.close_tab(home, tab)?;
+    acknowledge(&mut state)?;
+    let path = folder.path().join("state.json");
+    store::save(&path, &state)?;
+    let mut restored = store::load(path)?;
+    assert_eq!(restored.pane_project(quick).map(|p| p.id), Some(owner));
+    assert!(restored.begin_empty_project_removal(owner).is_none());
+    assert!(restored.begin_empty_project_removal(home).is_some());
+    restored.close_ended_quick_terminal();
+    assert!(restored.empty_after_closing(owner, &[]));
+
+    let mut legacy = serde_json::to_value(&state)?;
+    legacy
+        .as_object_mut()
+        .ok_or("state")?
+        .remove("quick_terminal_project");
+    let mut legacy: AppState = serde_json::from_value(legacy)?;
+    let mut catalog = snapshot(&legacy);
+    catalog.projects.retain(|project| project.id != home);
+    legacy.apply_catalog(local, &catalog)?;
+    assert_eq!(legacy.pane_session(quick), Some((local, session)));
+    assert!(legacy.begin_empty_project_removal(owner).is_none());
+    legacy.settle_session_moves(
+        local,
+        &[muxy_protocol::SessionInfo {
+            id: session,
+            project: owner,
+            directory: ServerPath::from(folder.path()),
+        }],
+    );
+    assert_eq!(legacy.pane_project(quick).map(|p| p.id), Some(owner));
+    assert_eq!(legacy.remove_project(owner)?, [session]);
+    assert!(legacy.quick_terminal().is_none());
+    Ok(())
+}
+
+#[test]
 fn empty_after_closing_includes_home_when_its_last_tab_closes() -> Result {
     let mut state = AppState::bootstrap()?;
     state.open_home_tab(ServerId::local())?;

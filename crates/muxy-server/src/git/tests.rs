@@ -77,6 +77,101 @@ impl Drop for Repository {
 }
 
 #[test]
+fn the_first_home_worktree_reserves_its_downgrade_placeholder_before_git_runs() {
+    let mut repo = Repository::new();
+    let target = repo.path.join("feature");
+    let create = |registry: &Registry| {
+        registry.git(&GitRequest {
+            project: registry.read_catalog(None, None).unwrap().home,
+            action: GitAction::Worktree(muxy_protocol::WorktreeIntent {
+                operation: OperationId::new(),
+                action: muxy_protocol::WorktreeAction::Create {
+                    project: ProjectId::new(),
+                    directory: server_path(&target).unwrap(),
+                    branch: "feature".into(),
+                    base: Some("main".into()),
+                },
+                options: None,
+            }),
+        })
+    };
+    repo.registry.catalog = Arc::new(crate::catalog::Catalog::with_home_and_projects(
+        &repo.path,
+        muxy_protocol::MAX_PROJECTS - 1,
+    ));
+    assert!(create(&repo.registry).is_err());
+    assert!(!target.exists());
+    assert!(
+        run(&repo.path, &["branch", "--list", "feature"])
+            .unwrap()
+            .is_empty()
+    );
+    repo.registry.catalog = Arc::new(crate::catalog::Catalog::with_home_and_projects(
+        &repo.path,
+        muxy_protocol::MAX_PROJECTS - 2,
+    ));
+    let GitReply::Project(project) = create(&repo.registry).unwrap() else {
+        panic!("expected a registered worktree");
+    };
+    assert!(target.join(".git").is_file());
+    assert_eq!(repo.registry.catalog.project(project.id).unwrap(), project);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pull_request_checkout_reserves_capacity_before_gh_and_releases_it_on_failure() {
+    let mut repo = Repository::new();
+    let cli = repo.path.join("gh");
+    std::fs::write(
+        &cli,
+        "#!/bin/sh\n: > lookup\nwhile [ ! -f done ]; do sleep 0.02; done\nexit 1\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    repo.registry.git.github = github::Github::with_cli(cli);
+    repo.registry.catalog = Arc::new(crate::catalog::Catalog::with_home_and_projects(
+        &repo.path,
+        muxy_protocol::MAX_PROJECTS - 2,
+    ));
+    let registry = &repo.registry;
+    let checkout = GitRequest {
+        project: registry.read_catalog(None, None).unwrap().home,
+        action: GitAction::Worktree(muxy_protocol::WorktreeIntent {
+            operation: OperationId::new(),
+            action: muxy_protocol::WorktreeAction::CheckoutPullRequest {
+                project: ProjectId::new(),
+                directory: server_path(&repo.path.join("checkout")).unwrap(),
+                number: 42,
+            },
+            options: None,
+        }),
+    };
+    let create = || {
+        registry.mutate_project(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::Create(ProjectDescriptor::new(
+                server_path(&repo.path).unwrap(),
+                [],
+            )),
+        })
+    };
+    std::thread::scope(|scope| {
+        let pending = scope.spawn(|| registry.git(&checkout));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let started = repo.path.join("lookup");
+        while !started.exists() && !pending.is_finished() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let competing = create();
+        std::fs::write(repo.path.join("done"), "").unwrap();
+        assert!(pending.join().unwrap().is_err());
+        assert!(started.exists());
+        assert!(competing.is_err());
+    });
+    create().unwrap();
+}
+
+#[test]
 fn repository_locks_are_shared_by_key_until_the_last_caller_leaves() {
     let git = Git::default();
     let barrier = std::sync::Barrier::new(4);

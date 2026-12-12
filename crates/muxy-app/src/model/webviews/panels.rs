@@ -98,12 +98,7 @@ impl Panel {
                 .any(|focus| focus.is_focused(window))
     }
 
-    fn apply_style(
-        &mut self,
-        options: &PanelOptions,
-        root: Option<ProjectId>,
-        area: gpui::Size<f32>,
-    ) {
+    fn apply_style(&mut self, options: &PanelOptions, area: gpui::Size<f32>) {
         let size = |size: SizeSpec| gpui::Size {
             width: size.width,
             height: size.height,
@@ -121,9 +116,6 @@ impl Panel {
         self.click_through = options.click_through.unwrap_or(self.click_through);
         self.movable = options.movable.unwrap_or(self.movable);
         self.resizable = options.resizable.unwrap_or(self.resizable);
-        if let Some(scope) = options.scope {
-            self.scope = (scope == PanelScope::Project).then_some(root).flatten();
-        }
         if let Some(title) = &options.title {
             self.title = title.clone().into_option();
         }
@@ -387,14 +379,12 @@ impl AppModel {
             return Ok(Value::Null);
         }
         let data = Some(&args["data"]).filter(|data| !data.is_null());
-        if self.webviews.panels.contains_key(&id) {
-            self.update_webview_panel(&id, &options, window, cx)?;
-            let root = self.state.current_project().map(root_of);
-            if let Some(panel) = self.webviews.panels.get_mut(&id)
-                && panel.scope.is_some()
-            {
-                panel.scope = root;
+        if let Some(panel) = self.webviews.panels.get(&id) {
+            let mut options = options;
+            if panel.scope.is_some() {
+                options.scope.get_or_insert(PanelScope::Project);
             }
+            self.update_webview_panel(&id, &options, window, cx)?;
             let Some(panel) = self.webviews.panels.get(&id) else {
                 return Ok(Value::Null);
             };
@@ -477,6 +467,7 @@ impl AppModel {
                 "an extension keeps at most {MAX_PANELS} panels open"
             ));
         }
+        let scope = self.panel_scope(options.scope.unwrap_or(definition.style.scope))?;
         let transparent = definition.style.transparent_with(options);
         let surface = self.create_page_surface(
             Page {
@@ -502,7 +493,6 @@ impl AppModel {
             .frame
             .unwrap_or_else(|| self.first_frame(owner, &definition.style));
         let style = &definition.style;
-        let root = self.state.current_project().map(root_of);
         self.webviews.panels.insert(
             id.clone(),
             Panel {
@@ -523,9 +513,7 @@ impl AppModel {
                 click_through: style.click_through,
                 movable: style.movable,
                 resizable: style.resizable,
-                scope: (style.scope == PanelScope::Project)
-                    .then_some(root)
-                    .flatten(),
+                scope,
                 hidden_controls: None,
                 hit_regions: None,
                 drag_regions: Vec::new(),
@@ -627,6 +615,18 @@ impl AppModel {
             .count()
     }
 
+    fn panel_scope(&self, scope: PanelScope) -> Result<Option<ProjectId>, String> {
+        match scope {
+            PanelScope::Global => Ok(None),
+            PanelScope::Project => self
+                .state
+                .current_project()
+                .map(root_of)
+                .map(Some)
+                .ok_or_else(|| "a project-scoped panel requires an active project".into()),
+        }
+    }
+
     pub(in crate::model) fn update_webview_panel(
         &mut self,
         id: &PanelId,
@@ -635,7 +635,10 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         use muxy_app_core::extensions::{PanelMode as Mode, PanelPosition as Position};
-        let root = self.state.current_project().map(root_of);
+        let scope = options
+            .scope
+            .map(|scope| self.panel_scope(scope))
+            .transpose()?;
         let Some(panel) = self.webviews.panels.get(id) else {
             return Err("panel is not open".into());
         };
@@ -673,7 +676,10 @@ impl AppModel {
             placement_changed |= panel.placement.position != position;
             panel.placement.position = position;
         }
-        panel.apply_style(options, root, area);
+        if let Some(scope) = scope {
+            panel.scope = scope;
+        }
+        panel.apply_style(options, area);
         let detached = panel.detached;
         let placement = panel.placement.clone();
         panel.resize.end();
@@ -1277,7 +1283,26 @@ pub(super) fn panel_id(owner: &str, kind: &str, instance: Option<&str>) -> Panel
 
 #[cfg(test)]
 mod tests {
-    use super::panel_id;
+    use super::{AppModel, PanelScope, panel_id};
+
+    #[gpui::test]
+    fn detached_panels_cannot_expand_project_scope_when_there_is_no_project(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (boot, _work) =
+            crate::model::tests::stub_boot(muxy_app_core::AppState::bootstrap().expect("state"));
+        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        view.update_in(cx, |model, window, cx| {
+            model.register_demo_panels();
+            let args = serde_json::json!({"panelID":"right", "options":{"mode":"detached", "scope":"project"}});
+            let error = model.panel_operation("foundation", "panels.open", &args, window, cx).expect_err("no root");
+            assert!(error.contains("project"));
+            assert!(model.webviews.panels.is_empty());
+            assert_eq!(model.panel_scope(PanelScope::Global), Ok(None));
+            let root = model.state.ensure_home_project(muxy_app_core::ServerId::local()).expect("home");
+            assert_eq!(model.panel_scope(PanelScope::Project), Ok(Some(root)));
+        });
+    }
 
     #[test]
     fn a_named_copy_never_shares_a_key_with_another_panel() {

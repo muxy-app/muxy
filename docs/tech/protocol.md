@@ -46,6 +46,14 @@ marked project and omit it from the list only when `home_placeholder` is
 true. Starting a session there or editing the placeholder makes it a real
 project.
 
+Older clients reject worktrees under a marked Home. The server keeps the
+same Home ID for their sessions and lists its children as ordinary projects.
+Updated clients restore each page’s `home_children` IDs and kinds under Home.
+On disk, a separate placeholder keeps the catalog readable by older servers.
+If the home folder moves when the catalog is full, the server keeps the old
+project and sends the new folder in `home_directory` rather than exceeding
+the V2 project limit.
+
 Older servers omit `home_placeholder`. They still require their Home project
 and do not allow deleting it or adding worktrees to it. They also drop the
 marker when saving `catalog.json`. A copy of the placeholder in

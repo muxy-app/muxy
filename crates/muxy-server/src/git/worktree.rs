@@ -127,8 +127,18 @@ impl Registry {
         if let Some(receipt) = previous {
             return self.finish_worktree_attempt(receipt);
         }
+        let _slot = if matches!(intent.action, WorktreeAction::Remove { .. }) {
+            None
+        } else {
+            Some(self.catalog.reserve_worktree_slot(parent.id)?)
+        };
         let receipt = self.prepare_worktree_receipt(owner, intent, &parent)?;
-        self.catalog.save_git(receipt.clone())?;
+        if let Err(cause) = self.catalog.save_git(receipt.clone()) {
+            if cause.code() != muxy_protocol::ErrorCode::PersistenceFailed {
+                Self::release_worktree_folder(&receipt)?;
+            }
+            return Err(cause);
+        }
         self.finish_worktree_attempt(receipt)
     }
 
@@ -303,6 +313,21 @@ impl Registry {
         })
     }
 
+    fn release_worktree_folder(receipt: &GitReceipt) -> Result<()> {
+        if !receipt.applied
+            && matches!(
+                receipt.intent.action,
+                WorktreeAction::Create { .. } | WorktreeAction::CheckoutPullRequest { .. }
+            )
+        {
+            let target = path(&receipt.project.directory)?;
+            if same_identity(&target, receipt.device, receipt.inode) {
+                let _ = std::fs::remove_dir(target);
+            }
+        }
+        Ok(())
+    }
+
     fn finish_worktree_attempt(&self, receipt: GitReceipt) -> Result<GitReply> {
         let result = self.apply_worktree(receipt.clone());
         if let Err(e) = &result {
@@ -313,17 +338,7 @@ impl Registry {
                 .catalog
                 .git_receipt(receipt.intent.operation)
                 .unwrap_or(receipt);
-            if !current.applied
-                && matches!(
-                    current.intent.action,
-                    WorktreeAction::Create { .. } | WorktreeAction::CheckoutPullRequest { .. }
-                )
-            {
-                let target = path(&current.project.directory)?;
-                if same_identity(&target, current.device, current.inode) {
-                    let _ = std::fs::remove_dir(target);
-                }
-            }
+            Self::release_worktree_folder(&current)?;
             if matches!(current.intent.action, WorktreeAction::Remove { .. })
                 && !path(&current.project.directory)?
                     .try_exists()

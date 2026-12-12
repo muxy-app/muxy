@@ -354,6 +354,10 @@ pub struct WireCatalogPage {
     pub legacy_home: Option<ProjectId>,
     #[n(6)]
     pub home_placeholder: Option<bool>,
+    #[n(7)]
+    pub home_children: Option<Vec<(ProjectId, Option<ProjectKind>)>>,
+    #[n(8)]
+    pub home_directory: Option<ServerPath>,
 }
 
 open_enum! {
@@ -407,9 +411,27 @@ impl WireCatalogPage {
             }
             None => self.projects[index].directory.clone(),
         };
+        if let Some(children) = self.home_children {
+            for (id, kind) in children {
+                let index = self
+                    .projects
+                    .binary_search_by_key(&id, |project| project.id)
+                    .map_err(|_| ErrorCode::BadRequest)?;
+                let child = &mut self.projects[index];
+                if child.parent_id.is_some()
+                    || child.kind.is_some()
+                    || child.id == self.home
+                    || self.home_placeholder != Some(false)
+                {
+                    return Err(ErrorCode::BadRequest);
+                }
+                child.parent_id = Some(self.home);
+                child.kind = kind;
+            }
+        }
         Ok(CatalogPage {
             server: self.server,
-            home_directory,
+            home_directory: self.home_directory.unwrap_or(home_directory),
             revision: self.revision,
             projects: self.projects,
             next: self.next,
@@ -418,6 +440,18 @@ impl WireCatalogPage {
 
     pub fn validate(&self) -> Result<(), ErrorCode> {
         if self.projects.len() > CATALOG_PAGE_SIZE
+            || self
+                .home_directory
+                .as_ref()
+                .is_some_and(|path| validate_absolute_path(path).is_err())
+            || self.home_children.as_ref().is_some_and(|children| {
+                children.len() > self.projects.len()
+                    || children.iter().any(|(id, _)| {
+                        self.projects
+                            .binary_search_by_key(id, |project| project.id)
+                            .is_err()
+                    })
+            })
             || self
                 .projects
                 .windows(2)

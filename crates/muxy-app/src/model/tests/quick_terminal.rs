@@ -426,6 +426,37 @@ fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_
 }
 
 #[gpui::test]
+fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
+    cx: &mut TestAppContext,
+) {
+    let remote = ServerId::new();
+    let api = ProjectId::new();
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .apply_catalog(remote, &servers::page(2, &[(api, "api")]))
+        .expect("catalog");
+    state.open_terminal_tab(api).expect("remote tab");
+    let active = state.window().active_pane.expect("remote pane");
+    let (boot, _requests, _remotes) = remote_boot(state, vec![servers::entry(remote, "remote")]);
+    let path = boot.state_path.clone();
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        let quick = model
+            .prepare_quick_terminal_session(cx)
+            .expect("quick terminal");
+        assert_eq!(
+            model.state.pane_project(quick).map(|p| p.id),
+            Some(home_project(&model.state).id)
+        );
+        assert_eq!(model.state.current_project_id(), Some(api));
+        assert_eq!(model.state.window().active_pane, Some(active));
+    });
+    let saved = store::load(path).expect("saved");
+    assert_eq!(saved.current_project_id(), Some(api));
+    assert_eq!(saved.window().active_pane, Some(active));
+}
+
+#[gpui::test]
 fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_removal(
     cx: &mut TestAppContext,
 ) {
@@ -450,7 +481,14 @@ fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_remo
         );
         model.quick.visible = true;
         model.sync_visible(cx);
-        model.start_attach(quick, Size { cols: 100, rows: 30 }, cx);
+        model.start_attach(
+            quick,
+            Size {
+                cols: 100,
+                rows: 30,
+            },
+            cx,
+        );
         let home_dir = muxy_core::paths::home_dir().expect("home directory");
         assert!(requests.try_iter().any(|(_, work)| matches!(
             work,
@@ -462,13 +500,12 @@ fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_remo
         model.update_empty_project_cleanup(cx);
         assert!(model.state.project(existing).is_some());
         assert!(!model.state.empty_after_closing(existing, &[]));
-        assert!(
-            !requests.try_iter().any(|(_, work)| matches!(
-                work,
-                Work::MutateProject(intent)
-                    if matches!(intent.mutation, muxy_protocol::ProjectMutation::Delete(id) if id == existing)
-            ))
-        );
+        assert!(!requests.try_iter().any(|(_, work)| matches!(
+            work,
+            Work::MutateProject(intent)
+                if matches!(intent.mutation, muxy_protocol::ProjectMutation::Delete(id)
+                    | muxy_protocol::ProjectMutation::DeleteIfIdle(id) if id == existing)
+        )));
 
         model.request_close_quick_terminal(cx);
         assert!(model.state.quick_terminal().is_none());

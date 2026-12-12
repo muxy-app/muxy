@@ -1,7 +1,5 @@
 use super::{Catalog, Receipt, ServerError, State, bad, unknown};
-use muxy_protocol::{
-    MAX_PROJECTS, ProjectId, ProjectIntent, ProjectMutation, SessionId, SessionStatus,
-};
+use muxy_protocol::{ProjectId, ProjectIntent, ProjectMutation, SessionId, SessionStatus};
 use std::collections::BTreeSet;
 
 impl Catalog {
@@ -94,9 +92,8 @@ impl State {
     ) -> Result<(), ServerError> {
         match mutation {
             ProjectMutation::Create(project) => {
-                if self.projects.contains_key(&project.id)
-                    || (self.projects.len() >= MAX_PROJECTS && !self.replaces_placeholder(project))
-                {
+                self.check_project_capacity(project.parent_id, self.replaces_placeholder(project))?;
+                if self.projects.contains_key(&project.id) {
                     Err(bad("project identity already exists or catalog is full"))
                 } else if !is_folder(&project.directory) {
                     Err(ServerError::new(

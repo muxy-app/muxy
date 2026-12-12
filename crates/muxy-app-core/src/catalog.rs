@@ -190,9 +190,13 @@ impl AppState {
     pub fn empty_after_closing(&self, root: ProjectId, panes: &[PaneId]) -> bool {
         let quick_uses_root = self.quick_terminal.as_ref().is_some_and(|pane| {
             !panes.contains(&pane.id)
-                && self
-                    .pane_project(pane.id)
-                    .is_some_and(|project| project.parent_id.unwrap_or(project.id) == root)
+                && self.pane_project(pane.id).map_or_else(
+                    || {
+                        pane.session().is_some()
+                            && self.project_server(root) == Some(ServerId::local())
+                    },
+                    |project| project.parent_id.unwrap_or(project.id) == root,
+                )
         });
         !quick_uses_root
             && !self.server_requires_project(root)
@@ -382,6 +386,13 @@ impl AppState {
         self.window.focus_history.retain(|id| panes.contains(id));
         self.startup_commands.retain(|id, _| panes.contains(id));
         self.resume_sources.retain(|id, _| panes.contains(id));
+        if server.is_local()
+            && self
+                .quick_terminal_project
+                .is_some_and(|id| !projects.contains(&id))
+        {
+            self.close_ended_quick_terminal();
+        }
         let quick_terminal = self.quick_terminal.as_ref().map(|pane| pane.id);
         let still_here = |id: &PaneId| panes.contains(id) || quick_terminal == Some(*id);
         self.starting_directories.retain(|id, _| still_here(id));

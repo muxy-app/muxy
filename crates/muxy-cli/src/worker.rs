@@ -336,25 +336,17 @@ impl Core {
             Err(error) => return Err(error.to_string()),
         }
         let mut catalog = client.catalog().map_err(|error| error.to_string())?;
-        if catalog.projects.is_empty() && self.opening.is_none() {
-            let mut home = muxy_protocol::ProjectDescriptor::new(
-                catalog.home_directory.clone(),
-                std::iter::empty(),
-            );
-            home.name = "Home".into();
-            let _ = client.mutate_project(muxy_protocol::ProjectIntent {
-                operation: muxy_protocol::OperationId::new(),
-                mutation: muxy_protocol::ProjectMutation::Create(home),
-            });
-            catalog = client.catalog().map_err(|error| error.to_string())?;
-        }
         self.load_layout(&catalog)?;
-        self.store_mut()?
-            .change(|state| state.reconcile(&catalog))?;
-        if let Some(project) = self.opening.take() {
-            self.store_mut()?
-                .change(|state| state.open(project, &catalog))?;
-        }
+        let opening = self.opening.take();
+        self.store_mut()?.start(&mut catalog, opening, |home| {
+            client
+                .mutate_project(muxy_protocol::ProjectIntent {
+                    operation: muxy_protocol::OperationId::new(),
+                    mutation: muxy_protocol::ProjectMutation::Create(home),
+                })
+                .map_err(|error| format!("Could not create Home: {error}"))?;
+            client.catalog().map_err(|error| error.to_string())
+        })?;
         let references = self.store_mut()?.state.session_references();
         let live = client.list_sessions().map_err(|error| error.to_string())?;
         let ended: Vec<_> = references

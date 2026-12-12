@@ -82,10 +82,8 @@ impl AppModel {
                     .find_project(call.args["identifier"].as_str().unwrap_or(""))
                     .map(|project| project.id);
                 match project {
-                    Some(project) => {
-                        self.remove_project_confirmed(project, cx);
-                        Ok(Value::Null)
-                    }
+                    Some(project) if self.remove_project_confirmed(project, cx) => Ok(Value::Null),
+                    Some(_) => Err("could not remove project".into()),
                     None => Err("project not found".into()),
                 }
             }

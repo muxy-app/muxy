@@ -1017,12 +1017,19 @@ fn last_tab_removal_auto_deletes_home_leaving_no_projects(cx: &mut TestAppContex
     let (mut boot, work) = stub_boot(state);
     boot.settings.projects.remove_on_last_tab = true;
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    view.update(cx, |model, cx| {
+    let operation = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
         model.close_tab(tab, cx);
-        let operation = idle_removal(work.try_iter(), home).expect("Home idle removal");
+        idle_removal(work.try_iter(), home).expect("Home idle removal")
+    });
+    view.update_in(cx, |model, window, cx| {
+        model.open_git_picker(home, crate::views::git::Kind::Branches, window, cx);
+        assert!(matches!(model.overlay, Some(Overlay::Git(_))));
+        let interaction = model.git.interaction;
         model.receive_project_mutation(ServerId::local(), operation, Ok(2), cx);
+        assert!(model.overlay.is_none());
+        assert_ne!(interaction, model.git.interaction);
         assert!(model.state.projects().is_empty());
         assert!(model.state.current_project().is_none());
         assert!(model.state.home_project(ServerId::local()).is_none());

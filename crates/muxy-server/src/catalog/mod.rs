@@ -55,11 +55,13 @@ struct Receipt {
 #[derive(Clone, Debug)]
 struct State {
     git: BTreeMap<OperationId, GitReceipt>,
+    preparing_worktrees: BTreeSet<ProjectId>,
     version: u32,
     server: ServerIdentity,
     home_directory: ServerPath,
     home: ProjectId,
     home_placeholder: bool,
+    home_parent: Option<ProjectId>,
     legacy_home: Option<ProjectId>,
     revision: u64,
     projects: BTreeMap<ProjectId, ProjectDescriptor>,
@@ -90,11 +92,13 @@ impl State {
         let id = project.id;
         Self {
             git: BTreeMap::new(),
+            preparing_worktrees: BTreeSet::new(),
             version: 1,
             server: ServerIdentity::new(),
             home_directory: project.directory.clone(),
             home: id,
             home_placeholder: true,
+            home_parent: None,
             legacy_home: None,
             revision: 0,
             projects: BTreeMap::from([(id, project)]),
@@ -333,8 +337,11 @@ impl Catalog {
         self.retry_exits();
         let state = self.lock();
         check_revision(&state, revision)?;
+        let home = state.home_parent.unwrap_or(state.home);
         let mut entries = state.projects.values().filter(|project| {
-            !state.deleting.contains(&project.id) && after.is_none_or(|after| project.id > after)
+            !state.deleting.contains(&project.id)
+                && (home == state.home || project.id != state.home)
+                && after.is_none_or(|after| project.id > after)
         });
         let mut bytes = 0;
         let mut projects = Vec::new();
@@ -354,11 +361,22 @@ impl Catalog {
         let next = entries
             .next()
             .and_then(|_| projects.last().map(|project| project.id));
+        let mut children = Vec::new();
+        for project in &mut projects {
+            project.home = project.id == home;
+            if project.parent_id == Some(home) {
+                children.push((project.id, project.kind.take()));
+                project.parent_id = None;
+            }
+        }
         Ok(WireCatalogPage {
             server: state.server,
-            home: state.home,
+            home,
             legacy_home: state.legacy_home,
-            home_placeholder: Some(state.home_placeholder),
+            home_placeholder: Some(state.placeholder() == Some(home)),
+            home_children: (!children.is_empty()).then_some(children),
+            home_directory: (state.projects[&home].directory != state.home_directory)
+                .then(|| state.home_directory.clone()),
             revision: state.revision,
             projects,
             next,

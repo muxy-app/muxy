@@ -959,6 +959,9 @@ impl AppModel {
                             call.args["identifier"].as_str().unwrap_or("")
                         )
                     })?;
+                if self.state.server_requires_project(project.id) {
+                    return Err("the server requires its Home project".into());
+                }
                 return Ok(Some(Request::project_delete(
                     &project.name,
                     &project.directory.display().to_string(),

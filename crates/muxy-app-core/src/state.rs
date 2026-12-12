@@ -28,6 +28,8 @@ pub struct AppState {
     pub(crate) resume_sources: BTreeMap<PaneId, SessionId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) quick_terminal: Option<Pane>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) quick_terminal_project: Option<ProjectId>,
     pub(crate) version: u32,
     pub(crate) projects: Vec<Project>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -55,6 +57,8 @@ struct StoredState {
     resume_sources: BTreeMap<PaneId, SessionId>,
     #[serde(default)]
     quick_terminal: Option<Pane>,
+    #[serde(default)]
+    quick_terminal_project: Option<ProjectId>,
     version: u32,
     projects: Vec<Project>,
     #[serde(default)]
@@ -110,6 +114,7 @@ impl TryFrom<StoredState> for AppState {
             startup_commands: stored.startup_commands,
             resume_sources: stored.resume_sources,
             quick_terminal: stored.quick_terminal,
+            quick_terminal_project: stored.quick_terminal_project,
             version: VERSION,
             projects: stored.projects,
             workspaces: stored.workspaces,
@@ -193,6 +198,7 @@ impl AppState {
             startup_commands: BTreeMap::new(),
             resume_sources: BTreeMap::new(),
             quick_terminal: None,
+            quick_terminal_project: None,
             version: VERSION,
             projects: Vec::new(),
             workspaces: Vec::new(),
@@ -213,6 +219,16 @@ impl AppState {
 
     pub(crate) fn normalize(&mut self) {
         self.refresh_project_statuses();
+        if self.quick_terminal.is_none()
+            || self
+                .quick_terminal_project
+                .is_some_and(|id| self.project_server(id) != Some(ServerId::local()))
+        {
+            self.quick_terminal_project = None;
+        }
+        if self.quick_terminal.is_some() && self.needs_quick_terminal_project() {
+            self.quick_terminal_project = self.available_local_project();
+        }
         if self
             .window
             .current_project
@@ -253,19 +269,20 @@ impl AppState {
         })
     }
 
-    pub fn ensure_local_project(&mut self) -> Result<ProjectId, AppError> {
-        if let Some(project) = self
-            .home_project(ServerId::local())
+    fn available_local_project(&self) -> Option<ProjectId> {
+        self.home_project(ServerId::local())
             .filter(|project| project.status() == ProjectStatus::Available)
-        {
-            return Ok(project.id);
-        }
-        if let Some(project) = self.projects.iter().find(|project| {
-            project.server_id.is_local() && project.status() == ProjectStatus::Available
-        }) {
-            return Ok(project.id);
-        }
-        self.ensure_home_project(ServerId::local())
+            .or_else(|| {
+                self.projects.iter().find(|project| {
+                    project.server_id.is_local() && project.status() == ProjectStatus::Available
+                })
+            })
+            .map(|project| project.id)
+    }
+
+    pub fn ensure_local_project(&mut self) -> Result<ProjectId, AppError> {
+        self.available_local_project()
+            .map_or_else(|| self.ensure_home_project(ServerId::local()), Ok)
     }
 
     pub fn open_home_tab(&mut self, server: ServerId) -> Result<TabId, AppError> {
@@ -277,7 +294,31 @@ impl AppState {
         self.quick_terminal.as_ref()
     }
 
+    fn needs_quick_terminal_project(&self) -> bool {
+        self.quick_terminal_project.is_none()
+            && self.quick_terminal().and_then(Pane::session).is_none()
+    }
+
+    pub fn prepare_quick_terminal(&mut self) -> Result<PaneId, AppError> {
+        if self.needs_quick_terminal_project() {
+            let selection = self
+                .window
+                .current_project
+                .map(|id| (id, self.window.active_pane));
+            let project = self.ensure_local_project()?;
+            if let Some((current, active)) = selection {
+                self.window.current_project = Some(current);
+                self.window.active_pane = active;
+            }
+            self.quick_terminal_project = Some(project);
+        }
+        Ok(self.ensure_quick_terminal())
+    }
+
     pub fn ensure_quick_terminal(&mut self) -> PaneId {
+        if self.needs_quick_terminal_project() {
+            self.quick_terminal_project = self.available_local_project();
+        }
         self.quick_terminal
             .get_or_insert_with(|| Pane {
                 id: PaneId::new(),
@@ -299,6 +340,7 @@ impl AppState {
     }
 
     fn take_quick_terminal(&mut self) -> Option<SessionId> {
+        self.quick_terminal_project = None;
         if let Some(pane) = &self.quick_terminal {
             self.cancel_pending_creation(pane.id);
         }
@@ -525,15 +567,39 @@ impl AppState {
 
     pub(crate) fn forget_empty_project(&mut self, root: ProjectId, removed: RemovedProject) {
         self.remember_removed_project(removed);
-        let mut removed_ids: HashSet<_> = self
-            .projects
-            .iter()
-            .filter(|project| project.id == root || project.parent_id == Some(root))
-            .map(|project| project.id)
-            .collect();
-        removed_ids.insert(root);
-        self.projects
-            .retain(|project| !removed_ids.contains(&project.id));
+        self.forget_project_family(root);
+    }
+
+    fn forget_project_family(&mut self, root: ProjectId) -> Vec<SessionId> {
+        let mut removed_ids = HashSet::from([root]);
+        let mut panes = HashSet::new();
+        let mut sessions = Vec::new();
+        for project in self.projects.extract_if(.., |project| {
+            project.id == root || project.parent_id == Some(root)
+        }) {
+            removed_ids.insert(project.id);
+            for pane in project.tabs.into_iter().flat_map(|tab| tab.panes) {
+                panes.insert(pane.id);
+                if let Some(session) = pane.session() {
+                    sessions.push(session);
+                }
+            }
+        }
+        if self
+            .quick_terminal_project
+            .is_some_and(|id| removed_ids.contains(&id))
+            && let Some(session) = self.take_quick_terminal()
+        {
+            sessions.push(session);
+        }
+        self.session_moves
+            .retain(|pending| !removed_ids.contains(&pending.project));
+        self.window.focus_history.retain(|id| !panes.contains(id));
+        self.startup_commands.retain(|id, _| !panes.contains(id));
+        self.resume_sources.retain(|id, _| !panes.contains(id));
+        self.starting_directories
+            .retain(|id, _| !panes.contains(id));
+        self.starting_proxies.retain(|id, _| !panes.contains(id));
         self.window
             .selected_tab
             .retain(|id, _| !removed_ids.contains(id));
@@ -546,6 +612,9 @@ impl AppState {
             self.window.current_project = self.projects.first().map(|project| project.id);
             self.focus_selected_tab();
         }
+        let mut seen = HashSet::new();
+        sessions.retain(|id| seen.insert(*id));
+        sessions
     }
 
     pub(crate) fn remove_project_with_mutation(
@@ -553,44 +622,15 @@ impl AppState {
         id: ProjectId,
         mutation: muxy_protocol::ProjectMutation,
     ) -> Result<Vec<SessionId>, AppError> {
-        let index = self
-            .projects
-            .iter()
-            .position(|project| project.id == id)
-            .ok_or(AppError::UnknownProject(id))?;
-        if self.server_requires_project(id) {
+        let project = self.project(id).ok_or(AppError::UnknownProject(id))?;
+        if project.server_required {
             return Err(AppError::InvalidState(
                 "Update the server before removing its Home project".into(),
             ));
         }
-        self.check_pending_removal(&self.projects[index])?;
-        let server = self.projects[index].server_id;
-        self.queue_project(server, mutation)?;
-        let project = self.projects.remove(index);
-        self.retain_workspace_members();
-        self.window.selected_tab.remove(&id);
-        self.window
-            .focus_history
-            .retain(|pane| !project.tabs.iter().any(|tab| tab.layout.contains(*pane)));
-        if self.window.current_project == Some(id) {
-            self.window.current_project = self.projects.first().map(|project| project.id);
-            self.focus_selected_tab();
-        }
-        let mut sessions = Vec::new();
-        for pane in project.tabs.into_iter().flat_map(|tab| tab.panes) {
-            self.startup_commands.remove(&pane.id);
-            self.resume_sources.remove(&pane.id);
-            self.starting_directories.remove(&pane.id);
-            self.starting_proxies.remove(&pane.id);
-            if let PaneContent::Terminal {
-                session: Some(session),
-            } = pane.content
-                && !sessions.contains(&session)
-            {
-                sessions.push(session);
-            }
-        }
-        Ok(sessions)
+        self.check_pending_removal(project)?;
+        self.queue_project(project.server_id, mutation)?;
+        Ok(self.forget_project_family(id))
     }
 
     pub fn open_terminal_tab(&mut self, project: ProjectId) -> Result<TabId, AppError> {

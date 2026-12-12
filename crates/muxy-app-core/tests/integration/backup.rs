@@ -222,6 +222,108 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
 }
 
 #[test]
+fn a_marked_home_follows_the_destination_account_but_an_ordinary_project_does_not() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut source = AppState::bootstrap().unwrap();
+    let old = source
+        .add_project(ServerId::local(), folder.path().into())
+        .unwrap();
+    source.rename_project(old, "Personal").unwrap();
+    source.open_terminal_tab(old).unwrap();
+    let mut json = serde_json::to_value(source.configuration_backup()).unwrap();
+    json["projects"][0]["home"] = true.into();
+    let backup: AppState = serde_json::from_value(json).unwrap();
+    let mut current = AppState::bootstrap().unwrap();
+    let home = current.ensure_home_project(ServerId::local()).unwrap();
+    for present in [true, false] {
+        if !present {
+            std::fs::remove_dir(folder.path()).unwrap();
+            assert!(source.check_restore_directories(&current).is_err());
+        }
+        backup.check_restore_directories(&current).unwrap();
+        for restored in [
+            backup.restore_configuration(&current).unwrap(),
+            backup.merge_configuration(&current).unwrap(),
+        ] {
+            assert_eq!(restored.projects().len(), 1);
+            assert_eq!(restored.project(home).unwrap().tabs.len(), 1);
+            assert!(!restored.server_requires_project(home));
+        }
+    }
+    let empty = AppState::bootstrap().unwrap();
+    let restored = backup.restore_configuration(&empty).unwrap();
+    assert_eq!(
+        restored.home_project(ServerId::local()).unwrap().tabs.len(),
+        1
+    );
+    assert!(!restored.server_requires_project(old));
+}
+
+#[test]
+fn marked_home_restore_preserves_another_project_in_the_same_folder() {
+    let mut current = AppState::bootstrap().unwrap();
+    let local = ServerId::local();
+    let home = current.ensure_home_project(local).unwrap();
+    let mut source = current.clone();
+    source.open_terminal_tab(home).unwrap();
+    let mut json = serde_json::to_value(source.configuration_backup()).unwrap();
+    json["projects"][0]["home"] = true.into();
+    let backup: AppState = serde_json::from_value(json).unwrap();
+    let duplicate = current
+        .add_project(local, current.project(home).unwrap().directory.clone())
+        .unwrap();
+    current.rename_project(duplicate, "Keep me").unwrap();
+    let kept = current.open_terminal_tab(duplicate).unwrap();
+    current.move_project(duplicate, 0).unwrap();
+    for restored in [
+        backup.restore_configuration(&current).unwrap(),
+        backup.merge_configuration(&current).unwrap(),
+    ] {
+        assert_eq!(restored.project(duplicate).unwrap().tabs[0].id, kept);
+        assert_eq!(restored.project(home).unwrap().tabs.len(), 1);
+    }
+}
+
+#[test]
+fn one_x_home_uses_a_fresh_identity_and_resolves_primary_worktree_aliases() {
+    let home = "00000000-0000-0000-0000-000000000001";
+    let alias = "01000000-0000-0000-0000-000000000002";
+    let layouts = json!([{"projectID":home,"worktreeID":alias,"root":{"type":"tabArea","tabArea":{"tabs":[{"kind":"terminal","id":"02000000-0000-0000-0000-000000000001"}]}}}]);
+    let assets = BTreeMap::from([(
+        format!("worktrees/{home}.json"),
+        serde_json::to_vec(&json!([{"id":alias,"isPrimary":true}])).unwrap(),
+    )]);
+    let import = |projects| {
+        let (state, report) = backup::import_projects(
+            &serde_json::to_vec(&projects).unwrap(),
+            Some(&serde_json::to_vec(&layouts).unwrap()),
+            None,
+            &assets,
+            &mut Settings::default(),
+        )
+        .unwrap();
+        assert!(report.skipped.is_empty());
+        let project = state.home_project(ServerId::local()).unwrap();
+        assert_eq!(project.tabs.len(), 1);
+        project.id
+    };
+    let explicit = json!([{"id":home,"name":"Home"}]);
+    let first = import(explicit.clone());
+    assert_ne!(first, import(explicit));
+    assert_ne!(first, home.parse().unwrap());
+    assert_ne!(first, import(json!([])));
+    let (empty, _) = backup::import_projects(
+        b"[]",
+        None,
+        None,
+        &BTreeMap::new(),
+        &mut Settings::default(),
+    )
+    .unwrap();
+    assert!(empty.projects().is_empty());
+}
+
+#[test]
 fn one_x_worktrees_keep_parent_relationships_and_terminal_layouts() {
     let folder = tempfile::tempdir().unwrap();
     let checkout = tempfile::tempdir().unwrap();

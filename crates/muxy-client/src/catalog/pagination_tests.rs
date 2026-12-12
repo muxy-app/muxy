@@ -45,6 +45,8 @@ fn page(ids: impl IntoIterator<Item = u128>, next: Option<u128>) -> WireCatalogP
         home: ProjectId::from_u128(2),
         legacy_home: Some(ProjectId::from_u128(99)),
         home_placeholder: Some(false),
+        home_children: None,
+        home_directory: None,
         revision: 7,
         projects: ids.into_iter().map(project).collect(),
         next: next.map(ProjectId::from_u128),
@@ -117,6 +119,28 @@ fn catalog_readers_resolve_home_on_later_pages_and_hide_only_placeholders() {
                 catalog.projects.iter().any(|project| project.home),
                 placeholder.is_none()
             );
+        }
+    }
+}
+
+#[test]
+fn home_worktrees_on_either_side_of_the_parent_survive_pagination() {
+    for read in [Client::catalog, read_async] {
+        let fake = Fake::start();
+        for id in 1..=3 {
+            let mut part = page([id], (id < 3).then_some(id));
+            if id != 2 {
+                part.home_children = Some(vec![(
+                    ProjectId::from_u128(id),
+                    Some(muxy_protocol::ProjectKind::Worktree),
+                )]);
+            }
+            fake.queue(ReplyBody::Catalog(part));
+        }
+        let catalog = read(&fake.client).expect("catalog");
+        for child in [&catalog.projects[0], &catalog.projects[2]] {
+            assert_eq!(child.parent_id, Some(catalog.projects[1].id));
+            assert_eq!(child.kind, Some(muxy_protocol::ProjectKind::Worktree));
         }
     }
 }

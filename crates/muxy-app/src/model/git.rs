@@ -235,26 +235,26 @@ impl AppModel {
     }
 
     pub(super) fn sync_git(&mut self, cx: &mut Context<Self>) {
-        let Some(current) = self.state.current_project_id() else {
-            self.git.current = None;
-            return;
-        };
+        let current = self.state.current_project_id();
         if let Some(pending) = self
             .ai
             .confirmation
-            .take_if(|pending| pending.project != current)
+            .take_if(|pending| Some(pending.project) != current)
         {
             self.dismiss_dialog(pending.dialog, cx);
         }
-        if self.state.project_creation_pending(current) {
+        if current.is_some_and(|id| self.state.project_creation_pending(id)) {
             return;
         }
-        if self.git.current != Some(current) {
-            self.git.current = Some(current);
+        if self.git.current != current {
+            self.git.current = current;
             self.git.interaction = self.git.interaction.wrapping_add(1);
             if self.overlay.as_ref().is_some_and(Overlay::is_git) {
                 self.dismiss_overlay(cx);
             }
+            let Some(current) = current else {
+                return;
+            };
             self.queue_git_refresh(
                 current,
                 vec![

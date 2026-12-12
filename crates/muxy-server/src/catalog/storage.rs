@@ -92,6 +92,8 @@ pub(super) struct StoredState {
     legacy_home: Option<ProjectId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     home_placeholder: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home_parent: Option<ProjectId>,
     revision: u64,
     projects: BTreeMap<ProjectId, StoredProject>,
     deleting: BTreeSet<ProjectId>,
@@ -306,6 +308,7 @@ impl TryFrom<&State> for StoredState {
             home: state.home,
             legacy_home: state.legacy_home,
             home_placeholder: state.home_placeholder,
+            home_parent: state.home_parent,
             revision: state.revision,
             projects: state
                 .projects
@@ -339,6 +342,7 @@ impl TryFrom<&State> for StoredState {
 impl From<StoredState> for State {
     fn from(stored: StoredState) -> Self {
         Self {
+            preparing_worktrees: BTreeSet::new(),
             git: stored
                 .git
                 .into_iter()
@@ -349,6 +353,7 @@ impl From<StoredState> for State {
             home: stored.home,
             legacy_home: stored.legacy_home,
             home_placeholder: stored.home_placeholder,
+            home_parent: stored.home_parent,
             home_directory: ServerPath::from(
                 std::env::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/")),
             ),

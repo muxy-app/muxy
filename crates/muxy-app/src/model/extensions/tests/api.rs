@@ -83,6 +83,64 @@ fn sent_since(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String
 }
 
 #[gpui::test]
+fn deleting_the_last_project_notifies_subscribers_but_required_home_rejects_consent(
+    cx: &mut TestAppContext,
+) {
+    use crate::model::tests::state_with_home;
+    use muxy_app_core::ServerId;
+    for required in [true, false] {
+        let mut state = state_with_home();
+        let id = project_id(&state);
+        let mut home = first_project(&state).descriptor();
+        home.home = required;
+        let page = muxy_protocol::CatalogPage {
+            server: muxy_protocol::ServerIdentity::new(),
+            home_directory: home.directory.clone(),
+            revision: 1,
+            projects: vec![home],
+            next: None,
+        };
+        state
+            .apply_catalog(ServerId::local(), &page)
+            .expect("catalog");
+        let (boot, _requests) = stub_boot(state);
+        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let args = json!({"identifier":id.to_string()});
+        view.update(cx, |model, cx| {
+            model.sync_extension_events(cx);
+            let (reply, _replies) = std::sync::mpsc::sync_channel(1);
+            let request = model.consent_request(&Call {
+                owner: "tester".into(),
+                epoch: model.extensions.epoch_for("tester"),
+                generation: model.servers.local.generation,
+                project: id,
+                verb: "projects.delete".into(),
+                args: args.clone(),
+                reply: Reply::Script(1, reply),
+                approved: false,
+            });
+            if required {
+                assert!(request.is_err());
+            } else {
+                assert!(matches!(request, Ok(Some(_))));
+            }
+        });
+        sent_since(&view, cx);
+        assert_eq!(call(&view, cx, "projects.delete", args).is_err(), required);
+        view.update(cx, |model, cx| {
+            assert_eq!(model.state.project(id).is_some(), required);
+            model.sync_extension_events(cx);
+            model.sync_extension_events(cx);
+        });
+        let changes = sent_since(&view, cx)
+            .iter()
+            .filter(|event| *event == "projects.changed")
+            .count();
+        assert_eq!(changes, usize::from(!required));
+    }
+}
+
+#[gpui::test]
 fn extensions_rename_color_pin_and_move_any_tab(cx: &mut TestAppContext) {
     let (state, [a, b, c]) = three_tabs();
     let (view, cx) = open(state, cx);

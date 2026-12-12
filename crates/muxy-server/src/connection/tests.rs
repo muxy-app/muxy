@@ -51,6 +51,7 @@ fn a_catalog_change_reaches_a_watching_connection_which_is_otherwise_quiet()
 
     let (sender, _requests) = mpsc::channel();
     let registry = Arc::new(Registry::new(ServerSettings::default(), sender));
+    let project = crate::test_support::add_project(&registry);
     let (client, server) = muxy_protocol::transport::socket_pair()?;
     let serving = Arc::clone(&registry);
     let connection = std::thread::spawn(move || super::serve(Box::new(server), serving));
@@ -78,7 +79,6 @@ fn a_catalog_change_reaches_a_watching_connection_which_is_otherwise_quiet()
             },
         },
     )?;
-    let project = crate::test_support::add_project(&registry);
     match decoder.next()? {
         (
             CONTROL,

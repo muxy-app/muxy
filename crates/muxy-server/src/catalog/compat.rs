@@ -4,15 +4,21 @@ use std::path::Path;
 const PLACEHOLDER_FILE: &str = "home-placeholder.json";
 
 impl State {
-    fn can_be_v2_home(&self, project: &ProjectDescriptor) -> bool {
+    fn home_root(&self, project: &ProjectDescriptor) -> bool {
         project.directory == self.home_directory
             && project.parent_id.is_none()
             && project.kind.is_none()
             && !self.deleting.contains(&project.id)
-            && !self
-                .projects
-                .values()
-                .any(|child| child.parent_id == Some(project.id))
+    }
+
+    fn has_children(&self, id: ProjectId) -> bool {
+        self.projects
+            .values()
+            .any(|child| child.parent_id == Some(id))
+    }
+
+    fn can_be_v2_home(&self, project: &ProjectDescriptor) -> bool {
+        self.home_root(project) && !self.has_children(project.id)
     }
 
     pub(super) fn placeholder(&self) -> Option<ProjectId> {
@@ -44,7 +50,7 @@ impl State {
     }
 
     pub(super) fn replaces_placeholder(&self, project: &ProjectDescriptor) -> bool {
-        self.home_placeholder && self.can_be_v2_home(project)
+        self.home_placeholder && self.home_parent.is_none() && self.can_be_v2_home(project)
     }
 
     pub(super) fn insert_project(&mut self, mut project: ProjectDescriptor) {
@@ -69,12 +75,34 @@ impl State {
                 project.directory.clone_from(&self.home_directory);
             }
         }
-        if self
-            .projects
-            .get(&self.home)
-            .is_some_and(|project| self.can_be_v2_home(project))
-        {
-            return;
+        if let Some(parent) = self.home_parent {
+            if !self.home_placeholder
+                || !self
+                    .projects
+                    .get(&parent)
+                    .is_some_and(|p| self.home_root(p))
+            {
+                self.home_parent = None;
+            } else if !self.has_children(parent) {
+                self.projects.remove(&self.home);
+                self.home = parent;
+                self.home_parent = None;
+                self.home_placeholder = false;
+                if let Some(project) = self.projects.get_mut(&parent) {
+                    project.home = true;
+                }
+            }
+        }
+        if let Some(project) = self.projects.get(&self.home) {
+            if self.can_be_v2_home(project)
+                || (self.projects.len() + self.reserved_worktree_parents().count()
+                    >= muxy_protocol::MAX_PROJECTS
+                    && !self.deleting.contains(&self.home)
+                    && !self.has_children(self.home))
+            {
+                return;
+            }
+            self.home_parent = self.home_root(project).then_some(self.home);
         }
         if let Some(project) = self.projects.get_mut(&self.home) {
             project.home = false;

@@ -12,17 +12,28 @@ use crate::{
 
 const LEGACY_HOME: ProjectId = ProjectId::from_u128(1);
 
-fn legacy_home_project(id: Option<ProjectId>) -> Option<Project> {
+fn legacy_home_project() -> Option<Project> {
     let directory = muxy_core::paths::home_dir().ok()?;
     let mut descriptor = muxy_protocol::ProjectDescriptor::new(
         muxy_protocol::ServerPath::from(directory.as_path()),
         [],
     );
-    if let Some(id) = id {
-        descriptor.id = id;
-    }
     descriptor.name = "Home".into();
     Project::from_descriptor(ServerId::local(), &descriptor).ok()
+}
+
+fn references_home(workspaces: &[Value], groups: &[Value]) -> bool {
+    let home =
+        |id: &Value| id.as_str().and_then(|id| id.parse::<ProjectId>().ok()) == Some(LEGACY_HOME);
+    workspaces
+        .iter()
+        .any(|workspace| home(&workspace["projectID"]))
+        || groups.iter().any(|group| {
+            group["type"].as_str().is_none_or(|kind| kind == "local")
+                && group["projectIDs"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(home))
+        })
 }
 
 pub fn import_projects(
@@ -61,7 +72,7 @@ pub fn import_projects(
             continue;
         }
         let project = if id == LEGACY_HOME {
-            let Some(project) = legacy_home_project(Some(id)) else {
+            let Some(project) = legacy_home_project() else {
                 continue;
             };
             project
@@ -74,30 +85,28 @@ pub fn import_projects(
                 }
             }
         };
-        ids.insert(id, id);
+        ids.insert(id, project.id);
         state.projects.push(project);
         if id != LEGACY_HOME {
             import_project_settings(id, &value, settings);
             report.imported += 1;
         }
     }
+    let workspaces = legacy_list(workspaces, "workspaces.json", &mut report);
+    let mut groups = legacy_list(groups, "project-groups.json", &mut report);
+    if !ids.contains_key(&LEGACY_HOME)
+        && references_home(&workspaces, &groups)
+        && let Some(project) = legacy_home_project()
+    {
+        ids.insert(LEGACY_HOME, project.id);
+        state.projects.push(project);
+    }
     import_worktrees(&mut state, assets, &mut ids, &mut report);
-    for workspace in legacy_list(workspaces, "workspaces.json", &mut report) {
-        if workspace["projectID"]
-            .as_str()
-            .and_then(|id| id.parse::<ProjectId>().ok())
-            == Some(LEGACY_HOME)
-            && !ids.contains_key(&LEGACY_HOME)
-            && let Some(project) = legacy_home_project(None)
-        {
-            ids.insert(LEGACY_HOME, project.id);
-            state.projects.push(project);
-        }
+    for workspace in workspaces {
         if let Err(error) = import_layout_snapshot(&mut state, &workspace, &ids, &mut report) {
             report.attention.push(format!("Layout ({error})"));
         }
     }
-    let mut groups = legacy_list(groups, "project-groups.json", &mut report);
     groups.sort_by_key(|group| group["sortOrder"].as_i64().unwrap_or(0));
     for group in groups {
         let name = group["name"].as_str().unwrap_or_default().trim();

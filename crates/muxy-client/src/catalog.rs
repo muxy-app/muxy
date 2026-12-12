@@ -48,6 +48,7 @@ pub(crate) fn append_page(
     if page.server != result.server
         || page.home != result.home
         || page.home_placeholder != result.home_placeholder
+        || page.home_directory != result.home_directory
         || page.next.is_some_and(|next| next <= after)
         || page
             .projects
@@ -56,6 +57,12 @@ pub(crate) fn append_page(
         || result.projects.len() + page.projects.len() > MAX_PROJECTS
     {
         return Err(ClientError::Protocol("invalid catalog pagination".into()));
+    }
+    if let Some(children) = page.home_children {
+        result
+            .home_children
+            .get_or_insert_default()
+            .extend(children);
     }
     result.projects.extend(page.projects);
     result.next = page.next;
