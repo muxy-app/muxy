@@ -10,7 +10,8 @@ pub struct WindowState {
     pub active_pane: Option<PaneId>,
     #[serde(default)]
     pub(crate) focus_history: Vec<PaneId>,
-    pub current_project: ProjectId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_project: Option<ProjectId>,
     pub selected_tab: HashMap<ProjectId, TabId>,
     pub bounds: Option<WindowBounds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

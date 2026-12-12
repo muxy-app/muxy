@@ -72,22 +72,15 @@ fn project_icons_wait_for_remote_creation_and_retry_after_file_reconnection(
     let local = state
         .add_project(ServerId::local(), root.path().into())
         .expect("local project");
-    let mut home = state
-        .server_home(ServerId::local())
-        .expect("home")
-        .descriptor();
-    home.id = ProjectId::new();
-    home.directory = muxy_protocol::ServerPath(b"/home/dev".to_vec());
     state
         .apply_catalog(
             remote,
             &muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::from_u128(2),
-                home: home.id,
+                home_directory: muxy_protocol::ServerPath(b"/home/dev".to_vec()),
                 revision: 1,
-                projects: vec![home],
+                projects: Vec::new(),
                 next: None,
-                legacy_home: None,
             },
         )
         .expect("remote catalog");

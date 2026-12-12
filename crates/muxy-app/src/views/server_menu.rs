@@ -16,7 +16,6 @@ pub(crate) enum Servers {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Action {
     NewTab,
-    HomeTerminals,
     AddProject,
     Connect,
     Reconnect,
@@ -115,7 +114,6 @@ fn single_server_items(model: &AppModel, server: &RemoteServer, groups: &[&str])
     let servers = Servers::One(server.entry.id);
     let mut items = vec![
         item(tr!("New Tab"), servers, Action::NewTab),
-        item(tr!("Existing Terminals…"), servers, Action::HomeTerminals),
         item(tr!("Add Project…"), servers, Action::AddProject),
     ];
     items.extend(
@@ -261,17 +259,10 @@ impl AppModel {
     fn local_server_items(&self) -> Vec<Item> {
         let server = ServerId::local();
         let servers = Servers::One(server);
-        let mut items = Vec::new();
-        if let Some(home) = self.state.server_home(server) {
-            items.push(Item::action(
-                tr!("New Tab"),
-                Command::NewProjectTab(home.id),
-            ));
-        }
-        items.push(Item::action(
-            tr!("Add Project…"),
-            Command::AddProject(server),
-        ));
+        let mut items = vec![
+            item(tr!("New Tab"), servers, Action::NewTab),
+            Item::action(tr!("Add Project…"), Command::AddProject(server)),
+        ];
         let enabled = |item: Item, enabled: bool| if enabled { item } else { item.disabled() };
         if matches!(
             self.status_of(server),
@@ -366,7 +357,6 @@ impl AppModel {
         let leaves = matches!(
             action,
             Action::NewTab
-                | Action::HomeTerminals
                 | Action::AddProject
                 | Action::Restart
                 | Action::Stop
@@ -385,8 +375,7 @@ impl AppModel {
             _ => None,
         };
         match action {
-            Action::NewTab => self.new_remote_home_tab(first, cx),
-            Action::HomeTerminals => self.open_remote_home_sessions(first, cx),
+            Action::NewTab => self.new_home_tab(first, cx),
             Action::AddProject => self.open_remote_project_picker(first, cx),
             Action::Connect if first.is_local() => {
                 if self.connect_enabled(first) {

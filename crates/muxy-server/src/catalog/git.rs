@@ -1,6 +1,7 @@
-use super::{Catalog, ServerError, bad, unknown};
+use super::{Catalog, ServerError, State, bad, unknown};
 use muxy_protocol::{GitReply, OperationId, ProjectDescriptor, ProjectId, WorktreeIntent};
 use std::path::Path;
+use std::sync::PoisonError;
 
 #[derive(Clone, Debug)]
 pub(crate) struct GitReceipt {
@@ -18,7 +19,74 @@ pub(crate) struct GitReceipt {
     pub(crate) set_aside: Option<muxy_protocol::ServerPath>,
 }
 
+pub(crate) struct WorktreeSlot<'a> {
+    catalog: &'a Catalog,
+    parent: ProjectId,
+}
+
+impl Drop for WorktreeSlot<'_> {
+    fn drop(&mut self) {
+        let _write = self
+            .catalog
+            .write
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.catalog.lock().preparing_worktrees.remove(&self.parent);
+    }
+}
+
+impl State {
+    pub(super) fn reserved_worktree_parents(&self) -> impl Iterator<Item = ProjectId> {
+        let pending = self.git.values().filter(|receipt| {
+            receipt.reply.is_none()
+                && receipt.failed.is_none()
+                && !self.projects.contains_key(&receipt.project.id)
+                && !matches!(
+                    receipt.intent.action,
+                    muxy_protocol::WorktreeAction::Remove { .. }
+                )
+        });
+        self.preparing_worktrees
+            .iter()
+            .copied()
+            .chain(pending.map(|receipt| receipt.owner))
+    }
+
+    pub(super) fn check_project_capacity(
+        &self,
+        parent: Option<ProjectId>,
+        replaces_placeholder: bool,
+    ) -> Result<(), ServerError> {
+        let mut count = self.projects.len() + usize::from(!replaces_placeholder);
+        let mut needs_placeholder = parent == Some(self.home);
+        for reserved in self.reserved_worktree_parents() {
+            count += 1;
+            needs_placeholder |= reserved == self.home;
+        }
+        if count + usize::from(needs_placeholder) > muxy_protocol::MAX_PROJECTS {
+            return Err(bad("Project catalog is full"));
+        }
+        Ok(())
+    }
+}
+
 impl Catalog {
+    pub(crate) fn reserve_worktree_slot(
+        &self,
+        parent: ProjectId,
+    ) -> Result<WorktreeSlot<'_>, ServerError> {
+        let _write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.lock();
+        state.check_project_capacity(Some(parent), false)?;
+        if !state.preparing_worktrees.insert(parent) {
+            return Err(bad("A worktree is already being prepared for this project"));
+        }
+        Ok(WorktreeSlot {
+            catalog: self,
+            parent,
+        })
+    }
+
     pub(crate) fn project(&self, id: ProjectId) -> Result<ProjectDescriptor, ServerError> {
         let state = self.lock();
         if state.deleting.contains(&id) {
@@ -59,6 +127,15 @@ impl Catalog {
     }
     pub(crate) fn save_git(&self, receipt: GitReceipt) -> Result<(), ServerError> {
         self.update(|state| {
+            if !state.git.contains_key(&receipt.intent.operation)
+                && !matches!(
+                    receipt.intent.action,
+                    muxy_protocol::WorktreeAction::Remove { .. }
+                )
+                && !state.preparing_worktrees.remove(&receipt.owner)
+            {
+                state.check_project_capacity(receipt.project.parent_id, false)?;
+            }
             state.git.insert(receipt.intent.operation, receipt);
             Ok(())
         })

@@ -439,7 +439,7 @@ fn switching_tabs_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut T
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     let (settings, terminal) = view.update(cx, |model, cx| {
         let (_, settings) = model.state.settings_tab().expect("settings tab");
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         let terminal = model.state.open_terminal_tab(home).expect("terminal");
         model.select_tab(settings, cx);
         model.receive_pairing(Ok(offer(now() + 300)), cx);

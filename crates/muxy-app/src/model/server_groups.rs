@@ -30,7 +30,7 @@ impl AppModel {
     pub(crate) fn toggle_server_group(&mut self, server: ServerId, cx: &mut Context<Self>) {
         let expanded = !self.server_expanded(server);
         self.set_server_expanded(server, expanded, cx);
-        if expanded && self.state.server_home(server).is_none() {
+        if expanded && !server.is_local() && self.state.server_identity(server).is_none() {
             self.connect_on_demand(server, cx);
         }
     }
@@ -42,7 +42,13 @@ impl AppModel {
     }
 
     pub(super) fn reveal_restored_server(&mut self, cx: &mut Context<Self>) {
-        let server = self.state.current_project().server_id;
+        let Some(server) = self
+            .state
+            .current_project()
+            .map(|project| project.server_id)
+        else {
+            return;
+        };
         if !self
             .appearance
             .sidebar_servers_expanded

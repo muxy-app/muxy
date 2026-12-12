@@ -80,7 +80,7 @@ pub(crate) fn register_commands(
                             .find(|project| project.id == parent)
                     })
                     .map_or_else(
-                        || model.project_title(project),
+                        || project.name.clone(),
                         |parent| format!("{} / {}", parent.name, project.name),
                     );
                 let command = Command::new(id.to_string(), title, handler)
@@ -402,7 +402,7 @@ fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel
             row.justify_center()
                 .size(collapsed_item_size(model))
                 .tooltip(muxy_ui::components::tooltip(
-                    if server == model.state.current_project().server_id {
+                    if model.status_server() == server {
                         model.tooltip(
                             tr!("Add Project"),
                             muxy_core::shortcuts::ShortcutId::AddProject,
@@ -533,7 +533,8 @@ impl AppModel {
             .enumerate()
             .filter(|(_, removed)| {
                 removed.server_id == server
-                    && self.state.server_home(removed.server_id).is_some()
+                    && (removed.server_id.is_local()
+                        || self.state.server_identity(removed.server_id).is_some())
                     && !self.state.projects().iter().any(|project| {
                         project.server_id == removed.server_id
                             && project.directory == removed.directory
@@ -545,13 +546,6 @@ impl AppModel {
             .collect()
     }
 
-    pub(crate) fn project_title(&self, project: &Project) -> String {
-        match self.server_name(project.server_id) {
-            Some(name) if project.home => name.to_owned(),
-            _ => project.name.clone(),
-        }
-    }
-
     pub(crate) fn project_path_label(&self, project: &Project) -> String {
         if project.server_id.is_local() {
             return super::project_picker::display_path(&project.directory);
@@ -559,7 +553,7 @@ impl AppModel {
         let directory = project.directory.to_string_lossy();
         match self.remote_home(project.server_id) {
             Some(home) if project.directory == home => "~".to_owned(),
-            Some(home) => project.directory.strip_prefix(home).map_or_else(
+            Some(home) => project.directory.strip_prefix(&home).map_or_else(
                 |_| directory.into_owned(),
                 |relative| format!("~/{}", relative.display()),
             ),
@@ -659,19 +653,6 @@ impl AppModel {
         )
     }
 
-    pub(crate) fn project_in_sidebar(&self, project: &Project) -> bool {
-        if !self.project_listed(project) {
-            return false;
-        }
-        if !project.is_remote_home() {
-            return true;
-        }
-        match self.appearance.layout {
-            AppLayout::ProjectFocused => !project.tabs.is_empty(),
-            AppLayout::TabFocused => project.listed_tabs().next().is_some(),
-        }
-    }
-
     pub(crate) fn listed_parents(&self) -> Vec<&Project> {
         self.sidebar_servers()
             .into_iter()
@@ -689,15 +670,11 @@ impl AppModel {
                 project.server_id == server
                     && project.parent_id.is_none()
                     && self.state.is_listed(project)
-                    && self.project_in_sidebar(project)
+                    && self.project_listed(project)
             })
             .collect();
-        self.sort_parents(&mut parents);
+        self.sort_projects(&mut parents);
         parents
-    }
-
-    pub(crate) fn sort_parents(&self, parents: &mut [&Project]) {
-        self.sort_projects(parents);
     }
 
     pub(crate) fn sort_projects(&self, projects: &mut [&Project]) {
@@ -705,15 +682,13 @@ impl AppModel {
             ProjectOrder::Manual => {}
             ProjectOrder::Name | ProjectOrder::NameDescending => {
                 projects.sort_by(|left, right| {
-                    right.home.cmp(&left.home).then_with(|| {
-                        let order =
-                            crate::picker::path_service::natural_compare(&left.name, &right.name);
-                        if self.appearance.sidebar_project_order == ProjectOrder::NameDescending {
-                            order.reverse()
-                        } else {
-                            order
-                        }
-                    })
+                    let order =
+                        crate::picker::path_service::natural_compare(&left.name, &right.name);
+                    if self.appearance.sidebar_project_order == ProjectOrder::NameDescending {
+                        order.reverse()
+                    } else {
+                        order
+                    }
                 });
             }
             ProjectOrder::RecentlyActive => {
@@ -724,15 +699,11 @@ impl AppModel {
                     .enumerate()
                     .map(|(index, id)| (*id, index))
                     .collect();
-                projects.sort_by_key(|project| {
-                    (
-                        !project.home,
-                        recent.get(&project.id).copied().unwrap_or(usize::MAX),
-                    )
-                });
+                projects
+                    .sort_by_key(|project| recent.get(&project.id).copied().unwrap_or(usize::MAX));
             }
             ProjectOrder::DateAdded => {
-                projects.sort_by_key(|project| (!project.home, project.created_at));
+                projects.sort_by_key(|project| project.created_at);
             }
         }
     }
@@ -745,8 +716,9 @@ impl AppModel {
     }
 
     pub(crate) fn sidebar_groups(&self) -> Vec<ServerGroup<'_>> {
-        let active = self.state.current_project();
-        if self.appearance.sidebar_focus {
+        if self.appearance.sidebar_focus
+            && let Some(active) = self.state.current_project()
+        {
             let focused = active.parent_id.unwrap_or(active.id);
             let projects = self
                 .listed_parents_on(active.server_id)
@@ -955,7 +927,7 @@ fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
 fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
     if server.is_local()
         || !model.appearance.sidebar_expanded
-        || model.state.server_home(server).is_some()
+        || model.state.server_identity(server).is_some()
     {
         return None;
     }
@@ -1071,9 +1043,9 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
         .into_any_element()
 }
 
-fn current_parent(model: &AppModel) -> ProjectId {
-    let project = model.state.current_project();
-    project.parent_id.unwrap_or(project.id)
+fn current_parent(model: &AppModel) -> Option<ProjectId> {
+    let project = model.state.current_project()?;
+    Some(project.parent_id.unwrap_or(project.id))
 }
 
 fn filter_items(model: &AppModel) -> Vec<Item> {
@@ -1090,21 +1062,20 @@ fn filter_items(model: &AppModel) -> Vec<Item> {
         )
         .checked_if(!focused && active == Some(workspace.id))
     }));
-    items.push(
-        Item::action(
-            tr!("Focus Current Project"),
-            Command::FocusProject(Some(current_parent(model))),
-        )
-        .checked_if(focused)
-        .separated(),
-    );
-    if focused {
+    if let Some(parent) = current_parent(model) {
         items.push(
-            Item::submenu(
-                tr!("Add Project"),
-                model.project_source_items(model.state.current_project().server_id),
+            Item::action(
+                tr!("Focus Current Project"),
+                Command::FocusProject(Some(parent)),
             )
+            .checked_if(focused)
             .separated(),
+        );
+    }
+    if focused {
+        let server = model.status_server();
+        items.push(
+            Item::submenu(tr!("Add Project"), model.project_source_items(server)).separated(),
         );
     }
     items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated());
@@ -1301,9 +1272,7 @@ fn grouped_rows(
             let shortcut = shortcuts.iter().take(9).position(|id| *id == project.id);
             rows.push(worktrees::group(project, index, shortcut, model, cx));
             ids.push(
-                (!project.home
-                    && project.parent_id.is_none()
-                    && project.status() == ProjectStatus::Available)
+                (project.parent_id.is_none() && project.status() == ProjectStatus::Available)
                     .then_some(project.id),
             );
             index += 1;
@@ -1341,8 +1310,10 @@ fn project_row(
     let wide = model.appearance.sidebar_expanded;
     let id = project.id;
     let missing = project.status() == ProjectStatus::Missing;
-    let active = model.state.current_project().id == id
-        || model.state.current_project().parent_id == Some(id);
+    let active = model
+        .state
+        .current_project()
+        .is_some_and(|current| current.id == id || current.parent_id == Some(id));
     let has_worktrees = model.has_worktrees(project) && !missing;
     let group = SharedString::from(format!("project-{id}"));
     let hint = shortcut.and_then(|index| {
@@ -1368,7 +1339,7 @@ fn project_row(
             activity,
             tab_activity::Status::Busy(_) | tab_activity::Status::Progress(_)
         );
-    let name = SharedString::from(model.project_title(project));
+    let name = SharedString::from(project.name.clone());
     let description = project_description(missing, remote_description(project, model), activity);
     let expanded = has_worktrees.then(|| wide && model.expanded_worktrees.contains(&id));
     let drag = DraggedProject {
@@ -1438,8 +1409,7 @@ fn project_row(
         )
         .child(project_actions(project, &name, cx))
         .when(
-            !project.home
-                && project.parent_id.is_none()
+            project.parent_id.is_none()
                 && !missing
                 && model.appearance.sidebar_project_order == ProjectOrder::Manual,
             |row| row.on_drag(drag, |_, _, _, cx| cx.new(|_| Empty)),
@@ -1579,7 +1549,7 @@ pub(super) fn project_description(
 }
 
 pub(super) fn remote_description(project: &Project, model: &AppModel) -> Option<SharedString> {
-    if project.home || project.server_id.is_local() {
+    if project.server_id.is_local() {
         return None;
     }
     model
@@ -1595,12 +1565,8 @@ pub(super) fn tile_size(model: &AppModel) -> Pixels {
     }
 }
 
-pub(crate) fn project_color(project: &Project, model: &AppModel) -> gpui::Rgba {
-    if project.home && project.server_id.is_local() {
-        model.theme.accent.to_rgb()
-    } else {
-        parse_hex(project.color.as_str()).unwrap_or(gpui::rgb(0x80_80_80))
-    }
+pub(crate) fn project_color(project: &Project) -> gpui::Rgba {
+    parse_hex(project.color.as_str()).unwrap_or(gpui::rgb(0x80_80_80))
 }
 
 pub(crate) fn project_tile(
@@ -1612,7 +1578,7 @@ pub(crate) fn project_tile(
     let m = model.metrics;
     let id = project.id;
     let scale = f32::from(size) / f32::from(m.icon_xxl());
-    let (background, foreground) = tile_colors(project_color(project, model), &model.theme);
+    let (background, foreground) = tile_colors(project_color(project), &model.theme);
     let glyph = if let Some((_, logo)) = model.project_logos.get(&project.id) {
         gpui::img(logo.clone())
             .size(size)
@@ -1639,14 +1605,12 @@ pub(crate) fn project_tile(
             .rounded(m.radius_md() * scale)
             .object_fit(gpui::ObjectFit::Contain)
             .into_any_element()
-    } else if project.home && project.server_id.is_local() {
-        SymbolGlyph::new("house.fill", m.font_title_large() * scale, foreground).into_any_element()
     } else {
         div()
             .text_size(m.font_emphasis() * scale)
             .font_weight(FontWeight::BOLD)
             .text_color(foreground)
-            .child(muxy_app_core::initial(&model.project_title(project)).to_uppercase())
+            .child(muxy_app_core::initial(&project.name).to_uppercase())
             .into_any_element()
     };
     div()

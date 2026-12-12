@@ -91,7 +91,7 @@ impl AppModel {
             .and_then(|parent| self.state.project(parent))
         {
             Some(parent) => format!("{} › {}", parent.name, project.name),
-            None => self.project_title(project),
+            None => project.name.clone(),
         }
     }
 }
@@ -267,7 +267,7 @@ fn project_stripe(entry: &Entry, model: &AppModel) -> Option<AnyElement> {
             .bottom(m.spacing2())
             .w(m.scaled(3.0))
             .rounded_full()
-            .bg(super::sidebar::project_color(root, model))
+            .bg(super::sidebar::project_color(root))
             .into_any_element(),
     )
 }

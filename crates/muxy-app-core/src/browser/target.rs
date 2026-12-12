@@ -26,12 +26,17 @@ pub fn resolve_target(
         None => None,
     };
     let Some(name) = worktree else {
-        return Ok(root.unwrap_or_else(|| state.current_project().id));
+        return root
+            .or_else(|| state.current_project().map(|project| project.id))
+            .ok_or_else(|| "no project is open".into());
     };
-    let family = root.unwrap_or_else(|| {
-        let current = state.current_project();
-        current.parent_id.unwrap_or(current.id)
-    });
+    let Some(family) = root.or_else(|| {
+        state
+            .current_project()
+            .map(|current| current.parent_id.unwrap_or(current.id))
+    }) else {
+        return Err("no project is open".into());
+    };
     let in_family =
         |candidate: &Project| candidate.id == family || candidate.parent_id == Some(family);
     let is_worktree = |candidate: &Project| candidate.parent_id.is_some();

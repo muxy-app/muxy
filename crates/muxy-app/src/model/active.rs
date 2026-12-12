@@ -102,22 +102,26 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn current_parent_project(&self) -> ProjectId {
-        let project = self.state.current_project();
-        project.parent_id.unwrap_or(project.id)
+    pub(crate) fn current_parent_project(&self) -> Option<ProjectId> {
+        let project = self.state.current_project()?;
+        Some(project.parent_id.unwrap_or(project.id))
     }
 
     pub(crate) fn rename_current_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialogs.is_open() {
             return;
         }
-        let project = self.state.current_project().id;
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let position = self.editor_position(window);
         self.open_project_editor(project, Field::Name, position, window, cx);
     }
 
     pub(crate) fn remove_current_project(&mut self, cx: &mut Context<Self>) {
-        let project = self.state.current_project();
+        let Some(project) = self.state.current_project() else {
+            return;
+        };
         let id = project.id;
         if project.parent_id.is_some() && project.status() == ProjectStatus::Available {
             self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
@@ -146,7 +150,9 @@ impl AppModel {
     }
 
     pub(crate) fn toggle_project_focus(&mut self, cx: &mut Context<Self>) {
-        let focused = (!self.appearance.sidebar_focus).then(|| self.current_parent_project());
+        let focused = (!self.appearance.sidebar_focus)
+            .then(|| self.current_parent_project())
+            .flatten();
         self.set_project_focus(focused, cx);
     }
 

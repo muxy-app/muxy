@@ -817,7 +817,7 @@ fn row_actions(
             tr!("New Tab"),
             tr!("New Tab on %@", name),
             model,
-            cx.listener(move |model, _, _, cx| model.new_remote_home_tab(id, cx)),
+            cx.listener(move |model, _, _, cx| model.new_home_tab(id, cx)),
         ))
         .child(icon_button(
             format!("servers-edit-{id}"),

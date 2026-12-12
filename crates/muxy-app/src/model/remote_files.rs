@@ -159,7 +159,7 @@ impl RemoteFiles {
     pub(crate) fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
         let Some((project, relative)) = self.locate(path) else {
             return Err(tr!(
-                "Muxy can open copies only of files in %@'s projects and Home.",
+                "Muxy can open copies only of files in %@'s projects.",
                 &self.name
             )
             .to_string());
@@ -371,8 +371,7 @@ impl AppModel {
         };
         let home = self
             .remote_home(server)
-            .ok_or_else(|| tr!("%@'s projects haven't loaded yet.", &name).to_string())?
-            .to_path_buf();
+            .ok_or_else(|| tr!("%@'s projects haven't loaded yet.", &name).to_string())?;
         let mut roots: Vec<_> = self
             .state
             .projects()
@@ -400,7 +399,7 @@ impl AppModel {
             .state
             .projects()
             .iter()
-            .filter(|project| project.server_id == server && !project.home)
+            .filter(|project| project.server_id == server)
             .map(|project| {
                 (
                     project.id,

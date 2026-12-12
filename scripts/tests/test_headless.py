@@ -44,11 +44,15 @@ class HeadlessTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch(mode=0o600)
 
+        projects = []
+
         def output(command, **kwargs):
             if command[1].startswith("--"):
                 return "{}"
             self.assertTrue((profile / "server.sock").exists(), "CLI used before the owned server was ready")
-            return "Home\n"
+            if command[1:3] == ["project", "add"]:
+                projects.append({"name": command[-1]})
+            return json.dumps(projects)
 
         with patch.object(SMOKE.subprocess, "Popen", side_effect=start) as spawn, \
                 patch.object(SMOKE.subprocess, "check_output", side_effect=output), \

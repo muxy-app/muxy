@@ -264,7 +264,7 @@ pub enum ReplyBody {
     #[n(0)]
     Sessions(#[n(0)] Vec<SessionInfo>),
     #[n(1)]
-    Catalog(#[n(0)] crate::CatalogPage),
+    Catalog(#[n(0)] crate::WireCatalogPage),
     #[n(2)]
     ProjectMutated {
         #[n(0)]

@@ -87,14 +87,14 @@ fn project_with_terminal(state: &mut AppState, id: u64) -> (ProjectId, PaneId) {
 
 #[gpui::test]
 fn a_link_jumps_to_the_tab_that_shows_its_terminal(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let (project, pane) = project_with_terminal(&mut state, 7);
     state.open_terminal_tab(project).expect("second tab");
-    state.select_project(state.home().id).expect("home");
+    state.select_project(project_id(&state)).expect("home");
     let (view, cx, requests) = ready(state, cx);
     view.update(cx, |model, cx| {
         model.open_session_link(link(7), cx);
-        assert_eq!(model.state.current_project().id, project);
+        assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.active_pane(), Some(pane));
         assert_eq!(tab_count(model, project), 2);
         assert!(located(&requests).is_empty());
@@ -103,21 +103,21 @@ fn a_link_jumps_to_the_tab_that_shows_its_terminal(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_link_to_a_terminal_no_tab_shows_opens_it_in_its_project(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let (project, _) = project_with_terminal(&mut state, 7);
-    let home = state.home().id;
+    let home = project_id(&state);
     state.select_project(home).expect("home");
     let (view, cx, requests) = ready(state, cx);
     view.update(cx, |model, cx| {
         model.open_session_link(link(8), cx);
         assert_eq!(located(&requests), [session(8)]);
         assert!(shown(model, ServerId::local(), 8).is_none());
-        assert_eq!(model.state.current_project().id, home);
+        assert_eq!(model.state.current_project_id(), Some(home));
 
         locate(model, ServerId::local(), 8, Some(project), cx);
         let (owner, _, pane) = shown(model, ServerId::local(), 8).expect("shown");
         assert_eq!(owner, project);
-        assert_eq!(model.state.current_project().id, project);
+        assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.active_pane(), Some(pane));
         assert_eq!(tab_count(model, project), 2);
 
@@ -131,12 +131,12 @@ fn a_link_to_a_terminal_no_tab_shows_opens_it_in_its_project(cx: &mut TestAppCon
 
 #[gpui::test]
 fn a_split_link_opens_beside_the_selected_pane_of_the_terminals_project(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let (project, source) = project_with_terminal(&mut state, 7);
     let empty = state
         .add_project(ServerId::local(), crate::test_support::directory())
         .expect("project");
-    let home = state.home().id;
+    let home = project_id(&state);
     state.select_project(home).expect("home");
     let (view, cx, requests) = ready(state, cx);
     view.update(cx, |model, cx| {
@@ -159,7 +159,7 @@ fn a_split_link_opens_beside_the_selected_pane_of_the_terminals_project(cx: &mut
                 .and_then(|tab| tab.layout.neighbor(source, Direction::Right)),
             Some(pane)
         );
-        assert_eq!(model.state.current_project().id, project);
+        assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.active_pane(), Some(pane));
 
         model.open_session_link(
@@ -175,18 +175,18 @@ fn a_split_link_opens_beside_the_selected_pane_of_the_terminals_project(cx: &mut
             Some(empty)
         );
         assert_eq!(tab_count(model, empty), 1);
-        assert_eq!(model.state.current_project().id, empty);
+        assert_eq!(model.state.current_project_id(), Some(empty));
     });
 }
 
 #[gpui::test]
 fn a_link_to_the_quick_terminal_shows_it_instead_of_opening_a_tab(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let quick = state.ensure_quick_terminal();
     state
         .set_pane_session(quick, Some(session(7)))
         .expect("session");
-    let home = state.home().id;
+    let home = project_id(&state);
     let (view, cx, requests) = ready(state, cx);
     view.update(cx, |model, cx| {
         let tabs = tab_count(model, home);
@@ -202,7 +202,7 @@ fn a_link_to_the_quick_terminal_shows_it_instead_of_opening_a_tab(cx: &mut TestA
 
 #[gpui::test]
 fn a_link_that_starts_the_app_waits_for_the_server_and_restored_tabs(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.open_session_link(link(7), cx);
@@ -219,8 +219,8 @@ fn a_link_that_starts_the_app_waits_for_the_server_and_restored_tabs(cx: &mut Te
 
 #[gpui::test]
 fn links_to_unknown_servers_or_ended_terminals_change_nothing(cx: &mut TestAppContext) {
-    let state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let state = state_with_project();
+    let home = project_id(&state);
     let (view, cx, requests) = ready(state, cx);
     view.update(cx, |model, cx| {
         let tabs = tab_count(model, home);
@@ -259,10 +259,8 @@ fn links_to_unknown_servers_or_ended_terminals_change_nothing(cx: &mut TestAppCo
 #[gpui::test]
 fn a_link_with_a_server_opens_that_servers_terminal(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (boot, requests, remotes) = remote_boot(
-        AppState::bootstrap().expect("state"),
-        vec![servers::entry(remote, "devbox")],
-    );
+    let (boot, requests, remotes) =
+        remote_boot(state_with_project(), vec![servers::entry(remote, "devbox")]);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
@@ -285,6 +283,6 @@ fn a_link_with_a_server_opens_that_servers_terminal(cx: &mut TestAppContext) {
             shown(model, remote, 7).map(|(owner, _, _)| owner),
             Some(api)
         );
-        assert_eq!(model.state.current_project().id, api);
+        assert_eq!(model.state.current_project_id(), Some(api));
     });
 }

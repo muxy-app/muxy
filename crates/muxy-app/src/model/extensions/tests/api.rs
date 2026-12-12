@@ -37,7 +37,7 @@ fn send(
             owner: owner.into(),
             epoch: model.extensions.epoch_for(owner),
             generation: model.servers.local.generation,
-            project: model.state.current_project().id,
+            project: model.state.current_project_id().expect("project"),
             verb: verb.into(),
             args,
             reply: Reply::Script(1, reply),
@@ -69,8 +69,8 @@ fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestCo
 }
 
 fn three_tabs() -> (AppState, [TabId; 3]) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let tabs = [0, 1, 2].map(|_| state.open_terminal_tab(home).expect("tab"));
     state.select_tab(home, tabs[0]).expect("select");
     (state, tabs)
@@ -83,14 +83,70 @@ fn sent_since(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String
 }
 
 #[gpui::test]
+fn deleting_the_last_project_notifies_subscribers_but_required_home_rejects_consent(
+    cx: &mut TestAppContext,
+) {
+    use crate::model::tests::state_with_home;
+    use muxy_app_core::ServerId;
+    for required in [true, false] {
+        let mut state = state_with_home();
+        let id = project_id(&state);
+        let mut home = first_project(&state).descriptor();
+        home.home = required;
+        let page = muxy_protocol::CatalogPage {
+            server: muxy_protocol::ServerIdentity::new(),
+            home_directory: home.directory.clone(),
+            revision: 1,
+            projects: vec![home],
+            next: None,
+        };
+        state
+            .apply_catalog(ServerId::local(), &page)
+            .expect("catalog");
+        let (boot, _requests) = stub_boot(state);
+        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let args = json!({"identifier":id.to_string()});
+        view.update(cx, |model, cx| {
+            model.sync_extension_events(cx);
+            let (reply, _replies) = std::sync::mpsc::sync_channel(1);
+            let request = model.consent_request(&Call {
+                owner: "tester".into(),
+                epoch: model.extensions.epoch_for("tester"),
+                generation: model.servers.local.generation,
+                project: id,
+                verb: "projects.delete".into(),
+                args: args.clone(),
+                reply: Reply::Script(1, reply),
+                approved: false,
+            });
+            if required {
+                assert!(request.is_err());
+            } else {
+                assert!(matches!(request, Ok(Some(_))));
+            }
+        });
+        sent_since(&view, cx);
+        assert_eq!(call(&view, cx, "projects.delete", args).is_err(), required);
+        view.update(cx, |model, cx| {
+            assert_eq!(model.state.project(id).is_some(), required);
+            model.sync_extension_events(cx);
+            model.sync_extension_events(cx);
+        });
+        let changes = sent_since(&view, cx)
+            .iter()
+            .filter(|event| *event == "projects.changed")
+            .count();
+        assert_eq!(changes, usize::from(!required));
+    }
+}
+
+#[gpui::test]
 fn extensions_rename_color_pin_and_move_any_tab(cx: &mut TestAppContext) {
     let (state, [a, b, c]) = three_tabs();
     let (view, cx) = open(state, cx);
     let order = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.read_with(cx, |model, _| {
-            model
-                .state
-                .home()
+            first_project(&model.state)
                 .tabs
                 .iter()
                 .map(|tab| tab.id)
@@ -244,9 +300,7 @@ fn extensions_open_a_tab_beside_another(cx: &mut TestAppContext) {
     )
     .expect("new tab");
     view.read_with(cx, |model, _| {
-        let tabs: Vec<_> = model
-            .state
-            .home()
+        let tabs: Vec<_> = first_project(&model.state)
             .tabs
             .iter()
             .map(|tab| tab.id.to_string())
@@ -267,8 +321,8 @@ fn extensions_open_a_tab_beside_another(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_zoom_focus_and_check_panes(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let tab = state.open_terminal_tab(home).expect("tab");
     let first = state.window().active_pane.expect("pane");
     let second = state.split_pane(first, Direction::Right).expect("split");
@@ -357,7 +411,7 @@ fn extensions_zoom_focus_and_check_panes(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     assert_eq!(
         call(
             &view,
@@ -399,7 +453,7 @@ fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     view.update(cx, AppModel::sync_extension_events);
     sent_since(&view, cx);
 
@@ -447,7 +501,7 @@ fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_show_and_hide_an_auto_hiding_sidebar(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.sidebar_auto_hide = true;
@@ -517,7 +571,7 @@ fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppCont
     }
 
     let count = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
-        view.read_with(cx, |model, _| model.state.home().tabs.len())
+        view.read_with(cx, |model, _| first_project(&model.state).tabs.len())
     };
     let before = count(&view, cx);
     assert_eq!(
@@ -538,7 +592,7 @@ fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppCont
 
 #[gpui::test]
 fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     view.update(cx, |model, _| {
         model
             .settings
@@ -553,7 +607,7 @@ fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
             owner: "tester".into(),
             epoch: 0,
             generation: model.servers.local.generation,
-            project: model.state.home().id,
+            project: project_id(&model.state),
             verb: "commands.run".into(),
             args: json!({"id": "command.deploy"}),
             reply: Reply::Script(1, reply),
@@ -601,7 +655,7 @@ fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_read_and_change_preferences(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     view.update(cx, AppModel::sync_extension_events);
     sent_since(&view, cx);
 
@@ -670,7 +724,7 @@ fn extensions_read_and_change_preferences(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_use_the_clipboard_and_open_only_web_links(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     assert_eq!(
         call(&view, cx, "clipboard.writeText", json!({"text": "copied"})),
         Ok(Value::Null)
@@ -698,7 +752,7 @@ fn extensions_use_the_clipboard_and_open_only_web_links(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn extensions_edit_the_composer_draft(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     assert_eq!(
         call(&view, cx, "composer.submit", json!({})),
         Err("the composer is closed".into())
@@ -734,7 +788,7 @@ fn pinning_a_tab_sends_tab_updated(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_read_and_change_their_own_settings(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (view, cx) = open(state_with_project(), cx);
     let directory = view.read_with(cx, |model, _| model.extensions.registry.directory());
     let root = directory.join("greeter");
     std::fs::create_dir_all(&root).expect("directory");

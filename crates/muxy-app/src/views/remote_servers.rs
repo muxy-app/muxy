@@ -605,7 +605,7 @@ fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> C
             Command::new(
                 "new-tab",
                 tr!("New Tab"),
-                handler(|model, id, _, cx| model.new_remote_home_tab(id, cx)),
+                handler(|model, id, _, cx| model.new_home_tab(id, cx)),
             )
             .keywords("New Tab"),
         );

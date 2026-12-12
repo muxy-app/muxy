@@ -413,7 +413,7 @@ impl AppModel {
             .iter()
             .filter(|project| project.parent_id.is_none())
             .collect();
-        self.sort_parents(&mut parents);
+        self.sort_projects(&mut parents);
         parents
             .into_iter()
             .flat_map(|parent| std::iter::once(parent).chain(self.worktree_children(parent.id)))
@@ -522,7 +522,7 @@ impl AppModel {
         {
             return Some(target.key());
         }
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         let tab = self.active_tab();
         let session = self
             .active_pane()

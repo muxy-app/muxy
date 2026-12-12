@@ -33,7 +33,21 @@ fn run() -> Result<(), Box<dyn Error>> {
     let size = terminal_size();
     let (events, _server_events) = channel();
     let registry = Registry::new(ServerSettings::default(), events);
-    let info = registry.create(&env::current_dir()?, size)?;
+    let directory = env::current_dir()?;
+    let project = muxy_protocol::ProjectDescriptor::new(
+        muxy_protocol::ServerPath::from(directory.as_path()),
+        [],
+    );
+    registry.mutate_project(&muxy_protocol::ProjectIntent {
+        operation: muxy_protocol::OperationId::new(),
+        mutation: muxy_protocol::ProjectMutation::Create(project.clone()),
+    })?;
+    let info = registry.create_project_session(
+        project.id,
+        muxy_protocol::OperationId::new(),
+        &directory,
+        size,
+    )?;
     let handle = registry
         .handle(info.id)
         .ok_or("created session has no handle")?;

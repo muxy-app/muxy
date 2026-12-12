@@ -27,8 +27,8 @@ fn call(
 
 #[gpui::test]
 fn a_disabled_browser_opens_nothing_and_lists_nothing(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let (_, pane) = state
         .open_browser(home, muxy_app_core::browser::BrowserPane::default(), true)
         .expect("browser");

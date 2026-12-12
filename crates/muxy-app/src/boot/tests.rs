@@ -445,6 +445,16 @@ fn a_plain_ssh_startup_keeps_the_extension_connection_non_interactive() -> TestR
     Ok(())
 }
 
+#[test]
+fn fresh_profile_is_true_only_before_state_is_saved() -> TestResult {
+    let profile = tempfile::tempdir()?;
+    let path = profile.path().join("desktop-state.json");
+    assert!(is_fresh_profile(&path));
+    store::save(&path, &AppState::bootstrap()?)?;
+    assert!(!is_fresh_profile(&path));
+    Ok(())
+}
+
 fn answering_every_request_with(error: ErrorReply) -> Result<Client, ClientError> {
     answer_requests(move |_| ReplyBody::Error(error.clone()))
 }

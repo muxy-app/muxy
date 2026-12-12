@@ -267,7 +267,8 @@ impl AppModel {
         if self.quitting != Quitting::Idle || self.dialogs.is_open() {
             return false;
         }
-        let project = self.state.current_project().id;
+        let project = self.state.current_project_id();
+        let intents_before = self.state.project_intents(ServerId::local()).len();
         match self.transact(
             |state| state.show_settings_tab(project, &tr!("Settings")),
             cx,
@@ -278,6 +279,9 @@ impl AppModel {
                 self.fail(error.to_string(), cx);
                 return false;
             }
+        }
+        if self.state.project_intents(ServerId::local()).len() > intents_before {
+            self.replay_projects(cx);
         }
         if let Some(server) = self
             .state

@@ -261,9 +261,7 @@ static COMMANDS: &[CommandDef] = &[
     row::<NewHomeTab>(ShortcutId::NewHomeTab, Label::Key(tr_key!("New Home Tab"))).run(
         |model, _, cx| {
             model.show_main_window(cx);
-            let home = model.state.home().id;
-            model.select_project(home, cx);
-            model.new_tab_in(home, cx);
+            model.new_home_tab(muxy_app_core::ServerId::local(), cx);
         },
     ),
     row::<CloseTab>(ShortcutId::CloseTab, Label::Key(tr_key!("Close Tab")))
@@ -446,6 +444,7 @@ static COMMANDS: &[CommandDef] = &[
         ShortcutId::ExistingTerminals,
         Label::Key(tr_key!("Existing Terminals…")),
     )
+    .available(project_present)
     .run(AppModel::existing_terminals),
     row::<ToggleFullScreen>(
         ShortcutId::ToggleFullScreen,
@@ -795,7 +794,11 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Copy Project Path Folder Directory")
     .available(project_available)
-    .run(|model, _, cx| model.copy_project_path(model.state.current_project().id, cx)),
+    .run(|model, _, cx| {
+        if let Some(project) = model.state.current_project_id() {
+            model.copy_project_path(project, cx);
+        }
+    }),
     row::<RevealProject>(
         ShortcutId::RevealProject,
         Label::Key(if cfg!(target_os = "macos") {
@@ -806,7 +809,11 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Reveal Project in Finder Show File Manager Folder Directory")
     .available(can_reveal_project)
-    .run(|model, _, cx| model.reveal_project(model.state.current_project().id, cx)),
+    .run(|model, _, cx| {
+        if let Some(project) = model.state.current_project_id() {
+            model.reveal_project(project, cx);
+        }
+    }),
     row::<ApplyLayout>(
         ShortcutId::ApplyLayout,
         Label::Key(tr_key!("Apply Layout…")),
@@ -814,13 +821,16 @@ static COMMANDS: &[CommandDef] = &[
     .keywords("Apply Layout Project Tabs Panes")
     .available(project_available)
     .run(|model, window, cx| {
-        model.open_layout_picker(model.state.current_project().id, window, cx);
+        if let Some(project) = model.state.current_project_id() {
+            model.open_layout_picker(project, window, cx);
+        }
     }),
     row::<ToggleProjectFocus>(
         ShortcutId::ToggleProjectFocus,
         Label::Key(tr_key!("Toggle Project Focus")),
     )
     .keywords("Toggle Project Focus Show All Projects Sidebar")
+    .available(|model| model.appearance.sidebar_focus || model.current_parent_project().is_some())
     .run(|model, _, cx| model.toggle_project_focus(cx)),
     row::<ToggleWorktrees>(
         ShortcutId::ToggleWorktrees,
@@ -829,8 +839,10 @@ static COMMANDS: &[CommandDef] = &[
     .keywords("Toggle Worktrees Show Hide Sidebar")
     .available(can_toggle_worktrees)
     .run(|model, _, cx| {
-        if can_toggle_worktrees(model) {
-            model.toggle_worktree_visibility(model.current_parent_project(), cx);
+        if can_toggle_worktrees(model)
+            && let Some(parent) = model.current_parent_project()
+        {
+            model.toggle_worktree_visibility(parent, cx);
         }
     }),
     row::<OpenProjectInDefaultApp>(

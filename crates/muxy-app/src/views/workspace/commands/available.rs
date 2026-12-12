@@ -3,7 +3,10 @@ use muxy_app_core::{Direction, ProjectStatus, TabCloseScope};
 use crate::model::AppModel;
 
 pub(super) fn project_present(model: &AppModel) -> bool {
-    model.state.current_project().status() != ProjectStatus::Missing
+    model
+        .state
+        .current_project()
+        .is_some_and(|project| project.status() != ProjectStatus::Missing)
 }
 
 pub(super) fn has_tab(model: &AppModel) -> bool {
@@ -156,27 +159,37 @@ pub(super) fn can_move_tab_right(model: &AppModel) -> bool {
 }
 
 pub(super) fn project_available(model: &AppModel) -> bool {
-    model.state.current_project().status() == ProjectStatus::Available
+    model
+        .state
+        .current_project()
+        .is_some_and(|project| project.status() == ProjectStatus::Available)
 }
 
 pub(super) fn can_rename_project(model: &AppModel) -> bool {
-    project_available(model) && !model.state.current_project().is_remote_home()
+    project_available(model)
 }
 
 pub(super) fn can_remove_project(model: &AppModel) -> bool {
-    !model.state.current_project().home
+    model
+        .state
+        .current_project_id()
+        .is_some_and(|id| !model.state.server_requires_project(id))
 }
 
 pub(super) fn can_reveal_project(model: &AppModel) -> bool {
-    project_available(model) && model.state.current_project().server_id.is_local()
+    model.state.current_project().is_some_and(|project| {
+        project.status() == ProjectStatus::Available && project.server_id.is_local()
+    })
 }
 
 pub(super) fn can_toggle_worktrees(model: &AppModel) -> bool {
-    let parent = model.current_parent_project();
+    let Some(parent) = model.current_parent_project() else {
+        return false;
+    };
     model
         .state
         .project(parent)
-        .is_some_and(|project| !project.home && project.status() == ProjectStatus::Available)
+        .is_some_and(|project| project.status() == ProjectStatus::Available)
         && model.tracks_worktrees(parent)
 }
 

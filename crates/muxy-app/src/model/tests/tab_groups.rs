@@ -2,8 +2,8 @@ use super::*;
 use gpui::{Bounds, MouseButton, Point, point};
 
 fn state() -> (AppState, [TabId; 3]) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let tabs = [0, 1, 2].map(|index| {
         let tab = state.open_terminal_tab(home).expect("tab");
         let pane = state.window().active_pane.expect("pane");
@@ -72,15 +72,17 @@ fn cell(cx: &mut VisualTestContext, selector: &str) -> Point<gpui::Pixels> {
 
 fn groups(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<Vec<TabId>> {
     view.read_with(cx, |model, _| {
-        model.state.home().groups().map_or_else(Vec::new, |groups| {
-            groups
-                .layout()
-                .leaves()
-                .into_iter()
-                .filter_map(|id| groups.group(id))
-                .map(|group| group.tabs().to_vec())
-                .collect()
-        })
+        first_project(&model.state)
+            .groups()
+            .map_or_else(Vec::new, |groups| {
+                groups
+                    .layout()
+                    .leaves()
+                    .into_iter()
+                    .filter_map(|id| groups.group(id))
+                    .map(|group| group.tabs().to_vec())
+                    .collect()
+            })
     })
 }
 

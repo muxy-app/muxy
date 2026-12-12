@@ -34,6 +34,20 @@ def environment(home):
     return env
 
 
+def open_browser(cli, project):
+    def ready():
+        try:
+            cli("browser", "list", "--project", project, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as error:
+            if "no project named" not in error.stderr:
+                raise RuntimeError(error.stderr) from error
+            return False
+        return True
+
+    wait_for(ready, f"AppImage did not load project {project}")
+    return cli("browser", "open", "about:blank", "--project", project).strip()
+
+
 def appimage(archive, version, desktop, fuse):
     if os.getuid() == 0:
         raise ValueError("Run the AppImage check as a non-root test user")
@@ -58,10 +72,11 @@ def appimage(archive, version, desktop, fuse):
             binaries = bundles[0]
             for binary in ("muxy-app", "muxy", "muxy-server"):
                 check_build(version, binaries / binary)
-            def cli(*args):
-                return subprocess.check_output([str(binaries / "muxy"), *args], env=env, text=True, timeout=15)
+            def cli(*args, stderr=None):
+                return subprocess.check_output([str(binaries / "muxy"), *args], env=env, text=True, timeout=15, stderr=stderr)
+            project = json.loads(cli("project", "add", str(home), "--name", "Package check", "--reuse", "--json"))["id"]
             shell_env = home / "shell-environment"
-            session = json.loads(cli("session", "create", "Home", "--json", "--directory", str(home), "--",
+            session = json.loads(cli("session", "create", project, "--json", "--directory", str(home), "--",
                                      f"env > {shlex.quote(str(shell_env))}"))["id"]
             wait_for(shell_env.exists, "Packaged terminal did not run its command")
             assert shell_env.stat().st_mode & 0o777 == 0o640, "AppImage changed the terminal's inherited umask"
@@ -70,7 +85,7 @@ def appimage(archive, version, desktop, fuse):
                                             "GIO_EXTRA_MODULES=", "LD_LIBRARY_PATH=")) for line in inherited), inherited
             if gui is not None:
                 wait_for(lambda: (home / "profile/app.sock").exists(), "AppImage browser API did not start")
-                tab = cli("browser", "open", "about:blank", "--project", "Home").strip()
+                tab = open_browser(cli, project)
                 assert json.loads(cli("browser", "wait", tab, "--function", "document.readyState === 'complete'",
                                       "--timeout-ms", "10000")), "Packaged browser did not finish loading"
                 cli("browser", "eval", tab, "document.title = 'Muxy package check'")

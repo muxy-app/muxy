@@ -16,7 +16,7 @@ impl Registry {
                 .parent_id
                 .ok_or_else(|| error("Missing worktree parent"))?,
         )?;
-        if parent.home || parent.parent_id.is_some() {
+        if parent.parent_id.is_some() {
             return Err(error("Invalid worktree parent"));
         }
         let directory = path(&project.directory)?;
@@ -114,21 +114,33 @@ impl Registry {
             | WorktreeAction::CheckoutPullRequest { project, .. } => (*project, None),
             WorktreeAction::Remove { .. } => (owner, Some(path(&parent.directory)?)),
         };
-        let _reservation = {
+        let (_reservation, _slot) = {
             let _operation = self.session_operation();
             self.catalog.project(repository.id)?;
             if previous.as_ref().is_none_or(|receipt| !receipt.applied) {
                 self.catalog.project(owner)?;
             }
-            self.git
+            let slot = if previous.is_none() && removal.is_none() {
+                Some(self.catalog.reserve_worktree_slot(parent.id)?)
+            } else {
+                None
+            };
+            let reservation = self
+                .git
                 .operations
-                .reserve(vec![owner, repository.id, project], removal)?
+                .reserve(vec![owner, repository.id, project], removal)?;
+            (reservation, slot)
         };
         if let Some(receipt) = previous {
             return self.finish_worktree_attempt(receipt);
         }
         let receipt = self.prepare_worktree_receipt(owner, intent, &parent)?;
-        self.catalog.save_git(receipt.clone())?;
+        if let Err(cause) = self.catalog.save_git(receipt.clone()) {
+            if self.catalog.git_receipt(intent.operation).is_none() {
+                Self::release_worktree_folder(&receipt)?;
+            }
+            return Err(cause);
+        }
         self.finish_worktree_attempt(receipt)
     }
 
@@ -243,7 +255,7 @@ impl Registry {
         id: ProjectId,
         directory: &ServerPath,
     ) -> Result<()> {
-        if parent.home || parent.parent_id.is_some() || parent.kind.is_some() {
+        if parent.parent_id.is_some() || parent.kind.is_some() {
             return Err(error("Worktrees require an ordinary top-level parent"));
         }
         let directory = path(directory)?;
@@ -303,6 +315,21 @@ impl Registry {
         })
     }
 
+    fn release_worktree_folder(receipt: &GitReceipt) -> Result<()> {
+        if !receipt.applied
+            && matches!(
+                receipt.intent.action,
+                WorktreeAction::Create { .. } | WorktreeAction::CheckoutPullRequest { .. }
+            )
+        {
+            let target = path(&receipt.project.directory)?;
+            if same_identity(&target, receipt.device, receipt.inode) {
+                let _ = std::fs::remove_dir(target);
+            }
+        }
+        Ok(())
+    }
+
     fn finish_worktree_attempt(&self, receipt: GitReceipt) -> Result<GitReply> {
         let result = self.apply_worktree(receipt.clone());
         if let Err(e) = &result {
@@ -313,17 +340,7 @@ impl Registry {
                 .catalog
                 .git_receipt(receipt.intent.operation)
                 .unwrap_or(receipt);
-            if !current.applied
-                && matches!(
-                    current.intent.action,
-                    WorktreeAction::Create { .. } | WorktreeAction::CheckoutPullRequest { .. }
-                )
-            {
-                let target = path(&current.project.directory)?;
-                if same_identity(&target, current.device, current.inode) {
-                    let _ = std::fs::remove_dir(target);
-                }
-            }
+            Self::release_worktree_folder(&current)?;
             if matches!(current.intent.action, WorktreeAction::Remove { .. })
                 && !path(&current.project.directory)?
                     .try_exists()

@@ -6,19 +6,19 @@ mod docking;
 mod feedback;
 
 fn state() -> (AppState, [TabId; 2], [PaneId; 4]) {
-    let mut state = AppState::bootstrap().expect("state");
-    let a = state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    let a = state.open_terminal_tab(project_id(&state)).expect("tab");
     let first = state.window().active_pane.expect("pane");
     let second = state.split_pane(first, Direction::Right).expect("split");
     let third = state.split_pane(second, Direction::Down).expect("split");
-    let b = state.open_terminal_tab(state.home().id).expect("tab");
+    let b = state.open_terminal_tab(project_id(&state)).expect("tab");
     let fourth = state.window().active_pane.expect("pane");
     for (index, pane) in [first, second, third, fourth].iter().enumerate() {
         state
             .set_pane_session(*pane, SessionId::new(200 + index as u64))
             .expect("session");
     }
-    state.select_tab(state.home().id, a).expect("select");
+    state.select_tab(project_id(&state), a).expect("select");
     (state, [a, b], [first, second, third, fourth])
 }
 

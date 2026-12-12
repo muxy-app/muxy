@@ -54,7 +54,7 @@ impl AppState {
 
     pub fn show_settings_tab(
         &mut self,
-        project: ProjectId,
+        project: Option<ProjectId>,
         title: &str,
     ) -> Result<TabId, AppError> {
         let open = self.settings_tab().filter(|(project, tab)| {
@@ -85,10 +85,14 @@ impl AppState {
             for pane in stale {
                 self.remove_pane(pane)?;
             }
-            let here = self.project(project).is_some_and(|project| {
-                project.server_id.is_local() && project.status() == ProjectStatus::Available
-            });
-            let project = if here { project } else { self.home().id };
+            let project = match project.filter(|id| {
+                self.project(*id).is_some_and(|project| {
+                    project.server_id.is_local() && project.status() == ProjectStatus::Available
+                })
+            }) {
+                Some(id) => id,
+                None => self.ensure_local_project()?,
+            };
             let tab = Tab::with_content(PaneContent::Settings, title);
             let id = tab.id;
             let near = self.window.selected_tab.get(&project).copied();

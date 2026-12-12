@@ -48,6 +48,11 @@ fn backup_round_trip_is_portable_and_restore_waits_for_restart() {
     assert!(saved.project_intents(ServerId::local()).is_empty());
     fs::write(target.path().join("ghostty.conf"), "font-size = 12\n").unwrap();
     let import = prepare(target.path(), &archive).unwrap();
+    let reported = import
+        .summary
+        .split_whitespace()
+        .find_map(|part| part.parse::<usize>().ok());
+    assert_eq!(reported, Some(saved.projects().len()));
     stage(target.path(), &import).unwrap();
     assert_eq!(
         fs::read_to_string(target.path().join("ghostty.conf")).unwrap(),

@@ -24,7 +24,6 @@ pub(crate) fn tree(catalog: &CatalogPage) -> Vec<Entry<'_>> {
             None => roots.push(project),
         }
     }
-    roots.sort_by_key(|project| !project.home);
     let mut entries = Vec::with_capacity(catalog.projects.len());
     for root in roots {
         entries.push(Entry {
@@ -63,12 +62,7 @@ pub(crate) fn cycle(catalog: &CatalogPage, current: ProjectId, forward: bool) ->
 }
 
 pub(crate) fn display_path(catalog: &CatalogPage, directory: &ServerPath) -> String {
-    let home = catalog
-        .projects
-        .iter()
-        .find(|project| project.home)
-        .map(|project| project.directory.0.as_slice())
-        .filter(|home| home.len() > 1);
+    let home = Some(catalog.home_directory.0.as_slice()).filter(|home| home.len() > 1);
     let path = directory.0.as_slice();
     let shortened = match home.and_then(|home| path.strip_prefix(home)) {
         Some([]) => "~".to_owned(),
@@ -86,24 +80,12 @@ mod tests {
     use muxy_protocol::ServerIdentity;
 
     fn catalog(home: &str) -> CatalogPage {
-        let id = ProjectId::new();
         CatalogPage {
             server: ServerIdentity::new(),
-            home: id,
+            home_directory: ServerPath(home.into()),
             revision: 0,
             next: None,
-            legacy_home: None,
-            projects: vec![ProjectDescriptor {
-                id,
-                home: true,
-                name: "Home".into(),
-                icon: None,
-                logo: None,
-                color: "#808080".into(),
-                directory: ServerPath(home.into()),
-                kind: None,
-                parent_id: None,
-            }],
+            projects: Vec::new(),
         }
     }
 

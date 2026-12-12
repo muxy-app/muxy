@@ -24,7 +24,8 @@ pub(crate) struct State {
     #[serde(default)]
     pub reference_revision: u64,
     pub server: ServerIdentity,
-    pub active: ProjectId,
+    #[serde(default)]
+    pub active: Option<ProjectId>,
     pub projects: BTreeMap<ProjectId, Project>,
     pub discards: Vec<Discard>,
     #[serde(default)]
@@ -69,7 +70,7 @@ impl State {
             layout_id: Some(OperationId::new()),
             reference_revision: 0,
             server: catalog.server,
-            active: catalog.home,
+            active: catalog.projects.first().map(|project| project.id),
             projects: BTreeMap::new(),
             discards: Vec::new(),
             close_operations: BTreeMap::new(),
@@ -86,14 +87,16 @@ impl State {
         self.catalog_revision = catalog.revision;
         self.projects
             .retain(|id, _| catalog.projects.iter().any(|project| project.id == *id));
-        if !catalog
-            .projects
-            .iter()
-            .any(|project| project.id == self.active)
+        if self
+            .active
+            .is_none_or(|active| !catalog.projects.iter().any(|project| project.id == active))
         {
-            self.active = catalog.home;
+            self.active = catalog.projects.first().map(|project| project.id);
         }
-        self.open(self.active, catalog)
+        if let Some(active) = self.active {
+            self.open(active, catalog)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn open(&mut self, id: ProjectId, catalog: &CatalogPage) -> Result {
@@ -102,7 +105,7 @@ impl State {
             .iter()
             .find(|project| project.id == id)
             .ok_or("Project is no longer available")?;
-        self.active = id;
+        self.active = Some(id);
         if let std::collections::btree_map::Entry::Vacant(entry) = self.projects.entry(id) {
             entry.insert(Project::default());
             self.new_pane(None, project.directory.clone(), None)?;
@@ -110,29 +113,38 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn active_project(&self) -> Option<&Project> {
+        self.projects.get(&self.active?)
+    }
+
+    fn active_project_mut(&mut self) -> Option<&mut Project> {
+        self.projects.get_mut(&self.active?)
+    }
+
     pub(crate) fn tab(&self) -> Option<&Tab> {
-        let project = self.projects.get(&self.active)?;
+        let project = self.active_project()?;
         project.tabs.get(project.active)
     }
 
     pub(crate) fn tab_mut(&mut self) -> Option<&mut Tab> {
-        let project = self.projects.get_mut(&self.active)?;
+        let project = self.active_project_mut()?;
         project.tabs.get_mut(project.active)
     }
 
-    pub(crate) fn selection(&self) -> (ProjectId, Option<PaneId>) {
+    pub(crate) fn selection(&self) -> (Option<ProjectId>, Option<PaneId>) {
         (self.active, self.tab().map(|tab| tab.focus))
     }
 
     pub(crate) fn tab_selection(&self, index: usize) -> Option<(ProjectId, Option<PaneId>)> {
+        let active = self.active?;
         Some((
-            self.active,
-            Some(self.projects.get(&self.active)?.tabs.get(index)?.focus),
+            active,
+            Some(self.projects.get(&active)?.tabs.get(index)?.focus),
         ))
     }
 
     pub(crate) fn cycle_selection(&self, forward: bool) -> Option<(ProjectId, Option<PaneId>)> {
-        let project = self.projects.get(&self.active)?;
+        let project = self.active_project()?;
         let count = project.tabs.len();
         if count == 0 {
             return None;
@@ -154,7 +166,7 @@ impl State {
             project.active = index;
             project.tabs[index].focus = pane;
         }
-        self.active = id;
+        self.active = Some(id);
         Ok(())
     }
 
@@ -188,10 +200,7 @@ impl State {
             directory,
             error: None,
         };
-        let project = self
-            .projects
-            .get_mut(&self.active)
-            .ok_or("No active project")?;
+        let project = self.active_project_mut().ok_or("No active project")?;
         if let Some(direction) = split {
             let tab = project
                 .tabs
@@ -231,7 +240,7 @@ impl State {
         let pane = tab.remove_pane(id).ok_or("Pane is no longer available")?;
         tab.zoom = false;
         if tab.panes.is_empty()
-            && let Some(project) = self.projects.get_mut(&self.active)
+            && let Some(project) = self.active_project_mut()
         {
             project.tabs.remove(project.active);
             project.active = project.active.min(project.tabs.len().saturating_sub(1));
@@ -251,10 +260,7 @@ impl State {
 
     pub(crate) fn close_tab(&mut self, pane: PaneId) -> Result {
         let index = self.tab_index(pane)?;
-        let project = self
-            .projects
-            .get_mut(&self.active)
-            .ok_or("No active project")?;
+        let project = self.active_project_mut().ok_or("No active project")?;
         project.active = index;
         let panes: Vec<_> = project.tabs[index].panes.keys().copied().collect();
         for id in panes {
@@ -265,10 +271,7 @@ impl State {
 
     pub(crate) fn move_tab(&mut self, pane: PaneId, forward: bool) -> Result {
         let index = self.tab_index(pane)?;
-        let project = self
-            .projects
-            .get_mut(&self.active)
-            .ok_or("No active project")?;
+        let project = self.active_project_mut().ok_or("No active project")?;
         let Some(other) = (if forward {
             index
                 .checked_add(1)
@@ -300,15 +303,14 @@ impl State {
                     .to_owned()
             })
             .filter(|title| !title.is_empty());
-        if let Some(project) = self.projects.get_mut(&self.active) {
+        if let Some(project) = self.active_project_mut() {
             project.tabs[index].title = title;
         }
         Ok(())
     }
 
     fn tab_index(&self, pane: PaneId) -> Result<usize> {
-        self.projects
-            .get(&self.active)
+        self.active_project()
             .and_then(|project| {
                 project
                     .tabs
@@ -603,14 +605,53 @@ impl Store {
         Ok(())
     }
 
+    pub(crate) fn start(
+        &mut self,
+        catalog: &mut CatalogPage,
+        opening: Option<ProjectId>,
+        create: impl FnOnce(muxy_protocol::ProjectDescriptor) -> Result<CatalogPage>,
+    ) -> Result {
+        self.change_with_saved(|state, saved| {
+            if !saved {
+                let project = if let Some(id) = opening {
+                    id
+                } else if let Some(home) = catalog.projects.iter().find(|project| {
+                    project.parent_id.is_none() && project.directory == catalog.home_directory
+                }) {
+                    home.id
+                } else {
+                    let mut home =
+                        muxy_protocol::ProjectDescriptor::new(catalog.home_directory.clone(), []);
+                    home.name = "Home".into();
+                    let id = home.id;
+                    *catalog = create(home)?;
+                    id
+                };
+                state.open(project, catalog)?;
+            }
+            state.reconcile(catalog)?;
+            if saved && let Some(project) = opening {
+                state.open(project, catalog)?;
+            }
+            Ok(())
+        })
+    }
+
     pub(crate) fn change<T>(&mut self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
+        self.change_with_saved(|state, _| change(state))
+    }
+
+    fn change_with_saved<T>(
+        &mut self,
+        change: impl FnOnce(&mut State, bool) -> Result<T>,
+    ) -> Result<T> {
         if self.blocked {
             return Err("TUI state could not be restored after a failed save. Detach and repair its storage before continuing.".into());
         }
         let _guard = state_lock(&self.path)?;
         self.read_latest()?;
         let mut next = self.state.clone();
-        let result = change(&mut next)?;
+        let result = change(&mut next, self.saved)?;
         next.layout_id.get_or_insert_default();
         if next.session_references() != self.state.session_references() {
             next.reference_revision = next
@@ -687,17 +728,16 @@ mod tests {
     use muxy_protocol::ProjectDescriptor;
 
     fn catalog() -> CatalogPage {
-        let home = ProjectId::new();
+        let project = ProjectId::new();
         CatalogPage {
             server: ServerIdentity::new(),
-            home,
+            home_directory: ServerPath(b"/tmp".to_vec()),
             revision: 0,
             next: None,
-            legacy_home: None,
             projects: vec![ProjectDescriptor {
-                id: home,
-                home: true,
-                name: "Home".into(),
+                id: project,
+                home: false,
+                name: "Alpha".into(),
                 icon: None,
                 logo: None,
                 color: "#808080".into(),
@@ -763,8 +803,9 @@ mod tests {
         let mut layout = Layout::Leaf(left);
         layout.split(left, middle, Direction::Right);
         layout.split(middle, right, Direction::Right);
+        let project = catalog.projects[0].id;
         state.projects.insert(
-            catalog.home,
+            project,
             Project {
                 tabs: vec![Tab {
                     layout,
@@ -789,6 +830,64 @@ mod tests {
     }
 
     #[test]
+    fn first_launch_creates_home_once_and_an_empty_saved_layout_stays_empty() -> Result {
+        let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let mut catalog = catalog();
+        catalog.projects[0].directory = ServerPath::from("/work");
+        let mut first = Store::load(directory.path(), &catalog)?;
+        let mut concurrent = Store::load(directory.path(), &catalog)?;
+        assert_eq!(
+            first.start(&mut catalog, None, |_| Err("write denied".into())),
+            Err("write denied".into())
+        );
+        assert!(!first.path.exists());
+        let mut created = catalog.clone();
+        first.start(&mut catalog, None, |home| {
+            created.revision += 1;
+            created.projects.push(home);
+            Ok(created)
+        })?;
+        assert_eq!(first.state.active, Some(catalog.projects[1].id));
+        assert_eq!(first.state.projects.len(), 1);
+        assert_eq!(
+            first
+                .state
+                .tab()
+                .ok_or("tab")?
+                .panes
+                .values()
+                .next()
+                .ok_or("pane")?
+                .directory,
+            catalog.home_directory
+        );
+        catalog.projects.clear();
+        catalog.revision += 1;
+        concurrent.start(&mut catalog, None, |_| Err("recreated Home".into()))?;
+        let mut restored = Store::load(directory.path(), &catalog)?;
+        restored.start(&mut catalog, None, |_| Err("recreated Home".into()))?;
+        assert!(restored.state.active.is_none());
+        assert!(restored.state.projects.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn first_launch_reuses_a_renamed_home_unless_a_project_was_requested() -> Result {
+        let mut catalog = catalog();
+        let work = ProjectDescriptor::new(ServerPath::from("/work"), []);
+        let home = catalog.projects[0].id;
+        catalog.projects.insert(0, work.clone());
+        for opening in [None, Some(work.id)] {
+            let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+            let mut store = Store::load(directory.path(), &catalog)?;
+            store.start(&mut catalog, opening, |_| Err("duplicate Home".into()))?;
+            assert_eq!(store.state.active, opening.or(Some(home)));
+            assert_eq!(store.state.projects.len(), 1);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn invalid_state_is_reported_without_overwriting_it() -> Result {
         let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
         let path = directory.path().join("tui-state.json");
@@ -810,7 +909,11 @@ mod tests {
         first.change(|state| state.reconcile(&catalog))?;
         second.change(|state| state.reconcile(&catalog))?;
         assert_eq!(first.state, second.state);
-        let original = first.state.selection();
+        let project = catalog.projects[0].id;
+        let original = (
+            first.state.selection().0.ok_or("active")?,
+            first.state.selection().1,
+        );
         let added =
             first.change(|state| state.new_pane(None, ServerPath(b"/tmp".to_vec()), None))?;
         let split = second.change(|state| {
@@ -818,14 +921,14 @@ mod tests {
             state.new_pane(Some(Direction::Right), ServerPath(b"/tmp".to_vec()), None)
         })?;
         let mut saved = Store::load(directory.path(), &catalog)?;
-        assert_eq!(saved.state.projects[&catalog.home].tabs.len(), 2);
+        assert_eq!(saved.state.projects[&project].tabs.len(), 2);
         assert_eq!(saved.state.tab().ok_or("tab")?.panes.len(), 2);
         first.change(|state| {
-            state.select((catalog.home, Some(added)))?;
+            state.select((project, Some(added)))?;
             state.close(added)
         })?;
         second.change(|state| {
-            state.select((catalog.home, Some(split)))?;
+            state.select((project, Some(split)))?;
             state.close(split)
         })?;
         saved.change(|_| Ok(()))?;

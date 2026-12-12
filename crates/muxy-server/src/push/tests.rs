@@ -95,6 +95,7 @@ const TIMING: Timing = Timing {
 
 struct Fixture {
     registry: Arc<Registry>,
+    project: muxy_protocol::ProjectId,
     relay: Arc<FakeRelay>,
     phones: Vec<DeviceId>,
 }
@@ -114,9 +115,11 @@ fn switched_off(phones: usize) -> Fixture {
             .with_remote_access(RemoteAccess::with_phones(&phones))
             .with_push_relay(Arc::clone(&relay) as Arc<dyn Relay>, TIMING),
     );
+    let project = crate::test_support::add_project(&registry);
     registry.start_push();
     Fixture {
         registry,
+        project,
         relay,
         phones,
     }
@@ -171,7 +174,7 @@ impl Fixture {
         self.registry.activity.update(
             AgentActivity {
                 session: session(session_id),
-                project: self.registry.home_project(),
+                project: self.project,
                 provider: AgentProvider::Claude,
                 state: AgentState::Working,
                 title: None,
@@ -181,7 +184,7 @@ impl Fixture {
         self.registry.activity.update(
             AgentActivity {
                 session: session(session_id),
-                project: self.registry.home_project(),
+                project: self.project,
                 provider: AgentProvider::Claude,
                 state: AgentState::Blocked,
                 title: None,
@@ -318,7 +321,7 @@ fn an_event_reaches_each_phone_that_is_away_once_and_opens_its_pane() {
     };
     assert_eq!(*id, relay_id(1));
     let Some(key) = away.key else { return };
-    let project = fixture.registry.home_project().to_string();
+    let project = fixture.project.to_string();
     assert_eq!(outgoing.kind, "attention");
     assert!((3590..=3600).contains(&outgoing.ttl), "{}", outgoing.ttl);
     assert_eq!(outgoing.collapse_id, payload::collapse_id(&key, 42));

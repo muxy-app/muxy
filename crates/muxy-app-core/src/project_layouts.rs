@@ -280,7 +280,7 @@ impl AppState {
         }
         self.project_mut(project)?.tabs = tabs;
         self.startup_commands.extend(commands);
-        self.window.current_project = project;
+        self.window.current_project = Some(project);
         self.window.selected_tab.insert(project, selected);
         self.window.activate(panes.first().copied());
         let references = self.session_references(server);

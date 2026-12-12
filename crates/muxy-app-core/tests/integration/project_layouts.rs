@@ -12,11 +12,9 @@ fn yaml_and_json_build_the_same_nested_layout_and_commands() {
     let yaml = Config::parse("layout: horizontal\npanes:\n  - tab:\n      name: ' editor '\n      command: [ ' cd src ', '', 'npm test' ]\n  - layout: vertical\n    panes:\n      - tab: top\n      - tab: {}\n").expect("yaml");
     let json = Config::parse(r#"{"layout":"horizontal","panes":[{"tab":{"name":"editor","command":["cd src","npm test"]}},{"layout":"vertical","panes":[{"tab":"top"},{"tab":{}}]}]}"#).expect("json");
     assert_eq!(yaml, json);
-    let mut state = state();
-    let panes = state
-        .apply_project_layout(state.home().id, &yaml)
-        .expect("layout");
-    let tab = &state.home().tabs[0];
+    let (mut state, project) = crate::state_with_project().expect("state");
+    let panes = state.apply_project_layout(project, &yaml).expect("layout");
+    let tab = &state.projects()[0].tabs[0];
     assert_eq!(tab.custom_title.as_deref(), Some("editor"));
     assert_eq!(
         tab.panes
@@ -44,10 +42,8 @@ fn layout_titles_are_filtered_without_changing_startup_commands() {
         "tabs:\n  - {name: '◐ 日本語', command: 'echo 🚀'}\n  - {name: '🚀'}\n  - {command: './🚀build --watch'}\n",
     )
     .expect("layout");
-    let mut state = state();
-    let panes = state
-        .apply_project_layout(state.home().id, &config)
-        .expect("apply");
+    let (mut state, project) = crate::state_with_project().expect("state");
+    let panes = state.apply_project_layout(project, &config).expect("apply");
     assert_eq!(state.startup_command(panes[0]), Some("echo 🚀"));
     assert_eq!(state.startup_command(panes[2]), Some("./🚀build --watch"));
 }
@@ -94,15 +90,18 @@ fn replacement_closes_only_target_references_and_cancels_pending_creations() {
     state.open_terminal_tab(target).expect("pending tab");
     let pending = state.window().active_pane.expect("pending pane");
     state.prepare_creation(pending, &std::env::temp_dir());
-    let home_tab = state.open_terminal_tab(state.home().id).expect("home");
-    let home_pane = state.home().tabs[0].panes[0].id;
+    let other = state
+        .add_project(ServerId::local(), std::env::temp_dir())
+        .expect("other project");
+    let other_tab = state.open_terminal_tab(other).expect("other");
+    let other_pane = state.project(other).expect("other").tabs[0].panes[0].id;
     state
-        .set_pane_session(home_pane, Some(session))
+        .set_pane_session(other_pane, Some(session))
         .expect("shared reference");
     state = serde_json::from_str(&serde_json::to_string(&state).expect("encode")).expect("restore");
     let config = Config::parse("tab: echo hello").expect("layout");
     let panes = state.apply_project_layout(target, &config).expect("apply");
-    assert_eq!(state.home().tabs[0].id, home_tab);
+    assert_eq!(state.project(other).expect("other").tabs[0].id, other_tab);
     assert!(state.pending_discards(ServerId::local()).is_empty());
     assert_eq!(
         state.pending_cancellations(ServerId::local()),
@@ -117,7 +116,7 @@ fn replacement_closes_only_target_references_and_cancels_pending_creations() {
     assert_eq!(command.as_deref(), Some("echo hello"));
     assert!(state.take_startup_command(panes[0]).is_none());
     state
-        .apply_project_layout(state.home().id, &config)
+        .apply_project_layout(other, &config)
         .expect("close last reference");
     assert_eq!(state.pending_discards(ServerId::local()), [session]);
 }

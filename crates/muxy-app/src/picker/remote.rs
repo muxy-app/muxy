@@ -39,7 +39,7 @@ impl RemoteFolders {
     pub(crate) fn through(
         client: muxy_client::Client,
         name: String,
-        project: ProjectId,
+        project: Option<ProjectId>,
         home: &str,
     ) -> Self {
         let root = standardize(home);
@@ -72,14 +72,27 @@ impl RemoteFolders {
                         Err(error) => return Err(error.to_string()),
                     }
                 }
-                home_folders(&client, project, &root, &name_for_errors, path)
+                home_folders(
+                    &client,
+                    home_id(&client, project)?,
+                    &root,
+                    &name_for_errors,
+                    path,
+                )
             },
             move |path, job| {
-                let result = run(&checking, project, job, vec![
-                "/bin/sh".into(), "-c".into(),
-                "if [ -d \"$1\" ]; then printf directory; elif [ -e \"$1\" ] || [ -L \"$1\" ]; then printf file; else printf missing; fi".into(),
-                "muxy-check-folder".into(), path.into(),
-            ])?;
+                let result = run(
+                    &checking,
+                    home_id(&checking, project)?,
+                    job,
+                    vec![
+                        "/bin/sh".into(),
+                        "-c".into(),
+                        "if [ -d \"$1\" ]; then printf directory; elif [ -e \"$1\" ] || [ -L \"$1\" ]; then printf file; else printf missing; fi".into(),
+                        "muxy-check-folder".into(),
+                        path.into(),
+                    ],
+                )?;
                 match result.as_str() {
                     "directory" => Ok(TypedPathState::Directory),
                     "file" => Ok(TypedPathState::NotDirectory),
@@ -90,7 +103,7 @@ impl RemoteFolders {
             move |path, job| {
                 run(
                     &creating,
-                    project,
+                    home_id(&creating, project)?,
                     job,
                     vec!["/bin/mkdir".into(), "-p".into(), path.into()],
                 )
@@ -119,6 +132,16 @@ fn validate(path: &str) -> Result<(), String> {
         tr!("Use an absolute folder path of at most 4096 bytes, without NUL characters.")
             .to_string()
     })
+}
+
+fn home_id(client: &muxy_client::Client, project: Option<ProjectId>) -> Result<ProjectId, String> {
+    if let Some(id) = project {
+        return Ok(id);
+    }
+    client
+        .catalog_page(None, None)
+        .map(|page| page.home)
+        .map_err(|error| error.to_string())
 }
 
 fn run(

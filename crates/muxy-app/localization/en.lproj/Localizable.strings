@@ -159,6 +159,7 @@
 "Add a package-lock.json. Run npm install to make one." = "Add a package-lock.json. Run npm install to make one.";
 "Add a project" = "Add a project";
 "Add a project and the extensions most people start with." = "Add a project and the extensions most people start with.";
+"Add a project or open a terminal in your home folder." = "Add a project or open a terminal in your home folder.";
 "Add at least one marketplace.screenshots entry (PNG, 16:10 or 16:9)." = "Add at least one marketplace.screenshots entry (PNG, 16:10 or 16:9).";
 "Add space between terminal lines using pixels or a percentage, such as 10%%." = "Add space between terminal lines using pixels or a percentage, such as 10%%.";
 "Add the %@ marketplace again to get updates for this extension." = "Add the %@ marketplace again to get updates for this extension.";
@@ -448,8 +449,6 @@
 "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch." = "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch.";
 "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded." = "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded.";
 "Choose a branch…" = "Choose a branch…";
-"Choose a folder inside the home folder on %@." = "Choose a folder inside the home folder on %@.";
-"Choose a folder inside the home folder on the server." = "Choose a folder inside the home folder on the server.";
 "Choose a new branch name that isn't used yet" = "Choose a new branch name that isn't used yet";
 "Choose a private key" = "Choose a private key";
 "Choose a target branch that exists on the remote" = "Choose a target branch that exists on the remote";
@@ -1264,7 +1263,7 @@
 "Muxy Quick Terminal" = "Muxy Quick Terminal";
 "Muxy Settings" = "Muxy Settings";
 "Muxy Update" = "Muxy Update";
-"Muxy can open copies only of files in %@'s projects and Home." = "Muxy can open copies only of files in %@'s projects and Home.";
+"Muxy can open copies only of files in %@'s projects." = "Muxy can open copies only of files in %@'s projects.";
 "Muxy is already running but did not answer: %@" = "Muxy is already running but did not answer: %@";
 "Muxy is quitting" = "Muxy is quitting";
 "Muxy on %@ can't receive files. Update Muxy there." = "Muxy on %@ can't receive files. Update Muxy there.";
@@ -1352,6 +1351,7 @@
 "No owner" = "No owner";
 "No pending updates." = "No pending updates.";
 "No permissions requested." = "No permissions requested.";
+"No projects" = "No projects";
 "No providers selected" = "No providers selected";
 "No proxy for" = "No proxy for";
 "No remote servers yet" = "No remote servers yet";

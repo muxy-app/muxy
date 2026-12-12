@@ -3,9 +3,9 @@ use muxy_app_core::Direction;
 use muxy_protocol::ChannelId;
 
 fn split_state() -> (AppState, TabId, [PaneId; 3]) {
-    let mut state = AppState::bootstrap().expect("state");
-    let tab = state.open_terminal_tab(state.home().id).expect("tab");
-    let first = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right).expect("split");
     let third = state.split_pane(second, Direction::Down).expect("split");
     for (index, pane) in [first, second, third].into_iter().enumerate() {
@@ -126,7 +126,7 @@ fn equalize_splits_evens_resized_panes_from_the_shortcut_and_the_terminal_menu(
     };
     let assert_even_and_saved = |model: &AppModel| {
         assert_eq!(
-            model.state.home().tabs[0].layout.rects(),
+            first_project(&model.state).tabs[0].layout.rects(),
             [
                 (panes[0], [0.0, 0.0, 0.5, 1.0]),
                 (panes[1], [0.5, 0.0, 0.5, 0.5]),
@@ -267,7 +267,7 @@ fn closing_one_pane_discards_only_its_session_and_last_closes_tab(cx: &mut TestA
         let _ = requests.try_iter().collect::<Vec<_>>();
         model.close_pane(panes[1], cx);
         acknowledge_close(model, cx);
-        assert_eq!(model.state.home().tabs[0].panes.len(), 2);
+        assert_eq!(first_project(&model.state).tabs[0].panes.len(), 2);
         assert_eq!(model.active_pane(), Some(panes[2]));
         assert_eq!(
             model.state.pending_discards(ServerId::local()),
@@ -282,13 +282,16 @@ fn closing_one_pane_discards_only_its_session_and_last_closes_tab(cx: &mut TestA
             .collect();
         assert_eq!(discarded, model.state.pending_discards(ServerId::local()));
         let loaded = store::load(&model.path).expect("saved");
-        assert_eq!(loaded.home().tabs[0].layout.leaves(), [panes[0], panes[2]]);
+        assert_eq!(
+            first_project(&loaded).tabs[0].layout.leaves(),
+            [panes[0], panes[2]]
+        );
         model.close_pane(panes[2], cx);
         acknowledge_close(model, cx);
         assert_eq!(model.active_pane(), Some(panes[0]));
         model.close_pane(panes[0], cx);
         acknowledge_close(model, cx);
-        assert!(model.state.home().tabs.is_empty());
+        assert!(first_project(&model.state).tabs.is_empty());
         assert!(model.grids.is_empty());
     });
 }
@@ -312,7 +315,7 @@ fn closing_tab_checks_every_hidden_pane_and_cancel_keeps_all(cx: &mut TestAppCon
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.home().tabs[0].panes.len(), 3);
+        assert_eq!(first_project(&model.state).tabs[0].panes.len(), 3);
         assert!(model.state.pending_discards(ServerId::local()).is_empty());
     });
 }
@@ -323,31 +326,16 @@ const REPORTED: &str = if cfg!(windows) { r"C:\Temp" } else { "/tmp" };
 fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
     cx: &mut TestAppContext,
 ) {
+    use muxy_app_core::settings::NewPaneDirectory::{Current, Project};
     for (setting, reported, inherit) in [
-        (
-            muxy_app_core::settings::NewPaneDirectory::Project,
-            REPORTED.as_bytes(),
-            false,
-        ),
-        (
-            muxy_app_core::settings::NewPaneDirectory::Current,
-            REPORTED.as_bytes(),
-            true,
-        ),
-        (
-            muxy_app_core::settings::NewPaneDirectory::Current,
-            b"".as_slice(),
-            false,
-        ),
-        (
-            muxy_app_core::settings::NewPaneDirectory::Current,
-            b"relative".as_slice(),
-            false,
-        ),
+        (Project, REPORTED.as_bytes(), false),
+        (Current, REPORTED.as_bytes(), true),
+        (Current, b"".as_slice(), false),
+        (Current, b"relative".as_slice(), false),
     ] {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("tab");
-        let original = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        state.open_terminal_tab(project_id(&state)).expect("tab");
+        let original = first_project(&state).tabs[0].panes[0].id;
         state
             .set_pane_session(original, SessionId::new(100))
             .expect("session");
@@ -391,7 +379,12 @@ fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
                 if inherit {
                     PathBuf::from(REPORTED)
                 } else {
-                    model.state.current_project().directory.clone()
+                    model
+                        .state
+                        .current_project()
+                        .expect("project")
+                        .directory
+                        .clone()
                 }
             );
             model.close_pane(new, cx);
@@ -424,10 +417,10 @@ fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
 
 #[gpui::test]
 fn a_panes_record_ends_with_the_pane_or_when_it_has_nothing_to_keep(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let first_tab = state.open_terminal_tab(state.home().id).expect("tab");
-    let hidden = state.home().tabs[0].panes[0].id;
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    let first_tab = state.open_terminal_tab(project_id(&state)).expect("tab");
+    let hidden = first_project(&state).tabs[0].panes[0].id;
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
@@ -439,7 +432,7 @@ fn a_panes_record_ends_with_the_pane_or_when_it_has_nothing_to_keep(cx: &mut Tes
         assert!(model.pane_runtime.is_empty());
 
         model.set_pane_zoom(hidden, Some(20.0));
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         model.state.close_tab(home, first_tab).expect("close");
         model.sync_visible(cx);
         assert!(model.pane_runtime.is_empty());
@@ -488,7 +481,7 @@ fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContex
     let added = view.read_with(cx, |model, _| {
         let added = model.active_pane().expect("active pane");
         assert!(!panes.contains(&added));
-        assert_eq!(model.state.home().tabs[0].panes.len(), 4);
+        assert_eq!(first_project(&model.state).tabs[0].panes.len(), 4);
         assert_eq!(
             model.state.neighbor(panes[0], Direction::Right),
             Some(added)
@@ -498,19 +491,19 @@ fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContex
 
     click_selector(cx, &format!("pane-maximize-{}", panes[1]));
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.home().tabs[0].zoomed, Some(panes[1]));
+        assert_eq!(first_project(&model.state).tabs[0].zoomed, Some(panes[1]));
         assert_eq!(model.active_pane(), Some(panes[1]));
     });
     click_selector(cx, &format!("pane-restore-{}", panes[1]));
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.home().tabs[0].zoomed, None);
+        assert_eq!(first_project(&model.state).tabs[0].zoomed, None);
     });
 
     click_selector(cx, &format!("pane-close-{}", panes[0]));
     view.update(cx, acknowledge_close);
     view.read_with(cx, |model, _| {
         assert_eq!(
-            model.state.home().tabs[0].layout.leaves(),
+            first_project(&model.state).tabs[0].layout.leaves(),
             [added, panes[1], panes[2]]
         );
     });
@@ -523,9 +516,9 @@ fn shown(cx: &mut VisualTestContext, part: &str, pane: PaneId) -> bool {
 
 #[gpui::test]
 fn a_lone_pane_keeps_its_header_without_the_maximize_button(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let pane = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let pane = first_project(&state).tabs[0].panes[0].id;
     let (boot, _requests) = stub_boot(state);
     let (_view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.run_until_parked();
@@ -556,7 +549,7 @@ fn closing_a_pane_from_its_header_keeps_focus_on_the_active_pane(cx: &mut TestAp
     view.update(cx, acknowledge_close);
     view.read_with(cx, |model, _| {
         assert_eq!(
-            model.state.home().tabs[0].layout.leaves(),
+            first_project(&model.state).tabs[0].layout.leaves(),
             [panes[1], panes[2]]
         );
         assert_eq!(model.active_pane(), Some(panes[2]));
@@ -565,10 +558,10 @@ fn closing_a_pane_from_its_header_keeps_focus_on_the_active_pane(cx: &mut TestAp
 
 #[gpui::test]
 fn a_pinned_tabs_last_pane_offers_no_close(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let tab = state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
     state.toggle_tab_pin(tab).expect("pin");
-    let pane = state.home().tabs[0].panes[0].id;
+    let pane = first_project(&state).tabs[0].panes[0].id;
     let (boot, _requests) = stub_boot(state);
     let (_view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.run_until_parked();
@@ -579,8 +572,8 @@ fn a_pinned_tabs_last_pane_offers_no_close(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_pane_running_an_agent_shows_the_agents_icon_in_its_header(cx: &mut TestAppContext) {
     use muxy_protocol::{ActivitySnapshot, AgentActivity, AgentProvider, AgentState};
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let agent = state.window().active_pane.expect("pane");
     let shell = state.split_pane(agent, Direction::Right).expect("split");
@@ -672,7 +665,10 @@ fn a_pane_header_shows_its_folder_unless_the_title_already_does(cx: &mut TestApp
     use muxy_protocol::MetadataEvent;
     let (state, _, panes) = split_state();
     let pane = panes[0];
-    let home = state.home().directory.to_string_lossy().into_owned();
+    let home = muxy_core::paths::home_dir()
+        .expect("home directory")
+        .to_string_lossy()
+        .into_owned();
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.simulate_resize(size(px(1200.0), px(800.0)));
@@ -849,8 +845,8 @@ fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppC
 
 #[gpui::test]
 fn only_the_focused_tab_is_underlined(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let shown = state.open_terminal_tab(home).expect("tab");
     let hidden = state.open_terminal_tab(home).expect("tab");
     state.select_tab(home, shown).expect("select");
@@ -869,9 +865,9 @@ fn only_the_focused_tab_is_underlined(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn only_terminal_panes_get_a_header(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     state
-        .show_settings_tab(state.home().id, "Settings")
+        .show_settings_tab(Some(project_id(&state)), "Settings")
         .expect("settings");
     let settings = state.window().active_pane.expect("settings pane");
     let terminal = state.split_pane(settings, Direction::Right).expect("split");
@@ -934,13 +930,13 @@ fn new_tabs_start_in_the_focused_panes_directory_only_when_configured_and_in_its
         (NewPaneDirectory::Current, tmp.as_slice(), true),
         (NewPaneDirectory::Current, b"".as_slice(), false),
     ] {
-        let mut state = AppState::bootstrap().expect("state");
+        let mut state = state_with_project();
         let other = state
             .add_project(ServerId::local(), other_folder.path().to_owned())
             .expect("project");
-        state.select_project(state.home().id).expect("home");
-        let anchor = state.open_terminal_tab(state.home().id).expect("tab");
-        let original = state.home().tabs[0].panes[0].id;
+        state.select_project(project_id(&state)).expect("home");
+        let anchor = state.open_terminal_tab(project_id(&state)).expect("tab");
+        let original = first_project(&state).tabs[0].panes[0].id;
         state
             .set_pane_session(original, SessionId::new(100))
             .expect("session");
@@ -976,12 +972,12 @@ fn new_tabs_start_in_the_focused_panes_directory_only_when_configured_and_in_its
 #[gpui::test]
 fn a_new_tab_from_a_tab_window_starts_in_that_windows_pane_directory(cx: &mut TestAppContext) {
     use crate::model::tab_windows::Surface;
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
-    let main = state.home().tabs[0].panes[0].id;
+    let main = first_project(&state).tabs[0].panes[0].id;
     let detached = state.open_terminal_tab(home).expect("tab");
-    let pane = state.home().tabs[1].panes[0].id;
+    let pane = first_project(&state).tabs[1].panes[0].id;
     state
         .set_pane_session(main, SessionId::new(100))
         .expect("session");
@@ -1036,9 +1032,9 @@ fn a_pane_header_meets_its_terminal_at_every_interface_size(cx: &mut TestAppCont
         InterfaceSize::ExtraLarge,
         InterfaceSize::Huge,
     ] {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        state.open_terminal_tab(project_id(&state)).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let (mut boot, _) = stub_boot(state);
         boot.settings.appearance.interface_size = size;
         let (_, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));

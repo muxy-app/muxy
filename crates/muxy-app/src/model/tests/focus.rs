@@ -7,9 +7,9 @@ use gpui::Focusable;
 use muxy_app_core::Direction;
 
 fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext, PaneId) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let first = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right).expect("split");
     for (index, pane) in [first, second].into_iter().enumerate() {
         state
@@ -60,7 +60,7 @@ fn project_workspace(
 ) -> (Entity<AppModel>, &mut VisualTestContext, PaneId, ProjectId) {
     let (mut state, project) = git::registered_current_project();
     let tab = state.open_terminal_tab(project).expect("tab");
-    let tabs = &state.current_project().tabs;
+    let tabs = &state.current_project().expect("project").tabs;
     let pane = tabs.iter().find(|open| open.id == tab).expect("tab").panes[0].id;
     state
         .set_pane_session(pane, SessionId::new(100))
@@ -222,7 +222,7 @@ fn closing_find_hands_the_keyboard_back_to_its_pane(cx: &mut TestAppContext) {
 fn with_no_pane_the_workspace_keeps_the_keyboard_but_leaves_other_surfaces_alone(
     cx: &mut TestAppContext,
 ) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.run_until_parked();
     view.update_in(cx, |model, window, cx| {

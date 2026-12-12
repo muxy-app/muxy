@@ -790,11 +790,37 @@ fn project_session_samples(project: crate::ProjectId, directory: ServerPath) -> 
     ]
 }
 
+fn catalog_sample(project: &crate::ProjectDescriptor) -> Message {
+    use crate::{ProjectDescriptor, ProjectId, ProjectKind, ServerIdentity, WireCatalogPage};
+    let child = ProjectId::from_u128(2);
+    Message::Reply {
+        id: RequestId(1),
+        body: ReplyBody::Catalog(WireCatalogPage {
+            server: ServerIdentity::from_u128(3),
+            home: project.id,
+            revision: 1,
+            projects: vec![
+                ProjectDescriptor {
+                    home: true,
+                    ..project.clone()
+                },
+                ProjectDescriptor {
+                    id: child,
+                    directory: ServerPath::from("/tmp/feature"),
+                    ..project.clone()
+                },
+            ],
+            next: None,
+            legacy_home: Some(project.id),
+            home_placeholder: Some(false),
+            home_children: Some(vec![(child, Some(ProjectKind::Worktree))]),
+            home_directory: Some(project.directory.clone()),
+        }),
+    }
+}
+
 fn project_samples() -> Vec<Message> {
-    use crate::{
-        CatalogPage, OperationId, ProjectDescriptor, ProjectId, ProjectIntent, ProjectMutation,
-        ServerIdentity,
-    };
+    use crate::{OperationId, ProjectDescriptor, ProjectId, ProjectIntent, ProjectMutation};
     let project = ProjectDescriptor {
         id: ProjectId::from_u128(1),
         home: false,
@@ -845,20 +871,7 @@ fn project_samples() -> Vec<Message> {
             id: RequestId(4),
             body: RequestBody::CancelCreation(operation),
         },
-        Message::Reply {
-            id: RequestId(1),
-            body: ReplyBody::Catalog(CatalogPage {
-                server: ServerIdentity::from_u128(3),
-                home: project.id,
-                revision: 1,
-                projects: vec![ProjectDescriptor {
-                    home: true,
-                    ..project.clone()
-                }],
-                next: None,
-                legacy_home: Some(project.id),
-            }),
-        },
+        catalog_sample(&project),
         Message::Reply {
             id: RequestId(2),
             body: ReplyBody::ProjectMutated { revision: 1 },

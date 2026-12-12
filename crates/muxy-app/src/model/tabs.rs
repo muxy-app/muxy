@@ -53,12 +53,19 @@ pub(super) struct EmptyProjectCleanup {
 }
 
 pub(super) fn occupied_roots(state: &AppState) -> HashSet<ProjectId> {
-    state
+    let mut roots: HashSet<ProjectId> = state
         .projects()
         .iter()
         .filter(|project| !project.tabs.is_empty())
         .map(|project| project.parent_id.unwrap_or(project.id))
-        .collect()
+        .collect();
+    if let Some(project) = state
+        .quick_terminal()
+        .and_then(|pane| state.pane_project(pane.id))
+    {
+        roots.insert(project.parent_id.unwrap_or(project.id));
+    }
+    roots
 }
 
 impl EmptyProjectCleanup {
@@ -130,10 +137,14 @@ impl AppModel {
             },
             cx,
         )?;
-        if opened.is_some() {
+        if opened.is_some()
+            && let Some(server) = self
+                .state
+                .current_project()
+                .map(|project| project.server_id)
+        {
             self.changed(cx);
             self.focus_owner.request_active_pane();
-            let server = self.state.current_project().server_id;
             self.reveal_server(server, cx);
             if self.connection(server) == ConnectionState::Disconnected {
                 self.connect_server(server, cx);
@@ -293,7 +304,7 @@ impl AppModel {
             })
             .fold(Vec::new(), |mut found, candidate| {
                 if !found.iter().any(|(id, _)| *id == candidate.id) {
-                    found.push((candidate.id, self.project_title(candidate).into()));
+                    found.push((candidate.id, candidate.name.clone().into()));
                 }
                 found
             })
@@ -349,10 +360,7 @@ impl AppModel {
                     .projects()
                     .iter()
                     .filter(|p| {
-                        p.server_id == server
-                            && !p.home
-                            && p.parent_id.is_none()
-                            && !occupied.contains(&p.id)
+                        p.server_id == server && p.parent_id.is_none() && !occupied.contains(&p.id)
                     })
                     .map(|p| p.id)
                     .collect();

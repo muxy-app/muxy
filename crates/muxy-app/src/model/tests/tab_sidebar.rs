@@ -3,7 +3,7 @@ use super::*;
 use muxy_app_core::settings::{AppLayout, Appearance};
 
 fn three_projects() -> (AppState, [ProjectId; 3], TabId) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let ids = [(); 3].map(|()| {
         state
             .add_project(ServerId::local(), crate::test_support::project_directory())
@@ -44,7 +44,7 @@ fn row(cx: &mut VisualTestContext, selector: String) -> Option<gpui::Bounds<gpui
 #[gpui::test]
 fn projects_with_and_without_tabs_are_listed_together(cx: &mut TestAppContext) {
     let (state, [with_tab, current, idle], _) = three_projects();
-    let home = state.home().id;
+    let home = project_id(&state);
     let (_view, cx) = open(state, AppLayout::TabFocused, cx);
     for id in [home, with_tab, current, idle] {
         assert!(row(cx, format!("tab-project-{id}")).is_some(), "{id}");
@@ -61,14 +61,21 @@ fn closing_the_last_tab_keeps_the_project_available_for_a_new_tab(cx: &mut TestA
     });
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().id, with_tab);
-        assert!(model.state.current_project().tabs.is_empty());
+        assert_eq!(model.state.current_project_id(), Some(with_tab));
+        assert!(
+            model
+                .state
+                .current_project()
+                .expect("project")
+                .tabs
+                .is_empty()
+        );
     });
     let new_tab = row(cx, format!("project-new-tab-{with_tab}")).expect("new tab");
     cx.simulate_click(new_tab.center(), Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().id, with_tab);
+        assert_eq!(model.state.current_project_id(), Some(with_tab));
         assert!(model.active_tab().is_some());
     });
 }
@@ -160,7 +167,7 @@ fn project_rows_line_up_with_the_header_and_focus_from_their_menu(cx: &mut TestA
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(
-            model.state.current_project().id,
+            model.state.current_project_id().expect("project"),
             current,
             "a project name does not select the project"
         );
@@ -199,7 +206,7 @@ fn project_rows_line_up_with_the_header_and_focus_from_their_menu(cx: &mut TestA
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(model.appearance.sidebar_focus);
-        assert_eq!(model.state.current_project().id, with_tab);
+        assert_eq!(model.state.current_project_id(), Some(with_tab));
         assert!(matches!(model.sidebar_projects().as_slice(), [project] if project.id == with_tab));
     });
     cx.simulate_resize(size(px(1201.0), px(800.0)));
@@ -222,8 +229,9 @@ fn a_worktree_with_tabs_is_listed_alongside_its_empty_parent_and_siblings(cx: &m
         state.close_tab(root, tab.id).expect("close");
     }
     state.open_terminal_tab(with_tab).expect("tab");
-    let home = state.home().id;
-    state.select_project(home).expect("home");
+    let other = state.projects()[0].id;
+    assert_ne!(other, root);
+    state.select_project(other).expect("other");
     let (_view, cx) = open(state, AppLayout::TabFocused, cx);
     for id in [root, first, second, with_tab] {
         assert!(row(cx, format!("tab-project-{id}")).is_some(), "{id}");

@@ -15,7 +15,7 @@ pub(super) fn registered_current_project() -> (AppState, ProjectId) {
 #[gpui::test]
 fn git_refreshes_coalesce_and_disconnected_mutations_are_not_queued(cx: &mut TestAppContext) {
     let (state, _, _, _, _) = two_projects();
-    let project = state.current_project().id;
+    let project = state.current_project_id().expect("project");
     let (boot, requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {

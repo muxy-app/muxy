@@ -23,7 +23,7 @@ workspaces, and project order are kept by each app.
   SVG, ICO, PNG, JPEG, WebP, GIF, and ICNS up to 5 MiB each, including projects on
   remote servers.
   Icons refresh when you return to Muxy, and a remote project's when its server
-  connects again; unreadable images fall back to the usual project tile. Home keeps its built-in icon.
+  connects again; unreadable images fall back to the usual project tile.
 - **Remove Project…** removes it from every app and ends its terminals. Files
   stay on disk.
 - **Add Project → Recently Removed** brings back one of the last 10 removed
@@ -31,8 +31,9 @@ workspaces, and project order are kept by each app.
 - If a project's folder disappears, it shows as missing and can only be
   removed.
 
-**Home** is the built-in project for your home folder. It is always first and
-can't be removed. `Cmd+N` opens a tab in Home.
+**Home** is an ordinary project for your home folder. It can be renamed,
+reordered, added to workspaces, or removed like any other project. `Cmd+N`
+opens a tab in Home, recreating it if it was removed.
 
 ## Sidebar
 
@@ -40,8 +41,7 @@ can't be removed. `Cmd+N` opens a tab in Home.
 - Pick a layout in **Settings → Appearance → Sidebar layout**.
   - **Project Focused** (the default) lists worktrees under their projects.
   - **Tab Focused** lists local and remote projects with their tabs, including
-    projects with no open tabs. [Remote Home](remote-servers.md#in-the-sidebar)
-    has no project row. Its tabs appear directly under the server heading.
+    projects with no open tabs.
 - The sidebar header holds the workspace filter and the sort and layout menus.
   It is hidden by default; turn on **Settings → Appearance → Show sidebar
   header** to show it.

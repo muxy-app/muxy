@@ -118,10 +118,10 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
     let everywhere = model.float_scope(id) == Some(FloatScope::AllProjects);
     let project = model
         .tab_project(tab.id)
-        .map(|project| model.project_title(project))
+        .map(|project| project.name.as_str())
         .unwrap_or_default();
     let scope_label = if everywhere {
-        tr!("Show Only in %@", project.as_str())
+        tr!("Show Only in %@", project)
     } else {
         tr!("Show in All Projects")
     };

@@ -561,7 +561,7 @@ impl AppState {
         if let Some(window) = &mut destination.window {
             window.activate(Some(pane));
         } else {
-            self.window.current_project = target;
+            self.window.current_project = Some(target);
             self.window.selected_tab.insert(target, into);
             self.window.activate(Some(pane));
             self.sync_groups(target);
@@ -603,6 +603,13 @@ impl AppState {
     }
 
     pub fn settle_session_moves(&mut self, server: ServerId, sessions: &[SessionInfo]) {
+        if server.is_local()
+            && let Some(id) = self.quick_terminal().and_then(crate::Pane::session)
+            && let Some(owner) = sessions.iter().find(|session| session.id == id)
+            && self.project_server(owner.project) == Some(server)
+        {
+            self.quick_terminal_project = Some(owner.project);
+        }
         self.session_moves.retain(|pending| {
             pending.server != server
                 || !sessions.iter().any(|session| {
@@ -752,7 +759,7 @@ impl AppState {
             groups.insert(id, group_near);
         }
         target.tabs.insert(index, tab);
-        self.window.current_project = place.project;
+        self.window.current_project = Some(place.project);
         self.window.selected_tab.insert(place.project, id);
         self.window.activate(shown);
         self.sync_groups(place.project);

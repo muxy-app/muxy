@@ -26,7 +26,12 @@ fn session(model: &AppModel, directory: &std::path::Path) -> Session {
         provider: AgentProvider::Codex,
         id: "session-123".into(),
         title: "Fix regression".into(),
-        directory: model.state.current_project().directory.clone(),
+        directory: model
+            .state
+            .current_project()
+            .expect("project")
+            .directory
+            .clone(),
         path,
         modified: std::time::SystemTime::UNIX_EPOCH,
     }
@@ -35,7 +40,7 @@ fn session(model: &AppModel, directory: &std::path::Path) -> Session {
 #[gpui::test]
 fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
@@ -85,20 +90,26 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
 #[gpui::test]
 fn resume_is_transactional_and_uses_the_selected_project(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         let session = session(model, directory.path());
         model.agent_sessions.listing.sessions.push(session.clone());
-        let tabs = model.state.current_project().tabs.len();
+        let tabs = model.state.current_project().expect("project").tabs.len();
         let path = model.path.clone();
         model.path = directory.path().to_path_buf();
         model.resume_agent_session(&session, cx);
-        assert_eq!(model.state.current_project().tabs.len(), tabs);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            tabs
+        );
         model.path = path;
         model.resume_agent_session(&session, cx);
-        assert_eq!(model.state.current_project().tabs.len(), tabs + 1);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            tabs + 1
+        );
         let pane = model.active_pane().expect("pane");
         model
             .state
@@ -131,7 +142,7 @@ fn resume_is_transactional_and_uses_the_selected_project(cx: &mut TestAppContext
         model.agent_sessions.scope = None;
         model.resume_agent_session(&session, cx);
         assert_eq!(
-            model.state.current_project().tabs.len(),
+            model.state.current_project().expect("project").tabs.len(),
             tabs + 1,
             "stale rows cannot resume"
         );
@@ -147,10 +158,10 @@ fn resume_is_transactional_and_uses_the_selected_project(cx: &mut TestAppContext
 #[gpui::test]
 fn background_discovery_does_not_publish_after_hiding(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
-    let state = AppState::bootstrap().expect("state");
+    let state = state_with_project();
     let sessions = directory.path().join(".xal/sessions/project");
     std::fs::create_dir_all(&sessions).expect("sessions");
-    std::fs::write(sessions.join("session.jsonl"), format!("{}\n", serde_json::json!({"type":"meta","meta":{"id":"session-123","cwd":state.current_project().directory}}))).expect("fixture");
+    std::fs::write(sessions.join("session.jsonl"), format!("{}\n", serde_json::json!({"type":"meta","meta":{"id":"session-123","cwd":state.current_project().expect("project").directory}}))).expect("fixture");
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update_in(cx, |model, window, cx| {
@@ -176,15 +187,15 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
     cx: &mut TestAppContext,
 ) {
     let directory = tempfile::tempdir().expect("directory");
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let project = state
         .add_project(ServerId::local(), directory.path().to_path_buf())
         .expect("project");
     let sessions = directory.path().join(".xal/sessions/project");
     std::fs::create_dir_all(&sessions).expect("sessions");
     for (name, cwd) in [
-        ("home", state.home().directory.clone()),
+        ("home", first_project(&state).directory.clone()),
         ("project", directory.path().to_path_buf()),
     ] {
         std::fs::write(
@@ -210,8 +221,8 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
         assert_eq!(model.agent_sessions.listing.sessions.len(), 1);
         assert_eq!(model.agent_sessions.listing.sessions[0].id, "project");
         let remote = ServerId::new();
-        let remote_home = ProjectId::new();
-        let mut page = servers::page(2, remote_home, &[]);
+        let remote_project = ProjectId::new();
+        let mut page = servers::page(2, &[(remote_project, "api")]);
         page.projects[0].directory = muxy_protocol::ServerPath::from(directory.path());
         model
             .state
@@ -219,8 +230,8 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
             .expect("remote catalog");
         model
             .state
-            .select_project(remote_home)
-            .expect("remote home");
+            .select_project(remote_project)
+            .expect("remote project");
         model.sync_agent_sessions(cx);
         assert!(model.agent_sessions.scope.is_none());
         assert!(model.agent_sessions.listing.sessions.is_empty());
@@ -269,11 +280,11 @@ fn titlebar_toggle_and_resize_persist_without_saving_during_drag(cx: &mut TestAp
 fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContext) {
     use gpui::Focusable;
     let directory = tempfile::tempdir().expect("directory");
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let project = state
         .add_project(ServerId::local(), directory.path().to_path_buf())
         .expect("project");
-    state.select_project(state.home().id).expect("home");
+    state.select_project(project_id(&state)).expect("home");
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.simulate_resize(size(px(1200.0), px(800.0)));

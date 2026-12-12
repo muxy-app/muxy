@@ -196,7 +196,7 @@ impl AppModel {
             name,
             operation,
             location,
-            from: self.state.current_project().id,
+            from: self.state.current_project_id().unwrap_or(parent),
         });
     }
 
@@ -219,7 +219,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.save_worktree_preference(creation.parent, creation.location, cx);
-        if self.state.current_project().id == creation.from {
+        if self.state.current_project_id() == Some(creation.from) {
             let server = self.project_server_or_local(creation.parent);
             self.git.select_after_catalog = Some((server, project, self.git.interaction));
         }
@@ -241,7 +241,7 @@ impl AppModel {
     }
 
     pub(crate) fn leave_worktree(&mut self, project: ProjectId, cx: &mut Context<Self>) {
-        if self.state.current_project().id != project {
+        if self.state.current_project_id() != Some(project) {
             return;
         }
         if let Some(parent) = self
@@ -434,8 +434,7 @@ impl AppModel {
 
     fn worktree_sync_directory(&self, root: ProjectId) -> Option<ServerPath> {
         let project = self.state.project(root)?;
-        (!project.home
-            && project.parent_id.is_none()
+        (project.parent_id.is_none()
             && project.status() == ProjectStatus::Available
             && (self.worktrees_visible(root) || self.git.worktrees.unchecked.contains(&root))
             && !self.state.project_creation_pending(root))

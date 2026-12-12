@@ -5,8 +5,11 @@ use muxy_ui::tr;
 
 use crate::model::AppModel;
 
-pub(super) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let project = model.state.current_project().id;
+pub(super) fn button(
+    project: muxy_protocol::ProjectId,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
     super::titlebar::icon_button(
         "project-layouts",
         Icon::LayoutSplit,

@@ -29,7 +29,7 @@ fn install(model: &mut AppModel, cx: &mut Context<AppModel>) -> OpenRequest {
     model.register_extension_surfaces(cx);
     model.settings.openers.project_target = Some("com.microsoft.VSCode".into());
     model.settings.openers.file = "system.editor".into();
-    let pane = model.state.home().tabs[0].panes[0].id;
+    let pane = first_project(&model.state).tabs[0].panes[0].id;
     let context = model.opener_context(pane).unwrap();
     OpenRequest {
         target: Target::File(FileLocation {
@@ -52,8 +52,8 @@ fn chooser(model: &Entity<AppModel>, cx: &VisualTestContext) -> Entity<muxy_ui::
 
 #[gpui::test]
 fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().unwrap();
-    state.open_terminal_tab(state.home().id).unwrap();
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.run_until_parked();
@@ -85,7 +85,7 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
     picker.update(cx, |_, cx| cx.emit(PickerEvent::Dismissed));
     model.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
-        assert_eq!(model.state.home().tabs.len(), 1);
+        assert_eq!(first_project(&model.state).tabs.len(), 1);
         assert!(model.settings.openers.file_rules.is_empty());
     });
     model.update(cx, |model, cx| {
@@ -133,7 +133,11 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
             model.overlay.is_none(),
             "saved default bypasses the chooser"
         );
-        assert_eq!(model.state.home().tabs.len(), 2, "singleton tab reused");
+        assert_eq!(
+            first_project(&model.state).tabs.len(),
+            2,
+            "singleton tab reused"
+        );
     });
     model.update(cx, |model, cx| {
         model.settings.openers.always_ask = true;
@@ -144,8 +148,8 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
 
 #[gpui::test]
 fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().unwrap();
-    state.open_terminal_tab(state.home().id).unwrap();
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.run_until_parked();
@@ -165,7 +169,8 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
         cx.emit(PickerEvent::Confirmed(PickerSelection::new("preview:open")));
     });
     model.read_with(cx, |model, _| {
-        let PaneContent::Webview(page) = &model.state.home().tabs.last().unwrap().panes[0].content
+        let PaneContent::Webview(page) =
+            &first_project(&model.state).tabs.last().unwrap().panes[0].content
         else {
             panic!("remaining extension")
         };
@@ -191,8 +196,8 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
 
 #[gpui::test]
 fn file_rule_settings_edit_custom_types_and_persist_priority(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().unwrap();
-    state.open_terminal_tab(state.home().id).unwrap();
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = preferences::settings_tab(boot, cx);
     model.update(cx, |model, cx| {
@@ -257,8 +262,8 @@ fn renamed_file_rules_keep_priority_when_replacing_an_existing_pattern(cx: &mut 
     use crate::model::preferences::Change;
     use muxy_app_core::opener::{FileResolution, resolve_file};
 
-    let mut state = AppState::bootstrap().unwrap();
-    state.open_terminal_tab(state.home().id).unwrap();
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     model.update(cx, |model, cx| {

@@ -5,6 +5,7 @@ fn listed(model: &AppModel) -> Vec<TabId> {
     model
         .state
         .current_project()
+        .expect("project")
         .listed_tabs()
         .map(|tab| tab.id)
         .collect()
@@ -134,8 +135,8 @@ fn a_dragged_tab_trades_places_only_past_its_neighbors_middle(cx: &mut TestAppCo
 
 #[gpui::test]
 fn every_spot_inside_the_tab_marks_where_a_dragged_pane_would_land(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let tab = state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
     let left = state.window().active_pane.expect("pane");
     let right = state.split_pane(left, Direction::Right).expect("split");
     for (index, pane) in [left, right].iter().enumerate() {
@@ -199,10 +200,10 @@ fn a_tab_dropped_where_nothing_changes_marks_its_own_place_and_stays(cx: &mut Te
     view.read_with(cx, |model, _| {
         assert_eq!(listed(model), [a, b]);
         assert_eq!(
-            model.state.home().groups().is_some(),
-            before.home().groups().is_some()
+            first_project(&model.state).groups().is_some(),
+            first_project(&before).groups().is_some()
         );
-        assert!(model.state.home().groups().is_none());
+        assert!(first_project(&model.state).groups().is_none());
         assert!(!model.layout_drag_pending());
     });
 }

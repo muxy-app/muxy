@@ -165,7 +165,7 @@ fn forget_closed(shared: &Shared, ui: &mut Ui) {
         shared
             .state
             .as_ref()
-            .and_then(|state| state.projects.get(&state.active))
+            .and_then(State::active_project)
             .is_some_and(|project| project.tabs.iter().any(|tab| tab.panes.contains_key(&pane)))
     };
     let gone = match &ui.overlay {

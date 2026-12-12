@@ -119,11 +119,10 @@ pub(super) fn pruning_fixture() -> (AppState, ProjectId, [ProjectId; 3], tempfil
             ServerId::local(),
             &muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::from_u128(1),
-                home: state.home().id,
+                home_directory: local_home_directory(),
                 revision: 1,
                 projects,
                 next: None,
-                legacy_home: None,
             },
         )
         .expect("catalog");
@@ -162,7 +161,7 @@ fn sync_prunes_empty_worktrees_without_allowing_tabs_during_reconciliation(
         assert_cannot_open_tabs(&mut model.state, missing);
         let mut page = muxy_protocol::CatalogPage {
             server: muxy_protocol::ServerIdentity::from_u128(1),
-            home: model.state.home().id,
+            home_directory: local_home_directory(),
             revision: model.state.catalog_revision(ServerId::local()) + 1,
             projects: model
                 .state
@@ -171,7 +170,6 @@ fn sync_prunes_empty_worktrees_without_allowing_tabs_during_reconciliation(
                 .map(muxy_app_core::Project::descriptor)
                 .collect(),
             next: None,
-            legacy_home: None,
         };
         page.projects.push(missing_record);
         model.receive_catalog(ServerId::local(), Ok(page.clone()), cx);
@@ -284,11 +282,10 @@ fn worktree_sync_never_prunes_projects_added_after_the_listing_started(cx: &mut 
             ServerId::local(),
             Ok(muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::from_u128(1),
-                home: model.state.home().id,
+                home_directory: local_home_directory(),
                 revision: model.state.catalog_revision(ServerId::local()) + 1,
                 projects,
                 next: None,
-                legacy_home: None,
             }),
             cx,
         );
@@ -458,7 +455,9 @@ fn a_failed_worktree_creation_is_reported_after_moving_elsewhere_and_clears_its_
             cx,
         );
         assert_eq!(model.worktree_creations(root).count(), 1);
-        model.select_project(model.state.home().id, cx);
+        let other = model.state.projects()[0].id;
+        assert_ne!(other, root);
+        model.select_project(other, cx);
         model.receive_git(
             &muxy_protocol::GitRequest {
                 project: root,
@@ -746,12 +745,13 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
         in_order(&order, cx),
         "without recent order: the project itself, then its worktrees in sidebar order"
     );
-    let home = view.read_with(cx, |model, _| model.state.home().id);
-    assert_eq!(row_top(home, cx), None, "other projects are not listed");
+    let other = view.read_with(cx, |model, _| model.state.projects()[0].id);
+    assert_ne!(other, root);
+    assert_eq!(row_top(other, cx), None, "other projects are not listed");
     cx.simulate_keystrokes("down enter");
     view.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
-        assert_eq!(model.state.current_project().id, below);
+        assert_eq!(model.state.current_project_id(), Some(below));
     });
 
     view.update(cx, |model, cx| {
@@ -767,7 +767,7 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
     cx.simulate_keystrokes("down enter");
     view.read_with(cx, |model, _| {
         assert_eq!(
-            model.state.current_project().id,
+            model.state.current_project_id().expect("first"),
             first,
             "down and return goes back to the previous worktree"
         );
@@ -795,15 +795,8 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
             model.state.project(removed).is_some(),
             "nothing is removed yet"
         );
-        assert_eq!(model.state.current_project().id, first);
+        assert_eq!(model.state.current_project_id(), Some(first));
     });
-
-    view.update(cx, |model, cx| {
-        model.dismiss_overlay(cx);
-        model.select_project(model.state.home().id, cx);
-    });
-    cx.simulate_keystrokes(SWITCH_WORKTREE);
-    assert!(switcher(&view, cx).is_none(), "Home has no worktrees");
 }
 
 fn open_worktree_switcher(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Entity<Picker> {
@@ -873,11 +866,10 @@ fn worktree_switcher_refreshes_catalog_without_losing_query_or_selection(cx: &mu
             ServerId::local(),
             Ok(muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::from_u128(1),
-                home: model.state.home().id,
+                home_directory: local_home_directory(),
                 revision: model.state.catalog_revision(ServerId::local()) + 1,
                 projects,
                 next: None,
-                legacy_home: None,
             }),
             cx,
         );
@@ -903,7 +895,11 @@ fn worktree_switcher_refreshes_catalog_without_losing_query_or_selection(cx: &mu
     );
     cx.simulate_keystrokes("enter");
     assert_eq!(
-        view.read_with(cx, |model, _| model.state.current_project().id),
+        view.read_with(cx, |model, _| model
+            .state
+            .current_project()
+            .expect("selected")
+            .id),
         selected
     );
     open_worktree_switcher(&view, cx);
@@ -1017,7 +1013,6 @@ fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_wor
     cx: &mut TestAppContext,
 ) {
     let (mut state, root, [worktree, ..], _directory) = pruning_fixture();
-    let home = state.home().id;
     state.select_project(worktree).expect("worktree");
     let (boot, _) = stub_boot(state);
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
@@ -1048,22 +1043,13 @@ fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_wor
     cx.simulate_keystrokes("escape");
     assert_eq!(form(&view, cx), None, "the picker also focuses the form");
 
-    for setup in [
-        Box::new(move |model: &mut AppModel, cx: &mut Context<AppModel>| {
-            model.select_project(home, cx);
-        }) as Box<dyn Fn(&mut AppModel, &mut Context<AppModel>)>,
-        Box::new(move |model, cx| {
-            model.select_project(root, cx);
-            model.toggle_worktree_visibility(root, cx);
-        }),
-    ] {
-        view.update(cx, |model, cx| {
-            model.dismiss_overlay(cx);
-            setup(model, cx);
-        });
-        cx.simulate_keystrokes(NEW_WORKTREE);
-        assert_eq!(form(&view, cx), None);
-    }
+    view.update(cx, |model, cx| {
+        model.dismiss_overlay(cx);
+        model.select_project(root, cx);
+        model.toggle_worktree_visibility(root, cx);
+    });
+    cx.simulate_keystrokes(NEW_WORKTREE);
+    assert_eq!(form(&view, cx), None);
 }
 
 #[gpui::test]

@@ -51,7 +51,9 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
     let _ = window;
     let project = model.state.current_project();
     let buttons = model.appearance.top_bar_buttons_visible;
-    let available = buttons && project.status() == muxy_app_core::ProjectStatus::Available;
+    let available = buttons
+        && project
+            .is_some_and(|project| project.status() == muxy_app_core::ProjectStatus::Available);
     let existing_count = if available {
         model.existing_terminal_count()
     } else {
@@ -59,11 +61,13 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
     };
     let browser = available && model.browser_enabled();
     let layouts = available && model.has_project_layouts();
-    let zoom_tab = project.tabs.iter().find(|tab| {
-        available
-            && !model.appearance.pane_headers
-            && Some(tab.id) == model.active_tab()
-            && (tab.zoomed.is_some() || tab.panes.len() > 1)
+    let zoom_tab = project.and_then(|project| {
+        project.tabs.iter().find(|tab| {
+            available
+                && !model.appearance.pane_headers
+                && Some(tab.id) == model.active_tab()
+                && (tab.zoomed.is_some() || tab.panes.len() > 1)
+        })
     });
     let settings = model.settings_button_in_top_bar();
     let rail = super::rail::toggle(model, cx);
@@ -105,9 +109,10 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
                 cx,
             ))
         })
-        .when(layouts, |bar| {
-            bar.child(super::project_layouts::button(model, cx))
-        })
+        .when_some(
+            layouts.then(|| project.map(|project| project.id)).flatten(),
+            |bar, project| bar.child(super::project_layouts::button(project, model, cx)),
+        )
         .child(model.extension_toolbar(cx))
         .when(buttons, |bar| {
             bar.child(super::agent_sessions::button(model, cx))

@@ -188,8 +188,10 @@ impl AppModel {
     }
 
     fn existing_terminals(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.dialogs.is_open() {
-            self.open_session_picker(self.state.current_project().id, cx);
+        if !self.dialogs.is_open()
+            && let Some(project) = self.state.current_project_id()
+        {
+            self.open_session_picker(project, cx);
         }
     }
 
@@ -483,7 +485,12 @@ impl AppModel {
         let tab_focused = self.appearance.layout == muxy_app_core::settings::AppLayout::TabFocused
             && !self.extension_sidebar_active();
         let sidebar_width = self.sidebar_width();
-        let header = if tab_focused || self.state.current_project().groups().is_some() {
+        let header = if tab_focused
+            || self
+                .state
+                .current_project()
+                .is_some_and(|project| project.groups().is_some())
+        {
             super::tab_sidebar::titlebar(self, sidebar_width, window, actions, cx)
         } else {
             tab_strip::tab_strip(self, sidebar_width, window, (actions, actions_width), cx)
@@ -603,7 +610,51 @@ fn sidebar_divider(model: &AppModel, sidebar_width: f32, window: &Window) -> gpu
 fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
-    let missing = model.state.current_project().status() == muxy_app_core::ProjectStatus::Missing;
+    let (title, detail, actions) = match model.state.current_project() {
+        None => (
+            tr!("No projects"),
+            tr!("Add a project or open a terminal in your home folder."),
+            vec![
+                empty_button(
+                    "empty-add-project",
+                    tr!("Add Project"),
+                    ShortcutId::AddProject,
+                    true,
+                    model,
+                    cx.listener(|model, _, window, cx| model.open_project_picker(window, cx)),
+                ),
+                empty_button(
+                    "empty-new-home-tab",
+                    tr!("New Home Tab"),
+                    ShortcutId::NewHomeTab,
+                    false,
+                    model,
+                    cx.listener(|model, _, _, cx| {
+                        model.new_home_tab(muxy_app_core::ServerId::local(), cx);
+                    }),
+                ),
+            ],
+        ),
+        Some(project) if project.status() == muxy_app_core::ProjectStatus::Missing => (
+            tr!("Project folder is missing"),
+            tr!(
+                "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs."
+            ),
+            Vec::new(),
+        ),
+        Some(project) => (
+            tr!("No tabs in %@", &project.name),
+            tr!("Open a new terminal tab to start working in this project."),
+            vec![empty_button(
+                "empty-new-tab",
+                tr!("New Tab"),
+                ShortcutId::NewTab,
+                true,
+                model,
+                cx.listener(|model, _, _, cx| model.new_tab(cx)),
+            )],
+        ),
+    };
     div()
         .bg(theme.bg)
         .size_full()
@@ -621,7 +672,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
             div()
                 .text_size(m.font_headline())
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(accessibility::label("empty-title", if missing { tr!("Project folder is missing") } else { tr!("No tabs in %@", &model.state.current_project().name) })),
+                .child(accessibility::label("empty-title", title)),
         )
         .child(
             div()
@@ -629,34 +680,69 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                 .text_center()
                 .text_size(m.font_body())
                 .text_color(theme.fg_muted)
-                .child(accessibility::label("empty-detail", if missing { tr!("This project’s folder could not be found. Remove the project from the sidebar to clear its tabs.") } else { tr!("Open a new terminal tab to start working in this project.") })),
+                .child(accessibility::label("empty-detail", detail)),
         )
-        .when(!missing, |view| view.child(
-            div()
-                .id("empty-new-tab")
-                .role(Role::Button)
-                .accessibility_id("empty-new-tab")
-                .aria_label(tr!("New Tab"))
-                .flex()
-                .items_center()
-                .gap(m.spacing4())
-                .px(m.spacing6())
-                .py(m.spacing3())
-                .rounded(m.radius_md())
-                .bg(gpui::rgb(0x0a_7c_ff))
-                .text_color(gpui::white())
-                .text_size(m.font_body())
-                .cursor_pointer()
-                .hover(|style| style.opacity(0.85))
-                .on_click(cx.listener(|model, _, _, cx| model.new_tab(cx)))
-                .child(tr!("New Tab"))
-                .when_some(model.settings.keymap.chord(ShortcutId::NewTab), |element, chord| element.child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .font_weight(FontWeight::MEDIUM)
-                        .opacity(0.72)
-                        .child(chord.to_string()),
-                )),
-        ))
+        .when(!actions.is_empty(), |view| {
+            view.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(m.spacing4())
+                    .children(actions),
+            )
+        })
+        .into_any_element()
+}
+
+fn empty_button(
+    id: &'static str,
+    label: gpui::SharedString,
+    shortcut: ShortcutId,
+    primary: bool,
+    model: &AppModel,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::AnyElement {
+    let theme = &model.theme;
+    let m = model.metrics;
+    let button = div()
+        .id(id)
+        .role(Role::Button)
+        .accessibility_id(id)
+        .aria_label(label.clone())
+        .flex()
+        .items_center()
+        .gap(m.spacing4())
+        .px(m.spacing6())
+        .py(m.spacing3())
+        .rounded(m.radius_md())
+        .text_size(m.font_body())
+        .cursor_pointer();
+    let button = if primary {
+        button
+            .bg(gpui::rgb(0x0a_7c_ff))
+            .text_color(gpui::white())
+            .hover(|style| style.opacity(0.85))
+    } else {
+        button
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface)
+            .text_color(theme.fg)
+            .hover(|style| style.bg(theme.hover))
+    };
+    button
+        .on_click(on_click)
+        .child(label)
+        .when_some(model.settings.keymap.chord(shortcut), |element, chord| {
+            let hint = div()
+                .text_size(m.font_footnote())
+                .font_weight(FontWeight::MEDIUM);
+            let hint = if primary {
+                hint.opacity(0.72)
+            } else {
+                hint.text_color(theme.fg_muted)
+            };
+            element.child(hint.child(chord.to_string()))
+        })
         .into_any_element()
 }

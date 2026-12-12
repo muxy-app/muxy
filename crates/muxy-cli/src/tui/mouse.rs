@@ -509,7 +509,7 @@ fn select_tab(worker: &Worker, pane: PaneId) -> Result {
     let Some(project) = lock(&worker.shared)
         .state
         .as_ref()
-        .map(|state| state.active)
+        .and_then(|state| state.active)
     else {
         return Ok(());
     };
@@ -517,7 +517,7 @@ fn select_tab(worker: &Worker, pane: PaneId) -> Result {
 }
 
 pub(super) fn focus(worker: &Worker, pane: PaneId) -> Result {
-    let project = {
+    let Some(project) = ({
         let shared = lock(&worker.shared);
         let Some(state) = &shared.state else {
             return Ok(());
@@ -526,6 +526,8 @@ pub(super) fn focus(worker: &Worker, pane: PaneId) -> Result {
             return Ok(());
         }
         state.active
+    }) else {
+        return Ok(());
     };
     worker.send(Action::SelectPane(project, pane))
 }

@@ -33,10 +33,11 @@ impl Drop for Profile {
 fn reservation_survives_restart_before_pty_start() -> TestResult {
     let profile = Profile::new()?;
     let registry = profile.open()?;
+    let project = crate::test_support::add_project(&registry);
     let operation = OperationId::new();
     let info = SessionInfo {
         id: registry.reserve_start()?,
-        project: registry.home_project(),
+        project,
         directory: ServerPath::from(crate::test_support::folder()),
     };
     registry.catalog.reserve(operation, &info)?;
@@ -63,9 +64,48 @@ fn reservation_survives_restart_before_pty_start() -> TestResult {
 }
 
 #[test]
+fn failed_marker_removal_cannot_replay_an_unstarted_shell_as_a_success() -> TestResult {
+    let profile = Profile::new()?;
+    let registry = profile.open()?;
+    let home = registry.read_catalog(None, None)?.home;
+    let operation = OperationId::new();
+    let create = |registry: &Registry, token| {
+        registry.create_project_session(home, token, &profile.0, Size { cols: 80, rows: 24 })
+    };
+    let marker = profile.0.join("sessions/home-placeholder.json");
+    fs::remove_file(&marker)?;
+    fs::create_dir(&marker)?;
+    assert_eq!(
+        create(&registry, operation).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    assert!(registry.list().is_empty());
+    fs::remove_dir(&marker)?;
+    assert_eq!(
+        create(&registry, operation).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    assert_eq!(
+        registry.list_project_sessions(home, None, None)?.sessions[0].status,
+        SessionStatus::Unavailable
+    );
+    drop(registry);
+    let registry = profile.open()?;
+    assert_eq!(
+        create(&registry, operation).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    let created = create(&registry, OperationId::new())?;
+    assert!(registry.handle(created.id).is_some());
+    registry.shutdown();
+    Ok(())
+}
+
+#[test]
 fn failed_catalog_replace_does_not_publish_or_forget_a_mutation() -> TestResult {
     let profile = Profile::new()?;
     let registry = profile.open()?;
+    let project = crate::test_support::add_project(&registry);
     let before = registry.read_catalog(None, None)?;
     let path = profile.0.join("sessions/catalog.json");
     let backup = profile.0.join("catalog.backup");
@@ -74,7 +114,7 @@ fn failed_catalog_replace_does_not_publish_or_forget_a_mutation() -> TestResult 
     let intent = ProjectIntent {
         operation: OperationId::new(),
         mutation: ProjectMutation::Patch {
-            project: before.home,
+            project,
             patch: ProjectPatch::Name("Saved".into()),
         },
     };
@@ -83,7 +123,13 @@ fn failed_catalog_replace_does_not_publish_or_forget_a_mutation() -> TestResult 
     fs::remove_dir(&path)?;
     fs::rename(&backup, &path)?;
     registry.mutate_project(&intent)?;
-    assert_eq!(registry.read_catalog(None, None)?.projects[0].name, "Saved");
+    assert!(
+        registry
+            .read_catalog(None, None)?
+            .projects
+            .iter()
+            .any(|entry| entry.id == project && entry.name == "Saved")
+    );
     Ok(())
 }
 
@@ -91,7 +137,7 @@ fn failed_catalog_replace_does_not_publish_or_forget_a_mutation() -> TestResult 
 fn a_moved_session_leaves_its_old_project_and_survives_restart() -> TestResult {
     let profile = Profile::new()?;
     let registry = profile.open()?;
-    let home = registry.home_project();
+    let target = crate::test_support::add_project(&registry);
     let folder = profile.0.join("app");
     fs::create_dir(&folder)?;
     let app = muxy_protocol::ProjectDescriptor {
@@ -117,25 +163,25 @@ fn a_moved_session_leaves_its_old_project_and_survives_restart() -> TestResult {
     )?;
     let revision = registry.sessions_revision();
 
-    registry.move_session(info.id, home)?;
+    registry.move_session(info.id, target)?;
     assert!(registry.sessions_revision() > revision);
     let revision = registry.sessions_revision();
-    registry.move_session(info.id, home)?;
+    registry.move_session(info.id, target)?;
     assert_eq!(registry.sessions_revision(), revision);
 
     assert_eq!(registry.catalog.owned(app.id), Vec::new());
-    assert_eq!(registry.catalog.owned(home), vec![info.id]);
+    assert_eq!(registry.catalog.owned(target), vec![info.id]);
     assert!(
         registry
             .list_project_sessions(app.id, None, None)?
             .sessions
             .is_empty()
     );
-    let listed = registry.list_project_sessions(home, None, None)?.sessions;
+    let listed = registry.list_project_sessions(target, None, None)?.sessions;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].info.id, info.id);
-    assert_eq!(listed[0].info.project, home);
-    assert_eq!(registry.list()[0].project, home);
+    assert_eq!(listed[0].info.project, target);
+    assert_eq!(registry.list()[0].project, target);
 
     registry.mutate_project(&ProjectIntent {
         operation: OperationId::new(),
@@ -143,17 +189,17 @@ fn a_moved_session_leaves_its_old_project_and_survives_restart() -> TestResult {
     })?;
     assert!(registry.handle(info.id).is_some());
     assert_eq!(
-        registry.list_project_sessions(home, None, None)?.sessions[0].status,
+        registry.list_project_sessions(target, None, None)?.sessions[0].status,
         SessionStatus::Live
     );
     registry.shutdown();
     drop(registry);
 
     let registry = profile.open()?;
-    let listed = registry.list_project_sessions(home, None, None)?.sessions;
+    let listed = registry.list_project_sessions(target, None, None)?.sessions;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].info.id, info.id);
-    assert_eq!(listed[0].info.project, home);
+    assert_eq!(listed[0].info.project, target);
     Ok(())
 }
 
@@ -161,7 +207,13 @@ fn a_moved_session_leaves_its_old_project_and_survives_restart() -> TestResult {
 fn a_session_moves_only_to_a_project_that_exists() -> TestResult {
     let profile = Profile::new()?;
     let registry = profile.open()?;
-    let info = registry.create(&crate::test_support::folder(), Size { cols: 80, rows: 24 })?;
+    let project = crate::test_support::add_project(&registry);
+    let info = registry.create_project_session(
+        project,
+        OperationId::new(),
+        &crate::test_support::folder(),
+        Size { cols: 80, rows: 24 },
+    )?;
     let missing = muxy_protocol::ProjectId::new();
     assert_eq!(
         registry
@@ -171,14 +223,11 @@ fn a_session_moves_only_to_a_project_that_exists() -> TestResult {
     );
     assert_eq!(
         registry
-            .move_session(
-                SessionId::from(std::num::NonZeroU64::MAX),
-                registry.home_project()
-            )
+            .move_session(SessionId::from(std::num::NonZeroU64::MAX), project)
             .map_err(|error| error.code()),
         Err(ErrorCode::UnknownSession)
     );
-    assert_eq!(registry.list()[0].project, registry.home_project());
+    assert_eq!(registry.list()[0].project, project);
     registry.shutdown();
     Ok(())
 }

@@ -21,3 +21,10 @@ mod tabs;
 mod terminal_preferences;
 mod webview;
 mod workspaces;
+
+pub(crate) fn state_with_project()
+-> Result<(muxy_app_core::AppState, muxy_app_core::ProjectId), muxy_app_core::AppError> {
+    let mut state = muxy_app_core::AppState::bootstrap()?;
+    let project = state.add_project(muxy_app_core::ServerId::local(), std::env::temp_dir())?;
+    Ok((state, project))
+}

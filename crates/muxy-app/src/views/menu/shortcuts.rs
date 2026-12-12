@@ -32,11 +32,10 @@ fn tab_shortcut(action: TabAction) -> Option<ShortcutId> {
 
 impl Command {
     pub(crate) fn shortcut(self, model: &AppModel, cx: &App) -> Option<String> {
-        let current = model.state.current_project().id;
+        let current_id = model.state.current_project_id();
+        let current_server = model.status_server();
         let action = match self {
-            Self::AddProject(server) if server == model.state.current_project().server_id => {
-                Some(ShortcutId::AddProject)
-            }
+            Self::AddProject(server) if current_server == server => Some(ShortcutId::AddProject),
             Self::AgentsPanel(_) => Some(ShortcutId::ToggleAgentsPanel),
             Self::TerminalCopy(_) => Some(ShortcutId::Copy),
             Self::TerminalPaste(_) => Some(ShortcutId::Paste),
@@ -62,17 +61,19 @@ impl Command {
             Self::BrowserInspect(pane) if model.active_pane() == Some(pane) => {
                 Some(ShortcutId::BrowserInspect)
             }
-            Self::CopyPath(id) if current == id => Some(ShortcutId::CopyProjectPath),
-            Self::RevealPath(id) if current == id => Some(ShortcutId::RevealProject),
-            Self::EditProject(id, Field::Name) if current == id => Some(ShortcutId::RenameProject),
-            Self::RemoveProject(id) if current == id => Some(ShortcutId::RemoveProject),
-            Self::ProjectLayouts(id) if current == id => Some(ShortcutId::ApplyLayout),
-            Self::NewProjectTab(id) if current == id => Some(ShortcutId::NewTab),
-            Self::Worktrees(id) if model.current_parent_project() == id => {
+            Self::CopyPath(id) if current_id == Some(id) => Some(ShortcutId::CopyProjectPath),
+            Self::RevealPath(id) if current_id == Some(id) => Some(ShortcutId::RevealProject),
+            Self::EditProject(id, Field::Name) if current_id == Some(id) => {
+                Some(ShortcutId::RenameProject)
+            }
+            Self::RemoveProject(id) if current_id == Some(id) => Some(ShortcutId::RemoveProject),
+            Self::ProjectLayouts(id) if current_id == Some(id) => Some(ShortcutId::ApplyLayout),
+            Self::NewProjectTab(id) if current_id == Some(id) => Some(ShortcutId::NewTab),
+            Self::Worktrees(id) if model.current_parent_project() == Some(id) => {
                 Some(ShortcutId::ToggleWorktrees)
             }
             Self::FocusProject(None) => Some(ShortcutId::ToggleProjectFocus),
-            Self::FocusProject(Some(id)) if model.current_parent_project() == id => {
+            Self::FocusProject(Some(id)) if model.current_parent_project() == Some(id) => {
                 Some(ShortcutId::ToggleProjectFocus)
             }
             Self::NewWorkspace(None) => Some(ShortcutId::NewWorkspace),

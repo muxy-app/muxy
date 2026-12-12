@@ -2,9 +2,11 @@ use super::*;
 use muxy_app_core::TabCloseScope;
 
 fn fixture() -> (AppState, [TabId; 4]) {
-    let mut state = AppState::bootstrap().expect("state");
-    let ids = std::array::from_fn(|_| state.open_terminal_tab(state.home().id).expect("tab"));
-    state.select_tab(state.home().id, ids[2]).expect("select");
+    let mut state = state_with_project();
+    let ids = std::array::from_fn(|_| state.open_terminal_tab(project_id(&state)).expect("tab"));
+    state
+        .select_tab(project_id(&state), ids[2])
+        .expect("select");
     (state, ids)
 }
 
@@ -12,7 +14,7 @@ fn fixture() -> (AppState, [TabId; 4]) {
 fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut TestAppContext) {
     let (mut state, ids) = fixture();
     for index in [0, 1, 3] {
-        let pane = state.home().tabs[index].panes[0].id;
+        let pane = first_project(&state).tabs[index].panes[0].id;
         state
             .set_pane_session(pane, SessionId::new(index as u64 + 10))
             .expect("session");
@@ -42,7 +44,7 @@ fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut Tes
         assert!(!cx.has_pending_prompt());
         view.read_with(cx, |model, _| {
             assert_eq!(
-                model.state.home().tabs.len(),
+                first_project(&model.state).tabs.len(),
                 if answer == "Cancel" { 4 } else { 1 }
             );
             assert_eq!(model.active_tab(), Some(ids[2]));

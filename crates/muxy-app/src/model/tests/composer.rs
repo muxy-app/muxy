@@ -21,9 +21,9 @@ fn attached_composer(
     &mut VisualTestContext,
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let pane = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let pane = first_project(&state).tabs[0].panes[0].id;
     let session = SessionId::new(12).expect("session");
     state
         .set_pane_session(pane, Some(session))
@@ -129,9 +129,9 @@ fn composer_delivery_preserves_edits_and_failures_then_clears_confirmed_draft(
 
 #[gpui::test]
 fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let first = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right).expect("split");
     let third = state.split_pane(second, Direction::Right).expect("split");
     for (pane, id) in [(first, 31), (second, 31), (third, 32)] {
@@ -202,9 +202,9 @@ fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut
 
 #[gpui::test]
 fn switching_panes_clears_the_composer_error(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let first = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right).expect("split");
     state.focus_pane(first).expect("focus");
     let (boot, _requests) = stub_boot(state);

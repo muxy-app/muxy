@@ -66,7 +66,24 @@ fn new(client: &Client, directory: Option<PathBuf>) -> Result {
         Some(directory) => directory,
         None => env::current_dir()?,
     };
-    let info = client.create_session(&directory, SIZE)?;
+    let catalog = client.catalog()?;
+    let project = if let Some(project) = catalog.projects.first() {
+        project.id
+    } else {
+        let project =
+            muxy_protocol::ProjectDescriptor::new(muxy_protocol::ServerPath::from(&directory), []);
+        client.mutate_project(muxy_protocol::ProjectIntent {
+            operation: muxy_protocol::OperationId::new(),
+            mutation: muxy_protocol::ProjectMutation::Create(project.clone()),
+        })?;
+        project.id
+    };
+    let info = client.create_project_session(
+        project,
+        muxy_protocol::OperationId::new(),
+        &directory,
+        SIZE,
+    )?;
     writeln!(io::stdout(), "{}", info.id.get())?;
     Ok(())
 }

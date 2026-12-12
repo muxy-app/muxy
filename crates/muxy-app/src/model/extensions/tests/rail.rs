@@ -1,15 +1,14 @@
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use muxy_app_core::AppState;
 use muxy_app_core::extensions::{Extension, Manifest};
 use serde_json::json;
 
 use super::super::{Call, Placement, Reply};
 use crate::model::AppModel;
 use crate::model::preferences::Change;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{state_with_project, stub_boot};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, _| {
         let manifest: Manifest = serde_json::from_value(json!({
@@ -54,7 +53,7 @@ fn set_rail_item(
             owner: "sample".into(),
             epoch: model.extensions.epoch_for("sample"),
             generation: model.servers.local.generation,
-            project: model.state.current_project().id,
+            project: model.state.current_project_id().expect("project"),
             verb: "rail.set".into(),
             args,
             reply: Reply::Script(1, reply),

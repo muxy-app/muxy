@@ -13,7 +13,7 @@ use crate::views::menu::Command;
 use crate::views::overlays::Overlay;
 
 fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_home());
     let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     model.update(cx, |model, _| model.ai.installed = PROVIDERS.to_vec());
     (model, cx)
@@ -270,19 +270,14 @@ fn each_task_says_what_the_agent_is_picked_for() {
 fn an_agent_starts_in_a_home_tab_at_the_workspace_with_its_prompt(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {
-        let tabs = model
-            .state
-            .server_home(ServerId::local())
-            .expect("home")
-            .tabs
-            .len();
+        let tabs = home_project(&model.state).tabs.len();
         model
             .start_agent_for_test(provider("claude").expect("claude"), &AgentTask::Create, cx)
             .expect("start");
         assert!(model.overlay.is_none(), "the picker closed");
-        let home = model.state.server_home(ServerId::local()).expect("home");
+        let home = home_project(&model.state);
         assert_eq!(home.tabs.len(), tabs + 1);
-        assert_eq!(model.state.current_project().id, home.id);
+        assert_eq!(model.state.current_project_id(), Some(home.id));
         let root = model.path.with_file_name("extension-workspace");
         let pane = model.active_pane().expect("pane");
         let command = model
@@ -337,7 +332,7 @@ fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppC
     open_picker(&model, cx);
     model.update(cx, |model, cx| {
         let claude = provider("claude").expect("claude");
-        let tabs = model.state.current_project().tabs.len();
+        let tabs = model.state.current_project().expect("project").tabs.len();
         let saved = std::mem::replace(&mut model.path, unsaveable);
         model
             .start_agent_for_test(claude, &AgentTask::Create, cx)
@@ -347,7 +342,10 @@ fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppC
             panic!("the picker closed although no terminal opened");
         };
         assert_eq!(open.attempt, 0, "another agent can be picked");
-        assert_eq!(model.state.current_project().tabs.len(), tabs);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            tabs
+        );
 
         model
             .start_agent_for_test(claude, &AgentTask::Create, cx)
@@ -516,7 +514,7 @@ fn a_status_shows_only_that_extensions_load_errors(cx: &mut TestAppContext) {
 fn a_folder_with_control_characters_is_refused_before_anything_is_typed(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {
-        let tabs = model.state.current_project().tabs.len();
+        let tabs = model.state.current_project().expect("project").tabs.len();
         let task = AgentTask::Edit {
             name: "hello".into(),
             folder: "/work/x\u{3}touch p\r".into(),
@@ -525,7 +523,10 @@ fn a_folder_with_control_characters_is_refused_before_anything_is_typed(cx: &mut
             .start_agent_for_test(provider("claude").expect("claude"), &task, cx)
             .unwrap_err();
         assert!(error.contains("can't be typed"), "{error}");
-        assert_eq!(model.state.current_project().tabs.len(), tabs);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            tabs
+        );
     });
 }
 
@@ -645,8 +646,8 @@ fn a_settings_agent_starts_in_a_home_tab_at_the_profile_with_its_skill(cx: &mut 
             .start_agent_for_test(provider("claude").expect("claude"), &task, cx)
             .expect("start");
         assert!(model.overlay.is_none(), "the picker closed");
-        let home = model.state.server_home(ServerId::local()).expect("home");
-        assert_eq!(model.state.current_project().id, home.id);
+        let home = home_project(&model.state);
+        assert_eq!(model.state.current_project_id(), Some(home.id));
         let skill = muxy_app_core::settings::agent::skill_file(&profile);
         assert_eq!(
             std::fs::read_to_string(&skill).expect("skill"),

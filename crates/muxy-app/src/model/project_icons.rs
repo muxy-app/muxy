@@ -34,10 +34,7 @@ struct Entry {
 }
 
 fn eligible(project: &Project) -> bool {
-    !project.home
-        && project.icon.is_none()
-        && project.logo.is_none()
-        && project.status() == ProjectStatus::Available
+    project.icon.is_none() && project.logo.is_none() && project.status() == ProjectStatus::Available
 }
 
 impl ProjectIcons {
@@ -261,9 +258,6 @@ mod tests {
             let mut moved = project.clone();
             moved.directory = root.path().join("moved");
             assert!(model.project_icons.image(&moved).is_none());
-            let mut home = project.clone();
-            home.home = true;
-            assert!(model.project_icons.image(&home).is_none());
             model
                 .state
                 .set_project_icon(id, Some("sf:star".into()))

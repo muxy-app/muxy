@@ -8,7 +8,6 @@ mod error;
 pub mod extension_link;
 pub mod extensions;
 mod groups;
-mod home;
 mod ids;
 mod layout;
 pub mod localization;

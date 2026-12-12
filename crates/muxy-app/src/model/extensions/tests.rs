@@ -5,13 +5,13 @@ mod project_icons;
 mod rail;
 
 use super::*;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{first_project, project_id, state_with_project, stub_boot};
 use gpui::TestAppContext;
 use muxy_app_core::{AppState, TabId};
 
 #[gpui::test]
 fn exec_consent_preflight_validates_sync_and_async_commands(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.read_with(cx, |model, _| {
         assert_eq!(model.extensions.next, 0);
@@ -21,7 +21,7 @@ fn exec_consent_preflight_validates_sync_and_async_commands(cx: &mut TestAppCont
                 owner: "files".into(),
                 epoch: model.extensions.epoch_for("files"),
                 generation: model.servers.local.generation,
-                project: model.state.home().id,
+                project: project_id(&model.state),
                 verb: verb.into(),
                 args: Value::Null,
                 reply: Reply::Script(1, reply),
@@ -102,7 +102,7 @@ fn exec_consent_preflight_validates_sync_and_async_commands(cx: &mut TestAppCont
 
 #[gpui::test]
 fn a_finished_script_cancels_its_commands_without_a_frame(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update_in(cx, |model, window, cx| {
         let registry = &mut model.extensions.registry;
@@ -117,11 +117,12 @@ fn a_finished_script_cancels_its_commands_without_a_frame(cx: &mut TestAppContex
         );
         registry.set_enabled("files", true).expect("enabled");
         let (reply, _replies) = std::sync::mpsc::sync_channel(4);
+        let home = project_id(&model.state);
         let call = Call {
             owner: "files".into(),
             epoch: model.extensions.epoch_for("files"),
-            generation: model.project_generation(model.state.home().id),
-            project: model.state.home().id,
+            generation: model.project_generation(home),
+            project: home,
             verb: "exec.start".into(),
             args: json!({"id": "1", "argv": ["sleep", "60"]}),
             reply: Reply::Script(7, reply),
@@ -150,11 +151,11 @@ fn a_finished_script_cancels_its_commands_without_a_frame(cx: &mut TestAppContex
 #[gpui::test]
 fn rendering_sends_no_extension_events(cx: &mut TestAppContext) {
     use gpui::Render;
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update_in(cx, |model, window, cx| {
         model.flush_extension_events(window, cx);
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         model.state.open_terminal_tab(home).expect("tab");
         model.extensions.events.sent.borrow_mut().clear();
         let _ = model.render(window, cx);
@@ -173,7 +174,7 @@ fn rendering_sends_no_extension_events(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_terminal_tab_that_cannot_open_leaves_nothing_behind(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let directory = tempfile::tempdir().expect("directory");
     view.update(cx, |model, cx| {
@@ -202,8 +203,8 @@ fn a_terminal_tab_that_cannot_open_leaves_nothing_behind(cx: &mut TestAppContext
 
 #[gpui::test]
 fn extensions_split_tabs_into_groups(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let [a, b, c] = [0, 1, 2].map(|index| {
         let tab = state.open_terminal_tab(home).expect("tab");
         let pane = state.window().active_pane.expect("pane");
@@ -217,15 +218,17 @@ fn extensions_split_tabs_into_groups(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let split = |tab: TabId, beside: TabId, edge: &str| json!({"tabId": tab.to_string(), "besideId": beside.to_string(), "edge": edge});
     let groups = |model: &AppModel| {
-        model.state.home().groups().map_or_else(Vec::new, |groups| {
-            groups
-                .layout()
-                .leaves()
-                .into_iter()
-                .filter_map(|id| groups.group(id))
-                .map(|group| group.tabs().to_vec())
-                .collect::<Vec<_>>()
-        })
+        first_project(&model.state)
+            .groups()
+            .map_or_else(Vec::new, |groups| {
+                groups
+                    .layout()
+                    .leaves()
+                    .into_iter()
+                    .filter_map(|id| groups.group(id))
+                    .map(|group| group.tabs().to_vec())
+                    .collect::<Vec<_>>()
+            })
     };
     view.update(cx, |model, cx| {
         assert_eq!(
@@ -258,7 +261,7 @@ fn extensions_split_tabs_into_groups(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_call_that_waits_for_the_user_says_so(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update_in(cx, |model, window, cx| {
         let (reply, _replies) = std::sync::mpsc::sync_channel(1);
@@ -266,7 +269,7 @@ fn a_call_that_waits_for_the_user_says_so(cx: &mut TestAppContext) {
             owner: "tester".into(),
             epoch: model.extensions.epoch_for("tester"),
             generation: model.servers.local.generation,
-            project: model.state.home().id,
+            project: project_id(&model.state),
             verb: "exec".into(),
             args: json!({"argv": ["git", "status"]}),
             reply: Reply::Script(1, reply),

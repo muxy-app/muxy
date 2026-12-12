@@ -4,8 +4,8 @@ use muxy_protocol::ChannelId;
 mod close_behavior;
 
 fn terminal_state() -> (AppState, PaneId) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     state.prepare_creation(pane, std::path::Path::new("/tmp"));
     state
@@ -63,7 +63,7 @@ fn late_attachment_replies_after_detach_never_discard_the_existing_session(
                     cx,
                 );
             }
-            assert!(model.state.home().tabs.is_empty());
+            assert!(first_project(&model.state).tabs.is_empty());
             assert!(model.state.pending_discards(ServerId::local()).is_empty());
             assert!(
                 model

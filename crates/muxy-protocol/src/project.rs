@@ -89,6 +89,7 @@ pub struct ProjectDescriptor {
     #[n(0)]
     pub id: ProjectId,
     #[n(1)]
+    #[serde(default)]
     pub home: bool,
     #[n(2)]
     pub directory: ServerPath,
@@ -328,8 +329,17 @@ pub struct ProjectIntent {
     pub mutation: ProjectMutation,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CatalogPage {
+    pub server: ServerIdentity,
+    pub home_directory: ServerPath,
+    pub revision: u64,
+    pub projects: Vec<ProjectDescriptor>,
+    pub next: Option<ProjectId>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]
+pub struct WireCatalogPage {
     #[n(0)]
     pub server: ServerIdentity,
     #[n(1)]
@@ -342,6 +352,12 @@ pub struct CatalogPage {
     pub next: Option<ProjectId>,
     #[n(5)]
     pub legacy_home: Option<ProjectId>,
+    #[n(6)]
+    pub home_placeholder: Option<bool>,
+    #[n(7)]
+    pub home_children: Option<Vec<(ProjectId, Option<ProjectKind>)>>,
+    #[n(8)]
+    pub home_directory: Option<ServerPath>,
 }
 
 open_enum! {
@@ -380,9 +396,62 @@ pub struct ProjectSessions {
     pub next: Option<SessionId>,
 }
 
-impl CatalogPage {
+impl WireCatalogPage {
+    pub fn into_catalog(mut self) -> Result<CatalogPage, ErrorCode> {
+        let index = self
+            .projects
+            .iter()
+            .position(|project| project.id == self.home && project.home)
+            .ok_or(ErrorCode::BadRequest)?;
+        let home_directory = match self.home_placeholder {
+            Some(true) => self.projects.remove(index).directory,
+            Some(false) => {
+                self.projects[index].home = false;
+                self.projects[index].directory.clone()
+            }
+            None => self.projects[index].directory.clone(),
+        };
+        if let Some(children) = self.home_children {
+            for (id, kind) in children {
+                let index = self
+                    .projects
+                    .binary_search_by_key(&id, |project| project.id)
+                    .map_err(|_| ErrorCode::BadRequest)?;
+                let child = &mut self.projects[index];
+                if child.parent_id.is_some()
+                    || child.kind.is_some()
+                    || child.id == self.home
+                    || self.home_placeholder != Some(false)
+                {
+                    return Err(ErrorCode::BadRequest);
+                }
+                child.parent_id = Some(self.home);
+                child.kind = kind;
+            }
+        }
+        Ok(CatalogPage {
+            server: self.server,
+            home_directory: self.home_directory.unwrap_or(home_directory),
+            revision: self.revision,
+            projects: self.projects,
+            next: self.next,
+        })
+    }
+
     pub fn validate(&self) -> Result<(), ErrorCode> {
         if self.projects.len() > CATALOG_PAGE_SIZE
+            || self
+                .home_directory
+                .as_ref()
+                .is_some_and(|path| validate_absolute_path(path).is_err())
+            || self.home_children.as_ref().is_some_and(|children| {
+                children.len() > self.projects.len()
+                    || children.iter().any(|(id, _)| {
+                        self.projects
+                            .binary_search_by_key(id, |project| project.id)
+                            .is_err()
+                    })
+            })
             || self
                 .projects
                 .windows(2)

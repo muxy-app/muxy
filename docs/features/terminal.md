@@ -182,7 +182,7 @@ can report with `muxy status`, for example
 A terminal that drops down from the top of the screen from anywhere. Record a
 global shortcut in **Settings → Quick Terminal** first; none is set by default.
 
-It keeps one terminal in Home, hides when it loses focus, and has its own size
+It keeps one terminal in your home folder, hides when it loses focus, and has its own size
 and transparency settings. Click the pin button to keep it open and above other
 windows on every desktop; Muxy remembers the choice. `Cmd+W` closes it and ends
 its terminal, whatever the close setting, unless another pane still shows it.

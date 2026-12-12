@@ -53,7 +53,10 @@ impl AppModel {
             && !self.dialogs.is_open()
             && self.close_request.is_none()
             && self.pending_close.is_none()
-            && self.state.current_project().status() == ProjectStatus::Available
+            && self
+                .state
+                .current_project()
+                .is_some_and(|project| project.status() == ProjectStatus::Available)
     }
 
     pub(crate) fn run_custom_command(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -80,9 +83,13 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> Result<Option<muxy_app_core::TabId>, String> {
         command.validate().map_err(|error| error.to_string())?;
+        let project = self
+            .state
+            .current_project_id()
+            .ok_or_else(|| "no project is open".to_owned())?;
         let opened = self.open_terminal(
             OpenTerminal {
-                project: self.state.current_project().id,
+                project,
                 title: Some(command.name.trim()),
                 command: Some(&command.command),
                 directory: None,

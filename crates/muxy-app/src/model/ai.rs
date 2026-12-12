@@ -218,7 +218,9 @@ impl AppModel {
     }
 
     pub(crate) fn ai_availability(&self, action: Action) -> Availability {
-        let project = self.state.current_project().id;
+        let Some(project) = self.state.current_project_id() else {
+            return Availability::Hidden;
+        };
         let Some(repository) = self.git.projects.get(&project) else {
             return Availability::Hidden;
         };
@@ -288,7 +290,9 @@ impl AppModel {
             }
             Availability::Hidden => return,
         };
-        let project = self.state.current_project().id;
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let Some(summary) = self
             .git
             .projects
@@ -463,7 +467,7 @@ impl AppModel {
             head,
             ..
         } = confirmation;
-        let valid = project == self.state.current_project().id
+        let valid = self.state.current_project_id() == Some(project)
             && matches!(self.ai_availability(action), Availability::Available(_))
             && self
                 .git
@@ -486,7 +490,13 @@ impl AppModel {
         }
         let configured = self.configured_ai_prompt(action, Some(project));
         let instructions = ai_instructions(&configured, additional);
-        let directory = self.state.current_project().directory.clone();
+        let Some(directory) = self
+            .state
+            .current_project()
+            .map(|project| project.directory.clone())
+        else {
+            return;
+        };
         self.ai.next += 1;
         let id = self.ai.next;
         let cancellation = self.ai.start(project, id, action);
@@ -538,7 +548,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.ai.finish(project, id);
-        let elsewhere = (project != self.state.current_project().id)
+        let elsewhere = (self.state.current_project_id() != Some(project))
             .then(|| {
                 self.state
                     .project(project)

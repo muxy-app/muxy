@@ -1,5 +1,7 @@
 use crate::{Client, ClientError, Request};
-use muxy_protocol::{CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody, Size};
+use muxy_protocol::{
+    CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody, Size, WireCatalogPage,
+};
 use std::time::Duration;
 
 impl Client {
@@ -69,11 +71,11 @@ impl Client {
         crate::catalog::consistent_async(|| self.catalog_snapshot_async()).await
     }
 
-    async fn catalog_page_async(
+    pub async fn catalog_page_async(
         &self,
         after: Option<ProjectId>,
         revision: Option<u64>,
-    ) -> Result<CatalogPage, ClientError> {
+    ) -> Result<WireCatalogPage, ClientError> {
         let page = self
             .request_async(
                 RequestBody::ReadCatalog { after, revision },
@@ -103,6 +105,6 @@ impl Client {
                 .await?;
             crate::catalog::append_page(&mut result, page, after)?;
         }
-        Ok(result)
+        result.into_catalog().map_err(ClientError::Invalid)
     }
 }

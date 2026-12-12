@@ -4,14 +4,14 @@ use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEven
 use ratatui::layout::Position;
 
 use super::mouse;
-use crate::state::Result;
+use crate::state::{Result, State};
 use crate::ui::menu::{Command, Item, Menu};
 use crate::ui::{Mode, Overlay, Ui};
 use crate::worker::{Action, Worker, lock};
 
 pub(super) fn pane(worker: &Worker, ui: &mut Ui, pane: PaneId, at: Position) {
     let shared = lock(&worker.shared);
-    let Some(tab) = shared.state.as_ref().and_then(crate::state::State::tab) else {
+    let Some(tab) = shared.state.as_ref().and_then(State::tab) else {
         return;
     };
     let live = shared
@@ -57,11 +57,7 @@ pub(super) fn pane(worker: &Worker, ui: &mut Ui, pane: PaneId, at: Position) {
 
 pub(super) fn tab(worker: &Worker, ui: &mut Ui, pane: PaneId, at: Position) {
     let shared = lock(&worker.shared);
-    let Some(project) = shared
-        .state
-        .as_ref()
-        .and_then(|state| state.projects.get(&state.active))
-    else {
+    let Some(project) = shared.state.as_ref().and_then(State::active_project) else {
         return;
     };
     let Some(index) = project
@@ -155,7 +151,7 @@ pub(super) fn run(command: Command, worker: &Worker, ui: &mut Ui) -> Result {
             let text = lock(&worker.shared)
                 .state
                 .as_ref()
-                .and_then(|state| state.projects.get(&state.active))
+                .and_then(State::active_project)
                 .and_then(|project| {
                     project
                         .tabs

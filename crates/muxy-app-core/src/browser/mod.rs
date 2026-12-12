@@ -202,7 +202,7 @@ impl AppState {
             self.select_tab(project, id)?;
         } else {
             self.window.selected_tab.entry(project).or_insert(id);
-            if self.window.current_project == project && self.window.active_pane.is_none() {
+            if self.window.current_project == Some(project) && self.window.active_pane.is_none() {
                 self.focus_selected_tab();
             }
             self.sync_groups(project);

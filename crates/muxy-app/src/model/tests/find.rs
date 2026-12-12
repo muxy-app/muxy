@@ -69,7 +69,7 @@ fn pane<'a>(model: &'a AppModel, cx: &'a gpui::App) -> &'a TerminalPane {
 fn find_searches_each_edit_immediately_ignores_case_and_keeps_input_out_of_the_shell(
     cx: &mut TestAppContext,
 ) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {

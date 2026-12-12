@@ -60,9 +60,9 @@ fn new_terminals(
 
 #[gpui::test]
 fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let first = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right).expect("split");
     for (pane, session) in [(first, 100), (second, 101)] {
         state
@@ -83,7 +83,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
         model.restart_terminal(second, true, cx);
         acknowledge_close(model, cx);
 
-        let tab = &model.state.home().tabs[0];
+        let tab = &first_project(&model.state).tabs[0];
         let restarted = tab.panes[1].id;
         assert_ne!(restarted, second);
         assert!(tab.panes[1].proxy);
@@ -99,14 +99,14 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
         assert_eq!(created[0].0, restarted);
         assert_eq!(created[0].1["http_proxy"], "http://127.0.0.1:8080");
         assert!(
-            store::load(&model.path).expect("saved").home().tabs[0].panes[1].proxy,
+            first_project(&store::load(&model.path).expect("saved")).tabs[0].panes[1].proxy,
             "the flag is saved with the layout"
         );
 
         attach(model, restarted, 102, cx);
         model.restart_terminal(restarted, false, cx);
         acknowledge_close(model, cx);
-        let tab = &model.state.home().tabs[0];
+        let tab = &first_project(&model.state).tabs[0];
         assert!(!tab.panes[1].proxy);
         assert!(!tab.uses_proxy());
         let created = new_terminals(&requests);
@@ -117,16 +117,16 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
 
 #[gpui::test]
 fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
         let _ = requests.try_iter().count();
         model.new_tab(cx);
-        let pane = model.state.home().tabs[0].panes[0].id;
+        let pane = first_project(&model.state).tabs[0].panes[0].id;
         model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
-        assert!(model.state.home().tabs[0].uses_proxy());
+        assert!(first_project(&model.state).tabs[0].uses_proxy());
         let created = new_terminals(&requests);
         assert_eq!(created.len(), 1);
         assert_eq!(created[0].1["all_proxy"], "http://127.0.0.1:8080");
@@ -144,16 +144,16 @@ fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppCont
 
 #[gpui::test]
 fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         connect(model, Vec::new(), cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
         let _ = requests.try_iter().count();
         model.new_tab(cx);
-        let pane = model.state.home().tabs[0].panes[0].id;
+        let pane = first_project(&model.state).tabs[0].panes[0].id;
         model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
-        assert!(!model.state.home().tabs[0].uses_proxy());
+        assert!(!first_project(&model.state).tabs[0].uses_proxy());
         let created = new_terminals(&requests);
         assert_eq!(created.len(), 1);
         assert!(created[0].1.is_empty());
@@ -165,7 +165,7 @@ fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn the_proxy_is_saved_privately_and_removed(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         let path = model.path.with_file_name("proxy.toml");
@@ -192,9 +192,9 @@ fn the_proxy_is_saved_privately_and_removed(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_pinned_tab_with_one_terminal_can_restart_with_the_proxy(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let tab = state.open_terminal_tab(state.home().id).expect("tab");
-    let pane = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
+    let pane = first_project(&state).tabs[0].panes[0].id;
     state
         .set_pane_session(pane, SessionId::new(100))
         .expect("session");
@@ -211,7 +211,7 @@ fn a_pinned_tab_with_one_terminal_can_restart_with_the_proxy(cx: &mut TestAppCon
         let _ = requests.try_iter().count();
         model.restart_terminal(pane, true, cx);
         acknowledge_close(model, cx);
-        let tab = &model.state.home().tabs[0];
+        let tab = &first_project(&model.state).tabs[0];
         assert!(tab.pinned);
         assert_ne!(tab.panes[0].id, pane);
         assert!(tab.uses_proxy());
@@ -242,9 +242,9 @@ fn new_terminal(
 fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
     cx: &mut TestAppContext,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let source = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let source = first_project(&state).tabs[0].panes[0].id;
     state
         .set_pane_session(source, SessionId::new(100))
         .expect("session");
@@ -292,9 +292,9 @@ fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
 
 #[gpui::test]
 fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let pane = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let pane = first_project(&state).tabs[0].panes[0].id;
     state
         .set_pane_session(pane, SessionId::new(100))
         .expect("session");
@@ -307,7 +307,7 @@ fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut Test
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
         model.restart_terminal(pane, false, cx);
         acknowledge_close(model, cx);
-        let restarted = model.state.home().tabs[0].panes[0].id;
+        let restarted = first_project(&model.state).tabs[0].panes[0].id;
         assert_ne!(restarted, pane);
         let saved = store::load(&model.path).expect("saved");
         attach(model, restarted, 101, cx);

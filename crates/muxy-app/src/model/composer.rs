@@ -92,8 +92,10 @@ impl ComposerRuntime {
 
 impl AppModel {
     pub(super) fn composer_key(&self) -> DraftId {
-        let project = self.state.current_project();
-        DraftId::for_project(project.server_id, project.id)
+        match self.state.current_project() {
+            Some(project) => DraftId::for_project(project.server_id, project.id),
+            None => DraftId::for_project(ServerId::local(), muxy_app_core::ProjectId::from_u128(0)),
+        }
     }
 
     pub(crate) fn toggle_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -318,13 +320,12 @@ impl AppModel {
             .cloned()
             .unwrap_or_default();
         let prompt = crate::prompt::enhancement_prompt(&original, &instructions);
-        let project = self.state.current_project();
-        let directory = if project.server_id.is_local() {
-            project.directory.clone()
-        } else {
-            self.path
+        let directory = match self.state.current_project() {
+            Some(project) if project.server_id.is_local() => project.directory.clone(),
+            _ => self
+                .path
                 .parent()
-                .map_or_else(std::env::temp_dir, std::path::Path::to_path_buf)
+                .map_or_else(std::env::temp_dir, std::path::Path::to_path_buf),
         };
         self.dismiss_prompt_enhancement_for(&key, cx);
         let (id, cancellation) = self.start_prompt_enhancement(&key, cx);
@@ -874,16 +875,16 @@ impl AppModel {
         };
         view.update(cx, |view, _| {
             view.workspace_inset = self.sidebar_width();
-            let project = self.state.current_project();
-            let parent = project
-                .parent_id
-                .and_then(|id| self.state.project(id))
-                .unwrap_or(project);
-            view.context_label = format!(
-                "{} / {}",
-                self.project_title(parent),
-                self.project_title(project)
-            );
+            view.context_label = self
+                .state
+                .current_project()
+                .map_or_else(String::new, |project| {
+                    let parent = project
+                        .parent_id
+                        .and_then(|id| self.state.project(id))
+                        .unwrap_or(project);
+                    format!("{} / {}", parent.name, project.name)
+                });
         });
         if self.settings.composer.presentation
             == muxy_app_core::settings::ComposerPresentation::Floating

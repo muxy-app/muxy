@@ -16,7 +16,7 @@ Mac** (**This Computer** on Linux) first, then the other computers' servers in
 the order of the Servers popover. A heading shows how its server is doing, with
 a dot left of its name in the colors of the Servers popover: accent when
 connected, amber while connecting or restarting, red after an error, and dim
-when offline. Clicking it expands or collapses its Home and projects. This computer's starts expanded and
+when offline. Clicking it expands or collapses its projects. This computer's starts expanded and
 the others collapsed; each app remembers the choice in `settings.toml`. Opening
 something in a collapsed server expands it, and expanding a server whose
 projects aren't known yet connects to it.
@@ -106,7 +106,7 @@ flowchart LR
 - The sidebar shows **All projects** by default. Pick a workspace to filter it
   from the sidebar header (**Settings → Appearance → Show sidebar header**) or
   the command palette.
-  Home stays first and worktrees appear under their parent.
+  Worktrees appear under their parent.
 - One project order applies under every filter.
 - Picking a project shows its tabs.
 - A window has one focused pane. Closing it moves focus to a neighbor. Closing a
@@ -157,7 +157,8 @@ windows are on screen.
 
 ## Opening and restoring
 
-- The desktop app restores all projects, tabs, and window state on launch. It
+- On a fresh install, the desktop app opens one shell in your home folder.
+  After that, it restores all projects, tabs, and window state on launch. It
   never opens a tab by itself, except for terminals another client shows on
   this computer's server, which open as tabs. Until the [welcome tour](#welcome-tour) is finished
   or skipped, it opens over them.

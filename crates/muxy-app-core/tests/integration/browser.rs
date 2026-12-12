@@ -11,9 +11,8 @@ fn browser(url: &str) -> BrowserPane {
 
 #[test]
 fn browser_tabs_open_split_and_survive_a_restart() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let (tab, pane) = state.open_browser(home, browser("https://example.com"), true)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let (tab, pane) = state.open_browser(project, browser("https://example.com"), true)?;
     assert_eq!(state.window().active_pane, Some(pane));
     let split = state.split_browser(pane, BrowserPane::default(), true)?;
     assert_eq!(state.window().active_pane, Some(split));
@@ -27,8 +26,8 @@ fn browser_tabs_open_split_and_survive_a_restart() -> TestResult {
     let plan = restore::plan(&restored, ServerId::local(), &[]);
     assert!(plan.create.is_empty() && plan.attach.is_empty());
     restored.clear_terminal_panes(ServerId::local())?;
-    let panes = &restored.home().tabs[0].panes;
-    assert_eq!(restored.home().tabs[0].id, tab);
+    let panes = &restored.projects()[0].tabs[0].panes;
+    assert_eq!(restored.projects()[0].tabs[0].id, tab);
     assert_eq!(
         panes[0].content,
         PaneContent::Browser(BrowserPane::new(
@@ -48,14 +47,13 @@ fn browser_tabs_open_split_and_survive_a_restart() -> TestResult {
 
 #[test]
 fn browser_panes_are_found_by_their_own_or_their_tab_id() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let (browser_tab, first) = state.open_browser(home, browser("https://example.com"), true)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let (browser_tab, first) = state.open_browser(project, browser("https://example.com"), true)?;
     let second = state.split_browser(first, BrowserPane::default(), true)?;
     assert_eq!(state.browser_pane(&first.to_string()), Some(first));
     assert_eq!(state.browser_pane(&browser_tab.to_string()), Some(second));
 
-    let terminal_tab = state.open_terminal_tab(home)?;
+    let terminal_tab = state.open_terminal_tab(project)?;
     let terminal = state.window().active_pane.ok_or("terminal pane")?;
     let beside = state.split_browser(terminal, BrowserPane::default(), false)?;
     assert_eq!(state.browser_pane(&terminal_tab.to_string()), Some(beside));
@@ -66,9 +64,8 @@ fn browser_panes_are_found_by_their_own_or_their_tab_id() -> TestResult {
 
 #[test]
 fn blank_pages_are_not_saved_as_addresses() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let (_, pane) = state.open_browser(home, browser("about:blank"), true)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let (_, pane) = state.open_browser(project, browser("about:blank"), true)?;
     assert_eq!(state.browser(pane), Some(&BrowserPane::default()));
     state.set_browser_url(pane, Some("https://example.com".into()))?;
     assert!(state.set_browser_url(pane, Some("about:blank".into()))?);
@@ -98,7 +95,7 @@ fn a_background_tab_is_what_its_empty_project_shows() -> TestResult {
 
     let (tab, pane) = state.open_browser(ids.web, browser("https://a.dev"), false)?;
     assert_eq!(state.window().selected_tab.get(&ids.web), Some(&tab));
-    assert_eq!(state.window().current_project, ids.api);
+    assert_eq!(state.window().current_project, Some(ids.api));
     assert_eq!(state.window().active_pane, before.active_pane);
     assert_eq!(state.window().selected_tab.get(&ids.api), Some(&api_tab));
 
@@ -122,6 +119,7 @@ fn a_background_tab_in_the_empty_project_on_screen_is_focused() -> TestResult {
 }
 
 struct Ids {
+    other: ProjectId,
     api: ProjectId,
     web: ProjectId,
     web_feature: ProjectId,
@@ -134,8 +132,8 @@ fn projects() -> TestResult<(AppState, Ids)> {
 
 fn projects_with_worktrees(api_worktree: &str, web_worktree: &str) -> TestResult<(AppState, Ids)> {
     let mut state = AppState::bootstrap()?;
-    let home = ProjectId::new();
     let ids = Ids {
+        other: ProjectId::new(),
         api: ProjectId::new(),
         web: ProjectId::new(),
         web_feature: ProjectId::new(),
@@ -144,7 +142,7 @@ fn projects_with_worktrees(api_worktree: &str, web_worktree: &str) -> TestResult
     let descriptor =
         |id, name: &str, directory: &str, parent: Option<ProjectId>| ProjectDescriptor {
             id,
-            home: id == home,
+            home: false,
             name: name.into(),
             icon: None,
             logo: None,
@@ -157,10 +155,10 @@ fn projects_with_worktrees(api_worktree: &str, web_worktree: &str) -> TestResult
         ServerId::new(),
         &CatalogPage {
             server: ServerIdentity::from_u128(9),
-            home,
             revision: 1,
+            home_directory: ServerPath::from("/srv"),
             projects: vec![
-                descriptor(home, "Home", "/srv", None),
+                descriptor(ids.other, "other", "/srv", None),
                 descriptor(ids.api, "api", "/srv/api", None),
                 descriptor(ids.web, "web", "/srv/web", None),
                 descriptor(
@@ -177,7 +175,6 @@ fn projects_with_worktrees(api_worktree: &str, web_worktree: &str) -> TestResult
                 ),
             ],
             next: None,
-            legacy_home: None,
         },
     )?;
     Ok((state, ids))
@@ -210,7 +207,7 @@ fn targets_resolve_projects_and_worktrees() -> TestResult {
         resolve_target(&state, Some("nope"), None),
         Err("no project named 'nope'".into())
     );
-    state.select_project(state.projects()[0].id)?;
+    state.select_project(ids.other)?;
     assert_eq!(
         resolve_target(&state, None, Some("feature")),
         Err(

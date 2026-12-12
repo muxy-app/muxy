@@ -36,8 +36,8 @@ fn floated(
     PaneId,
     PaneId,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let tab = state.open_terminal_tab(home).expect("tab");
     let main = state
         .project(home)
@@ -132,7 +132,7 @@ fn showing_a_pane_in_a_hidden_float_reveals_it_over_its_project(cx: &mut TestApp
         model.select_project(other, cx);
         assert!(model.raise_pane_window(pane, cx));
         assert!(model.float_shown(id));
-        assert_eq!(model.state.current_project().id, home);
+        assert_eq!(model.state.current_project_id(), Some(home));
         assert_eq!(model.key_float(), Some(id));
     });
 }
@@ -471,7 +471,7 @@ fn floating_a_tab_windows_terminal_shows_it_over_its_own_project(cx: &mut TestAp
         let id = model.state.pane_window(pane).expect("window");
         model.enter_surface(Surface::Tab(id));
         model.float_pane(pane, FloatScope::Project, cx);
-        assert_eq!(model.state.current_project().id, home);
+        assert_eq!(model.state.current_project_id(), Some(home));
         assert!(model.float_shown(id));
         assert_eq!(model.key_float(), Some(id));
     });
@@ -624,7 +624,7 @@ fn revealing_a_minimized_pane_restores_it_over_its_project(cx: &mut TestAppConte
         model.toggle_floats(cx);
         model.select_project(other, cx);
         assert!(model.raise_pane_window(pane, cx));
-        assert_eq!(model.state.current_project().id, home);
+        assert_eq!(model.state.current_project_id(), Some(home));
         assert_eq!(model.key_float(), Some(id));
         assert!(model.float_shown(id));
         assert!(model.minimized_floats().is_empty());

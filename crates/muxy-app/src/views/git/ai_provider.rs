@@ -33,7 +33,9 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let project = self.state.current_project().id;
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         if self.ai.running(project) {
             return;
         }

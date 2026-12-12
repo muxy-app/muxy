@@ -249,7 +249,8 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
             work(&first).is_empty(),
             "a custom command waits for Connect"
         );
-        let home = connect_remote(model, server, vec![], &[], cx);
+        let api = ProjectId::new();
+        connect_remote(model, server, vec![], &[(api, "api")], cx);
         assert!(
             work(&first)
                 .iter()
@@ -267,10 +268,7 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
         model
             .save_remote_server(Some(server), &custom("vm ssh two"), cx)
             .expect("edited");
-        assert_eq!(
-            model.state.server_home(server).map(|home| home.id),
-            Some(home)
-        );
+        assert_eq!(model.state.project_server(api), Some(server));
         assert_eq!(model.connection(server), ConnectionState::Connecting);
         model.receive((server, 1, Update::Connected(vec![])), cx);
         assert_eq!(

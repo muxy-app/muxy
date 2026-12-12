@@ -51,8 +51,8 @@ impl AppModel {
             list,
             home: self
                 .state
-                .server_home(server)
-                .and_then(|home| home.directory.to_str().map(str::to_owned)),
+                .server_home_directory(server)
+                .and_then(|home| home.to_str().map(str::to_owned)),
             recents,
         }
     }

@@ -52,7 +52,7 @@ impl SplitResize {
                 model.tab_shown(tab) && model.state.set_ratio(tab, &self.path, ratio).is_ok()
             }
             SplitOwner::Groups(project) => {
-                model.state.current_project().id == project
+                model.state.current_project_id() == Some(project)
                     && model
                         .state
                         .set_group_ratio(project, &self.path, ratio)
@@ -90,7 +90,7 @@ pub(crate) fn render(
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
     let tab = model.tab(model.active_tab()?)?;
-    let project = model.state.current_project();
+    let project = model.state.current_project()?;
     let content = match project.groups() {
         Some(groups) => {
             let width = f32::from(super::titlebar::content_size(window).width)
@@ -223,7 +223,7 @@ fn group_node(
         Layout::Leaf(id) => model
             .state
             .current_project()
-            .groups()
+            .and_then(|project| project.groups())
             .and_then(|groups| groups.group(*id))
             .and_then(|group| {
                 let width = widths.get(id).copied().unwrap_or_default();

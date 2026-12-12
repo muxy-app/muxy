@@ -35,9 +35,13 @@ pub(crate) fn tab_strip(
         .h(model.metrics.scaled(32.0))
         .flex_none();
     let (actions, actions_width) = actions;
-    if model.state.current_project().status() == muxy_app_core::ProjectStatus::Missing {
+    let Some(project) = model
+        .state
+        .current_project()
+        .filter(|project| project.status() != muxy_app_core::ProjectStatus::Missing)
+    else {
         return strip.justify_end().child(actions).into_any_element();
-    }
+    };
     let leading = (titlebar::navigation_width(model, window) - sidebar_width).max(0.0);
     let new_button = (!sidebar_opens_tabs(model)).then(|| new_tab_button(None, model, cx));
     let new_tab_width = if new_button.is_some() {
@@ -51,12 +55,11 @@ pub(crate) fn tab_strip(
         - actions_width
         - new_tab_width)
         .max(0.0);
-    let count =
-        u16::try_from(model.state.current_project().listed_tabs().count()).unwrap_or(u16::MAX);
+    let count = u16::try_from(project.listed_tabs().count()).unwrap_or(u16::MAX);
     let ideal_width = available / f32::from(count.max(1));
     let width = ideal_width.clamp(min_tab_width(model), max_tab_width(model));
-    let tabs: Vec<_> = model.state.current_project().listed_tabs().collect();
-    let mut cells = tab_cells(&tabs, width, true, model, cx);
+    let tabs: Vec<_> = project.listed_tabs().collect();
+    let mut cells = tab_cells(project.id, &tabs, width, true, model, cx);
     let pinned_button = if ideal_width < min_tab_width(model) {
         new_button
     } else {
@@ -82,7 +85,7 @@ pub(crate) fn tab_strip(
                 .child(move_drag::zone(
                     &model.move_drag.zones,
                     move_drag::Owner::Strip,
-                    move_drag::ZoneKind::Strip(model.state.current_project().id),
+                    move_drag::ZoneKind::Strip(project.id),
                 )),
         )
         .children(pinned_button)
@@ -102,7 +105,6 @@ pub(super) fn sidebar_opens_tabs(model: &AppModel) -> bool {
     model.appearance.layout != muxy_app_core::settings::AppLayout::ProjectFocused
         && model.sidebar_docks_expanded()
         && !model.extension_sidebar_active()
-        && !model.state.current_project().is_remote_home()
 }
 
 pub(crate) fn group_strip(
@@ -111,7 +113,9 @@ pub(crate) fn group_strip(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let project = model.state.current_project();
+    let Some(project) = model.state.current_project() else {
+        return div().into_any_element();
+    };
     let tabs: Vec<_> = group
         .tabs()
         .iter()
@@ -124,7 +128,7 @@ pub(crate) fn group_strip(
     let control_width = f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0);
     let cell_width = ((width - control_width) / f32::from(count))
         .clamp(min_tab_width(model), max_tab_width(model));
-    let cells = tab_cells(&tabs, cell_width, focused, model, cx).child(new_tab_button(
+    let cells = tab_cells(project.id, &tabs, cell_width, focused, model, cx).child(new_tab_button(
         group.tabs().last().copied(),
         model,
         cx,
@@ -168,6 +172,7 @@ pub(crate) fn group_strip(
 }
 
 fn tab_cells(
+    project: muxy_app_core::ProjectId,
     tabs: &[&Tab],
     width: f32,
     shortcuts: bool,
@@ -175,7 +180,6 @@ fn tab_cells(
     cx: &mut Context<AppModel>,
 ) -> gpui::Div {
     let mut cells = div().flex().flex_none().items_center().h_full();
-    let project = model.state.current_project().id;
     for (index, tab) in tabs.iter().enumerate() {
         cells = cells.child(
             div()
@@ -253,7 +257,9 @@ pub(super) fn existing_terminals_button(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let project = model.state.current_project().id;
+    let Some(project) = model.state.current_project_id() else {
+        return div().into_any_element();
+    };
     let name = if count == 1 {
         tr!("1 Existing Terminal")
     } else {
@@ -418,7 +424,10 @@ fn tab_cell(
         && model
             .active_pane()
             .is_some_and(|active| tab.panes.iter().any(|pane| pane.id == active));
-    let grouped = model.state.current_project().groups().is_some();
+    let grouped = model
+        .state
+        .current_project()
+        .is_some_and(|project| project.groups().is_some());
     let bell = tab.panes.iter().any(|pane| {
         model
             .terminal(&pane.id)

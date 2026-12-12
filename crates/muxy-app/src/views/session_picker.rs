@@ -67,8 +67,9 @@ impl AppModel {
     }
 
     pub(crate) fn existing_terminal_count(&self) -> usize {
-        self.available_sessions(self.state.current_project().id)
-            .len()
+        self.state
+            .current_project_id()
+            .map_or(0, |id| self.available_sessions(id).len())
     }
 
     fn available_sessions(&self, project: ProjectId) -> Vec<&ProjectSession> {
@@ -87,8 +88,9 @@ impl AppModel {
     }
 
     pub(crate) fn refresh_existing_sessions(&mut self, cx: &mut Context<Self>) {
-        let project = self.state.current_project().id;
-        self.request_sessions(project, cx);
+        if let Some(project) = self.state.current_project_id() {
+            self.request_sessions(project, cx);
+        }
         if let Some(Overlay::Sessions(picker)) = &self.overlay {
             self.request_sessions(picker.project, cx);
         }

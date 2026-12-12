@@ -28,6 +28,7 @@ pub(crate) struct Boot {
     pub(crate) import_message: Option<String>,
     pub(crate) stopped_in_background: bool,
     pub(crate) show_onboarding: bool,
+    pub(crate) fresh: bool,
     pub(crate) composer: muxy_app_core::composer::ComposerStore,
     pub(crate) state: AppState,
     pub(crate) state_path: PathBuf,
@@ -58,6 +59,7 @@ impl Boot {
         });
         let import_message = crate::backup::apply_pending(profile)?.or(migration);
         reset_close_shortcuts_once(profile);
+        let fresh = is_fresh_profile(&state_path);
         let state = store::load(&state_path)?;
         let settings =
             muxy_app_core::settings::Settings::load(&state_path.with_file_name("settings.toml"))?;
@@ -80,6 +82,7 @@ impl Boot {
             import_message,
             stopped_in_background,
             show_onboarding: !settings.appearance.onboarding_completed,
+            fresh,
             composer: muxy_app_core::composer::ComposerStore::load_from(
                 state_path
                     .parent()
@@ -97,6 +100,10 @@ impl Boot {
 }
 
 const CLOSE_SHORTCUTS_CHECKED: &str = "close-shortcuts-checked";
+
+fn is_fresh_profile(state_path: &std::path::Path) -> bool {
+    !state_path.exists() && !state_path.with_file_name("state.json").exists()
+}
 
 fn reset_close_shortcuts_once(profile: &std::path::Path) {
     let checked = profile.join(CLOSE_SHORTCUTS_CHECKED);

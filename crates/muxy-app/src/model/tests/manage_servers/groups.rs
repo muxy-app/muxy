@@ -88,7 +88,7 @@ fn a_server_removed_from_the_popover_menu_takes_only_its_projects(cx: &mut TestA
         connect_local(model, cx);
         connect_remote(model, api, vec![], &[(service, "service")], cx);
         model.receive((devbox, 1, Update::Connected(vec![])), cx);
-        let catalog = page(3, ProjectId::new(), &[(tools, "tools")]);
+        let catalog = page(3, &[(tools, "tools")]);
         model.receive((devbox, 1, Update::Catalog(Ok(catalog))), cx);
         model.disconnect_remote_servers(&[devbox], cx);
     });

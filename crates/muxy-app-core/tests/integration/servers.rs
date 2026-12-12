@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use muxy_app_core::{
     AppError, AppState, Direction, LocalCatalog, PaneContent, ProjectId, ProjectStatus, ServerId,
@@ -28,10 +28,13 @@ fn acknowledge(state: &mut AppState, server: ServerId) -> TestResult {
 
 fn local_catalog(state: &mut AppState) -> TestResult<CatalogPage> {
     acknowledge(state, LOCAL)?;
+    let home = state
+        .server_home_directory(LOCAL)
+        .ok_or("local home directory")?;
     Ok(CatalogPage {
         server: ServerIdentity::from_u128(1),
-        home: state.home().id,
         revision: state.catalog_revision(LOCAL) + 1,
+        home_directory: ServerPath::from(home),
         projects: state
             .projects()
             .iter()
@@ -39,14 +42,13 @@ fn local_catalog(state: &mut AppState) -> TestResult<CatalogPage> {
             .map(muxy_app_core::Project::descriptor)
             .collect(),
         next: None,
-        legacy_home: None,
     })
 }
 
 fn remote_catalog(identity: u128, home: ProjectId, projects: &[(ProjectId, &str)]) -> CatalogPage {
-    let descriptor = |id, home, name: &str, directory: String| ProjectDescriptor {
+    let descriptor = |id, name: &str, directory: String| ProjectDescriptor {
         id,
-        home,
+        home: false,
         name: name.into(),
         icon: None,
         logo: None,
@@ -57,22 +59,23 @@ fn remote_catalog(identity: u128, home: ProjectId, projects: &[(ProjectId, &str)
     };
     CatalogPage {
         server: ServerIdentity::from_u128(identity),
-        home,
         revision: 7,
-        projects: std::iter::once(descriptor(home, true, "Home", "/home/dev".into()))
+        home_directory: ServerPath::from("/home/dev"),
+        projects: std::iter::once(descriptor(home, "Home", "/home/dev".into()))
             .chain(
                 projects
                     .iter()
-                    .map(|(id, name)| descriptor(*id, false, name, format!("/home/dev/{name}"))),
+                    .map(|(id, name)| descriptor(*id, name, format!("/home/dev/{name}"))),
             )
             .collect(),
         next: None,
-        legacy_home: None,
     }
 }
 
 struct TwoServers {
     state: AppState,
+    local_home: ProjectId,
+    local_project: ProjectId,
     remote: ServerId,
     remote_home: ProjectId,
     api: ProjectId,
@@ -80,31 +83,63 @@ struct TwoServers {
 
 fn two_servers() -> TestResult<TwoServers> {
     let mut state = AppState::bootstrap()?;
-    state.add_project(LOCAL, std::env::temp_dir())?;
+    let local_home = state.ensure_home_project(LOCAL)?;
+    let local_project = state.add_project(LOCAL, std::env::temp_dir())?;
     let page = local_catalog(&mut state)?;
     state.apply_catalog(LOCAL, &page)?;
     let (remote, remote_home, api) = (ServerId::new(), ProjectId::new(), ProjectId::new());
     state.apply_catalog(remote, &remote_catalog(2, remote_home, &[(api, "api")]))?;
     Ok(TwoServers {
         state,
+        local_home,
+        local_project,
         remote,
         remote_home,
         api,
     })
 }
 
-fn servers_in_order(state: &AppState) -> Vec<(ServerId, bool)> {
+fn servers_in_order(state: &AppState) -> Vec<ServerId> {
     state
         .projects()
         .iter()
-        .map(|project| (project.server_id, project.home))
+        .map(|project| project.server_id)
         .collect()
+}
+
+#[test]
+fn cached_legacy_home_cannot_discard_sessions_before_the_remote_reconnects() -> TestResult {
+    let TwoServers {
+        mut state,
+        remote,
+        remote_home,
+        api,
+        ..
+    } = two_servers()?;
+    state.open_terminal_tab(remote_home)?;
+    let pane = state.window().active_pane.ok_or("active pane")?;
+    state.set_pane_session(pane, Some(session(7)?))?;
+    let mut saved = serde_json::to_value(state)?;
+    let projects = saved["projects"].as_array_mut().ok_or("projects")?;
+    let record = projects
+        .iter_mut()
+        .find(|entry| entry["id"] == json!(remote_home))
+        .ok_or("remote Home")?;
+    record["home"] = true.into();
+    let mut restored: AppState = serde_json::from_value(saved)?;
+    assert!(restored.remove_project(remote_home).is_err());
+    assert_eq!(restored.session_references(remote), [session(7)?]);
+    assert!(restored.project_intents(remote).is_empty());
+    restored.apply_catalog(remote, &remote_catalog(2, remote_home, &[(api, "api")]))?;
+    assert_eq!(restored.remove_project(remote_home)?, [session(7)?]);
+    Ok(())
 }
 
 #[test]
 fn catalogs_from_two_servers_keep_each_others_projects_and_homes() -> TestResult {
     for local_first in [true, false] {
         let mut state = AppState::bootstrap()?;
+        let local_home = state.ensure_home_project(LOCAL)?;
         let local_project = state.add_project(LOCAL, std::env::temp_dir())?;
         let (remote, remote_home, api) = (ServerId::new(), ProjectId::new(), ProjectId::new());
         let remote_page = remote_catalog(2, remote_home, &[(api, "api")]);
@@ -117,17 +152,9 @@ fn catalogs_from_two_servers_keep_each_others_projects_and_homes() -> TestResult
             let page = local_catalog(&mut state)?;
             state.apply_catalog(LOCAL, &page)?;
         }
+        assert_eq!(servers_in_order(&state), [LOCAL, LOCAL, remote, remote]);
         assert_eq!(
-            servers_in_order(&state),
-            [
-                (LOCAL, true),
-                (LOCAL, false),
-                (remote, true),
-                (remote, false)
-            ]
-        );
-        assert_eq!(
-            state.server_home(remote).map(|home| home.id),
+            state.home_project(remote).map(|home| home.id),
             Some(remote_home)
         );
         let api_project = state.project(api).ok_or("remote project")?;
@@ -142,27 +169,35 @@ fn catalogs_from_two_servers_keep_each_others_projects_and_homes() -> TestResult
         state.apply_catalog(remote, &remote_catalog(2, remote_home, &[]))?;
         assert!(state.project(api).is_none());
         assert!(state.project(local_project).is_some());
-        assert_eq!(state.home().server_id, LOCAL);
+        assert_eq!(
+            state.home_project(LOCAL).map(|home| home.id),
+            Some(local_home)
+        );
     }
     Ok(())
 }
 
 #[test]
-fn a_removed_current_remote_project_returns_to_local_home() -> TestResult {
+fn a_removed_current_remote_project_returns_to_first_project() -> TestResult {
     let TwoServers {
         mut state,
+        local_home,
         remote,
         remote_home,
         api,
+        ..
     } = two_servers()?;
-    state.open_terminal_tab(state.home().id)?;
+    state.open_terminal_tab(local_home)?;
     let local_pane = state.window().active_pane;
     state.open_terminal_tab(api)?;
 
     let mut page = remote_catalog(2, remote_home, &[]);
     page.revision += 1;
     state.apply_catalog(remote, &page)?;
-    assert_eq!(state.current_project().id, state.home().id);
+    assert_eq!(
+        state.current_project().map(|project| project.id),
+        Some(local_home)
+    );
     assert_eq!(state.window().active_pane, local_pane);
     Ok(())
 }
@@ -171,13 +206,14 @@ fn a_removed_current_remote_project_returns_to_local_home() -> TestResult {
 fn pane_lookups_cover_tab_panes_and_the_quick_terminal() -> TestResult {
     let TwoServers {
         mut state,
+        local_home,
         remote,
         remote_home,
         ..
     } = two_servers()?;
     let one = session(1)?;
-    let local_tab = state.open_terminal_tab(state.home().id)?;
-    let local_pane = state.home().tabs[0].panes[0].id;
+    let local_tab = state.open_terminal_tab(local_home)?;
+    let local_pane = state.project(local_home).ok_or("local Home")?.tabs[0].panes[0].id;
     state.set_pane_session(local_pane, Some(one))?;
     state.open_terminal_tab(remote_home)?;
     let remote_pane = state.project(remote_home).ok_or("remote Home")?.tabs[0].panes[0].id;
@@ -197,7 +233,7 @@ fn pane_lookups_cover_tab_panes_and_the_quick_terminal() -> TestResult {
         })
         .collect();
     assert_eq!(placed.len(), 3);
-    assert!(placed.contains(&(local_pane, LOCAL, Some(state.home().id), Some(local_tab))));
+    assert!(placed.contains(&(local_pane, LOCAL, Some(local_home), Some(local_tab))));
     assert_eq!(placed.last(), Some(&(quick, LOCAL, None, None)));
 
     assert_eq!(state.pane(quick).map(|pane| pane.id), Some(quick));
@@ -207,7 +243,7 @@ fn pane_lookups_cover_tab_panes_and_the_quick_terminal() -> TestResult {
     assert_eq!(state.pane_tab(quick), None);
     assert_eq!(
         state.pane_project(quick).map(|project| project.id),
-        Some(state.home().id)
+        Some(local_home)
     );
     assert_eq!(
         state.pane_project(remote_pane).map(|project| project.id),
@@ -235,13 +271,14 @@ fn pane_lookups_cover_tab_panes_and_the_quick_terminal() -> TestResult {
 fn closing_ends_only_sessions_no_other_pane_shows() -> TestResult {
     let TwoServers {
         mut state,
+        local_home,
         remote_home,
         ..
     } = two_servers()?;
     let one = session(1)?;
     let two = session(2)?;
-    state.open_terminal_tab(state.home().id)?;
-    let shared = state.home().tabs[0].panes[0].id;
+    state.open_terminal_tab(local_home)?;
+    let shared = state.project(local_home).ok_or("local Home")?.tabs[0].panes[0].id;
     state.set_pane_session(shared, Some(one))?;
     let alone = state.split_pane(shared, Direction::Right)?;
     state.set_pane_session(alone, Some(two))?;
@@ -282,13 +319,14 @@ fn only_a_program_other_than_the_shell_counts_as_running() {
 fn equal_session_ids_on_two_servers_never_mix() -> TestResult {
     let TwoServers {
         mut state,
+        local_home,
         remote,
         remote_home,
         ..
     } = two_servers()?;
     let one = session(1)?;
-    state.open_terminal_tab(state.home().id)?;
-    let local_pane = state.home().tabs[0].panes[0].id;
+    state.open_terminal_tab(local_home)?;
+    let local_pane = state.project(local_home).ok_or("local Home")?.tabs[0].panes[0].id;
     state.set_pane_session(local_pane, Some(one))?;
     state.open_terminal_tab(remote_home)?;
     let remote_pane = state.project(remote_home).ok_or("remote Home")?.tabs[0].panes[0].id;
@@ -327,7 +365,13 @@ fn equal_session_ids_on_two_servers_never_mix() -> TestResult {
     let remote_pane = state.project(remote_home).ok_or("remote Home")?.tabs[0].panes[0].id;
     state.set_pane_session(remote_pane, Some(one))?;
     state.close_session_panes(LOCAL, one)?;
-    assert!(state.home().tabs.is_empty());
+    assert!(
+        state
+            .project(local_home)
+            .ok_or("local Home")?
+            .tabs
+            .is_empty()
+    );
     assert_eq!(state.session_references(remote), [one]);
 
     let creating = state.split_pane(remote_pane, Direction::Right)?;
@@ -355,6 +399,7 @@ fn a_changed_identity_refuses_only_that_servers_catalog() -> TestResult {
         remote,
         remote_home,
         api,
+        ..
     } = two_servers()?;
     let before = state.clone();
     let replaced = remote_catalog(3, remote_home, &[]);
@@ -370,7 +415,7 @@ fn a_changed_identity_refuses_only_that_servers_catalog() -> TestResult {
     state.forget_server(remote)?;
     state.apply_catalog(remote, &replaced)?;
     assert_eq!(
-        state.server_home(remote).map(|home| home.id),
+        state.home_project(remote).map(|home| home.id),
         Some(remote_home)
     );
     assert!(state.project(api).is_none());
@@ -379,13 +424,12 @@ fn a_changed_identity_refuses_only_that_servers_catalog() -> TestResult {
 
 #[test]
 fn a_replaced_local_catalog_sets_the_view_aside_until_it_is_restored() -> TestResult {
-    let TwoServers { mut state, api, .. } = two_servers()?;
-    let project = state
-        .projects()
-        .iter()
-        .find(|project| project.server_id == LOCAL && !project.home)
-        .map(|project| project.id)
-        .ok_or("local project")?;
+    let TwoServers {
+        mut state,
+        local_project: project,
+        api,
+        ..
+    } = two_servers()?;
     let tab = state.open_terminal_tab(project)?;
     let pane = state.window().active_pane.ok_or("terminal pane")?;
     state.split_pane(pane, Direction::Right)?;
@@ -401,7 +445,7 @@ fn a_replaced_local_catalog_sets_the_view_aside_until_it_is_restored() -> TestRe
         state.apply_local_catalog(&fresh, true)?,
         LocalCatalog::Fresh
     );
-    assert_eq!(state.home().id, fresh_home);
+    assert!(state.project(fresh_home).is_some());
     assert!(state.project(project).is_none());
     assert!(
         state.project(api).is_some(),
@@ -434,13 +478,17 @@ fn a_replaced_local_catalog_sets_the_view_aside_until_it_is_restored() -> TestRe
         LocalCatalog::Fresh,
         "nothing kept the fresh catalog, so its view was not set aside"
     );
-    assert_eq!(state.home().id, fresh_home);
+    assert!(state.project(fresh_home).is_some());
     Ok(())
 }
 
 #[test]
 fn a_set_aside_view_is_dropped_once_no_kept_catalog_could_restore_it() -> TestResult {
-    let TwoServers { mut state, .. } = two_servers()?;
+    let TwoServers {
+        mut state,
+        local_home,
+        ..
+    } = two_servers()?;
     let kept = local_catalog(&mut state)?;
     let fresh = remote_catalog(3, ProjectId::new(), &[]);
     assert_eq!(
@@ -462,7 +510,10 @@ fn a_set_aside_view_is_dropped_once_no_kept_catalog_could_restore_it() -> TestRe
         state.apply_local_catalog(&kept, false)?,
         LocalCatalog::Fresh
     );
-    assert_eq!(state.home().id, kept.home);
+    assert_eq!(
+        state.home_project(LOCAL).map(|project| project.id),
+        Some(local_home)
+    );
     assert_eq!(
         state
             .projects()
@@ -510,56 +561,57 @@ fn the_same_server_under_two_entries_is_refused() -> TestResult {
 }
 
 #[test]
-fn every_servers_projects_are_listed_and_a_forgotten_server_returns_the_window_home() -> TestResult
-{
+fn every_servers_projects_are_listed_and_a_forgotten_server_falls_back_to_first_project()
+-> TestResult {
     let TwoServers {
         mut state,
+        local_home,
+        local_project,
         remote,
         remote_home,
         api,
     } = two_servers()?;
-    let local_project = state.projects()[1].id;
     let listed = |state: &AppState| {
         state
             .projects()
             .iter()
             .filter(|project| state.is_listed(project))
             .map(|project| project.id)
-            .collect::<Vec<_>>()
+            .collect::<BTreeSet<_>>()
     };
     assert_eq!(
         listed(&state),
-        [state.home().id, local_project, remote_home, api]
+        BTreeSet::from([local_home, local_project, remote_home, api])
     );
 
     let workspace = state.create_workspace("Work")?;
     state.set_workspace_member(workspace, api, true)?;
     state.select_workspace(Some(workspace))?;
-    assert_eq!(
-        listed(&state),
-        [state.home().id, remote_home, api],
-        "every Home stays listed"
-    );
+    assert_eq!(listed(&state), BTreeSet::from([api]));
+    state.set_workspace_member(workspace, local_home, true)?;
+    assert_eq!(listed(&state), BTreeSet::from([local_home, api]));
     state.select_workspace(None)?;
 
     state.select_project(api)?;
     state.remove_project(api)?;
     assert_eq!(
-        state.current_project().id,
-        state.home().id,
-        "falls back to this computer's Home"
+        state.current_project().map(|project| project.id),
+        Some(local_home),
     );
 
     state.select_project(remote_home)?;
     state.forget_server(remote)?;
-    assert_eq!(state.current_project().id, state.home().id);
-    assert!(state.is_listed(state.current_project()));
+    assert_eq!(
+        state.current_project().map(|project| project.id),
+        Some(local_home)
+    );
+    assert!(state.is_listed(state.current_project().ok_or("current")?));
     Ok(())
 }
 
 #[test]
 fn a_state_saved_with_a_default_server_or_the_remote_servers_filter_still_loads() -> TestResult {
-    let state = AppState::bootstrap()?;
+    let (state, project) = crate::state_with_project()?;
     let mut saved = serde_json::to_value(&state)?;
     saved["window"]["remote_servers"] = json!(true);
     saved["default_server"] = json!(ServerId::new());
@@ -567,8 +619,11 @@ fn a_state_saved_with_a_default_server_or_the_remote_servers_filter_still_loads(
     let path = directory.path().join("desktop-state.json");
     std::fs::write(&path, serde_json::to_vec(&saved)?)?;
     let loaded = store::load(&path)?;
-    assert_eq!(loaded.current_project().id, loaded.home().id);
-    assert!(loaded.is_listed(loaded.current_project()));
+    assert_eq!(
+        loaded.current_project().map(|project| project.id),
+        Some(project)
+    );
+    assert!(loaded.is_listed(loaded.current_project().ok_or("current")?));
     Ok(())
 }
 
@@ -614,11 +669,12 @@ fn dismissed_sessions_survive_a_restart_until_they_end_or_are_shown_again() -> T
 fn forgetting_a_server_removes_only_what_belongs_to_it() -> TestResult {
     let TwoServers {
         mut state,
+        local_home,
+        local_project,
         remote,
         api,
         ..
     } = two_servers()?;
-    let local_project = state.projects()[1].id;
     let workspace = state.create_workspace("Work")?;
     state.set_workspace_member(workspace, local_project, true)?;
     state.set_workspace_member(workspace, api, true)?;
@@ -629,17 +685,17 @@ fn forgetting_a_server_removes_only_what_belongs_to_it() -> TestResult {
     state.queue_discard(remote, session(4)?);
     state.rename_project(api, "API")?;
     assert_eq!(state.project_intents(remote).len(), 1);
-    assert_eq!(state.window().current_project, api);
+    assert_eq!(state.window().current_project, Some(api));
 
     let error = state.forget_server(LOCAL).err();
     assert!(matches!(error, Some(AppError::InvalidState(_))));
     state.forget_server(remote)?;
-    assert_eq!(servers_in_order(&state), [(LOCAL, true), (LOCAL, false)]);
+    assert_eq!(servers_in_order(&state), [LOCAL, LOCAL]);
     assert_eq!(
         state.workspace(workspace).ok_or("workspace")?.projects,
         [local_project].into()
     );
-    assert_eq!(state.window().current_project, state.home().id);
+    assert_eq!(state.window().current_project, Some(local_home));
     assert!(!state.window().selected_tab.contains_key(&api));
     assert_eq!(state.startup_command(pane), None);
     assert!(state.pending_discards(remote).is_empty());
@@ -692,14 +748,14 @@ fn remote_projects_never_touch_this_computers_disk() -> TestResult {
 fn restoring_and_ending_all_stay_on_one_server() -> TestResult {
     let TwoServers {
         mut state,
+        local_home,
         remote,
         remote_home,
         ..
     } = two_servers()?;
     let one = session(1)?;
-    let home = state.home().id;
-    state.open_terminal_tab(home)?;
-    let local_pane = state.home().tabs[0].panes[0].id;
+    state.open_terminal_tab(local_home)?;
+    let local_pane = state.project(local_home).ok_or("local Home")?.tabs[0].panes[0].id;
     state.set_pane_session(local_pane, Some(one))?;
     state.open_terminal_tab(remote_home)?;
     let remote_pane = state.project(remote_home).ok_or("remote Home")?.tabs[0].panes[0].id;
@@ -707,7 +763,7 @@ fn restoring_and_ending_all_stay_on_one_server() -> TestResult {
     let fresh = state.split_pane(remote_pane, Direction::Down)?;
     let live = SessionInfo {
         id: one,
-        project: home,
+        project: local_home,
         directory: ServerPath(b"/".into()),
     };
 
@@ -721,7 +777,13 @@ fn restoring_and_ending_all_stay_on_one_server() -> TestResult {
 
     state.ensure_quick_terminal();
     state.clear_terminal_panes(LOCAL)?;
-    assert!(state.home().tabs.is_empty());
+    assert!(
+        state
+            .project(local_home)
+            .ok_or("local Home")?
+            .tabs
+            .is_empty()
+    );
     assert!(state.quick_terminal().is_none());
     assert_eq!(
         state.project(remote_home).ok_or("remote Home")?.tabs[0]
@@ -783,10 +845,9 @@ fn backups_leave_remote_projects_out_and_restoring_keeps_them() -> TestResult {
 
 #[test]
 fn a_devices_tab_saved_by_an_older_version_is_removed_on_load() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let terminal = state.open_terminal_tab(home)?;
-    let settings = state.show_settings_tab(home, "Devices")?;
+    let (mut state, project) = crate::state_with_project()?;
+    let terminal = state.open_terminal_tab(project)?;
+    let settings = state.show_settings_tab(Some(project), "Devices")?;
 
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("desktop-state.json");
@@ -797,9 +858,9 @@ fn a_devices_tab_saved_by_an_older_version_is_removed_on_load() -> TestResult {
     std::fs::write(&path, older)?;
 
     let loaded = store::load(&path)?;
-    let home = loaded.project(home).ok_or("home")?;
-    assert!(home.tabs.iter().all(|tab| tab.id != settings));
-    assert!(home.tabs.iter().any(|tab| tab.id == terminal));
+    let project = loaded.project(project).ok_or("project")?;
+    assert!(project.tabs.iter().all(|tab| tab.id != settings));
+    assert!(project.tabs.iter().any(|tab| tab.id == terminal));
     assert_eq!(loaded.settings_tab(), None);
     assert!(
         loaded
@@ -834,9 +895,8 @@ fn save_as_devices_pane(value: &mut serde_json::Value, id: &str) -> bool {
 
 #[test]
 fn a_saved_devices_pane_beside_a_terminal_goes_and_the_terminal_stays() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    let tab = state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let tab = state.open_terminal_tab(project)?;
     let terminal = state.window().active_pane.ok_or("pane")?;
     let attached = session(1)?;
     state.set_pane_session(terminal, Some(attached))?;
@@ -851,8 +911,8 @@ fn a_saved_devices_pane_beside_a_terminal_goes_and_the_terminal_stays() -> TestR
 
     let loaded = store::load(&path)?;
     let tab = loaded
-        .project(home)
-        .ok_or("home")?
+        .project(project)
+        .ok_or("project")?
         .tabs
         .iter()
         .find(|listed| listed.id == tab)
@@ -865,15 +925,13 @@ fn a_saved_devices_pane_beside_a_terminal_goes_and_the_terminal_stays() -> TestR
 
 #[test]
 fn a_devices_tab_in_a_set_aside_view_stays_gone_when_the_view_returns() -> TestResult {
-    let TwoServers { mut state, .. } = two_servers()?;
-    let project = state
-        .projects()
-        .iter()
-        .find(|project| project.server_id == LOCAL && !project.home)
-        .map(|project| project.id)
-        .ok_or("local project")?;
+    let TwoServers {
+        mut state,
+        local_project: project,
+        ..
+    } = two_servers()?;
     let terminal = state.open_terminal_tab(project)?;
-    let devices = state.show_settings_tab(project, "Devices")?;
+    let devices = state.show_settings_tab(Some(project), "Devices")?;
     let kept = local_catalog(&mut state)?;
     let fresh = remote_catalog(3, ProjectId::new(), &[]);
     assert_eq!(
@@ -902,13 +960,13 @@ fn a_devices_tab_in_a_set_aside_view_stays_gone_when_the_view_returns() -> TestR
 
 #[test]
 fn ended_sessions_close_without_discarding_but_closed_ones_discard() -> TestResult {
-    let mut state = AppState::bootstrap()?;
+    let (mut state, project) = crate::state_with_project()?;
     let ended = session(1)?;
-    state.open_terminal_tab(state.home().id)?;
-    let pane = state.home().tabs[0].panes[0].id;
+    state.open_terminal_tab(project)?;
+    let pane = state.projects()[0].tabs[0].panes[0].id;
     state.set_pane_session(pane, Some(ended))?;
     state.close_session_panes(LOCAL, ended)?;
-    assert!(state.home().tabs.is_empty());
+    assert!(state.projects()[0].tabs.is_empty());
     assert!(state.pending_discards(LOCAL).is_empty());
 
     let quick_ended = session(2)?;
@@ -963,18 +1021,19 @@ fn backups_leave_a_set_aside_view_out_and_restoring_keeps_it() -> TestResult {
 fn a_renamed_tab_names_every_terminal_in_it_on_its_own_server() -> TestResult {
     let TwoServers {
         mut state,
+        local_home,
         remote,
         remote_home,
         ..
     } = two_servers()?;
     let (one, two, three) = (session(1)?, session(2)?, session(3)?);
-    let renamed = state.open_terminal_tab(state.home().id)?;
-    let first = state.home().tabs[0].panes[0].id;
+    let renamed = state.open_terminal_tab(local_home)?;
+    let first = state.project(local_home).ok_or("local Home")?.tabs[0].panes[0].id;
     state.set_pane_session(first, Some(one))?;
     let split = state.split_pane(first, Direction::Right)?;
     state.set_pane_session(split, Some(two))?;
-    state.open_terminal_tab(state.home().id)?;
-    let plain = state.home().tabs[1].panes[0].id;
+    state.open_terminal_tab(local_home)?;
+    let plain = state.project(local_home).ok_or("local Home")?.tabs[1].panes[0].id;
     state.set_pane_session(plain, Some(three))?;
     state.open_terminal_tab(remote_home)?;
     let remote_pane = state.project(remote_home).ok_or("remote Home")?.tabs[0].panes[0].id;
@@ -1011,15 +1070,23 @@ fn a_renamed_tab_names_every_terminal_in_it_on_its_own_server() -> TestResult {
 
 #[test]
 fn a_pane_finds_the_home_of_the_computer_it_runs_on() -> TestResult {
-    let TwoServers { mut state, api, .. } = two_servers()?;
-    state.open_terminal_tab(state.home().id)?;
-    let local_pane = state.home().tabs[0].panes[0].id;
+    let TwoServers {
+        mut state,
+        local_home,
+        api,
+        ..
+    } = two_servers()?;
+    state.open_terminal_tab(local_home)?;
+    let local_pane = state.project(local_home).ok_or("local Home")?.tabs[0].panes[0].id;
     state.open_terminal_tab(api)?;
     let remote_pane = state.project(api).ok_or("api")?.tabs[0].panes[0].id;
     let quick = state.ensure_quick_terminal();
-    let local_home = state.home().directory.clone();
-    assert_eq!(state.pane_home(local_pane), Some(local_home.as_path()));
-    assert_eq!(state.pane_home(quick), Some(local_home.as_path()));
-    assert_eq!(state.pane_home(remote_pane), Some(Path::new("/home/dev")));
+    let local_home_dir = state.server_home_directory(LOCAL).ok_or("local home")?;
+    assert_eq!(state.pane_home(local_pane), Some(local_home_dir.clone()));
+    assert_eq!(state.pane_home(quick), Some(local_home_dir));
+    assert_eq!(
+        state.pane_home(remote_pane),
+        Some(PathBuf::from("/home/dev"))
+    );
     Ok(())
 }
