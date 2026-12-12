@@ -130,32 +130,8 @@ pub(super) fn rows(
             pane.snapshot.settings.window.confirm_running_process,
             Change::ConfirmProcess(!pane.snapshot.settings.window.confirm_running_process),
         ),
-        (
-            "remove-on-last-tab",
-            tr_key!("Remove projects with no open tabs"),
-            pane.snapshot.settings.projects.remove_on_last_tab,
-            Change::RemoveOnLastTab(!pane.snapshot.settings.projects.remove_on_last_tab),
-        ),
-        (
-            "confirm-empty-project-removal",
-            tr_key!("Confirm before removing empty projects"),
-            pane.snapshot
-                .settings
-                .projects
-                .confirm_empty_project_removal,
-            Change::ConfirmEmptyProjectRemoval(
-                !pane
-                    .snapshot
-                    .settings
-                    .projects
-                    .confirm_empty_project_removal,
-            ),
-        ),
     ] {
-        let target = if matches!(
-            id,
-            "confirm-process" | "remove-on-last-tab" | "confirm-empty-project-removal"
-        ) {
+        let target = if id == "confirm-process" {
             Category::General
         } else {
             Category::Appearance
@@ -195,20 +171,6 @@ pub(super) fn rows(
                 "tips",
                 appearance.tips_visible,
                 Change::Tips(!appearance.tips_visible),
-                cx,
-            ),
-        ));
-    }
-    if category == Category::Appearance
-        && pane.matches(category, tr_key!("Show other servers in the sidebar"))
-    {
-        rows.push(pane.row(
-            "sidebar-servers",
-            tr_key!("Show other servers in the sidebar"),
-            pane.toggle(
-                "sidebar-servers",
-                appearance.sidebar_remote_servers,
-                Change::SidebarServers(!appearance.sidebar_remote_servers),
                 cx,
             ),
         ));

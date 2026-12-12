@@ -45,7 +45,7 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn editing_the_search_root_preserves_project_removal_settings() -> Result {
+fn settings_from_versions_with_project_removal_options_still_load() -> Result {
     let fixture = Fixture::new()?;
     let path = fixture.write(
         "settings.toml",
@@ -55,8 +55,6 @@ fn editing_the_search_root_preserves_project_removal_settings() -> Result {
     settings.set_project_search_root(fixture.0.clone(), &path)?;
     let saved = Settings::load(&path)?;
     assert_eq!(saved.projects.search_root.as_ref(), Some(&fixture.0));
-    assert!(saved.projects.remove_on_last_tab);
-    assert!(saved.projects.confirm_empty_project_removal);
     Ok(())
 }
 

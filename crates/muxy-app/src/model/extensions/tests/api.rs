@@ -453,7 +453,9 @@ fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
-    let (view, cx) = open(state_with_project(), cx);
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("a tab");
+    let (view, cx) = open(state, cx);
     view.update(cx, AppModel::sync_extension_events);
     sent_since(&view, cx);
 

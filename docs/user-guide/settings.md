@@ -29,17 +29,10 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 To pair phones and computers, see [Mobile](../features/mobile.md) and
 [Remote servers](../features/remote-servers.md#pair-with-another-computer).
 
-Under **General → Closing terminals**, turn on **Remove projects with no open
-tabs** to ask before removing already-empty [projects](../features/projects.md)
-and remove projects when their last tab closes or moves to another project. Tabs
-in worktrees and other windows count. Muxy keeps offline projects and
-projects with running terminals. Reconnecting does not retry skipped removals.
-Removal affects every app and discards saved terminal output, not files.
-
-Turn on **Confirm before removing empty projects** to confirm each automatic
-removal individually (off by default). **Remove projects with no open tabs** is
-on by default for new installs and stays off for existing setups. The
-running-command warning is separate.
+Projects are never removed automatically in Project Focused. In Tab Focused, a
+project is removed when its last tab closes or moves to another project, and
+projects without tabs are removed on switching to it and at startup; see
+[Projects](../features/projects.md). There is no setting for this.
 
 ## Files
 
@@ -194,7 +187,9 @@ resizing it. A sidebar shown this way stays until you press `Cmd+B` again,
 click outside it, or pass the pointer over it and leave. A collapsed sidebar set
 to Hidden never floats, and `Cmd+B` expands it into the floating panel.
 
-The sidebar footer holds the Extensions, Remote Servers and Settings buttons.
+The sidebar footer holds the [Hosts](../features/remote-servers.md#in-the-sidebar)
+filter, once there is another server, and the Extensions, Remote Servers and
+Settings buttons.
 Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The
 Settings button does not move to the top bar then: open Settings with `Cmd+,`
 (`Ctrl+,` on Linux and Windows) and extensions from the command palette.
@@ -209,6 +204,11 @@ do stays in the command palette and on their shortcuts. One exception: the app
 list of Open in App has no command. **Open Project in Default App**
 (`Cmd+Opt+O`) still opens the project in the default app; show the buttons
 again to pick another app.
+
+On macOS, the Tab Focused layout has no top bar: the terminal reaches the top
+of the window, and only the window buttons, sidebar toggle, back and forward
+arrows and **+** stay, in the sidebar's top row. The other top bar buttons are
+not shown there; use the command palette and shortcuts.
 
 ## Backup and restore
 

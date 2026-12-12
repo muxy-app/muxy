@@ -160,8 +160,6 @@ fn an_unconfigured_servers_last_project_is_not_a_tab_target(cx: &mut TestAppCont
     view.update(cx, |model, cx| {
         assert!(model.state.current_project().is_none());
         assert!(model.state.window().active_pane.is_none());
-        model.new_tab(cx);
-        assert_eq!(model.state.project(id).expect("saved layout").tabs.len(), 1);
         model.settings.servers.push(entry(remote, "box"));
         model.sync_visible(cx);
         assert_eq!(model.state.current_project_id(), Some(id));
@@ -169,7 +167,8 @@ fn an_unconfigured_servers_last_project_is_not_a_tab_target(cx: &mut TestAppCont
         model.settings.servers.clear();
         model.sync_visible(cx);
         assert!(model.state.current_project().is_none());
-        model.new_home_tab(ServerId::local(), cx);
+        model.new_tab(cx);
+        assert_eq!(model.state.project(id).expect("saved layout").tabs.len(), 1);
         assert!(
             model
                 .state

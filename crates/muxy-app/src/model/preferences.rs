@@ -35,13 +35,10 @@ pub(crate) enum Change {
     OpenInAppButton(bool),
     TopBarButtons(bool),
     Tips(bool),
-    SidebarServers(bool),
     SidebarHeader(bool),
     SidebarFooter(bool),
     Layout(muxy_app_core::settings::AppLayout),
     ConfirmProcess(bool),
-    RemoveOnLastTab(bool),
-    ConfirmEmptyProjectRemoval(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
     Terminal(&'static str, String),
     TerminalEdit(TerminalEdit),
@@ -721,10 +718,6 @@ impl AppModel {
                     self.hide_tip(cx);
                 }
             }
-            Change::SidebarServers(value) => {
-                settings.appearance.sidebar_remote_servers = value;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-            }
             Change::SidebarHeader(value) => {
                 settings.appearance.sidebar_header_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
@@ -738,25 +731,11 @@ impl AppModel {
                     settings.appearance.layout = layout;
                     settings.appearance =
                         settings.appearance.save_changes(&self.appearance, &path)?;
-                    self.cancel_titlebar_drag(cx);
-                    self.tab_sidebar_selection = None;
-                    self.dismiss_overlay(cx);
                 }
             }
             Change::ConfirmProcess(value) => {
                 settings.window.confirm_running_process = value;
                 settings.save_window(&path)?;
-            }
-            Change::RemoveOnLastTab(value) | Change::ConfirmEmptyProjectRemoval(value) => {
-                let saved = if matches!(change, Change::RemoveOnLastTab(_)) {
-                    settings.set_remove_on_last_tab(value, &path)
-                } else {
-                    settings.set_confirm_empty_project_removal(value, &path)
-                };
-                if settings.projects != self.settings.projects {
-                    self.adopt_settings(settings, false, false, cx);
-                }
-                return saved.map_err(Into::into);
             }
             Change::CloseBehavior(value) => {
                 settings.window.close_behavior = value;
@@ -958,17 +937,11 @@ impl AppModel {
             || self.appearance.light_theme != settings.appearance.light_theme
             || self.appearance.interface_size != settings.appearance.interface_size;
         let language_changed = self.appearance.language != settings.appearance.language;
-        let removal_changed =
-            self.settings.projects.remove_on_last_tab != settings.projects.remove_on_last_tab;
-        let confirmation_changed = self.settings.projects.confirm_empty_project_removal
-            != settings.projects.confirm_empty_project_removal;
+        let layout_changed = self.appearance.layout != settings.appearance.layout;
         self.appearance = settings.appearance.clone();
         self.settings = settings;
-        if removal_changed {
-            self.update_empty_project_cleanup(cx);
-        }
-        if removal_changed || confirmation_changed {
-            self.sync_removal_selection(cx);
+        if layout_changed {
+            self.layout_changed(cx);
         }
         self.sync_agents_panel(cx);
         self.sync_agent_sessions(cx);
@@ -1539,13 +1512,10 @@ fn change_id(change: &Change) -> &str {
         Change::OpenInAppButton(_) => "open-in-app-button",
         Change::TopBarButtons(_) => "top-bar-buttons",
         Change::Tips(_) => "tips",
-        Change::SidebarServers(_) => "sidebar-servers",
         Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",
         Change::Layout(_) => "sidebar-layout",
         Change::ConfirmProcess(_) => "confirm-process",
-        Change::RemoveOnLastTab(_) => "remove-on-last-tab",
-        Change::ConfirmEmptyProjectRemoval(_) => "confirm-empty-project-removal",
         Change::CloseBehavior(_) => "close-behavior",
         Change::FileRule { .. } | Change::RemoveFileRule(_) | Change::MoveFileRule(..) => {
             "file-rules"

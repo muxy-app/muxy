@@ -52,35 +52,6 @@ fn projects_with_and_without_tabs_are_listed_together(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn closing_the_last_tab_keeps_the_project_available_for_a_new_tab(cx: &mut TestAppContext) {
-    let (state, [with_tab, _, _], tab) = three_projects();
-    let (view, cx) = open(state, AppLayout::TabFocused, cx);
-    view.update(cx, |model, cx| {
-        model.select_project(with_tab, cx);
-        model.close_tab(tab, cx);
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project_id(), Some(with_tab));
-        assert!(
-            model
-                .state
-                .current_project()
-                .expect("project")
-                .tabs
-                .is_empty()
-        );
-    });
-    let new_tab = row(cx, format!("project-new-tab-{with_tab}")).expect("new tab");
-    cx.simulate_click(new_tab.center(), Modifiers::none());
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project_id(), Some(with_tab));
-        assert!(model.active_tab().is_some());
-    });
-}
-
-#[gpui::test]
 fn projects_are_not_indented_under_their_servers_heading(cx: &mut TestAppContext) {
     let (state, [with_tab, ..], _) = three_projects();
     let (view, cx) = open(state, AppLayout::TabFocused, cx);
@@ -298,7 +269,7 @@ fn the_titlebar_opens_tabs_unless_the_sidebar_shows_them(cx: &mut TestAppContext
         (AppLayout::ProjectFocused, true, true),
         (AppLayout::ProjectFocused, false, true),
         (AppLayout::TabFocused, true, false),
-        (AppLayout::TabFocused, false, true),
+        (AppLayout::TabFocused, false, !cfg!(target_os = "macos")),
     ] {
         let (state, [with_tab, _, _], _) = three_projects();
         let (view, cx) = open_with_sidebar(state, layout, expanded, cx);
@@ -360,33 +331,16 @@ fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
     for layout in [AppLayout::ProjectFocused, AppLayout::TabFocused] {
         let (state, [with_tab, ..], _) = three_projects();
         let (view, cx) = open(state, layout, cx);
-        view.update(cx, |model, cx| {
-            model
-                .appearance
-                .sidebar_servers_expanded
-                .insert(ServerId::local(), false);
-            cx.notify();
-        });
         cx.run_until_parked();
         assert!(
             cx.debug_bounds("sidebar-server-local").is_none(),
             "{layout:?}"
         );
-        view.read_with(cx, |model, _| {
-            assert!(
-                model
-                    .sidebar_projects()
-                    .iter()
-                    .any(|project| project.id == with_tab),
-                "a collapsed lone server still lists its projects"
-            );
-        });
+        assert!(cx.debug_bounds("sidebar-host-filter").is_none());
 
+        let remote = ServerId::new();
         view.update(cx, |model, cx| {
-            model
-                .settings
-                .servers
-                .push(servers::entry(ServerId::new(), "box"));
+            model.settings.servers.push(servers::entry(remote, "box"));
             cx.notify();
         });
         cx.run_until_parked();
@@ -394,14 +348,52 @@ fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
             cx.debug_bounds("sidebar-server-local").is_some(),
             "{layout:?}"
         );
+        assert!(cx.debug_bounds("sidebar-host-filter").is_some());
+
+        view.update(cx, |model, cx| model.toggle_host(remote, cx));
         view.read_with(cx, |model, _| {
+            let groups = model.sidebar_groups();
             assert!(
-                !model
+                groups.iter().all(|group| !group.heading),
+                "{layout:?}: filtered to this computer"
+            );
+            assert!(
+                model
                     .sidebar_projects()
                     .iter()
                     .any(|project| project.id == with_tab),
-                "beside other servers, the heading collapses them"
+                "{layout:?}"
             );
         });
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn tab_focused_on_macos_has_no_top_bar_and_keeps_content_clear_of_the_window_controls(
+    cx: &mut TestAppContext,
+) {
+    for (layout, expanded) in [
+        (AppLayout::ProjectFocused, true),
+        (AppLayout::TabFocused, true),
+        (AppLayout::TabFocused, false),
+    ] {
+        let (state, [with_tab, _, _], _) = three_projects();
+        let (view, cx) = open_with_sidebar(state, layout, expanded, cx);
+        view.update(cx, |model, cx| model.select_project(with_tab, cx));
+        cx.run_until_parked();
+        let content = cx.debug_bounds("workspace-content").expect("content");
+        let controls = cx
+            .debug_bounds("titlebar-navigation")
+            .expect("window controls");
+        let titlebar = view.read_with(cx, |model, _| model.metrics.title_bar_height());
+        if layout == AppLayout::ProjectFocused {
+            assert!(content.top() > titlebar, "below the top bar");
+        } else if expanded {
+            assert_eq!(content.top(), px(0.0), "{layout:?}");
+        } else {
+            assert!(content.top() >= controls.bottom(), "clear of the controls");
+            assert!(content.top() < controls.bottom() + px(2.0));
+        }
     }
 }

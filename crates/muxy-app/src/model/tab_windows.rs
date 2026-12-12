@@ -678,7 +678,7 @@ impl AppModel {
             }
         };
         if let Some(source) = origin.and_then(|id| self.state.project(id)) {
-            self.retire_cleanup_candidate(server, source.parent_id.unwrap_or(source.id), cx);
+            self.retire_cleanup_candidate(server, source.parent_id.unwrap_or(source.id));
         }
         self.undo_session_move(server, session, origin, cx);
         self.resume_empty_project_cleanup(server, cx);
@@ -858,7 +858,7 @@ impl AppModel {
     }
 
     fn emptied_roots_after_move(&self, previous: &AppState) -> Vec<ProjectId> {
-        if !self.settings.projects.remove_on_last_tab {
+        if self.appearance.layout != muxy_app_core::settings::AppLayout::TabFocused {
             return Vec::new();
         }
         super::tabs::occupied_roots(previous)

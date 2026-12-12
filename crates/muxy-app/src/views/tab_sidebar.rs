@@ -6,7 +6,7 @@ use gpui::{
 };
 use muxy_app_core::{Project, ProjectId, ProjectStatus, Tab, TabId, settings::AppLayout};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph, SymbolGlyph};
+use muxy_ui::components::{IconButton, IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::translate;
 use muxy_ui::tr;
@@ -17,18 +17,6 @@ use crate::model::AppModel;
 use crate::views::move_drag;
 
 impl AppModel {
-    pub(crate) fn set_layout(&mut self, layout: AppLayout, cx: &mut Context<Self>) {
-        if self.appearance.layout == layout {
-            return;
-        }
-        self.cancel_titlebar_drag(cx);
-        self.appearance.layout = layout;
-        self.tab_sidebar_selection = None;
-        self.save_appearance(cx);
-        self.dismiss_overlay(cx);
-        cx.notify();
-    }
-
     pub(super) fn project_expanded(&self, id: ProjectId) -> bool {
         self.appearance
             .tab_focused_expanded
@@ -173,9 +161,6 @@ pub(super) fn contents(
         for project in group.projects {
             rows = rows.child(project_group(project, &numbers, targets.clone(), model, cx));
         }
-        if model.server_expanded(group.server) && !model.appearance.sidebar_focus {
-            rows = rows.child(add_project_button(group.server, model, cx));
-        }
     }
     div()
         .debug_selector(|| "tab-sidebar".into())
@@ -200,52 +185,6 @@ pub(super) fn contents(
             tab_strip::drag::Source::Sidebar,
             cx,
         ))
-        .into_any_element()
-}
-
-fn add_project_button(
-    server: muxy_app_core::ServerId,
-    model: &AppModel,
-    cx: &mut Context<AppModel>,
-) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
-    let id = SharedString::from(if server.is_local() {
-        "tab-add-project".to_owned()
-    } else {
-        format!("tab-add-project-{server}")
-    });
-    div()
-        .id(id.clone())
-        .role(Role::Button)
-        .accessibility_id(id.clone())
-        .aria_label(tr!("Add Project"))
-        .debug_selector(move || id.to_string())
-        .mx(m.spacing3())
-        .my(m.spacing1())
-        .pl(m.spacing4())
-        .h(m.control_medium())
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(m.spacing3())
-        .rounded(m.radius_md())
-        .cursor_pointer()
-        .text_color(theme.fg_muted)
-        .hover(|style| style.bg(theme.hover).text_color(theme.fg))
-        .focus(|style| style.bg(theme.hover).text_color(theme.fg))
-        .button_interaction(
-            cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
-                model.choose_project_source(server, event.position(), window, cx);
-            }),
-        )
-        .child(IconGlyph::new(Icon::Plus, m.font_body(), theme.fg_muted))
-        .child(
-            div()
-                .text_size(m.font_body())
-                .font_weight(FontWeight::MEDIUM)
-                .child(tr!("Add Project")),
-        )
         .into_any_element()
 }
 

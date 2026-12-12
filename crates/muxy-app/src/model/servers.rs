@@ -36,6 +36,7 @@ pub(crate) struct Runtime {
     pub(crate) progress: HashMap<SessionId, SessionProgress>,
     pub(crate) activity: activity::ActivityView,
     pub(super) shown: Option<BTreeSet<SessionId>>,
+    pub(super) settled: bool,
 }
 
 impl Runtime {
@@ -64,6 +65,7 @@ impl Runtime {
             progress: HashMap::new(),
             activity: activity::ActivityView::default(),
             shown: None,
+            settled: false,
         }
     }
 
@@ -513,7 +515,7 @@ impl AppModel {
             self.stop_extension_tasks(cx);
         }
         self.disconnect_extensions(server);
-        self.cancel_empty_project_cleanup(server, cx);
+        self.cancel_empty_project_cleanup(server);
         let current = self
             .state
             .current_project()
