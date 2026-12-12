@@ -199,8 +199,12 @@ fn quick_terminal_keeps_its_session_owner_when_home_is_recreated() -> Result {
         }],
     );
     assert_eq!(legacy.pane_project(quick).map(|p| p.id), Some(owner));
-    assert_eq!(legacy.remove_project(owner)?, [session]);
-    assert!(legacy.quick_terminal().is_none());
+    legacy.open_terminal_tab(owner)?;
+    let duplicate = legacy.window().active_pane.ok_or("duplicate")?;
+    legacy.set_pane_session(duplicate, Some(session))?;
+    assert!(legacy.remove_project(owner)?.is_empty());
+    assert_eq!(legacy.pane_session(quick), Some((local, session)));
+    assert!(legacy.pane_project(quick).is_none());
     Ok(())
 }
 
@@ -218,6 +222,9 @@ fn quick_terminal_survives_a_session_move_followed_by_deletion_of_the_old_projec
     let mut unstarted = state.clone();
     unstarted.apply_catalog(local, &catalog)?;
     assert!(unstarted.quick_terminal().is_none());
+    let mut removed = state.clone();
+    removed.remove_project(old)?;
+    assert!(removed.quick_terminal().is_none());
 
     let id = SessionId::new(38).ok_or("session")?;
     state.set_pane_session(quick, Some(id))?;

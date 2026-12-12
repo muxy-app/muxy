@@ -498,8 +498,7 @@ impl Registry {
             directory: directory_bytes,
         };
         if let Err(error) = self.catalog.reserve(operation, &info) {
-            lock(&self.sessions).starting.remove(&id);
-            self.completed.notify_all();
+            self.fail_start(operation, &info, &error)?;
             return Err(error);
         }
         let settings = self.settings();
@@ -544,9 +543,7 @@ impl Registry {
         let handle = match handle {
             Ok(handle) => handle,
             Err(error) => {
-                lock(&self.sessions).starting.remove(&id);
-                self.completed.notify_all();
-                self.catalog.fail_creation(operation, &error)?;
+                self.fail_start(operation, &info, &error)?;
                 return Err(error);
             }
         };
@@ -573,6 +570,20 @@ impl Registry {
         log::info!("session created: {}", id.get());
         self.attach_creator(id, requester);
         Ok(info)
+    }
+
+    fn fail_start(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        error: &ServerError,
+    ) -> Result<(), ServerError> {
+        lock(&self.sessions).starting.remove(&info.id);
+        self.completed.notify_all();
+        if self.catalog.session_project(info.id) == Some(info.project) {
+            self.catalog.fail_creation(operation, error)?;
+        }
+        Ok(())
     }
 
     fn take_resume(

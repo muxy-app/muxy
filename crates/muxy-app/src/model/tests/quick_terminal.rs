@@ -176,6 +176,38 @@ fn quick_terminal_pin_is_saved_and_survives_reopening(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn removing_the_cached_owner_does_not_discard_a_moved_quick_terminal(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let old = project_id(&state);
+    let quick = state.prepare_quick_terminal().expect("quick");
+    let id = SessionId::new(719).expect("session");
+    state.set_pane_session(quick, Some(id)).expect("session");
+    let new = state.ensure_home_project(ServerId::local()).expect("Home");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        assert!(model.remove_project_confirmed(old, cx));
+        let saved = store::load(&model.path).expect("saved deletion");
+        assert!(saved.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(saved.pane_session(quick), Some((ServerId::local(), id)));
+        assert!(saved.pane_project(quick).is_none());
+        let live = SessionInfo {
+            id,
+            project: new,
+            directory: local_home_directory(),
+        };
+        model.receive(local(1, Update::Connected(vec![live])), cx);
+        acknowledge_catalog(model, cx);
+        assert_eq!(model.state.pane_project(quick).map(|p| p.id), Some(new));
+        assert!(
+            !requests
+                .try_iter()
+                .any(|(_, work)| matches!(work, Work::Discard(session, _) if session == id))
+        );
+    });
+}
+
+#[gpui::test]
 fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let pane = state.prepare_quick_terminal().expect("quick");

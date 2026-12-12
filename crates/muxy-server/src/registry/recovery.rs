@@ -64,6 +64,44 @@ fn reservation_survives_restart_before_pty_start() -> TestResult {
 }
 
 #[test]
+fn failed_marker_removal_cannot_replay_an_unstarted_shell_as_a_success() -> TestResult {
+    let profile = Profile::new()?;
+    let registry = profile.open()?;
+    let home = registry.read_catalog(None, None)?.home;
+    let operation = OperationId::new();
+    let create = |registry: &Registry, token| {
+        registry.create_project_session(home, token, &profile.0, Size { cols: 80, rows: 24 })
+    };
+    let marker = profile.0.join("sessions/home-placeholder.json");
+    fs::remove_file(&marker)?;
+    fs::create_dir(&marker)?;
+    assert_eq!(
+        create(&registry, operation).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    assert!(registry.list().is_empty());
+    fs::remove_dir(&marker)?;
+    assert_eq!(
+        create(&registry, operation).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    assert_eq!(
+        registry.list_project_sessions(home, None, None)?.sessions[0].status,
+        SessionStatus::Unavailable
+    );
+    drop(registry);
+    let registry = profile.open()?;
+    assert_eq!(
+        create(&registry, operation).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    let created = create(&registry, OperationId::new())?;
+    assert!(registry.handle(created.id).is_some());
+    registry.shutdown();
+    Ok(())
+}
+
+#[test]
 fn failed_catalog_replace_does_not_publish_or_forget_a_mutation() -> TestResult {
     let profile = Profile::new()?;
     let registry = profile.open()?;

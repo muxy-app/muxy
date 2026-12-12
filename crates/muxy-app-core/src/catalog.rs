@@ -386,20 +386,8 @@ impl AppState {
         self.window.focus_history.retain(|id| panes.contains(id));
         self.startup_commands.retain(|id, _| panes.contains(id));
         self.resume_sources.retain(|id, _| panes.contains(id));
-        if server.is_local()
-            && self
-                .quick_terminal_project
-                .is_some_and(|id| !projects.contains(&id))
-        {
-            if self
-                .quick_terminal()
-                .and_then(crate::Pane::session)
-                .is_some()
-            {
-                self.quick_terminal_project = None;
-            } else {
-                self.close_ended_quick_terminal();
-            }
+        if server.is_local() {
+            self.reconcile_quick_terminal_project();
         }
         let quick_terminal = self.quick_terminal.as_ref().map(|pane| pane.id);
         let still_here = |id: &PaneId| panes.contains(id) || quick_terminal == Some(*id);

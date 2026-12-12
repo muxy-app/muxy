@@ -333,6 +333,19 @@ impl AppState {
             .id
     }
 
+    pub(crate) fn reconcile_quick_terminal_project(&mut self) {
+        if self
+            .quick_terminal_project
+            .is_none_or(|id| self.project_server(id) == Some(ServerId::local()))
+        {
+            return;
+        }
+        self.quick_terminal_project = None;
+        if self.quick_terminal().and_then(Pane::session).is_none() {
+            self.close_ended_quick_terminal();
+        }
+    }
+
     pub fn close_quick_terminal(&mut self) {
         if let Some(session) = self.take_quick_terminal() {
             self.discard_unreferenced(ServerId::local(), session);
@@ -577,6 +590,7 @@ impl AppState {
     }
 
     fn forget_project_family(&mut self, root: ProjectId) -> Vec<SessionId> {
+        let server = self.project_server(root);
         let mut removed_ids = HashSet::from([root]);
         let mut panes = HashSet::new();
         let mut sessions = Vec::new();
@@ -591,13 +605,7 @@ impl AppState {
                 }
             }
         }
-        if self
-            .quick_terminal_project
-            .is_some_and(|id| removed_ids.contains(&id))
-            && let Some(session) = self.take_quick_terminal()
-        {
-            sessions.push(session);
-        }
+        self.reconcile_quick_terminal_project();
         self.session_moves
             .retain(|pending| !removed_ids.contains(&pending.project));
         self.window.focus_history.retain(|id| !panes.contains(id));
@@ -619,6 +627,11 @@ impl AppState {
             self.focus_selected_tab();
         }
         let mut seen = HashSet::new();
+        if !sessions.is_empty()
+            && let Some(server) = server
+        {
+            seen.extend(self.session_references(server));
+        }
         sessions.retain(|id| seen.insert(*id));
         sessions
     }
