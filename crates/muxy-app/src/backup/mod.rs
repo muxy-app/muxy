@@ -157,7 +157,7 @@ fn migrate_once(
         return Ok(None);
     }
     let state = muxy_app_core::store::load(profile.join("desktop-state.json"))?;
-    let untouched = state.projects().iter().all(|project| project.home)
+    let untouched = state.projects().is_empty()
         && state.workspaces().is_empty()
         && !transaction::applied_before(profile);
     let notice = if untouched {
@@ -265,9 +265,7 @@ fn prepare_from(
         let current = muxy_app_core::store::load(profile.join("desktop-state.json"))?;
         state.check_restore_directories(&current)?;
     }
-    let count = projects
-        .as_ref()
-        .map_or(0, |state| state.projects().len().saturating_sub(1));
+    let count = projects.as_ref().map_or(0, |state| state.projects().len());
     let mut summary = if restore == Restore::Merge {
         tr!(
             "Import settings and %lld projects with their layouts on the next launch. Projects you already have keep their details and tabs, and workspaces with the same name are combined. A recovery copy is saved in the profile’s Backups folder.",

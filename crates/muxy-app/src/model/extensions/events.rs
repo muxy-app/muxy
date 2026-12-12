@@ -393,18 +393,19 @@ impl AppModel {
                 );
             }
         }
-        let project = self.state.current_project().id;
         let focused = self
-            .active_tab()
+            .state
+            .current_project_id()
+            .zip(self.active_tab())
             .zip(self.active_pane())
-            .map(|(tab, pane)| (project, tab, pane));
+            .map(|((project, tab), pane)| (project, tab, pane));
         let previous = std::mem::replace(&mut self.extensions.events.focused, focused);
         if let (Some((project, tab, pane)), Some((was_project, was_tab, was_pane))) =
             (focused, previous)
             && (project, tab) == (was_project, was_tab)
             && pane != was_pane
+            && let Some(project) = self.state.current_project()
         {
-            let project = self.state.current_project();
             emit(
                 self,
                 "pane.focused",
@@ -424,17 +425,19 @@ impl AppModel {
 
     fn sync_project_events(&mut self, emit: &mut impl FnMut(&Self, &str, Value)) {
         let project = self.state.current_project();
-        let (root, current) = (root_of(project), project.id);
-        if self.extensions.events.root != Some(root) {
-            self.extensions.events.root = Some(root);
+        let root = project.map(root_of);
+        let current = project.map(|project| project.id);
+        let events = &mut self.extensions.events;
+        let previous_root = std::mem::replace(&mut events.root, root);
+        let previous_current = std::mem::replace(&mut events.current, current);
+        if let Some(root) = root.filter(|_| root != previous_root) {
             emit(
                 self,
                 "project.switched",
                 strings([("projectID", root.to_string())]),
             );
         }
-        if self.extensions.events.current != Some(current) {
-            self.extensions.events.current = Some(current);
+        if let Some((root, current)) = root.zip(current).filter(|_| current != previous_current) {
             emit(
                 self,
                 "worktree.switched",
@@ -586,7 +589,7 @@ impl AppModel {
             .active()
             .any(|extension| extension.allows_event("file.changed"))
         {
-            desired.insert(self.state.current_project().id);
+            desired.extend(self.state.current_project_id());
             for project in self.state.projects() {
                 if desired.len() == 32 {
                     break;

@@ -278,7 +278,7 @@ impl AppModel {
         };
         let (label, scope) = match self.float_scope(window.id) {
             Some(muxy_app_core::FloatScope::AllProjects) => (
-                tr!("Show Only in %@", self.project_title(project).as_str()),
+                tr!("Show Only in %@", project.name.as_str()),
                 muxy_app_core::FloatScope::Project,
             ),
             _ => (

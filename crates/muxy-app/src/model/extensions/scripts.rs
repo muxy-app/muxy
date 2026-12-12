@@ -157,8 +157,8 @@ impl AppModel {
         let path = path.to_owned();
         let owner = extension.name.clone();
         let epoch = self.extensions.epoch_for(&owner);
-        let project = self.state.current_project().id;
-        let generation = self.project_generation(project);
+        let project = self.state.current_project_id();
+        let generation = project.map_or(0, |project| self.project_generation(project));
         self.extensions.loading_scripts += 1;
         let task = crate::extensions::io::run(move || {
             read_source(&extension, &path).map(|source| runtime(&extension.name, "script", &source))
@@ -168,14 +168,14 @@ impl AppModel {
             let _ = model.update(cx, |model, cx| {
                 model.extensions.loading_scripts =
                     model.extensions.loading_scripts.saturating_sub(1);
-                if generation != model.project_generation(project)
+                if project.is_some_and(|project| generation != model.project_generation(project))
                     || epoch != model.extensions.epoch_for(&owner)
                     || model.extensions.registry.enabled(&owner).is_none()
                 {
                     return;
                 }
                 let result = source.and_then(|source| {
-                    model.start_loaded_extension_script(owner.clone(), Some(project), source, cx)
+                    model.start_loaded_extension_script(owner.clone(), project, source, cx)
                 });
                 if let Err(error) = result {
                     model.extension_log(&owner, format!("[muxy] runScript failed: {error}"));
@@ -244,7 +244,11 @@ impl AppModel {
             Event::Call(request) => match serde_json::from_str::<Value>(&request.request) {
                 Ok(body) => {
                     let reply = Reply::Script(id, request.reply);
-                    let default = project.unwrap_or_else(|| self.state.current_project().id);
+                    let default = project.unwrap_or_else(|| {
+                        self.state
+                            .current_project_id()
+                            .unwrap_or_else(|| ProjectId::from_u128(0))
+                    });
                     match self.extension_project(&body["args"], default) {
                         Ok(project) => self.extension_call(
                             Call {

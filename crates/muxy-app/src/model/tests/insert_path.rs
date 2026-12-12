@@ -47,7 +47,7 @@ fn attached(
     &mut VisualTestContext,
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {

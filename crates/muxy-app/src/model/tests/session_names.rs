@@ -31,7 +31,7 @@ fn answer(
 }
 
 fn reconnect(model: &mut AppModel, sessions: &[SessionId], cx: &mut Context<AppModel>) {
-    let home = model.state.home().id;
+    let home = project_id(&model.state);
     let listed = sessions
         .iter()
         .map(|id| SessionInfo {
@@ -47,25 +47,25 @@ fn reconnect(model: &mut AppModel, sessions: &[SessionId], cx: &mut Context<AppM
 
 #[gpui::test]
 fn renaming_a_tab_names_its_sessions_and_clears_only_what_the_server_took(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
         acknowledge_catalog(model, cx);
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         let (renamed, other) = (
             SessionId::new(701).expect("session"),
             SessionId::new(702).expect("session"),
         );
         let given = |model: &AppModel| model.state.given_session_names(ServerId::local());
         let tab = model.state.open_terminal_tab(home).expect("tab");
-        let pane = model.state.home().tabs[0].panes[0].id;
+        let pane = first_project(&model.state).tabs[0].panes[0].id;
         model
             .state
             .set_pane_session(pane, Some(renamed))
             .expect("session");
         model.state.open_terminal_tab(home).expect("tab");
-        let plain = model.state.home().tabs[1].panes[0].id;
+        let plain = first_project(&model.state).tabs[1].panes[0].id;
         model
             .state
             .set_pane_session(plain, Some(other))

@@ -58,9 +58,13 @@ impl Profile {
     }
 
     fn start(&self, registry: &Registry, resume_from: Option<SessionId>) -> io::Result<SessionId> {
+        let project = registry
+            .read_catalog(None, None)
+            .map_err(io::Error::other)?
+            .home;
         let info = registry
             .create_launched(
-                registry.home_project(),
+                project,
                 OperationId::new(),
                 &self.root.join("work"),
                 Size {

@@ -303,13 +303,11 @@ impl AppModel {
         project.server_id.is_local() || self.settings.server(project.server_id).is_some()
     }
 
-    pub(crate) fn remote_home(&self, server: ServerId) -> Option<&std::path::Path> {
+    pub(crate) fn remote_home(&self, server: ServerId) -> Option<std::path::PathBuf> {
         if server.is_local() {
             return None;
         }
-        self.state
-            .server_home(server)
-            .map(|home| home.directory.as_path())
+        self.state.server_home_directory(server)
     }
 
     pub(crate) fn project_is_local(&self, project: muxy_protocol::ProjectId) -> bool {
@@ -514,7 +512,10 @@ impl AppModel {
         }
         self.disconnect_extensions(server);
         self.cancel_empty_project_cleanup(server, cx);
-        let current = self.state.current_project().server_id == server;
+        let current = self
+            .state
+            .current_project()
+            .is_some_and(|project| project.server_id == server);
         if current {
             self.git.reset_context();
         }

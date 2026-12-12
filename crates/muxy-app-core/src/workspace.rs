@@ -28,7 +28,7 @@ impl AppState {
     pub fn is_listed(&self, project: &Project) -> bool {
         let root = project.parent_id.unwrap_or(project.id);
         self.active_workspace()
-            .is_none_or(|workspace| project.home || workspace.projects.contains(&root))
+            .is_none_or(|workspace| workspace.projects.contains(&root))
     }
 
     pub fn create_workspace(&mut self, name: &str) -> Result<WorkspaceId, AppError> {
@@ -74,9 +74,9 @@ impl AppState {
         let candidate = self
             .project(project)
             .ok_or(AppError::UnknownProject(project))?;
-        if candidate.home || candidate.parent_id.is_some() {
+        if candidate.parent_id.is_some() {
             return Err(AppError::InvalidState(
-                "only top-level projects other than Home can join a workspace".into(),
+                "only top-level projects can join a workspace".into(),
             ));
         }
         let projects = &mut self.workspace_mut(id)?.projects;
@@ -98,7 +98,9 @@ impl AppState {
     }
 
     pub fn reveal_current_project(&mut self) {
-        let current = self.current_project();
+        let Some(current) = self.current_project() else {
+            return;
+        };
         if self.is_listed(current) {
             return;
         }
@@ -114,7 +116,7 @@ impl AppState {
         let members: HashSet<_> = self
             .projects
             .iter()
-            .filter(|project| !project.home && project.parent_id.is_none())
+            .filter(|project| project.parent_id.is_none())
             .map(|project| project.id)
             .collect();
         for workspace in &mut self.workspaces {

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::PathBuf;
 
 use muxy_protocol::SessionId;
 
@@ -53,15 +53,15 @@ impl AppState {
 
     pub fn pane_project(&self, id: PaneId) -> Option<&Project> {
         let placed = self.placed_pane(id)?;
-        Some(placed.project.unwrap_or_else(|| self.home()))
+        placed.project.or_else(|| {
+            self.project(self.quick_terminal_project?)
+                .filter(|project| project.server_id.is_local())
+        })
     }
 
-    pub fn pane_home(&self, id: PaneId) -> Option<&Path> {
+    pub fn pane_home(&self, id: PaneId) -> Option<PathBuf> {
         let server = self.placed_pane(id)?.server;
-        self.projects
-            .iter()
-            .find(|project| project.home && project.server_id == server)
-            .map(|project| project.directory.as_path())
+        self.server_home_directory(server)
     }
 
     pub fn session_panes(

@@ -467,7 +467,11 @@ fn notices(model: &AppModel) -> Option<Div> {
 fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     let m = model.metrics;
     let theme = &model.theme;
-    let (message, reset) = if !model.state.current_project().server_id.is_local() {
+    let (message, reset) = if model
+        .state
+        .current_project()
+        .is_none_or(|project| !project.server_id.is_local())
+    {
         (
             tr!("Select a local project to browse its saved agent sessions."),
             false,

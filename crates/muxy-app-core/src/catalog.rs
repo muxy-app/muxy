@@ -20,7 +20,7 @@ impl Project {
     pub fn descriptor(&self) -> ProjectDescriptor {
         ProjectDescriptor {
             id: self.id,
-            home: self.home,
+            home: false,
             name: self.name.clone(),
             icon: self.icon.clone(),
             logo: self.logo.clone(),
@@ -36,7 +36,7 @@ impl Project {
     ) -> Result<Self, AppError> {
         let mut project = Self {
             id: descriptor.id,
-            home: descriptor.home,
+            server_required: descriptor.home,
             name: String::new(),
             created_at: Some(std::time::SystemTime::now()),
             icon: None,
@@ -56,7 +56,7 @@ impl Project {
 
     fn with_descriptor(&mut self, descriptor: &ProjectDescriptor) -> Result<(), AppError> {
         self.id = descriptor.id;
-        self.home = descriptor.home;
+        self.server_required = descriptor.home;
         self.name.clone_from(&descriptor.name);
         self.icon.clone_from(&descriptor.icon);
         self.logo.clone_from(&descriptor.logo);
@@ -188,8 +188,19 @@ impl AppState {
     }
 
     pub fn empty_after_closing(&self, root: ProjectId, panes: &[PaneId]) -> bool {
-        self.project(root)
-            .is_some_and(|p| !p.home && p.parent_id.is_none())
+        let quick_uses_root = self.quick_terminal.as_ref().is_some_and(|pane| {
+            !panes.contains(&pane.id)
+                && self.pane_project(pane.id).map_or_else(
+                    || {
+                        pane.session().is_some()
+                            && self.project_server(root) == Some(ServerId::local())
+                    },
+                    |project| project.parent_id.unwrap_or(project.id) == root,
+                )
+        });
+        !quick_uses_root
+            && !self.server_requires_project(root)
+            && self.project(root).is_some_and(|p| p.parent_id.is_none())
             && self
                 .projects
                 .iter()
@@ -317,13 +328,13 @@ impl AppState {
         next.validate()?;
         let state = next.servers.entry(server).or_default();
         state.identity = Some(page.server);
+        state.home_directory = Some(page.home_directory.clone());
         state.catalog_revision = page.revision;
         *self = next;
         Ok(())
     }
 
     fn merge_catalog(&mut self, server: ServerId, page: &CatalogPage) -> Result<(), AppError> {
-        self.remap_home(server, page.home);
         let mut descriptors: BTreeMap<_, _> = page
             .projects
             .iter()
@@ -360,12 +371,6 @@ impl AppState {
             self.projects
                 .push(Project::from_descriptor(server, &descriptor)?);
         }
-        let home = self
-            .projects
-            .iter()
-            .position(|project| project.id == page.home && project.server_id == server)
-            .ok_or_else(|| AppError::InvalidState("catalog has no Home".into()))?;
-        self.place_home(home);
         self.retain_workspace_members();
         let projects: HashSet<_> = self.projects.iter().map(|project| project.id).collect();
         self.window
@@ -381,12 +386,19 @@ impl AppState {
         self.window.focus_history.retain(|id| panes.contains(id));
         self.startup_commands.retain(|id, _| panes.contains(id));
         self.resume_sources.retain(|id, _| panes.contains(id));
+        if server.is_local() {
+            self.reconcile_quick_terminal_project();
+        }
         let quick_terminal = self.quick_terminal.as_ref().map(|pane| pane.id);
         let still_here = |id: &PaneId| panes.contains(id) || quick_terminal == Some(*id);
         self.starting_directories.retain(|id, _| still_here(id));
         self.starting_proxies.retain(|id, _| still_here(id));
-        if !projects.contains(&self.window.current_project) {
-            self.window.current_project = self.home().id;
+        if self
+            .window
+            .current_project
+            .is_none_or(|id| !projects.contains(&id))
+        {
+            self.window.current_project = self.projects.first().map(|project| project.id);
             self.focus_selected_tab();
         } else if self
             .window
@@ -397,42 +409,6 @@ impl AppState {
             self.focus_selected_tab();
         }
         Ok(())
-    }
-
-    fn remap_home(&mut self, server: ServerId, home: ProjectId) {
-        let Some(old_home) = self.server_home(server).map(|project| project.id) else {
-            return;
-        };
-        if old_home != home {
-            if let Some(project) = self
-                .projects
-                .iter_mut()
-                .find(|project| project.id == old_home)
-            {
-                project.id = home;
-            }
-            if self.window.current_project == old_home {
-                self.window.current_project = home;
-            }
-            if let Some(tab) = self.window.selected_tab.remove(&old_home) {
-                self.window.selected_tab.insert(home, tab);
-            }
-            for intent in self
-                .servers
-                .get_mut(&server)
-                .into_iter()
-                .flat_map(|state| &mut state.project_intents)
-            {
-                match &mut intent.mutation {
-                    ProjectMutation::Patch { project, .. } | ProjectMutation::Delete(project)
-                        if *project == old_home =>
-                    {
-                        *project = home;
-                    }
-                    _ => {}
-                }
-            }
-        }
     }
 
     pub(crate) fn patch_project(

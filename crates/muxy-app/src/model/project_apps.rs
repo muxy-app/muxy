@@ -84,7 +84,7 @@ impl AppModel {
     }
 
     pub(crate) fn project_apps_directory(&self) -> Option<PathBuf> {
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         (project.server_id.is_local() && project.status() == ProjectStatus::Available)
             .then(|| project.directory.clone())
     }

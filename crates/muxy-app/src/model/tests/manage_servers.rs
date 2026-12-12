@@ -12,7 +12,7 @@ mod pairing;
 mod tab;
 
 fn boot_with(servers: Vec<ServerEntry>) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>, Remotes) {
-    let (boot, local, remotes) = remote_boot(AppState::bootstrap().expect("state"), servers);
+    let (boot, local, remotes) = remote_boot(state_with_project(), servers);
     let path = boot.state_path.with_file_name("settings.toml");
     std::fs::create_dir_all(path.parent().expect("profile")).expect("profile");
     let mut file = Settings::default();
@@ -41,10 +41,10 @@ fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
 
 #[gpui::test]
 fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &mut TestAppContext) {
-    let (remote, home, api) = (ServerId::new(), ProjectId::new(), ProjectId::new());
-    let mut state = AppState::bootstrap().expect("state");
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let mut state = state_with_project();
     state
-        .apply_catalog(remote, &page(2, home, &[]))
+        .apply_catalog(remote, &page(2, &[]))
         .expect("cached remote catalog");
     let (mut boot, _, remotes) = remote_boot(state, vec![entry(remote, "box")]);
     boot.settings
@@ -69,7 +69,7 @@ fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &m
     assert!(reads_catalog());
     let catalog = muxy_protocol::CatalogPage {
         revision: 2,
-        ..page(2, home, &[(api, "api")])
+        ..page(2, &[(api, "api")])
     };
     view.update(cx, |model, cx| {
         model.receive(
@@ -103,7 +103,7 @@ fn remote_catalogs_use_the_cached_local_identity_after_local_startup_fails(
 ) {
     let (early, late, alias) = (ServerId::new(), ServerId::new(), ServerId::new());
     let mut state = AppState::bootstrap().expect("state");
-    let cached = page(1, state.home().id, &[]);
+    let cached = page(1, &[]);
     state
         .apply_local_catalog(&cached, false)
         .expect("cached local");
@@ -115,12 +115,13 @@ fn remote_catalogs_use_the_cached_local_identity_after_local_startup_fails(
     let (boot, _local_worker, remotes) = remote_boot(state, servers);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let worker = remotes.borrow_mut().remove(&early).expect("early worker");
-    let early_page = page(2, ProjectId::new(), &[]);
+    let early_project = ProjectId::new();
+    let early_page = page(2, &[(early_project, "early")]);
     view.update(cx, |model, cx| {
         model.receive((early, 1, Update::Connected(vec![])), cx);
         work(&worker);
         model.receive((early, 1, Update::Catalog(Ok(early_page.clone()))), cx);
-        assert!(model.state.server_home(early).is_none());
+        assert!(model.state.server_identity(early).is_none());
         model.receive(local(1, Update::ConnectFailed("offline".into(), None)), cx);
         assert!(
             work(&worker)
@@ -128,29 +129,17 @@ fn remote_catalogs_use_the_cached_local_identity_after_local_startup_fails(
                 .any(|work| matches!(work, Work::ReadCatalog))
         );
         model.receive((early, 1, Update::Catalog(Ok(early_page.clone()))), cx);
-        assert_eq!(
-            model.state.server_home(early).expect("early Home").id,
-            early_page.home
-        );
+        assert_eq!(model.state.project_server(early_project), Some(early));
 
-        let late_page = page(3, ProjectId::new(), &[]);
+        let late_project = ProjectId::new();
+        let late_page = page(3, &[(late_project, "late")]);
         model.receive((late, 1, Update::Connected(vec![])), cx);
         model.receive((late, 1, Update::Catalog(Ok(late_page.clone()))), cx);
-        assert_eq!(
-            model.state.server_home(late).expect("late Home").id,
-            late_page.home
-        );
+        assert_eq!(model.state.project_server(late_project), Some(late));
 
         model.receive((alias, 1, Update::Connected(vec![])), cx);
-        model.receive(
-            (
-                alias,
-                1,
-                Update::Catalog(Ok(page(1, ProjectId::new(), &[]))),
-            ),
-            cx,
-        );
-        assert!(model.state.server_home(alias).is_none());
+        model.receive((alias, 1, Update::Catalog(Ok(page(1, &[])))), cx);
+        assert!(model.state.server_identity(alias).is_none());
         assert!(model.server_error(alias).is_some());
     });
 }
@@ -160,21 +149,22 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
     let (alias, remote) = (ServerId::new(), ServerId::new());
     let mut state = AppState::bootstrap().expect("state");
     state
-        .apply_local_catalog(&page(1, state.home().id, &[]), false)
+        .apply_local_catalog(&page(1, &[]), false)
         .expect("cached local");
     let (boot, local_worker, remotes) =
         remote_boot(state, vec![entry(alias, "alias"), entry(remote, "box")]);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let worker = remotes.borrow_mut().remove(&alias).expect("alias worker");
-    let folder = tempfile::tempdir().expect("local Home");
-    let mut replacement = page(2, ProjectId::new(), &[]);
+    let folder = tempfile::tempdir().expect("local project");
+    let replaced = ProjectId::new();
+    let mut replacement = page(2, &[(replaced, "app")]);
     replacement.projects[0].directory = folder.path().into();
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         model.receive((alias, 1, Update::Connected(vec![])), cx);
         work(&worker);
         model.receive((alias, 1, Update::Catalog(Ok(replacement.clone()))), cx);
-        assert!(model.state.server_home(alias).is_none());
+        assert!(model.state.server_identity(alias).is_none());
         model.receive(
             local(1, Update::Catalog(Err(muxy_client::ClientError::Timeout))),
             cx,
@@ -185,28 +175,37 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
                 .any(|work| matches!(work, Work::ReadCatalog))
         );
         model.receive((alias, 1, Update::Catalog(Ok(replacement.clone()))), cx);
-        assert_eq!(model.state.project_server(replacement.home), Some(alias));
-        let tab = model
-            .state
-            .open_terminal_tab(replacement.home)
-            .expect("alias tab");
-        let pane = model.state.server_home(alias).expect("alias Home").tabs[0].panes[0].id;
+        assert_eq!(model.state.project_server(replaced), Some(alias));
+        let tab = model.state.open_terminal_tab(replaced).expect("alias tab");
+        let pane = model.state.project(replaced).expect("alias project").tabs[0].panes[0].id;
         let session = SessionId::new(73).expect("live session");
         model
             .state
             .set_pane_session(pane, Some(session))
             .expect("alias session");
-        let other = page(3, ProjectId::new(), &[]);
+        let other_project = ProjectId::new();
+        let other = page(3, &[(other_project, "other")]);
         model.receive((remote, 1, Update::Connected(vec![])), cx);
         model.receive((remote, 1, Update::Catalog(Ok(other.clone()))), cx);
-        assert_eq!(model.state.project_server(other.home), Some(remote));
+        assert_eq!(model.state.project_server(other_project), Some(remote));
         model.state = store::load(&model.path).expect("saved fallback catalogs");
         model.receive(local(1, Update::Catalog(Ok(replacement.clone()))), cx);
-        assert_eq!(model.state.home().id, replacement.home);
-        assert!(model.state.home().tabs.iter().any(|entry| entry.id == tab));
+        assert_eq!(
+            model.state.project_server(replaced),
+            Some(ServerId::local())
+        );
+        assert!(
+            model
+                .state
+                .project(replaced)
+                .expect("adopted")
+                .tabs
+                .iter()
+                .any(|entry| entry.id == tab)
+        );
         assert!(model.state.server_identity(alias).is_none());
         assert!(model.server_error(alias).is_some());
-        assert_eq!(model.state.project_server(other.home), Some(remote));
+        assert_eq!(model.state.project_server(other_project), Some(remote));
         let requests = work(&local_worker);
         assert!(
             !requests.iter().any(
@@ -220,7 +219,7 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
                 .any(|work| matches!(work, Work::ReadRestoreSessions))
         );
         let live = SessionInfo {
-            project: replacement.home,
+            project: replaced,
             id: session,
             directory: folder.path().into(),
         };
@@ -239,9 +238,10 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
     let alias = ServerId::new();
     let mut state = AppState::bootstrap().expect("state");
     state
-        .apply_local_catalog(&page(1, state.home().id, &[]), false)
+        .apply_local_catalog(&page(1, &[]), false)
         .expect("cached local");
-    let replacement = page(2, ProjectId::new(), &[]);
+    let replaced = ProjectId::new();
+    let replacement = page(2, &[(replaced, "app")]);
     state
         .apply_provisional_catalog(alias, &replacement)
         .expect("saved alias");
@@ -255,7 +255,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
         let path = model.path.clone();
         model.path = path.join("blocked");
         model.receive(local(1, Update::Catalog(Ok(replacement.clone()))), cx);
-        assert_eq!(model.state.project_server(replacement.home), Some(alias));
+        assert_eq!(model.state.project_server(replaced), Some(alias));
         assert_eq!(model.status_of(alias), ServerStatus::Connected);
         assert!(
             !work(&worker)
@@ -265,7 +265,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
         assert_eq!(
             store::load(&path)
                 .expect("saved alias")
-                .project_server(replacement.home),
+                .project_server(replaced),
             Some(alias)
         );
         model.path = path;
@@ -278,7 +278,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
         assert_eq!(
             store::load(&model.path)
                 .expect("saved adoption")
-                .project_server(replacement.home),
+                .project_server(replaced),
             Some(ServerId::local())
         );
         work(&local_worker);
@@ -304,9 +304,8 @@ fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
 ) {
     let remote = ServerId::new();
     let mut state = AppState::bootstrap().expect("state");
-    let old_home = state.home().id;
     state
-        .apply_local_catalog(&page(1, old_home, &[]), false)
+        .apply_local_catalog(&page(1, &[]), false)
         .expect("cached local catalog");
     let (boot, _, remotes) = remote_boot(state, vec![entry(remote, "alias")]);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
@@ -314,8 +313,8 @@ fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
     let (generation, request) = worker.try_recv().expect("connect at launch");
     assert!(matches!(request, Work::Connect));
 
-    let home = ProjectId::new();
-    let catalog = || Update::Catalog(Ok(page(2, home, &[])));
+    let project = ProjectId::new();
+    let catalog = || Update::Catalog(Ok(page(2, &[(project, "app")])));
     view.update(cx, |model, cx| {
         model.receive((remote, generation, Update::Connected(vec![])), cx);
     });
@@ -324,7 +323,11 @@ fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
         model.receive((remote, generation, catalog()), cx);
         model.receive(local(1, Update::Connected(vec![])), cx);
         model.receive(local(1, catalog()), cx);
-        assert_eq!(model.state.home().id, home, "the local catalog is accepted");
+        assert_eq!(
+            model.state.project_server(project),
+            Some(ServerId::local()),
+            "the local catalog is accepted"
+        );
     });
     assert!(
         work(&worker)
@@ -346,11 +349,11 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
     let (boot, _, remotes) = boot_with(vec![entry(other, "other")]);
     let path = boot.state_path.with_file_name("settings.toml");
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    let (other_home, other_api) = (ProjectId::new(), ProjectId::new());
+    let other_api = ProjectId::new();
     let device = view.update(cx, |model, cx| {
         connect_local(model, cx);
         model.receive((other, 1, Update::Connected(vec![])), cx);
-        let catalog = page(3, other_home, &[(other_api, "api")]);
+        let catalog = page(3, &[(other_api, "api")]);
         model.receive((other, 1, Update::Catalog(Ok(catalog))), cx);
 
         let invalid = model.save_remote_server(None, &form("box", "-oProxyCommand=sh"), cx);
@@ -379,8 +382,9 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
             .any(|(generation, work)| generation == 1 && matches!(work, Work::Connect))
     );
 
+    let device_api = ProjectId::new();
     view.update(cx, |model, cx| {
-        let home = connect_remote(model, device, vec![], &[], cx);
+        connect_remote(model, device, vec![], &[(device_api, "api")], cx);
         work(&first);
         model
             .save_remote_server(Some(device), &form("box", "dev@box"), cx)
@@ -398,10 +402,7 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
             .expect("moved");
         assert_eq!(listed(&path)[1].ssh, "dev@box2");
         assert_eq!(model.connection(device), ConnectionState::Connecting);
-        assert_eq!(
-            model.state.server_home(device).map(|home| home.id),
-            Some(home)
-        );
+        assert_eq!(model.state.project_server(device_api), Some(device));
     });
     assert!(first.try_iter().any(|(_, work)| matches!(work, Work::Stop)));
     let second = remotes.borrow_mut().remove(&device).expect("new worker");
@@ -419,7 +420,8 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
         assert!(listed(&path).iter().all(|entry| entry.id != device));
         assert!(model.server_name(device).is_none());
         assert!(model.servers.get(device).is_none());
-        assert!(model.state.server_home(device).is_none());
+        assert!(model.state.project(device_api).is_none());
+        assert!(model.state.server_home_directory(device).is_none());
         assert!(
             model.state.project(other_api).is_some(),
             "other servers keep their projects"
@@ -718,7 +720,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
     view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);
         connect_local(model, cx);
-        model.new_remote_home_tab(remote, cx);
+        model.new_home_tab(remote, cx);
         assert!(matches!(model.overlay, Some(Overlay::Password(_))));
     });
     cx.run_until_parked();
@@ -731,15 +733,16 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
             .any(|work| matches!(work, Work::Connect))
     );
     view.update(cx, |model, cx| {
-        let home = connect_remote(model, remote, vec![], &[], cx);
-        let current = model.state.current_project();
+        connect_remote(model, remote, vec![], &[], cx);
+        let current = model.state.current_project().expect("current");
+        let home = model.state.home_project(remote).expect("remote Home").id;
         assert_eq!((current.id, current.tabs.len()), (home, 1));
         assert!(model.project_listed(current));
         assert!(model.server_expanded(remote), "a Home tab there expands it");
 
         let later = muxy_protocol::CatalogPage {
             revision: 2,
-            ..page(2, home, &[])
+            ..page(2, &[(home, "Home")])
         };
         model.receive((remote, 1, Update::Catalog(Ok(later))), cx);
         let tabs = model.state.project(home).expect("Home").tabs.len();
@@ -748,8 +751,9 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
         model
             .forget_remote_servers(&[remote], cx)
             .expect("forgotten");
-        assert_eq!(model.state.current_project().id, model.state.home().id);
-        assert!(model.project_listed(model.state.current_project()));
+        let current = model.state.current_project().expect("local Home");
+        assert_eq!(current.id, project_id(&model.state));
+        assert!(model.project_listed(current));
     });
 }
 

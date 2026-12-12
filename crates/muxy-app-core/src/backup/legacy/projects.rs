@@ -12,6 +12,30 @@ use crate::{
 
 const LEGACY_HOME: ProjectId = ProjectId::from_u128(1);
 
+fn legacy_home_project() -> Option<Project> {
+    let directory = muxy_core::paths::home_dir().ok()?;
+    let mut descriptor = muxy_protocol::ProjectDescriptor::new(
+        muxy_protocol::ServerPath::from(directory.as_path()),
+        [],
+    );
+    descriptor.name = "Home".into();
+    Project::from_descriptor(ServerId::local(), &descriptor).ok()
+}
+
+fn references_home(workspaces: &[Value], groups: &[Value]) -> bool {
+    let home =
+        |id: &Value| id.as_str().and_then(|id| id.parse::<ProjectId>().ok()) == Some(LEGACY_HOME);
+    workspaces
+        .iter()
+        .any(|workspace| home(&workspace["projectID"]))
+        || groups.iter().any(|group| {
+            group["type"].as_str().is_none_or(|kind| kind == "local")
+                && group["projectIDs"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(home))
+        })
+}
+
 pub fn import_projects(
     projects: &[u8],
     workspaces: Option<&[u8]>,
@@ -23,7 +47,7 @@ pub fn import_projects(
     values.sort_by_key(|value| value["sortOrder"].as_i64().unwrap_or(0));
     let mut state = AppState::bootstrap()?;
     let mut report = ImportReport::default();
-    let mut ids = BTreeMap::from([(LEGACY_HOME, state.home().id)]);
+    let mut ids = BTreeMap::new();
     let mut logos = Logos::new();
     for value in values {
         let name = value["name"].as_str().unwrap_or("unknown");
@@ -37,9 +61,6 @@ pub fn import_projects(
                 .push(format!("Project {name} (invalid ID)"));
             continue;
         };
-        if id == LEGACY_HOME {
-            continue;
-        }
         if !value["remoteWorkspaceID"].is_null() || !value["remoteDeviceID"].is_null() {
             report.attention.push(format!("Remote project {name}"));
             continue;
@@ -50,25 +71,42 @@ pub fn import_projects(
                 .push(format!("Project {name} (duplicate ID)"));
             continue;
         }
-        let project = match legacy_project(id, &value, assets, &mut logos, &mut report) {
-            Ok(project) => project,
-            Err(reason) => {
-                report.attention.push(format!("Project {name} ({reason})"));
+        let project = if id == LEGACY_HOME {
+            let Some(project) = legacy_home_project() else {
                 continue;
+            };
+            project
+        } else {
+            match legacy_project(id, &value, assets, &mut logos, &mut report) {
+                Ok(project) => project,
+                Err(reason) => {
+                    report.attention.push(format!("Project {name} ({reason})"));
+                    continue;
+                }
             }
         };
-        ids.insert(id, id);
+        ids.insert(id, project.id);
         state.projects.push(project);
-        import_project_settings(id, &value, settings);
-        report.imported += 1;
+        if id != LEGACY_HOME {
+            import_project_settings(id, &value, settings);
+            report.imported += 1;
+        }
+    }
+    let workspaces = legacy_list(workspaces, "workspaces.json", &mut report);
+    let mut groups = legacy_list(groups, "project-groups.json", &mut report);
+    if !ids.contains_key(&LEGACY_HOME)
+        && references_home(&workspaces, &groups)
+        && let Some(project) = legacy_home_project()
+    {
+        ids.insert(LEGACY_HOME, project.id);
+        state.projects.push(project);
     }
     import_worktrees(&mut state, assets, &mut ids, &mut report);
-    for workspace in legacy_list(workspaces, "workspaces.json", &mut report) {
+    for workspace in workspaces {
         if let Err(error) = import_layout_snapshot(&mut state, &workspace, &ids, &mut report) {
             report.attention.push(format!("Layout ({error})"));
         }
     }
-    let mut groups = legacy_list(groups, "project-groups.json", &mut report);
     groups.sort_by_key(|group| group["sortOrder"].as_i64().unwrap_or(0));
     for group in groups {
         let name = group["name"].as_str().unwrap_or_default().trim();
@@ -95,12 +133,11 @@ pub fn import_projects(
                 .flatten()
                 .filter_map(|id| id.as_str()?.parse::<ProjectId>().ok())
                 .filter_map(|id| ids.get(&id).copied())
-                .filter(|id| *id != state.home().id)
                 .collect(),
         });
         report.imported += 1;
     }
-    state.ensure_home()?;
+    state.normalize();
     state.validate()?;
     Ok((state, report))
 }
@@ -128,7 +165,7 @@ fn legacy_project(
     }
     let mut project = Project {
         id,
-        home: false,
+        server_required: false,
         name: name.into(),
         directory,
         created_at: None,
@@ -296,10 +333,6 @@ fn import_worktrees(
                 ids.insert(id, parent.id);
                 continue;
             }
-            if parent.home {
-                report.attention.push(format!("Worktree {name} of Home"));
-                continue;
-            }
             if ids.contains_key(&id) {
                 report
                     .skipped
@@ -325,7 +358,7 @@ fn legacy_worktree(id: ProjectId, value: &Value, parent: &Project) -> Result<Pro
     }
     let worktree = Project {
         id,
-        home: false,
+        server_required: false,
         name: value["name"].as_str().ok_or("missing name")?.into(),
         directory,
         created_at: None,

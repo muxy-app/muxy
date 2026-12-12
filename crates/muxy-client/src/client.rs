@@ -222,11 +222,6 @@ impl Client {
         }
     }
 
-    pub fn create_session(&self, directory: &Path, size: Size) -> Result<SessionInfo, ClientError> {
-        let home = self.catalog_page(None, None)?.home;
-        self.create_project_session(home, muxy_protocol::OperationId::new(), directory, size)
-    }
-
     pub fn create_project_session(
         &self,
         project: muxy_protocol::ProjectId,

@@ -51,6 +51,7 @@ fn select_terminal(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
         let tab = model
             .state
             .current_project()
+            .expect("project")
             .tabs
             .iter()
             .find(|tab| {
@@ -67,13 +68,15 @@ fn select_terminal(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("terminal");
+    let mut state = state_with_project();
+    state
+        .open_terminal_tab(project_id(&state))
+        .expect("terminal");
     let (boot, _) = stub_boot(state);
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (model, cx) = settings_tab(boot, cx);
     let original = model.read_with(cx, |model, _| {
-        assert_eq!(model.state.home().tabs.len(), 2);
+        assert_eq!(first_project(&model.state).tabs.len(), 2);
         (model.active_tab().unwrap(), settings_view(model))
     });
     assert_eq!(cx.update(|_, cx| cx.windows().len()), 1);
@@ -92,7 +95,7 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
         assert!(
             model
                 .state
-                .is_settings_pane(model.state.home().tabs[1].panes[0].id)
+                .is_settings_pane(first_project(&model.state).tabs[1].panes[0].id)
         );
         assert!(
             model
@@ -116,7 +119,7 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
     click_preference(cx, "settings-button");
     model.read_with(cx, |model, _| {
         assert_eq!(model.active_tab(), Some(original.0));
-        assert_eq!(model.state.home().tabs.len(), 2);
+        assert_eq!(first_project(&model.state).tabs.len(), 2);
         assert_eq!(settings_view(model), original.1);
     });
     assert_eq!(cx.update(|_, cx| cx.windows().len()), 1);
@@ -124,7 +127,7 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
     cx.run_until_parked();
     model.read_with(cx, |model, _| {
         assert!(model.settings_tab.is_none());
-        assert_eq!(model.state.home().tabs.len(), 1);
+        assert_eq!(first_project(&model.state).tabs.len(), 1);
         assert_eq!(model.grids.len(), 1);
     });
 }
@@ -132,8 +135,10 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
 #[cfg(not(windows))]
 #[gpui::test]
 fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("terminal");
+    let mut state = state_with_project();
+    state
+        .open_terminal_tab(project_id(&state))
+        .expect("terminal");
     let (boot, _) = stub_boot(state);
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (model, cx) = settings_tab(boot, cx);
@@ -173,7 +178,7 @@ fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppCon
     cx.run_until_parked();
     assert_eq!(cx.update(|_, cx| cx.windows().len()), 1);
     model.read_with(cx, |model, _| {
-        assert_eq!(model.state.home().tabs.len(), 2);
+        assert_eq!(first_project(&model.state).tabs.len(), 2);
         assert_eq!(
             model.active_tab(),
             model.state.settings_tab().map(|(_, tab)| tab)
@@ -183,9 +188,9 @@ fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppCon
 
 #[gpui::test]
 fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let tab = state
-        .show_settings_tab(state.home().id, "Settings")
+        .show_settings_tab(Some(project_id(&state)), "Settings")
         .expect("settings");
     let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
     let (boot, _) = stub_boot(state);
@@ -208,9 +213,9 @@ fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) 
 fn restored_settings_tab_with_keys(
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     state
-        .show_settings_tab(state.home().id, "Settings")
+        .show_settings_tab(Some(project_id(&state)), "Settings")
         .expect("settings");
     let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
     let (boot, _) = stub_boot(state);
@@ -358,8 +363,8 @@ fn terminal_preferences_apply_to_live_panes_preserve_zoom_and_reject_invalid_edi
 ) {
     use muxy_app_core::settings::{CellHeight, TerminalSettings};
 
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _) = stub_boot(state);
     let path = boot.state_path.with_file_name("terminal.toml");
     let (model, cx) = settings_tab(boot, cx);
@@ -476,8 +481,8 @@ fn terminal_preview_preserves_concurrent_edits_and_rolls_back_failed_saves(
     cx: &mut TestAppContext,
 ) {
     use muxy_app_core::settings::TerminalSettings;
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _) = stub_boot(state);
     let path = boot.state_path.with_file_name("terminal.toml");
     let (model, cx) = settings_tab(boot, cx);
@@ -527,8 +532,8 @@ fn terminal_preview_preserves_concurrent_edits_and_rolls_back_failed_saves(
 #[gpui::test]
 fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut TestAppContext) {
     use muxy_app_core::settings::{NewPaneDirectory, TerminalSettings};
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _) = stub_boot(state);
     let path = boot.state_path.with_file_name("terminal.toml");
     let app_settings = boot.state_path.with_file_name("settings.toml");
@@ -591,8 +596,8 @@ fn terminal_key_bindings_apply_atomically_and_never_take_a_command_shortcut(
     cx: &mut TestAppContext,
 ) {
     use muxy_app_core::settings::{CustomCommand, TerminalAction, TerminalEdit, TerminalSettings};
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _) = stub_boot(state);
     let path = boot.state_path.with_file_name("terminal.toml");
     let (model, cx) = settings_tab(boot, cx);
@@ -665,8 +670,8 @@ fn terminal_key_bindings_apply_atomically_and_never_take_a_command_shortcut(
 #[gpui::test]
 fn hand_edits_to_terminal_settings_load_when_settings_regains_focus(cx: &mut TestAppContext) {
     use muxy_app_core::settings::TerminalSettings;
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _) = stub_boot(state);
     let path = boot.state_path.with_file_name("terminal.toml");
     let (model, settings) = settings_tab(boot, cx);
@@ -767,11 +772,12 @@ fn configuration_errors_in_settings_can_be_dismissed(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let first = state.open_terminal_tab(state.home().id).expect("tab");
-    let pane = state.home().tabs[0].panes[0].id;
-    let second = state.open_terminal_tab(state.home().id).expect("tab");
-    state.select_tab(state.home().id, first).expect("select");
+    let mut state = state_with_project();
+    let home = project_id(&state);
+    let first = state.open_terminal_tab(home).expect("tab");
+    let pane = first_project(&state).tabs[0].panes[0].id;
+    let second = state.open_terminal_tab(home).expect("tab");
+    state.select_tab(home, first).expect("select");
     let (boot, _) = stub_boot(state);
     let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     model.update(cx, |model, cx| {
@@ -793,9 +799,9 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
 }
 
 fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let tab = state
-        .show_settings_tab(state.home().id, "Settings")
+        .show_settings_tab(Some(project_id(&state)), "Settings")
         .expect("settings");
     let pane = state.window().active_pane.unwrap();
     state.split_pane(pane, direction).expect("split");
@@ -853,8 +859,8 @@ fn settings_picker_is_clickable_outside_a_short_split(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_interface_size_resizes_the_app_live_and_is_saved(cx: &mut TestAppContext) {
     use muxy_app_core::settings::InterfaceSize;
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _) = stub_boot(state);
     let path = boot.state_path.with_file_name("settings.toml");
     let (model, cx) = settings_tab(boot, cx);
@@ -1334,6 +1340,37 @@ fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestA
                 .get(crate::prompt::PROMPT_MODEL)
                 .map(String::as_str),
             Some("big")
+        );
+    });
+}
+
+#[gpui::test]
+fn opening_settings_creates_home_when_no_local_projects_exist_and_reuses_existing_local_project(
+    cx: &mut TestAppContext,
+) {
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (model, cx) = settings_tab(boot, cx);
+    model.read_with(cx, |model, _| {
+        let home = home_project(&model.state);
+        assert_eq!(home.name, "Home");
+        assert_eq!(model.state.projects().len(), 1);
+        assert_eq!(
+            model.state.settings_tab().map(|(owner, _)| owner),
+            Some(home.id)
+        );
+    });
+
+    let mut state = AppState::bootstrap().expect("state");
+    let existing = state
+        .add_project(ServerId::local(), crate::test_support::project_directory())
+        .expect("project");
+    let (boot, _requests) = stub_boot(state);
+    let (model, cx) = settings_tab(boot, cx);
+    model.read_with(cx, |model, _| {
+        assert_eq!(model.state.projects().len(), 1);
+        assert_eq!(
+            model.state.settings_tab().map(|(owner, _)| owner),
+            Some(existing)
         );
     });
 }

@@ -46,7 +46,7 @@ fn listed(
 
 #[gpui::test]
 fn the_palette_lists_the_commands_only_a_menu_bar_offered(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         assert_eq!(listed(model, &APP, cx), [Some(false); 6]);
@@ -64,7 +64,7 @@ fn the_palette_lists_the_commands_only_a_menu_bar_offered(cx: &mut TestAppContex
 
 #[gpui::test]
 fn the_palette_leaves_out_commands_this_build_cannot_run(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let install = ShortcutId::InstallCommandLineTool.name();
     view.update(cx, |model, cx| {
@@ -86,7 +86,7 @@ fn the_palette_leaves_out_commands_this_build_cannot_run(cx: &mut TestAppContext
 
 #[gpui::test]
 fn palette_queries_still_run_the_commands_they_found_first(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
@@ -118,7 +118,7 @@ fn menu_actions(items: &[gpui::MenuItem], actions: &mut Vec<(String, Box<dyn gpu
 
 #[gpui::test]
 fn every_menu_item_has_a_label_and_a_handler_in_the_workspace(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, AppModel::new_tab);
     cx.run_until_parked();
@@ -140,7 +140,7 @@ fn every_menu_item_has_a_label_and_a_handler_in_the_workspace(cx: &mut TestAppCo
 fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext) {
     use crate::views::menu::{Command, Item};
 
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.simulate_resize(size(px(1200.0), px(600.0)));
     for scale in [1.0, 1.25, 1.5] {
@@ -159,7 +159,7 @@ fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext
             let expected = cx.update(|window, cx| {
                 view.update(cx, |model, cx| {
                     model.metrics = Metrics::new(scale);
-                    let command = Command::ExistingSessions(model.state.home().id);
+                    let command = Command::ExistingSessions(project_id(&model.state));
                     let shortcut = command.shortcut(model, cx).expect("shortcut");
                     let mut style = window.text_style();
                     style.font_family = ".SystemUIFont".into();
@@ -222,8 +222,10 @@ fn about_menu_is_first_and_only_shown_on_macos() {
 #[gpui::test]
 fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext) {
     for already_open in [false, true] {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("terminal");
+        let mut state = state_with_project();
+        state
+            .open_terminal_tab(project_id(&state))
+            .expect("terminal");
         let (boot, _requests) = stub_boot(state);
         let (model, cx) = if already_open {
             preferences::settings_tab(boot, cx)
@@ -251,7 +253,7 @@ fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext
             assert!(cx.debug_bounds(selector).is_some(), "{selector}");
         }
         let settings = model.update(cx, |model, cx| {
-            assert_eq!(model.state.home().tabs.len(), 2);
+            assert_eq!(first_project(&model.state).tabs.len(), 2);
             assert_eq!(
                 model.active_tab(),
                 model.state.settings_tab().map(|(_, tab)| tab)
@@ -270,7 +272,7 @@ fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext
         cx.dispatch_action(crate::views::workspace::OpenAbout);
         cx.run_until_parked();
         model.read_with(cx, |model, _| {
-            assert_eq!(model.state.home().tabs.len(), 2);
+            assert_eq!(first_project(&model.state).tabs.len(), 2);
             assert_eq!(
                 model.settings_tab.as_ref().expect("settings").view,
                 settings
@@ -283,8 +285,10 @@ fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext
 #[gpui::test]
 fn about_menu_preserves_settings_when_opening_is_blocked(cx: &mut TestAppContext) {
     for blocked_by in ["dialog", "quitting", "save"] {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("terminal");
+        let mut state = state_with_project();
+        state
+            .open_terminal_tab(project_id(&state))
+            .expect("terminal");
         let (boot, _requests) = stub_boot(state);
         let (model, cx) = preferences::settings_tab(boot, cx);
         preferences::click_preference(cx, "settings-search");
@@ -324,8 +328,8 @@ fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
     use crate::model::tabs::OpenTerminal;
     use muxy_app_core::store;
 
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let directory = tempfile::tempdir().expect("directory");
@@ -338,7 +342,7 @@ fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
 
         let opened = model.open_terminal(
             OpenTerminal {
-                project: before.home().id,
+                project: project_id(&before),
                 title: Some("Title"),
                 command: Some("echo hi"),
                 directory: Some(std::path::Path::new("/chosen")),
@@ -352,7 +356,7 @@ fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
         let (tab, pane) = model
             .open_terminal(
                 OpenTerminal {
-                    project: before.home().id,
+                    project: project_id(&before),
                     title: Some("Title"),
                     command: Some("echo hi"),
                     directory: Some(std::path::Path::new("/chosen")),
@@ -370,6 +374,39 @@ fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
                 .prepare_creation(pane, std::path::Path::new("/project"))
                 .0,
             b"/chosen"
+        );
+    });
+}
+
+#[gpui::test]
+fn project_commands_are_unavailable_when_no_projects_exist(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        assert!(model.state.projects().is_empty());
+        assert_eq!(
+            listed(
+                model,
+                &[
+                    ShortcutId::ExistingTerminals,
+                    ShortcutId::ToggleProjectFocus,
+                ],
+                cx
+            ),
+            [Some(true), Some(true)]
+        );
+
+        model.new_home_tab(ServerId::local(), cx);
+        assert_eq!(
+            listed(
+                model,
+                &[
+                    ShortcutId::ExistingTerminals,
+                    ShortcutId::ToggleProjectFocus,
+                ],
+                cx
+            ),
+            [Some(false), Some(false)]
         );
     });
 }

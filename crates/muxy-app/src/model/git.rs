@@ -235,23 +235,26 @@ impl AppModel {
     }
 
     pub(super) fn sync_git(&mut self, cx: &mut Context<Self>) {
-        let current = self.state.current_project().id;
+        let current = self.state.current_project_id();
         if let Some(pending) = self
             .ai
             .confirmation
-            .take_if(|pending| pending.project != current)
+            .take_if(|pending| Some(pending.project) != current)
         {
             self.dismiss_dialog(pending.dialog, cx);
         }
-        if self.state.project_creation_pending(current) {
+        if current.is_some_and(|id| self.state.project_creation_pending(id)) {
             return;
         }
-        if self.git.current != Some(current) {
-            self.git.current = Some(current);
+        if self.git.current != current {
+            self.git.current = current;
             self.git.interaction = self.git.interaction.wrapping_add(1);
             if self.overlay.as_ref().is_some_and(Overlay::is_git) {
                 self.dismiss_overlay(cx);
             }
+            let Some(current) = current else {
+                return;
+            };
             self.queue_git_refresh(
                 current,
                 vec![
@@ -266,7 +269,9 @@ impl AppModel {
         }
     }
     pub(crate) fn refresh_git(&mut self, cx: &mut Context<Self>) {
-        let current = self.state.current_project().id;
+        let Some(current) = self.state.current_project_id() else {
+            return;
+        };
         let mut actions = vec![GitAction::Watch, GitAction::Summary];
         if self
             .git
@@ -364,7 +369,7 @@ impl AppModel {
                         )
                     });
                 } else if head_changed
-                    && request.project == self.state.current_project().id
+                    && self.state.current_project_id() == Some(request.project)
                     && !repository.refresh.contains(&GitAction::Branches)
                 {
                     repository.refresh.push_back(GitAction::Branches);
@@ -418,7 +423,7 @@ impl AppModel {
             }
             Ok(GitReply::Done) if request.action == GitAction::Watch => (),
             Ok(GitReply::Done) => {
-                let active = request.project == self.state.current_project().id;
+                let active = self.state.current_project_id() == Some(request.project);
                 let merged = match &request.action {
                     GitAction::PullRequest(GitPullRequestAction::Merge { number, .. }) => {
                         Some(*number)
@@ -489,7 +494,7 @@ impl AppModel {
             Ok(GitReply::BaseSwitch(result)) => {
                 let merged = repository.post_merge.take();
                 if let Some((number, base)) = merged
-                    && request.project == self.state.current_project().id
+                    && self.state.current_project_id() == Some(request.project)
                 {
                     let detail = match result {
                         GitBaseSwitch::Updated => {
@@ -589,7 +594,7 @@ impl AppModel {
                         _ => None,
                     };
                     repository.error = Some(failed.clone().unwrap_or_else(|| error.to_string()));
-                    let shown = request.project == self.state.current_project().id
+                    let shown = self.state.current_project_id() == Some(request.project)
                         || matches!(
                             request.action,
                             GitAction::Worktree(_) | GitAction::InspectRemoval

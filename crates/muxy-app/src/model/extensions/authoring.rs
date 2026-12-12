@@ -287,11 +287,15 @@ impl AppModel {
         let command =
             authoring::launch_line(provider, executable, &start.prompt, muxy_directory, profile);
         authoring::typed_safely(&command)?;
+        let created = self.state.home_project(ServerId::local()).is_none();
         let project = self
             .state
-            .server_home(ServerId::local())
-            .ok_or_else(|| "this computer has no Home project".to_owned())?
-            .id;
+            .ensure_home_project(ServerId::local())
+            .map_err(|error| error.to_string())?;
+        if created {
+            self.save(cx);
+            self.replay_projects(cx);
+        }
         let opened = self.open_terminal(
             OpenTerminal {
                 project,

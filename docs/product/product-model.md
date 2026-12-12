@@ -28,7 +28,6 @@ flowchart TB
 | --- | --- |
 | Server | Runs on a computer. Owns projects, terminal sessions, and server settings. |
 | Project | A folder on a server, with a name, color, and optional icon or logo. |
-| Home | The built-in project for your home folder. |
 | Worktree project | A Git worktree, shown under the project it came from. |
 | Workspace | A group of projects in one app, used to filter the sidebar. |
 | Tab | Belongs to one project and holds one or more panes. |
@@ -52,12 +51,10 @@ workspaces, and project order stay in the app that made them.
 
 ## Home
 
-Every server has one Home project for the user's home folder. Quick Terminal
-and other one-off terminals live there. Home can't be deleted, have worktrees,
-or join a workspace. Local Home is first in the project list. In Project
-Focused, a remote server's Home uses the server's name and appears only while
-it has tabs in that app. In Tab Focused, those tabs appear directly under the
-server heading.
+Home is an ordinary project for your home folder. Fresh installs start with a
+tab in Home, and `Cmd+N` opens a tab there (recreating Home if it was deleted).
+Like any other project, Home can be renamed, reordered, placed in workspaces,
+have worktrees, or be deleted.
 
 ## Workspaces
 
@@ -95,7 +92,6 @@ Deleting always asks first and explains what will end.
 | A project | It disappears from every app and its terminals end. Files stay on disk. |
 | A worktree project | The same, and its worktree folder is removed too. |
 | A project with worktrees | Its worktree projects are deleted too. Their folders stay on disk. |
-| Home | Not allowed. |
 
 ## Tabs and panes
 

@@ -22,7 +22,14 @@ struct Fixture {
 
 fn agents(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext, Fixture) {
     let (mut state, root, [worktree, ..], _directory) = pruning_fixture();
-    let home = state.home().id;
+    let home = state
+        .add_project(ServerId::local(), crate::test_support::directory())
+        .expect("project");
+    let operation = state.project_intents(ServerId::local())[0].operation;
+    state
+        .complete_project_intent(ServerId::local(), operation, true)
+        .expect("acknowledged project");
+    state.move_project(home, 0).expect("home first");
     let first_pane = |state: &AppState, project: ProjectId, tab: TabId| {
         state
             .project(project)
@@ -118,7 +125,7 @@ fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppCo
         );
     });
     view.update(cx, |model, _| {
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         let entries = model.agents_panel_entries();
         let panes: Vec<_> = entries
             .iter()
@@ -375,7 +382,7 @@ fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
 
     cx.simulate_keystrokes("up down enter");
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().id, fixture.root);
+        assert_eq!(model.state.current_project_id(), Some(fixture.root));
         assert_eq!(model.active_pane(), Some(root_pane));
     });
     assert!(!focused(&view, cx), "opening an agent focuses its pane");
@@ -400,7 +407,7 @@ fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
             cx,
         );
         assert_eq!(
-            model.state.current_project().id,
+            model.state.current_project_id().expect("project"),
             fixture.root,
             "an agent whose pane is gone opens nothing"
         );
@@ -570,7 +577,7 @@ fn right_agents_share_the_panel_host_without_losing_the_composer_draft(cx: &mut 
             model.agents_panel_shown(),
             "Agents is global across project switches"
         );
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         let saved = SavedPanel {
             owner: "test-extension".into(),
             kind: "right".into(),
@@ -1358,7 +1365,7 @@ fn a_switch_from_another_project_waits_for_the_host_and_is_rechecked(cx: &mut Te
     let open_from_home = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.update_in(cx, |model, window, cx| {
             model.grids.remove(&root_pane);
-            let home = model.state.home().id;
+            let home = project_id(&model.state);
             model.select_project(home, cx);
             let key = EntryKey::Hidden(
                 local,
@@ -1398,7 +1405,7 @@ fn a_switch_from_another_project_waits_for_the_host_and_is_rechecked(cx: &mut Te
     show_tab(&view, cx, "ses_shown");
     open_from_home(&view, cx);
     view.update(cx, |model, cx| {
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         model.select_project(home, cx);
     });
     fixture.sent.take();

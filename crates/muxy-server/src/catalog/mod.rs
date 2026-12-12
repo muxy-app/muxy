@@ -1,3 +1,4 @@
+mod compat;
 mod expiry;
 mod git;
 mod mutations;
@@ -19,9 +20,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::notifier::Notifier;
 use crate::{ServerError, archive::Archive};
 use muxy_protocol::{
-    CATALOG_PAGE_SIZE, CatalogPage, ErrorCode, ErrorReply, MAX_PROJECTS, OperationId,
-    ProjectDescriptor, ProjectId, ProjectIntent, ServerIdentity, ServerPath, SessionId,
-    SessionInfo, SessionStatus, UnreadableFile,
+    CATALOG_PAGE_SIZE, ErrorCode, ErrorReply, MAX_PROJECTS, OperationId, ProjectDescriptor,
+    ProjectId, ProjectIntent, ServerIdentity, ServerPath, SessionId, SessionInfo, SessionStatus,
+    UnreadableFile, WireCatalogPage,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -54,9 +55,13 @@ struct Receipt {
 #[derive(Clone, Debug)]
 struct State {
     git: BTreeMap<OperationId, GitReceipt>,
+    preparing_worktrees: BTreeSet<ProjectId>,
     version: u32,
     server: ServerIdentity,
+    home_directory: ServerPath,
     home: ProjectId,
+    home_placeholder: bool,
+    home_parent: Option<ProjectId>,
     legacy_home: Option<ProjectId>,
     revision: u64,
     projects: BTreeMap<ProjectId, ProjectDescriptor>,
@@ -71,9 +76,26 @@ struct State {
 }
 
 #[derive(Debug)]
+struct Writer {
+    marker_pending: bool,
+}
+
+impl Writer {
+    fn save_marker(&mut self, state: &State, path: &Path) -> Result<(), ServerError> {
+        if self.marker_pending {
+            state
+                .remember_placeholder(path)
+                .map_err(|error| storage_error(&error))?;
+            self.marker_pending = false;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct Catalog {
     state: Mutex<State>,
-    write: Mutex<()>,
+    write: Mutex<Writer>,
     path: Option<PathBuf>,
     revision: AtomicU64,
     pending_exits: Mutex<recovery::PendingExits>,
@@ -87,9 +109,13 @@ impl State {
         let id = project.id;
         Self {
             git: BTreeMap::new(),
+            preparing_worktrees: BTreeSet::new(),
             version: 1,
             server: ServerIdentity::new(),
+            home_directory: project.directory.clone(),
             home: id,
+            home_placeholder: true,
+            home_parent: None,
             legacy_home: None,
             revision: 0,
             projects: BTreeMap::from([(id, project)]),
@@ -107,23 +133,18 @@ impl State {
     fn validate(&self) -> Result<(), ServerError> {
         if self.version != 1
             || self.projects.len() > MAX_PROJECTS
-            || self
-                .projects
-                .values()
-                .filter(|project| project.home)
-                .count()
-                != 1
-            || !self.projects.get(&self.home).is_some_and(|home| home.home)
-            || self.deleting.contains(&self.home)
+            || muxy_protocol::validate_absolute_path(&self.home_directory).is_err()
         {
-            return Err(bad("invalid catalog identity, Home, size or version"));
+            return Err(bad(
+                "invalid catalog identity, home directory, size or version",
+            ));
         }
         for (id, project) in &self.projects {
             project
                 .validate()
                 .map_err(|_| bad("invalid project descriptor"))?;
-            if *id != project.id {
-                return Err(bad("project key disagrees with identity"));
+            if *id != project.id || project.home != (*id == self.home) {
+                return Err(bad("project key or Home marker disagrees with identity"));
             }
             self.validate_parent(project)?;
         }
@@ -141,8 +162,7 @@ impl State {
                 .projects
                 .get(&parent)
                 .ok_or_else(|| bad("missing project parent"))?;
-            if parent.home
-                || parent.parent_id.is_some()
+            if parent.parent_id.is_some()
                 || parent.kind == Some(muxy_protocol::ProjectKind::Worktree)
             {
                 return Err(bad("invalid project parent"));
@@ -152,22 +172,17 @@ impl State {
     }
 
     fn import(&mut self, legacy: LegacyImport, archive: &Archive) -> io::Result<()> {
-        let homes: Vec<_> = legacy
-            .projects
-            .iter()
-            .filter(|project| project.home)
-            .collect();
-        if homes.len() > 1 {
-            return Err(io::Error::other(
-                "legacy snapshot has multiple Home projects",
-            ));
-        }
-        if let Some(home) = homes.first() {
-            self.legacy_home = Some(home.id);
-            self.projects.remove(&self.home);
-            self.home = home.id;
-        }
         for project in legacy.projects {
+            if project.home {
+                if self.legacy_home.replace(project.id).is_some() {
+                    return Err(io::Error::other(
+                        "legacy snapshot has multiple Home projects",
+                    ));
+                }
+                self.projects.remove(&self.home);
+                self.home = project.id;
+                self.home_placeholder = false;
+            }
             if self.projects.insert(project.id, project).is_some() {
                 return Err(io::Error::other("duplicate legacy project identity"));
             }
@@ -220,11 +235,14 @@ impl Catalog {
         )
     }
 
-    fn from_state(state: State, path: Option<PathBuf>, notifier: Arc<Notifier>) -> Self {
+    fn from_state(mut state: State, path: Option<PathBuf>, notifier: Arc<Notifier>) -> Self {
+        state.reconcile_v2_home();
         Self {
             revision: AtomicU64::new(state.revision),
             state: Mutex::new(state),
-            write: Mutex::new(()),
+            write: Mutex::new(Writer {
+                marker_pending: true,
+            }),
             path,
             pending_exits: Mutex::default(),
             notifier,
@@ -252,6 +270,7 @@ impl Catalog {
             }
             Err(error) => return Err(error),
         };
+        state.restore_placeholder(&path);
         let now = retention::now();
         for membership in state.sessions.values_mut() {
             membership.ended_at.get_or_insert(now);
@@ -279,9 +298,11 @@ impl Catalog {
         &self,
         edit: impl FnOnce(&mut State) -> Result<T, ServerError>,
     ) -> Result<T, ServerError> {
-        let write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         let mut next = self.lock().clone();
+        let previous_placeholder = next.placeholder();
         let result = edit(&mut next)?;
+        next.reconcile_v2_home();
         next.expire_records(expiry::now_millis());
         next.revision = next
             .revision
@@ -291,7 +312,12 @@ impl Catalog {
         let revision = next.revision;
         let saved = self.path.as_ref().map_or(Ok(()), |path| save(path, &next));
         let published = saved.as_ref().map_or_else(|error| error.renamed, |()| true);
+        let mut marker = Ok(());
         if published {
+            if let Some(path) = &self.path {
+                write.marker_pending |= next.placeholder() != previous_placeholder;
+                marker = write.save_marker(&next, path);
+            }
             self.revision.store(revision, Ordering::Release);
             *self.lock() = next;
         }
@@ -300,6 +326,7 @@ impl Catalog {
             self.notifier.catalog_changed(revision);
         }
         saved.map_err(|error| storage_error(&error.error))?;
+        marker?;
         Ok(result)
     }
 
@@ -308,26 +335,27 @@ impl Catalog {
     }
 
     pub(crate) fn ensure_durable(&self) -> Result<(), ServerError> {
-        let _write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(path) = &self.path {
             muxy_core::fs::sync_parent(path).map_err(|error| storage_error(&error))?;
+            write.save_marker(&self.lock(), path)?;
         }
         Ok(())
-    }
-    pub(crate) fn home(&self) -> ProjectId {
-        self.lock().home
     }
 
     pub(crate) fn page(
         &self,
         after: Option<ProjectId>,
         revision: Option<u64>,
-    ) -> Result<CatalogPage, ServerError> {
+    ) -> Result<WireCatalogPage, ServerError> {
         self.retry_exits();
         let state = self.lock();
         check_revision(&state, revision)?;
+        let home = state.home_parent.unwrap_or(state.home);
         let mut entries = state.projects.values().filter(|project| {
-            !state.deleting.contains(&project.id) && after.is_none_or(|after| project.id > after)
+            !state.deleting.contains(&project.id)
+                && (home == state.home || project.id != state.home)
+                && after.is_none_or(|after| project.id > after)
         });
         let mut bytes = 0;
         let mut projects = Vec::new();
@@ -347,13 +375,25 @@ impl Catalog {
         let next = entries
             .next()
             .and_then(|_| projects.last().map(|project| project.id));
-        Ok(CatalogPage {
+        let mut children = Vec::new();
+        for project in &mut projects {
+            project.home = project.id == home;
+            if project.parent_id == Some(home) {
+                children.push((project.id, project.kind.take()));
+                project.parent_id = None;
+            }
+        }
+        Ok(WireCatalogPage {
             server: state.server,
-            home: state.home,
+            home,
+            legacy_home: state.legacy_home,
+            home_placeholder: Some(state.placeholder() == Some(home)),
+            home_children: (!children.is_empty()).then_some(children),
+            home_directory: (state.projects[&home].directory != state.home_directory)
+                .then(|| state.home_directory.clone()),
             revision: state.revision,
             projects,
             next,
-            legacy_home: state.legacy_home,
         })
     }
 }

@@ -245,16 +245,16 @@ fn equalizing_gives_every_member_of_each_row_and_column_an_equal_share() {
 
 #[test]
 fn state_docking_is_atomic_preserves_records_and_round_trips() {
-    let mut state = AppState::bootstrap().unwrap();
-    state.open_terminal_tab(state.home().id).unwrap();
+    let (mut state, project) = crate::state_with_project().unwrap();
+    state.open_terminal_tab(project).unwrap();
     let a = state.window().active_pane.unwrap();
     let b = state.split_pane(a, Direction::Right).unwrap();
     let c = state.split_pane(b, Direction::Down).unwrap();
-    let records = state.home().tabs[0].panes.clone();
+    let records = state.projects()[0].tabs[0].panes.clone();
     state.dock_pane(a, b, Direction::Up, 1).unwrap();
-    assert_eq!(state.home().tabs[0].layout.leaves(), [a, b, c]);
+    assert_eq!(state.projects()[0].tabs[0].layout.leaves(), [a, b, c]);
     assert_eq!(state.window().active_pane, Some(a));
-    assert_eq!(state.home().tabs[0].panes, records);
+    assert_eq!(state.projects()[0].tabs[0].panes, records);
     let bytes = serde_json::to_vec(&state).unwrap();
     assert_eq!(serde_json::from_slice::<AppState>(&bytes).unwrap(), state);
     let before = state.clone();

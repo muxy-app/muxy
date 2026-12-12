@@ -82,10 +82,8 @@ impl AppModel {
                     .find_project(call.args["identifier"].as_str().unwrap_or(""))
                     .map(|project| project.id);
                 match project {
-                    Some(project) => {
-                        self.remove_project_confirmed(project, cx);
-                        Ok(Value::Null)
-                    }
+                    Some(project) if self.remove_project_confirmed(project, cx) => Ok(Value::Null),
+                    Some(_) => Err("could not remove project".into()),
                     None => Err("project not found".into()),
                 }
             }
@@ -306,7 +304,7 @@ impl AppModel {
             .find(|(project, _, pane)| {
                 requested.map_or_else(
                     || {
-                        project.id == self.state.current_project().id
+                        self.state.current_project_id() == Some(project.id)
                             && matches!(pane.content, PaneContent::Terminal { .. })
                     },
                     |requested| pane.id.to_string() == requested,
@@ -314,14 +312,29 @@ impl AppModel {
             })
             .map(|(project, tab, pane)| (project, tab, pane.id));
         let (project, tab, pane) = match target {
-            Some((project, tab, pane)) => (project, tab.to_string(), pane.to_string()),
+            Some((project, tab, pane)) => (Some(project), tab.to_string(), pane.to_string()),
             None => (self.state.current_project(), String::new(), String::new()),
         };
         let payload = strings([
             ("paneID", pane),
-            ("projectID", super::events::root_of(project).to_string()),
-            ("worktreeID", project.id.to_string()),
-            ("worktreePath", project.directory.display().to_string()),
+            (
+                "projectID",
+                project
+                    .map(|project| super::events::root_of(project).to_string())
+                    .unwrap_or_default(),
+            ),
+            (
+                "worktreeID",
+                project
+                    .map(|project| project.id.to_string())
+                    .unwrap_or_default(),
+            ),
+            (
+                "worktreePath",
+                project
+                    .map(|project| project.directory.display().to_string())
+                    .unwrap_or_default(),
+            ),
             ("tabID", tab),
             ("source", call.owner.clone()),
             ("title", title),
@@ -331,20 +344,39 @@ impl AppModel {
         Ok(Value::Null)
     }
 
-    fn server_exec(
+    fn local_exec(
         &mut self,
-        request: ExecRequest,
+        argv: Vec<String>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<muxy_protocol::ExecResult, String>>, String> {
         let client = self
-            .state
-            .project_server(request.project)
-            .and_then(|server| self.extensions.clients.get(&server))
+            .extensions
+            .clients
+            .get(&muxy_app_core::ServerId::local())
             .cloned()
             .ok_or("server is disconnected")?;
-        Ok(cx
-            .background_executor()
-            .spawn(async move { client.exec_async(request).await.map_err(exec_error) }))
+        self.extensions.next += 1;
+        let job = self.extensions.next;
+        Ok(cx.background_executor().spawn(async move {
+            let project = client
+                .catalog_page_async(None, None)
+                .await
+                .map_err(exec_error)?
+                .home;
+            client
+                .exec_async(ExecRequest {
+                    job,
+                    project,
+                    argv,
+                    shell: None,
+                    cwd: None,
+                    env: std::collections::BTreeMap::new(),
+                    stdin: Vec::new(),
+                    timeout_ms: 30_000,
+                })
+                .await
+                .map_err(exec_error)
+        }))
     }
 
     fn gh_user(&mut self, call: Call, cx: &mut Context<Self>) {
@@ -354,27 +386,16 @@ impl AppModel {
             call.reply.send(Ok(user.clone()), cx);
             return;
         }
-        self.extensions.next += 1;
-        let home = self.state.home();
-        let request = ExecRequest {
-            job: self.extensions.next,
-            project: home.id,
-            argv: [
-                "gh",
-                "api",
-                "user",
-                "--jq",
-                "{login: .login, name: .name, avatarUrl: .avatar_url}",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            shell: None,
-            cwd: home.directory.to_str().map(ServerPath::from),
-            env: std::collections::BTreeMap::new(),
-            stdin: Vec::new(),
-            timeout_ms: 30_000,
-        };
-        let task = match self.server_exec(request, cx) {
+        let argv = [
+            "gh",
+            "api",
+            "user",
+            "--jq",
+            "{login: .login, name: .name, avatarUrl: .avatar_url}",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let task = match self.local_exec(argv, cx) {
             Ok(task) => task,
             Err(error) => {
                 call.reply.send(Err(error), cx);
@@ -481,22 +502,12 @@ impl AppModel {
             );
             return;
         }
-        self.extensions.next += 1;
-        let request = ExecRequest {
-            job: self.extensions.next,
-            project: self.state.home().id,
-            argv: vec![
-                "/bin/mkdir".into(),
-                "-p".into(),
-                directory.display().to_string(),
-            ],
-            shell: None,
-            cwd: None,
-            env: std::collections::BTreeMap::new(),
-            stdin: Vec::new(),
-            timeout_ms: 30_000,
-        };
-        let task = match self.server_exec(request, cx) {
+        let argv = vec![
+            "/bin/mkdir".into(),
+            "-p".into(),
+            directory.display().to_string(),
+        ];
+        let task = match self.local_exec(argv, cx) {
             Ok(task) => task,
             Err(error) => {
                 call.reply.send(Err(error), cx);

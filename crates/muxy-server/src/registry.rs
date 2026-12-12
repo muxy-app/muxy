@@ -147,9 +147,6 @@ impl Registry {
         }
     }
 
-    pub fn home_project(&self) -> muxy_protocol::ProjectId {
-        self.catalog.home()
-    }
     pub fn catalog_revision(&self) -> u64 {
         self.catalog.revision()
     }
@@ -158,7 +155,7 @@ impl Registry {
         &self,
         after: Option<muxy_protocol::ProjectId>,
         revision: Option<u64>,
-    ) -> Result<muxy_protocol::CatalogPage, ServerError> {
+    ) -> Result<muxy_protocol::WireCatalogPage, ServerError> {
         self.catalog.page(after, revision)
     }
 
@@ -458,15 +455,6 @@ impl Registry {
         let _ = self.events.send(ServerEvent::StopRequested);
     }
 
-    pub fn create(&self, directory: &Path, size: Size) -> Result<SessionInfo, ServerError> {
-        self.create_project_session(
-            self.home_project(),
-            muxy_protocol::OperationId::new(),
-            directory,
-            size,
-        )
-    }
-
     pub fn create_project_session(
         &self,
         project: muxy_protocol::ProjectId,
@@ -510,8 +498,7 @@ impl Registry {
             directory: directory_bytes,
         };
         if let Err(error) = self.catalog.reserve(operation, &info) {
-            lock(&self.sessions).starting.remove(&id);
-            self.completed.notify_all();
+            self.fail_start(operation, &info, &error)?;
             return Err(error);
         }
         let settings = self.settings();
@@ -556,9 +543,7 @@ impl Registry {
         let handle = match handle {
             Ok(handle) => handle,
             Err(error) => {
-                lock(&self.sessions).starting.remove(&id);
-                self.completed.notify_all();
-                self.catalog.fail_creation(operation, &error)?;
+                self.fail_start(operation, &info, &error)?;
                 return Err(error);
             }
         };
@@ -585,6 +570,20 @@ impl Registry {
         log::info!("session created: {}", id.get());
         self.attach_creator(id, requester);
         Ok(info)
+    }
+
+    fn fail_start(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        error: &ServerError,
+    ) -> Result<(), ServerError> {
+        lock(&self.sessions).starting.remove(&info.id);
+        self.completed.notify_all();
+        if self.catalog.session_project(info.id) == Some(info.project) {
+            self.catalog.fail_creation(operation, error)?;
+        }
+        Ok(())
     }
 
     fn take_resume(

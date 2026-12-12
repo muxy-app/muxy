@@ -33,8 +33,8 @@ fn tab_count(model: &AppModel, project: ProjectId) -> usize {
 
 #[gpui::test]
 fn showing_a_terminal_opens_one_tab_and_then_selects_it(cx: &mut TestAppContext) {
-    let state = AppState::bootstrap().expect("state");
-    let project = state.home().id;
+    let state = state_with_project();
+    let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
@@ -48,7 +48,7 @@ fn showing_a_terminal_opens_one_tab_and_then_selects_it(cx: &mut TestAppContext)
             .expect("a pane shows the terminal");
         assert_eq!(shown.id, project);
         assert_eq!(pane, json!(shown_pane.to_string()));
-        assert_eq!(model.state.current_project().id, project);
+        assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.active_pane(), Some(shown_pane));
         assert_eq!(tab_count(model, project), tabs + 1);
 
@@ -59,7 +59,7 @@ fn showing_a_terminal_opens_one_tab_and_then_selects_it(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn showing_a_terminal_reveals_its_project_workspace(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let project = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
@@ -77,25 +77,25 @@ fn showing_a_terminal_reveals_its_project_workspace(cx: &mut TestAppContext) {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
         show(model, "7", project, cx).expect("shown");
-        assert_eq!(model.state.current_project().id, project);
+        assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.state.window().workspace, Some(work));
 
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         model.select_project(home, cx);
         model
             .state
             .select_workspace(Some(other))
             .expect("other workspace");
         show(model, "7", project, cx).expect("shown again");
-        assert_eq!(model.state.current_project().id, project);
+        assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.state.window().workspace, Some(work));
     });
 }
 
 #[gpui::test]
 fn a_terminal_that_ended_before_showing_closes_its_tab(cx: &mut TestAppContext) {
-    let state = AppState::bootstrap().expect("state");
-    let project = state.home().id;
+    let state = state_with_project();
+    let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
@@ -127,8 +127,8 @@ fn a_terminal_that_ended_before_showing_closes_its_tab(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn showing_waits_for_the_server_and_rejects_bad_ids(cx: &mut TestAppContext) {
-    let state = AppState::bootstrap().expect("state");
-    let project = state.home().id;
+    let state = state_with_project();
+    let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
@@ -156,8 +156,8 @@ fn showing_waits_for_the_server_and_rejects_bad_ids(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn showing_a_terminal_leaves_the_app_in_the_background(cx: &mut TestAppContext) {
-    let state = AppState::bootstrap().expect("state");
-    let project = state.home().id;
+    let state = state_with_project();
+    let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let in_front = |cx: &mut VisualTestContext| cx.update(|window, _| window.is_window_active());
@@ -177,18 +177,18 @@ fn showing_a_terminal_leaves_the_app_in_the_background(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn showing_in_the_background_keeps_the_window_where_it_is(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let project = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
-    let home = state.home().id;
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("home tab");
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
-        assert_eq!(model.state.current_project().id, home);
+        assert_eq!(model.state.current_project_id(), Some(home));
         assert_eq!(tab_count(model, project), 0);
         let focused = model.active_pane();
         let selected =
@@ -196,7 +196,7 @@ fn showing_in_the_background_keeps_the_window_where_it_is(cx: &mut TestAppContex
         let home_tab = selected(model, home);
         assert!(home_tab.is_some() && focused.is_some());
         let window_unchanged = |model: &AppModel| {
-            assert_eq!(model.state.current_project().id, home);
+            assert_eq!(model.state.current_project_id(), Some(home));
             assert_eq!(selected(model, home), home_tab);
             assert_eq!(model.active_pane(), focused);
         };

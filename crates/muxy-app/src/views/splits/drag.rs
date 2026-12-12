@@ -196,7 +196,7 @@ impl AppModel {
             || self.layout_drag.pane.as_ref().is_some_and(|drag| {
                 let shown = match drag.surface {
                     Surface::Main => {
-                        drag.project == self.state.current_project().id
+                        self.state.current_project_id() == Some(drag.project)
                             && self.main_visible_tabs().contains(&drag.tab)
                     }
                     Surface::Tab(id) => {
@@ -295,9 +295,13 @@ impl AppModel {
             return;
         };
         let layout = descriptor.layout.clone();
-        let project = self
+        let Some(project) = self
             .tab_project(tab)
-            .map_or_else(|| self.state.current_project().id, |project| project.id);
+            .or_else(|| self.state.current_project())
+            .map(|project| project.id)
+        else {
+            return;
+        };
         self.layout_drag.cancel();
         self.tab_drag.end();
         self.cancel_move(cx);

@@ -48,15 +48,10 @@ pub(super) async fn call(client: &Client, call: &Call, local: bool) -> Result<Va
         return Ok(json!({"count":worktrees.len()}));
     }
     let requested = api::text(&call.args, "path")?;
-    let home = catalog
-        .projects
-        .iter()
-        .find(|project| project.id == catalog.home)
-        .ok_or("the server's Home is unavailable")?;
     let directory = resolve_path(
         requested,
         api::path_text(&origin.directory)?,
-        api::path_text(&home.directory)?,
+        api::path_text(&catalog.home_directory)?,
     )?;
     if call.verb == "git.worktree.remove" {
         let target = catalog

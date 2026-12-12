@@ -21,7 +21,7 @@ fn first_pane(state: &AppState, tab: TabId) -> PaneId {
 
 #[gpui::test]
 fn back_and_forward_walk_projects_that_have_no_tabs(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let [a, b, c] = [(); 3].map(|()| project(&mut state));
     state.open_terminal_tab(c).expect("tab");
     let (boot, _requests) = stub_boot(state);
@@ -33,7 +33,7 @@ fn back_and_forward_walk_projects_that_have_no_tabs(cx: &mut TestAppContext) {
         let mut walked = Vec::new();
         for forward in [false, false, true, true] {
             model.navigate(forward, cx);
-            walked.push(model.state.current_project().id);
+            walked.push(model.state.current_project_id().expect("project"));
         }
         assert_eq!(walked, [b, a, b, c]);
         assert!(!model.can_navigate(true));
@@ -51,7 +51,7 @@ fn going_to_an_agent_in_another_project_is_one_step(cx: &mut TestAppContext) {
 }
 
 fn go_to_agent(jump: Jump, cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let (here, there) = (project(&mut state), project(&mut state));
     let start = state.open_terminal_tab(here).expect("tab");
     let agent = state.open_terminal_tab(there).expect("agent tab");
@@ -65,7 +65,7 @@ fn go_to_agent(jump: Jump, cx: &mut TestAppContext) {
         jump(model, there, agent, agent_pane, cx);
         assert_eq!(model.active_tab(), Some(agent));
         model.navigate(false, cx);
-        assert_eq!(model.state.current_project().id, here);
+        assert_eq!(model.state.current_project_id(), Some(here));
         assert_eq!(model.active_tab(), Some(start));
         model.navigate(true, cx);
         assert_eq!(model.active_tab(), Some(agent));
@@ -74,8 +74,8 @@ fn go_to_agent(jump: Jump, cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn going_back_reaches_a_floating_tab_and_leaves_it(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let main = state.open_terminal_tab(home).expect("tab");
     let floating = state.open_terminal_tab(home).expect("tab");
     let pane = first_pane(&state, floating);
@@ -104,8 +104,8 @@ fn going_back_reaches_a_floating_tab_and_leaves_it(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn leaving_a_project_float_for_another_project_is_a_step(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let main = state.open_terminal_tab(home).expect("tab");
     let floating = state.open_terminal_tab(home).expect("tab");
     let pane = first_pane(&state, floating);
@@ -121,17 +121,17 @@ fn leaving_a_project_float_for_another_project_is_a_step(cx: &mut TestAppContext
         model.select_project(other, cx);
         assert_eq!(model.key_float(), None);
         model.navigate(false, cx);
-        assert_eq!(model.state.current_project().id, home);
+        assert_eq!(model.state.current_project_id(), Some(home));
         assert_eq!(model.key_float(), Some(float));
         model.navigate(true, cx);
-        assert_eq!(model.state.current_project().id, other);
+        assert_eq!(model.state.current_project_id(), Some(other));
     });
 }
 
 #[gpui::test]
 fn typing_in_a_floating_tab_keeps_the_forward_history(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let main = state.open_terminal_tab(home).expect("tab");
     let floating = state.open_terminal_tab(home).expect("tab");
     let pane = first_pane(&state, floating);
@@ -163,8 +163,8 @@ fn typing_in_a_floating_tab_keeps_the_forward_history(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn focusing_a_tab_window_is_a_step(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let main = state.open_terminal_tab(home).expect("tab");
     let windowed = state.open_terminal_tab(home).expect("tab");
     let other = project(&mut state);

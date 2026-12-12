@@ -495,7 +495,11 @@ impl AppModel {
         singleton: bool,
         cx: &mut Context<Self>,
     ) -> Result<PaneId, String> {
-        self.open_webview_tab_in(self.state.current_project().id, descriptor, singleton, cx)
+        let project = self
+            .state
+            .current_project_id()
+            .ok_or_else(|| "no project is open".to_owned())?;
+        self.open_webview_tab_in(project, descriptor, singleton, cx)
     }
 
     pub(crate) fn open_webview_tab_in(
@@ -1557,7 +1561,7 @@ mod open_failure_tests {
             let browser = crate::model::browsers::OpenBrowser {
                 url: None,
                 profile: None,
-                project: model.state.current_project().id,
+                project: model.state.current_project_id().expect("project"),
                 split: false,
                 select: true,
                 focus_address: false,

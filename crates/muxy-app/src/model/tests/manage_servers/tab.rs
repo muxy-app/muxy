@@ -335,7 +335,7 @@ fn settings_open_on_this_computer_from_another_computers_project(cx: &mut TestAp
     open_tab(&view, cx);
     view.read_with(cx, |model, _| {
         let (owner, _) = model.state.settings_tab().expect("tab");
-        assert_eq!(owner, model.state.home().id);
+        assert_eq!(owner, project_id(&model.state));
     });
     open_tab(&view, cx);
     view.read_with(cx, |model, _| {

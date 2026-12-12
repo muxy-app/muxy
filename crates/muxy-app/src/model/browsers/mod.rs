@@ -415,16 +415,21 @@ impl AppModel {
     }
 
     pub(crate) fn new_browser_tab(&mut self, cx: &mut Context<Self>) {
-        if !self.require(Feature::BrowserPanes, cx)
-            || !self.browser_enabled()
-            || self.state.current_project().status() == muxy_app_core::ProjectStatus::Missing
-        {
+        let Some(project) = self
+            .state
+            .current_project()
+            .filter(|project| project.status() != muxy_app_core::ProjectStatus::Missing)
+            .map(|project| project.id)
+        else {
+            return;
+        };
+        if !self.require(Feature::BrowserPanes, cx) || !self.browser_enabled() {
             return;
         }
         let request = OpenBrowser {
             url: self.settings.browser.home_url(),
             profile: None,
-            project: self.state.current_project().id,
+            project,
             split: false,
             select: true,
             focus_address: true,
@@ -435,10 +440,13 @@ impl AppModel {
     }
 
     pub(crate) fn open_url_in_browser(&mut self, url: String, cx: &mut Context<Self>) {
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let request = OpenBrowser {
             url: Some(url),
             profile: None,
-            project: self.state.current_project().id,
+            project,
             split: false,
             select: true,
             focus_address: false,
@@ -495,7 +503,7 @@ impl AppModel {
     }
 
     fn shown_pane_of(&self, project: ProjectId) -> Option<PaneId> {
-        if project == self.state.current_project().id {
+        if self.state.current_project_id() == Some(project) {
             return self.active_pane();
         }
         let selected = self.state.window().selected_tab.get(&project)?;

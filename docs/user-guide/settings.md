@@ -32,7 +32,7 @@ To pair phones and computers, see [Mobile](../features/mobile.md) and
 Under **General → Closing terminals**, turn on **Remove projects with no open
 tabs** to ask before removing already-empty [projects](../features/projects.md)
 and remove projects when their last tab closes or moves to another project. Tabs
-in worktrees and other windows count. Muxy keeps Home, offline projects, and
+in worktrees and other windows count. Muxy keeps offline projects and
 projects with running terminals. Reconnecting does not retry skipped removals.
 Removal affects every app and discards saved terminal output, not files.
 

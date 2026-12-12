@@ -51,14 +51,20 @@ impl OverlayView for LayoutPicker {
 
 impl AppModel {
     pub(crate) fn has_project_layouts(&self) -> bool {
-        self.project_layouts
-            .listings
-            .get(&self.state.current_project().id)
-            .is_some_and(|listing| !listing.entries.is_empty())
+        self.state.current_project().is_some_and(|project| {
+            self.project_layouts
+                .listings
+                .get(&project.id)
+                .is_some_and(|listing| !listing.entries.is_empty())
+        })
     }
 
     pub(super) fn sync_project_layouts(&mut self, cx: &mut Context<Self>) {
-        let server = self.state.current_project().server_id;
+        let Some(project) = self.state.current_project() else {
+            self.project_layouts.active = None;
+            return;
+        };
+        let server = project.server_id;
         if !self.ready(server)
             || !self.state.project_intents(server).is_empty()
             || self
@@ -71,7 +77,9 @@ impl AppModel {
         self.project_layouts
             .listings
             .retain(|id, _| self.state.project(*id).is_some());
-        let project = self.state.current_project();
+        let Some(project) = self.state.current_project() else {
+            return;
+        };
         let active = (project.id, project.directory.clone());
         if project.status() != ProjectStatus::Available
             || self.project_layouts.active.as_ref() == Some(&active)

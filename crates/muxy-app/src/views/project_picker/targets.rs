@@ -27,15 +27,8 @@ pub(super) fn registry(model: &AppModel) -> Registry<Target> {
                 .badge(tr!("Server")),
             );
         }
-        for project in projects(model, server)
-            .into_iter()
-            .filter(|project| !(remote && project.home))
-        {
-            commands.register(project_command(
-                project,
-                model.project_title(project),
-                &badge,
-            ));
+        for project in projects(model, server) {
+            commands.register(project_command(project, project.name.clone(), &badge));
         }
     }
     commands

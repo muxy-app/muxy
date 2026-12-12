@@ -4,9 +4,10 @@ use muxy_protocol::{ChannelId, InputModes, MetadataEvent};
 
 #[gpui::test]
 fn terminal_menu_focuses_the_clicked_split_and_routes_clipboard_actions(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let first = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    let project = project_id(&state);
+    state.open_terminal_tab(project).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right).expect("split");
     for (id, session) in [(first, 71), (second, 72)] {
         state
