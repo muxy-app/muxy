@@ -960,10 +960,15 @@ impl AppModel {
         let language_changed = self.appearance.language != settings.appearance.language;
         let removal_changed =
             self.settings.projects.remove_on_last_tab != settings.projects.remove_on_last_tab;
+        let confirmation_changed = self.settings.projects.confirm_empty_project_removal
+            != settings.projects.confirm_empty_project_removal;
         self.appearance = settings.appearance.clone();
         self.settings = settings;
         if removal_changed {
             self.update_empty_project_cleanup(cx);
+        }
+        if removal_changed || confirmation_changed {
+            self.sync_removal_selection(cx);
         }
         self.sync_agents_panel(cx);
         self.sync_agent_sessions(cx);

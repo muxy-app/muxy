@@ -331,6 +331,16 @@ impl AppModel {
         }
     }
 
+    pub(super) fn queued_for_removal(&self, server: ServerId, root: ProjectId) -> bool {
+        self.servers.get(server).is_some_and(|runtime| {
+            runtime.catalog.empty_cleanup.queued.iter().any(|item| {
+                item.project == root
+                    && (item.confirmed || !self.settings.projects.confirm_empty_project_removal)
+            })
+        }) && !self.has_pending_outbound_move(server, root)
+            && self.state.empty_after_closing(root, &[])
+    }
+
     fn can_remove_empty_projects(&self, server: ServerId) -> bool {
         self.settings.projects.remove_on_last_tab
             && !self.quitting()
@@ -394,11 +404,27 @@ impl AppModel {
         }
     }
 
+    pub(super) fn sync_removal_selection(&mut self, cx: &mut Context<Self>) {
+        let previous = self.state.current_project_id();
+        self.sync_configured_project();
+        if previous != self.state.current_project_id() {
+            self.record_location();
+            self.sync_visible(cx);
+            self.focus_owner.request_active_pane();
+        }
+        cx.notify();
+    }
+
     pub(super) fn resume_empty_project_cleanup(
         &mut self,
         server: ServerId,
         cx: &mut Context<Self>,
     ) {
+        self.advance_empty_project_cleanup(server, cx);
+        self.sync_removal_selection(cx);
+    }
+
+    fn advance_empty_project_cleanup(&mut self, server: ServerId, cx: &mut Context<Self>) {
         if !self.can_remove_empty_projects(server) || !self.state.project_intents(server).is_empty()
         {
             return;
@@ -705,6 +731,7 @@ impl AppModel {
                     if let Some(runtime) = model.servers.get_mut(server) {
                         runtime.catalog.empty_cleanup.active = Some(EmptyRemoval::Sent(project));
                     }
+                    model.sync_removal_selection(cx);
                     return;
                 }
                 model.finish_empty_project_cleanup(server, project, cx);

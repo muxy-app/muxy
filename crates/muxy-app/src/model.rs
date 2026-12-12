@@ -2171,22 +2171,23 @@ impl AppModel {
     }
 
     fn sync_configured_project(&mut self) {
-        if self
-            .state
-            .current_project()
-            .is_some_and(|p| self.project_listed(p))
-        {
+        let current = self.state.current_project();
+        if current.is_some_and(|p| self.project_listed(p)) {
             return;
         }
+        let keep_workspace = current.is_some_and(|p| self.project_shown(p));
         let fallback = self
             .state
             .projects()
             .iter()
-            .find(|p| self.project_listed(p) && p.status() == ProjectStatus::Available)
+            .filter(|p| self.project_listed(p) && p.status() == ProjectStatus::Available)
+            .min_by_key(|p| keep_workspace && !self.state.is_listed(p))
             .map(|p| p.id);
         if let Some(id) = fallback {
             let _ = self.state.select_project(id);
-            self.state.reveal_current_project();
+            if !keep_workspace {
+                self.state.reveal_current_project();
+            }
         } else {
             self.state.clear_project_selection();
         }

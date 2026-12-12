@@ -42,7 +42,7 @@ fn projects(model: &AppModel, server: ServerId) -> Vec<&Project> {
         .filter(|project| {
             project.server_id == server
                 && project.parent_id.is_none()
-                && model.project_shown(project)
+                && model.project_listed(project)
         })
         .collect();
     model.sort_projects(&mut projects);
