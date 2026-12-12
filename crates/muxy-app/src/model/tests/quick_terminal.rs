@@ -176,6 +176,58 @@ fn quick_terminal_pin_is_saved_and_survives_reopening(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let pane = state.prepare_quick_terminal().expect("quick");
+    let id = SessionId::new(718).expect("session");
+    state.set_pane_session(pane, Some(id)).expect("session");
+    let mut info = SessionInfo {
+        id,
+        project: project_id(&state),
+        directory: local_home_directory(),
+    };
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.receive(local(1, Update::Connected(vec![info.clone()])), cx);
+        acknowledge_catalog(model, cx);
+        let new = muxy_protocol::ProjectDescriptor::new(local_home_directory(), []);
+        info.project = new.id;
+        let mut catalog = muxy_protocol::CatalogPage {
+            server: muxy_protocol::ServerIdentity::from_u128(1),
+            revision: 2,
+            home_directory: local_home_directory(),
+            projects: vec![new],
+            next: None,
+        };
+        for owner in [Some(info), None] {
+            model.receive(local(1, Update::Catalog(Ok(catalog.clone()))), cx);
+            assert!(
+                requests
+                    .try_iter()
+                    .any(|(_, work)| matches!(work, Work::LocateSession(session) if session == id))
+            );
+            let expected = owner.as_ref().map(|session| session.project);
+            model.receive(
+                local(
+                    1,
+                    Update::SessionLocated {
+                        session: id,
+                        result: Ok(owner),
+                    },
+                ),
+                cx,
+            );
+            assert_eq!(model.state.pane_project(pane).map(|p| p.id), expected);
+            assert_eq!(model.state.quick_terminal().is_some(), expected.is_some());
+            catalog.projects.clear();
+            catalog.revision += 1;
+        }
+        assert!(model.state.pending_discards(ServerId::local()).is_empty());
+    });
+}
+
+#[gpui::test]
 fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));

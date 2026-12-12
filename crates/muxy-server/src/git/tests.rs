@@ -117,6 +117,56 @@ fn the_first_home_worktree_reserves_its_downgrade_placeholder_before_git_runs() 
     assert_eq!(repo.registry.catalog.project(project.id).unwrap(), project);
 }
 
+#[test]
+fn an_unpublished_worktree_receipt_releases_the_folder_for_retry() {
+    let mut repo = Repository::new();
+    let profile = repo.path.join("profile");
+    std::fs::create_dir(&profile).unwrap();
+    repo.registry = Registry::persistent(
+        crate::ServerSettings::default(),
+        mpsc::channel().0,
+        &profile,
+    )
+    .unwrap();
+    repo.registry
+        .mutate_project(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::Create(ProjectDescriptor {
+                id: repo.project,
+                ..ProjectDescriptor::new(server_path(&repo.path).unwrap(), [])
+            }),
+        })
+        .unwrap();
+    let target = repo.path.join("feature");
+    let request = GitRequest {
+        project: repo.project,
+        action: GitAction::Worktree(muxy_protocol::WorktreeIntent {
+            operation: OperationId::new(),
+            action: muxy_protocol::WorktreeAction::Create {
+                project: ProjectId::new(),
+                directory: server_path(&target).unwrap(),
+                branch: "feature".into(),
+                base: Some("main".into()),
+            },
+            options: None,
+        }),
+    };
+    let path = profile.join(muxy_protocol::CATALOG_FILE);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert_eq!(
+        repo.registry.git(&request).unwrap_err().code(),
+        muxy_protocol::ErrorCode::PersistenceFailed
+    );
+    assert!(!target.exists());
+    std::fs::remove_dir(path).unwrap();
+    assert!(matches!(
+        repo.registry.git(&request).unwrap(),
+        GitReply::Project(_)
+    ));
+    assert!(target.join(".git").is_file());
+}
+
 #[cfg(unix)]
 #[test]
 fn a_pull_request_checkout_reserves_capacity_before_gh_and_releases_it_on_failure() {

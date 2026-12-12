@@ -114,27 +114,29 @@ impl Registry {
             | WorktreeAction::CheckoutPullRequest { project, .. } => (*project, None),
             WorktreeAction::Remove { .. } => (owner, Some(path(&parent.directory)?)),
         };
-        let _reservation = {
+        let (_reservation, _slot) = {
             let _operation = self.session_operation();
             self.catalog.project(repository.id)?;
             if previous.as_ref().is_none_or(|receipt| !receipt.applied) {
                 self.catalog.project(owner)?;
             }
-            self.git
+            let slot = if previous.is_none() && removal.is_none() {
+                Some(self.catalog.reserve_worktree_slot(parent.id)?)
+            } else {
+                None
+            };
+            let reservation = self
+                .git
                 .operations
-                .reserve(vec![owner, repository.id, project], removal)?
+                .reserve(vec![owner, repository.id, project], removal)?;
+            (reservation, slot)
         };
         if let Some(receipt) = previous {
             return self.finish_worktree_attempt(receipt);
         }
-        let _slot = if matches!(intent.action, WorktreeAction::Remove { .. }) {
-            None
-        } else {
-            Some(self.catalog.reserve_worktree_slot(parent.id)?)
-        };
         let receipt = self.prepare_worktree_receipt(owner, intent, &parent)?;
         if let Err(cause) = self.catalog.save_git(receipt.clone()) {
-            if cause.code() != muxy_protocol::ErrorCode::PersistenceFailed {
+            if self.catalog.git_receipt(intent.operation).is_none() {
                 Self::release_worktree_folder(&receipt)?;
             }
             return Err(cause);

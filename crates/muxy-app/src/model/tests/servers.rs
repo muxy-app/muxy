@@ -145,6 +145,40 @@ fn attach_local_and_remote(
     (local_pane, remote_pane)
 }
 
+#[gpui::test]
+fn an_unconfigured_servers_last_project_is_not_a_tab_target(cx: &mut TestAppContext) {
+    let remote = ServerId::new();
+    let id = ProjectId::new();
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .apply_catalog(remote, &page(2, &[(id, "Work")]))
+        .expect("catalog");
+    state.open_terminal_tab(id).expect("tab");
+    let active = state.window().active_pane;
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        assert!(model.state.current_project().is_none());
+        assert!(model.state.window().active_pane.is_none());
+        model.new_tab(cx);
+        assert_eq!(model.state.project(id).expect("saved layout").tabs.len(), 1);
+        model.settings.servers.push(entry(remote, "box"));
+        model.sync_visible(cx);
+        assert_eq!(model.state.current_project_id(), Some(id));
+        assert_eq!(model.state.window().active_pane, active);
+        model.settings.servers.clear();
+        model.sync_visible(cx);
+        assert!(model.state.current_project().is_none());
+        model.new_home_tab(ServerId::local(), cx);
+        assert!(
+            model
+                .state
+                .current_project()
+                .is_some_and(|p| p.server_id.is_local())
+        );
+    });
+}
+
 #[cfg(unix)]
 #[gpui::test]
 fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut TestAppContext) {

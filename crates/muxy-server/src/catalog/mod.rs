@@ -76,9 +76,26 @@ struct State {
 }
 
 #[derive(Debug)]
+struct Writer {
+    marker_pending: bool,
+}
+
+impl Writer {
+    fn save_marker(&mut self, state: &State, path: &Path) -> Result<(), ServerError> {
+        if self.marker_pending {
+            state
+                .remember_placeholder(path)
+                .map_err(|error| storage_error(&error))?;
+            self.marker_pending = false;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct Catalog {
     state: Mutex<State>,
-    write: Mutex<()>,
+    write: Mutex<Writer>,
     path: Option<PathBuf>,
     revision: AtomicU64,
     pending_exits: Mutex<recovery::PendingExits>,
@@ -114,9 +131,8 @@ impl State {
     }
 
     fn validate(&self) -> Result<(), ServerError> {
-        let replacing_deletion = self.home_placeholder && !self.deleting.is_empty();
         if self.version != 1
-            || self.projects.len() > MAX_PROJECTS + usize::from(replacing_deletion)
+            || self.projects.len() > MAX_PROJECTS
             || muxy_protocol::validate_absolute_path(&self.home_directory).is_err()
         {
             return Err(bad(
@@ -224,7 +240,9 @@ impl Catalog {
         Self {
             revision: AtomicU64::new(state.revision),
             state: Mutex::new(state),
-            write: Mutex::new(()),
+            write: Mutex::new(Writer {
+                marker_pending: true,
+            }),
             path,
             pending_exits: Mutex::default(),
             notifier,
@@ -265,11 +283,6 @@ impl Catalog {
         let mut catalog = Self::from_state(state, Some(path), notifier);
         catalog.unreadable = unreadable;
         catalog.update(|_| Ok(())).map_err(io::Error::other)?;
-        if let Some(path) = &catalog.path
-            && let Err(error) = catalog.lock().remember_placeholder(path)
-        {
-            log::warn!("could not save Home compatibility marker: {error}");
-        }
         Ok(catalog)
     }
 
@@ -285,7 +298,7 @@ impl Catalog {
         &self,
         edit: impl FnOnce(&mut State) -> Result<T, ServerError>,
     ) -> Result<T, ServerError> {
-        let write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         let mut next = self.lock().clone();
         let previous_placeholder = next.placeholder();
         let result = edit(&mut next)?;
@@ -299,12 +312,11 @@ impl Catalog {
         let revision = next.revision;
         let saved = self.path.as_ref().map_or(Ok(()), |path| save(path, &next));
         let published = saved.as_ref().map_or_else(|error| error.renamed, |()| true);
+        let mut marker = Ok(());
         if published {
-            if next.placeholder() != previous_placeholder
-                && let Some(path) = &self.path
-                && let Err(error) = next.remember_placeholder(path)
-            {
-                log::warn!("could not save Home compatibility marker: {error}");
+            if let Some(path) = &self.path {
+                write.marker_pending |= next.placeholder() != previous_placeholder;
+                marker = write.save_marker(&next, path);
             }
             self.revision.store(revision, Ordering::Release);
             *self.lock() = next;
@@ -314,6 +326,7 @@ impl Catalog {
             self.notifier.catalog_changed(revision);
         }
         saved.map_err(|error| storage_error(&error.error))?;
+        marker?;
         Ok(result)
     }
 
@@ -322,9 +335,10 @@ impl Catalog {
     }
 
     pub(crate) fn ensure_durable(&self) -> Result<(), ServerError> {
-        let _write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(path) = &self.path {
             muxy_core::fs::sync_parent(path).map_err(|error| storage_error(&error))?;
+            write.save_marker(&self.lock(), path)?;
         }
         Ok(())
     }

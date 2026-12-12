@@ -289,6 +289,12 @@ impl AppModel {
             self.sync_all_worktrees(cx);
         }
         if server.is_local()
+            && self.servers.local.catalog.restore.is_none()
+            && let Some(session) = self.unowned_quick_session()
+        {
+            self.send(server, Work::LocateSession(session), cx);
+        }
+        if server.is_local()
             && std::mem::take(&mut self.fresh_launch)
             && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
         {

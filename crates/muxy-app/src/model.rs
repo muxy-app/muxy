@@ -849,19 +849,7 @@ impl AppModel {
             _changes: changes,
             _quit: quit,
         };
-        if model
-            .state
-            .current_project()
-            .is_some_and(|project| !model.project_listed(project))
-            && let Some(fallback) = model
-                .state
-                .projects()
-                .iter()
-                .find(|project| model.project_listed(project))
-                .map(|project| project.id)
-        {
-            let _ = model.state.select_project(fallback);
-        }
+        model.sync_configured_project();
         model.reveal_restored_server(cx);
         model.sync_agents_panel(cx);
         model.ensure_servers_search(cx);
@@ -2182,24 +2170,33 @@ impl AppModel {
         }
     }
 
+    fn sync_configured_project(&mut self) {
+        if self
+            .state
+            .current_project()
+            .is_some_and(|p| self.project_listed(p))
+        {
+            return;
+        }
+        let fallback = self
+            .state
+            .projects()
+            .iter()
+            .find(|p| self.project_listed(p) && p.status() == ProjectStatus::Available)
+            .map(|p| p.id);
+        if let Some(id) = fallback {
+            let _ = self.state.select_project(id);
+            self.state.reveal_current_project();
+        } else {
+            self.state.clear_project_selection();
+        }
+    }
+
     fn sync_visible(&mut self, cx: &mut Context<Self>) {
         if self.quick.visible && self.state.quick_terminal().is_none() {
             self.hide_quick_terminal(true, cx);
         }
-        if self
-            .state
-            .current_project()
-            .is_some_and(|project| !self.project_listed(project))
-            && let Some(fallback) = self
-                .state
-                .projects()
-                .iter()
-                .find(|project| self.project_listed(project))
-                .map(|project| project.id)
-        {
-            let _ = self.state.select_project(fallback);
-            self.state.reveal_current_project();
-        }
+        self.sync_configured_project();
         if self.appearance.sidebar_focus
             && self
                 .state
@@ -2806,6 +2803,19 @@ impl AppModel {
                 self.receive_session_page(project, result, cx);
             }
             Update::SessionLocated { session, result } => {
+                if local
+                    && self.unowned_quick_session() == Some(session)
+                    && let Ok(owner) = &result
+                {
+                    if let Some(info) = owner {
+                        self.state
+                            .settle_session_moves(server, std::slice::from_ref(info));
+                        self.save(cx);
+                        self.ensure_visible(cx);
+                    } else {
+                        self.close_ended_quick_terminal(cx);
+                    }
+                }
                 self.receive_located_session(server, session, result, cx);
             }
             Update::CreationCancelled { operation, result } => {

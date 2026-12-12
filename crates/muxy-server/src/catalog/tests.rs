@@ -509,6 +509,62 @@ fn a_pending_home_worktree_keeps_its_catalog_slots_across_other_client_creates()
 }
 
 #[test]
+fn replacing_the_placeholder_waits_for_preparing_and_interrupted_worktrees() {
+    let directory = crate::test_support::folder();
+    let catalog = Catalog::from_state(State::fresh(&directory), None, std::sync::Arc::default());
+    let parent = catalog.page(None, None).unwrap().home;
+    let create = ProjectIntent {
+        operation: OperationId::new(),
+        mutation: ProjectMutation::Create(ProjectDescriptor::new(ServerPath::from(&directory), [])),
+    };
+    let slot = catalog.reserve_worktree_slot(parent).unwrap();
+    assert!(catalog.begin_mutation(&create).is_err());
+    let mut pending = pending_registration(parent);
+    catalog.save_git(pending.clone()).unwrap();
+    drop(slot);
+    assert!(catalog.begin_mutation(&create).is_err());
+    assert!(catalog.project(parent).is_ok());
+    pending.failed = Some(error(ErrorCode::BadRequest));
+    catalog.save_git(pending).unwrap();
+    assert_eq!(catalog.begin_mutation(&create), Ok(true));
+    assert!(catalog.project(parent).is_err());
+}
+
+#[test]
+fn a_failed_home_marker_write_is_retried_before_acknowledging_deletion() {
+    let directory = std::env::temp_dir().join(format!("muxy-catalog-{}", OperationId::new()));
+    let marker = directory.join("home-placeholder.json");
+    std::fs::create_dir_all(&marker).unwrap();
+    let state = populated_home(&directory, 1);
+    let delete = ProjectIntent {
+        operation: OperationId::new(),
+        mutation: ProjectMutation::Delete(state.home),
+    };
+    let path = directory.join("catalog.json");
+    let catalog = Catalog::from_state(state, Some(path.clone()), std::sync::Arc::default());
+    assert_eq!(
+        catalog.begin_mutation(&delete).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    assert_eq!(
+        catalog.begin_mutation(&delete).unwrap_err().code(),
+        ErrorCode::PersistenceFailed
+    );
+    std::fs::remove_dir(&marker).unwrap();
+    assert_eq!(catalog.begin_mutation(&delete), Ok(false));
+    catalog.finish_deletions().unwrap();
+    let mut downgraded = saved(&catalog.lock());
+    downgraded
+        .as_object_mut()
+        .unwrap()
+        .remove("home_placeholder");
+    let mut upgraded = load(&downgraded);
+    upgraded.restore_placeholder(&path);
+    assert_eq!(upgraded.placeholder(), Some(upgraded.home));
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn deleting_home_at_capacity_never_remaps_it_to_an_existing_project() {
     let directory = crate::test_support::folder();
     let mut state = State::fresh(&directory);
@@ -520,12 +576,33 @@ fn deleting_home_at_capacity_never_remaps_it_to_an_existing_project() {
         state.projects.insert(duplicate.id, duplicate.clone());
     }
     let catalog = Catalog::from_state(state, None, std::sync::Arc::default());
+    let owned = session(123);
+    catalog
+        .reserve(
+            OperationId::new(),
+            &SessionInfo {
+                id: owned,
+                project: home,
+                directory: ServerPath::from(&directory),
+            },
+        )
+        .unwrap();
     let delete = ProjectIntent {
         operation: OperationId::new(),
         mutation: ProjectMutation::Delete(home),
     };
     assert_eq!(catalog.begin_mutation(&delete), Ok(false));
+    let mut interrupted = load(&saved(&catalog.lock()));
+    assert_eq!(interrupted.projects.len(), muxy_protocol::MAX_PROJECTS);
+    assert!(!interrupted.deleting.contains(&interrupted.home));
+    assert!(interrupted.projects[&interrupted.home].home);
+    interrupted.validate().unwrap();
+    interrupted.home_directory = ServerPath::from(&directory);
+    let catalog = Catalog::from_state(interrupted, None, std::sync::Arc::default());
+    assert_eq!(catalog.discarding(), vec![owned]);
+    catalog.finish_discard(owned).unwrap();
     catalog.finish_deletions().unwrap();
+    assert_eq!(catalog.begin_mutation(&delete), Ok(true));
     let wire = catalog.page(None, None).unwrap();
     assert_ne!(wire.home, home);
     assert!(

@@ -391,7 +391,15 @@ impl AppState {
                 .quick_terminal_project
                 .is_some_and(|id| !projects.contains(&id))
         {
-            self.close_ended_quick_terminal();
+            if self
+                .quick_terminal()
+                .and_then(crate::Pane::session)
+                .is_some()
+            {
+                self.quick_terminal_project = None;
+            } else {
+                self.close_ended_quick_terminal();
+            }
         }
         let quick_terminal = self.quick_terminal.as_ref().map(|pane| pane.id);
         let still_here = |id: &PaneId| panes.contains(id) || quick_terminal == Some(*id);

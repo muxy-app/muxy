@@ -41,10 +41,12 @@ impl State {
         if let Some(project) = self.placeholder().and_then(|id| self.projects.get(&id)) {
             let bytes = serde_json::to_vec(project)?;
             muxy_core::fs::write_atomic(&file, &bytes, 0o600)?;
-        } else if let Err(error) = std::fs::remove_file(file)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            return Err(error);
+        } else {
+            match std::fs::remove_file(file) {
+                Ok(()) => muxy_core::fs::sync_parent(path)?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
         }
         Ok(())
     }
@@ -117,6 +119,16 @@ impl State {
             self.home_placeholder = false;
             project.home = true;
             return;
+        }
+        if self.deleting.contains(&self.home) && !self.has_children(self.home) {
+            self.projects.remove(&self.home);
+            self.sessions.retain(|id, membership| {
+                if membership.info.project != self.home {
+                    return true;
+                }
+                self.discarding.insert(*id);
+                false
+            });
         }
         let home = ProjectDescriptor::home(self.home_directory.clone());
         self.home = home.id;

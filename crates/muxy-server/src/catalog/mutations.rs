@@ -31,6 +31,14 @@ impl Catalog {
             BTreeSet::new()
         };
         self.update(|state| {
+            if let ProjectMutation::Create(project) = &intent.mutation
+                && state.replaces_placeholder(project)
+                && state.reserved_worktree_parents().any(|id| id == state.home)
+            {
+                return Err(bad(
+                    "Project has an active worktree operation; retry when it completes",
+                ));
+            }
             let result = state.apply_mutation(&intent.mutation, &ended);
             state.receipts.insert(
                 intent.operation,

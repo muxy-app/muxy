@@ -493,6 +493,12 @@ impl AppModel {
         }
     }
 
+    pub(super) fn unowned_quick_session(&self) -> Option<SessionId> {
+        let pane = self.state.quick_terminal()?;
+        pane.session()
+            .filter(|_| self.state.pane_project(pane.id).is_none())
+    }
+
     pub(super) fn restore_quick_terminal(
         &mut self,
         sessions: &[muxy_protocol::SessionInfo],

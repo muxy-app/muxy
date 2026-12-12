@@ -295,8 +295,12 @@ impl AppState {
     }
 
     fn needs_quick_terminal_project(&self) -> bool {
-        self.quick_terminal_project.is_none()
-            && self.quick_terminal().and_then(Pane::session).is_none()
+        self.quick_terminal().is_none_or(|pane| {
+            pane.session().is_none() && !self.starting_directories.contains_key(&pane.id)
+        }) && self
+            .quick_terminal_project
+            .and_then(|id| self.project(id))
+            .is_none_or(|project| project.status() != ProjectStatus::Available)
     }
 
     pub fn prepare_quick_terminal(&mut self) -> Result<PaneId, AppError> {
@@ -364,10 +368,7 @@ impl AppState {
     }
 
     pub fn current_project(&self) -> Option<&Project> {
-        self.window
-            .current_project
-            .and_then(|id| self.project(id))
-            .or_else(|| self.projects.first())
+        self.project(self.window.current_project?)
     }
 
     pub fn current_project_id(&self) -> Option<ProjectId> {
@@ -404,6 +405,11 @@ impl AppState {
                 project.status = ProjectStatus::Available;
             }
         }
+    }
+
+    pub fn clear_project_selection(&mut self) {
+        self.window.current_project = None;
+        self.window.activate(None);
     }
 
     pub fn select_project(&mut self, id: ProjectId) -> Result<(), AppError> {

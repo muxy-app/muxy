@@ -205,6 +205,61 @@ fn quick_terminal_keeps_its_session_owner_when_home_is_recreated() -> Result {
 }
 
 #[test]
+fn quick_terminal_survives_a_session_move_followed_by_deletion_of_the_old_project() -> Result {
+    let folder = tempfile::tempdir()?;
+    let local = ServerId::local();
+    let mut state = AppState::bootstrap()?;
+    let old = state.add_project(local, folder.path().into())?;
+    let quick = state.prepare_quick_terminal()?;
+    let new = state.add_project(local, std::env::temp_dir())?;
+    acknowledge(&mut state)?;
+    let mut catalog = snapshot(&state);
+    catalog.projects.retain(|project| project.id != old);
+    let mut unstarted = state.clone();
+    unstarted.apply_catalog(local, &catalog)?;
+    assert!(unstarted.quick_terminal().is_none());
+
+    let id = SessionId::new(38).ok_or("session")?;
+    state.set_pane_session(quick, Some(id))?;
+    state.apply_catalog(local, &catalog)?;
+    let mut restored: AppState = serde_json::from_value(serde_json::to_value(state)?)?;
+    assert_eq!(restored.pane_session(quick), Some((local, id)));
+    assert!(restored.pane_project(quick).is_none());
+    restored.settle_session_moves(
+        local,
+        &[muxy_protocol::SessionInfo {
+            id,
+            project: new,
+            directory: ServerPath::from(folder.path()),
+        }],
+    );
+    assert_eq!(restored.pane_project(quick).map(|p| p.id), Some(new));
+    assert!(!restored.empty_after_closing(new, &[]));
+    Ok(())
+}
+
+#[test]
+fn quick_terminal_replaces_a_missing_owner_only_before_starting_creation() -> Result {
+    let folder = tempfile::tempdir()?;
+    let local = ServerId::local();
+    let mut state = AppState::bootstrap()?;
+    let old = state.add_project(local, folder.path().into())?;
+    let quick = state.prepare_quick_terminal()?;
+    let new = state.add_project(local, std::env::temp_dir())?;
+    let mut pending = state.clone();
+    pending.prepare_creation(quick, folder.path());
+    let mut live = state.clone();
+    live.set_pane_session(quick, SessionId::new(39))?;
+    folder.close()?;
+    for (mut state, expected) in [(pending, old), (live, old), (state, new)] {
+        state.refresh_project_statuses();
+        assert_eq!(state.prepare_quick_terminal()?, quick);
+        assert_eq!(state.pane_project(quick).map(|p| p.id), Some(expected));
+    }
+    Ok(())
+}
+
+#[test]
 fn empty_after_closing_includes_home_when_its_last_tab_closes() -> Result {
     let mut state = AppState::bootstrap()?;
     state.open_home_tab(ServerId::local())?;
