@@ -59,7 +59,7 @@ impl AppModel {
         self.quitting == Quitting::Idle && self.ready(ServerId::local())
     }
 
-    fn servers_page_open(&self) -> bool {
+    fn clients_page_open(&self) -> bool {
         self.client_access.page_open
             && self.state.settings_tab().is_some()
             && self
@@ -68,19 +68,19 @@ impl AppModel {
                 .any(|pane| self.state.is_settings_pane(pane))
     }
 
-    pub(crate) fn set_servers_page_open(&mut self, open: bool, cx: &mut Context<Self>) {
+    pub(crate) fn set_clients_page_open(&mut self, open: bool, cx: &mut Context<Self>) {
         if self.client_access.page_open != open {
             self.client_access.page_open = open;
-            self.sync_servers_page(open, cx);
+            self.sync_clients_page(open, cx);
         }
     }
 
     fn client_access_shown(&self) -> bool {
-        self.servers_page_open() || self.onboarding_pairing_shown()
+        self.clients_page_open() || self.onboarding_pairing_shown()
     }
 
-    pub(crate) fn sync_servers_page(&mut self, opened: bool, cx: &mut Context<Self>) {
-        let page = self.servers_page_open();
+    pub(crate) fn sync_clients_page(&mut self, opened: bool, cx: &mut Context<Self>) {
+        let page = self.clients_page_open();
         let returned = page && !self.client_access.page_shown;
         self.client_access.page_shown = page;
         if !self.client_access_shown() {
@@ -299,13 +299,13 @@ impl AppModel {
         self.dismiss_overlay(cx);
         if !self.client_access_available() {
             self.fail(
-                tr!("Connect to this computer's server to copy its pairing link.").to_string(),
+                tr!("Connect to the local server to copy its pairing link.").to_string(),
                 cx,
             );
             return;
         }
         self.client_access.copy_link = true;
-        let code_may_be_stale = !self.servers_page_open();
+        let code_may_be_stale = !self.clients_page_open();
         if code_may_be_stale && !self.client_access.busy {
             self.read_remote_access(cx);
         }
@@ -334,7 +334,7 @@ impl AppModel {
         let reason = if state.settings.enabled {
             tr!("This computer isn't listening for clients yet. Try again in a moment.")
         } else {
-            tr!("Turn on Allow clients in Settings → Servers to copy a pairing link.")
+            tr!("Turn on Allow clients in Settings → Clients to copy a pairing link.")
         };
         self.fail(reason.to_string(), cx);
     }

@@ -165,7 +165,7 @@ muxy config reload                        # apply hand edits
   left as it was otherwise. Keys the app doesn't know elsewhere in the file are
   left alone. `set` and `unset` then have a running desktop app
   apply it. They never start the app, which reads the files when it starts.
-- Remote servers are read-only here; manage them in **Settings → Devices**.
+- Remote servers are read-only here; manage them in **Settings → Remote Servers**.
   Server settings use `muxy settings`.
 - `config` works on this computer's profile and doesn't take `--host`. Every
   command takes `--json` for machine-readable output.

@@ -34,6 +34,11 @@ impl Navigation {
         self.cursor = self.entries.len() - 1;
     }
 
+    pub(crate) fn recent(&self) -> impl Iterator<Item = Location> + '_ {
+        let end = self.cursor.saturating_add(1).min(self.entries.len());
+        self.entries[..end].iter().rev().copied()
+    }
+
     pub(crate) fn hold(&mut self) -> bool {
         std::mem::replace(&mut self.held, true)
     }

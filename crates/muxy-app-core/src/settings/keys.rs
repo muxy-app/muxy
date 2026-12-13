@@ -227,7 +227,7 @@ fn refuse_read_only(key: &str, segments: &[String]) -> Result<()> {
     {
         return Err(Error::new(
             key,
-            "is managed in Settings → Devices and can't be changed here",
+            "is managed in Settings → Remote Servers and can't be changed here",
         ));
     }
     Ok(())

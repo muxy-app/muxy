@@ -2228,7 +2228,7 @@ impl AppModel {
         self.sync_agent_sessions(cx);
         self.sync_composer(cx);
         self.sync_project_layouts(cx);
-        self.sync_servers_page(false, cx);
+        self.sync_clients_page(false, cx);
         self.sync_settings_tab(cx);
         self.sync_git(cx);
         self.sync_references(cx);
@@ -2785,7 +2785,7 @@ impl AppModel {
             self.read_server_settings(cx);
         }
         if server.is_local() {
-            self.sync_servers_page(true, cx);
+            self.sync_clients_page(true, cx);
             self.settle_restored_access(cx);
         }
         cx.notify();

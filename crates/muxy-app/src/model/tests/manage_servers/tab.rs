@@ -1,5 +1,6 @@
 use super::groups::{grouped, groups, in_group, press, press_with, right_click};
 use super::*;
+use crate::views::settings::Category;
 
 pub(super) fn open_tab(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
@@ -39,7 +40,7 @@ fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppConte
         assert!(model.state.is_settings_pane(pane));
         assert!(model.overlay.is_none());
         let settings = model.settings_tab.as_ref().expect("settings tab");
-        assert!(settings.view.read(cx).servers_shown());
+        assert_eq!(settings.view.read(cx).category(), Category::RemoteServers);
     });
     open_tab(&view, cx);
     view.read_with(cx, |model, cx| {
@@ -59,10 +60,17 @@ fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppConte
         assert_eq!(tabs, 1, "opening it again shows the same tab");
         assert!(model.overlay.is_none());
         let settings = model.settings_tab.as_ref().expect("settings tab");
-        assert!(settings.view.read(cx).servers_shown());
+        assert_eq!(settings.view.read(cx).category(), Category::RemoteServers);
     });
     assert!(cx.debug_bounds("servers-tab").is_some());
-    assert!(cx.debug_bounds("settings-category-Servers").is_some());
+    assert!(
+        cx.debug_bounds("settings-category-Remote Servers")
+            .is_some()
+    );
+    assert!(
+        cx.debug_bounds("clients-tab").is_none(),
+        "clients have their own page"
+    );
     assert!(
         cx.debug_bounds(format!("servers-row-{devbox}").leak())
             .is_some()
@@ -111,8 +119,24 @@ fn searching_settings_finds_the_servers_page(cx: &mut TestAppContext) {
     press(cx, "settings-search".into());
     cx.simulate_input("pairing");
     cx.run_until_parked();
+    press(cx, "settings-manage-clients".into());
+    assert!(cx.debug_bounds("clients-tab").is_some());
+    assert_eq!(shown_page(&view, cx), Some(Category::Clients));
+    press(cx, "settings-search".into());
+    cx.simulate_input("ssh");
+    cx.run_until_parked();
     press(cx, "settings-manage-servers".into());
     assert!(cx.debug_bounds("servers-tab").is_some());
+    assert_eq!(shown_page(&view, cx), Some(Category::RemoteServers));
+}
+
+fn shown_page(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Option<Category> {
+    view.read_with(cx, |model, cx| {
+        model
+            .settings_tab
+            .as_ref()
+            .map(|settings| settings.view.read(cx).category())
+    })
 }
 
 #[gpui::test]

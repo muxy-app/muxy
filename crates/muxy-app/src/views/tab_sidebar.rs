@@ -306,7 +306,7 @@ fn project_header(project: &Project, model: &AppModel, cx: &mut Context<AppModel
         )
         .child(super::sidebar::project_actions(project, &title, cx))
         .child(project_title(project, model, cx))
-        .child(project_accessory(project, activity, model))
+        .child(project_accessory(id, activity, model))
         .when(!missing, |header| {
             header.child(
                 div()
@@ -332,13 +332,27 @@ fn project_title(project: &Project, model: &AppModel, cx: &mut Context<AppModel>
         .relative()
         .flex()
         .flex_1()
+        .items_center()
+        .gap(model.metrics.spacing3())
         .min_w(px(0.0))
         .on_click(cx.listener(move |model, _, window, cx| {
             cx.stop_propagation();
             model.toggle_project_tabs(id, cx);
             model.focus_active(window, cx);
         }))
-        .child(group_label(title, model))
+        .child(group_label(title, model).flex_initial())
+        .when(project.parent_id.is_some(), |row| {
+            row.child(
+                div()
+                    .debug_selector(move || format!("tab-project-worktree-{id}"))
+                    .flex_none()
+                    .child(IconGlyph::new(
+                        Icon::GitBranch,
+                        model.metrics.icon_xs(),
+                        model.theme.fg_dim,
+                    )),
+            )
+        })
         .into_any_element()
 }
 
@@ -472,11 +486,10 @@ fn project_disclosure(
 }
 
 fn project_accessory(
-    project: &Project,
+    id: ProjectId,
     activity: tab_activity::Status,
     model: &AppModel,
 ) -> AnyElement {
-    let id = project.id;
     let m = model.metrics;
     let has_activity = activity != tab_activity::Status::None;
     div()
@@ -484,13 +497,6 @@ fn project_accessory(
         .flex_none()
         .items_center()
         .gap(m.spacing3())
-        .when(project.parent_id.is_some() && !has_activity, |row| {
-            row.child(IconGlyph::new(
-                Icon::GitBranch,
-                m.icon_xs(),
-                model.theme.fg_dim,
-            ))
-        })
         .when(has_activity, |row| {
             row.child(tab_activity::status_glyph(
                 format!("project-activity-{id}"),

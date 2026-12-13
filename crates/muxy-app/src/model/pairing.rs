@@ -22,7 +22,7 @@ pub(crate) struct PairingForm {
 
 pub(crate) fn parse_link(link: &str) -> Result<PairingInvite, String> {
     PairingInvite::parse_link(link.trim()).map_err(|_| {
-        tr!("Paste the whole pairing link from the other computer's Settings → Servers.")
+        tr!("Paste the whole pairing link from the other computer's Settings → Clients.")
             .to_string()
     })
 }
@@ -35,7 +35,7 @@ fn pairing_failure(error: &ClientError) -> String {
         .to_string(),
         ClientError::Server(reply) => reply.message.clone(),
         ClientError::IdentityMismatch => tr!(
-            "The computer at this link isn't the one that made it. Copy the link again from its Settings → Servers."
+            "The computer at this link isn't the one that made it. Copy the link again from its Settings → Clients."
         )
         .to_string(),
         ClientError::Io(error) => tr!(

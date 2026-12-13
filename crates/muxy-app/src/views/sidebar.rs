@@ -243,7 +243,7 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "sidebar-host-filter";
     let theme = &model.theme;
-    let label = tr!("Hosts: %@", model.host_filter_label().as_ref());
+    let label = tr!("Servers: %@", model.host_filter_label().as_ref());
     let anchor = model.host_filter_anchor.clone();
     let open = model.menu_rises_from(&anchor);
     let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
@@ -512,12 +512,12 @@ impl AppModel {
 
     pub(crate) fn host_filter_label(&self) -> SharedString {
         match self.appearance.sidebar_hosts {
-            HostFilter::All => tr!("All Hosts"),
-            HostFilter::Online => tr!("Online Hosts"),
+            HostFilter::All => tr!("All Servers"),
+            HostFilter::Online => tr!("Online Servers"),
             HostFilter::Chosen => match self.shown_servers().as_slice() {
-                [] => tr!("No Hosts"),
+                [] => tr!("No Servers"),
                 [server] => self.server_label(*server).into(),
-                shown => tr!("%lld Hosts", shown.len()),
+                shown => tr!("%lld Servers", shown.len()),
             },
         }
     }
@@ -525,21 +525,19 @@ impl AppModel {
     pub(crate) fn open_host_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let filter = self.appearance.sidebar_hosts;
         let mut items = vec![
-            Item::action(tr!("All Hosts"), Command::HostFilter(HostFilter::All))
+            Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
                 .icon(MenuIcon::Glyph(Icon::Layers))
                 .trailing_check(filter == HostFilter::All),
-            Item::action(tr!("Online Hosts"), Command::HostFilter(HostFilter::Online))
-                .icon(MenuIcon::Glyph(Icon::Activity))
-                .trailing_check(filter == HostFilter::Online),
+            Item::action(
+                tr!("Online Servers"),
+                Command::HostFilter(HostFilter::Online),
+            )
+            .icon(MenuIcon::Glyph(Icon::Activity))
+            .trailing_check(filter == HostFilter::Online),
         ];
         for (index, server) in self.known_servers().into_iter().enumerate() {
-            let icon = if server.is_local() {
-                Icon::Monitor
-            } else {
-                Icon::Server
-            };
             let item = Item::action(self.server_label(server), Command::ToggleHost(server))
-                .icon(MenuIcon::Glyph(icon))
+                .icon(MenuIcon::Glyph(Icon::Server))
                 .checkbox(self.server_shown(server));
             items.push(if index == 0 { item.separated() } else { item });
         }
@@ -870,16 +868,8 @@ pub(super) fn server_heading(
             HeadingRows::Tabs => row.pl(m.spacing4()).gap(m.spacing3()),
         })
         .child(
-            IconGlyph::new(
-                if server.is_local() {
-                    Icon::Monitor
-                } else {
-                    Icon::Server
-                },
-                m.icon_sm(),
-                theme.fg_muted,
-            )
-            .hover_in_group(group.clone(), theme.fg),
+            IconGlyph::new(Icon::Server, m.icon_sm(), theme.fg_muted)
+                .hover_in_group(group.clone(), theme.fg),
         )
         .on_mouse_down(
             gpui::MouseButton::Right,

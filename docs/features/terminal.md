@@ -9,7 +9,7 @@ quit the app, and every app shows the same screen and history.
 | Action | Default shortcut |
 | --- | --- |
 | New tab | `Cmd+T` |
-| New tab in Home | `Cmd+N` |
+| New tab in Home (a new project in Tab Focused) | `Cmd+N` |
 | Split right / down | `Cmd+D` / `Cmd+Shift+D` |
 | Move focus between panes | `Cmd+Opt+Arrows` |
 | Zoom the pane | `Cmd+Shift+Return` |

@@ -1181,6 +1181,41 @@ fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut Tes
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
+#[cfg(unix)]
+#[gpui::test]
+fn command_o_on_another_spelling_of_a_saved_folder_opens_a_tab_there(cx: &mut TestAppContext) {
+    let root = std::env::temp_dir().join(format!("muxy-open-project-{}", ProjectId::new()));
+    std::fs::create_dir_all(root.join("Alpha")).expect("mkdir");
+    std::os::unix::fs::symlink(root.join("Alpha"), root.join("Linked")).expect("symlink");
+    let mut state = state_with_project();
+    let project = state
+        .add_project(ServerId::local(), root.join("Linked"))
+        .expect("project");
+    state.select_project(project_id(&state)).expect("select");
+    let (mut boot, _requests) = stub_boot(state);
+    boot.settings.projects.search_root = Some(root.clone());
+    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-o"
+    } else {
+        "ctrl-shift-o"
+    });
+    cx.run_until_parked();
+    cx.simulate_input(&root.join("Alpha").to_string_lossy());
+    cx.executor().advance_clock(Duration::from_millis(125));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.projects().len(), 2, "no duplicate project");
+        assert_eq!(model.state.current_project_id(), Some(project));
+        assert_eq!(model.state.current_project().expect("alpha").tabs.len(), 1);
+    });
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
 #[gpui::test]
 fn opened_folders_get_a_terminal_in_their_project_or_a_new_one(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-cli-folder-{}", ProjectId::new()));

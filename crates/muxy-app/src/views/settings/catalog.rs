@@ -987,11 +987,11 @@ pub(super) const SETTINGS: &[Setting] = &[
     },
     Setting {
         id: "server",
-        label: tr_key!("This computer's server"),
+        label: tr_key!("Local server"),
         description: tr_key!(
             "The server that keeps this computer's terminals running. Restarting or stopping it ends all of them."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Connection"),
     },
     Setting {
@@ -1000,7 +1000,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "macOS ends terminals when Muxy quits unless Muxy may run in the background. Allow it in Login Items settings."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Connection"),
     },
     Setting {
@@ -1009,7 +1009,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Shell for new sessions. Leave empty to use $SHELL, falling back to /bin/zsh."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1018,7 +1018,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Retained terminal history, from 0 to 65536 MiB. Saved-history changes take effect at the next server start."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1027,7 +1027,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Enable working-directory tracking and prompt navigation in new sessions."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1036,7 +1036,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1045,7 +1045,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Program names that may resume, separated by commas. Others start a plain shell."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
 ];

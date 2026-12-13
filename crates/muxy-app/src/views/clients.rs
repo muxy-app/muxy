@@ -44,12 +44,12 @@ impl Pairing {
     }
 }
 
-pub(crate) fn this_computer(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
+pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     let m = model.servers_page.metrics;
     let access = model.client_access();
     let body = if !model.client_access_available() {
         note(
-            &tr!("Connect to this computer's server to manage its clients."),
+            &tr!("Connect to the local server to manage its clients."),
             false,
             model,
         )
@@ -59,7 +59,7 @@ pub(crate) fn this_computer(model: &AppModel, cx: &Context<AppModel>) -> AnyElem
                 "clients-access",
                 tr!("Allow clients"),
                 Some(tr!(
-                    "Let paired phones and computers reach this computer's server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
+                    "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
                 )),
                 controls::toggle(
                     style(model),
@@ -116,16 +116,17 @@ pub(crate) fn this_computer(model: &AppModel, cx: &Context<AppModel>) -> AnyElem
         note(&tr!("Loading clients…"), false, model)
     };
     div()
-        .debug_selector(|| "clients-this-computer".into())
+        .id("clients-tab")
+        .debug_selector(|| "clients-tab".into())
+        .w_full()
         .min_w(px(0.0))
         .flex()
         .flex_col()
         .gap(m.spacing4())
-        .child(muxy_ui::form::section_heading(
-            style(model),
-            "clients-this-computer-heading",
-            &tr!("Clients"),
-        ))
+        .pt(m.spacing4())
+        .pb(m.spacing7())
+        .text_color(model.theme.fg)
+        .text_size(m.font_body())
         .children(
             access
                 .error
@@ -311,7 +312,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
         .child(div().min_w(px(0.0)).text_color(model.theme.fg_muted).child(accessibility::label(
             "clients-code-hint",
             tr!(
-                "Scan it with the Muxy phone app, or on another computer choose Pair with Link… in Settings → Servers and paste the link. The code works once and expires in 5 minutes."
+                "Scan it with the Muxy phone app, or on another computer choose Pair with Link… in Settings → Remote Servers and paste the link. The code works once and expires in 5 minutes."
             ),
         )))
         .child(

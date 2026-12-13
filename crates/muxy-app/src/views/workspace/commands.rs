@@ -259,9 +259,15 @@ static COMMANDS: &[CommandDef] = &[
         .available(project_present)
         .run(|model, _, cx| model.new_tab(cx)),
     row::<NewHomeTab>(ShortcutId::NewHomeTab, Label::Key(tr_key!("New Home Tab"))).run(
-        |model, _, cx| {
+        |model, window, cx| {
             model.show_main_window(cx);
-            model.new_home_tab(muxy_app_core::ServerId::local(), cx);
+            if model.appearance.layout == muxy_app_core::settings::AppLayout::TabFocused {
+                if model.new_project_in_home(cx).is_some() {
+                    model.focus_active(window, cx);
+                }
+            } else {
+                model.new_home_tab(muxy_app_core::ServerId::local(), cx);
+            }
         },
     ),
     row::<CloseTab>(ShortcutId::CloseTab, Label::Key(tr_key!("Close Tab")))

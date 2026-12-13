@@ -280,7 +280,7 @@ impl AppModel {
             && !authoring::reads_launch_line(&shell)
         {
             return Err(tr!(
-                "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Servers, then try again."
+                "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again."
             )
             .to_string());
         }

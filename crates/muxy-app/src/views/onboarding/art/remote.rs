@@ -113,7 +113,7 @@ fn laptop(frame: &Frame) -> Div {
         .justify_center()
         .gap(frame.px(7.0))
         .child(IconGlyph::new(Icon::AppWindow, frame.px(22.0), solid(CYAN)))
-        .child(text(frame, 11.0, tint(TEXT, 0.95), tr!("This Computer")))
+        .child(text(frame, 11.0, tint(TEXT, 0.95), tr!("Local Server")))
 }
 
 fn server(frame: &Frame, y: f32, name: &str, reach: f32, offline: f32) -> Div {
@@ -222,7 +222,7 @@ fn list(frame: &Frame, offline: f32) -> Div {
                             )
                         })
                         .when(index == 0, |row| {
-                            row.child(text(frame, 9.5, dim(), tr!("This Computer")))
+                            row.child(text(frame, 9.5, dim(), tr!("Local Server")))
                         })
                 }),
         )
