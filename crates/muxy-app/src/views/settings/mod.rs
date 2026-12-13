@@ -200,6 +200,7 @@ impl EventEmitter<SettingsEvent> for SettingsView {}
 
 #[cfg(test)]
 impl SettingsView {
+    #[cfg(unix)]
     pub(crate) fn category(&self) -> Category {
         self.category
     }
