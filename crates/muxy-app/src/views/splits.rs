@@ -196,12 +196,14 @@ fn tab_content(tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>) -> AnyEl
         .child(
             canvas(
                 move |bounds, window, _| {
-                    geometry.set(
+                    if geometry.set(
                         window.window_handle().window_id(),
                         id,
                         bounds,
                         window.scale_factor(),
-                    );
+                    ) {
+                        window.refresh();
+                    }
                 },
                 |_, (), _, _| {},
             )

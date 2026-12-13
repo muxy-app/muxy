@@ -199,34 +199,40 @@ impl AppModel {
     }
 
     fn main_header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
-        let Some(leftmost) = self.under_the_window_controls(pane, tab) else {
+        let Some(x) = self.under_the_window_controls(pane, tab) else {
             return HeaderEdges::default();
         };
-        let covered = crate::views::titlebar::navigation_width(self) - self.sidebar_width();
-        HeaderEdges {
-            leading: if leftmost {
-                px(covered.max(0.0))
-            } else {
-                px(0.0)
+        let navigation = crate::views::titlebar::navigation_width(self);
+        let left = self.layout_drag.geometry.last_bounds(tab.id).map_or_else(
+            || {
+                if x < 0.001 {
+                    self.sidebar_width()
+                } else {
+                    navigation
+                }
             },
+            |bounds| f32::from(bounds.origin.x) + x * f32::from(bounds.size.width),
+        );
+        HeaderEdges {
+            leading: px((navigation - left).max(0.0)),
             carries: Some(Carrier::Main),
             ..HeaderEdges::default()
         }
     }
 
-    fn under_the_window_controls(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> Option<bool> {
+    fn under_the_window_controls(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> Option<f32> {
         if tab.window.is_some() || !self.main_top_bar_hidden() {
             return None;
         }
         if let Some(zoomed) = tab.zoomed {
-            return (zoomed == pane).then_some(true);
+            return (zoomed == pane).then_some(0.0);
         }
         let (_, [x, y, _, _]) = tab
             .layout
             .rects()
             .into_iter()
             .find(|(leaf, _)| *leaf == pane)?;
-        (y < 0.001).then_some(x < 0.001)
+        (y < 0.001).then_some(x)
     }
 
     pub(crate) fn pane_header_shown(

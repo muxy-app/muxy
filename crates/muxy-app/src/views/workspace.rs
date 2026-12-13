@@ -659,6 +659,13 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
     let m = model.metrics;
     let tab_focused = model.appearance.layout == muxy_app_core::settings::AppLayout::TabFocused;
     let (title, detail, actions) = match model.state.current_project() {
+        Some(project) if project.status() == muxy_app_core::ProjectStatus::Missing => (
+            tr!("Project folder is missing"),
+            tr!(
+                "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs."
+            ),
+            Vec::new(),
+        ),
         _ if tab_focused => empty_tab_focused(model, cx),
         None => (
             tr!("No projects"),
@@ -683,13 +690,6 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                     }),
                 ),
             ],
-        ),
-        Some(project) if project.status() == muxy_app_core::ProjectStatus::Missing => (
-            tr!("Project folder is missing"),
-            tr!(
-                "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs."
-            ),
-            Vec::new(),
         ),
         Some(project) => (
             tr!("No tabs in %@", &project.name),

@@ -205,12 +205,13 @@ list of Open in App has no command. **Open Project in Default App**
 (`Cmd+Opt+O`) still opens the project in the default app; show the buttons
 again to pick another app.
 
-On macOS, the Tab Focused layout has no top bar. The window buttons, sidebar
-toggle, back and forward arrows and **+** stay in the sidebar's top row, or sit
-on the first pane header when the sidebar is collapsed. Every pane along the
-top shows a header, Settings, browser and extension pages included, even with
-pane headers turned off. Drag the window by that row or by those headers; a
-pane's title still drags the pane. The other top bar buttons are not shown.
+On macOS, the Tab Focused layout has no top bar, except in a project with tab
+groups. The window buttons, sidebar toggle, back and forward arrows and **+**
+stay in the sidebar's top row, or sit on the first pane header when the sidebar
+is collapsed. Every pane along the top shows a header, Settings, browser and
+extension pages included, even with pane headers turned off. Drag the window by
+that row or by those headers; a pane's title still drags the pane. The other top
+bar buttons are not shown.
 
 ## Backup and restore
 

@@ -387,6 +387,43 @@ fn tab_focused_on_macos_has_no_top_bar_and_keeps_the_pane_titles_clear_of_the_wi
 
 #[cfg(target_os = "macos")]
 #[gpui::test]
+fn with_the_sidebar_collapsed_no_pane_title_or_tab_group_sits_under_the_window_controls(
+    cx: &mut TestAppContext,
+) {
+    for grouped in [false, true] {
+        let (mut state, [with_tab, _, _], first) = three_projects();
+        state.select_project(with_tab).expect("current");
+        let narrow = if grouped {
+            let second = state.open_terminal_tab(with_tab).expect("second tab");
+            state
+                .split_tab(second, first, Direction::Right)
+                .expect("tab groups");
+            None
+        } else {
+            let pane = state.window().active_pane.expect("pane");
+            let narrow = state.split_pane(pane, Direction::Right).expect("split");
+            state.set_ratio(first, &[], 0.15).expect("ratio");
+            Some(narrow)
+        };
+        let (_view, cx) = open_with_sidebar(state, AppLayout::TabFocused, false, cx);
+        cx.run_until_parked();
+        let controls = cx
+            .debug_bounds("titlebar-navigation")
+            .expect("window controls");
+        let content = cx.debug_bounds("workspace-content").expect("content");
+        if let Some(narrow) = narrow {
+            let handle = cx
+                .debug_bounds(format!("pane-handle-{narrow}").leak())
+                .expect("narrow pane handle");
+            assert!(handle.left() >= controls.right(), "narrow pane");
+        } else {
+            assert!(content.top() >= controls.bottom(), "tab groups");
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
 fn without_a_top_bar_the_top_pane_header_moves_the_window_and_its_handle_the_pane(
     cx: &mut TestAppContext,
 ) {

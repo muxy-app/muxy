@@ -2242,11 +2242,13 @@ impl AppModel {
             if let Some(pane) = self.grids.remove(&id) {
                 let zoom = pane.view.read(cx).zoomed_font_size();
                 self.set_pane_zoom(id, zoom);
-                let directory = pane
+                if let Some(directory) = pane
                     .view
                     .read(cx)
-                    .header_directory(self.state.pane_home(id).as_deref());
-                self.set_hidden_pane_directory(id, directory);
+                    .header_directory(self.state.pane_home(id).as_deref())
+                {
+                    self.set_hidden_pane_directory(id, Some(directory));
+                }
                 pane.view.update(cx, |pane, cx| {
                     pane.set_focused(false, cx);
                     pane.set_native_visible(false, cx);

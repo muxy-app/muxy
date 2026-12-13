@@ -18,6 +18,10 @@ impl AppModel {
         cfg!(target_os = "macos")
             && self.appearance.layout == AppLayout::TabFocused
             && !self.extension_sidebar_active()
+            && self
+                .state
+                .current_project()
+                .is_none_or(|project| project.groups().is_none())
     }
 
     pub(super) fn layout_changed(&mut self, cx: &mut Context<Self>) {
@@ -32,7 +36,7 @@ impl AppModel {
         for server in self.servers.ids() {
             self.settle_layout_on(server, cx);
         }
-        self.check_tabs(cx);
+        self.settle_selection(cx);
     }
 
     pub(super) fn settle_layout_on(&mut self, server: ServerId, cx: &mut Context<Self>) {
