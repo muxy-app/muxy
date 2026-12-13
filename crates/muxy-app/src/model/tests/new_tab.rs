@@ -178,39 +178,6 @@ fn folder_search_runs_below_saved_project_matches_and_without_them(cx: &mut Test
 }
 
 #[gpui::test]
-fn add_project_search_excludes_saved_folders_before_limiting_results(cx: &mut TestAppContext) {
-    let root = tempfile::tempdir().expect("root");
-    let mut state = state_with_project();
-    for index in 0..50 {
-        let folder = root.path().join(format!("Needle {index:02}"));
-        std::fs::create_dir(&folder).expect("saved folder");
-        state
-            .add_project(ServerId::local(), folder)
-            .expect("project");
-    }
-    let folder = root.path().join("Needle unsaved");
-    std::fs::create_dir(&folder).expect("unsaved folder");
-    state.select_project(project_id(&state)).expect("select");
-    let (mut boot, _requests) = stub_boot(state);
-    boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-
-    open_add_project(cx);
-    cx.simulate_input("Needle");
-    load_folders(cx);
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        let current = model.state.current_project().expect("project");
-        assert!(model.overlay.is_none());
-        assert_eq!(model.state.projects().len(), 52);
-        assert_eq!(current.directory, folder);
-        assert_eq!(current.tabs.len(), 1);
-    });
-}
-
-#[gpui::test]
 fn saved_local_paths_with_trailing_spaces_open_tabs_in_their_project(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let folder = root.path().join("Saved ");
@@ -692,10 +659,8 @@ fn new_tab_in_project_browses_the_current_projects_server(cx: &mut TestAppContex
 
 #[cfg(not(windows))]
 #[gpui::test]
-fn sidebar_add_project_menu_and_remote_button_remain_separate_in_each_layout(
-    cx: &mut TestAppContext,
-) {
-    use muxy_app_core::settings::{AppLayout, SidebarCollapsedStyle};
+fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::SidebarCollapsedStyle;
 
     let root = tempfile::tempdir().expect("root");
     let server = ServerId::new();
@@ -715,13 +680,8 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate_in_each_layout(
         );
     });
 
-    for (layout, expanded) in [
-        (AppLayout::ProjectFocused, true),
-        (AppLayout::TabFocused, true),
-        (AppLayout::ProjectFocused, false),
-    ] {
+    for expanded in [true, false] {
         view.update(cx, |model, cx| {
-            model.appearance.layout = layout;
             model.appearance.sidebar_expanded = expanded;
             model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Icons;
             model.appearance.sidebar_expanded_width = Some(180.0);
@@ -798,33 +758,19 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate_in_each_layout(
 
 #[gpui::test]
 fn the_add_project_row_follows_the_project_list_and_opens_the_source_menu(cx: &mut TestAppContext) {
-    use muxy_app_core::settings::AppLayout;
-
-    for (layout, expanded, row, list) in [
-        (
-            AppLayout::ProjectFocused,
-            true,
-            "add-project",
-            "projects-scroll",
-        ),
-        (
-            AppLayout::ProjectFocused,
-            false,
-            "add-project",
-            "projects-scroll",
-        ),
-    ] {
+    for expanded in [true, false] {
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
         let (_view, window) = cx.add_window_view(|window, cx| {
             let mut model = AppModel::new(boot, window, cx);
-            model.appearance.layout = layout;
             model.appearance.sidebar_expanded = expanded;
             model
         });
         window.simulate_resize(size(px(1200.0), px(800.0)));
         window.run_until_parked();
-        let list = window.debug_bounds(list).expect("project list");
-        let bounds = window.debug_bounds(row).expect("add project row");
+        let list = window
+            .debug_bounds("projects-scroll")
+            .expect("project list");
+        let bounds = window.debug_bounds("add-project").expect("add project row");
         assert!(bounds.left() >= list.left() && bounds.right() <= list.right());
         assert!(bounds.top() >= list.top() && bounds.bottom() <= list.bottom());
         window.simulate_click(bounds.center(), Modifiers::none());
@@ -834,53 +780,25 @@ fn the_add_project_row_follows_the_project_list_and_opens_the_source_menu(cx: &m
 }
 
 #[gpui::test]
-fn tab_focused_adds_a_named_project_in_home_from_the_title_bar(cx: &mut TestAppContext) {
-    use muxy_app_core::settings::AppLayout;
-
+fn new_home_tab_adds_tabs_to_the_home_project(cx: &mut TestAppContext) {
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-n"
+    } else {
+        "ctrl-shift-n"
+    };
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, window) = cx.add_window_view(|window, cx| {
-        let mut model = AppModel::new(boot, window, cx);
-        model.appearance.layout = AppLayout::ProjectFocused;
-        model.appearance.sidebar_expanded = true;
-        model
-    });
+    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
+    let (view, window) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     window.simulate_resize(size(px(1200.0), px(800.0)));
     window.run_until_parked();
-    assert!(window.debug_bounds("titlebar-new-project").is_none());
-    view.update(window, |model, cx| {
-        model.set_layout(AppLayout::TabFocused, cx);
-    });
-    window.run_until_parked();
-    let opened = view.read_with(window, |model, _| {
-        let projects = model.state.projects();
-        assert_eq!(projects.len(), 1, "switching opens a terminal");
-        projects[0].id
-    });
-    assert!(window.debug_bounds("tab-add-project").is_none());
-    let back = window.debug_bounds("nav-forward").expect("arrows");
-    let plus = window
-        .debug_bounds("titlebar-new-project")
-        .expect("new project");
-    assert!(plus.left() >= back.right(), "after the arrows");
-
     for _ in 0..2 {
-        window.simulate_click(plus.center(), Modifiers::none());
+        window.simulate_keystrokes(keys);
         window.run_until_parked();
     }
     view.read_with(window, |model, _| {
-        let home = model
-            .state
-            .server_home_directory(ServerId::local())
-            .expect("home");
-        let projects = model.state.projects();
-        assert_eq!(projects.len(), 3);
-        assert!(projects.iter().all(|project| project.directory == home));
-        let projects: Vec<_> = projects.iter().filter(|p| p.id != opened).collect();
-        assert_ne!(projects[0].name, projects[1].name);
-        assert!(projects.iter().all(|project| project.name != "Home"));
-        let current = model.state.current_project().expect("the newest");
-        assert_eq!(current.id, projects[1].id);
-        assert_eq!(current.tabs.len(), 1);
+        assert_eq!(model.state.projects().len(), 1);
+        let current = model.state.current_project().expect("current project");
+        assert_eq!(current.tabs.len(), 2);
     });
 }
 
@@ -888,34 +806,28 @@ fn tab_focused_adds_a_named_project_in_home_from_the_title_bar(cx: &mut TestAppC
 fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
     cx: &mut TestAppContext,
 ) {
-    use muxy_app_core::settings::AppLayout;
-
-    for layout in [AppLayout::ProjectFocused, AppLayout::TabFocused] {
-        let (boot, _requests) = stub_boot(state_with_project());
-        let (_view, window) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.layout = layout;
-            model.appearance.sidebar_expanded = true;
-            model.appearance.sidebar_header_visible = true;
-            model.appearance.sidebar_focus = true;
-            model
-        });
-        window.simulate_resize(size(px(1200.0), px(800.0)));
-        window.run_until_parked();
-        assert!(window.debug_bounds("add-project").is_none());
-        assert!(window.debug_bounds("tab-add-project").is_none());
-        let filter = window
-            .debug_bounds("sidebar-project-filter")
-            .expect("filter");
-        window.simulate_click(filter.center(), Modifiers::none());
-        window.run_until_parked();
-        let add = window
-            .debug_bounds("menu-label-Add Project")
-            .expect("Add Project");
-        window.simulate_click(add.center(), Modifiers::none());
-        window.run_until_parked();
-        assert!(window.debug_bounds("menu-label-Folder…").is_some());
-    }
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (_view, window) = cx.add_window_view(|window, cx| {
+        let mut model = AppModel::new(boot, window, cx);
+        model.appearance.sidebar_expanded = true;
+        model.appearance.sidebar_header_visible = true;
+        model.appearance.sidebar_focus = true;
+        model
+    });
+    window.simulate_resize(size(px(1200.0), px(800.0)));
+    window.run_until_parked();
+    assert!(window.debug_bounds("add-project").is_none());
+    let filter = window
+        .debug_bounds("sidebar-project-filter")
+        .expect("filter");
+    window.simulate_click(filter.center(), Modifiers::none());
+    window.run_until_parked();
+    let add = window
+        .debug_bounds("menu-label-Add Project")
+        .expect("Add Project");
+    window.simulate_click(add.center(), Modifiers::none());
+    window.run_until_parked();
+    assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 
 #[gpui::test]
@@ -1174,7 +1086,7 @@ fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn add_project_lists_only_folders_and_opens_a_tab_in_a_saved_one(cx: &mut TestAppContext) {
+fn add_project_offers_saved_projects_and_opens_a_tab_in_them(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let saved = root.path().join("Needle Saved");
     let folder = root.path().join("Needle Unsaved");
@@ -1199,15 +1111,27 @@ fn add_project_lists_only_folders_and_opens_a_tab_in_a_saved_one(cx: &mut TestAp
         cx.debug_bounds(format!("picker-row-{project}").leak())
             .is_none()
     );
-    assert!(cx.debug_bounds("picker-row-search-0").is_some());
     assert!(
-        cx.debug_bounds("picker-row-search-1").is_none(),
-        "the saved folder is not offered"
+        cx.debug_bounds("picker-row-search-1").is_some(),
+        "the saved folder is offered beside the new one"
     );
     assert!(cx.debug_bounds("picker-footer-confirm").is_some());
     assert!(cx.debug_bounds("picker-footer-secondary-confirm").is_none());
     secondary_confirm(cx);
     assert_eq!(picker_purpose(&view, cx), Some(Purpose::AddProject));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        let current = model.state.current_project().expect("saved project");
+        assert!(model.overlay.is_none());
+        assert_eq!(model.state.projects().len(), 2, "no duplicate project");
+        assert_eq!(current.id, project);
+        assert_eq!(current.tabs.len(), 1);
+    });
+
+    open_add_project(cx);
+    cx.simulate_input("Needle Unsaved");
+    load_folders(cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
@@ -1228,7 +1152,7 @@ fn add_project_lists_only_folders_and_opens_a_tab_in_a_saved_one(cx: &mut TestAp
         assert!(model.overlay.is_none());
         assert_eq!(model.state.projects().len(), 3);
         assert_eq!(current.id, project);
-        assert_eq!(current.tabs.len(), 1);
+        assert_eq!(current.tabs.len(), 2);
     });
 }
 
@@ -1312,69 +1236,4 @@ fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppC
                 if matches!(intent.mutation, muxy_protocol::ProjectMutation::Create(_))
         )));
     });
-}
-
-#[gpui::test]
-fn closing_the_last_tab_quits_only_in_tab_focused(cx: &mut TestAppContext) {
-    use muxy_app_core::settings::AppLayout;
-
-    for layout in [AppLayout::ProjectFocused, AppLayout::TabFocused] {
-        let (boot, _requests) = stub_boot(state_with_project());
-        let (view, window) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.layout = layout;
-            model
-        });
-        let tabs = view.update(window, |model, cx| {
-            model.new_tab(cx);
-            model.new_tab(cx);
-            let tabs: Vec<_> = model
-                .state
-                .current_project()
-                .expect("project")
-                .tabs
-                .iter()
-                .map(|tab| tab.id)
-                .collect();
-            model.close_tab(tabs[0], cx);
-            tabs
-        });
-        window.run_until_parked();
-        view.read_with(window, |model, _| {
-            assert!(!model.quitting(), "{layout:?}: a tab is left");
-        });
-        view.update(window, |model, cx| model.close_tab(tabs[1], cx));
-        window.run_until_parked();
-        view.read_with(window, |model, _| {
-            assert_eq!(
-                model.quitting(),
-                layout == AppLayout::TabFocused,
-                "{layout:?}"
-            );
-        });
-    }
-}
-
-#[gpui::test]
-fn tab_focused_opens_a_terminal_when_it_starts_without_one(cx: &mut TestAppContext) {
-    use muxy_app_core::settings::AppLayout;
-
-    for layout in [AppLayout::ProjectFocused, AppLayout::TabFocused] {
-        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        boot.settings.appearance.layout = layout;
-        let (view, window) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-        view.read_with(window, |model, _| {
-            let tabs = model
-                .state
-                .projects()
-                .iter()
-                .map(|project| project.tabs.len())
-                .sum::<usize>();
-            assert_eq!(
-                tabs,
-                usize::from(layout == AppLayout::TabFocused),
-                "{layout:?}"
-            );
-        });
-    }
 }

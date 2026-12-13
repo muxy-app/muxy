@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use super::{Error, Result, Settings};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CustomCommand {
     pub id: String,
     pub name: String,

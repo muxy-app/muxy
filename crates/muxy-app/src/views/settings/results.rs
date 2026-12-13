@@ -23,7 +23,7 @@ pub(super) struct Results {
     overdraw: Pixels,
 }
 
-const SEARCH_ORDER: [Category; 13] = [
+const SEARCH_ORDER: [Category; 15] = [
     Category::General,
     Category::QuickTerminal,
     Category::Composer,
@@ -32,7 +32,9 @@ const SEARCH_ORDER: [Category; 13] = [
     Category::Keyboard,
     Category::Commands,
     Category::Browser,
-    Category::Servers,
+    Category::LocalServer,
+    Category::RemoteServers,
+    Category::Clients,
     Category::Extensions,
     Category::Ai,
     Category::Backup,
@@ -205,9 +207,12 @@ impl SettingsView {
                 items.push(Item::Section(category));
             }
         }
-        self.results.editable = items
-            .iter()
-            .any(|item| !matches!(item, Item::Section(Category::About | Category::Extensions)));
+        self.results.editable = items.iter().any(|item| {
+            !matches!(
+                item,
+                Item::Section(Category::About | Category::Extensions | Category::Clients)
+            )
+        });
         if items.is_empty() {
             items.push(Item::Empty);
         }
@@ -336,29 +341,56 @@ impl SettingsView {
                     Vec::new()
                 }
             }
-            Category::Servers => {
-                let mut rows = server::rows(self, cx);
-                if self.query.is_empty() {
-                    rows.extend(self.servers.clone().map(IntoElement::into_any_element));
-                } else if self.matches(
-                    Category::Servers,
-                    tr_key!("Manage servers clients remote ssh pairing paired mobile phones computers port qr"),
-                ) {
-                    rows.push(
-                        muxy_ui::controls::button(
-                            self.style(),
-                            "manage-servers",
-                            muxy_ui::controls::Button::secondary(&tr!("Manage Servers")),
-                            cx.listener(|view, _, _, cx| view.show_servers(cx)),
-                        )
-                        .debug_selector(|| "settings-manage-servers".into())
-                        .into_any_element(),
-                    );
-                }
-                rows
-            }
+            Category::LocalServer => server::rows(self, cx),
+            Category::RemoteServers => self.page_rows(
+                Category::RemoteServers,
+                self.servers.as_ref(),
+                tr_key!("Manage remote servers ssh pair link groups connect"),
+                ("manage-servers", tr_key!("Manage Remote Servers")),
+                cx,
+            ),
+            Category::Clients => self.page_rows(
+                Category::Clients,
+                self.clients.as_ref(),
+                tr_key!("Clients allow pairing paired mobile phones computers port qr code push notifications revoke"),
+                ("manage-clients", tr_key!("Manage Clients")),
+                cx,
+            ),
             Category::QuickTerminal => super::quick_terminal::rows(self, cx),
         }
+    }
+
+    fn page_rows(
+        &self,
+        category: Category,
+        page: Option<&gpui::Entity<super::super::cached::CachedView<crate::model::AppModel>>>,
+        keywords: &'static str,
+        (id, label): (&'static str, &'static str),
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        if self.query.is_empty() {
+            if category != self.category {
+                return Vec::new();
+            }
+            return page
+                .cloned()
+                .map(IntoElement::into_any_element)
+                .into_iter()
+                .collect();
+        }
+        if !self.matches(category, keywords) {
+            return Vec::new();
+        }
+        vec![
+            muxy_ui::controls::button(
+                self.style(),
+                id,
+                muxy_ui::controls::Button::secondary(&muxy_ui::l10n::translate(label)),
+                cx.listener(move |view, _, _, cx| view.show_page(category, cx)),
+            )
+            .debug_selector(move || format!("settings-{id}"))
+            .into_any_element(),
+        ]
     }
 
     fn section_heading(&self, category: Category, first: bool) -> AnyElement {

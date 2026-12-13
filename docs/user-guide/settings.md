@@ -15,7 +15,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | General | Closing behavior, file types, defaults, and opener rules, window size, worktree locations |
 | Quick Terminal | Global shortcut, pinning, size, transparency |
 | Composer | Clearing, image submission, font |
-| Appearance | Language, light and dark themes, interface size, sidebar, sidebar layout, sidebar header, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
+| Appearance | Language, light and dark themes, interface size, sidebar, sidebar header, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
 | Keyboard | Every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
 | Commands | Your own commands, each run in a new tab, with optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
@@ -28,11 +28,6 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 
 To pair phones and computers, see [Mobile](../features/mobile.md) and
 [Remote servers](../features/remote-servers.md#pair-with-another-computer).
-
-Projects are never removed automatically in Project Focused. In Tab Focused, a
-project is removed when its last tab closes or moves to another project, and
-projects without tabs are removed on switching to it and at startup; see
-[Projects](../features/projects.md). There is no setting for this.
 
 ## Files
 
@@ -48,13 +43,16 @@ section opens its file.
 | `server.toml` | Server settings |
 
 - After editing `settings.toml` by hand, run `muxy config reload` or restart
-  the app. If the file has an error or an unknown key, the app won't open; see
-  [Troubleshooting](troubleshooting.md#the-app-doesnt-open). `muxy config`
-  edits never save such a file.
+  the app. Keys the app doesn't know and values it can't use are ignored, and
+  the rest of the file still applies. A file that isn't valid TOML, or a
+  command shortcut that clashes with a terminal key binding, keeps the app from
+  opening; see
+  [Troubleshooting](troubleshooting.md#the-app-doesnt-open).
 - **Welcome Tour** at the top of Settings replays the
   [welcome tour](../product/app-model.md#welcome-tour).
-- Hand edits to `terminal.toml` apply when Muxy or Settings becomes active. If
-  the file has an error, Settings shows it and keeps the last good values.
+- Hand edits to `terminal.toml` apply when Muxy or Settings becomes active.
+  Keys and values it can't use are ignored. If the file isn't valid TOML,
+  Settings shows the error and keeps the last good values.
 
 ## Terminal configuration
 
@@ -108,7 +106,7 @@ units keeps the numeric adjustment within the supported range.
 on it, including key bindings, to its default after you confirm.
 
 Themes remain in **Settings → Appearance**. Shell and history limits remain
-in **Settings → Servers**. Quick Terminal opacity combines with terminal opacity.
+in **Settings → Local Server**. Quick Terminal opacity combines with terminal opacity.
 
 On the first launch without `terminal.toml`, Muxy imports the supported values
 from its old `ghostty.conf`, including included files and custom terminal key
@@ -131,8 +129,8 @@ muxy config set terminal.font_size 14
 muxy config unset terminal.font_size     # back to the default
 ```
 
-A value that would stop the app from starting is refused, and the file stays
-as it was. Remote servers stay in **Settings → Devices**, and server settings use
+A key or value the app wouldn't use is refused, and the file stays as it was.
+Remote servers stay in **Settings → Remote Servers**, and server settings use
 `muxy settings`. See [Muxy CLI](../features/muxy-cli.md#app-settings).
 
 ## Ask an agent
@@ -162,19 +160,17 @@ colors the app and its terminals.
 
 ## Sidebar
 
-`Cmd+B` expands and collapses the sidebar. **Sidebar layout** in
-**Settings → Appearance** lists projects with their worktrees (**Project
-Focused**) or projects with their tabs (**Tab Focused**).
+`Cmd+B` expands and collapses the sidebar. It lists projects with their
+worktrees.
 
 The sidebar header holds the workspace filter, the project sort menu and the
-layout menu. It is hidden by default. Turn on **Show sidebar header** in
+agents panel button. It is hidden by default. Turn on **Show sidebar header** in
 **Settings → Appearance** to show it. Without it, switch workspaces with
 **Switch Workspace** in the command palette.
 
 **Collapsed sidebar style** in
 **Settings → Appearance** picks what a collapsed sidebar leaves: **Icons**, a
-narrow column of project icons in Project Focused or of an extension sidebar,
-or **Hidden**.
+narrow column of project icons or of an extension sidebar, or **Hidden**.
 
 Turn on **Auto-hide sidebar** to give the window its full width. The sidebar
 then stays out of sight until the pointer rests near the window's left edge,
@@ -187,7 +183,7 @@ resizing it. A sidebar shown this way stays until you press `Cmd+B` again,
 click outside it, or pass the pointer over it and leave. A collapsed sidebar set
 to Hidden never floats, and `Cmd+B` expands it into the floating panel.
 
-The sidebar footer holds the [Hosts](../features/remote-servers.md#in-the-sidebar)
+The sidebar footer holds the [Servers](../features/remote-servers.md#in-the-sidebar)
 filter, once there is another server, and the Extensions, Remote Servers and
 Settings buttons.
 Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The
@@ -204,14 +200,6 @@ do stays in the command palette and on their shortcuts. One exception: the app
 list of Open in App has no command. **Open Project in Default App**
 (`Cmd+Opt+O`) still opens the project in the default app; show the buttons
 again to pick another app.
-
-On macOS, the Tab Focused layout has no top bar, except in a project with tab
-groups. The window buttons, sidebar toggle, back and forward arrows and **+**
-stay in the sidebar's top row, or sit on the first pane header when the sidebar
-is collapsed. Every pane along the top shows a header, Settings, browser and
-extension pages included, even with pane headers turned off. Drag the window by
-that row or by those headers; a pane's title still drags the pane. The other top
-bar buttons are not shown.
 
 ## Backup and restore
 

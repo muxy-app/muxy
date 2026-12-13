@@ -259,7 +259,6 @@ impl AppState {
             .project(project)
             .ok_or(AppError::UnknownProject(project))?;
         target.require_available()?;
-        self.check_pending_removal(target)?;
         let server = target.server_id;
         let (tabs, commands) = config.build();
         let selected = tabs[0].id;

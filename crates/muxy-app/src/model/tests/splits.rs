@@ -1046,30 +1046,3 @@ fn a_pane_header_meets_its_terminal_at_every_interface_size(cx: &mut TestAppCont
         assert_eq!(header.bottom(), terminal.top(), "{size:?}");
     }
 }
-
-#[gpui::test]
-fn a_hidden_tab_keeps_its_terminals_folder(cx: &mut TestAppContext) {
-    use muxy_protocol::MetadataEvent;
-    let (state, _, panes) = split_state();
-    let pane = panes[0];
-    let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    view.update(cx, |model, cx| attach_panes(model, &panes, cx));
-    view.update(cx, |model, cx| {
-        let terminal = model.terminal(&pane).expect("terminal").view.clone();
-        terminal.update(cx, |terminal, cx| {
-            terminal.metadata(MetadataEvent::Directory("/srv/site".into()), cx);
-        });
-    });
-    cx.run_until_parked();
-    view.update(cx, AppModel::new_tab);
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert!(model.terminal(&pane).is_none(), "the tab is hidden");
-        assert_eq!(
-            model.hidden_pane_directory(pane).as_deref(),
-            Some("/srv/site")
-        );
-    });
-}

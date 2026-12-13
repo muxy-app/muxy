@@ -77,7 +77,7 @@
 "%@; this app needs a version that speaks protocol V%lld, like %@. %@" = "%@; this app needs a version that speaks protocol V%lld, like %@. %@";
 "%lld Changes" = "%lld Changes";
 "%lld Existing Terminals" = "%lld Existing Terminals";
-"%lld Hosts" = "%lld Hosts";
+"%lld Servers" = "%lld Servers";
 "%lld connecting" = "%lld connecting";
 "%lld failing" = "%lld failing";
 "%lld need input" = "%lld need input";
@@ -186,11 +186,11 @@
 "Agents panel density" = "Agents panel density";
 "Agents panel icon" = "Agents panel icon";
 "Agents panel rows" = "Agents panel rows";
-"Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Servers, then try again." = "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Servers, then try again.";
+"Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again." = "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again.";
 "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy." = "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy.";
 "All" = "All";
-"All Hosts" = "All Hosts";
 "All Projects" = "All Projects";
+"All Servers" = "All Servers";
 "All extensions are up to date." = "All extensions are up to date.";
 "All of them at a glance" = "All of them at a glance";
 "All running terminal sessions on %@ will end. Saved terminal output and settings will remain." = "All running terminal sessions on %@ will end. Saved terminal output and settings will remain.";
@@ -223,7 +223,7 @@
 "An extension named %@ is already loaded from %@. Unload it first." = "An extension named %@ is already loaded from %@. Unload it first.";
 "An import is ready for the next launch. Quit and reopen Muxy to apply it, or cancel the import here." = "An import is ready for the next launch. Quit and reopen Muxy to apply it, or cancel the import here.";
 "An open pull request for this version is updated instead, replacing its earlier commits." = "An open pull request for this version is updated instead, replacing its earlier commits.";
-"Another computer's Settings → Servers gives you a link to pair with." = "Another computer's Settings → Servers gives you a link to pair with.";
+"Another computer's Settings → Clients gives you a link to pair with." = "Another computer's Settings → Clients gives you a link to pair with.";
 "Another installation of the muxy command is in progress" = "Another installation of the muxy command is in progress";
 "Another pane shows this terminal too. Move both together." = "Another pane shows this terminal too. Move both together.";
 "Another update is in progress. Muxy will retry when it finishes." = "Another update is in progress. Muxy will retry when it finishes.";
@@ -445,7 +445,6 @@
 "Choose Logo" = "Choose Logo";
 "Choose Muxy backup or 1.x settings.json" = "Choose Muxy backup or 1.x settings.json";
 "Choose Provider for %@" = "Choose Provider for %@";
-"Choose Tab Focused in Settings → Appearance → Sidebar layout to list every project's tabs in the sidebar. By default, ⌘1–⌘9 then select tabs across projects." = "Choose Tab Focused in Settings → Appearance → Sidebar layout to list every project's tabs in the sidebar. By default, ⌘1–⌘9 then select tabs across projects.";
 "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch." = "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch.";
 "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded." = "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded.";
 "Choose a branch…" = "Choose a branch…";
@@ -486,6 +485,7 @@
 "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first." = "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first.";
 "Click an element to copy its HTML and text. Press Escape to cancel" = "Click an element to copy its HTML and text. Press Escape to cancel";
 "Clients" = "Clients";
+"Clients allow pairing paired mobile phones computers port qr code push notifications revoke" = "Clients allow pairing paired mobile phones computers port qr code push notifications revoke";
 "Clipboard changed during capture. Try again." = "Clipboard changed during capture. Try again.";
 "Clipboard changed during submission; sending stopped." = "Clipboard changed during submission; sending stopped.";
 "Clipboard image submission is not available on this platform yet." = "Clipboard image submission is not available on this platform yet.";
@@ -528,7 +528,6 @@
 "Code" = "Code";
 "Codepoint fonts" = "Codepoint fonts";
 "Collapse Composer" = "Collapse Composer";
-"Collapse Project" = "Collapse Project";
 "Collapse Worktrees" = "Collapse Worktrees";
 "Collapsed sidebar style" = "Collapsed sidebar style";
 "Color" = "Color";
@@ -582,6 +581,8 @@
 "Connect %@" = "Connect %@";
 "Connect %lld Servers" = "Connect %lld Servers";
 "Connect to server" = "Connect to server";
+"Connect to the local server to copy its pairing link." = "Connect to the local server to copy its pairing link.";
+"Connect to the local server to manage its clients." = "Connect to the local server to manage its clients.";
 "Connect to the server before changing client access" = "Connect to the server before changing client access";
 "Connect to the server before editing its settings" = "Connect to the server before editing its settings";
 "Connect to the server before ending all sessions" = "Connect to the server before ending all sessions";
@@ -590,7 +591,6 @@
 "Connect to the server first" = "Connect to the server first";
 "Connect to the server so Muxy can check whether terminal sessions can be preserved." = "Connect to the server so Muxy can check whether terminal sessions can be preserved.";
 "Connect to the server to create." = "Connect to the server to create.";
-"Connect to this computer's server to copy its pairing link." = "Connect to this computer's server to copy its pairing link.";
 "Connect to this computer's server to manage its clients." = "Connect to this computer's server to manage its clients.";
 "Connected" = "Connected";
 "Connecting to %@…" = "Connecting to %@…";
@@ -858,7 +858,6 @@
 "Examples: *.md, *.tar.gz, Dockerfile, or docs/*.txt." = "Examples: *.md, *.tar.gz, Dockerfile, or docs/*.txt.";
 "Existing Terminals…" = "Existing Terminals…";
 "Expand Composer" = "Expand Composer";
-"Expand Project" = "Expand Project";
 "Expand Worktrees" = "Expand Worktrees";
 "Expand sidebar" = "Expand sidebar";
 "Expand worktrees when switching projects" = "Expand worktrees when switching projects";
@@ -1010,7 +1009,6 @@
 "Homepage" = "Homepage";
 "Horizontal padding (points)" = "Horizontal padding (points)";
 "Host" = "Host";
-"Hosts: %@" = "Hosts: %@";
 "House" = "House";
 "House Fill" = "House Fill";
 "How much heavier text is drawn when Thicken font is on." = "How much heavier text is drawn when Thicken font is on.";
@@ -1021,7 +1019,7 @@
 "Identity file" = "Identity file";
 "Identity file (automatic)" = "Identity file (automatic)";
 "Idle" = "Idle";
-"If it was revoked, moved, or reset, copy a new pairing link from its Settings → Servers to pair again." = "If it was revoked, moved, or reset, copy a new pairing link from its Settings → Servers to pair again.";
+"If it was revoked, moved, or reset, copy a new pairing link from its Settings → Clients to pair again." = "If it was revoked, moved, or reset, copy a new pairing link from its Settings → Clients to pair again.";
 "Ignore Case" = "Ignore Case";
 "Ignore key" = "Ignore key";
 "Image submission" = "Image submission";
@@ -1134,7 +1132,7 @@
 "Layouts you can share" = "Layouts you can share";
 "Left" = "Left";
 "Left padding" = "Left padding";
-"Let paired phones and computers reach this computer's server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server." = "Let paired phones and computers reach this computer's server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server.";
+"Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server." = "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server.";
 "Let the desktop show through the terminal background." = "Let the desktop show through the terminal background.";
 "Light theme" = "Light theme";
 "Lightbulb" = "Lightbulb";
@@ -1150,7 +1148,6 @@
 "List agents under a heading naming their project." = "List agents under a heading naming their project.";
 "List each agent and open its pane, or each project and worktree running agents and open it." = "List each agent and open its pane, or each project and worktree running agents and open it.";
 "List program names, such as claude or nvim, separated by commas" = "List program names, such as claude or nvim, separated by commas";
-"List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused)." = "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused).";
 "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees." = "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.";
 "Listening on port %lld" = "Listening on port %lld";
 "Little to set up" = "Little to set up";
@@ -1168,9 +1165,11 @@
 "Loading settings" = "Loading settings";
 "Loading setup commands…" = "Loading setup commands…";
 "Loading terminals…" = "Loading terminals…";
-"Loading this computer's server settings…" = "Loading this computer's server settings…";
+"Loading the local server's settings…" = "Loading the local server's settings…";
 "Loading…" = "Loading…";
 "Local" = "Local";
+"Local Server" = "Local Server";
+"Local server" = "Local server";
 "Location" = "Location";
 "Lock" = "Lock";
 "Lock Fill" = "Lock Fill";
@@ -1185,13 +1184,14 @@
 "Make %@ Default" = "Make %@ Default";
 "Make Default" = "Make Default";
 "Make it yours" = "Make it yours";
+"Manage Clients" = "Manage Clients";
 "Manage Extensions" = "Manage Extensions";
 "Manage Profiles…" = "Manage Profiles…";
-"Manage Servers" = "Manage Servers";
+"Manage Remote Servers" = "Manage Remote Servers";
 "Manage Servers…" = "Manage Servers…";
 "Manage extensions marketplace installed unpacked" = "Manage extensions marketplace installed unpacked";
+"Manage remote servers ssh pair link groups connect" = "Manage remote servers ssh pair link groups connect";
 "Manage scheduled update…" = "Manage scheduled update…";
-"Manage servers clients remote ssh pairing paired mobile phones computers port qr" = "Manage servers clients remote ssh pairing paired mobile phones computers port qr";
 "Manual Order" = "Manual Order";
 "Mark each agent with the color of the project it runs in." = "Mark each agent with the color of the project it runs in.";
 "Marketplace repository" = "Marketplace repository";
@@ -1299,7 +1299,6 @@
 "New Group" = "New Group";
 "New Group…" = "New Group…";
 "New Home Tab" = "New Home Tab";
-"New Project" = "New Project";
 "New Tab" = "New Tab";
 "New Tab in Project…" = "New Tab in Project…";
 "New Tab on %@" = "New Tab on %@";
@@ -1319,9 +1318,9 @@
 "Next match" = "Next match";
 "Next screenshot" = "Next screenshot";
 "No Group" = "No Group";
-"No Hosts" = "No Hosts";
 "No Muxy 1.x configuration was found on this computer. Choose a 1.x backup file instead." = "No Muxy 1.x configuration was found on this computer. Choose a 1.x backup file instead.";
 "No SSH? Pair instead" = "No SSH? Pair instead";
+"No Servers" = "No Servers";
 "No Shortcut" = "No Shortcut";
 "No agent CLI is installed" = "No agent CLI is installed";
 "No agent found. Install Claude Code, Codex, or another supported agent." = "No agent found. Install Claude Code, Codex, or another supported agent.";
@@ -1366,7 +1365,6 @@
 "No settings found. Try another search." = "No settings found. Try another search.";
 "No shortcut assigned" = "No shortcut assigned";
 "No symbols found" = "No symbols found";
-"No tabs" = "No tabs";
 "No tabs in %@" = "No tabs in %@";
 "No update for this platform" = "No update for this platform";
 "Normal" = "Normal";
@@ -1395,9 +1393,9 @@
 "Official" = "Official";
 "Older sessions" = "Older sessions";
 "On" = "On";
-"On the other computer, open Settings → Servers, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN." = "On the other computer, open Settings → Servers, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN.";
+"On the other computer, open Settings → Clients, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN." = "On the other computer, open Settings → Clients, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN.";
 "One terminal, any client" = "One terminal, any client";
-"Online Hosts" = "Online Hosts";
+"Online Servers" = "Online Servers";
 "Only hidden files. Type . to list them." = "Only hidden files. Type . to list them.";
 "Open" = "Open";
 "Open %@ with…" = "Open %@ with…";
@@ -1441,7 +1439,6 @@
 "Optional teardown commands (review before enabling):" = "Optional teardown commands (review before enabling):";
 "Orange" = "Orange";
 "Order the worktree switcher by recent use" = "Order the worktree switcher by recent use";
-"Other Servers" = "Other Servers";
 "Outline" = "Outline";
 "Output changed; search again" = "Output changed; search again";
 "Overview" = "Overview";
@@ -1458,7 +1455,7 @@
 "Pair a client" = "Pair a client";
 "Pair with Another Computer" = "Pair with Another Computer";
 "Pair with Link…" = "Pair with Link…";
-"Pair with another computer, or add one you reach over SSH, to work with its projects here." = "Pair with another computer, or add one you reach over SSH, to work with its projects here.";
+"Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here." = "Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here.";
 "Pair your phone" = "Pair your phone";
 "Paired" = "Paired";
 "Paired phones stop getting notifications, and muxy.app forgets them. This computer keeps their registrations for 90 days, so turning this back on resumes them without reconnecting." = "Paired phones stop getting notifications, and muxy.app forgets them. This computer keeps their registrations for 90 days, so turning this back on resumes them without reconnecting.";
@@ -1479,7 +1476,7 @@
 "Paste" = "Paste";
 "Paste a new link to pair again" = "Paste a new link to pair again";
 "Paste image contents into compatible terminal apps or insert the saved image path." = "Paste image contents into compatible terminal apps or insert the saved image path.";
-"Paste the whole pairing link from the other computer's Settings → Servers." = "Paste the whole pairing link from the other computer's Settings → Servers.";
+"Paste the whole pairing link from the other computer's Settings → Clients." = "Paste the whole pairing link from the other computer's Settings → Clients.";
 "Paste this into the agent: %@" = "Paste this into the agent: %@";
 "Path template is required." = "Path template is required.";
 "Patterns declared by enabled extensions. The project app in the topbar only opens the project when clicked." = "Patterns declared by enabled extensions. The project app in the topbar only opens the project when clicked.";
@@ -1541,7 +1538,6 @@
 "Programs to resume" = "Programs to resume";
 "Project" = "Project";
 "Project %lld" = "Project %lld";
-"Project Focused" = "Project Focused";
 "Project Logo" = "Project Logo";
 "Project edit is pending: %@" = "Project edit is pending: %@";
 "Project folder is missing" = "Project folder is missing";
@@ -1627,6 +1623,7 @@
 "Reload terminal settings" = "Reload terminal settings";
 "Reloaded" = "Reloaded";
 "Reloading…" = "Reloading…";
+"Remote Servers" = "Remote Servers";
 "Remote file actions" = "Remote file actions";
 "Remote project on %@" = "Remote project on %@";
 "Remote projects sit beside your local ones." = "Remote projects sit beside your local ones.";
@@ -1726,7 +1723,7 @@
 "Reveal in Finder" = "Reveal in Finder";
 "Reveal log" = "Reveal log";
 "Reveal the native macOS material by reducing the solid background tint." = "Reveal the native macOS material by reducing the solid background tint.";
-"Reveal worktrees when selecting a project in Project Focused." = "Reveal worktrees when selecting a project in Project Focused.";
+"Reveal worktrees when selecting a project." = "Reveal worktrees when selecting a project.";
 "Review app update…" = "Review app update…";
 "Review permissions and enable when ready: %@." = "Review permissions and enable when ready: %@.";
 "Review the permissions below, then enable this extension to use it." = "Review the permissions below, then enable this extension to use it.";
@@ -1759,7 +1756,7 @@
 "Save" = "Save";
 "Save settings, themes, extension preferences, projects, workspaces, and terminal layouts to a .muxy file." = "Save settings, themes, extension preferences, projects, workspaces, and terminal layouts to a .muxy file.";
 "Saving…" = "Saving…";
-"Scan it with the Muxy phone app, or on another computer choose Pair with Link… in Settings → Servers and paste the link. The code works once and expires in 5 minutes." = "Scan it with the Muxy phone app, or on another computer choose Pair with Link… in Settings → Servers and paste the link. The code works once and expires in 5 minutes.";
+"Scan it with the Muxy phone app, or on another computer choose Pair with Link… in Settings → Remote Servers and paste the link. The code works once and expires in 5 minutes." = "Scan it with the Muxy phone app, or on another computer choose Pair with Link… in Settings → Remote Servers and paste the link. The code works once and expires in 5 minutes.";
 "Scan the code with the Muxy app. It works once and expires in 5 minutes." = "Scan the code with the Muxy app. It works once and expires in 5 minutes.";
 "Scan with the Muxy app" = "Scan with the Muxy app";
 "Screenshot %@" = "Screenshot %@";
@@ -1837,6 +1834,7 @@
 "Server update pending" = "Server update pending";
 "Server update version" = "Server update version";
 "Servers" = "Servers";
+"Servers: %@" = "Servers: %@";
 "Servers…" = "Servers…";
 "Services" = "Services";
 "Session belongs to a different project" = "Session belongs to a different project";
@@ -1889,7 +1887,7 @@
 "Show or hide the sidebar" = "Show or hide the sidebar";
 "Show pane headers" = "Show pane headers";
 "Show project colors" = "Show project colors";
-"Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed." = "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed.";
+"Show project icons or hide the sidebar when it is collapsed." = "Show project icons or hide the sidebar when it is collapsed.";
 "Show project names alongside their icons in the workspace sidebar." = "Show project names alongside their icons in the workspace sidebar.";
 "Show rail" = "Show rail";
 "Show recently used paths" = "Show recently used paths";
@@ -1900,7 +1898,7 @@
 "Show the agents panel, or its button when the sidebar is collapsed." = "Show the agents panel, or its button when the sidebar is collapsed.";
 "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way." = "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.";
 "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way." = "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.";
-"Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette." = "Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette.";
+"Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette." = "Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette.";
 "Show tips" = "Show tips";
 "Show top bar buttons" = "Show top bar buttons";
 "Show unread completion counts beside worktrees." = "Show unread completion counts beside worktrees.";
@@ -1908,7 +1906,6 @@
 "Show “%@”" = "Show “%@”";
 "Shown in the sidebar" = "Shown in the sidebar";
 "Shows only the current project in the sidebar, or every project again." = "Shows only the current project in the sidebar, or every project again.";
-"Sidebar layout" = "Sidebar layout";
 "Size" = "Size";
 "Skip Tour" = "Skip Tour";
 "Skip whenever you like. You can replay it from the command palette." = "Skip whenever you like. You can replay it from the command palette.";
@@ -1947,7 +1944,6 @@
 "Star Fill" = "Star Fill";
 "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash." = "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash.";
 "Start Tour" = "Start Tour";
-"Start a new project in your home folder." = "Start a new project in your home folder.";
 "Start new tabs and splits in the focused pane's working directory instead of the project folder." = "Start new tabs and splits in the focused pane's working directory instead of the project folder.";
 "Starting" = "Starting";
 "Starting the server and reconnecting to Muxy." = "Starting the server and reconnecting to Muxy.";
@@ -1974,13 +1970,11 @@
 "Switch to a branch before creating a pull request" = "Switch to a branch before creating a pull request";
 "Switched to %@ and brought it up to date." = "Switched to %@ and brought it up to date.";
 "Tab %lld" = "Tab %lld";
-"Tab Focused" = "Tab Focused";
 "Tab closed; server cleanup is pending: %@" = "Tab closed; server cleanup is pending: %@";
 "Tab type: %@" = "Tab type: %@";
 "Tabs" = "Tabs";
 "Tabs and panes move only between projects on the same computer." = "Tabs and panes move only between projects on the same computer.";
 "Tabs and projects show each agent's state, and waiting comes first." = "Tabs and projects show each agent's state, and waiting comes first.";
-"Tabs in %@" = "Tabs in %@";
 "Tag" = "Tag";
 "Tag Fill" = "Tag Fill";
 "Take your terminals with you" = "Take your terminals with you";
@@ -2025,7 +2019,7 @@
 "The command path changed during installation; try again." = "The command path changed during installation; try again.";
 "The composer is empty. Write a prompt, then try again." = "The composer is empty. Write a prompt, then try again.";
 "The composer open over two terminals, with a prompt being written." = "The composer open over two terminals, with a prompt being written.";
-"The computer at this link isn't the one that made it. Copy the link again from its Settings → Servers." = "The computer at this link isn't the one that made it. Copy the link again from its Settings → Servers.";
+"The computer at this link isn't the one that made it. Copy the link again from its Settings → Clients." = "The computer at this link isn't the one that made it. Copy the link again from its Settings → Clients.";
 "The connection closed before the server confirmed it stopped, so it may still be running." = "The connection closed before the server confirmed it stopped, so it may still be running.";
 "The default profile can't be deleted" = "The default profile can't be deleted";
 "The desktop app, terminal UI, command line, and phone all connected to one server." = "The desktop app, terminal UI, command line, and phone all connected to one server.";
@@ -2109,8 +2103,6 @@
 "Thicken bar, underline, and outlined cursors. Use 1 for one extra physical pixel, or 100%% to double thickness." = "Thicken bar, underline, and outlined cursors. Use 1 for one extra physical pixel, or 100%% to double thickness.";
 "Thicken font" = "Thicken font";
 "Thicken strength" = "Thicken strength";
-"This Computer" = "This Computer";
-"This Mac" = "This Mac";
 "This app is no longer installed" = "This app is no longer installed";
 "This backup format is not supported by this version of Muxy" = "This backup format is not supported by this version of Muxy";
 "This branch already has a pull request" = "This branch already has a pull request";
@@ -2118,7 +2110,6 @@
 "This computer forgets the phone's notification key and stops notifying it. The phone stays paired, and gets a new key the next time it connects." = "This computer forgets the phone's notification key and stops notifying it. The phone stays paired, and gets a new key the next time it connects.";
 "This computer has no pairing for it. Pair again with a new link." = "This computer has no pairing for it. Pair again with a new link.";
 "This computer isn't listening for clients yet. Try again in a moment." = "This computer isn't listening for clients yet. Try again in a moment.";
-"This computer's server" = "This computer's server";
 "This computer's server is from an older Muxy and starts terminals without the proxy. Restart the server to update it." = "This computer's server is from an older Muxy and starts terminals without the proxy. Restart the server to update it.";
 "This desktop has no file chooser service. Install xdg-desktop-portal and its backend for your desktop." = "This desktop has no file chooser service. Install xdg-desktop-portal and its backend for your desktop.";
 "This extension is up to date." = "This extension is up to date.";
@@ -2142,13 +2133,13 @@
 "This signs out and removes all cookies, cache, history, and logins for this profile, including imported ones." = "This signs out and removes all cookies, cache, history, and logins for this profile, including imported ones.";
 "This terminal's folder isn't known yet." = "This terminal's folder isn't known yet.";
 "This terminal's shell can't be sent file paths safely." = "This terminal's shell can't be sent file paths safely.";
-"This turns on Allow clients. A paired phone gets full terminal access; revoke it anytime in Settings → Servers." = "This turns on Allow clients. A paired phone gets full terminal access; revoke it anytime in Settings → Servers.";
+"This turns on Allow clients. A paired phone gets full terminal access; revoke it anytime in Settings → Clients." = "This turns on Allow clients. A paired phone gets full terminal access; revoke it anytime in Settings → Clients.";
 "This update requires a server restart" = "This update requires a server restart";
 "This version is already what the store has. Nothing to publish." = "This version is already what the store has. Nothing to publish.";
 "This version of Muxy can't read the marketplace. Update Muxy and try again." = "This version of Muxy can't read the marketplace. Update Muxy and try again.";
 "Timer" = "Timer";
 "Tips turned off" = "Tips turned off";
-"To pair a phone or another computer, open Settings → Servers, turn on Allow clients, and click Show Pairing Code, or run muxy mobile enable and then muxy mobile pair." = "To pair a phone or another computer, open Settings → Servers, turn on Allow clients, and click Show Pairing Code, or run muxy mobile enable and then muxy mobile pair.";
+"To pair a phone or another computer, open Settings → Clients, turn on Allow clients, and click Show Pairing Code, or run muxy mobile enable and then muxy mobile pair." = "To pair a phone or another computer, open Settings → Clients, turn on Allow clients, and click Show Pairing Code, or run muxy mobile enable and then muxy mobile pair.";
 "Toggle Agent Sessions" = "Toggle Agent Sessions";
 "Toggle Agents Panel" = "Toggle Agents Panel";
 "Toggle Composer" = "Toggle Composer";
@@ -2174,7 +2165,7 @@
 "Turn On" = "Turn On";
 "Turn On Push Notifications?" = "Turn On Push Notifications?";
 "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours." = "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours.";
-"Turn on Allow clients in Settings → Servers to copy a pairing link." = "Turn on Allow clients in Settings → Servers to copy a pairing link.";
+"Turn on Allow clients in Settings → Clients to copy a pairing link." = "Turn on Allow clients in Settings → Clients to copy a pairing link.";
 "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "Type" = "Type";
 "Type or speak…" = "Type or speak…";

@@ -431,7 +431,7 @@ impl AppModel {
         }
         self.validate_layout_drag(cx);
         self.settle_move(cx);
-        self.sync_tab_sidebar(cx);
+        self.sync_recent_projects(cx);
         let here = window.window_handle().window_id();
         self.layout_drag.geometry.clear(here);
         self.move_drag.zones.note_window(window);
@@ -482,32 +482,15 @@ impl AppModel {
         #[cfg(not(target_os = "macos"))]
         self.fit_sidebar_to_window(window, actions_width, cx);
         let theme = &self.theme;
-        let tab_focused = self.appearance.layout == muxy_app_core::settings::AppLayout::TabFocused
-            && !self.extension_sidebar_active();
-        let bare = self.main_top_bar_hidden();
         let sidebar_width = self.sidebar_width();
-        let header = if bare {
-            None
-        } else if tab_focused
-            || self
-                .state
-                .current_project()
-                .is_some_and(|project| project.groups().is_some())
+        let header = if self
+            .state
+            .current_project()
+            .is_some_and(|project| project.groups().is_some())
         {
-            Some(super::tab_sidebar::titlebar(
-                self,
-                sidebar_width,
-                actions,
-                cx,
-            ))
+            group_titlebar(self, sidebar_width, actions)
         } else {
-            Some(tab_strip::tab_strip(
-                self,
-                sidebar_width,
-                window,
-                (actions, actions_width),
-                cx,
-            ))
+            tab_strip::tab_strip(self, sidebar_width, window, (actions, actions_width), cx)
         };
         let content = super::splits::render(self, window, cx).unwrap_or_else(|| empty(self, cx));
         let content = self.webview_panel_content(content, window, cx);
@@ -540,25 +523,18 @@ impl AppModel {
                     .flex_1()
                     .min_w(px(0.0))
                     .min_h(px(0.0))
-                    .when_some(header, |column, header| {
-                        column.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_none()
-                                .bg(theme.bg)
-                                .map(|header| {
-                                    titlebar::top_corners(
-                                        header,
-                                        window,
-                                        sidebar_width <= 0.0,
-                                        true,
-                                    )
-                                })
-                                .child(header)
-                                .child(div().h(px(1.0)).flex_none().bg(theme.border)),
-                        )
-                    })
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_none()
+                            .bg(theme.bg)
+                            .map(|column| {
+                                titlebar::top_corners(column, window, sidebar_width <= 0.0, true)
+                            })
+                            .child(header)
+                            .child(div().h(px(1.0)).flex_none().bg(theme.border)),
+                    )
                     .child(
                         div()
                             .debug_selector(|| "workspace-content".into())
@@ -628,36 +604,34 @@ fn sidebar_divider(model: &AppModel, sidebar_width: f32) -> gpui::Div {
         .bg(model.theme.border)
 }
 
-fn empty_tab_focused(
-    model: &AppModel,
-    cx: &mut Context<AppModel>,
-) -> (
-    gpui::SharedString,
-    gpui::SharedString,
-    Vec<gpui::AnyElement>,
-) {
-    (
-        tr!("No tabs"),
-        tr!("Start a new project in your home folder."),
-        vec![empty_button(
-            "empty-new-project",
-            tr!("New Project"),
-            None,
-            true,
-            model,
-            cx.listener(|model, _, window, cx| {
-                if model.new_project_in_home(cx).is_some() {
-                    model.focus_active(window, cx);
-                }
-            }),
-        )],
-    )
+fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: gpui::Div) -> gpui::AnyElement {
+    let project = model.state.current_project();
+    titlebar::background("project-titlebar")
+        .flex()
+        .items_center()
+        .flex_none()
+        .h(model.metrics.scaled(32.0))
+        .pl(px((titlebar::navigation_width(model) - sidebar_width)
+            .max(0.0)
+            + f32::from(model.metrics.scaled(12.0))))
+        .child(
+            div()
+                .debug_selector(|| "project-title".into())
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .text_size(model.metrics.scaled(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(model.theme.fg_muted)
+                .child(project.map_or_else(String::new, |project| project.name.clone())),
+        )
+        .child(actions)
+        .into_any_element()
 }
 
 fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
-    let tab_focused = model.appearance.layout == muxy_app_core::settings::AppLayout::TabFocused;
     let (title, detail, actions) = match model.state.current_project() {
         Some(project) if project.status() == muxy_app_core::ProjectStatus::Missing => (
             tr!("Project folder is missing"),
@@ -666,7 +640,6 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
             ),
             Vec::new(),
         ),
-        _ if tab_focused => empty_tab_focused(model, cx),
         None => (
             tr!("No projects"),
             tr!("Add a project or open a terminal in your home folder."),
@@ -674,7 +647,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                 empty_button(
                     "empty-add-project",
                     tr!("Add Project"),
-                    Some(ShortcutId::AddProject),
+                    ShortcutId::AddProject,
                     true,
                     model,
                     cx.listener(|model, _, window, cx| model.open_project_picker(window, cx)),
@@ -682,7 +655,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                 empty_button(
                     "empty-new-home-tab",
                     tr!("New Home Tab"),
-                    Some(ShortcutId::NewHomeTab),
+                    ShortcutId::NewHomeTab,
                     false,
                     model,
                     cx.listener(|model, _, _, cx| {
@@ -697,7 +670,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
             vec![empty_button(
                 "empty-new-tab",
                 tr!("New Tab"),
-                Some(ShortcutId::NewTab),
+                ShortcutId::NewTab,
                 true,
                 model,
                 cx.listener(|model, _, _, cx| model.new_tab(cx)),
@@ -746,7 +719,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
 fn empty_button(
     id: &'static str,
     label: gpui::SharedString,
-    shortcut: Option<ShortcutId>,
+    shortcut: ShortcutId,
     primary: bool,
     model: &AppModel,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
@@ -783,19 +756,16 @@ fn empty_button(
     button
         .on_click(on_click)
         .child(label)
-        .when_some(
-            shortcut.and_then(|shortcut| model.settings.keymap.chord(shortcut)),
-            |element, chord| {
-                let hint = div()
-                    .text_size(m.font_footnote())
-                    .font_weight(FontWeight::MEDIUM);
-                let hint = if primary {
-                    hint.opacity(0.72)
-                } else {
-                    hint.text_color(theme.fg_muted)
-                };
-                element.child(hint.child(chord.to_string()))
-            },
-        )
+        .when_some(model.settings.keymap.chord(shortcut), |element, chord| {
+            let hint = div()
+                .text_size(m.font_footnote())
+                .font_weight(FontWeight::MEDIUM);
+            let hint = if primary {
+                hint.opacity(0.72)
+            } else {
+                hint.text_color(theme.fg_muted)
+            };
+            element.child(hint.child(chord.to_string()))
+        })
         .into_any_element()
 }

@@ -63,7 +63,7 @@ pub enum PaddingColor {
 
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct TerminalOptions {
     pub background: Option<u32>,
     pub foreground: Option<u32>,

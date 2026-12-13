@@ -42,7 +42,15 @@ impl TerminalSettings {
 
     fn read_native(path: &Path) -> Result<Option<Self>> {
         match std::fs::read_to_string(path) {
-            Ok(source) => Self::from_native_source(&source).map(Some),
+            Ok(source) => {
+                let document: toml::Table =
+                    toml::from_str(&source).map_err(|e| Error::new("terminal.toml", e))?;
+                crate::settings::document::admit(document, |settings: &Self| {
+                    settings.validate_native().is_ok()
+                })
+                .map(|admitted| Some(admitted.value))
+                .map_err(|e| Error::new("terminal.toml", e))
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(Error::new("terminal.toml", error)),
         }

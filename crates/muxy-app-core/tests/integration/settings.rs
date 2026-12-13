@@ -59,15 +59,41 @@ fn settings_from_versions_with_project_removal_options_still_load() -> Result {
 }
 
 #[test]
-fn unknown_project_settings_are_reported_on_load_and_restore() -> Result {
+fn unrecognized_settings_are_ignored_on_load_and_restore() -> Result {
     let fixture = Fixture::new()?;
-    let source = "[projects]\nsearch_skp = [\"private\"]\n";
+    let source = "[from_a_newer_app]\nanything = 1\n\n[appearance]\nlayout = \"tab_focused\"\n\
+                  tab_focused_focus = true\ntab_focused_project_order = \"name\"\n\
+                  sidebar_hosts = \"nowhere\"\ntips_visible = false\n\n[projects]\n\
+                  search_skp = [\"private\"]\nsearch_root = \"/code\"\n\n[window]\n\
+                  default_size = [1, 1]\nconfirm_running_process = false\n";
     let path = fixture.write("settings.toml", source)?;
-    let loaded = Settings::load(&path);
+    let loaded = Settings::load(&path)?;
+    assert!(!loaded.appearance.tips_visible);
+    assert!(!loaded.appearance.sidebar_focus);
+    assert_eq!(
+        loaded.appearance.sidebar_project_order,
+        Settings::default().appearance.sidebar_project_order
+    );
+    assert_eq!(
+        loaded.appearance.sidebar_hosts,
+        Settings::default().appearance.sidebar_hosts
+    );
+    assert_eq!(
+        loaded.projects.search_root.as_deref(),
+        Some(std::path::Path::new("/code"))
+    );
+    assert!(loaded.projects.search_skip.is_empty());
+    assert!(!loaded.window.confirm_running_process);
+    assert_eq!(
+        loaded.window.default_size,
+        Settings::default().window.default_size
+    );
+    assert_eq!(fs::read_to_string(&path)?, source);
     let state = muxy_app_core::AppState::bootstrap()?;
-    let restored = muxy_app_core::backup::remap_settings(source, &state, &state);
-    assert!(matches!(loaded, Err(error) if error.to_string().contains("search_skp")));
-    assert!(matches!(restored, Err(error) if error.to_string().contains("search_skp")));
+    let restored: Settings = toml::from_str(&muxy_app_core::backup::remap_settings(
+        source, &state, &state,
+    )?)?;
+    assert_eq!(restored, loaded);
     Ok(())
 }
 
@@ -78,7 +104,7 @@ fn project_sort_modes_preserve_legacy_name_settings_and_unrelated_preferences() 
     let fixture = Fixture::new()?;
     let path = fixture.write(
         "settings.toml",
-        "[appearance]\ntab_focused_project_order = \"name\"\ntips_visible = false\n[window]\nconfirm_running_process = false\n",
+        "[appearance]\nsidebar_project_order = \"name\"\ntips_visible = false\n[window]\nconfirm_running_process = false\n",
     )?;
     let mut appearance = Appearance::load(&path)?;
     assert_eq!(appearance.sidebar_project_order, ProjectOrder::Name);
@@ -97,6 +123,26 @@ fn project_sort_modes_preserve_legacy_name_settings_and_unrelated_preferences() 
         assert!(!saved.appearance.tips_visible);
         assert!(!saved.window.confirm_running_process);
     }
+    Ok(())
+}
+
+#[test]
+fn saving_appearance_replaces_a_section_the_app_ignored() -> Result {
+    let fixture = Fixture::new()?;
+    let path = fixture.write(
+        "settings.toml",
+        "appearance = false
+[window]
+confirm_running_process = false
+",
+    )?;
+    let previous = Appearance::load(&path)?;
+    let mut appearance = previous.clone();
+    appearance.tips_visible = !appearance.tips_visible;
+    let saved = appearance.save_changes(&previous, &path)?;
+    assert_eq!(saved.tips_visible, appearance.tips_visible);
+    assert_eq!(Appearance::load(&path)?, saved);
+    assert!(!Settings::load(&path)?.window.confirm_running_process);
     Ok(())
 }
 
@@ -176,21 +222,6 @@ fn settings_saved_with_sidebar_vibrancy_still_load() -> Result {
     let loaded = Settings::load(&path)?;
     assert!(!loaded.appearance.status_bar_visible);
     assert!(!loaded.appearance.tips_visible);
-    Ok(())
-}
-
-#[test]
-fn a_saved_agents_focused_layout_loads_as_tab_focused() -> Result {
-    use muxy_app_core::settings::AppLayout;
-
-    let fixture = Fixture::new()?;
-    let path = fixture.write(
-        "settings.toml",
-        "[appearance]\nlayout = \"agents_focused\"\nstatus_bar_visible = false\n",
-    )?;
-    let settings = Settings::load(&path)?;
-    assert_eq!(settings.appearance.layout, AppLayout::TabFocused);
-    assert!(!settings.appearance.status_bar_visible);
     Ok(())
 }
 
@@ -305,13 +336,19 @@ fn settings_from_before_the_usage_ping_was_removed_still_load_and_save() -> Resu
 #[test]
 fn saving_close_confirmation_preserves_invalid_files_and_in_memory_preferences() -> Result {
     let fixture = Fixture::new()?;
-    for source in ["not valid TOML", "window = 'invalid'"] {
-        let path = fixture.write("settings.toml", source)?;
-        let mut settings = Settings::default();
-        assert!(settings.set_confirm_running_process(false, &path).is_err());
-        assert!(settings.window.confirm_running_process);
-        assert_eq!(fs::read_to_string(&path)?, source);
-    }
+    let source = "not valid TOML";
+    let path = fixture.write("settings.toml", source)?;
+    let mut settings = Settings::default();
+    assert!(settings.set_confirm_running_process(false, &path).is_err());
+    assert!(settings.window.confirm_running_process);
+    assert_eq!(fs::read_to_string(&path)?, source);
+    let path = fixture.write(
+        "settings.toml",
+        "window = 'invalid'
+",
+    )?;
+    Settings::default().set_confirm_running_process(false, &path)?;
+    assert!(!Settings::load(&path)?.window.confirm_running_process);
     let blocked = fixture.write("blocked", "keep this file")?;
     let mut settings = Settings::default();
     assert!(
@@ -566,6 +603,25 @@ fn legacy_project_tab_conflicts_load_without_changing_existing_bindings() -> Res
         reassigned.save(&path)?;
         assert_eq!(Settings::load(&path)?.keymap, reassigned);
     }
+    Ok(())
+}
+
+#[test]
+fn a_binding_that_fits_only_after_a_later_one_moves_a_default_is_kept() -> Result {
+    let fixture = Fixture::new()?;
+    let taken = ShortcutId::NewTab.definition().keys[0];
+    let path = fixture.write(
+        "settings.toml",
+        &format!(
+            "[keymap]\nclose_tab = '{taken}'\nnew_tab = 'ctrl-alt-f23'\nzz_unknown_action = 'ctrl-alt-f22'\n"
+        ),
+    )?;
+    let keymap = Settings::load(&path)?.keymap;
+    assert_eq!(keymap.chord(ShortcutId::CloseTab), Some(&taken.parse()?));
+    assert_eq!(
+        keymap.chord(ShortcutId::NewTab),
+        Some(&"ctrl-alt-f23".parse()?)
+    );
     Ok(())
 }
 
@@ -1040,27 +1096,62 @@ fn paired_servers_need_a_full_endpoint_and_no_ssh() {
 }
 
 #[test]
-fn invalid_servers_are_rejected_without_changing_the_file() -> Result {
+fn invalid_servers_are_ignored_without_changing_the_file() -> Result {
     let fixture = Fixture::new()?;
     let entry = |id: &str, name: &str, ssh: &str| {
         format!("[[servers]]\nid = \"{id}\"\nname = \"{name}\"\nssh = \"{ssh}\"\n")
     };
     let local = ServerId::local().to_string();
     let other = ServerId::new().to_string();
-    for source in [
-        entry(&local, "This Mac", "me@localhost"),
-        entry(&other, "a", "a@host") + &entry(&other, "b", "b@host"),
-        entry(&other, " ", "dev@box"),
-        entry(&other, "box", " "),
-        entry(&other, "box", "dev@box\\u0007"),
-        entry(&other, "box", "dev@box") + "port = 22\n",
-        entry(&other, "box", "dev@box") + "identity_file = \" \"\n",
-        entry("box", "box", "dev@box"),
+    for (source, kept) in [
+        (entry(&local, "This Mac", "me@localhost"), Vec::new()),
+        (
+            entry(&other, "a", "a@host") + &entry(&other, "b", "b@host"),
+            vec!["a"],
+        ),
+        (entry(&other, " ", "dev@box"), Vec::new()),
+        (entry(&other, "box", " "), Vec::new()),
+        (entry(&other, "box", "dev@box\\u0007"), Vec::new()),
+        (entry(&other, "box", "dev@box") + "port = 22\n", vec!["box"]),
+        (
+            entry(&other, "box", "dev@box") + "identity_file = \" \"\n",
+            Vec::new(),
+        ),
+        (entry("box", "box", "dev@box"), Vec::new()),
     ] {
         let path = fixture.write("settings.toml", &source)?;
-        assert!(Settings::load(&path).is_err(), "{source}");
+        let loaded = Settings::load(&path)?;
+        let names: Vec<_> = loaded
+            .servers
+            .iter()
+            .map(|server| server.name.as_str())
+            .collect();
+        assert_eq!(names, kept, "{source}");
         assert_eq!(fs::read_to_string(&path)?, source);
+
+        let mut edited = loaded;
+        let added = ServerEntry::new("added".into(), "dev@added".into());
+        edited.add_server(added.clone(), &path)?;
+        edited.remove_servers(&[added.id], &path)?;
+        let saved: toml::Table = toml::from_str(&fs::read_to_string(&path)?)?;
+        let original: toml::Table = toml::from_str(&source)?;
+        assert_eq!(saved.get("servers"), original.get("servers"), "{source}");
+        let names: Vec<_> = Settings::load(&path)?
+            .servers
+            .iter()
+            .map(|server| server.name.clone())
+            .collect();
+        assert_eq!(names, kept, "{source}");
     }
+
+    let path = fixture.write(
+        "settings.toml",
+        &(entry(&other, "a", "a@host") + &entry(&other, "b", "b@host")),
+    )?;
+    let mut settings = Settings::load(&path)?;
+    settings.remove_servers(&[settings.servers[0].id], &path)?;
+    assert!(settings.servers.is_empty());
+    assert!(Settings::load(&path)?.servers.is_empty());
 
     let path = fixture.write(
         "settings.toml",

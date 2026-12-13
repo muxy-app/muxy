@@ -4,8 +4,8 @@ use crate::model::preferences::{AgentsPanelToggle, Change, WorktreeToggle};
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement};
 use muxy_app_core::localization;
 use muxy_app_core::settings::{
-    AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, AppLayout, CloseBehavior,
-    InterfaceSize, SidebarCollapsedStyle,
+    AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CloseBehavior, InterfaceSize,
+    SidebarCollapsedStyle,
 };
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::l10n::tr_key;
@@ -147,9 +147,6 @@ pub(super) fn rows(
     }
     if category == Category::Appearance && pane.matches(category, tr_key!("Active sidebar")) {
         rows.push(active_sidebar(pane, cx));
-    }
-    if category == Category::Appearance && pane.matches(category, tr_key!("Sidebar layout")) {
-        rows.push(sidebar_layout(pane, cx));
     }
     if category == Category::Appearance && pane.matches(category, tr_key!("Auto-hide sidebar")) {
         rows.push(pane.row(
@@ -517,35 +514,6 @@ fn interface_size(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyEle
                         "extra_large" => InterfaceSize::ExtraLarge,
                         "huge" => InterfaceSize::Huge,
                         _ => InterfaceSize::Regular,
-                    },
-                )));
-            }),
-        ),
-    )
-}
-
-fn sidebar_layout(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    pane.row(
-        "sidebar-layout",
-        tr_key!("Sidebar layout"),
-        controls::segmented(
-            pane.style(),
-            "sidebar-layout",
-            &tr!("Sidebar layout"),
-            &[
-                Choice::new("project", tr!("Project Focused")),
-                Choice::new("tab", tr!("Tab Focused")),
-            ],
-            match pane.snapshot.settings.appearance.layout {
-                AppLayout::ProjectFocused => "project",
-                AppLayout::TabFocused => "tab",
-            },
-            cx.listener(|_, selected: &gpui::SharedString, _, cx| {
-                cx.emit(SettingsEvent::Change(Change::Layout(
-                    if selected.as_ref() == "tab" {
-                        AppLayout::TabFocused
-                    } else {
-                        AppLayout::ProjectFocused
                     },
                 )));
             }),

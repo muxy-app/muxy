@@ -738,7 +738,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
         let current = model.state.current_project().expect("current");
         let home = model.state.home_project(remote).expect("remote Home").id;
         assert_eq!((current.id, current.tabs.len()), (home, 1));
-        assert!(model.project_listed(current));
+        assert!(model.project_shown(current));
         assert!(model.server_shown(remote), "a Home tab there shows it");
 
         let later = muxy_protocol::CatalogPage {
@@ -754,7 +754,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
             .expect("forgotten");
         let current = model.state.current_project().expect("local Home");
         assert_eq!(current.id, project_id(&model.state));
-        assert!(model.project_listed(current));
+        assert!(model.project_shown(current));
     });
 }
 

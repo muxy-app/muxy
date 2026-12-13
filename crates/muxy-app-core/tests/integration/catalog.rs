@@ -108,8 +108,6 @@ fn an_older_servers_required_project_keeps_its_tabs_until_the_server_upgrades() 
     let before = state.clone();
     assert!(state.remove_project(project).is_err());
     assert_eq!(state, before);
-    let pane = state.window().active_pane.ok_or("active pane")?;
-    assert!(!state.empty_after_closing(project, &[pane]));
     catalog.projects[0].home = false;
     state.apply_catalog(server, &catalog)?;
     state.remove_project(project)?;
@@ -172,12 +170,8 @@ fn quick_terminal_keeps_its_session_owner_when_home_is_recreated() -> Result {
     acknowledge(&mut state)?;
     let path = folder.path().join("state.json");
     store::save(&path, &state)?;
-    let mut restored = store::load(path)?;
+    let restored = store::load(path)?;
     assert_eq!(restored.pane_project(quick).map(|p| p.id), Some(owner));
-    assert!(restored.begin_empty_project_removal(owner).is_none());
-    assert!(restored.begin_empty_project_removal(home).is_some());
-    restored.close_ended_quick_terminal();
-    assert!(restored.empty_after_closing(owner, &[]));
 
     let mut legacy = serde_json::to_value(&state)?;
     legacy
@@ -189,7 +183,6 @@ fn quick_terminal_keeps_its_session_owner_when_home_is_recreated() -> Result {
     catalog.projects.retain(|project| project.id != home);
     legacy.apply_catalog(local, &catalog)?;
     assert_eq!(legacy.pane_session(quick), Some((local, session)));
-    assert!(legacy.begin_empty_project_removal(owner).is_none());
     legacy.settle_session_moves(
         local,
         &[muxy_protocol::SessionInfo {
@@ -241,7 +234,6 @@ fn quick_terminal_survives_a_session_move_followed_by_deletion_of_the_old_projec
         }],
     );
     assert_eq!(restored.pane_project(quick).map(|p| p.id), Some(new));
-    assert!(!restored.empty_after_closing(new, &[]));
     Ok(())
 }
 
@@ -263,22 +255,6 @@ fn quick_terminal_replaces_a_missing_owner_only_before_starting_creation() -> Re
         assert_eq!(state.prepare_quick_terminal()?, quick);
         assert_eq!(state.pane_project(quick).map(|p| p.id), Some(expected));
     }
-    Ok(())
-}
-
-#[test]
-fn empty_after_closing_includes_home_when_its_last_tab_closes() -> Result {
-    let mut state = AppState::bootstrap()?;
-    state.open_home_tab(ServerId::local())?;
-    let home = state.home_project(ServerId::local()).ok_or("home")?.id;
-    let first = state.project(home).ok_or("home")?.tabs[0].panes[0].id;
-    assert!(state.empty_after_closing(home, &[first]));
-    assert!(!state.empty_after_closing(home, &[]));
-
-    state.open_terminal_tab(home)?;
-    let second = state.project(home).ok_or("home")?.tabs[1].panes[0].id;
-    assert!(!state.empty_after_closing(home, &[first]));
-    assert!(state.empty_after_closing(home, &[first, second]));
     Ok(())
 }
 

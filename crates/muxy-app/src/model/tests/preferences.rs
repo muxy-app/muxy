@@ -701,7 +701,7 @@ fn hand_edits_to_terminal_settings_load_when_settings_regains_focus(cx: &mut Tes
         let pane = model.grids.values().next().expect("pane").view.read(cx);
         assert_eq!(pane.terminal.font_size, 19.0);
     });
-    std::fs::write(&path, "font_size = 'broken'").expect("broken hand edit");
+    std::fs::write(&path, "font_size = ").expect("broken hand edit");
     focus_settings(settings);
     model.read_with(settings, |model, cx| {
         assert_eq!(model.terminal, edited);
@@ -1095,7 +1095,7 @@ fn reloading_applies_settings_changed_on_disk_and_keeps_them_when_invalid(cx: &m
         let applied: Settings = model.settings.clone();
         std::fs::write(
             profile.settings_path(),
-            "[panes]\nnew_pane_directory = \"sideways\"\n",
+            "[panes\nnew_pane_directory = \"project\"\n",
         )
         .expect("write");
         assert!(model.reload_settings(cx).is_err());

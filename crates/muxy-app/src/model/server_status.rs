@@ -37,8 +37,7 @@ impl AppModel {
     pub(crate) fn server_label(&self, server: ServerId) -> String {
         match self.server_name(server) {
             Some(name) if !server.is_local() => name.to_owned(),
-            _ if cfg!(target_os = "macos") => tr!("This Mac").to_string(),
-            _ => tr!("This Computer").to_string(),
+            _ => tr!("Local Server").to_string(),
         }
     }
 

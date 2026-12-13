@@ -11,22 +11,22 @@ How people use Muxy: the apps, navigation, settings, and updates.
 | Phone app | A paired computer's server, over the local network or a VPN, or any computer's server over SSH. |
 
 Every project knows which server it lives on. The desktop app works with every
-server at once: the sidebar lists each server under its own heading, **This
-Mac** (**This Computer** on Linux) first, then the other computers' servers in
+server at once: the sidebar lists each server under its own heading, **Local
+Server** first, then the other computers' servers in
 the order of the Servers popover. A heading shows how its server is doing, with
 a dot left of its name in the colors of the Servers popover: accent when
 connected, amber while connecting or restarting, red after an error, and dim
-when offline. The **Hosts** filter at the bottom of the sidebar shows **All
-Hosts**, **Online Hosts**, or the servers you tick; each app remembers it in
+when offline. The **Servers** filter at the bottom of the sidebar shows **All
+Servers**, **Online Servers**, or the servers you tick; each app remembers it in
 `settings.toml`. With ticked servers, opening something in a hidden one shows
 it, and ticking a server whose projects aren't known yet connects to it.
 
 The app connects to saved paired and SSH servers in the background at launch
 without opening new tabs. Servers that need a password or use a custom command
 other than plain `ssh <host>` wait for you to connect. Hiding a server with the
-**Hosts** filter keeps it connected and its tabs open. The current project is
+**Servers** filter keeps it connected and its tabs open. The current project is
 always on a shown server, or there is none: when a project goes away, the app
-picks the next one only from shown servers, and opening something on a hidden
+goes back to the last shown project you were on, and opening something on a hidden
 server shows it. With no other server shown, this computer's projects have no
 heading. Remote
 projects are marked with their server and path outside the sidebar.
@@ -43,38 +43,38 @@ The **Servers** section at the bottom of the sidebar shows each remote server's
 state. Its popover adds servers (host, user, port,
 key file, or a password that Muxy asks for and keeps only in memory) and
 manages them. **Pair with Link…** adds another computer from the link its
-**Settings → Servers** shows instead, with no SSH setup. A paired computer
+**Settings → Clients** shows instead, with no SSH setup. A paired computer
 can't be restarted from here, and pairing again from its **Edit…** form
 recovers one that was revoked or reset. When a server lacks Muxy, a released
 app offers to install the same version there; when its version can't talk to
 the app, the section explains how to update it. Removing a server only forgets
 its projects in this app.
 
-**Manage Servers…** opens **Settings → Servers**, where everything about
-servers and their clients lives:
+Settings has one page for each part of servers:
 
-- This computer's server: **Connect** while it is offline, or **Restart
-  Server…** and **Stop Server…**, then the [server settings](../features/server.md#settings)
-  for its sessions.
-- **Clients** lets phones and other computers connect to this computer's
-  server: **Allow clients** turns access on. While it is on, **Pair a client**
-  shows a pairing code and link, and **Push notifications** pauses or resumes
+- **Local Server** configures this computer's server: **Connect** while it is
+  offline, or **Restart Server…** and **Stop Server…**, then the
+  [server settings](../features/server.md#settings) for its sessions.
+- **Remote Servers**, which **Manage Servers…** opens, lists every remote server
+  by group, and connects, disconnects, regroups, or removes several at once.
+  Disconnecting leaves a server's terminals running there.
+- **Clients** lets phones and other computers connect to the local server:
+  **Allow clients** turns access on. While it is on, **Pair a client** shows a
+  pairing code and link, and **Push notifications** pauses or resumes
   notifications to paired phones, asking first when phones would stop getting
   them. **Clients** lists the paired ones to revoke, or to reset a phone's
-  notifications. A code that wasn't copied is withdrawn once the page leaves the
-  screen; a copied link stays valid until it is used or expires. `muxy mobile`
-  does the same without the desktop app.
-- **Other Servers** lists every remote server by group, and connects,
-  disconnects, regroups, or removes several at once. Disconnecting leaves a
-  server's terminals running there.
+  notifications. A code that wasn't copied is withdrawn once this page leaves
+  the screen; a copied link stays valid until it is used or expires.
+  `muxy mobile` does the same without the desktop app.
 
-**Add Project** (the row below each shown server's projects in Project Focused, or the sidebar header's
-filter menu in **Focus Current Project**) offers **Folder…** on that server and its
+**Add Project** (the row below each shown server's projects, or the sidebar
+header's filter menu in **Focus Current Project**) offers **Folder…** on that server and its
 **Recently Removed** projects. ⌘O does the same on the current project's
-server. ⌘O searches folders that aren't projects yet and completes typed paths
+server. ⌘O searches folders, saved projects first, and completes typed paths
 with Tab; **Finder…** (**Browse…** on Linux) picks one in the system dialog
 instead. Enter adds the folder as a project with a terminal, or opens a terminal
-in the project it already is. Missing folders require an explicit creation
+in the project it already is, even when the path is spelled differently, such
+as through a symlink. Missing folders require an explicit creation
 confirmation.
 
 **New Tab in Project…** (⌘⇧N) lists every server's saved projects, each marked

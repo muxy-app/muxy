@@ -436,20 +436,9 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Interface"),
     },
     Setting {
-        id: "sidebar-layout",
-        label: tr_key!("Sidebar layout"),
-        description: tr_key!(
-            "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused)."
-        ),
-        category: Category::Appearance,
-        section: tr_key!("Interface"),
-    },
-    Setting {
         id: "sidebar-collapsed-style",
         label: tr_key!("Collapsed sidebar style"),
-        description: tr_key!(
-            "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed."
-        ),
+        description: tr_key!("Show project icons or hide the sidebar when it is collapsed."),
         category: Category::Appearance,
         section: tr_key!("Interface"),
     },
@@ -482,7 +471,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         id: "sidebar-header",
         label: tr_key!("Show sidebar header"),
         description: tr_key!(
-            "Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette."
+            "Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette."
         ),
         category: Category::Appearance,
         section: tr_key!("Interface"),
@@ -499,7 +488,7 @@ pub(super) const SETTINGS: &[Setting] = &[
     Setting {
         id: "auto-expand-worktrees",
         label: tr_key!("Expand worktrees when switching projects"),
-        description: tr_key!("Reveal worktrees when selecting a project in Project Focused."),
+        description: tr_key!("Reveal worktrees when selecting a project."),
         category: Category::Appearance,
         section: tr_key!("Interface"),
     },
@@ -987,11 +976,11 @@ pub(super) const SETTINGS: &[Setting] = &[
     },
     Setting {
         id: "server",
-        label: tr_key!("This computer's server"),
+        label: tr_key!("Local server"),
         description: tr_key!(
             "The server that keeps this computer's terminals running. Restarting or stopping it ends all of them."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Connection"),
     },
     Setting {
@@ -1000,7 +989,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "macOS ends terminals when Muxy quits unless Muxy may run in the background. Allow it in Login Items settings."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Connection"),
     },
     Setting {
@@ -1009,7 +998,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Shell for new sessions. Leave empty to use $SHELL, falling back to /bin/zsh."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1018,7 +1007,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Retained terminal history, from 0 to 65536 MiB. Saved-history changes take effect at the next server start."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1027,7 +1016,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Enable working-directory tracking and prompt navigation in new sessions."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1036,7 +1025,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
     Setting {
@@ -1045,7 +1034,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         description: tr_key!(
             "Program names that may resume, separated by commas. Others start a plain shell."
         ),
-        category: Category::Servers,
+        category: Category::LocalServer,
         section: tr_key!("Sessions"),
     },
 ];

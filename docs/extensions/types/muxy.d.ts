@@ -148,7 +148,6 @@ declare namespace Muxy {
     composer: boolean;
     quickTerminal: boolean;
     floatsHidden: boolean;
-    layout: "project" | "tab";
   }
 
   interface ModalItem {
@@ -313,7 +312,6 @@ declare namespace Muxy {
       setSidebar(visible?: boolean): Promise<void>;
       setAgentsPanel(visible?: boolean): Promise<void>;
       setAgentSessions(visible?: boolean): Promise<void>;
-      setLayout(layout: UIState["layout"] | "agents"): Promise<void>;
       openCommandPalette(): Promise<void>;
       openSettings(section?: string): Promise<void>;
       back(): Promise<boolean>;

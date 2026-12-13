@@ -319,28 +319,20 @@ pub(super) fn card(model: &AppModel) -> gpui::Div {
         .border_color(model.theme.border)
 }
 
-fn other_servers_heading(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
+fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     let m = model.servers_page.metrics;
-    let theme = &model.theme;
     div()
         .flex()
         .flex_wrap()
         .items_center()
-        .justify_between()
         .gap(m.spacing4())
-        .pt(m.spacing8())
-        .pb(m.spacing4())
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .font_family(".SystemUIFontMonospaced")
-                .text_color(theme.fg_muted)
-                .child(accessibility::label(
-                    "servers-connects-to",
-                    tr!("Other Servers"),
-                )),
-        )
+        .pt(m.spacing4())
+        .children(model.servers_page.search_input().map(|input| {
+            div().flex_1().min_w(m.scaled(200.0)).child(
+                controls::search_field(style(model), "servers-search", input)
+                    .debug_selector(|| "servers-search".into()),
+            )
+        }))
         .child(
             div()
                 .flex()
@@ -381,12 +373,7 @@ fn sections(
         .flex_col()
         .gap(m.spacing6())
         .pb(m.spacing7())
-        .child(super::clients::this_computer(model, cx))
-        .child(other_servers_heading(model, cx))
-        .children(model.servers_page.search_input().map(|input| {
-            controls::search_field(style(model), "servers-search", input)
-                .debug_selector(|| "servers-search".into())
-        }))
+        .child(toolbar(model, cx))
         .when(count > 0, |body| {
             body.child(select_bar(selected, count, model, cx))
         })
@@ -511,7 +498,7 @@ fn empty_state(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         (
             tr!("No remote servers yet"),
             tr!(
-                "Pair with another computer, or add one you reach over SSH, to work with its projects here."
+                "Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here."
             ),
         )
     } else {

@@ -6,7 +6,6 @@ use gpui::{
 use muxy_app_core::{
     Pane, ProjectId, ServerId, Tab,
     activity::{ActivityIndicator, indicator},
-    settings::AppLayout,
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
 use muxy_ui::l10n::{tr_key, translate};
@@ -102,9 +101,7 @@ pub(super) fn agent_status(agent: &RunningAgent, model: &AppModel) -> Status {
 }
 
 pub(super) fn project_status(id: ProjectId, model: &AppModel) -> Status {
-    let include_children = model.appearance.layout == AppLayout::ProjectFocused;
-    let worktrees_shown = include_children
-        && model.appearance.sidebar_expanded
+    let worktrees_shown = model.appearance.sidebar_expanded
         && model.expanded_worktrees.contains(&id)
         && model
             .state
@@ -113,13 +110,10 @@ pub(super) fn project_status(id: ProjectId, model: &AppModel) -> Status {
     if worktrees_shown {
         return Status::None;
     }
-    if let Some(busy) = worktree_work(id, include_children, model) {
+    if let Some(busy) = worktree_work(id, model) {
         return busy;
     }
-    if !include_children && model.project_expanded(id) {
-        return Status::None;
-    }
-    project_scope_status(id, include_children, model)
+    project_scope_status(id, true, model)
 }
 
 pub(super) fn worktree_status(id: ProjectId, model: &AppModel) -> Status {
@@ -129,16 +123,33 @@ pub(super) fn worktree_status(id: ProjectId, model: &AppModel) -> Status {
     project_scope_status(id, false, model)
 }
 
+pub(super) fn activity_description(status: Status) -> Option<SharedString> {
+    Some(match status {
+        Status::None => return None,
+        Status::Busy(key) => translate(key),
+        Status::Progress(progress) => match progress.state {
+            ProgressState::Error => tr!("Work reported an error."),
+            ProgressState::Paused => tr!("Work is paused."),
+            ProgressState::Running
+            | ProgressState::Indeterminate
+            | ProgressState::Unrecognized(_) => tr!("Work is in progress."),
+        },
+        Status::Blocked => tr!("An agent is waiting for your attention."),
+        Status::Completed => tr!("Work finished and is ready to review."),
+        Status::Unread(1) => tr!("1 unread notification"),
+        Status::Unread(count) => tr!("%lld unread notifications", count),
+    })
+}
+
 pub(super) const CREATING: &str = tr_key!("Creating worktree");
 const REMOVING: &str = tr_key!("Removing worktree");
 
-fn worktree_work(id: ProjectId, include_children: bool, model: &AppModel) -> Option<Status> {
+fn worktree_work(id: ProjectId, model: &AppModel) -> Option<Status> {
     let removing = model.worktree_removing(id)
-        || include_children
-            && model
-                .worktree_children(id)
-                .iter()
-                .any(|child| model.worktree_removing(child.id));
+        || model
+            .worktree_children(id)
+            .iter()
+            .any(|child| model.worktree_removing(child.id));
     if removing {
         Some(Status::Busy(REMOVING))
     } else if model.worktree_creations(id).next().is_some() {
@@ -197,26 +208,6 @@ pub(super) fn glyph(tab: &Tab, model: &AppModel, size: Pixels, fallback: AnyElem
         icon(tab, model, size, fallback)
     };
     decorated("tab", tab.id, tab_status(tab, model), fallback, size, model)
-}
-
-#[derive(Clone, Default)]
-pub(super) struct HoverZone(Rc<Cell<Option<Bounds<Pixels>>>>);
-
-impl HoverZone {
-    pub(super) fn track(&self) -> AnyElement {
-        let bounds = self.0.clone();
-        canvas(move |zone, _, _| bounds.set(Some(zone)), |_, (), _, _| {})
-            .absolute()
-            .inset_0()
-            .into_any_element()
-    }
-
-    #[cfg(target_os = "macos")]
-    fn hovered(&self, window: &gpui::Window) -> bool {
-        self.0
-            .get()
-            .is_some_and(|bounds| bounds.contains(&window.mouse_position()))
-    }
 }
 
 pub(super) fn pane_glyph(
@@ -360,7 +351,7 @@ impl Spinners {
     }
 
     fn glyph(&self, id: String, size: Pixels, color: Hsla) -> AnyElement {
-        self.glyph_in(id, size, color, None, None)
+        self.glyph_in(id, size, color, None)
     }
 
     pub(super) fn glyph_in(
@@ -369,10 +360,8 @@ impl Spinners {
         size: Pixels,
         color: Hsla,
         owner: Option<gpui::EntityId>,
-        zone: Option<&HoverZone>,
     ) -> AnyElement {
         let registry = self.0.clone();
-        let zone = zone.cloned();
         canvas(
             |_, _, _| (),
             move |bounds, (), window, _| {
@@ -408,9 +397,7 @@ impl Spinners {
                         native.bounds.set(Some(bounds));
                         native.owner.set(owner);
                         native.in_bounds.set(
-                            mask.contains(&bounds.origin)
-                                && mask.contains(&bounds.bottom_right())
-                                && !zone.as_ref().is_some_and(|zone| zone.hovered(window)),
+                            mask.contains(&bounds.origin) && mask.contains(&bounds.bottom_right()),
                         );
                         if let Some(spinner) = &native.spinner {
                             spinner.show(
@@ -455,7 +442,6 @@ impl Spinners {
         size: Pixels,
         color: Hsla,
         _owner: Option<gpui::EntityId>,
-        _zone: Option<&HoverZone>,
     ) -> AnyElement {
         self.glyph(id, size, color)
     }
@@ -546,7 +532,7 @@ pub(super) fn spinner_in(
 ) -> AnyElement {
     model
         .spinners
-        .glyph_in(id.into(), size, model.theme.accent, Some(owner), None)
+        .glyph_in(id.into(), size, model.theme.accent, Some(owner))
 }
 
 pub(super) fn status_glyph(
@@ -555,7 +541,7 @@ pub(super) fn status_glyph(
     size: Pixels,
     model: &AppModel,
 ) -> AnyElement {
-    status_glyph_in(id, status, size, None, None, model)
+    status_glyph_in(id, status, size, None, model)
 }
 
 pub(super) fn status_glyph_in(
@@ -563,7 +549,6 @@ pub(super) fn status_glyph_in(
     status: Status,
     size: Pixels,
     owner: Option<gpui::EntityId>,
-    zone: Option<&HoverZone>,
     model: &AppModel,
 ) -> AnyElement {
     let theme = &model.theme;
@@ -574,7 +559,7 @@ pub(super) fn status_glyph_in(
             translate(key).to_string(),
             model
                 .spinners
-                .glyph_in(id.clone(), size, theme.accent, owner, zone),
+                .glyph_in(id.clone(), size, theme.accent, owner),
         ),
         Status::Progress(progress) => {
             let tooltip = match progress.state {
@@ -587,7 +572,7 @@ pub(super) fn status_glyph_in(
             (
                 "progress",
                 tooltip.to_string(),
-                progress_circle(&id, progress, size, owner, zone, model),
+                progress_circle(&id, progress, size, owner, model),
             )
         }
         Status::Blocked | Status::Completed => {
@@ -652,7 +637,6 @@ fn progress_circle(
     progress: TerminalProgress,
     size: Pixels,
     owner: Option<gpui::EntityId>,
-    zone: Option<&HoverZone>,
     model: &AppModel,
 ) -> AnyElement {
     let theme = &model.theme;
@@ -664,9 +648,7 @@ fn progress_circle(
         }
     };
     if progress.state == ProgressState::Indeterminate {
-        return model
-            .spinners
-            .glyph_in(id.to_owned(), size, color, owner, zone);
+        return model.spinners.glyph_in(id.to_owned(), size, color, owner);
     }
     progress_ring(
         size,

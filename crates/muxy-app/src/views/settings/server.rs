@@ -10,20 +10,16 @@ pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
     let mut rows = Vec::new();
     let connected = pane.snapshot.connected;
     if let Some(description) = &pane.snapshot.server_update
-        && pane.matches(Category::Servers, tr_key!("Server update version"))
+        && pane.matches(Category::LocalServer, tr_key!("Server update version"))
     {
         rows.push(pane.note(description, false).into_any_element());
     }
-    if pane.matches(Category::Servers, tr_key!("This computer's server")) {
-        rows.push(pane.row(
-            "server",
-            tr_key!("This computer's server"),
-            server_controls(pane, cx),
-        ));
+    if pane.matches(Category::LocalServer, tr_key!("Local server")) {
+        rows.push(pane.row("server", tr_key!("Local server"), server_controls(pane, cx)));
     }
     rows.extend(background_activity(pane, cx));
     if !connected {
-        if pane.matches(Category::Servers, tr_key!("Server disconnected")) {
+        if pane.matches(Category::LocalServer, tr_key!("Server disconnected")) {
             let note = tr!(
                 "Server disconnected. App preferences still work. Connect to edit server settings."
             );
@@ -33,7 +29,7 @@ pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
     }
     if let Some(server) = &pane.snapshot.server {
         if pane.matches(
-            Category::Servers,
+            Category::LocalServer,
             tr_key!("Default shell (executable path)"),
         ) {
             rows.push(pane.row(
@@ -43,12 +39,12 @@ pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
             ));
         }
         if pane.matches(
-            Category::Servers,
+            Category::LocalServer,
             tr_key!("History budget per session (MiB)"),
         ) {
             rows.push(history_budget(pane, server, cx));
         }
-        if pane.matches(Category::Servers, tr_key!("Shell integration")) {
+        if pane.matches(Category::LocalServer, tr_key!("Shell integration")) {
             rows.push(pane.row(
                 "shell-integration",
                 tr_key!("Shell integration"),
@@ -62,7 +58,7 @@ pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
         }
         if let Some(resume) = server.resume_programs {
             if pane.matches(
-                Category::Servers,
+                Category::LocalServer,
                 tr_key!("Resume programs after a restart"),
             ) {
                 rows.push(pane.row(
@@ -77,7 +73,7 @@ pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 ));
             }
             if server.resume_allowlist.is_some()
-                && pane.matches(Category::Servers, tr_key!("Programs to resume"))
+                && pane.matches(Category::LocalServer, tr_key!("Programs to resume"))
             {
                 rows.push(pane.row(
                     "resume-allowlist",
@@ -86,8 +82,8 @@ pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 ));
             }
         }
-    } else if pane.matches(Category::Servers, tr_key!("Loading settings")) {
-        let note = tr!("Loading this computer's server settings…");
+    } else if pane.matches(Category::LocalServer, tr_key!("Loading settings")) {
+        let note = tr!("Loading the local server's settings…");
         rows.push(pane.note(&note, false).into_any_element());
     }
     rows
@@ -125,7 +121,7 @@ fn server_controls(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyEl
 
 fn background_activity(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Option<AnyElement> {
     let label = tr_key!("Keep terminals running after quitting");
-    (cfg!(target_os = "macos") && pane.matches(Category::Servers, label)).then(|| {
+    (cfg!(target_os = "macos") && pane.matches(Category::LocalServer, label)).then(|| {
         pane.row(
             "background-activity",
             label,

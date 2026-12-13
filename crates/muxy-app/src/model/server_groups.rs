@@ -1,3 +1,4 @@
+use crate::navigation::Location;
 use gpui::Context;
 use muxy_app_core::settings::HostFilter;
 use muxy_app_core::{ProjectId, ProjectStatus, ServerId};
@@ -40,7 +41,7 @@ impl AppModel {
     pub(crate) fn set_host_filter(&mut self, filter: HostFilter, cx: &mut Context<Self>) {
         self.appearance.sidebar_hosts = filter;
         self.save_appearance(cx);
-        self.sync_removal_selection(cx);
+        self.sync_shown_selection(cx);
     }
 
     pub(crate) fn toggle_host(&mut self, server: ServerId, cx: &mut Context<Self>) {
@@ -49,7 +50,18 @@ impl AppModel {
         if shown {
             self.connect_on_demand(server, cx);
         }
-        self.sync_removal_selection(cx);
+        self.sync_shown_selection(cx);
+    }
+
+    pub(super) fn sync_shown_selection(&mut self, cx: &mut Context<Self>) {
+        let previous = self.state.current_project_id();
+        self.settle_selection(cx);
+        if previous != self.state.current_project_id() {
+            self.record_location();
+            self.sync_visible(cx);
+            self.focus_owner.request_active_pane();
+        }
+        cx.notify();
     }
 
     pub(crate) fn reveal_server(&mut self, server: ServerId, cx: &mut Context<Self>) {
@@ -104,7 +116,7 @@ impl AppModel {
         let current = self
             .state
             .current_project()
-            .filter(|project| self.project_listed(project))
+            .filter(|project| self.project_shown(project))
             .map(|project| (project.id, project.server_id));
         if let Some((id, server)) = current {
             if !self.server_shown(server) && self.navigated(settled, id) {
@@ -112,20 +124,18 @@ impl AppModel {
             }
             if self.server_shown(server) {
                 self.settled_project = Some(id);
-                self.check_tabs(cx);
                 return;
             }
         }
         self.pick_shown_project();
         self.settled_project = self.state.current_project_id();
-        self.check_tabs(cx);
     }
 
     fn navigated(&self, settled: Option<ProjectId>, current: ProjectId) -> bool {
         settled.is_some_and(|settled| {
             settled != current
                 && self.state.project(settled).is_some_and(|project| {
-                    self.project_listed(project) && self.server_shown(project.server_id)
+                    self.project_shown(project) && self.server_shown(project.server_id)
                 })
         })
     }
@@ -135,24 +145,37 @@ impl AppModel {
             .state
             .current_project()
             .is_some_and(|project| self.project_shown(project));
-        let fallback = self
-            .state
-            .projects()
-            .iter()
-            .filter(|project| {
-                self.project_listed(project)
-                    && project.status() == ProjectStatus::Available
-                    && self.server_shown(project.server_id)
+        let selectable = |project: &muxy_app_core::Project| {
+            self.project_shown(project)
+                && project.status() == ProjectStatus::Available
+                && self.server_shown(project.server_id)
+        };
+        let previous = self.navigation.recent().find(|location| {
+            self.state.project(location.project).is_some_and(|project| {
+                selectable(project) && (!keep_workspace || self.state.is_listed(project))
             })
-            .min_by_key(|project| keep_workspace && !self.state.is_listed(project))
-            .map(|project| project.id);
-        if let Some(id) = fallback {
-            let _ = self.state.select_project(id);
-            if !keep_workspace {
-                self.state.reveal_current_project();
-            }
-        } else {
+        });
+        let target = previous.or_else(|| {
+            self.state
+                .projects()
+                .iter()
+                .filter(|project| selectable(project))
+                .min_by_key(|project| keep_workspace && !self.state.is_listed(project))
+                .map(|project| Location {
+                    project: project.id,
+                    tab: None,
+                })
+        });
+        let Some(target) = target else {
             self.state.clear_project_selection();
+            return;
+        };
+        let _ = self.state.select_project(target.project);
+        if let Some(tab) = target.tab {
+            let _ = self.state.select_tab(target.project, tab);
+        }
+        if !keep_workspace {
+            self.state.reveal_current_project();
         }
     }
 

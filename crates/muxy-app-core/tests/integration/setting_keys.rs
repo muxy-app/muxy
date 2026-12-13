@@ -149,3 +149,51 @@ fn insert_path_recents_default_on_and_turn_off_by_key() {
     let saved = Settings::load(&directory.path().join("settings.toml")).expect("load");
     assert!(saved.panes.insert_path_recents);
 }
+
+#[test]
+fn set_refuses_a_value_the_app_would_only_partly_use() {
+    let (directory, profile) = profile().expect("profile");
+    profile
+        .set("projects.search_skip", r#"["kept"]"#)
+        .expect("set");
+    let path = directory.path().join("settings.toml");
+    let before = std::fs::read_to_string(&path).expect("settings");
+    for (key, value) in [
+        ("projects.search_skip", r#"["a", 1]"#),
+        ("window.default_size", "[800, 600, 5]"),
+        ("window", "{ default_size = [900, 700], typo_key = true }"),
+        ("browser.enabled", "[]"),
+        ("projects", "{ typo_key = [] }"),
+        ("typo_key", "{}"),
+        (
+            "terminal.options",
+            "{ bold_is_bright = true, typo_key = true }",
+        ),
+    ] {
+        assert!(profile.set(key, value).is_err(), "{key} = {value}");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("settings"),
+            before,
+            "{key}"
+        );
+    }
+    profile
+        .set("window", "{ default_size = [900, 700] }")
+        .expect("a fully used table");
+    let saved = Settings::load(&path).expect("load");
+    assert_eq!(
+        saved.window.default_size.map(f32::to_bits),
+        [900.0_f32.to_bits(), 700.0_f32.to_bits()]
+    );
+    assert_eq!(saved.projects.search_skip, ["kept"]);
+    profile
+        .set("projects", "{ search_skip = [] }")
+        .expect("an emptied list");
+    assert!(
+        Settings::load(&path)
+            .expect("load")
+            .projects
+            .search_skip
+            .is_empty()
+    );
+}

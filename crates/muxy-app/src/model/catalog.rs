@@ -63,14 +63,6 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let accepted = result.is_ok();
-        let previous_project = self.state.current_project_id();
-        if let Some(project) = self
-            .state
-            .finish_empty_project_removal(server, operation, accepted)
-        {
-            self.receive_empty_project_removal(server, project, previous_project, result, cx);
-            return;
-        }
         let Some(pending) = self
             .state
             .project_intents(server)
@@ -128,54 +120,6 @@ impl AppModel {
         } else {
             self.replay_server_projects(server, cx);
         }
-    }
-
-    fn receive_empty_project_removal(
-        &mut self,
-        server: ServerId,
-        project: ProjectId,
-        previous_project: Option<ProjectId>,
-        result: Result<u64, ClientError>,
-        cx: &mut Context<Self>,
-    ) {
-        match result {
-            Ok(revision) => {
-                if let Some(runtime) = self.servers.get_mut(server) {
-                    runtime.catalog.dirty = runtime.catalog.dirty.max(revision);
-                }
-                self.save(cx);
-                if matches!(&self.overlay, Some(Overlay::Menu(menu)) if menu.restores_removed_projects())
-                {
-                    self.dismiss_overlay(cx);
-                }
-                self.sync_git(cx);
-                self.sync_extension_events(cx);
-                self.record_location();
-                self.sync_visible(cx);
-                self.forget_expired_calls(cx);
-                if previous_project != self.state.current_project_id() {
-                    self.focus_owner.request_active_pane();
-                }
-                self.refresh_catalog(server, cx);
-            }
-            Err(ClientError::Disconnected) => {
-                self.disconnect(server, cx);
-                return;
-            }
-            Err(ClientError::Server(error))
-                if matches!(
-                    error.code,
-                    ErrorCode::BadRequest | ErrorCode::Unsupported | ErrorCode::UnknownProject
-                ) =>
-            {
-                if error.code == ErrorCode::UnknownProject {
-                    self.refresh_catalog(server, cx);
-                }
-            }
-            Err(error) => self.fail(self.server_message(server, &error.to_string()), cx),
-        }
-        self.finish_empty_project_cleanup(server, project, cx);
-        cx.notify();
     }
 
     pub(super) fn receive_catalog(
@@ -318,8 +262,6 @@ impl AppModel {
         }
         self.sync_visible(cx);
         self.resume_worktree_pruning(server, cx);
-        self.settle_layout_once(server, cx);
-        self.resume_empty_project_cleanup(server, cx);
         if self
             .servers
             .get(server)
@@ -449,7 +391,6 @@ pub(super) struct Synchronization {
     pub(super) restore: Option<Vec<muxy_protocol::SessionInfo>>,
     pub(super) identified: bool,
     pub(super) replaying: bool,
-    pub(super) empty_cleanup: super::tabs::EmptyProjectCleanup,
     pub(super) cancelling: std::collections::HashSet<OperationId>,
     pub(super) cleanup_failure: Option<String>,
 }

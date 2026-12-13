@@ -10,7 +10,6 @@ use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
 use crate::model::AppModel;
-use crate::model::tab_windows::Carrier;
 
 #[derive(Clone, Copy)]
 enum Perform {
@@ -66,7 +65,7 @@ pub(super) fn header(
     let actions = actions(pane, tab, model);
     let count = u16::try_from(actions.len()).unwrap_or(u16::MAX);
     let edges = model.header_edges(id, tab);
-    let lone = matches!(edges.carries, Some(Carrier::Tab(_))) && tab.panes.len() == 1;
+    let lone = edges.carries.is_some() && tab.panes.len() == 1;
     let shown = m.spacing4()
         + m.spacing4()
         + edges.trailing
@@ -104,7 +103,7 @@ pub(super) fn header(
                 if let Some(carried) = edges.carries
                     && event.click_count == 1
                 {
-                    carry(model, carried, event.position, window, cx);
+                    model.begin_carry(carried, event.position, window, cx);
                 }
                 if let Some(float) = edges.floats {
                     model.enter_float(float, cx);
@@ -154,24 +153,6 @@ pub(super) fn header(
                 ),
         )
         .into_any_element()
-}
-
-fn carry(
-    model: &mut AppModel,
-    carried: Carrier,
-    grab: gpui::Point<gpui::Pixels>,
-    window: &mut Window,
-    cx: &mut Context<AppModel>,
-) {
-    match carried {
-        Carrier::Tab(carried) => model.begin_carry(carried, grab, window, cx),
-        Carrier::Main => super::super::titlebar::begin_window_move(
-            model,
-            &super::super::titlebar::BeginWindowMove,
-            window,
-            cx,
-        ),
-    }
 }
 
 fn open_menu(

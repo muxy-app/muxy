@@ -541,14 +541,11 @@ fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
 }
 
 #[gpui::test]
-fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_removal(
-    cx: &mut TestAppContext,
-) {
+fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let existing = project_id(&state);
-    let tab = state.open_terminal_tab(existing).expect("tab");
-    let (mut boot, requests) = stub_boot(state);
-    boot.settings.appearance.layout = muxy_app_core::settings::AppLayout::TabFocused;
+    state.open_terminal_tab(existing).expect("tab");
+    let (boot, requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
@@ -579,19 +576,5 @@ fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_remo
             Work::Attach { pane, project, directory, session: None, .. }
                 if pane == quick && project == existing && directory == home_dir
         )));
-
-        model.close_tab(tab, cx);
-        assert!(model.state.project(existing).is_some());
-        assert!(!model.state.empty_after_closing(existing, &[]));
-        assert!(!requests.try_iter().any(|(_, work)| matches!(
-            work,
-            Work::MutateProject(intent)
-                if matches!(intent.mutation, muxy_protocol::ProjectMutation::Delete(id)
-                    | muxy_protocol::ProjectMutation::DeleteIfIdle(id) if id == existing)
-        )));
-
-        model.request_close_quick_terminal(cx);
-        assert!(model.state.quick_terminal().is_none());
-        assert!(model.state.empty_after_closing(existing, &[]));
     });
 }

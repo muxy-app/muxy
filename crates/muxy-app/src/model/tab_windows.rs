@@ -18,17 +18,11 @@ use crate::views::tab_window::TabWindowView;
 
 pub(crate) mod floating;
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Carrier {
-    Main,
-    Tab(TabWindowId),
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct HeaderEdges {
     pub(crate) leading: Pixels,
     pub(crate) trailing: Pixels,
-    pub(crate) carries: Option<Carrier>,
+    pub(crate) carries: Option<TabWindowId>,
     pub(crate) floats: Option<TabWindowId>,
 }
 
@@ -157,7 +151,7 @@ impl AppModel {
 
     pub(crate) fn header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
         let Some(window) = &tab.window else {
-            return self.main_header_edges(pane, tab);
+            return HeaderEdges::default();
         };
         if !self.headers_on_top(tab) {
             return HeaderEdges::default();
@@ -193,56 +187,9 @@ impl AppModel {
         HeaderEdges {
             leading,
             trailing,
-            carries: Some(Carrier::Tab(window.id)),
+            carries: Some(window.id),
             floats: None,
         }
-    }
-
-    fn main_header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
-        let Some(x) = self.under_the_window_controls(pane, tab) else {
-            return HeaderEdges::default();
-        };
-        let navigation = crate::views::titlebar::navigation_width(self);
-        let left = self.layout_drag.geometry.last_bounds(tab.id).map_or_else(
-            || {
-                if x < 0.001 {
-                    self.sidebar_width()
-                } else {
-                    navigation
-                }
-            },
-            |bounds| f32::from(bounds.origin.x) + x * f32::from(bounds.size.width),
-        );
-        HeaderEdges {
-            leading: px((navigation - left).max(0.0)),
-            carries: Some(Carrier::Main),
-            ..HeaderEdges::default()
-        }
-    }
-
-    fn under_the_window_controls(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> Option<f32> {
-        if tab.window.is_some() || !self.main_top_bar_hidden() {
-            return None;
-        }
-        if let Some(zoomed) = tab.zoomed {
-            return (zoomed == pane).then_some(0.0);
-        }
-        let (_, [x, y, _, _]) = tab
-            .layout
-            .rects()
-            .into_iter()
-            .find(|(leaf, _)| *leaf == pane)?;
-        (y < 0.001).then_some(x)
-    }
-
-    pub(crate) fn pane_header_shown(
-        &self,
-        pane: &muxy_app_core::Pane,
-        tab: &muxy_app_core::Tab,
-    ) -> bool {
-        (self.appearance.pane_headers
-            && matches!(pane.content, muxy_app_core::PaneContent::Terminal { .. }))
-            || self.under_the_window_controls(pane.id, tab).is_some()
     }
 
     pub(crate) fn headers_on_top(&self, tab: &muxy_app_core::Tab) -> bool {
@@ -657,17 +604,6 @@ impl AppModel {
         }
     }
 
-    pub(super) fn has_pending_outbound_move(&self, server: ServerId, root: ProjectId) -> bool {
-        self.tab_windows.moving.iter().any(|((s, _), orig)| {
-            *s == server
-                && self
-                    .state
-                    .project(*orig)
-                    .map(|project| project.parent_id.unwrap_or(project.id))
-                    == Some(root)
-        })
-    }
-
     pub(crate) fn resend_session_move(
         &mut self,
         moved: SessionMove,
@@ -705,7 +641,6 @@ impl AppModel {
             Ok(()) => {
                 self.state.settle_session_move(server, session);
                 self.save(cx);
-                self.resume_empty_project_cleanup(server, cx);
                 return;
             }
             Err(error) if refused(&error) => error,
@@ -730,11 +665,7 @@ impl AppModel {
                 return;
             }
         };
-        if let Some(source) = origin.and_then(|id| self.state.project(id)) {
-            self.retire_cleanup_candidate(server, source.parent_id.unwrap_or(source.id));
-        }
         self.undo_session_move(server, session, origin, cx);
-        self.resume_empty_project_cleanup(server, cx);
         self.server_problem(
             server,
             tr!(
@@ -863,15 +794,11 @@ impl AppModel {
             self.state = previous;
             return None;
         }
-        let emptied = self.emptied_roots_after_move(&previous);
         self.dispatch_session_moves(&previous, moves, cx);
         self.refresh_open_contexts(cx);
         self.cancel_tab_and_layout_drags(cx);
         self.changed(cx);
         self.focus_owner.request_active_pane();
-        for root in emptied {
-            self.project_emptied(root, cx);
-        }
         Some(value)
     }
 
@@ -908,16 +835,6 @@ impl AppModel {
                 );
             }
         }
-    }
-
-    fn emptied_roots_after_move(&self, previous: &AppState) -> Vec<ProjectId> {
-        if self.appearance.layout != muxy_app_core::settings::AppLayout::TabFocused {
-            return Vec::new();
-        }
-        super::tabs::occupied_roots(previous)
-            .difference(&super::tabs::occupied_roots(&self.state))
-            .copied()
-            .collect()
     }
 }
 

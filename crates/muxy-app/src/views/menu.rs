@@ -40,8 +40,6 @@ const SUBMENU_GRACE: Duration = Duration::from_millis(250);
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Command {
     Tab(muxy_app_core::TabId, super::tab_menu::Action),
-    Layout(muxy_app_core::settings::AppLayout),
-    AgentsPanel(bool),
     FocusProject(Option<muxy_app_core::ProjectId>),
     SelectWorkspace(Option<muxy_app_core::WorkspaceId>),
     NewWorkspace(Option<muxy_app_core::ProjectId>),
@@ -612,15 +610,6 @@ impl AppModel {
                     }
                     Action::CloseTabs(scope) => self.close_tabs(id, scope, cx),
                 }
-            }
-            Command::Layout(layout) => self.set_layout(layout, cx),
-            Command::AgentsPanel(true) => {
-                self.toggle_agents_panel(window, cx);
-                return;
-            }
-            Command::AgentsPanel(false) => {
-                self.hide_agents_panel(window, cx);
-                return;
             }
             Command::FocusProject(project) => self.set_project_focus(project, cx),
             Command::SelectWorkspace(workspace) => self.select_workspace(workspace, cx),

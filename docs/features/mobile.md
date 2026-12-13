@@ -16,9 +16,7 @@ A phone connects in one of two ways:
 
 From the desktop app:
 
-1. Open **Settings → Servers** with **Manage Servers…** in the sidebar's
-   **Servers** popover. Under **Clients**, turn on **Allow
-   clients**.
+1. Open **Settings → Clients** and turn on **Allow clients**.
 2. Under **Pair a client**, choose **Show Pairing Code**.
 3. Scan the code with the Muxy app.
 
@@ -36,14 +34,14 @@ muxy mobile pair
 - The code lists your computer's addresses. If phones reach it by another name,
   such as a cloud server's public name, put it first:
   `muxy mobile pair --address devbox.example.com`.
-- Phones connect on port `7419` by default. Change it in **Settings → Servers**
+- Phones connect on port `7419` by default. Change it in **Settings → Clients**
   or with `muxy mobile enable --port <port>`.
 
 ## Manage phones
 
 | Task | Desktop | CLI |
 | --- | --- | --- |
-| See status and phones | **Clients** in **Settings → Servers** | `muxy mobile` |
+| See status and phones | **Settings → Clients** | `muxy mobile` |
 | Revoke a phone | **Revoke** next to it | `muxy mobile revoke <id>` |
 | Turn access off | **Allow clients** off | `muxy mobile disable` |
 | Turn push notifications on or off | **Push notifications** | `muxy mobile push on\|off` |
@@ -59,8 +57,8 @@ terminal.
 
 - They're off until you turn them on, on both sides. A computer that already
   had them on before this change keeps that setting.
-  - On the computer, with **Push notifications** under **Settings → Servers →
-    Clients**, shown while **Allow clients** is on, or `muxy mobile push on`.
+  - On the computer, with **Push notifications** under **Settings → Clients**,
+    shown while **Allow clients** is on, or `muxy mobile push on`.
     Muxy explains how the relay works and asks before turning them on.
   - In the Muxy app, for each computer it is paired with. A phone that asks
     while the computer has them off is told they're off there, and registers

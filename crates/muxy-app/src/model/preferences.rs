@@ -37,7 +37,6 @@ pub(crate) enum Change {
     Tips(bool),
     SidebarHeader(bool),
     SidebarFooter(bool),
-    Layout(muxy_app_core::settings::AppLayout),
     ConfirmProcess(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
     Terminal(&'static str, String),
@@ -226,14 +225,39 @@ impl AppModel {
     }
 
     pub(crate) fn show_servers_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_settings_page(crate::views::settings::Category::RemoteServers, window, cx);
+    }
+
+    pub(crate) fn show_local_server_settings(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_settings_page(crate::views::settings::Category::LocalServer, window, cx);
+    }
+
+    pub(crate) fn show_clients_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show_settings_page(crate::views::settings::Category::Clients, window, cx) {
+            self.client_access.show_page();
+            self.sync_clients_page(true, cx);
+        }
+    }
+
+    fn show_settings_page(
+        &mut self,
+        category: crate::views::settings::Category,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if !self.show_settings(window, cx) {
-            return;
+            return false;
         }
         if let Some(settings) = &self.settings_tab {
-            settings.view.update(cx, SettingsView::show_servers);
+            settings
+                .view
+                .update(cx, |view, cx| view.show_page(category, cx));
         }
-        self.client_access.show_page();
-        self.sync_servers_page(true, cx);
+        true
     }
 
     pub(crate) fn show_settings_category(
@@ -244,7 +268,9 @@ impl AppModel {
     ) {
         use crate::views::settings::Category;
         match category {
-            Category::Servers => self.show_servers_settings(window, cx),
+            Category::RemoteServers => self.show_servers_settings(window, cx),
+            Category::LocalServer => self.show_local_server_settings(window, cx),
+            Category::Clients => self.show_clients_settings(window, cx),
             Category::Extensions => self.show_extensions_settings(window, cx),
             Category::About => self.show_about_settings(window, cx),
             category => {
@@ -326,10 +352,15 @@ impl AppModel {
             |model, _, cx| crate::views::servers_page::render(model, cx),
             cx,
         );
+        let clients = crate::views::cached::CachedView::new(
+            |model, _, cx| crate::views::clients::render(model, cx),
+            cx,
+        );
         let view = cx.new(|cx| {
             let mut view = SettingsView::new(snapshot, self.theme.clone(), self.metrics, cx);
             view.extensions = Some(extensions);
             view.servers = Some(servers);
+            view.clients = Some(clients);
             view.set_backup_pending(self.path.with_file_name("pending-import.muxy").exists());
             view
         });
@@ -726,13 +757,6 @@ impl AppModel {
                 settings.appearance.sidebar_footer_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
-            Change::Layout(layout) => {
-                if self.appearance.layout != layout {
-                    settings.appearance.layout = layout;
-                    settings.appearance =
-                        settings.appearance.save_changes(&self.appearance, &path)?;
-                }
-            }
             Change::ConfirmProcess(value) => {
                 settings.window.confirm_running_process = value;
                 settings.save_window(&path)?;
@@ -937,12 +961,8 @@ impl AppModel {
             || self.appearance.light_theme != settings.appearance.light_theme
             || self.appearance.interface_size != settings.appearance.interface_size;
         let language_changed = self.appearance.language != settings.appearance.language;
-        let layout_changed = self.appearance.layout != settings.appearance.layout;
         self.appearance = settings.appearance.clone();
         self.settings = settings;
-        if layout_changed {
-            self.layout_changed(cx);
-        }
         self.sync_agents_panel(cx);
         self.sync_agent_sessions(cx);
         self.filter_agent_sessions(cx);
@@ -1514,7 +1534,6 @@ fn change_id(change: &Change) -> &str {
         Change::Tips(_) => "tips",
         Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",
-        Change::Layout(_) => "sidebar-layout",
         Change::ConfirmProcess(_) => "confirm-process",
         Change::CloseBehavior(_) => "close-behavior",
         Change::FileRule { .. } | Change::RemoveFileRule(_) | Change::MoveFileRule(..) => {

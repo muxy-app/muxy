@@ -4,7 +4,6 @@ use gpui::{
     ParentElement, Pixels, Point, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
     Window, div, point, px,
 };
-use muxy_app_core::settings::AppLayout;
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
@@ -285,7 +284,6 @@ pub(crate) fn navigation(
     let theme = &model.theme;
     let toggle = sidebar_toggle(model, cx);
     let arrows = model.appearance.top_bar_buttons_visible;
-    let floating = model.main_top_bar_hidden() && sidebar_width < navigation_width(model);
     background("titlebar-navigation")
         .occlude()
         .absolute()
@@ -297,12 +295,13 @@ pub(crate) fn navigation(
         .items_center()
         .justify_end()
         .pr(m.spacing4())
-        .bg(if model.sidebar_docks_expanded() || floating {
+        .bg(if model.sidebar_docks_expanded() {
             gpui::transparent_black()
         } else {
             theme.bg
         })
-        .when(!floating, |bar| bar.border_r_1().border_color(theme.border))
+        .border_r_1()
+        .border_color(theme.border)
         .map(|bar| top_corners(bar, window, true, false))
         .map(|bar| {
             if cfg!(target_os = "linux") {
@@ -331,61 +330,23 @@ pub(crate) fn navigation(
                     bar.child(arrow(model, false, cx))
                         .child(arrow(model, true, cx))
                 })
-                .children(new_project_button(model, cx))
             } else {
                 bar.justify_between()
                     .pl(toggle_inset(m))
                     .child(toggle)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(m.spacing1())
-                            .when(arrows, |group| {
-                                group
-                                    .child(arrow(model, false, cx))
-                                    .child(arrow(model, true, cx))
-                            })
-                            .children(new_project_button(model, cx)),
-                    )
+                    .when(arrows, |bar| {
+                        bar.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(m.spacing1())
+                                .child(arrow(model, false, cx))
+                                .child(arrow(model, true, cx)),
+                        )
+                    })
             }
         })
         .into_any_element()
-}
-
-fn new_project_shown(model: &AppModel) -> bool {
-    model.appearance.layout == AppLayout::TabFocused
-}
-
-fn new_project_button(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Div> {
-    if !new_project_shown(model) {
-        return None;
-    }
-    let m = model.metrics;
-    let theme = &model.theme;
-    Some(
-        div()
-            .debug_selector(|| "titlebar-new-project".into())
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                muxy_ui::components::IconButton::new(
-                    "titlebar-new-project",
-                    tr!("New Project"),
-                    Icon::Plus,
-                    m.font_body(),
-                    m.scaled(22.0),
-                    theme.fg_muted,
-                    theme.fg,
-                )
-                .tooltip(theme)
-                .on_click(cx.listener(|model, _, window, cx| {
-                    cx.stop_propagation();
-                    if model.new_project_in_home(cx).is_some() {
-                        model.focus_active(window, cx);
-                    }
-                })),
-            ),
-    )
 }
 
 fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
@@ -439,27 +400,19 @@ fn toggle_inset(m: Metrics) -> Pixels {
     }
 }
 
-pub(crate) fn navigation_width(model: &AppModel) -> f32 {
+pub(super) fn navigation_width(model: &AppModel) -> f32 {
     let m = model.metrics;
     let arrows = model.appearance.top_bar_buttons_visible;
     let button = m.scaled(22.0);
-    let plus = if new_project_shown(model) {
-        button + m.spacing1()
-    } else {
-        px(0.0)
-    };
     let width = if cfg!(target_os = "linux") {
-        m.sidebar_collapsed_width() + m.scaled(52.0) + plus
-            - if arrows { px(0.0) } else { button * 2.0 }
+        m.sidebar_collapsed_width() + m.scaled(52.0) - if arrows { px(0.0) } else { button * 2.0 }
     } else {
         let arrows = if arrows {
             m.spacing4() + button * 2.0 + m.spacing1()
-        } else if new_project_shown(model) {
-            m.spacing4() - m.spacing1()
         } else {
             px(0.0)
         };
-        toggle_inset(m) + button + arrows + plus + m.spacing4()
+        toggle_inset(m) + button + arrows + m.spacing4()
     };
     f32::from(width)
 }

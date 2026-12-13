@@ -24,8 +24,8 @@ pub use worktrees::{
 
 pub use appearance::{
     AgentSessionsPosition, AgentsPanelDensity, AgentsPanelDock, AgentsPanelGrouping,
-    AgentsPanelIcon, AppLayout, Appearance, ExtensionsLayout, HostFilter, InterfaceSize,
-    ProjectOrder, SidebarCollapsedStyle,
+    AgentsPanelIcon, Appearance, ExtensionsLayout, HostFilter, InterfaceSize, ProjectOrder,
+    SidebarCollapsedStyle,
 };
 pub use browser::BrowserSettings;
 pub use chord::KeyChord;

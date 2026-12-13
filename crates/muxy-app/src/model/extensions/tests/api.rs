@@ -452,24 +452,20 @@ fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
+fn extensions_drive_the_window_and_report_it(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("a tab");
     let (view, cx) = open(state, cx);
     view.update(cx, AppModel::sync_extension_events);
     sent_since(&view, cx);
 
+    let shown = call(&view, cx, "ui.state", json!({})).expect("state")["sidebar"] == true;
     assert_eq!(
-        call(&view, cx, "ui.setLayout", json!({"layout": "tab"})),
-        Ok(Value::Null)
-    );
-    assert_eq!(
-        call(&view, cx, "ui.setSidebar", json!({"visible": false})),
+        call(&view, cx, "ui.setSidebar", json!({"visible": !shown})),
         Ok(Value::Null)
     );
     let state = call(&view, cx, "ui.state", json!({})).expect("state");
-    assert_eq!(state["layout"], "tab");
-    assert_eq!(state["sidebar"], false);
+    assert_eq!(state["sidebar"], !shown);
     assert!(sent_since(&view, cx).contains(&"ui.changed".to_owned()));
 
     assert_eq!(
@@ -477,23 +473,6 @@ fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
         Ok(Value::Null)
     );
     view.read_with(cx, |model, _| assert!(!model.appearance.sidebar_expanded));
-    assert_eq!(
-        call(&view, cx, "ui.setLayout", json!({"layout": "project"})),
-        Ok(Value::Null)
-    );
-    assert_eq!(
-        call(&view, cx, "ui.setLayout", json!({"layout": "agents"})),
-        Ok(Value::Null)
-    );
-    let state = call(&view, cx, "ui.state", json!({})).expect("state");
-    assert_eq!(
-        state["layout"], "tab",
-        "older extensions still reach a layout"
-    );
-    assert_eq!(
-        call(&view, cx, "ui.setLayout", json!({"layout": "grid"})),
-        Err("invalid layout 'grid'".into())
-    );
     assert_eq!(
         call(&view, cx, "ui.openSettings", json!({"section": "secrets"})),
         Err("unknown settings section 'secrets'".into())

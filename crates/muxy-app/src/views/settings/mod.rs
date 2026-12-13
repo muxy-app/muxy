@@ -65,14 +65,16 @@ pub(crate) enum Category {
     Keyboard,
     Commands,
     Browser,
-    Servers,
+    LocalServer,
+    RemoteServers,
+    Clients,
     Extensions,
     Backup,
     About,
 }
 
 impl Category {
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::General,
         Self::QuickTerminal,
         Self::Composer,
@@ -81,7 +83,9 @@ impl Category {
         Self::Commands,
         Self::Terminal,
         Self::Browser,
-        Self::Servers,
+        Self::LocalServer,
+        Self::RemoteServers,
+        Self::Clients,
         Self::Extensions,
         Self::Ai,
         Self::Backup,
@@ -99,7 +103,9 @@ impl Category {
             Self::Keyboard => tr_key!("Keyboard"),
             Self::Commands => tr_key!("Commands"),
             Self::Browser => tr_key!("Browser"),
-            Self::Servers => tr_key!("Servers"),
+            Self::LocalServer => tr_key!("Local Server"),
+            Self::RemoteServers => tr_key!("Remote Servers"),
+            Self::Clients => tr_key!("Clients"),
             Self::Extensions => tr_key!("Extensions"),
             Self::Backup => tr_key!("Backup & Restore"),
             Self::About => tr_key!("About"),
@@ -153,6 +159,7 @@ pub(crate) struct SettingsView {
     backup_status: String,
     pub(crate) extensions: Option<Entity<extensions::ExtensionsView>>,
     pub(crate) servers: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
+    pub(crate) clients: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
     navigation_view: Entity<super::cached::CachedView<Self>>,
     content_view: Entity<super::cached::CachedView<Self>>,
     quick_recording: Option<(muxy_ui::quick_terminal::ShortcutRecording, gpui::Task<()>)>,
@@ -193,6 +200,11 @@ impl EventEmitter<SettingsEvent> for SettingsView {}
 
 #[cfg(test)]
 impl SettingsView {
+    #[cfg(unix)]
+    pub(crate) fn category(&self) -> Category {
+        self.category
+    }
+
     pub(crate) fn scale(&self) -> (u32, u32) {
         (
             self.layout_metrics.multiplier().to_bits(),
@@ -254,6 +266,7 @@ impl SettingsView {
             backup_status: String::new(),
             extensions: None,
             servers: None,
+            clients: None,
             navigation_view: super::cached::CachedView::new(
                 |view, window, cx| view.navigation(window, cx),
                 cx,
@@ -592,18 +605,20 @@ impl SettingsView {
         cx.notify();
     }
 
-    pub(crate) fn show_servers(&mut self, cx: &mut Context<Self>) {
-        self.category = Category::Servers;
+    pub(crate) fn show_page(&mut self, category: Category, cx: &mut Context<Self>) {
+        self.category = category;
         self.section = None;
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |input, cx| input.set_text("", cx));
-        cx.emit(SettingsEvent::ReadServer);
+        if category == Category::LocalServer {
+            cx.emit(SettingsEvent::ReadServer);
+        }
         cx.notify();
     }
 
-    pub(crate) fn servers_shown(&self) -> bool {
-        self.category == Category::Servers && self.query.is_empty()
+    pub(crate) fn clients_shown(&self) -> bool {
+        self.category == Category::Clients && self.query.is_empty()
     }
 
     fn matches(&self, category: Category, label: &str) -> bool {
@@ -638,7 +653,7 @@ impl SettingsView {
 
     fn configuration_file(&self) -> &'static str {
         match self.category {
-            Category::Servers => "server.toml",
+            Category::LocalServer | Category::Clients => "server.toml",
             Category::Terminal => "terminal.toml",
             _ => "settings.toml",
         }

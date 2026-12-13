@@ -350,7 +350,7 @@ fn hovering_shows(cx: &mut VisualTestContext, selector: String, expected: &str) 
 
 #[gpui::test]
 fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut TestAppContext) {
-    use muxy_app_core::settings::{AppLayout, SidebarCollapsedStyle};
+    use muxy_app_core::settings::SidebarCollapsedStyle;
 
     let mut state = state_with_home();
     let home = home_project(&state).id;
@@ -360,7 +360,6 @@ fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut 
     let name = "Alpha project with a complete display name";
     state.rename_project(project, name).expect("rename");
     let (mut boot, _requests) = stub_boot(state);
-    boot.settings.appearance.layout = AppLayout::ProjectFocused;
     boot.settings.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Icons;
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.simulate_resize(size(px(1200.0), px(800.0)));

@@ -22,10 +22,7 @@ pub(crate) struct LayoutDragState {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct TabGeometry {
-    drawn: Rc<RefCell<Vec<Placement>>>,
-    last: Rc<RefCell<Vec<Placement>>>,
-}
+pub(crate) struct TabGeometry(Rc<RefCell<Vec<Placement>>>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Placement {
@@ -37,24 +34,11 @@ pub(crate) struct Placement {
 
 impl TabGeometry {
     pub(crate) fn clear(&self, window: WindowId) {
-        let mut drawn = self.drawn.borrow_mut();
-        let mut last = self.last.borrow_mut();
-        last.retain(|entry| entry.window != window);
-        last.extend(drawn.iter().filter(|entry| entry.window == window));
-        drawn.retain(|entry| entry.window != window);
+        self.0.borrow_mut().retain(|entry| entry.window != window);
     }
 
-    pub(crate) fn set(
-        &self,
-        window: WindowId,
-        tab: TabId,
-        bounds: Bounds<Pixels>,
-        scale: f32,
-    ) -> bool {
-        self.last
-            .borrow_mut()
-            .retain(|entry| entry.tab != tab || entry.window == window);
-        let mut entries = self.drawn.borrow_mut();
+    pub(crate) fn set(&self, window: WindowId, tab: TabId, bounds: Bounds<Pixels>, scale: f32) {
+        let mut entries = self.0.borrow_mut();
         entries.retain(|entry| entry.tab != tab);
         entries.push(Placement {
             window,
@@ -62,15 +46,6 @@ impl TabGeometry {
             bounds,
             scale,
         });
-        self.last_bounds(tab) != Some(bounds)
-    }
-
-    pub(crate) fn last_bounds(&self, tab: TabId) -> Option<Bounds<Pixels>> {
-        self.last
-            .borrow()
-            .iter()
-            .find(|entry| entry.tab == tab)
-            .map(|entry| entry.bounds)
     }
 
     pub(crate) fn get(&self, tab: TabId) -> Option<(Bounds<Pixels>, f32)> {
@@ -78,7 +53,7 @@ impl TabGeometry {
     }
 
     pub(crate) fn placement(&self, tab: TabId) -> Option<Placement> {
-        self.drawn
+        self.0
             .borrow()
             .iter()
             .copied()
@@ -86,7 +61,7 @@ impl TabGeometry {
     }
 
     pub(crate) fn at(&self, window: WindowId, position: Point<Pixels>) -> Option<Placement> {
-        self.drawn
+        self.0
             .borrow()
             .iter()
             .rev()

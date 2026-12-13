@@ -4,7 +4,6 @@ use muxy_protocol::{
 };
 
 use super::groups::press;
-use super::tab::open_tab;
 use super::*;
 
 fn now() -> u64 {
@@ -58,7 +57,10 @@ fn servers_tab(
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, connect_local);
     work(&requests);
-    open_tab(&view, cx);
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| model.show_clients_settings(window, cx));
+    });
+    cx.run_until_parked();
     assert!(
         work(&requests)
             .iter()
@@ -90,11 +92,7 @@ fn the_page_shows_access_and_its_port(cx: &mut TestAppContext) {
             Some("7419".into())
         );
     });
-    for selector in [
-        "clients-this-computer",
-        "clients-access-row",
-        "clients-status",
-    ] {
+    for selector in ["clients-tab", "clients-access-row", "clients-status"] {
         assert!(
             cx.debug_bounds(selector).is_some(),
             "{selector} is on screen"
@@ -103,16 +101,9 @@ fn the_page_shows_access_and_its_port(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_page_holds_this_computers_server_and_pairs_only_once_clients_are_allowed(
-    cx: &mut TestAppContext,
-) {
+fn the_page_pairs_only_once_clients_are_allowed(cx: &mut TestAppContext) {
     let (view, cx, _) = servers_tab(cx, access(false, None, Vec::new()));
-    for selector in ["settings-row-server", "clients-access-row", "servers-add"] {
-        assert!(
-            cx.debug_bounds(selector).is_some(),
-            "{selector} is on screen"
-        );
-    }
+    assert!(cx.debug_bounds("clients-access-row").is_some());
     for selector in [
         "clients-status-row",
         "clients-pair-row",
@@ -386,13 +377,13 @@ fn leaving_the_page_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut
         model.receive_pairing(Ok(offer(now() + 300)), cx);
     });
     work(&requests);
-    press(cx, "settings-category-General".into());
+    press(cx, "settings-category-Remote Servers".into());
     assert!(cancels_code(&sent(&requests)), "the code was only shown");
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
     work(&requests);
-    press(cx, "settings-category-Servers".into());
+    press(cx, "settings-category-Clients".into());
     assert!(reads_access(&sent(&requests)));
 }
 
@@ -474,7 +465,7 @@ fn focusing_a_split_beside_settings_keeps_a_shown_code(cx: &mut TestAppContext) 
                 .active_pane()
                 .is_some_and(|pane| model.state.is_settings_pane(pane))
         );
-        model.sync_servers_page(false, cx);
+        model.sync_clients_page(false, cx);
     });
     cx.run_until_parked();
     assert!(
@@ -558,7 +549,7 @@ fn copying_the_link_away_from_the_page_copies_in_place(cx: &mut TestAppContext) 
     view.update(cx, |model, cx| model.receive_pairing(Ok(code.clone()), cx));
     cx.run_until_parked();
     assert_eq!(clipboard(cx), Some(code.invite.to_link()));
-    view.update(cx, |model, cx| model.sync_servers_page(false, cx));
+    view.update(cx, |model, cx| model.sync_clients_page(false, cx));
     view.read_with(cx, |model, _| {
         assert!(model.state.settings_tab().is_none(), "no tab opens");
         assert_eq!(model.notice.as_deref(), Some("Pairing link copied"));

@@ -114,10 +114,16 @@ impl Profile {
     ) -> Result<T> {
         super::document::edit_document(&self.settings_path(), |document| {
             let changed = change(document)?;
-            let settings: Settings = toml::Value::Table(document.clone()).try_into()?;
-            settings.validate()?;
+            let admitted = Settings::admit(document.clone())?;
+            let settings = admitted.value;
             settings.validate_command_shortcuts(terminal)?;
-            check_kept(segments, &to_table(&settings, "settings.toml")?, document)?;
+            check_used(
+                segments,
+                &admitted.kept,
+                &to_table(&settings, "settings.toml")?,
+                document,
+                |path| rejects_text::<Settings>(&admitted.kept, path),
+            )?;
             Ok(changed)
         })
         .map_err(|error| Error::new(key, error))
@@ -139,8 +145,14 @@ impl Profile {
                 .map_err(|error| Error::new(key, error))?;
             next.native_source()?;
             settings.validate_command_shortcuts(&next)?;
-            check_kept(segments, &to_table(&next, "terminal.toml")?, &table)
-                .map_err(|error| Error::new(key, error))?;
+            check_used(
+                segments,
+                &table,
+                &to_table(&next, "terminal.toml")?,
+                &table,
+                |path| rejects_text::<TerminalSettings>(&table, path),
+            )
+            .map_err(|error| Error::new(key, error))?;
             *terminal = next;
             Ok(())
         })?;
@@ -226,7 +238,7 @@ fn refuse_read_only(key: &str, segments: &[String]) -> Result<()> {
     {
         return Err(Error::new(
             key,
-            "is managed in Settings → Devices and can't be changed here",
+            "is managed in Settings → Remote Servers and can't be changed here",
         ));
     }
     Ok(())
@@ -306,26 +318,61 @@ fn remove(table: &mut toml::Table, segments: &[String]) -> bool {
     removed
 }
 
-fn check_kept(
+fn check_used(
     segments: &[String],
+    kept: &toml::Table,
     saved: &toml::Table,
     edited: &toml::Table,
+    known: impl Fn(&[String]) -> bool,
 ) -> std::result::Result<(), String> {
     let Some(value) = lookup_table(edited, segments) else {
         return Ok(());
     };
-    let empty = match value {
-        toml::Value::Array(items) => items.is_empty(),
-        toml::Value::Table(table) => table.is_empty(),
-        _ => false,
-    };
-    if !empty && lookup_table(saved, segments).is_none() {
+    let mut path = segments.to_vec();
+    let used = lookup_table(kept, segments) == Some(value)
+        && covers(lookup_table(saved, segments), value, &mut path, &known);
+    if !used {
         return Err(
             "is not a setting, or that value isn't allowed; run `muxy config list` to see every setting"
                 .to_owned(),
         );
     }
     Ok(())
+}
+
+fn covers(
+    saved: Option<&toml::Value>,
+    edited: &toml::Value,
+    path: &mut Vec<String>,
+    known: &impl Fn(&[String]) -> bool,
+) -> bool {
+    match (saved, edited) {
+        (None, toml::Value::Array(items)) if items.is_empty() => known(path),
+        (None, toml::Value::Table(table)) if table.is_empty() => known(path),
+        (Some(toml::Value::Table(saved)), toml::Value::Table(edited)) => {
+            edited.iter().all(|(key, value)| {
+                path.push(key.clone());
+                let covered = covers(saved.get(key), value, path, known);
+                path.pop();
+                covered
+            })
+        }
+        (Some(toml::Value::Array(saved)), toml::Value::Array(edited)) => {
+            saved.len() == edited.len()
+                && saved
+                    .iter()
+                    .zip(edited)
+                    .all(|(saved, value)| covers(Some(saved), value, path, known))
+        }
+        (None, _) | (Some(_), toml::Value::Table(_) | toml::Value::Array(_)) => false,
+        (Some(_), _) => true,
+    }
+}
+
+fn rejects_text<T: serde::de::DeserializeOwned>(base: &toml::Table, path: &[String]) -> bool {
+    let mut probe = base.clone();
+    insert(&mut probe, path, toml::Value::String(String::new())).is_ok()
+        && toml::Value::Table(probe).try_into::<T>().is_err()
 }
 
 fn lookup_table<'a>(table: &'a toml::Table, segments: &[String]) -> Option<&'a toml::Value> {

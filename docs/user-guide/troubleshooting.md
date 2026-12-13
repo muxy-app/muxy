@@ -16,8 +16,9 @@ Common problems and fixes. If yours isn't here, please
 
 ## The app doesn't open
 
-Usually `settings.toml` has an error or an unknown key. Start the app from a
-terminal to see why:
+Usually `settings.toml` isn't valid TOML, for example after an unfinished
+hand edit. Unknown keys and unusable values are ignored, so they are not the
+cause. Start the app from a terminal to see why:
 
 ```bash
 "/Applications/Muxy.app/Contents/MacOS/muxy-app"
@@ -60,7 +61,7 @@ If `muxy --version` shows 1.x, Muxy 1.x's CLI comes first on your `PATH`.
 
 ## A phone can't connect
 
-- Check that **Status** in **Settings → Servers** says it is listening.
+- Check that **Status** in **Settings → Clients** says it is listening.
 - On macOS, allow `muxy-server` if the firewall asks.
 - On iOS, allow the Muxy app to use the local network.
 - The phone must reach the computer: same network, a VPN, or an address added

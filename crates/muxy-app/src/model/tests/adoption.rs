@@ -2,7 +2,7 @@
 use super::servers::work;
 use super::servers::{connect_remote, entry, page};
 use super::*;
-use muxy_app_core::settings::{AppLayout, HostFilter};
+use muxy_app_core::settings::HostFilter;
 use muxy_protocol::{ProjectSession, ProjectSessions, SessionStatus};
 
 fn info(project: ProjectId, id: u64) -> SessionInfo {
@@ -107,15 +107,15 @@ fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_ot
     let (view, cx, requests, remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         let local_home = project_id(&model.state);
-        assert!(model.project_listed(first_project(&model.state)));
-        assert!(model.project_listed(model.state.project(api).expect("api")));
+        assert!(model.project_shown(first_project(&model.state)));
+        assert!(model.project_shown(model.state.project(api).expect("api")));
         assert_eq!(model.status_server(), ServerId::local());
 
         model.select_project(api, cx);
         assert_eq!(model.status_server(), remote);
         assert_eq!(model.state.current_project_id(), Some(api));
         assert!(
-            model.project_listed(first_project(&model.state)),
+            model.project_shown(first_project(&model.state)),
             "nothing switches"
         );
         model.receive(listing(remote, api, Vec::new()), cx);
@@ -737,39 +737,19 @@ fn the_sidebar_collapsed_to_icons_shows_no_server_headings(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn tab_focused_opens_a_tab_when_hiding_hosts_leaves_the_sidebar_empty(cx: &mut TestAppContext) {
-    for online in [false, true] {
-        let (remote, api) = (ServerId::new(), ProjectId::new());
-        let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
-        view.update(cx, |model, cx| {
-            model.state.open_terminal_tab(api).expect("remote tab");
-            model.set_layout(AppLayout::TabFocused, cx);
-        });
-        cx.run_until_parked();
-        let local_tabs = |model: &AppModel| -> usize {
-            model
-                .state
-                .projects()
-                .iter()
-                .filter(|project| project.server_id.is_local())
-                .map(|project| project.tabs.len())
-                .sum()
-        };
-        view.read_with(cx, |model, _| assert_eq!(local_tabs(model), 0));
-        view.update(cx, |model, cx| {
-            if online {
-                model.set_host_filter(HostFilter::Online, cx);
-                model.disconnect(remote, cx);
-            } else {
-                model.toggle_host(remote, cx);
-            }
-        });
-        cx.run_until_parked();
-        view.read_with(cx, |model, _| {
-            assert!(!model.server_shown(remote), "online: {online}");
-            assert_eq!(local_tabs(model), 1, "online: {online}");
-            let current = model.state.current_project().expect("current");
-            assert!(current.server_id.is_local());
-        });
-    }
+fn hiding_the_current_server_returns_to_the_project_shown_before(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        let first = first_project(&model.state).id;
+        let second = model
+            .state
+            .add_project(ServerId::local(), crate::test_support::project_directory())
+            .expect("project");
+        model.select_project(second, cx);
+        model.select_project(api, cx);
+        model.toggle_host(remote, cx);
+        assert_ne!(first, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
+    });
 }

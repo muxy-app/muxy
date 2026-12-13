@@ -365,7 +365,7 @@ fn remap_layout(layout: &mut Layout, panes: &BTreeMap<PaneId, PaneId>) {
 
 pub fn remap_settings(source: &str, imported: &AppState, restored: &AppState) -> Result<String> {
     super::settings_source(&remap_project_settings(
-        toml::from_str(source)?,
+        crate::settings::Settings::admit(toml::from_str(source)?)?.value,
         imported,
         restored,
     ))
@@ -398,8 +398,6 @@ pub fn remap_project_settings(
         .into_iter()
         .map(remap)
         .collect();
-    settings.appearance.tab_focused_expanded =
-        remap_keys(settings.appearance.tab_focused_expanded, |id| remap(*id));
     settings.ai.project_pr_prompts = remap_keys(settings.ai.project_pr_prompts, |id| {
         id.parse::<ProjectId>()
             .map_or_else(|_| id.clone(), |id| remap(id).to_string())

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::settings::{Appearance, Error, Keymap, Result};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Settings {
     pub ai: AiSettings,
     pub composer: super::ComposerSettings,
@@ -25,8 +25,6 @@ pub struct Settings {
     pub clipboard: ClipboardSettings,
     pub openers: OpenerSettings,
     pub browser: super::BrowserSettings,
-    #[serde(skip_serializing, rename = "privacy")]
-    pub retired_privacy: serde::de::IgnoredAny,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<super::ServerEntry>,
 }
@@ -93,7 +91,7 @@ fn commit_choices<'de, D: serde::Deserializer<'de>>(
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct PaneSettings {
     pub new_pane_directory: NewPaneDirectory,
     pub insert_path_recents: bool,
@@ -117,19 +115,15 @@ pub enum NewPaneDirectory {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct ProjectSettings {
-    #[serde(rename = "remove_on_last_tab", skip_serializing)]
-    retired_removal: Option<bool>,
-    #[serde(rename = "confirm_empty_project_removal", skip_serializing)]
-    retired_confirmation: Option<bool>,
     pub search_root: Option<PathBuf>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub search_skip: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct WindowSettings {
     pub default_size: [f32; 2],
     pub confirm_running_process: bool,
@@ -279,10 +273,16 @@ impl Settings {
             &toml::to_string_pretty(&Self::default())
                 .map_err(|error| Error::new("settings defaults", error))?,
         )?;
-        let settings: Self = toml::from_str(&source)
+        let document: toml::Table = toml::from_str(&source)
             .map_err(|error| Error::new(path.display().to_string(), error))?;
-        settings.validate()?;
-        Ok(settings)
+        Self::admit(document).map(|admitted| admitted.value)
+    }
+
+    pub(crate) fn admit(
+        document: toml::Table,
+    ) -> Result<crate::settings::document::Admitted<Self>> {
+        crate::settings::document::admit(document, |settings: &Self| settings.validate().is_ok())
+            .map_err(|error| Error::new("settings.toml", error))
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -371,13 +371,13 @@ pub(crate) fn read_or_create(path: &Path, defaults: &str) -> Result<String> {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct ClipboardSettings {
     pub copy_on_select: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct OpenerSettings {
     pub url: String,
     #[serde(skip_serializing)]

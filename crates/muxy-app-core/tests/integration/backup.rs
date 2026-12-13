@@ -38,16 +38,12 @@ fn one_x_settings_keep_unrelated_preferences_and_skip_unsupported_values() {
         settings.quick_terminal.height,
         original.quick_terminal.height
     );
-    assert_eq!(
-        settings.appearance.layout,
-        muxy_app_core::settings::AppLayout::TabFocused
-    );
     assert_eq!(settings.appearance.extension_sidebar, "workspace-nav");
     assert!(settings.appearance.rail_expanded);
     assert!(settings.composer.pinned);
     assert_eq!(settings.appearance.language, "language-packs:ko");
     assert_eq!(settings.ai.prompts["create_pr"], "My instructions");
-    assert_eq!(report.skipped.len(), 4);
+    assert_eq!(report.skipped.len(), 5);
     let source = backup::settings_source(&settings).unwrap();
     assert!(!source.contains("never-copy"));
     assert!(!source.contains("example.com"));

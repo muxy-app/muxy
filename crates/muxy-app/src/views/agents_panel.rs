@@ -63,7 +63,6 @@ fn status_glyph(
                 status,
                 m.icon_sm(),
                 Some(owner),
-                None,
                 model,
             ))
             .into_any_element(),
@@ -474,7 +473,7 @@ fn rows(
                     .flex()
                     .items_center()
                     .child(
-                        super::tab_sidebar::group_label(model.agents_location(project), model)
+                        group_label(model.agents_location(project), model)
                             .debug_selector(move || format!("agents-panel-heading-{project}")),
                     ),
             );
@@ -1191,6 +1190,16 @@ pub(crate) fn floating(
         ))
         .child(model.webview_occlusion_except(Some(model.agents_panel.owner.entity_id())));
     Some(panel.into_any_element())
+}
+
+fn group_label(text: impl Into<SharedString>, model: &AppModel) -> gpui::Div {
+    div()
+        .flex_1()
+        .min_w(px(0.0))
+        .truncate()
+        .text_size(model.metrics.font_footnote())
+        .text_color(model.theme.fg_muted)
+        .child(text.into())
 }
 
 #[cfg(test)]

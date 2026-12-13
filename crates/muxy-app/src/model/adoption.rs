@@ -17,7 +17,7 @@ impl AppModel {
             .iter()
             .filter(|project| {
                 project.server_id == server
-                    && self.project_listed(project)
+                    && self.project_shown(project)
                     && project.status() == ProjectStatus::Available
             })
             .map(|project| project.id)
