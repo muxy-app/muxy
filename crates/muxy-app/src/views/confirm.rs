@@ -110,6 +110,22 @@ pub(crate) async fn prompt_install_server(
     server_prompt(parent, &title, &tr!("Install"), &message, cx).await
 }
 
+pub(crate) async fn prompt_update_server(
+    parent: &Parent,
+    name: &str,
+    running: &str,
+    version: &str,
+    cx: &mut AsyncApp,
+) -> Result<bool, String> {
+    let title = tr!("Update Muxy on %@?", name);
+    let message = tr!(
+        "Muxy %@ is downloaded from GitHub and replaces Muxy %@ there. Running terminals keep going, and its server switches to the new version once none are running.",
+        version,
+        running
+    );
+    server_prompt(parent, &title, &tr!("Update"), &message, cx).await
+}
+
 pub(crate) async fn prompt_forget_server(
     parent: &Parent,
     name: &str,

@@ -113,7 +113,15 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     let server = model.status_server();
     let label = model.server_label(server);
     let version = model.server_version(server);
-    let error = model.server_error(server);
+    let remote = model
+        .remote_servers()
+        .into_iter()
+        .find(|remote| remote.entry.id == server);
+    let error = remote.as_ref().map_or_else(
+        || model.server_error(server).map(str::to_owned),
+        super::remote_servers::install_error,
+    );
+    let note = remote.as_ref().and_then(super::remote_servers::update_note);
     let width = m
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
@@ -149,10 +157,12 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
             div()
                 .debug_selector(|| "server-popover-error".into())
                 .text_color(theme.danger)
-                .child(accessibility::label(
-                    "server-popover-error",
-                    error.to_owned(),
-                ))
+                .child(accessibility::label("server-popover-error", error))
+        }))
+        .children(note.map(|note| {
+            div()
+                .text_color(theme.warning)
+                .child(accessibility::label("server-popover-update", note))
         }))
         .child(
             div()
@@ -218,6 +228,28 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
             .debug_selector(|| "connect-server".into()),
         );
     } else {
+        let updatable = model
+            .remote_servers()
+            .iter()
+            .find(|remote| remote.entry.id == model.status_server())
+            .is_some_and(super::remote_servers::can_update);
+        if updatable {
+            actions = actions.child(
+                controls::button(
+                    Style { theme, metrics: &m },
+                    "update-project-server",
+                    controls::Button::secondary(&tr!("Update Muxy…")),
+                    cx.listener(|model, _, window, cx| {
+                        model.confirm_update_server(
+                            model.status_server(),
+                            window.window_handle(),
+                            cx,
+                        );
+                    }),
+                )
+                .debug_selector(|| "update-project-server".into()),
+            );
+        }
         let restartable = model.restartable(model.status_server());
         for (restart, id, label) in [
             (true, "restart-project-server", tr!("Restart server…")),

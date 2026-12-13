@@ -1254,7 +1254,12 @@
 "Music Note List" = "Music Note List";
 "Muxy %@" = "Muxy %@";
 "Muxy %@ is downloaded from GitHub and installed in ~/.local/bin on %@. It needs curl and glibc 2.35 or newer there." = "Muxy %@ is downloaded from GitHub and installed in ~/.local/bin on %@. It needs curl and glibc 2.35 or newer there.";
+"Muxy %@ is downloaded from GitHub and replaces Muxy %@ there. Running terminals keep going, and its server switches to the new version once none are running." = "Muxy %@ is downloaded from GitHub and replaces Muxy %@ there. Running terminals keep going, and its server switches to the new version once none are running.";
+"Muxy %@ is installed there. Its server switches to it once no terminals are running there." = "Muxy %@ is installed there. Its server switches to it once no terminals are running there.";
 "Muxy %@ requires a server restart. You can update automatically when all terminal sessions end, or end them now. Terminal panes will close. App-only panes and settings will remain." = "Muxy %@ requires a server restart. You can update automatically when all terminal sessions end, or end them now. Terminal panes will close. App-only panes and settings will remain.";
+"Muxy %@ there is older than this app." = "Muxy %@ there is older than this app.";
+"Muxy %@ there is older than this app. Update %@ with the tool that installed it." = "Muxy %@ there is older than this app. Update %@ with the tool that installed it.";
+"Muxy %@ there is older than this app. Update Muxy on that computer." = "Muxy %@ there is older than this app. Update Muxy on that computer.";
 "Muxy %@ will install and restart the app when all terminal sessions end. Currently %lld sessions are running, including idle shells and detached sessions." = "Muxy %@ will install and restart the app when all terminal sessions end. Currently %lld sessions are running, including idle shells and detached sessions.";
 "Muxy 1.x has no projects or workspaces to import." = "Muxy 1.x has no projects or workspaces to import.";
 "Muxy 1.x was imported. Check these items:" = "Muxy 1.x was imported. Check these items:";
@@ -2208,7 +2213,9 @@
 "Update" = "Update";
 "Update Muxy on %@ to browse its files." = "Update Muxy on %@ to browse its files.";
 "Update Muxy on %@: %@" = "Update Muxy on %@: %@";
+"Update Muxy on %@?" = "Update Muxy on %@?";
 "Update Muxy to see this status" = "Update Muxy to see this status";
+"Update Muxy…" = "Update Muxy…";
 "Update When Sessions End" = "Update When Sessions End";
 "Update all" = "Update all";
 "Update and End All Sessions?" = "Update and End All Sessions?";
@@ -2218,6 +2225,7 @@
 "Update and restart app…" = "Update and restart app…";
 "Update available" = "Update available";
 "Update download checksum mismatch" = "Update download checksum mismatch";
+"Update failed: %@" = "Update failed: %@";
 "Update feed is too large" = "Update feed is too large";
 "Update from %@" = "Update from %@";
 "Update pull request branch?" = "Update pull request branch?";

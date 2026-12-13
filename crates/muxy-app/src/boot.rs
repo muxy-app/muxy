@@ -383,6 +383,7 @@ pub(crate) enum Work {
     CheckServerUpdate {
         replace: bool,
     },
+    RestartIfIdle,
     Attach {
         tag: u64,
         pane: PaneId,
@@ -482,6 +483,7 @@ impl Work {
             Self::StopServer { .. } => "StopServer",
             Self::PrepareUpdate { .. } => "PrepareUpdate",
             Self::CheckServerUpdate { .. } => "CheckServerUpdate",
+            Self::RestartIfIdle => "RestartIfIdle",
             Self::Attach { .. } => "Attach",
             Self::References(..) => "References",
             Self::Discard(..) => "Discard",
@@ -570,6 +572,7 @@ pub(crate) enum Update {
     PreparedForInstall(Result<Option<muxy_core::file_lock::FileLock>, ClientError>),
     ServerInfo(muxy_protocol::ServerInfo, Vec<muxy_protocol::Feature>),
     ServerChecked(Result<ServerUpdate, ClientError>),
+    RestartedIfIdle(Result<bool, ClientError>),
     ConnectFailed(String, Option<muxy_client::RemoteReason>),
     Attached {
         pane: PaneId,
@@ -1131,6 +1134,7 @@ fn rejected(work: Work, error: ClientError) -> Update {
         },
         Work::PrepareUpdate { .. } => Update::PreparedForInstall(Err(error)),
         Work::CheckServerUpdate { .. } => Update::ServerChecked(Err(error)),
+        Work::RestartIfIdle => Update::RestartedIfIdle(Err(error)),
         Work::Attach { pane, session, .. } => Update::AttachFailed {
             pane,
             session,
@@ -1292,6 +1296,9 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
             return Some(Update::ServerChecked(target.socket().and_then(|socket| {
                 crate::server::check_update(client, socket, replace)
             })));
+        }
+        Work::RestartIfIdle => {
+            return Some(Update::RestartedIfIdle(client.stop_server_if_idle()));
         }
         Work::Flush => return Some(Update::Flushed),
         Work::Search {

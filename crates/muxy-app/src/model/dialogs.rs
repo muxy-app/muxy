@@ -25,6 +25,7 @@ pub(crate) enum Question {
     ResetPush(DeviceId),
     ForgetServers(Vec<ServerId>),
     InstallServer(ServerId),
+    UpdateServer(ServerId),
     InstallFormServer(String),
 }
 

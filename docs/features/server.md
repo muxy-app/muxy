@@ -22,7 +22,8 @@ flowchart LR
   `muxy server stop --force`.
 - Muxy never restarts it on its own while terminals are running. After an
   update, the desktop app replaces this computer's server once no terminals are
-  running.
+  running. It does the same for a remote server once a newer Muxy is installed
+  there, see [Updating](remote-servers.md#updating).
 
 ## Sessions
 

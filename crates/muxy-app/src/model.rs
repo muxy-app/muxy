@@ -36,10 +36,12 @@ mod quick_terminal;
 mod reconnect;
 pub(crate) mod remote_files;
 mod remote_servers;
+mod remote_updates;
 pub(crate) use remote_servers::{
     ConnectionTest, Install, PendingRemote, RemoteIntent, RemoteServer, ServerFields, by_group,
     join_destination, released_version, split_destination,
 };
+pub(crate) use remote_updates::Outdated;
 mod server_groups;
 mod server_status;
 mod servers;
@@ -2854,6 +2856,8 @@ impl AppModel {
                 }
                 if local {
                     self.receive_server_info(info, cx);
+                } else {
+                    self.receive_remote_info(server, cx);
                 }
             }
             Update::ServerChecked(result) if local => self.receive_server_update(result, cx),
@@ -2866,6 +2870,7 @@ impl AppModel {
             Update::PreparedForInstall(result) if local => {
                 self.receive_update_prepared(result, cx);
             }
+            Update::RestartedIfIdle(result) => self.receive_idle_restart(server, &result, cx),
             Update::Search {
                 pane,
                 request,
@@ -3413,6 +3418,8 @@ impl AppModel {
                 self.refresh_session_picker(cx);
                 if local {
                     self.reconcile_server_update(cx);
+                } else {
+                    self.restart_for_update(server, cx);
                 }
             }
             ClientEvent::ServerRestarting if local => self.expect_server_restart(),
