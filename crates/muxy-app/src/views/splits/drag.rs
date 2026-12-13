@@ -51,6 +51,9 @@ impl TabGeometry {
         bounds: Bounds<Pixels>,
         scale: f32,
     ) -> bool {
+        self.last
+            .borrow_mut()
+            .retain(|entry| entry.tab != tab || entry.window == window);
         let mut entries = self.drawn.borrow_mut();
         entries.retain(|entry| entry.tab != tab);
         entries.push(Placement {

@@ -202,7 +202,7 @@ fn tab_content(tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>) -> AnyEl
                         bounds,
                         window.scale_factor(),
                     ) {
-                        window.refresh();
+                        window.request_animation_frame();
                     }
                 },
                 |_, (), _, _| {},
