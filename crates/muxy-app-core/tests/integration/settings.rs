@@ -607,6 +607,25 @@ fn legacy_project_tab_conflicts_load_without_changing_existing_bindings() -> Res
 }
 
 #[test]
+fn a_binding_that_fits_only_after_a_later_one_moves_a_default_is_kept() -> Result {
+    let fixture = Fixture::new()?;
+    let taken = ShortcutId::NewTab.definition().keys[0];
+    let path = fixture.write(
+        "settings.toml",
+        &format!(
+            "[keymap]\nclose_tab = '{taken}'\nnew_tab = 'ctrl-alt-f23'\nzz_unknown_action = 'ctrl-alt-f22'\n"
+        ),
+    )?;
+    let keymap = Settings::load(&path)?.keymap;
+    assert_eq!(keymap.chord(ShortcutId::CloseTab), Some(&taken.parse()?));
+    assert_eq!(
+        keymap.chord(ShortcutId::NewTab),
+        Some(&"ctrl-alt-f23".parse()?)
+    );
+    Ok(())
+}
+
+#[test]
 fn runtime_keymap_rebinding_reset_and_persistence_preserve_contexts_and_other_sections() -> Result {
     use muxy_core::shortcuts::ShortcutSettings;
     let fixture = Fixture::new()?;

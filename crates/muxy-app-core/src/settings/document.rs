@@ -141,8 +141,31 @@ pub(crate) fn admit<T: DeserializeOwned>(
         });
     }
     let mut kept = toml::Table::new();
+    let mut rejected = Vec::new();
     for (key, value) in source {
-        admit_entry(&mut kept, &[key], value, &|table| fits(table).is_some());
+        admit_entry(
+            &mut kept,
+            &[key],
+            value,
+            &|table| fits(table).is_some(),
+            &mut rejected,
+        );
+    }
+    loop {
+        let pending = std::mem::take(&mut rejected);
+        let count = pending.len();
+        for (path, value) in pending {
+            admit_entry(
+                &mut kept,
+                &path,
+                value,
+                &|table| fits(table).is_some(),
+                &mut rejected,
+            );
+        }
+        if rejected.len() == count {
+            break;
+        }
     }
     let value = fits(&kept).ok_or_else(|| io::Error::other("defaults are not valid settings"))?;
     Ok(Admitted { value, kept })
@@ -153,6 +176,7 @@ fn admit_entry(
     path: &[String],
     value: toml::Value,
     fits: &dyn Fn(&toml::Table) -> bool,
+    rejected: &mut Vec<(Vec<String>, toml::Value)>,
 ) {
     let mut candidate = kept.clone();
     place(&mut candidate, path, value.clone());
@@ -165,7 +189,7 @@ fn admit_entry(
             for (key, entry) in entries {
                 let mut nested = path.to_vec();
                 nested.push(key);
-                admit_entry(kept, &nested, entry, fits);
+                admit_entry(kept, &nested, entry, fits, rejected);
             }
         }
         toml::Value::Array(items) => {
@@ -183,7 +207,7 @@ fn admit_entry(
                 place(kept, path, toml::Value::Array(admitted));
             }
         }
-        _ => {}
+        value => rejected.push((path.to_vec(), value)),
     }
 }
 
