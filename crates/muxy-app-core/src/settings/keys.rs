@@ -122,6 +122,7 @@ impl Profile {
                 &admitted.kept,
                 &to_table(&settings, "settings.toml")?,
                 document,
+                |path| rejects_text::<Settings>(&admitted.kept, path),
             )?;
             Ok(changed)
         })
@@ -144,8 +145,14 @@ impl Profile {
                 .map_err(|error| Error::new(key, error))?;
             next.native_source()?;
             settings.validate_command_shortcuts(&next)?;
-            check_used(segments, &table, &to_table(&next, "terminal.toml")?, &table)
-                .map_err(|error| Error::new(key, error))?;
+            check_used(
+                segments,
+                &table,
+                &to_table(&next, "terminal.toml")?,
+                &table,
+                |path| rejects_text::<TerminalSettings>(&table, path),
+            )
+            .map_err(|error| Error::new(key, error))?;
             *terminal = next;
             Ok(())
         })?;
@@ -316,18 +323,15 @@ fn check_used(
     kept: &toml::Table,
     saved: &toml::Table,
     edited: &toml::Table,
+    known: impl Fn(&[String]) -> bool,
 ) -> std::result::Result<(), String> {
     let Some(value) = lookup_table(edited, segments) else {
         return Ok(());
     };
-    let empty = match value {
-        toml::Value::Array(items) => items.is_empty(),
-        toml::Value::Table(table) => table.is_empty(),
-        _ => false,
-    };
+    let mut path = segments.to_vec();
     let used = lookup_table(kept, segments) == Some(value)
-        && lookup_table(saved, segments).is_some_and(|saved| covers(saved, value));
-    if !empty && !used {
+        && covers(lookup_table(saved, segments), value, &mut path, &known);
+    if !used {
         return Err(
             "is not a setting, or that value isn't allowed; run `muxy config list` to see every setting"
                 .to_owned(),
@@ -336,21 +340,39 @@ fn check_used(
     Ok(())
 }
 
-fn covers(saved: &toml::Value, edited: &toml::Value) -> bool {
+fn covers(
+    saved: Option<&toml::Value>,
+    edited: &toml::Value,
+    path: &mut Vec<String>,
+    known: &impl Fn(&[String]) -> bool,
+) -> bool {
     match (saved, edited) {
-        (toml::Value::Table(saved), toml::Value::Table(edited)) => edited
-            .iter()
-            .all(|(key, value)| saved.get(key).is_some_and(|saved| covers(saved, value))),
-        (toml::Value::Array(saved), toml::Value::Array(edited)) => {
+        (None, toml::Value::Array(items)) if items.is_empty() => known(path),
+        (None, toml::Value::Table(table)) if table.is_empty() => known(path),
+        (Some(toml::Value::Table(saved)), toml::Value::Table(edited)) => {
+            edited.iter().all(|(key, value)| {
+                path.push(key.clone());
+                let covered = covers(saved.get(key), value, path, known);
+                path.pop();
+                covered
+            })
+        }
+        (Some(toml::Value::Array(saved)), toml::Value::Array(edited)) => {
             saved.len() == edited.len()
                 && saved
                     .iter()
                     .zip(edited)
-                    .all(|(saved, value)| covers(saved, value))
+                    .all(|(saved, value)| covers(Some(saved), value, path, known))
         }
-        (_, toml::Value::Table(_) | toml::Value::Array(_)) => false,
-        _ => true,
+        (None, _) | (Some(_), toml::Value::Table(_) | toml::Value::Array(_)) => false,
+        (Some(_), _) => true,
     }
+}
+
+fn rejects_text<T: serde::de::DeserializeOwned>(base: &toml::Table, path: &[String]) -> bool {
+    let mut probe = base.clone();
+    insert(&mut probe, path, toml::Value::String(String::new())).is_ok()
+        && toml::Value::Table(probe).try_into::<T>().is_err()
 }
 
 fn lookup_table<'a>(table: &'a toml::Table, segments: &[String]) -> Option<&'a toml::Value> {

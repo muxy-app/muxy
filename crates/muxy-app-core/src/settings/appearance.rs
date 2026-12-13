@@ -273,7 +273,12 @@ impl Appearance {
             }
         }
         edit_document(path, |document| {
-            let target = document.entry("appearance").or_insert(previous_values);
+            let target = document
+                .entry("appearance")
+                .or_insert_with(|| previous_values.clone());
+            if !target.is_table() {
+                *target = previous_values.clone();
+            }
             let target = target
                 .as_table_mut()
                 .ok_or_else(|| io::Error::other("appearance must be a table"))?;

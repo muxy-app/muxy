@@ -290,6 +290,10 @@ impl ProjectPicker {
                     let snapshot = cx
                         .background_executor()
                         .spawn(async move {
+                            let paths: Vec<String> = paths
+                                .into_iter()
+                                .filter(|path| Path::new(&path_service::to_native(path)).is_dir())
+                                .collect();
                             let mut snapshot = search.search(
                                 &query,
                                 &root,

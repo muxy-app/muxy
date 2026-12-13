@@ -9,19 +9,28 @@ use serde::de::DeserializeOwned;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
+fn section_table<'a>(
+    document: &'a mut toml::Table,
+    section: &str,
+) -> io::Result<&'a mut toml::Table> {
+    let entry = document
+        .entry(section)
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !entry.is_table() {
+        *entry = toml::Value::Table(toml::Table::new());
+    }
+    entry
+        .as_table_mut()
+        .ok_or_else(|| io::Error::other(format!("{section} must be a table")))
+}
+
 pub(crate) fn save_section(path: &Path, section: &str, values: &impl Serialize) -> Result<()> {
     let values = toml::Value::try_from(values)?;
     let values = values
         .as_table()
         .ok_or_else(|| io::Error::other(format!("{section} must be a table")))?;
     edit_document(path, |document| {
-        let target = document
-            .entry(section)
-            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-        target
-            .as_table_mut()
-            .ok_or_else(|| io::Error::other(format!("{section} must be a table")))?
-            .extend(values.clone());
+        section_table(document, section)?.extend(values.clone());
         Ok(())
     })
 }
@@ -33,12 +42,7 @@ pub(crate) fn save_entries(
     entries: Vec<(&str, Option<toml::Value>)>,
 ) -> Result<toml::Value> {
     edit_document(path, |document| {
-        let values = document
-            .entry(section)
-            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-        let values = values
-            .as_table_mut()
-            .ok_or_else(|| io::Error::other(format!("{section} must be a table")))?;
+        let values = section_table(document, section)?;
         let target = values
             .entry(table)
             .or_insert_with(|| toml::Value::Table(toml::Table::new()));

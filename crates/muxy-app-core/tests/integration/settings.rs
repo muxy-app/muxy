@@ -127,6 +127,26 @@ fn project_sort_modes_preserve_legacy_name_settings_and_unrelated_preferences() 
 }
 
 #[test]
+fn saving_appearance_replaces_a_section_the_app_ignored() -> Result {
+    let fixture = Fixture::new()?;
+    let path = fixture.write(
+        "settings.toml",
+        "appearance = false
+[window]
+confirm_running_process = false
+",
+    )?;
+    let previous = Appearance::load(&path)?;
+    let mut appearance = previous.clone();
+    appearance.tips_visible = !appearance.tips_visible;
+    let saved = appearance.save_changes(&previous, &path)?;
+    assert_eq!(saved.tips_visible, appearance.tips_visible);
+    assert_eq!(Appearance::load(&path)?, saved);
+    assert!(!Settings::load(&path)?.window.confirm_running_process);
+    Ok(())
+}
+
+#[test]
 fn sidebar_servers_start_with_this_computer_expanded_and_keep_each_choice() -> Result {
     let fixture = Fixture::new()?;
     let path = fixture.write("settings.toml", "[appearance]\ntips_visible = false\n")?;
@@ -316,13 +336,19 @@ fn settings_from_before_the_usage_ping_was_removed_still_load_and_save() -> Resu
 #[test]
 fn saving_close_confirmation_preserves_invalid_files_and_in_memory_preferences() -> Result {
     let fixture = Fixture::new()?;
-    for source in ["not valid TOML", "window = 'invalid'"] {
-        let path = fixture.write("settings.toml", source)?;
-        let mut settings = Settings::default();
-        assert!(settings.set_confirm_running_process(false, &path).is_err());
-        assert!(settings.window.confirm_running_process);
-        assert_eq!(fs::read_to_string(&path)?, source);
-    }
+    let source = "not valid TOML";
+    let path = fixture.write("settings.toml", source)?;
+    let mut settings = Settings::default();
+    assert!(settings.set_confirm_running_process(false, &path).is_err());
+    assert!(settings.window.confirm_running_process);
+    assert_eq!(fs::read_to_string(&path)?, source);
+    let path = fixture.write(
+        "settings.toml",
+        "window = 'invalid'
+",
+    )?;
+    Settings::default().set_confirm_running_process(false, &path)?;
+    assert!(!Settings::load(&path)?.window.confirm_running_process);
     let blocked = fixture.write("blocked", "keep this file")?;
     let mut settings = Settings::default();
     assert!(
@@ -1089,12 +1115,8 @@ fn invalid_servers_are_ignored_without_changing_the_file() -> Result {
         edited.add_server(added.clone(), &path)?;
         edited.remove_servers(&[added.id], &path)?;
         let saved: toml::Table = toml::from_str(&fs::read_to_string(&path)?)?;
-        let entries = saved.get("servers").and_then(toml::Value::as_array);
-        assert_eq!(
-            entries.map_or(0, Vec::len),
-            source.matches("[[servers]]").count(),
-            "{source}"
-        );
+        let original: toml::Table = toml::from_str(&source)?;
+        assert_eq!(saved.get("servers"), original.get("servers"), "{source}");
         let names: Vec<_> = Settings::load(&path)?
             .servers
             .iter()
@@ -1102,6 +1124,15 @@ fn invalid_servers_are_ignored_without_changing_the_file() -> Result {
             .collect();
         assert_eq!(names, kept, "{source}");
     }
+
+    let path = fixture.write(
+        "settings.toml",
+        &(entry(&other, "a", "a@host") + &entry(&other, "b", "b@host")),
+    )?;
+    let mut settings = Settings::load(&path)?;
+    settings.remove_servers(&[settings.servers[0].id], &path)?;
+    assert!(settings.servers.is_empty());
+    assert!(Settings::load(&path)?.servers.is_empty());
 
     let path = fixture.write(
         "settings.toml",

@@ -1123,7 +1123,7 @@ fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyEleme
         .hover(|style| style.bg(theme.hover))
         .cursor_pointer()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(|model, _, window, cx| {
+        .button_interaction(cx.listener(|model, _, window, cx| {
             cx.stop_propagation();
             if model.appearance.agents_panel_visible {
                 model.hide_agents_panel(window, cx);

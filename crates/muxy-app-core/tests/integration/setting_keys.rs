@@ -162,6 +162,9 @@ fn set_refuses_a_value_the_app_would_only_partly_use() {
         ("projects.search_skip", r#"["a", 1]"#),
         ("window.default_size", "[800, 600, 5]"),
         ("window", "{ default_size = [900, 700], typo_key = true }"),
+        ("browser.enabled", "[]"),
+        ("projects", "{ typo_key = [] }"),
+        ("typo_key", "{}"),
         (
             "terminal.options",
             "{ bold_is_bright = true, typo_key = true }",
@@ -183,4 +186,14 @@ fn set_refuses_a_value_the_app_would_only_partly_use() {
         [900.0_f32.to_bits(), 700.0_f32.to_bits()]
     );
     assert_eq!(saved.projects.search_skip, ["kept"]);
+    profile
+        .set("projects", "{ search_skip = [] }")
+        .expect("an emptied list");
+    assert!(
+        Settings::load(&path)
+            .expect("load")
+            .projects
+            .search_skip
+            .is_empty()
+    );
 }
