@@ -162,8 +162,9 @@ muxy config reload                        # apply hand edits
 - Values are TOML, such as `true`, `14`, or `["Menlo", "Monaco"]`. Anything else
   is text, so names need no quotes of their own.
 - A change is saved only if the app would use the new value, and the file is
-  left as it was otherwise. Keys the app doesn't know elsewhere in the file are
-  left alone. `set` and `unset` then have a running desktop app
+  left as it was otherwise. In `settings.toml`, keys the app doesn't know
+  elsewhere in the file are left alone; a change to `terminal.toml` rewrites it
+  with only the values the app uses. `set` and `unset` then have a running desktop app
   apply it. They never start the app, which reads the files when it starts.
 - Remote servers are read-only here; manage them in **Settings → Remote Servers**.
   Server settings use `muxy settings`.

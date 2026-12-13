@@ -1083,6 +1083,24 @@ fn invalid_servers_are_ignored_without_changing_the_file() -> Result {
             .collect();
         assert_eq!(names, kept, "{source}");
         assert_eq!(fs::read_to_string(&path)?, source);
+
+        let mut edited = loaded;
+        let added = ServerEntry::new("added".into(), "dev@added".into());
+        edited.add_server(added.clone(), &path)?;
+        edited.remove_servers(&[added.id], &path)?;
+        let saved: toml::Table = toml::from_str(&fs::read_to_string(&path)?)?;
+        let entries = saved.get("servers").and_then(toml::Value::as_array);
+        assert_eq!(
+            entries.map_or(0, Vec::len),
+            source.matches("[[servers]]").count(),
+            "{source}"
+        );
+        let names: Vec<_> = Settings::load(&path)?
+            .servers
+            .iter()
+            .map(|server| server.name.clone())
+            .collect();
+        assert_eq!(names, kept, "{source}");
     }
 
     let path = fixture.write(

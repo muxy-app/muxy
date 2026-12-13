@@ -115,10 +115,14 @@ impl Profile {
         super::document::edit_document(&self.settings_path(), |document| {
             let changed = change(document)?;
             let admitted = Settings::admit(document.clone())?;
-            check_kept(segments, &admitted.kept, document)?;
             let settings = admitted.value;
             settings.validate_command_shortcuts(terminal)?;
-            check_kept(segments, &to_table(&settings, "settings.toml")?, document)?;
+            check_used(
+                segments,
+                &admitted.kept,
+                &to_table(&settings, "settings.toml")?,
+                document,
+            )?;
             Ok(changed)
         })
         .map_err(|error| Error::new(key, error))
@@ -140,7 +144,7 @@ impl Profile {
                 .map_err(|error| Error::new(key, error))?;
             next.native_source()?;
             settings.validate_command_shortcuts(&next)?;
-            check_kept(segments, &to_table(&next, "terminal.toml")?, &table)
+            check_used(segments, &table, &to_table(&next, "terminal.toml")?, &table)
                 .map_err(|error| Error::new(key, error))?;
             *terminal = next;
             Ok(())
@@ -307,8 +311,9 @@ fn remove(table: &mut toml::Table, segments: &[String]) -> bool {
     removed
 }
 
-fn check_kept(
+fn check_used(
     segments: &[String],
+    kept: &toml::Table,
     saved: &toml::Table,
     edited: &toml::Table,
 ) -> std::result::Result<(), String> {
@@ -320,13 +325,32 @@ fn check_kept(
         toml::Value::Table(table) => table.is_empty(),
         _ => false,
     };
-    if !empty && lookup_table(saved, segments).is_none() {
+    let used = lookup_table(kept, segments) == Some(value)
+        && lookup_table(saved, segments).is_some_and(|saved| covers(saved, value));
+    if !empty && !used {
         return Err(
             "is not a setting, or that value isn't allowed; run `muxy config list` to see every setting"
                 .to_owned(),
         );
     }
     Ok(())
+}
+
+fn covers(saved: &toml::Value, edited: &toml::Value) -> bool {
+    match (saved, edited) {
+        (toml::Value::Table(saved), toml::Value::Table(edited)) => edited
+            .iter()
+            .all(|(key, value)| saved.get(key).is_some_and(|saved| covers(saved, value))),
+        (toml::Value::Array(saved), toml::Value::Array(edited)) => {
+            saved.len() == edited.len()
+                && saved
+                    .iter()
+                    .zip(edited)
+                    .all(|(saved, value)| covers(saved, value))
+        }
+        (_, toml::Value::Table(_) | toml::Value::Array(_)) => false,
+        _ => true,
+    }
 }
 
 fn lookup_table<'a>(table: &'a toml::Table, segments: &[String]) -> Option<&'a toml::Value> {

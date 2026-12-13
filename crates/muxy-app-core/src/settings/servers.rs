@@ -276,19 +276,29 @@ fn edit_servers(
     let _lock = super::document::lock(path).map_err(|error| Error::new("servers", error))?;
     let mut document =
         super::document::read_document(path).map_err(|error| Error::new("servers", error))?;
-    let mut servers: Vec<ServerEntry> = match document.remove("servers") {
-        Some(toml::Value::Array(entries)) => entries
-            .into_iter()
-            .filter_map(|entry| entry.try_into().ok())
-            .collect(),
-        _ => Vec::new(),
-    };
+    let mut servers = Vec::new();
+    let mut ignored = Vec::new();
+    let mut ids = HashSet::new();
+    if let Some(toml::Value::Array(entries)) = document.remove("servers") {
+        for entry in entries {
+            match entry.clone().try_into::<ServerEntry>() {
+                Ok(server) if server.validate().is_ok() && ids.insert(server.id) => {
+                    servers.push(server);
+                }
+                _ => ignored.push(entry),
+            }
+        }
+    }
     change(&mut servers)?;
     validate(&servers)?;
-    if !servers.is_empty() {
-        let value =
-            toml::Value::try_from(&servers).map_err(|error| Error::new("servers", error))?;
-        document.insert("servers".into(), value);
+    let toml::Value::Array(mut entries) =
+        toml::Value::try_from(&servers).map_err(|error| Error::new("servers", error))?
+    else {
+        return Err(Error::new("servers", "servers are not a list"));
+    };
+    entries.extend(ignored);
+    if !entries.is_empty() {
+        document.insert("servers".into(), toml::Value::Array(entries));
     }
     let source = toml::to_string_pretty(&document).map_err(|error| Error::new("servers", error))?;
     super::document::atomic_write(path, &source).map_err(|error| Error::new("servers", error))?;

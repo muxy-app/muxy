@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use crate::settings::OpenerSettings;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct FileRule {
     pub pattern: String,
     pub opener: String,

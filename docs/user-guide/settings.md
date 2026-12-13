@@ -44,8 +44,9 @@ section opens its file.
 
 - After editing `settings.toml` by hand, run `muxy config reload` or restart
   the app. Keys the app doesn't know and values it can't use are ignored, and
-  the rest of the file still applies. Only a file that isn't valid TOML keeps
-  the app from opening; see
+  the rest of the file still applies. A file that isn't valid TOML, or a
+  command shortcut that clashes with a terminal key binding, keeps the app from
+  opening; see
   [Troubleshooting](troubleshooting.md#the-app-doesnt-open).
 - **Welcome Tour** at the top of Settings replays the
   [welcome tour](../product/app-model.md#welcome-tour).
