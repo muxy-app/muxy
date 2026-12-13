@@ -220,7 +220,7 @@ impl AppModel {
             return;
         }
         runtime.install = Some(Install::Updating);
-        let generation = runtime.generation;
+        let configured = runtime.target.clone();
         self.sync_preferences(cx);
         cx.notify();
         let run = self.servers.run();
@@ -231,14 +231,18 @@ impl AppModel {
         cx.spawn(async move |model, cx| {
             let result = result.await;
             let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model.servers.get_mut(server) else {
+                let Some(runtime) = model
+                    .servers
+                    .get_mut(server)
+                    .filter(|runtime| runtime.target == configured)
+                else {
                     return;
                 };
                 runtime.install = match result {
                     Ok(()) => None,
                     Err(error) => Some(Install::UpdateFailed(error)),
                 };
-                if runtime.install.is_none() && runtime.generation == generation {
+                if runtime.install.is_none() {
                     model.probe_installed(server, cx);
                 }
                 model.sync_preferences(cx);

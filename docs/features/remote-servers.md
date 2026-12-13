@@ -211,10 +211,10 @@ only with beta servers, and a stable app only with stable ones.
   SSH. It is offered only when Muxy there came from the
   [install script](../user-guide/getting-started.md#install-script). Update
   Homebrew, Debian and desktop app installs with the tool that installed them.
-- Updating leaves the running server and its terminals alone. Once a newer
-  Muxy is installed there, however it got there, the app switches the server
-  to it as soon as no terminals are running there. **Restart Server…**
-  switches now and ends them.
+- Updating leaves the running server and its terminals alone. While its
+  server is older than this app and a newer Muxy is installed there, however
+  it got there, the app switches the server to it as soon as no terminals are
+  running there. **Restart Server…** switches now and ends them.
 - Update a paired computer on that computer.
 
 When versions can't talk at all, the app shows the command to run there. To

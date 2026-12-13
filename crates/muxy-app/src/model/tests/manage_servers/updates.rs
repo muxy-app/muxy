@@ -57,6 +57,12 @@ fn an_updated_remote_switches_servers_only_once_its_terminals_end(cx: &mut TestA
         model.receive((server, model.generation(server), running("2.0.0")), cx);
         work(&worker);
         model.update_server(server, "2.1.0", cx);
+        model.disconnect(server, cx);
+        model.connect_server(server, cx);
+        let generation = model.generation(server);
+        model.receive((server, generation, Update::Connected(vec![])), cx);
+        model.receive((server, generation, running("2.0.0")), cx);
+        work(&worker);
     });
     cx.run_until_parked();
     {

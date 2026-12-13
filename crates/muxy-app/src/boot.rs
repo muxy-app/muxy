@@ -1298,12 +1298,7 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
             })));
         }
         Work::RestartIfIdle => {
-            return Some(Update::RestartedIfIdle(
-                match client.stop_server_if_idle() {
-                    Err(ClientError::Disconnected) => Ok(true),
-                    result => result,
-                },
-            ));
+            return Some(Update::RestartedIfIdle(client.stop_server_if_idle()));
         }
         Work::Flush => return Some(Update::Flushed),
         Work::Search {
