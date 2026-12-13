@@ -59,15 +59,35 @@ fn settings_from_versions_with_project_removal_options_still_load() -> Result {
 }
 
 #[test]
-fn unknown_project_settings_are_reported_on_load_and_restore() -> Result {
+fn unrecognized_settings_are_ignored_on_load_and_restore() -> Result {
     let fixture = Fixture::new()?;
-    let source = "[projects]\nsearch_skp = [\"private\"]\n";
+    let source = "[from_a_newer_app]\nanything = 1\n\n[appearance]\nlayout = \"tab_focused\"\n\
+                  sidebar_hosts = \"nowhere\"\ntips_visible = false\n\n[projects]\n\
+                  search_skp = [\"private\"]\nsearch_root = \"/code\"\n\n[window]\n\
+                  default_size = [1, 1]\nconfirm_running_process = false\n";
     let path = fixture.write("settings.toml", source)?;
-    let loaded = Settings::load(&path);
+    let loaded = Settings::load(&path)?;
+    assert!(!loaded.appearance.tips_visible);
+    assert_eq!(
+        loaded.appearance.sidebar_hosts,
+        Settings::default().appearance.sidebar_hosts
+    );
+    assert_eq!(
+        loaded.projects.search_root.as_deref(),
+        Some(std::path::Path::new("/code"))
+    );
+    assert!(loaded.projects.search_skip.is_empty());
+    assert!(!loaded.window.confirm_running_process);
+    assert_eq!(
+        loaded.window.default_size,
+        Settings::default().window.default_size
+    );
+    assert_eq!(fs::read_to_string(&path)?, source);
     let state = muxy_app_core::AppState::bootstrap()?;
-    let restored = muxy_app_core::backup::remap_settings(source, &state, &state);
-    assert!(matches!(loaded, Err(error) if error.to_string().contains("search_skp")));
-    assert!(matches!(restored, Err(error) if error.to_string().contains("search_skp")));
+    let restored: Settings = toml::from_str(&muxy_app_core::backup::remap_settings(
+        source, &state, &state,
+    )?)?;
+    assert_eq!(restored, loaded);
     Ok(())
 }
 
@@ -1040,25 +1060,37 @@ fn paired_servers_need_a_full_endpoint_and_no_ssh() {
 }
 
 #[test]
-fn invalid_servers_are_rejected_without_changing_the_file() -> Result {
+fn invalid_servers_are_ignored_without_changing_the_file() -> Result {
     let fixture = Fixture::new()?;
     let entry = |id: &str, name: &str, ssh: &str| {
         format!("[[servers]]\nid = \"{id}\"\nname = \"{name}\"\nssh = \"{ssh}\"\n")
     };
     let local = ServerId::local().to_string();
     let other = ServerId::new().to_string();
-    for source in [
-        entry(&local, "This Mac", "me@localhost"),
-        entry(&other, "a", "a@host") + &entry(&other, "b", "b@host"),
-        entry(&other, " ", "dev@box"),
-        entry(&other, "box", " "),
-        entry(&other, "box", "dev@box\\u0007"),
-        entry(&other, "box", "dev@box") + "port = 22\n",
-        entry(&other, "box", "dev@box") + "identity_file = \" \"\n",
-        entry("box", "box", "dev@box"),
+    for (source, kept) in [
+        (entry(&local, "This Mac", "me@localhost"), Vec::new()),
+        (
+            entry(&other, "a", "a@host") + &entry(&other, "b", "b@host"),
+            vec!["a"],
+        ),
+        (entry(&other, " ", "dev@box"), Vec::new()),
+        (entry(&other, "box", " "), Vec::new()),
+        (entry(&other, "box", "dev@box\\u0007"), Vec::new()),
+        (entry(&other, "box", "dev@box") + "port = 22\n", vec!["box"]),
+        (
+            entry(&other, "box", "dev@box") + "identity_file = \" \"\n",
+            Vec::new(),
+        ),
+        (entry("box", "box", "dev@box"), Vec::new()),
     ] {
         let path = fixture.write("settings.toml", &source)?;
-        assert!(Settings::load(&path).is_err(), "{source}");
+        let loaded = Settings::load(&path)?;
+        let names: Vec<_> = loaded
+            .servers
+            .iter()
+            .map(|server| server.name.as_str())
+            .collect();
+        assert_eq!(names, kept, "{source}");
         assert_eq!(fs::read_to_string(&path)?, source);
     }
 

@@ -1,4 +1,4 @@
-use super::document::{edit_document, read_document, save_section};
+use super::document::{admit, edit_document, read_document, save_section};
 use std::io;
 use std::path::Path;
 
@@ -263,10 +263,10 @@ impl Appearance {
 
     pub fn load(path: &Path) -> Result<Self> {
         let document = read_document(path)?;
-        document.get("appearance").cloned().map_or_else(
-            || Ok(Self::default()),
-            |value| value.try_into().map_err(Into::into),
-        )
+        match document.get("appearance") {
+            Some(toml::Value::Table(table)) => Ok(admit(table.clone(), |_: &Self| true)?.value),
+            _ => Ok(Self::default()),
+        }
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -294,7 +294,7 @@ impl Appearance {
                 .as_table_mut()
                 .ok_or_else(|| io::Error::other("appearance must be a table"))?;
             target.extend(changes);
-            let mut saved: Self = toml::Value::Table(target.clone()).try_into()?;
+            let mut saved: Self = admit(target.clone(), |_: &Self| true)?.value;
             for project in self.hidden_worktrees.difference(&previous.hidden_worktrees) {
                 saved.hidden_worktrees.insert(*project);
             }

@@ -7,7 +7,6 @@ use super::{Error, Result, Settings};
 use crate::ServerId;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServerEntry {
     #[serde(deserialize_with = "any_uuid")]
     pub id: ServerId,
@@ -27,7 +26,6 @@ pub struct ServerEntry {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PairedServer {
     pub hosts: Vec<String>,
     pub port: u16,
@@ -278,12 +276,13 @@ fn edit_servers(
     let _lock = super::document::lock(path).map_err(|error| Error::new("servers", error))?;
     let mut document =
         super::document::read_document(path).map_err(|error| Error::new("servers", error))?;
-    let mut servers: Vec<ServerEntry> = document
-        .remove("servers")
-        .map(toml::Value::try_into)
-        .transpose()
-        .map_err(|error| Error::new("servers", error))?
-        .unwrap_or_default();
+    let mut servers: Vec<ServerEntry> = match document.remove("servers") {
+        Some(toml::Value::Array(entries)) => entries
+            .into_iter()
+            .filter_map(|entry| entry.try_into().ok())
+            .collect(),
+        _ => Vec::new(),
+    };
     change(&mut servers)?;
     validate(&servers)?;
     if !servers.is_empty() {

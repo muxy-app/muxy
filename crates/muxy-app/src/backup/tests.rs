@@ -111,7 +111,7 @@ fn invalid_archive_and_cancel_leave_current_configuration_untouched() {
     let (mut files, _, _) = archive::read(&archive).unwrap();
     files.insert(
         "settings.toml".into(),
-        b"[window]\ndefault_size = [0, 0]".to_vec(),
+        b"[window\ndefault_size = [1200, 800]".to_vec(),
     );
     archive::write(&archive, &files, Restore::Complete).unwrap();
     let before = fs::read(directory.path().join("settings.toml")).unwrap();

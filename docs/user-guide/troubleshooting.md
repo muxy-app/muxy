@@ -16,8 +16,9 @@ Common problems and fixes. If yours isn't here, please
 
 ## The app doesn't open
 
-Usually `settings.toml` has an error or an unknown key. Start the app from a
-terminal to see why:
+Usually `settings.toml` isn't valid TOML, for example after an unfinished
+hand edit. Unknown keys and unusable values are ignored, so they are not the
+cause. Start the app from a terminal to see why:
 
 ```bash
 "/Applications/Muxy.app/Contents/MacOS/muxy-app"

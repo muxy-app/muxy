@@ -48,13 +48,15 @@ section opens its file.
 | `server.toml` | Server settings |
 
 - After editing `settings.toml` by hand, run `muxy config reload` or restart
-  the app. If the file has an error or an unknown key, the app won't open; see
-  [Troubleshooting](troubleshooting.md#the-app-doesnt-open). `muxy config`
-  edits never save such a file.
+  the app. Keys the app doesn't know and values it can't use are ignored, and
+  the rest of the file still applies. Only a file that isn't valid TOML keeps
+  the app from opening; see
+  [Troubleshooting](troubleshooting.md#the-app-doesnt-open).
 - **Welcome Tour** at the top of Settings replays the
   [welcome tour](../product/app-model.md#welcome-tour).
-- Hand edits to `terminal.toml` apply when Muxy or Settings becomes active. If
-  the file has an error, Settings shows it and keeps the last good values.
+- Hand edits to `terminal.toml` apply when Muxy or Settings becomes active.
+  Keys and values it can't use are ignored. If the file isn't valid TOML,
+  Settings shows the error and keeps the last good values.
 
 ## Terminal configuration
 
@@ -131,8 +133,7 @@ muxy config set terminal.font_size 14
 muxy config unset terminal.font_size     # back to the default
 ```
 
-A value that would stop the app from starting is refused, and the file stays
-as it was. Remote servers stay in **Settings → Devices**, and server settings use
+A key or value the app wouldn't use is refused, and the file stays as it was. Remote servers stay in **Settings → Devices**, and server settings use
 `muxy settings`. See [Muxy CLI](../features/muxy-cli.md#app-settings).
 
 ## Ask an agent

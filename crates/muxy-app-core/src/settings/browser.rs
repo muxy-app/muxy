@@ -4,7 +4,7 @@ use super::{Error, Result};
 use crate::browser::{BLANK, SearchEngine, resolve_address, resolve_input};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct BrowserSettings {
     pub enabled: bool,
     pub open_terminal_links: bool,

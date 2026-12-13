@@ -11,14 +11,14 @@ pub const DEFAULT_WORKTREE_FOLDER: &str = "~/.muxy/worktrees";
 pub const SUGGESTED_WORKTREE_TEMPLATE: &str = "../{base-dir}.{branch}";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct WorktreeLocation {
     pub path_template: String,
     pub parent_path: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct WorktreeSettings {
     pub default_location: WorktreeLocation,
     pub projects: BTreeMap<ProjectId, WorktreeLocation>,
@@ -58,15 +58,14 @@ impl WorktreeSettings {
         let context = || format!("{}: worktrees", path.display());
         let document = super::document::read_document(path)
             .map_err(|error| Error::new(path.display().to_string(), error))?;
-        let settings: Self = match document.get("worktrees") {
-            Some(table) => table
-                .clone()
-                .try_into()
-                .map_err(|error| Error::new(context(), error))?,
-            None => Self::default(),
-        };
-        settings.validate()?;
-        Ok(settings)
+        match document.get("worktrees") {
+            Some(toml::Value::Table(table)) => {
+                super::document::admit(table.clone(), |settings: &Self| settings.validate().is_ok())
+                    .map(|admitted| admitted.value)
+                    .map_err(|error| Error::new(context(), error))
+            }
+            _ => Ok(Self::default()),
+        }
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -240,13 +239,15 @@ mod tests {
             "/trees"
         );
 
-        for worktrees in [
-            "[worktrees]\nunknown = true\n",
-            "[worktrees.default_location]\npath_template = \"../fixed\"\n",
-        ] {
-            std::fs::write(&path, worktrees).map_err(|e| Error::new("test", e))?;
-            assert!(WorktreeSettings::load(&path).is_err());
-        }
+        std::fs::write(
+            &path,
+            "[worktrees]\nunknown = true\n\n[worktrees.default_location]\n\
+             path_template = \"../fixed\"\nparent_path = \"/trees\"\n",
+        )
+        .map_err(|e| Error::new("test", e))?;
+        let loaded = WorktreeSettings::load(&path)?;
+        assert_eq!(loaded.default_location.parent_path, "/trees");
+        assert!(loaded.default_location.path_template.is_empty());
         Ok(())
     }
 

@@ -114,8 +114,9 @@ impl Profile {
     ) -> Result<T> {
         super::document::edit_document(&self.settings_path(), |document| {
             let changed = change(document)?;
-            let settings: Settings = toml::Value::Table(document.clone()).try_into()?;
-            settings.validate()?;
+            let admitted = Settings::admit(document.clone())?;
+            check_kept(segments, &admitted.kept, document)?;
+            let settings = admitted.value;
             settings.validate_command_shortcuts(terminal)?;
             check_kept(segments, &to_table(&settings, "settings.toml")?, document)?;
             Ok(changed)

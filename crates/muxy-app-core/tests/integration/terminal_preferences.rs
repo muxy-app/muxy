@@ -143,10 +143,19 @@ fn invalid_edits_and_corrupted_native_files_preserve_saved_preferences() -> Resu
         .is_err()
     );
     assert_eq!(std::fs::read_to_string(&path)?, source);
-    std::fs::write(&path, "font_size = 'broken'")?;
+    let damaged = "font_size = 'broken'\nfrom_a_newer_app = 1\n[options]\nbold_is_bright = true\n";
+    std::fs::write(&path, damaged)?;
+    let loaded = TerminalSettings::load_native(&path)?;
+    assert_eq!(
+        loaded.font_size.to_bits(),
+        TerminalSettings::default().font_size.to_bits()
+    );
+    assert!(loaded.options.bold_is_bright);
+    assert_eq!(std::fs::read_to_string(&path)?, damaged);
+    std::fs::write(&path, "font_size = ")?;
     assert!(TerminalSettings::load_native(&path).is_err());
     assert!(TerminalSettings::edit_native(&path, |_| Ok(())).is_err());
-    assert_eq!(std::fs::read_to_string(path)?, "font_size = 'broken'");
+    assert_eq!(std::fs::read_to_string(path)?, "font_size = ");
     Ok(())
 }
 

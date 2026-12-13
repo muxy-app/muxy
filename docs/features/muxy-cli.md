@@ -161,8 +161,9 @@ muxy config reload                        # apply hand edits
   `list` once they are set.
 - Values are TOML, such as `true`, `14`, or `["Menlo", "Monaco"]`. Anything else
   is text, so names need no quotes of their own.
-- A change is saved only if the app can still start with it, and the file is
-  left as it was otherwise. `set` and `unset` then have a running desktop app
+- A change is saved only if the app would use the new value, and the file is
+  left as it was otherwise. Keys the app doesn't know elsewhere in the file are
+  left alone. `set` and `unset` then have a running desktop app
   apply it. They never start the app, which reads the files when it starts.
 - Remote servers are read-only here; manage them in **Settings → Devices**.
   Server settings use `muxy settings`.
