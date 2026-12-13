@@ -6,11 +6,11 @@ workspaces, and project order are kept by each app.
 
 ## Projects
 
-- In Tab Focused, the **+** after the back and forward arrows in the title bar
-  adds a project in the home folder of the current project's server, with a
+- In Tab Focused, `Cmd+N` or the **+** after the back and forward arrows in the
+  title bar adds a project in the home folder of the current project's server, with a
   random two-word name, and opens a terminal in it. Tab Focused always has a
   tab on the shown servers: whenever the sidebar would be left with none, such
-  as at startup or after the Hosts filter hides the servers that had tabs, the
+  as at startup or after the Servers filter hides the servers that had tabs, the
   app opens one this way. Closing the last tab yourself quits the app instead.
 - In Tab Focused, a project is removed when its last tab closes or moves to
   another project. Projects without tabs are also removed when you switch to
@@ -48,7 +48,7 @@ workspaces, and project order are kept by each app.
 
 **Home** is an ordinary project for your home folder. It can be renamed,
 reordered, added to workspaces, or removed like any other project. `Cmd+N`
-opens a tab in Home, recreating it if it was removed.
+opens a tab in Home, recreating it if it was removed, except in Tab Focused.
 
 ## Sidebar
 

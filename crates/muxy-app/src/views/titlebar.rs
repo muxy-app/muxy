@@ -377,6 +377,7 @@ fn new_project_button(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Di
                     theme.fg_muted,
                     theme.fg,
                 )
+                .shortcut(model.shortcut_label(ShortcutId::NewHomeTab))
                 .tooltip(theme)
                 .on_click(cx.listener(|model, _, window, cx| {
                     cx.stop_propagation();

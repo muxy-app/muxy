@@ -176,13 +176,13 @@ fn render(
         ),
         None if editing => (
             tr!(
-                "If it was revoked, moved, or reset, copy a new pairing link from its Settings → Servers to pair again."
+                "If it was revoked, moved, or reset, copy a new pairing link from its Settings → Clients to pair again."
             ),
             theme.fg_muted,
         ),
         None => (
             tr!(
-                "On the other computer, open Settings → Servers, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN."
+                "On the other computer, open Settings → Clients, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN."
             ),
             theme.fg_muted,
         ),

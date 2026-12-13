@@ -13,7 +13,7 @@ you can give any of them one.
 | Action | Shortcut |
 | --- | --- |
 | New tab | `Cmd+T` |
-| New tab in Home | `Cmd+N` |
+| New tab in Home (a new project in Tab Focused) | `Cmd+N` |
 | Close pane | `Cmd+W` |
 | Close tab | `Cmd+Shift+W` |
 | Split right | `Cmd+D` |

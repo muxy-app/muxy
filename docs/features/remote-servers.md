@@ -47,10 +47,10 @@ On Linux hosts that end your processes when you log out, run
 - Right-click a server in the **Servers** popover for its actions, or hover it
   and use its pencil to edit it.
 - Put servers in a **Group** from **Add Server…** or **Edit…**, or with
-  **Move to Group** in their menu. The popover and **Settings → Servers** list
+  **Move to Group** in their menu. The popover and **Settings → Remote Servers** list
   them by group. In `settings.toml`, it is `group = "…"`.
-- **Manage Servers…** opens **Settings → Servers**. Under **Other Servers** it
-  has every server by group:
+- **Manage Servers…** opens **Settings → Remote Servers**, which has every
+  server by group:
   - Tick servers' boxes, or **Select all**, to act on several; `Shift`-click a
     box to tick a range. The bar above the list connects, disconnects,
     regroups, or forgets the ticked servers, and so does right-clicking one.
@@ -65,27 +65,27 @@ On Linux hosts that end your processes when you log out, run
 
 ### In the sidebar
 
-The sidebar lists every server under its own heading: **This Mac** (**This
-Computer** on Linux) first, then the others in the Servers popover's order.
+The sidebar lists every server under its own heading: **Local Server** first, then the others in the Servers popover's order.
 Each heading shows how its server is doing and has the server's menu. A shown
 server's projects are followed by its **Add Project** row. With only this
 computer shown, there are no headings.
 
-The **Hosts** filter at the bottom left of the sidebar picks which servers are
+The **Servers** filter at the bottom left of the sidebar picks which servers are
 shown. It appears once there is another server:
 
-- **All Hosts**, the default, shows every server.
-- **Online Hosts** shows servers that are connected or connecting.
+- **All Servers**, the default, shows every server.
+- **Online Servers** shows servers that are connected or connecting.
 - Ticking or unticking a server shows only the ticked ones. The list starts
   from the servers shown at that moment and stays open, so you can tick
   several.
 
 The current project is always on a shown server, or there is none:
 
-- Hiding its server, or its server going offline under **Online Hosts**,
+- Hiding its server, or its server going offline under **Online Servers**,
   moves to a project on a shown server, or to none.
-- When a project goes away, such as after closing its last tab, the app picks
-  the next one only from shown servers.
+- When a project goes away, such as after closing its last tab, the app goes
+  back to the last project and tab you were on that is still shown, or else
+  the first one on a shown server.
 - Opening something on a hidden server yourself, such as from
   **New Tab in Project…** or the command palette, shows that server again.
 - With no project selected, ⌘T opens a Home tab on the first shown server,
@@ -120,15 +120,14 @@ again.
 Pairing needs no SSH setup, only Muxy on both computers, macOS or Linux, which
 can reach each other on the network or through a VPN.
 
-1. On the other computer, open **Settings → Servers** (**Manage Servers…** in the
-   sidebar's **Servers** popover). Under **Clients**, turn on **Allow
+1. On the other computer, open **Settings → Clients**, turn on **Allow
    clients**, choose **Show Pairing Code**, then **Copy Link**.
-2. Here, in the **Servers** popover or **Settings → Servers**, choose **Pair with
-   Link…** and paste it.
+2. Here, in the **Servers** popover or **Settings → Remote Servers**, choose
+   **Pair with Link…** and paste it.
 
 The paired computer works like any remote server, except that it can't be
-restarted from here. This computer is listed under **Clients** in the other
-computer's **Settings → Servers**, where **Revoke** disconnects it. If it was revoked or reset, paste a
+restarted from here. This computer is listed in the other computer's
+**Settings → Clients**, where **Revoke** disconnects it. If it was revoked or reset, paste a
 new link in its **Edit…** form to pair again.
 
 ### Custom SSH commands

@@ -50,7 +50,7 @@ pub(crate) struct SettingsTab {
     pub(crate) overlay_view: Entity<crate::views::cached::CachedView<Self>>,
     overlay_subscription: Option<Subscription>,
     active: bool,
-    servers_shown: bool,
+    clients_shown: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -68,11 +68,11 @@ impl SettingsTab {
             let view = root.view.read(cx);
             let theme = view.theme.clone();
             let metrics = view.metrics;
-            let servers_shown = view.servers_shown();
-            if root.servers_shown != servers_shown {
-                root.servers_shown = servers_shown;
+            let clients_shown = view.clients_shown();
+            if root.clients_shown != clients_shown {
+                root.clients_shown = clients_shown;
                 let _ = root.model.update(cx, |model, cx| {
-                    model.set_servers_page_open(servers_shown, cx);
+                    model.set_clients_page_open(clients_shown, cx);
                 });
             }
             if let Some(overlay) = &root.overlay {
@@ -134,7 +134,7 @@ impl SettingsTab {
             overlay_view: crate::views::cached::CachedView::new(|root, _, cx| root.overlay(cx), cx),
             overlay_subscription: None,
             active: false,
-            servers_shown: false,
+            clients_shown: false,
             _subscriptions: subscriptions,
         }
     }

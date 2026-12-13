@@ -108,7 +108,7 @@ units keeps the numeric adjustment within the supported range.
 on it, including key bindings, to its default after you confirm.
 
 Themes remain in **Settings → Appearance**. Shell and history limits remain
-in **Settings → Servers**. Quick Terminal opacity combines with terminal opacity.
+in **Settings → Local Server**. Quick Terminal opacity combines with terminal opacity.
 
 On the first launch without `terminal.toml`, Muxy imports the supported values
 from its old `ghostty.conf`, including included files and custom terminal key
@@ -132,7 +132,7 @@ muxy config unset terminal.font_size     # back to the default
 ```
 
 A value that would stop the app from starting is refused, and the file stays
-as it was. Remote servers stay in **Settings → Devices**, and server settings use
+as it was. Remote servers stay in **Settings → Remote Servers**, and server settings use
 `muxy settings`. See [Muxy CLI](../features/muxy-cli.md#app-settings).
 
 ## Ask an agent
@@ -187,7 +187,7 @@ resizing it. A sidebar shown this way stays until you press `Cmd+B` again,
 click outside it, or pass the pointer over it and leave. A collapsed sidebar set
 to Hidden never floats, and `Cmd+B` expands it into the floating panel.
 
-The sidebar footer holds the [Hosts](../features/remote-servers.md#in-the-sidebar)
+The sidebar footer holds the [Servers](../features/remote-servers.md#in-the-sidebar)
 filter, once there is another server, and the Extensions, Remote Servers and
 Settings buttons.
 Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The

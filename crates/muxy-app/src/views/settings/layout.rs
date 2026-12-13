@@ -41,7 +41,12 @@ impl Category {
             ],
             Self::Keyboard => &[tr_key!("Shortcuts")],
             Self::Terminal => super::terminal::SECTIONS,
-            Self::Servers | Self::Extensions | Self::Commands | Self::About => &[],
+            Self::LocalServer
+            | Self::RemoteServers
+            | Self::Clients
+            | Self::Extensions
+            | Self::Commands
+            | Self::About => &[],
             Self::Backup => &[
                 tr_key!("Backup & Restore"),
                 tr_key!("Migration"),
@@ -75,7 +80,7 @@ impl SettingsView {
         self.results.reset();
         self.search.update(cx, |search, cx| search.set_text("", cx));
         self.focus.focus(window);
-        if category == Category::Servers {
+        if category == Category::LocalServer {
             cx.emit(SettingsEvent::ReadServer);
         }
         if category == Category::Extensions {
@@ -297,12 +302,8 @@ impl SettingsView {
                     .text_size(self.layout_metrics.scaled(14.0))
                     .text_color(self.theme.accent)
                     .bg(self.theme.accent_soft)
-                    .child(if self.category == Category::Servers {
-                        if cfg!(target_os = "macos") {
-                            tr!("This Mac")
-                        } else {
-                            tr!("This Computer")
-                        }
+                    .child(if self.category == Category::LocalServer {
+                        tr!("Local Server")
                     } else {
                         tr!("User")
                     }),

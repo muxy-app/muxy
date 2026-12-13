@@ -178,39 +178,6 @@ fn folder_search_runs_below_saved_project_matches_and_without_them(cx: &mut Test
 }
 
 #[gpui::test]
-fn add_project_search_excludes_saved_folders_before_limiting_results(cx: &mut TestAppContext) {
-    let root = tempfile::tempdir().expect("root");
-    let mut state = state_with_project();
-    for index in 0..50 {
-        let folder = root.path().join(format!("Needle {index:02}"));
-        std::fs::create_dir(&folder).expect("saved folder");
-        state
-            .add_project(ServerId::local(), folder)
-            .expect("project");
-    }
-    let folder = root.path().join("Needle unsaved");
-    std::fs::create_dir(&folder).expect("unsaved folder");
-    state.select_project(project_id(&state)).expect("select");
-    let (mut boot, _requests) = stub_boot(state);
-    boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-
-    open_add_project(cx);
-    cx.simulate_input("Needle");
-    load_folders(cx);
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        let current = model.state.current_project().expect("project");
-        assert!(model.overlay.is_none());
-        assert_eq!(model.state.projects().len(), 52);
-        assert_eq!(current.directory, folder);
-        assert_eq!(current.tabs.len(), 1);
-    });
-}
-
-#[gpui::test]
 fn saved_local_paths_with_trailing_spaces_open_tabs_in_their_project(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let folder = root.path().join("Saved ");
@@ -885,6 +852,82 @@ fn tab_focused_adds_a_named_project_in_home_from_the_title_bar(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn new_home_tab_starts_a_new_project_only_in_tab_focused(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::AppLayout;
+
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-n"
+    } else {
+        "ctrl-shift-n"
+    };
+    for (layout, projects, tabs) in [
+        (AppLayout::ProjectFocused, 1, 2),
+        (AppLayout::TabFocused, 2, 1),
+    ] {
+        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
+        let (view, window) = cx.add_window_view(|window, cx| {
+            let mut model = AppModel::new(boot, window, cx);
+            model.appearance.layout = layout;
+            model
+        });
+        window.simulate_resize(size(px(1200.0), px(800.0)));
+        window.run_until_parked();
+        for _ in 0..2 {
+            window.simulate_keystrokes(keys);
+            window.run_until_parked();
+        }
+        view.read_with(window, |model, _| {
+            assert_eq!(model.state.projects().len(), projects, "{layout:?}");
+            let current = model.state.current_project().expect("current project");
+            assert_eq!(current.tabs.len(), tabs, "{layout:?}");
+        });
+    }
+}
+
+#[gpui::test]
+fn closing_new_projects_returns_to_each_one_opened_before(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::AppLayout;
+
+    let mut state = state_with_project();
+    let start = project_id(&state);
+    state.open_terminal_tab(start).expect("tab");
+    let (mut boot, _requests) = stub_boot(state);
+    boot.settings.appearance.layout = AppLayout::TabFocused;
+    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
+    let (view, window) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(window, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+    });
+    window.simulate_resize(size(px(1200.0), px(800.0)));
+    window.run_until_parked();
+    let mut opened = vec![start];
+    for _ in 0..3 {
+        window.simulate_keystrokes(ShortcutId::NewHomeTab.definition().keys[0]);
+        window.run_until_parked();
+        opened.push(view.read_with(window, |model, _| {
+            model.state.current_project_id().expect("new project")
+        }));
+    }
+    opened.dedup();
+    assert_eq!(opened.len(), 4, "each press opens its own project");
+    while let [.., before, _] = opened.as_slice() {
+        let before = *before;
+        view.update(window, |model, cx| {
+            let tab = model.active_tab().expect("tab");
+            model.close_tab(tab, cx);
+        });
+        window.run_until_parked();
+        opened.pop();
+        assert_eq!(
+            view.read_with(window, |model, _| model.state.current_project_id()),
+            Some(before)
+        );
+    }
+}
+
+#[gpui::test]
 fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
     cx: &mut TestAppContext,
 ) {
@@ -1174,7 +1217,7 @@ fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn add_project_lists_only_folders_and_opens_a_tab_in_a_saved_one(cx: &mut TestAppContext) {
+fn add_project_offers_saved_projects_and_opens_a_tab_in_them(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let saved = root.path().join("Needle Saved");
     let folder = root.path().join("Needle Unsaved");
@@ -1199,15 +1242,27 @@ fn add_project_lists_only_folders_and_opens_a_tab_in_a_saved_one(cx: &mut TestAp
         cx.debug_bounds(format!("picker-row-{project}").leak())
             .is_none()
     );
-    assert!(cx.debug_bounds("picker-row-search-0").is_some());
     assert!(
-        cx.debug_bounds("picker-row-search-1").is_none(),
-        "the saved folder is not offered"
+        cx.debug_bounds("picker-row-search-1").is_some(),
+        "the saved folder is offered beside the new one"
     );
     assert!(cx.debug_bounds("picker-footer-confirm").is_some());
     assert!(cx.debug_bounds("picker-footer-secondary-confirm").is_none());
     secondary_confirm(cx);
     assert_eq!(picker_purpose(&view, cx), Some(Purpose::AddProject));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        let current = model.state.current_project().expect("saved project");
+        assert!(model.overlay.is_none());
+        assert_eq!(model.state.projects().len(), 2, "no duplicate project");
+        assert_eq!(current.id, project);
+        assert_eq!(current.tabs.len(), 1);
+    });
+
+    open_add_project(cx);
+    cx.simulate_input("Needle Unsaved");
+    load_folders(cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
@@ -1228,7 +1283,7 @@ fn add_project_lists_only_folders_and_opens_a_tab_in_a_saved_one(cx: &mut TestAp
         assert!(model.overlay.is_none());
         assert_eq!(model.state.projects().len(), 3);
         assert_eq!(current.id, project);
-        assert_eq!(current.tabs.len(), 1);
+        assert_eq!(current.tabs.len(), 2);
     });
 }
 

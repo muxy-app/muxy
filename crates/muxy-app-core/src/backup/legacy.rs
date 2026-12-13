@@ -395,7 +395,7 @@ pub fn import_shell(
         .trim_start_matches("shell:");
     if !is_executable(Path::new(shell)) {
         report.attention.push(format!(
-            "Shell command {command} (choose Default shell in Settings → Servers)"
+            "Shell command {command} (choose Default shell in Settings → Local Server)"
         ));
         return Ok(None);
     }

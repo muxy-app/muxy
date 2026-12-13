@@ -596,7 +596,7 @@ fn remote(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                 point(
                     Icon::Network,
                     tr!("No SSH? Pair instead"),
-                    tr!("Another computer's Settings → Servers gives you a link to pair with."),
+                    tr!("Another computer's Settings → Clients gives you a link to pair with."),
                     model,
                 ),
                 point(
@@ -710,7 +710,7 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                 .text_color(theme.fg_muted)
                 .child(if model.client_access_available() {
                     tr!(
-                        "This turns on Allow clients. A paired phone gets full terminal access; revoke it anytime in Settings → Servers."
+                        "This turns on Allow clients. A paired phone gets full terminal access; revoke it anytime in Settings → Clients."
                     )
                 } else {
                     tr!("Connect to this computer's server to manage its clients.")

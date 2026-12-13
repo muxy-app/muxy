@@ -81,7 +81,7 @@ IDs work across projects. `split` and `zoom` work on panes of the main window.
 | `ui.state()` | `{ sidebar, agentsPanel, agentSessions, composer, quickTerminal, floatsHidden, layout }` |
 | `ui.setSidebar(visible?)`, `setAgentsPanel(visible?)`, `setAgentSessions(visible?)` | Shows or hides it; without `visible` it toggles |
 | `ui.setLayout(layout)` | `project` or `tab` |
-| `ui.openCommandPalette()`, `ui.openSettings(section = "general")` | `section` is `general`, `ai`, `composer`, `quickTerminal`, `appearance`, `terminal`, `keyboard`, `commands`, `browser`, `servers`, `extensions`, `backup`, or `about` |
+| `ui.openCommandPalette()`, `ui.openSettings(section = "general")` | `section` is `general`, `ai`, `composer`, `quickTerminal`, `appearance`, `terminal`, `keyboard`, `commands`, `browser`, `localServer`, `servers` (remote servers), `clients`, `extensions`, `backup`, or `about` |
 | `ui.back()`, `ui.forward()` | Moves through tab history; `false` when there is nowhere to go |
 | `ui.toggleFloats()` | Shows or hides every floating terminal |
 | `ui.quickTerminal.show()`, `hide()`, `toggle()`, `pin(pinned = true)` | Fails while the Quick Terminal is turned off |

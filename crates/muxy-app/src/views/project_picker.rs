@@ -245,7 +245,6 @@ impl ProjectPicker {
         let query = self.session.search_query().to_owned();
         let root = self.session.search_root_path.clone();
         let paths = self.session.project_paths.clone();
-        let purpose = self.purpose;
         let path_state = self.session.path_state();
         let search = self.search.clone();
         let cancelled = self.cancelled.clone();
@@ -295,7 +294,6 @@ impl ProjectPicker {
                                 &query,
                                 &root,
                                 &paths,
-                                purpose == Purpose::NewTab,
                                 SEARCH_RESULT_LIMIT,
                                 &cancelled,
                             );
@@ -1238,12 +1236,28 @@ impl AppModel {
                 path
             }
         };
-        let path = key(path);
-        self.state
-            .projects()
-            .iter()
+        let projects = || {
+            self.state
+                .projects()
+                .iter()
+                .filter(move |project| project.server_id == server)
+        };
+        let wanted = key(path);
+        if let Some(project) =
+            projects().find(|project| key(&project.directory.to_string_lossy()) == wanted)
+        {
+            return Some(project.id);
+        }
+        if !server.is_local() {
+            return None;
+        }
+        let canonical = muxy_core::files::canonicalize(Path::new(path)).ok()?;
+        projects()
             .find(|project| {
-                project.server_id == server && key(&project.directory.to_string_lossy()) == path
+                muxy_core::files::canonicalize(&project.directory)
+                    .ok()
+                    .as_ref()
+                    == Some(&canonical)
             })
             .map(|project| project.id)
     }
