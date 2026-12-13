@@ -749,7 +749,9 @@ impl AppModel {
             Command::HostFilter(filter) => self.set_host_filter(filter, cx),
             Command::ToggleHost(server) => {
                 self.toggle_host(server, cx);
-                self.open_host_filter(window, cx);
+                if self.overlay.is_none() {
+                    self.open_host_filter(window, cx);
+                }
                 return;
             }
             Command::OpenProjectIn(index) => self.open_project_in(index, cx),

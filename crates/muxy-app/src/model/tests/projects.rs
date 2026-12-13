@@ -1572,3 +1572,54 @@ fn tab_focused_removes_empty_projects_on_connecting_and_on_switching_to_it(
         });
     }
 }
+
+#[gpui::test]
+fn tab_focused_sweeps_empty_projects_once_edits_pending_at_launch_settle(cx: &mut TestAppContext) {
+    let (mut state, _first, second, _first_pane, second_pane) = two_projects();
+    state.close_pane(second_pane).expect("empty second");
+    assert!(!state.project_intents(ServerId::local()).is_empty());
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.appearance.layout = muxy_app_core::settings::AppLayout::TabFocused;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.servers.local.catalog.restore = Some(Vec::new());
+        send_local_catalog(model, cx);
+        assert!(idle_removal(work.try_iter(), second).is_none());
+        acknowledge_catalog(model, cx);
+        assert!(idle_removal(work.try_iter(), second).is_some());
+    });
+}
+
+#[gpui::test]
+fn leaving_tab_focused_shows_projects_still_waiting_for_removal(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::AppLayout;
+
+    let (mut state, _first, second, _first_pane, second_pane) = two_projects();
+    state.close_pane(second_pane).expect("empty second");
+    let third = state
+        .add_project(ServerId::local(), std::env::temp_dir())
+        .expect("third project");
+    let (mut boot, work) = stub_boot(state);
+    boot.settings.appearance.layout = AppLayout::TabFocused;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        let sent: Vec<_> = work
+            .try_iter()
+            .filter_map(|(_, work)| match work {
+                Work::MutateProject(intent) => match intent.mutation {
+                    muxy_protocol::ProjectMutation::DeleteIfIdle(project) => Some(project),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent.len(), 1, "one removal at a time");
+        let waiting = if sent[0] == second { third } else { second };
+        assert!(model.queued_for_removal(ServerId::local(), waiting));
+        model.set_layout(AppLayout::ProjectFocused, cx);
+        assert!(!model.queued_for_removal(ServerId::local(), waiting));
+    });
+}

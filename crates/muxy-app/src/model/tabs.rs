@@ -33,8 +33,12 @@ pub(super) fn occupied_roots(state: &AppState) -> HashSet<ProjectId> {
 }
 
 impl EmptyProjectCleanup {
-    pub(super) fn busy(&self) -> bool {
-        self.active.is_some() || !self.queued.is_empty()
+    pub(super) fn sending(&self) -> bool {
+        self.active.is_some()
+    }
+
+    pub(super) fn drop_unsent(&mut self) {
+        self.queued.clear();
     }
 
     pub(super) fn forget_reopened(&mut self, state: &AppState) -> bool {

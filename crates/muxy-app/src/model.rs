@@ -1213,6 +1213,10 @@ impl AppModel {
                     .find(|server| self.state.server_home_directory(*server).is_some())
             })
             .unwrap_or_else(ServerId::local);
+        self.reveal_server(server, cx);
+        if !self.server_shown(server) {
+            return None;
+        }
         self.create_project(
             server,
             true,
@@ -3711,6 +3715,10 @@ pub(crate) mod tests {
                 .complete_project_intent(ServerId::local(), intent.operation, true)
                 .expect("fixture server acknowledged project");
         }
+        send_local_catalog(model, cx);
+    }
+
+    pub(in crate::model) fn send_local_catalog(model: &mut AppModel, cx: &mut Context<AppModel>) {
         let page = muxy_protocol::CatalogPage {
             server: muxy_protocol::ServerIdentity::from_u128(1),
             home_directory: local_home_directory(),

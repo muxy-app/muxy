@@ -270,10 +270,9 @@ impl AppModel {
     }
 
     fn finish_catalog(&mut self, server: ServerId, revision: u64, cx: &mut Context<Self>) {
-        let first = self.servers.get_mut(server).is_some_and(|runtime| {
+        if let Some(runtime) = self.servers.get_mut(server) {
             runtime.catalog.identified = true;
-            !std::mem::replace(&mut runtime.settled, true)
-        });
+        }
         self.prune_dismissed(server, cx);
         self.sync_session_names(cx);
         if !self.state.project_intents(server).is_empty() {
@@ -319,9 +318,7 @@ impl AppModel {
         }
         self.sync_visible(cx);
         self.resume_worktree_pruning(server, cx);
-        if first {
-            self.settle_layout_on(server, cx);
-        }
+        self.settle_layout_once(server, cx);
         self.resume_empty_project_cleanup(server, cx);
         if self
             .servers

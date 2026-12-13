@@ -38,6 +38,20 @@ impl AppModel {
     pub(super) fn settle_layout_on(&mut self, server: ServerId, cx: &mut Context<Self>) {
         if self.appearance.layout == AppLayout::TabFocused {
             self.remove_empty_projects(server, cx);
+        } else if let Some(runtime) = self.servers.get_mut(server) {
+            runtime.catalog.empty_cleanup.drop_unsent();
+        }
+    }
+
+    pub(super) fn settle_layout_once(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        let ready = self.state.project_intents(server).is_empty()
+            && self.servers.get_mut(server).is_some_and(|runtime| {
+                let ready = !runtime.settled && runtime.catalog.restore.is_none();
+                runtime.settled |= ready;
+                ready
+            });
+        if ready {
+            self.settle_layout_on(server, cx);
         }
     }
 
@@ -84,7 +98,7 @@ impl AppModel {
             || self
                 .servers
                 .iter()
-                .any(|(_, runtime)| runtime.catalog.empty_cleanup.busy());
+                .any(|(_, runtime)| runtime.catalog.empty_cleanup.sending());
         if !self.quit_when_closed || cleaning {
             return;
         }
