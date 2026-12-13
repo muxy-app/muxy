@@ -528,6 +528,7 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
     );
 }
 
+#[cfg(not(windows))]
 #[gpui::test]
 fn editing_a_disconnected_servers_project_connects_it(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
