@@ -1898,7 +1898,7 @@
 "Show the agents panel, or its button when the sidebar is collapsed." = "Show the agents panel, or its button when the sidebar is collapsed.";
 "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way." = "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.";
 "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way." = "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.";
-"Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette." = "Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette.";
+"Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette." = "Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette.";
 "Show tips" = "Show tips";
 "Show top bar buttons" = "Show top bar buttons";
 "Show unread completion counts beside worktrees." = "Show unread completion counts beside worktrees.";

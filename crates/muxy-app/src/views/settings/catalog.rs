@@ -471,7 +471,7 @@ pub(super) const SETTINGS: &[Setting] = &[
         id: "sidebar-header",
         label: tr_key!("Show sidebar header"),
         description: tr_key!(
-            "Show the workspace filter, project sort and layout menus at the top of the expanded sidebar. When off, switch workspaces from the command palette."
+            "Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette."
         ),
         category: Category::Appearance,
         section: tr_key!("Interface"),

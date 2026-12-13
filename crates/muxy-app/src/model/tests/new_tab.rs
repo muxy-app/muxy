@@ -806,30 +806,28 @@ fn new_home_tab_adds_tabs_to_the_home_project(cx: &mut TestAppContext) {
 fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
     cx: &mut TestAppContext,
 ) {
-    {
-        let (boot, _requests) = stub_boot(state_with_project());
-        let (_view, window) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.sidebar_expanded = true;
-            model.appearance.sidebar_header_visible = true;
-            model.appearance.sidebar_focus = true;
-            model
-        });
-        window.simulate_resize(size(px(1200.0), px(800.0)));
-        window.run_until_parked();
-        assert!(window.debug_bounds("add-project").is_none());
-        let filter = window
-            .debug_bounds("sidebar-project-filter")
-            .expect("filter");
-        window.simulate_click(filter.center(), Modifiers::none());
-        window.run_until_parked();
-        let add = window
-            .debug_bounds("menu-label-Add Project")
-            .expect("Add Project");
-        window.simulate_click(add.center(), Modifiers::none());
-        window.run_until_parked();
-        assert!(window.debug_bounds("menu-label-Folder…").is_some());
-    }
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (_view, window) = cx.add_window_view(|window, cx| {
+        let mut model = AppModel::new(boot, window, cx);
+        model.appearance.sidebar_expanded = true;
+        model.appearance.sidebar_header_visible = true;
+        model.appearance.sidebar_focus = true;
+        model
+    });
+    window.simulate_resize(size(px(1200.0), px(800.0)));
+    window.run_until_parked();
+    assert!(window.debug_bounds("add-project").is_none());
+    let filter = window
+        .debug_bounds("sidebar-project-filter")
+        .expect("filter");
+    window.simulate_click(filter.center(), Modifiers::none());
+    window.run_until_parked();
+    let add = window
+        .debug_bounds("menu-label-Add Project")
+        .expect("Add Project");
+    window.simulate_click(add.center(), Modifiers::none());
+    window.run_until_parked();
+    assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 
 #[gpui::test]

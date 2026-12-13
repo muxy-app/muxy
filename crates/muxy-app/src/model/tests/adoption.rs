@@ -107,15 +107,15 @@ fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_ot
     let (view, cx, requests, remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         let local_home = project_id(&model.state);
-        assert!(model.project_listed(first_project(&model.state)));
-        assert!(model.project_listed(model.state.project(api).expect("api")));
+        assert!(model.project_shown(first_project(&model.state)));
+        assert!(model.project_shown(model.state.project(api).expect("api")));
         assert_eq!(model.status_server(), ServerId::local());
 
         model.select_project(api, cx);
         assert_eq!(model.status_server(), remote);
         assert_eq!(model.state.current_project_id(), Some(api));
         assert!(
-            model.project_listed(first_project(&model.state)),
+            model.project_shown(first_project(&model.state)),
             "nothing switches"
         );
         model.receive(listing(remote, api, Vec::new()), cx);
@@ -734,4 +734,22 @@ fn the_sidebar_collapsed_to_icons_shows_no_server_headings(cx: &mut TestAppConte
             .is_some(),
         "a shown server's projects still show"
     );
+}
+
+#[gpui::test]
+fn hiding_the_current_server_returns_to_the_project_shown_before(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        let first = first_project(&model.state).id;
+        let second = model
+            .state
+            .add_project(ServerId::local(), crate::test_support::project_directory())
+            .expect("project");
+        model.select_project(second, cx);
+        model.select_project(api, cx);
+        model.toggle_host(remote, cx);
+        assert_ne!(first, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
+    });
 }

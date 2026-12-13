@@ -12,7 +12,6 @@ use gpui::{
 use muxy_app_core::{Tab, TabGroup, TabId, TabSide};
 
 use super::sidebar::{client_button, client_press};
-use super::tab_activity::tab_description;
 use super::titlebar;
 use crate::model::AppModel;
 use crate::views::move_drag;
@@ -43,7 +42,7 @@ pub(crate) fn tab_strip(
         return strip.justify_end().child(actions).into_any_element();
     };
     let leading = (titlebar::navigation_width(model) - sidebar_width).max(0.0);
-    let new_button = Some(new_tab_button(None, model, cx));
+    let new_button = new_tab_button(None, model, cx);
     let new_tab_width = f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0);
     let available = (f32::from(titlebar::content_size(window).width)
         - sidebar_width
@@ -57,9 +56,9 @@ pub(crate) fn tab_strip(
     let tabs: Vec<_> = project.listed_tabs().collect();
     let mut cells = tab_cells(project.id, &tabs, width, true, model, cx);
     let pinned_button = if ideal_width < min_tab_width(model) {
-        new_button
+        Some(new_button)
     } else {
-        cells = cells.children(new_button);
+        cells = cells.child(new_button);
         None
     };
     strip
@@ -179,12 +178,7 @@ fn tab_cells(
                 .child(
                     div()
                         .relative()
-                        .left(
-                            model
-                                .tab_drag
-                                .slides
-                                .offset(tab.id, muxy_app_core::Axis::Horizontal),
-                        )
+                        .left(model.tab_drag.slides.offset(tab.id))
                         .h_full()
                         .child(tab_cell(tab, index, width, shortcuts, model, cx)),
                 )
@@ -194,7 +188,6 @@ fn tab_cells(
                     move_drag::ZoneKind::Tab {
                         project,
                         tab: tab.id,
-                        axis: muxy_app_core::Axis::Horizontal,
                     },
                 )),
         );
@@ -496,7 +489,7 @@ fn tab_cell(
             MouseButton::Left,
             cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
                 cx.stop_propagation();
-                model.begin_tab_drag(id, event.position, drag::Source::Strip, cx);
+                model.begin_tab_drag(id, event.position, cx);
                 model.select_tab(id, cx);
                 model.focus_active(window, cx);
             }),
@@ -669,4 +662,16 @@ fn tab_label(
                     .child(title.to_owned()),
             )
         })
+}
+
+fn tab_description(
+    pinned: bool,
+    status: super::tab_activity::Status,
+    bell: bool,
+) -> Option<SharedString> {
+    super::sidebar::describe([
+        pinned.then(|| tr!("Pinned")),
+        super::tab_activity::activity_description(status),
+        bell.then(|| tr!("Bell")),
+    ])
 }

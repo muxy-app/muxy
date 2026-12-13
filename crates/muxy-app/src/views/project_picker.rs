@@ -835,7 +835,7 @@ impl AppModel {
         self.state
             .projects()
             .iter()
-            .filter(|project| project.server_id == server && self.project_listed(project))
+            .filter(|project| project.server_id == server && self.project_shown(project))
             .map(|project| path_service::from_native(&project.directory.to_string_lossy()))
             .collect()
     }

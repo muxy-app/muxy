@@ -454,7 +454,7 @@ impl AppModel {
                 if self
                     .state
                     .current_project()
-                    .is_some_and(|project| !self.project_listed(project))
+                    .is_some_and(|project| !self.project_shown(project))
                 {
                     self.appearance.sidebar_focus = false;
                 }
@@ -542,7 +542,7 @@ impl AppModel {
             });
         }
         let project = self.state.current_project()?;
-        if project.status() != ProjectStatus::Available || !self.project_listed(project) {
+        if project.status() != ProjectStatus::Available || !self.project_shown(project) {
             return None;
         }
         let tab = if self.main_visible_tabs().is_empty() {
@@ -558,7 +558,7 @@ impl AppModel {
 
     fn resolve_location(&self, location: Location) -> Option<Location> {
         let project = self.state.project(location.project)?;
-        if project.status() != ProjectStatus::Available || !self.project_listed(project) {
+        if project.status() != ProjectStatus::Available || !self.project_shown(project) {
             return None;
         }
         let Some(tab) = location.tab else {
@@ -2189,7 +2189,7 @@ impl AppModel {
             && self
                 .state
                 .current_project()
-                .is_none_or(|project| !self.project_listed(project))
+                .is_none_or(|project| !self.project_shown(project))
         {
             self.set_project_focus(None, cx);
         }

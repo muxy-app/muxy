@@ -13,7 +13,7 @@ impl AppModel {
         };
         let selected = (project.id, self.active_tab());
         let previous = self.shown_selection.replace(selected);
-        let clear_focus = self.appearance.sidebar_focus && !self.project_listed(project);
+        let clear_focus = self.appearance.sidebar_focus && !self.project_shown(project);
         if previous == Some(selected) && !clear_focus {
             return;
         }

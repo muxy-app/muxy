@@ -335,10 +335,6 @@ impl AppModel {
             .and_then(|runtime| runtime.error.as_deref())
     }
 
-    pub(crate) fn project_listed(&self, project: &Project) -> bool {
-        self.project_shown(project)
-    }
-
     pub(crate) fn server_name(&self, server: ServerId) -> Option<&str> {
         self.settings
             .server(server)

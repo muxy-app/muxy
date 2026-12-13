@@ -116,7 +116,7 @@ impl AppModel {
         let current = self
             .state
             .current_project()
-            .filter(|project| self.project_listed(project))
+            .filter(|project| self.project_shown(project))
             .map(|project| (project.id, project.server_id));
         if let Some((id, server)) = current {
             if !self.server_shown(server) && self.navigated(settled, id) {
@@ -135,7 +135,7 @@ impl AppModel {
         settled.is_some_and(|settled| {
             settled != current
                 && self.state.project(settled).is_some_and(|project| {
-                    self.project_listed(project) && self.server_shown(project.server_id)
+                    self.project_shown(project) && self.server_shown(project.server_id)
                 })
         })
     }
@@ -146,7 +146,7 @@ impl AppModel {
             .current_project()
             .is_some_and(|project| self.project_shown(project));
         let selectable = |project: &muxy_app_core::Project| {
-            self.project_listed(project)
+            self.project_shown(project)
                 && project.status() == ProjectStatus::Available
                 && self.server_shown(project.server_id)
         };

@@ -192,11 +192,6 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn pane_header_shown(&self, pane: &muxy_app_core::Pane) -> bool {
-        self.appearance.pane_headers
-            && matches!(pane.content, muxy_app_core::PaneContent::Terminal { .. })
-    }
-
     pub(crate) fn headers_on_top(&self, tab: &muxy_app_core::Tab) -> bool {
         self.appearance.pane_headers
             && tab.zoomed.is_none()

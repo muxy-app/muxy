@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, Bounds, Context, DispatchPhase, Div, IntoElement, MouseButton, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, Styled, Window, canvas, point, px, size,
 };
-use muxy_app_core::{Axis, Direction, Project, ProjectId, ProjectStatus, TabId};
+use muxy_app_core::{Direction, Project, ProjectId, ProjectStatus, TabId};
 
 use crate::model::AppModel;
 use crate::views::move_drag::Moving;
@@ -28,62 +28,31 @@ struct Lane {
     layout: HashMap<TabId, Pixels>,
 }
 
-#[derive(Default)]
-struct Lanes {
-    horizontal: Lane,
-    vertical: Lane,
-}
-
-impl Lanes {
-    fn lane(&mut self, axis: Axis) -> &mut Lane {
-        match axis {
-            Axis::Horizontal => &mut self.horizontal,
-            Axis::Vertical => &mut self.vertical,
-        }
-    }
-}
-
 #[derive(Clone, Default)]
-pub(crate) struct Slides(Rc<RefCell<Lanes>>);
+pub(crate) struct Slides(Rc<RefCell<Lane>>);
 
 impl Slides {
-    pub(crate) fn offset(&self, tab: TabId, axis: Axis) -> Pixels {
+    pub(crate) fn offset(&self, tab: TabId) -> Pixels {
         self.0
-            .borrow_mut()
-            .lane(axis)
+            .borrow()
             .moving
             .get(&tab)
             .map_or(px(0.0), |(from, since)| sliding(*from, *since))
     }
 
-    pub(crate) fn measure(
-        &self,
-        axis: Axis,
-        tabs: &[TabId],
-        bounds: &[Bounds<Pixels>],
-        window: &Window,
-    ) {
-        let mut lanes = self.0.borrow_mut();
-        let lane = lanes.lane(axis);
+    pub(crate) fn measure(&self, tabs: &[TabId], bounds: &[Bounds<Pixels>], window: &Window) {
+        let mut lane = self.0.borrow_mut();
         for (tab, bounds) in tabs.iter().zip(bounds) {
-            let start = match axis {
-                Axis::Horizontal => bounds.left(),
-                Axis::Vertical => bounds.top(),
-            };
-            lane.layout.insert(*tab, start);
+            lane.layout.insert(*tab, bounds.left());
         }
-        for axis in [Axis::Horizontal, Axis::Vertical] {
-            let lane = lanes.lane(axis);
-            lane.moving.retain(|_, (_, since)| since.elapsed() < SLIDE);
-            if !lane.moving.is_empty() {
-                window.request_animation_frame();
-            }
+        lane.moving.retain(|_, (_, since)| since.elapsed() < SLIDE);
+        if !lane.moving.is_empty() {
+            window.request_animation_frame();
         }
     }
 
-    fn shift(&self, order: &[TabId], axis: Axis) {
-        let mut lanes = self.0.borrow_mut();
-        let lane = lanes.lane(axis);
+    fn shift(&self, order: &[TabId]) {
+        let mut lane = self.0.borrow_mut();
         let starts: Vec<_> = order
             .iter()
             .filter_map(|tab| lane.layout.get(tab).copied())
@@ -110,19 +79,13 @@ impl Slides {
     }
 
     pub(crate) fn clear(&self) {
-        *self.0.borrow_mut() = Lanes::default();
+        *self.0.borrow_mut() = Lane::default();
     }
 }
 
 fn sliding(from: Pixels, since: Instant) -> Pixels {
     let t = (since.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).clamp(0.0, 1.0);
     from * (1.0 - t).powi(3)
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Source {
-    Strip,
-    Sidebar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -136,7 +99,6 @@ struct TabDrag {
     tab: TabId,
     previous: Option<TabId>,
     origin: Point<Pixels>,
-    source: Source,
     active: bool,
     last_target: Option<TabId>,
     drop: Option<(TabDrop, Bounds<Pixels>)>,
@@ -151,14 +113,12 @@ impl TabDragState {
         tab: TabId,
         previous: Option<TabId>,
         origin: Point<Pixels>,
-        source: Source,
     ) {
         self.gesture = Some(TabDrag {
             project,
             tab,
             previous,
             origin,
-            source,
             active: false,
             last_target: None,
             drop: None,
@@ -174,12 +134,6 @@ impl TabDragState {
             .as_ref()
             .filter(|drag| drag.active)
             .map(|drag| drag.tab)
-    }
-
-    fn is_from(&self, source: Source) -> bool {
-        self.gesture
-            .as_ref()
-            .is_some_and(|drag| drag.source == source)
     }
 
     pub(crate) fn end(&mut self) -> bool {
@@ -227,7 +181,6 @@ impl AppModel {
         &mut self,
         tab: TabId,
         position: Point<Pixels>,
-        source: Source,
         cx: &mut Context<Self>,
     ) {
         let Some(project) = self
@@ -242,8 +195,7 @@ impl AppModel {
             Some(groups) => groups.group_of(tab).map(muxy_app_core::TabGroup::selected),
             None => self.state.window().selected_tab.get(&project.id).copied(),
         };
-        self.tab_drag
-            .begin(project.id, tab, previous, position, source);
+        self.tab_drag.begin(project.id, tab, previous, position);
         cx.notify();
     }
 
@@ -376,7 +328,7 @@ fn half(bounds: Bounds<Pixels>, edge: Direction) -> Bounds<Pixels> {
 
 pub(super) fn measure_tabs(cells: Div, ids: Vec<TabId>, targets: TabBounds, slides: Slides) -> Div {
     cells.on_children_prepainted(move |bounds, window, _| {
-        slides.measure(Axis::Horizontal, &ids, &bounds, window);
+        slides.measure(&ids, &bounds, window);
         let clip = window.content_mask().bounds;
         let mut targets = targets.borrow_mut();
         targets.retain(|(id, _)| !ids.contains(id));
@@ -388,17 +340,11 @@ pub(super) fn measure_tabs(cells: Div, ids: Vec<TabId>, targets: TabBounds, slid
     })
 }
 
-fn crossed(
-    position: Point<Pixels>,
-    own: Bounds<Pixels>,
-    other: Bounds<Pixels>,
-    axis: Axis,
-) -> bool {
-    match axis {
-        Axis::Horizontal if other.left() >= own.left() => position.x >= other.center().x,
-        Axis::Horizontal => position.x <= other.center().x,
-        Axis::Vertical if other.top() >= own.top() => position.y >= other.center().y,
-        Axis::Vertical => position.y <= other.center().y,
+fn crossed(position: Point<Pixels>, own: Bounds<Pixels>, other: Bounds<Pixels>) -> bool {
+    if other.left() >= own.left() {
+        position.x >= other.center().x
+    } else {
+        position.x <= other.center().x
     }
 }
 
@@ -427,11 +373,7 @@ fn move_pointer(
         drag.active = true;
         cx.notify();
     }
-    let (tab, source, last_target, previous) = (drag.tab, drag.source, drag.last_target, drag.drop);
-    let axis = match source {
-        Source::Strip => Axis::Horizontal,
-        Source::Sidebar => Axis::Vertical,
-    };
+    let (tab, last_target, previous) = (drag.tab, drag.last_target, drag.drop);
     let Some(project) = model.state.current_project() else {
         return;
     };
@@ -447,10 +389,8 @@ fn move_pointer(
         .then_some((*id, *bounds))
     });
     let (target, drop, holding) = match hovered {
-        Some((target, other))
-            if source == Source::Sidebar || project.group_tabs(tab).contains(&target) =>
-        {
-            let reached = own.is_none_or(|own| crossed(position, own, other, axis));
+        Some((target, other)) if project.group_tabs(tab).contains(&target) => {
+            let reached = own.is_none_or(|own| crossed(position, own, other));
             (reached.then_some(target), None, true)
         }
         Some((target, _)) => (None, model.join_group(tab, target, Some(target)), false),
@@ -476,20 +416,12 @@ fn move_pointer(
     {
         model.move_tab(tab, target, cx);
         if let Some(project) = model.state.current_project() {
-            let order: Vec<_> = match source {
-                Source::Strip => project.group_tabs(tab),
-                Source::Sidebar => project.listed_tabs().map(|tab| tab.id).collect(),
-            };
-            model.tab_drag.slides.shift(&order, axis);
+            model.tab_drag.slides.shift(&project.group_tabs(tab));
         }
     }
 }
 
-pub(crate) fn track_pointer(
-    bounds: TabBounds,
-    source: Source,
-    cx: &Context<AppModel>,
-) -> AnyElement {
+pub(crate) fn track_pointer(bounds: TabBounds, cx: &Context<AppModel>) -> AnyElement {
     let weak = cx.weak_entity();
     canvas(
         |_, _, _| (),
@@ -501,7 +433,7 @@ pub(crate) fn track_pointer(
                     return;
                 }
                 let _ = moving.update(cx, |model, cx| {
-                    if !model.tab_drag.is_from(source) {
+                    if !model.tab_drag.pending() {
                         return;
                     }
                     if event.pressed_button == Some(MouseButton::Left) {
@@ -521,7 +453,7 @@ pub(crate) fn track_pointer(
                     return;
                 }
                 let _ = ending.update(cx, |model, cx| {
-                    if !model.tab_drag.is_from(source) {
+                    if !model.tab_drag.pending() {
                         return;
                     }
                     move_pointer(model, event.position, &end_bounds, window, cx);

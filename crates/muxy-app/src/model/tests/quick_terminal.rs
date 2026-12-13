@@ -544,7 +544,7 @@ fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
 fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let existing = project_id(&state);
-    let tab = state.open_terminal_tab(existing).expect("tab");
+    state.open_terminal_tab(existing).expect("tab");
     let (boot, requests) = stub_boot(state);
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
@@ -576,8 +576,5 @@ fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
             Work::Attach { pane, project, directory, session: None, .. }
                 if pane == quick && project == existing && directory == home_dir
         )));
-
-        model.close_tab(tab, cx);
-        assert!(model.state.project(existing).is_some());
     });
 }

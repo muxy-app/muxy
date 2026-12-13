@@ -647,7 +647,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                 empty_button(
                     "empty-add-project",
                     tr!("Add Project"),
-                    Some(ShortcutId::AddProject),
+                    ShortcutId::AddProject,
                     true,
                     model,
                     cx.listener(|model, _, window, cx| model.open_project_picker(window, cx)),
@@ -655,7 +655,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                 empty_button(
                     "empty-new-home-tab",
                     tr!("New Home Tab"),
-                    Some(ShortcutId::NewHomeTab),
+                    ShortcutId::NewHomeTab,
                     false,
                     model,
                     cx.listener(|model, _, _, cx| {
@@ -670,7 +670,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
             vec![empty_button(
                 "empty-new-tab",
                 tr!("New Tab"),
-                Some(ShortcutId::NewTab),
+                ShortcutId::NewTab,
                 true,
                 model,
                 cx.listener(|model, _, _, cx| model.new_tab(cx)),
@@ -719,7 +719,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
 fn empty_button(
     id: &'static str,
     label: gpui::SharedString,
-    shortcut: Option<ShortcutId>,
+    shortcut: ShortcutId,
     primary: bool,
     model: &AppModel,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
@@ -756,19 +756,16 @@ fn empty_button(
     button
         .on_click(on_click)
         .child(label)
-        .when_some(
-            shortcut.and_then(|shortcut| model.settings.keymap.chord(shortcut)),
-            |element, chord| {
-                let hint = div()
-                    .text_size(m.font_footnote())
-                    .font_weight(FontWeight::MEDIUM);
-                let hint = if primary {
-                    hint.opacity(0.72)
-                } else {
-                    hint.text_color(theme.fg_muted)
-                };
-                element.child(hint.child(chord.to_string()))
-            },
-        )
+        .when_some(model.settings.keymap.chord(shortcut), |element, chord| {
+            let hint = div()
+                .text_size(m.font_footnote())
+                .font_weight(FontWeight::MEDIUM);
+            let hint = if primary {
+                hint.opacity(0.72)
+            } else {
+                hint.text_color(theme.fg_muted)
+            };
+            element.child(hint.child(chord.to_string()))
+        })
         .into_any_element()
 }

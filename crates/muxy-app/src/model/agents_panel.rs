@@ -252,7 +252,7 @@ impl AppModel {
         let mut seen = std::collections::BTreeSet::new();
         let mut agents: Vec<RunningAgent> = Vec::new();
         for project in self.state.projects() {
-            if !self.project_listed(project) {
+            if !self.project_shown(project) {
                 continue;
             }
             let position = servers

@@ -56,7 +56,7 @@ fn collapsed_project_tiles_fill_their_squares(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn project_rows_are_tab_sized_with_one_line_and_worktrees_line_up(cx: &mut TestAppContext) {
+fn project_and_worktree_rows_share_one_height(cx: &mut TestAppContext) {
     let (state, root, [worktree, ..], _directory) = pruning_fixture();
     let (view, cx) = open(state, cx);
     view.update(cx, |model, cx| {
@@ -77,7 +77,6 @@ fn project_rows_are_tab_sized_with_one_line_and_worktrees_line_up(cx: &mut TestA
     let worktree = row(cx, format!("worktree-{worktree}")).expect("worktree row");
     assert_eq!(project.size.height, row_height);
     assert_eq!(worktree.size.height, row_height);
-    assert!(row(cx, format!("project-worktree-label-{root}")).is_none());
 }
 
 #[gpui::test]

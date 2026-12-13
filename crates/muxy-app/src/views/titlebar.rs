@@ -334,17 +334,16 @@ pub(crate) fn navigation(
                 bar.justify_between()
                     .pl(toggle_inset(m))
                     .child(toggle)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(m.spacing1())
-                            .when(arrows, |group| {
-                                group
-                                    .child(arrow(model, false, cx))
-                                    .child(arrow(model, true, cx))
-                            }),
-                    )
+                    .when(arrows, |bar| {
+                        bar.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(m.spacing1())
+                                .child(arrow(model, false, cx))
+                                .child(arrow(model, true, cx)),
+                        )
+                    })
             }
         })
         .into_any_element()
@@ -401,7 +400,7 @@ fn toggle_inset(m: Metrics) -> Pixels {
     }
 }
 
-pub(crate) fn navigation_width(model: &AppModel) -> f32 {
+pub(super) fn navigation_width(model: &AppModel) -> f32 {
     let m = model.metrics;
     let arrows = model.appearance.top_bar_buttons_visible;
     let button = m.scaled(22.0);

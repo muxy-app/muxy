@@ -66,7 +66,7 @@ pub(crate) fn register_commands(
                 .state
                 .projects()
                 .iter()
-                .filter(|project| model.project_listed(project))
+                .filter(|project| model.project_shown(project))
             {
                 let id = project.id;
                 let handler: Handler = Rc::new(move |model, _, cx| model.select_project(id, cx));
@@ -472,16 +472,6 @@ pub(super) fn row_height(model: &AppModel) -> Pixels {
     model.metrics.control_small() + model.metrics.spacing2() * 2.0
 }
 
-pub(super) fn group_label(text: impl Into<SharedString>, model: &AppModel) -> Div {
-    div()
-        .flex_1()
-        .min_w(px(0.0))
-        .truncate()
-        .text_size(model.metrics.font_footnote())
-        .text_color(model.theme.fg_muted)
-        .child(text.into())
-}
-
 pub(super) fn describe(
     parts: impl IntoIterator<Item = Option<SharedString>>,
 ) -> Option<SharedString> {
@@ -731,7 +721,7 @@ impl AppModel {
                 project.server_id == server
                     && project.parent_id.is_none()
                     && self.state.is_listed(project)
-                    && self.project_listed(project)
+                    && self.project_shown(project)
             })
             .collect();
         self.sort_projects(&mut parents);
@@ -1508,11 +1498,7 @@ fn press_project(
     }
 }
 
-pub(super) fn project_actions(
-    project: &Project,
-    title: &str,
-    cx: &Context<AppModel>,
-) -> Stateful<Div> {
+fn project_actions(project: &Project, title: &str, cx: &Context<AppModel>) -> Stateful<Div> {
     let id = project.id;
     client_button(
         format!("project-actions-{}", project.name),
@@ -1526,11 +1512,11 @@ pub(super) fn project_actions(
     )
 }
 
-pub(super) fn project_level(project: &Project) -> usize {
+fn project_level(project: &Project) -> usize {
     if project.parent_id.is_some() { 2 } else { 1 }
 }
 
-pub(super) fn project_description(
+fn project_description(
     missing: bool,
     remote: Option<SharedString>,
     activity: tab_activity::Status,
@@ -1542,7 +1528,7 @@ pub(super) fn project_description(
     ])
 }
 
-pub(super) fn remote_description(project: &Project, model: &AppModel) -> Option<SharedString> {
+fn remote_description(project: &Project, model: &AppModel) -> Option<SharedString> {
     if project.server_id.is_local() {
         return None;
     }

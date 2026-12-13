@@ -141,14 +141,6 @@ pub(super) fn activity_description(status: Status) -> Option<SharedString> {
     })
 }
 
-pub(super) fn tab_description(pinned: bool, status: Status, bell: bool) -> Option<SharedString> {
-    super::sidebar::describe([
-        pinned.then(|| tr!("Pinned")),
-        activity_description(status),
-        bell.then(|| tr!("Bell")),
-    ])
-}
-
 pub(super) const CREATING: &str = tr_key!("Creating worktree");
 const REMOVING: &str = tr_key!("Removing worktree");
 

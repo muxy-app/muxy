@@ -11,7 +11,7 @@ use gpui::{
     Pixels, Point, SharedString, Size, Styled, Window, WindowHandle, WindowId, canvas, div, point,
     px, size,
 };
-use muxy_app_core::{Axis, PaneDrop, PaneId, ProjectId, TabId, TabPlace, TabWindowId};
+use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace, TabWindowId};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
@@ -28,11 +28,7 @@ pub(crate) enum Owner {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ZoneKind {
-    Tab {
-        project: ProjectId,
-        tab: TabId,
-        axis: Axis,
-    },
+    Tab { project: ProjectId, tab: TabId },
     Strip(ProjectId),
     Project(ProjectId),
 }
@@ -123,7 +119,7 @@ impl Zones {
             .iter()
             .filter(|zone| {
                 zone.window == window
-                    && matches!(zone.kind, ZoneKind::Tab { project: owner, axis: Axis::Horizontal, .. } if owner == project)
+                    && matches!(zone.kind, ZoneKind::Tab { project: owner, .. } if owner == project)
             })
             .map(|zone| zone.bounds)
             .max_by(|a, b| f32::from(a.right()).total_cmp(&f32::from(b.right())))
@@ -688,20 +684,14 @@ impl AppModel {
                     .move_drag
                     .zones
                     .strip_end(zone.window, project)
-                    .map_or_else(
-                        || line(zone.bounds, Axis::Horizontal, false),
-                        |last| line(last, Axis::Horizontal, true),
-                    );
+                    .map_or_else(|| line(zone.bounds, false), |last| line(last, true));
                 Some((TabPlace::end(project), line, Mark::Insert))
             }
-            ZoneKind::Tab { project, tab, axis } => {
+            ZoneKind::Tab { project, tab } => {
                 if moving_tab == Some(tab) {
                     return None;
                 }
-                let after = match axis {
-                    Axis::Horizontal => position.x > zone.bounds.center().x,
-                    Axis::Vertical => position.y > zone.bounds.center().y,
-                };
+                let after = position.x > zone.bounds.center().x;
                 let listed: Vec<_> = self
                     .state
                     .project(project)?
@@ -717,7 +707,7 @@ impl AppModel {
                 };
                 Some((
                     TabPlace { project, before },
-                    line(zone.bounds, axis, after),
+                    line(zone.bounds, after),
                     Mark::Insert,
                 ))
             }
@@ -876,24 +866,13 @@ fn pane_drop(
     Some((drop, bounds))
 }
 
-fn line(bounds: Bounds<Pixels>, axis: Axis, end: bool) -> Bounds<Pixels> {
+fn line(bounds: Bounds<Pixels>, end: bool) -> Bounds<Pixels> {
     const WIDTH: f32 = 3.0;
-    match axis {
-        Axis::Horizontal => {
-            let x = if end { bounds.right() } else { bounds.left() };
-            Bounds::new(
-                point(x - px(WIDTH / 2.0), bounds.top() + px(4.0)),
-                size(px(WIDTH), (bounds.size.height - px(8.0)).max(px(WIDTH))),
-            )
-        }
-        Axis::Vertical => {
-            let y = if end { bounds.bottom() } else { bounds.top() };
-            Bounds::new(
-                point(bounds.left() + px(6.0), y - px(WIDTH / 2.0)),
-                size((bounds.size.width - px(12.0)).max(px(WIDTH)), px(WIDTH)),
-            )
-        }
-    }
+    let x = if end { bounds.right() } else { bounds.left() };
+    Bounds::new(
+        point(x - px(WIDTH / 2.0), bounds.top() + px(4.0)),
+        size(px(WIDTH), (bounds.size.height - px(8.0)).max(px(WIDTH))),
+    )
 }
 
 pub(super) fn label(moving: Moving, model: &AppModel, cx: &App) -> SharedString {
