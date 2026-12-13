@@ -28,6 +28,7 @@ pub(crate) enum Action {
     Restart,
     Stop,
     Install,
+    Update,
     CopyUpdateCommand,
     Remove,
 }
@@ -135,6 +136,9 @@ fn single_server_items(model: &AppModel, server: &RemoteServer, groups: &[&str])
     }
     if server.missing && crate::model::released_version().is_some() {
         items.push(item(tr!("Install Muxy…"), servers, Action::Install));
+    }
+    if super::remote_servers::can_update(server) {
+        items.push(item(tr!("Update Muxy…"), servers, Action::Update));
     }
     if server.incompatible && crate::model::released_version().is_some() {
         items.push(item(
@@ -361,6 +365,7 @@ impl AppModel {
                 | Action::Restart
                 | Action::Stop
                 | Action::Install
+                | Action::Update
                 | Action::CopyUpdateCommand
         );
         if leaves && matches!(self.overlay, Some(Overlay::RemoteServers)) {
@@ -420,6 +425,7 @@ impl AppModel {
                 self.confirm_server_control(first, restart, window.window_handle(), cx);
             }
             Action::Install => self.confirm_install_server(first, window.window_handle(), cx),
+            Action::Update => self.confirm_update_server(first, window.window_handle(), cx),
             Action::CopyUpdateCommand => self.copy_update_command(cx),
             Action::Remove => self.confirm_forget_servers(ids, window.window_handle(), cx),
         }

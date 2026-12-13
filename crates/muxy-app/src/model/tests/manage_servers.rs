@@ -10,6 +10,7 @@ mod forms;
 mod groups;
 mod pairing;
 mod tab;
+mod updates;
 
 fn boot_with(servers: Vec<ServerEntry>) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>, Remotes) {
     let (boot, local, remotes) = remote_boot(state_with_project(), servers);

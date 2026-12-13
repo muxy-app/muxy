@@ -743,12 +743,8 @@ fn row(
 fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
     let m = model.servers_page.metrics;
     let theme = &model.theme;
-    let error = match &server.install {
-        Some(crate::model::Install::Failed(error)) => {
-            Some(tr!("Install failed: %@", error).to_string())
-        }
-        _ => server.error.clone(),
-    };
+    let error = super::remote_servers::install_error(server);
+    let note = super::remote_servers::update_note(server);
     div()
         .flex_1()
         .min_w(px(0.0))
@@ -791,6 +787,16 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
                 true,
             )
             .child(error)
+        }))
+        .children(note.map(|note| {
+            div()
+                .text_size(m.font_footnote())
+                .text_color(theme.warning)
+                .line_clamp(2)
+                .child(accessibility::label(
+                    SharedString::from(format!("servers-row-update-{}", server.entry.id)),
+                    note,
+                ))
         }))
         .into_any_element()
 }

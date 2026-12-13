@@ -202,7 +202,21 @@ arguments must be absolute paths on that computer.
 
 ## Updating
 
-Muxy never updates a remote computer by itself. When versions can't talk, the
-app shows the command to run there. To update by hand, follow
-the [installation instructions](../user-guide/getting-started.md#cli-and-server-only)
-on that computer with `--replace`, choosing the same channel and a compatible version.
+Muxy never updates another computer on its own. When a connected server is
+older than this app, its row in the **Servers** popover and **Settings →
+Servers**, and the status bar's server popover, say so. A beta app compares
+only with beta servers, and a stable app only with stable ones.
+
+- **Update Muxy…** in the server's menu installs this app's version there over
+  SSH. It is offered only when Muxy there came from the
+  [install script](../user-guide/getting-started.md#install-script). Update
+  Homebrew, Debian and desktop app installs with the tool that installed them.
+- Updating leaves the running server and its terminals alone. Once a newer
+  Muxy is installed there, however it got there, the app switches the server
+  to it as soon as no terminals are running there. **Restart Server…**
+  switches now and ends them.
+- Update a paired computer on that computer.
+
+When versions can't talk at all, the app shows the command to run there. To
+update by hand, run the install script there again with the new version and
+`--replace`.

@@ -218,7 +218,8 @@ shell's startup file to keep them on `PATH`.
 Run `muxy --version` and `muxy-server --version`, then `muxy` to open the
 [terminal UI](../features/terminal-ui.md). Updating them never restarts a
 running [server](../features/server.md#lifetime); stop it to switch to the new
-version.
+version. A desktop app connected over SSH switches it once no terminals are
+running there.
 
 ## Upgrading from Muxy 1.x
 

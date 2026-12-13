@@ -114,6 +114,11 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     let label = model.server_label(server);
     let version = model.server_version(server);
     let error = model.server_error(server);
+    let note = model
+        .remote_servers()
+        .into_iter()
+        .find(|remote| remote.entry.id == server)
+        .and_then(|remote| super::remote_servers::update_note(&remote));
     let width = m
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
@@ -153,6 +158,11 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                     "server-popover-error",
                     error.to_owned(),
                 ))
+        }))
+        .children(note.map(|note| {
+            div()
+                .text_color(theme.warning)
+                .child(accessibility::label("server-popover-update", note))
         }))
         .child(
             div()
@@ -218,6 +228,28 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
             .debug_selector(|| "connect-server".into()),
         );
     } else {
+        let updatable = model
+            .remote_servers()
+            .iter()
+            .find(|remote| remote.entry.id == model.status_server())
+            .is_some_and(super::remote_servers::can_update);
+        if updatable {
+            actions = actions.child(
+                controls::button(
+                    Style { theme, metrics: &m },
+                    "update-project-server",
+                    controls::Button::secondary(&tr!("Update Muxy…")),
+                    cx.listener(|model, _, window, cx| {
+                        model.confirm_update_server(
+                            model.status_server(),
+                            window.window_handle(),
+                            cx,
+                        );
+                    }),
+                )
+                .debug_selector(|| "update-project-server".into()),
+            );
+        }
         let restartable = model.restartable(model.status_server());
         for (restart, id, label) in [
             (true, "restart-project-server", tr!("Restart server…")),

@@ -115,9 +115,60 @@ pub(crate) fn status_label(server: &RemoteServer) -> SharedString {
         tr!("Password needed")
     } else if server.install == Some(crate::model::Install::Running) {
         tr!("Installing…")
+    } else if server.install == Some(crate::model::Install::Updating) {
+        tr!("Updating…")
     } else {
         muxy_ui::l10n::translate(server.status.label())
     }
+}
+
+pub(crate) fn install_error(server: &RemoteServer) -> Option<String> {
+    match &server.install {
+        Some(crate::model::Install::Failed(error)) => {
+            Some(tr!("Install failed: %@", error).to_string())
+        }
+        Some(crate::model::Install::UpdateFailed(error)) => {
+            Some(tr!("Update failed: %@", error).to_string())
+        }
+        _ => server.error.clone(),
+    }
+}
+
+pub(crate) fn update_note(server: &RemoteServer) -> Option<SharedString> {
+    let outdated = server.outdated.as_ref()?;
+    let running = outdated.running.as_str();
+    if server.entry.paired.is_some() {
+        return Some(tr!(
+            "Muxy %@ there is older than this app. Update Muxy on that computer.",
+            running
+        ));
+    }
+    if let Some(installed) = outdated.waiting() {
+        return Some(tr!(
+            "Muxy %@ is installed there. Its server switches to it once no terminals are running there.",
+            installed
+        ));
+    }
+    Some(match &outdated.installed {
+        Some(installed) if !installed.managed => tr!(
+            "Muxy %@ there is older than this app. Update %@ with the tool that installed it.",
+            running,
+            installed.path.as_str()
+        ),
+        _ => tr!("Muxy %@ there is older than this app.", running),
+    })
+}
+
+pub(crate) fn can_update(server: &RemoteServer) -> bool {
+    server.entry.paired.is_none()
+        && server
+            .outdated
+            .as_ref()
+            .is_some_and(crate::model::Outdated::updatable)
+        && !matches!(
+            server.install,
+            Some(crate::model::Install::Running | crate::model::Install::Updating)
+        )
 }
 
 pub(crate) fn dot(color: Hsla, model: &AppModel) -> gpui::Div {
@@ -202,14 +253,10 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let theme = &model.theme;
     let id = server.entry.id;
     let group = SharedString::from(format!("remote-server-{id}"));
-    let error = match &server.install {
-        Some(crate::model::Install::Failed(error)) => {
-            Some(tr!("Install failed: %@", error).to_string())
-        }
-        _ => server.error.clone(),
-    };
+    let error = install_error(server);
     let hint = (server.missing && crate::model::released_version().is_none())
-        .then(|| tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."));
+        .then(|| tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."))
+        .or_else(|| update_note(server));
     let name = server.entry.name.clone();
     let owner = cx.weak_entity();
     div()
@@ -620,6 +667,18 @@ fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> C
                     }),
                 )
                 .keywords("Install Muxy"),
+            );
+        }
+        if can_update(&server) {
+            actions.register(
+                Command::new(
+                    "update",
+                    tr!("Update Muxy…"),
+                    handler(|model, id, window, cx| {
+                        model.confirm_update_server(id, window.window_handle(), cx);
+                    }),
+                )
+                .keywords("Update Muxy"),
             );
         }
         if server.incompatible && crate::model::released_version().is_some() {

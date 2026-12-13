@@ -17,6 +17,7 @@ pub(crate) struct RemoteServer {
     pub(crate) missing: bool,
     pub(crate) incompatible: bool,
     pub(crate) install: Option<Install>,
+    pub(crate) outdated: Option<super::Outdated>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -46,6 +47,8 @@ impl PendingRemote {
 pub(crate) enum Install {
     Running,
     Failed(String),
+    Updating,
+    UpdateFailed(String),
 }
 
 pub(crate) fn released_version() -> Option<&'static str> {
@@ -252,6 +255,7 @@ impl AppModel {
                         runtime.failure == Some(muxy_client::RemoteReason::Incompatible)
                     }),
                     install: runtime.and_then(|runtime| runtime.install.clone()),
+                    outdated: self.outdated(entry.id),
                 }
             })
             .collect()
@@ -734,7 +738,7 @@ impl AppModel {
         let Some(crate::boot::Target::Ssh(target)) = runtime.target.clone() else {
             return;
         };
-        if runtime.install == Some(Install::Running) {
+        if matches!(runtime.install, Some(Install::Running | Install::Updating)) {
             return;
         }
         runtime.install = Some(Install::Running);
