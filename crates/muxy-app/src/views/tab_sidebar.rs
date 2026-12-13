@@ -149,7 +149,7 @@ pub(super) fn contents(
             rows = rows.child(
                 div()
                     .px(model.metrics.spacing3())
-                    .when(position > 0, |heading| heading.pt(model.metrics.spacing3()))
+                    .when(position > 0, |heading| heading.pt(model.metrics.spacing7()))
                     .child(super::sidebar::server_heading(
                         group.server,
                         super::sidebar::HeadingRows::Tabs,
@@ -258,8 +258,10 @@ fn project_header(project: &Project, model: &AppModel, cx: &mut Context<AppModel
         super::sidebar::remote_description(project, model),
         activity,
     );
+    let row = SharedString::from(format!("tab-project-{id}"));
     div()
-        .id(SharedString::from(format!("tab-project-{id}")))
+        .id(row.clone())
+        .group(row.clone())
         .role(Role::TreeItem)
         .accessibility_id(format!("tab-project-{}", project.name))
         .aria_label(title.clone())
@@ -286,9 +288,9 @@ fn project_header(project: &Project, model: &AppModel, cx: &mut Context<AppModel
             ))
         })
         .mx(m.spacing3())
-        .my(m.spacing1())
+        .mt(m.spacing4())
         .pl(m.spacing4())
-        .h(m.control_medium())
+        .h(m.control_small())
         .flex()
         .flex_none()
         .items_center()
@@ -305,9 +307,16 @@ fn project_header(project: &Project, model: &AppModel, cx: &mut Context<AppModel
         .child(super::sidebar::project_actions(project, &title, cx))
         .child(project_title(project, model, cx))
         .child(project_accessory(project, activity, model))
-        .when(!missing, |row| {
-            row.child(new_tab_button(project, model, cx))
-                .child(project_disclosure(project, model, cx))
+        .when(!missing, |header| {
+            header.child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .opacity(0.0)
+                    .group_hover(row, |style| style.opacity(1.0))
+                    .child(new_tab_button(project, model, cx))
+                    .child(project_disclosure(project, model, cx)),
+            )
         })
         .into_any_element()
 }
@@ -329,18 +338,7 @@ fn project_title(project: &Project, model: &AppModel, cx: &mut Context<AppModel>
             model.toggle_project_tabs(id, cx);
             model.focus_active(window, cx);
         }))
-        .child(
-            group_label(title.clone(), model)
-                .group_hover(group.clone(), |style| style.opacity(0.0)),
-        )
-        .child(
-            group_label(title, model)
-                .absolute()
-                .inset_0()
-                .text_color(model.theme.fg)
-                .opacity(0.0)
-                .group_hover(group, |style| style.opacity(1.0)),
-        )
+        .child(group_label(title, model))
         .into_any_element()
 }
 
@@ -385,7 +383,7 @@ pub(super) fn group_label(text: impl Into<SharedString>, model: &AppModel) -> gp
         .flex_1()
         .min_w(px(0.0))
         .truncate()
-        .text_size(model.metrics.font_body())
+        .text_size(model.metrics.font_footnote())
         .text_color(model.theme.fg_muted)
         .child(text.into())
 }
@@ -632,7 +630,7 @@ fn tab_row(
         .child(
             div()
                 .debug_selector(move || format!("sidebar-tab-icon-{id}"))
-                .size(m.icon_sm())
+                .size(m.control_small())
                 .flex_none()
                 .flex()
                 .items_center()
@@ -646,11 +644,28 @@ fn tab_row(
         )
         .child(
             div()
-                .debug_selector(move || format!("sidebar-tab-title-{id}"))
+                .flex()
                 .flex_1()
                 .min_w(px(0.0))
-                .truncate()
-                .child(title.to_owned()),
+                .gap(m.spacing3())
+                .overflow_hidden()
+                .child(
+                    div()
+                        .debug_selector(move || format!("sidebar-tab-title-{id}"))
+                        .flex_shrink_0()
+                        .max_w_full()
+                        .truncate()
+                        .child(title.to_owned()),
+                )
+                .when_some(tab_directory(tab, title, model, cx), |text, directory| {
+                    text.child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .text_color(theme.fg_dim)
+                            .child(directory),
+                    )
+                }),
         )
         .child(tab_accessory(
             tab,
@@ -672,7 +687,6 @@ fn tab_row(
 pub(super) fn titlebar(
     model: &AppModel,
     sidebar_width: f32,
-    window: &Window,
     actions: gpui::Div,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -683,8 +697,7 @@ pub(super) fn titlebar(
         .items_center()
         .flex_none()
         .h(model.metrics.scaled(32.0))
-        .pl(px((titlebar::navigation_width(model, window)
-            - sidebar_width)
+        .pl(px((titlebar::navigation_width(model) - sidebar_width)
             .max(0.0)
             + f32::from(model.metrics.scaled(12.0))))
         .child(
@@ -706,6 +719,25 @@ pub(super) fn titlebar(
         )
         .child(actions)
         .into_any_element()
+}
+
+fn tab_directory(tab: &Tab, title: &str, model: &AppModel, cx: &gpui::App) -> Option<String> {
+    if tab.custom_title.is_some() {
+        return None;
+    }
+    let pane = tab.displayed_pane(model.state.shown_pane(tab))?;
+    model
+        .terminal(&pane.id)
+        .map_or_else(
+            || model.hidden_pane_directory(pane.id),
+            |terminal| {
+                terminal
+                    .view
+                    .read(cx)
+                    .header_directory(model.state.pane_home(pane.id).as_deref())
+            },
+        )
+        .filter(|directory| !title.ends_with(directory.as_str()))
 }
 
 fn close_tab_button(

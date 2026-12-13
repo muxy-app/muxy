@@ -285,24 +285,24 @@ pub(crate) fn navigation(
     let theme = &model.theme;
     let toggle = sidebar_toggle(model, cx);
     let arrows = model.appearance.top_bar_buttons_visible;
+    let floating = model.main_top_bar_hidden() && sidebar_width < navigation_width(model);
     background("titlebar-navigation")
         .occlude()
         .absolute()
         .top_0()
         .left_0()
-        .w(px(sidebar_width.max(navigation_width(model, window))))
+        .w(px(sidebar_width.max(navigation_width(model))))
         .h(m.title_bar_height())
         .flex()
         .items_center()
         .justify_end()
         .pr(m.spacing4())
-        .bg(if model.sidebar_docks_expanded() {
+        .bg(if model.sidebar_docks_expanded() || floating {
             gpui::transparent_black()
         } else {
             theme.bg
         })
-        .border_r_1()
-        .border_color(theme.border)
+        .when(!floating, |bar| bar.border_r_1().border_color(theme.border))
         .map(|bar| top_corners(bar, window, true, false))
         .map(|bar| {
             if cfg!(target_os = "linux") {
@@ -439,7 +439,7 @@ fn toggle_inset(m: Metrics) -> Pixels {
     }
 }
 
-pub(super) fn navigation_width(model: &AppModel, _: &Window) -> f32 {
+pub(crate) fn navigation_width(model: &AppModel) -> f32 {
     let m = model.metrics;
     let arrows = model.appearance.top_bar_buttons_visible;
     let button = m.scaled(22.0);

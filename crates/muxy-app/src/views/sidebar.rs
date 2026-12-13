@@ -865,10 +865,9 @@ pub(super) fn server_heading(
         .flex_none()
         .items_center()
         .h(m.control_small())
-        .gap(m.spacing2())
         .map(|row| match rows {
-            HeadingRows::Projects => row.pl(m.spacing2()),
-            HeadingRows::Tabs => row.pl(m.spacing4()),
+            HeadingRows::Projects => row.pl(m.spacing2()).gap(m.spacing2()),
+            HeadingRows::Tabs => row.pl(m.spacing4()).gap(m.spacing3()),
         })
         .child(
             IconGlyph::new(
@@ -894,13 +893,23 @@ pub(super) fn server_heading(
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
-                .text_size(m.font_footnote())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg_muted)
-                .group_hover(group, |style| style.text_color(theme.fg))
+                .map(|text| match rows {
+                    HeadingRows::Projects => text
+                        .text_size(m.font_footnote())
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.fg_muted)
+                        .group_hover(group.clone(), |style| style.text_color(theme.fg)),
+                    HeadingRows::Tabs => text.text_size(m.font_body()).text_color(theme.fg),
+                })
                 .child(name.clone()),
         )
-        .child(server_menu_button(server, &name, model, cx))
+        .child(
+            div()
+                .flex_none()
+                .opacity(0.0)
+                .group_hover(group, |style| style.opacity(1.0))
+                .child(server_menu_button(server, &name, model, cx)),
+        )
         .into_any_element()
 }
 

@@ -56,7 +56,7 @@ opens a tab in Home, recreating it if it was removed.
 - Pick a layout in **Settings → Appearance → Sidebar layout**.
   - **Project Focused** (the default) lists worktrees under their projects.
   - **Tab Focused** lists local and remote projects with their tabs. On
-    macOS it has no top bar.
+    macOS it has no top bar: the panes along the top carry headers instead.
 - The sidebar header holds the workspace filter and the sort and layout menus.
   It is hidden by default; turn on **Settings → Appearance → Show sidebar
   header** to show it.

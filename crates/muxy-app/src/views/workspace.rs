@@ -484,10 +484,8 @@ impl AppModel {
         let theme = &self.theme;
         let tab_focused = self.appearance.layout == muxy_app_core::settings::AppLayout::TabFocused
             && !self.extension_sidebar_active();
-        let bare = cfg!(target_os = "macos") && tab_focused;
+        let bare = self.main_top_bar_hidden();
         let sidebar_width = self.sidebar_width();
-        let controls_inset = (bare && sidebar_width < titlebar::navigation_width(self, window))
-            .then(|| self.metrics.title_bar_height());
         let header = if bare {
             None
         } else if tab_focused
@@ -499,7 +497,6 @@ impl AppModel {
             Some(super::tab_sidebar::titlebar(
                 self,
                 sidebar_width,
-                window,
                 actions,
                 cx,
             ))
@@ -543,7 +540,6 @@ impl AppModel {
                     .flex_1()
                     .min_w(px(0.0))
                     .min_h(px(0.0))
-                    .when_some(controls_inset, Styled::pt)
                     .when_some(header, |column, header| {
                         column.child(
                             div()
@@ -575,7 +571,7 @@ impl AppModel {
                         column.child(status_bar::status_bar(self, cx))
                     }),
             )
-            .child(sidebar_divider(self, sidebar_width, window))
+            .child(sidebar_divider(self, sidebar_width))
             .child(titlebar::navigation(self, sidebar_width, window, cx))
             .when(self.sidebar_docks_expanded(), |body| {
                 body.child(sidebar::resize_handle(self, cx))
@@ -617,8 +613,8 @@ impl AppModel {
     }
 }
 
-fn sidebar_divider(model: &AppModel, sidebar_width: f32, window: &Window) -> gpui::Div {
-    let top = if sidebar_width >= titlebar::navigation_width(model, window) {
+fn sidebar_divider(model: &AppModel, sidebar_width: f32) -> gpui::Div {
+    let top = if sidebar_width >= titlebar::navigation_width(model) {
         0.0
     } else {
         f32::from(model.metrics.title_bar_height()) + 1.0

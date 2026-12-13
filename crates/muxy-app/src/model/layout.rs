@@ -14,6 +14,12 @@ impl AppModel {
         self.layout_changed(cx);
     }
 
+    pub(crate) fn main_top_bar_hidden(&self) -> bool {
+        cfg!(target_os = "macos")
+            && self.appearance.layout == AppLayout::TabFocused
+            && !self.extension_sidebar_active()
+    }
+
     pub(super) fn layout_changed(&mut self, cx: &mut Context<Self>) {
         self.cancel_titlebar_drag(cx);
         self.tab_sidebar_selection = None;

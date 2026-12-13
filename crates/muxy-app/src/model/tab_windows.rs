@@ -18,11 +18,17 @@ use crate::views::tab_window::TabWindowView;
 
 pub(crate) mod floating;
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Carrier {
+    Main,
+    Tab(TabWindowId),
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct HeaderEdges {
     pub(crate) leading: Pixels,
     pub(crate) trailing: Pixels,
-    pub(crate) carries: Option<TabWindowId>,
+    pub(crate) carries: Option<Carrier>,
     pub(crate) floats: Option<TabWindowId>,
 }
 
@@ -151,7 +157,7 @@ impl AppModel {
 
     pub(crate) fn header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
         let Some(window) = &tab.window else {
-            return HeaderEdges::default();
+            return self.main_header_edges(pane, tab);
         };
         if !self.headers_on_top(tab) {
             return HeaderEdges::default();
@@ -187,9 +193,50 @@ impl AppModel {
         HeaderEdges {
             leading,
             trailing,
-            carries: Some(window.id),
+            carries: Some(Carrier::Tab(window.id)),
             floats: None,
         }
+    }
+
+    fn main_header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
+        let Some(leftmost) = self.under_the_window_controls(pane, tab) else {
+            return HeaderEdges::default();
+        };
+        let covered = crate::views::titlebar::navigation_width(self) - self.sidebar_width();
+        HeaderEdges {
+            leading: if leftmost {
+                px(covered.max(0.0))
+            } else {
+                px(0.0)
+            },
+            carries: Some(Carrier::Main),
+            ..HeaderEdges::default()
+        }
+    }
+
+    fn under_the_window_controls(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> Option<bool> {
+        if tab.window.is_some() || !self.main_top_bar_hidden() {
+            return None;
+        }
+        if let Some(zoomed) = tab.zoomed {
+            return (zoomed == pane).then_some(true);
+        }
+        let (_, [x, y, _, _]) = tab
+            .layout
+            .rects()
+            .into_iter()
+            .find(|(leaf, _)| *leaf == pane)?;
+        (y < 0.001).then_some(x < 0.001)
+    }
+
+    pub(crate) fn pane_header_shown(
+        &self,
+        pane: &muxy_app_core::Pane,
+        tab: &muxy_app_core::Tab,
+    ) -> bool {
+        (self.appearance.pane_headers
+            && matches!(pane.content, muxy_app_core::PaneContent::Terminal { .. }))
+            || self.under_the_window_controls(pane.id, tab).is_some()
     }
 
     pub(crate) fn headers_on_top(&self, tab: &muxy_app_core::Tab) -> bool {
