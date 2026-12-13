@@ -17,7 +17,6 @@ mod pane;
 mod panes;
 mod project;
 pub mod project_layouts;
-mod project_names;
 pub mod project_selector;
 pub mod qr;
 pub mod restore;

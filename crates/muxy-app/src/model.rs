@@ -21,10 +21,10 @@ pub(crate) mod focus;
 pub(crate) mod git;
 mod insert_path;
 mod language;
-mod layout;
 mod links;
 pub(crate) mod onboarding;
 mod pairing;
+mod recent;
 pub(crate) use pairing::PairingForm;
 mod pane_runtime;
 pub(crate) mod preferences;
@@ -212,8 +212,7 @@ pub(crate) struct AppModel {
     pub(crate) project_logos: crate::views::project_editor::logo::Cache,
     pub(crate) expanded_worktrees: HashSet<ProjectId>,
     settled_project: Option<ProjectId>,
-    quit_when_closed: bool,
-    pub(crate) tab_sidebar_selection: Option<(ProjectId, Option<TabId>)>,
+    pub(crate) shown_selection: Option<(ProjectId, Option<TabId>)>,
     pub(crate) shortcut_hints: crate::views::shortcut_hints::ShortcutHints,
     #[cfg(target_os = "macos")]
     pub(crate) window_drag: Option<muxy_ui::window_drag::WindowDrag>,
@@ -768,8 +767,7 @@ impl AppModel {
             project_icons: project_icons::ProjectIcons::default(),
             expanded_worktrees: HashSet::new(),
             settled_project: None,
-            quit_when_closed: false,
-            tab_sidebar_selection: None,
+            shown_selection: None,
             shortcut_hints: crate::views::shortcut_hints::ShortcutHints::default(),
             settings: boot.settings,
             terminal: boot.terminal,
@@ -860,7 +858,6 @@ impl AppModel {
         model.migrate_sidebar_servers(cx);
         model.reveal_restored_server(cx);
         model.settle_selection(cx);
-        model.settle_layout(cx);
         model.sync_agents_panel(cx);
         model.ensure_servers_search(cx);
         model.bind_extension_keys(cx);
@@ -1199,30 +1196,6 @@ impl AppModel {
             server,
             initial_terminal,
             |state| state.add_project(server, directory),
-            cx,
-        )
-    }
-
-    pub(crate) fn new_project_in_home(&mut self, cx: &mut Context<Self>) -> Option<ProjectId> {
-        let server = self
-            .state
-            .current_project()
-            .map(|project| project.server_id)
-            .filter(|server| self.state.server_home_directory(*server).is_some())
-            .or_else(|| {
-                self.shown_servers()
-                    .into_iter()
-                    .find(|server| self.state.server_home_directory(*server).is_some())
-            })
-            .unwrap_or_else(ServerId::local);
-        self.reveal_server(server, cx);
-        if !self.server_shown(server) {
-            return None;
-        }
-        self.create_project(
-            server,
-            true,
-            |state| state.add_named_home_project(server),
             cx,
         )
     }
@@ -1744,11 +1717,7 @@ impl AppModel {
                 || !self.settings.window.confirm_running_process
                 || request.checking == request.ending.len()
             {
-                let emptied = self.closing_last_tab();
                 self.close_confirmed(cx);
-                if let Some(project) = emptied {
-                    self.remove_empty_project(project, cx);
-                }
                 return;
             }
             let tab = request.tab;
@@ -1947,7 +1916,6 @@ impl AppModel {
         self.focus_owner.request_active_pane();
         self.sync_visible(cx);
         self.discard_pending(server, cx);
-        self.tab_closed(cx);
         cx.notify();
     }
 
@@ -2244,13 +2212,6 @@ impl AppModel {
             if let Some(pane) = self.grids.remove(&id) {
                 let zoom = pane.view.read(cx).zoomed_font_size();
                 self.set_pane_zoom(id, zoom);
-                if let Some(directory) = pane
-                    .view
-                    .read(cx)
-                    .header_directory(self.state.pane_home(id).as_deref())
-                {
-                    self.set_hidden_pane_directory(id, Some(directory));
-                }
                 pane.view.update(cx, |pane, cx| {
                     pane.set_focused(false, cx);
                     pane.set_native_visible(false, cx);
@@ -2278,9 +2239,6 @@ impl AppModel {
             let sessions = self.state.session_references(server);
             if let Some(runtime) = self.servers.get_mut(server) {
                 runtime.progress.retain(|id, _| sessions.contains(id));
-                if runtime.catalog.empty_cleanup.forget_reopened(&self.state) {
-                    self.resume_empty_project_cleanup(server, cx);
-                }
             }
             self.sync_activity_panes(server, sessions);
         }
@@ -3490,13 +3448,6 @@ impl AppModel {
             self.close_ended_quick_terminal(cx);
         }
         let active = self.active_pane();
-        let projects: std::collections::BTreeSet<_> = self
-            .state
-            .panes()
-            .filter(|placed| placed.server == server && placed.pane.session() == Some(session))
-            .filter_map(|placed| placed.project)
-            .map(|project| project.parent_id.unwrap_or(project.id))
-            .collect();
         if let Err(error) = self.state.close_session_panes(server, session) {
             self.fail(error.to_string(), cx);
             return;
@@ -3516,14 +3467,8 @@ impl AppModel {
         if active != self.active_pane() {
             self.focus_owner.request_active_pane();
         }
-        let saved = self.changed(cx);
+        self.changed(cx);
         self.discard_pending(server, cx);
-        if saved {
-            for project in projects {
-                self.project_emptied(project, cx);
-            }
-        }
-        self.tab_closed(cx);
     }
 
     fn receive_search(
@@ -3636,11 +3581,11 @@ pub(crate) mod tests {
     mod session_names;
     mod session_ownership;
     mod session_show;
+    mod sidebar_layout;
     mod sidebar_peek;
     mod splits;
     mod tab_groups;
     mod tab_menu;
-    mod tab_sidebar;
     mod tab_windows;
     mod tips;
     #[cfg(any(target_os = "macos", target_os = "linux"))]

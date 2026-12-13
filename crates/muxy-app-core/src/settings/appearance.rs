@@ -8,15 +8,6 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AppLayout {
-    #[default]
-    ProjectFocused,
-    #[serde(alias = "agents_focused")]
-    TabFocused,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum HostFilter {
     #[default]
     All,
@@ -118,7 +109,6 @@ pub enum AgentSessionsPosition {
     reason = "Independent appearance preferences"
 )]
 pub struct Appearance {
-    pub layout: AppLayout,
     pub dark_theme: String,
     pub light_theme: String,
     pub interface_size: InterfaceSize,
@@ -140,15 +130,12 @@ pub struct Appearance {
     pub worktree_recent: Vec<crate::ProjectId>,
     pub project_recent: Vec<crate::ProjectId>,
     pub hidden_worktrees: std::collections::BTreeSet<crate::ProjectId>,
-    pub tab_focused_expanded: std::collections::BTreeMap<crate::ProjectId, bool>,
     pub sidebar_servers_expanded: std::collections::BTreeMap<crate::ServerId, bool>,
     pub sidebar_remote_servers: bool,
     pub sidebar_hosts: HostFilter,
     pub sidebar_header_visible: bool,
     pub sidebar_footer_visible: bool,
-    #[serde(rename = "tab_focused_focus")]
     pub sidebar_focus: bool,
-    #[serde(rename = "tab_focused_project_order")]
     pub sidebar_project_order: ProjectOrder,
     pub extension_sidebar: String,
     pub language: String,
@@ -179,7 +166,6 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            layout: AppLayout::default(),
             dark_theme: "Muxy".into(),
             light_theme: "Muxy Light".into(),
             interface_size: InterfaceSize::default(),
@@ -201,7 +187,6 @@ impl Default for Appearance {
             worktree_recent: Vec::new(),
             project_recent: Vec::new(),
             hidden_worktrees: std::collections::BTreeSet::new(),
-            tab_focused_expanded: std::collections::BTreeMap::new(),
             sidebar_servers_expanded: std::collections::BTreeMap::new(),
             sidebar_remote_servers: true,
             sidebar_hosts: HostFilter::default(),
@@ -279,8 +264,7 @@ impl Appearance {
         let mut changes = toml::Table::new();
         if let Some(current) = current.as_table() {
             for (key, value) in current {
-                if key != "tab_focused_expanded"
-                    && key != "sidebar_servers_expanded"
+                if key != "sidebar_servers_expanded"
                     && key != "hidden_worktrees"
                     && previous_values.get(key) != Some(value)
                 {
@@ -304,20 +288,6 @@ impl Appearance {
             target.insert(
                 "hidden_worktrees".into(),
                 toml::Value::try_from(&saved.hidden_worktrees)?,
-            );
-            for (project, expanded) in &self.tab_focused_expanded {
-                if previous.tab_focused_expanded.get(project) != Some(expanded) {
-                    saved.tab_focused_expanded.insert(*project, *expanded);
-                }
-            }
-            for project in previous.tab_focused_expanded.keys() {
-                if !self.tab_focused_expanded.contains_key(project) {
-                    saved.tab_focused_expanded.remove(project);
-                }
-            }
-            target.insert(
-                "tab_focused_expanded".into(),
-                toml::Value::try_from(&saved.tab_focused_expanded)?,
             );
             for (server, expanded) in &self.sidebar_servers_expanded {
                 if previous.sidebar_servers_expanded.get(server) != Some(expanded) {

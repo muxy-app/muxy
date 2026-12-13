@@ -83,15 +83,13 @@ The current project is always on a shown server, or there is none:
 
 - Hiding its server, or its server going offline under **Online Servers**,
   moves to a project on a shown server, or to none.
-- When a project goes away, such as after closing its last tab, the app goes
-  back to the last project and tab you were on that is still shown, or else
-  the first one on a shown server.
+- When a project goes away, such as after removing it, the app goes back to
+  the last project and tab you were on that is still shown, or else the first
+  one on a shown server.
 - Opening something on a hidden server yourself, such as from
   **New Tab in Project…** or the command palette, shows that server again.
 - With no project selected, ⌘T opens a Home tab on the first shown server,
   this computer first.
-- In Tab Focused, if the shown servers are left with no tabs, the app opens a
-  terminal in a new project in the home folder of a shown server.
 
 Hiding a server doesn't disconnect it or close its tabs. The Servers popover
 still manages hidden servers, and **New Tab in Project…** still offers their

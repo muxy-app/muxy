@@ -74,7 +74,6 @@ mod views {
     pub(crate) mod status_bar;
     pub(crate) mod tab_activity;
     pub(crate) mod tab_menu;
-    pub(crate) mod tab_sidebar;
     pub(crate) mod tab_strip;
     pub(crate) mod tab_window;
     pub(crate) mod theme_picker;

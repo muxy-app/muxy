@@ -37,7 +37,6 @@ pub(crate) enum Change {
     Tips(bool),
     SidebarHeader(bool),
     SidebarFooter(bool),
-    Layout(muxy_app_core::settings::AppLayout),
     ConfirmProcess(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
     Terminal(&'static str, String),
@@ -758,13 +757,6 @@ impl AppModel {
                 settings.appearance.sidebar_footer_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
-            Change::Layout(layout) => {
-                if self.appearance.layout != layout {
-                    settings.appearance.layout = layout;
-                    settings.appearance =
-                        settings.appearance.save_changes(&self.appearance, &path)?;
-                }
-            }
             Change::ConfirmProcess(value) => {
                 settings.window.confirm_running_process = value;
                 settings.save_window(&path)?;
@@ -969,12 +961,8 @@ impl AppModel {
             || self.appearance.light_theme != settings.appearance.light_theme
             || self.appearance.interface_size != settings.appearance.interface_size;
         let language_changed = self.appearance.language != settings.appearance.language;
-        let layout_changed = self.appearance.layout != settings.appearance.layout;
         self.appearance = settings.appearance.clone();
         self.settings = settings;
-        if layout_changed {
-            self.layout_changed(cx);
-        }
         self.sync_agents_panel(cx);
         self.sync_agent_sessions(cx);
         self.filter_agent_sessions(cx);
@@ -1546,7 +1534,6 @@ fn change_id(change: &Change) -> &str {
         Change::Tips(_) => "tips",
         Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",
-        Change::Layout(_) => "sidebar-layout",
         Change::ConfirmProcess(_) => "confirm-process",
         Change::CloseBehavior(_) => "close-behavior",
         Change::FileRule { .. } | Change::RemoveFileRule(_) | Change::MoveFileRule(..) => {

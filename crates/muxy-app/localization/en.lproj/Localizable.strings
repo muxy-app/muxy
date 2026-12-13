@@ -445,7 +445,6 @@
 "Choose Logo" = "Choose Logo";
 "Choose Muxy backup or 1.x settings.json" = "Choose Muxy backup or 1.x settings.json";
 "Choose Provider for %@" = "Choose Provider for %@";
-"Choose Tab Focused in Settings → Appearance → Sidebar layout to list every project's tabs in the sidebar. By default, ⌘1–⌘9 then select tabs across projects." = "Choose Tab Focused in Settings → Appearance → Sidebar layout to list every project's tabs in the sidebar. By default, ⌘1–⌘9 then select tabs across projects.";
 "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch." = "Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch.";
 "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded." = "Choose a PNG, JPEG, GIF, WebP, or SVG image up to 8192 pixels and 64 MB decoded.";
 "Choose a branch…" = "Choose a branch…";
@@ -529,7 +528,6 @@
 "Code" = "Code";
 "Codepoint fonts" = "Codepoint fonts";
 "Collapse Composer" = "Collapse Composer";
-"Collapse Project" = "Collapse Project";
 "Collapse Worktrees" = "Collapse Worktrees";
 "Collapsed sidebar style" = "Collapsed sidebar style";
 "Color" = "Color";
@@ -860,7 +858,6 @@
 "Examples: *.md, *.tar.gz, Dockerfile, or docs/*.txt." = "Examples: *.md, *.tar.gz, Dockerfile, or docs/*.txt.";
 "Existing Terminals…" = "Existing Terminals…";
 "Expand Composer" = "Expand Composer";
-"Expand Project" = "Expand Project";
 "Expand Worktrees" = "Expand Worktrees";
 "Expand sidebar" = "Expand sidebar";
 "Expand worktrees when switching projects" = "Expand worktrees when switching projects";
@@ -1151,7 +1148,6 @@
 "List agents under a heading naming their project." = "List agents under a heading naming their project.";
 "List each agent and open its pane, or each project and worktree running agents and open it." = "List each agent and open its pane, or each project and worktree running agents and open it.";
 "List program names, such as claude or nvim, separated by commas" = "List program names, such as claude or nvim, separated by commas";
-"List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused)." = "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused).";
 "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees." = "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.";
 "Listening on port %lld" = "Listening on port %lld";
 "Little to set up" = "Little to set up";
@@ -1303,7 +1299,6 @@
 "New Group" = "New Group";
 "New Group…" = "New Group…";
 "New Home Tab" = "New Home Tab";
-"New Project" = "New Project";
 "New Tab" = "New Tab";
 "New Tab in Project…" = "New Tab in Project…";
 "New Tab on %@" = "New Tab on %@";
@@ -1370,7 +1365,6 @@
 "No settings found. Try another search." = "No settings found. Try another search.";
 "No shortcut assigned" = "No shortcut assigned";
 "No symbols found" = "No symbols found";
-"No tabs" = "No tabs";
 "No tabs in %@" = "No tabs in %@";
 "No update for this platform" = "No update for this platform";
 "Normal" = "Normal";
@@ -1544,7 +1538,6 @@
 "Programs to resume" = "Programs to resume";
 "Project" = "Project";
 "Project %lld" = "Project %lld";
-"Project Focused" = "Project Focused";
 "Project Logo" = "Project Logo";
 "Project edit is pending: %@" = "Project edit is pending: %@";
 "Project folder is missing" = "Project folder is missing";
@@ -1730,7 +1723,7 @@
 "Reveal in Finder" = "Reveal in Finder";
 "Reveal log" = "Reveal log";
 "Reveal the native macOS material by reducing the solid background tint." = "Reveal the native macOS material by reducing the solid background tint.";
-"Reveal worktrees when selecting a project in Project Focused." = "Reveal worktrees when selecting a project in Project Focused.";
+"Reveal worktrees when selecting a project." = "Reveal worktrees when selecting a project.";
 "Review app update…" = "Review app update…";
 "Review permissions and enable when ready: %@." = "Review permissions and enable when ready: %@.";
 "Review the permissions below, then enable this extension to use it." = "Review the permissions below, then enable this extension to use it.";
@@ -1894,7 +1887,7 @@
 "Show or hide the sidebar" = "Show or hide the sidebar";
 "Show pane headers" = "Show pane headers";
 "Show project colors" = "Show project colors";
-"Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed." = "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed.";
+"Show project icons or hide the sidebar when it is collapsed." = "Show project icons or hide the sidebar when it is collapsed.";
 "Show project names alongside their icons in the workspace sidebar." = "Show project names alongside their icons in the workspace sidebar.";
 "Show rail" = "Show rail";
 "Show recently used paths" = "Show recently used paths";
@@ -1913,7 +1906,6 @@
 "Show “%@”" = "Show “%@”";
 "Shown in the sidebar" = "Shown in the sidebar";
 "Shows only the current project in the sidebar, or every project again." = "Shows only the current project in the sidebar, or every project again.";
-"Sidebar layout" = "Sidebar layout";
 "Size" = "Size";
 "Skip Tour" = "Skip Tour";
 "Skip whenever you like. You can replay it from the command palette." = "Skip whenever you like. You can replay it from the command palette.";
@@ -1952,7 +1944,6 @@
 "Star Fill" = "Star Fill";
 "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash." = "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash.";
 "Start Tour" = "Start Tour";
-"Start a new project in your home folder." = "Start a new project in your home folder.";
 "Start new tabs and splits in the focused pane's working directory instead of the project folder." = "Start new tabs and splits in the focused pane's working directory instead of the project folder.";
 "Starting" = "Starting";
 "Starting the server and reconnecting to Muxy." = "Starting the server and reconnecting to Muxy.";
@@ -1979,13 +1970,11 @@
 "Switch to a branch before creating a pull request" = "Switch to a branch before creating a pull request";
 "Switched to %@ and brought it up to date." = "Switched to %@ and brought it up to date.";
 "Tab %lld" = "Tab %lld";
-"Tab Focused" = "Tab Focused";
 "Tab closed; server cleanup is pending: %@" = "Tab closed; server cleanup is pending: %@";
 "Tab type: %@" = "Tab type: %@";
 "Tabs" = "Tabs";
 "Tabs and panes move only between projects on the same computer." = "Tabs and panes move only between projects on the same computer.";
 "Tabs and projects show each agent's state, and waiting comes first." = "Tabs and projects show each agent's state, and waiting comes first.";
-"Tabs in %@" = "Tabs in %@";
 "Tag" = "Tag";
 "Tag Fill" = "Tag Fill";
 "Take your terminals with you" = "Take your terminals with you";

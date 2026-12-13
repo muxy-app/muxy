@@ -39,7 +39,6 @@ pub(crate) struct Runtime {
     pub(crate) progress: HashMap<SessionId, SessionProgress>,
     pub(crate) activity: activity::ActivityView,
     pub(super) shown: Option<BTreeSet<SessionId>>,
-    pub(super) settled: bool,
 }
 
 impl Runtime {
@@ -71,7 +70,6 @@ impl Runtime {
             progress: HashMap::new(),
             activity: activity::ActivityView::default(),
             shown: None,
-            settled: false,
         }
     }
 
@@ -339,8 +337,6 @@ impl AppModel {
 
     pub(crate) fn project_listed(&self, project: &Project) -> bool {
         self.project_shown(project)
-            && !self.state.project_removal_pending(project)
-            && !self.queued_for_removal(project.server_id, project.parent_id.unwrap_or(project.id))
     }
 
     pub(crate) fn server_name(&self, server: ServerId) -> Option<&str> {
@@ -521,7 +517,6 @@ impl AppModel {
             self.stop_extension_tasks(cx);
         }
         self.disconnect_extensions(server);
-        self.cancel_empty_project_cleanup(server);
         let current = self
             .state
             .current_project()
@@ -585,7 +580,7 @@ impl AppModel {
         if identifying_local {
             self.refresh_unidentified_remotes(cx);
         }
-        self.sync_removal_selection(cx);
+        self.sync_shown_selection(cx);
     }
 
     pub(super) fn send(&mut self, server: ServerId, work: Work, cx: &mut Context<Self>) -> bool {

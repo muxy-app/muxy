@@ -31,9 +31,6 @@ pub(crate) const TIPS: &[&str] = &[
         "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one."
     ),
     tr_key!(
-        "Choose Tab Focused in Settings → Appearance → Sidebar layout to list every project's tabs in the sidebar. By default, ⌘1–⌘9 then select tabs across projects."
-    ),
-    tr_key!(
         "In a Git project, right-click the project and choose Worktrees → Show Worktrees, then New Worktree…, to work on a branch in its own folder with its own tabs."
     ),
     tr_key!(

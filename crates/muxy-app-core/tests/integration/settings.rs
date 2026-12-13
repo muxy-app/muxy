@@ -62,12 +62,18 @@ fn settings_from_versions_with_project_removal_options_still_load() -> Result {
 fn unrecognized_settings_are_ignored_on_load_and_restore() -> Result {
     let fixture = Fixture::new()?;
     let source = "[from_a_newer_app]\nanything = 1\n\n[appearance]\nlayout = \"tab_focused\"\n\
+                  tab_focused_focus = true\ntab_focused_project_order = \"name\"\n\
                   sidebar_hosts = \"nowhere\"\ntips_visible = false\n\n[projects]\n\
                   search_skp = [\"private\"]\nsearch_root = \"/code\"\n\n[window]\n\
                   default_size = [1, 1]\nconfirm_running_process = false\n";
     let path = fixture.write("settings.toml", source)?;
     let loaded = Settings::load(&path)?;
     assert!(!loaded.appearance.tips_visible);
+    assert!(!loaded.appearance.sidebar_focus);
+    assert_eq!(
+        loaded.appearance.sidebar_project_order,
+        Settings::default().appearance.sidebar_project_order
+    );
     assert_eq!(
         loaded.appearance.sidebar_hosts,
         Settings::default().appearance.sidebar_hosts
@@ -98,7 +104,7 @@ fn project_sort_modes_preserve_legacy_name_settings_and_unrelated_preferences() 
     let fixture = Fixture::new()?;
     let path = fixture.write(
         "settings.toml",
-        "[appearance]\ntab_focused_project_order = \"name\"\ntips_visible = false\n[window]\nconfirm_running_process = false\n",
+        "[appearance]\nsidebar_project_order = \"name\"\ntips_visible = false\n[window]\nconfirm_running_process = false\n",
     )?;
     let mut appearance = Appearance::load(&path)?;
     assert_eq!(appearance.sidebar_project_order, ProjectOrder::Name);
@@ -196,21 +202,6 @@ fn settings_saved_with_sidebar_vibrancy_still_load() -> Result {
     let loaded = Settings::load(&path)?;
     assert!(!loaded.appearance.status_bar_visible);
     assert!(!loaded.appearance.tips_visible);
-    Ok(())
-}
-
-#[test]
-fn a_saved_agents_focused_layout_loads_as_tab_focused() -> Result {
-    use muxy_app_core::settings::AppLayout;
-
-    let fixture = Fixture::new()?;
-    let path = fixture.write(
-        "settings.toml",
-        "[appearance]\nlayout = \"agents_focused\"\nstatus_bar_visible = false\n",
-    )?;
-    let settings = Settings::load(&path)?;
-    assert_eq!(settings.appearance.layout, AppLayout::TabFocused);
-    assert!(!settings.appearance.status_bar_visible);
     Ok(())
 }
 

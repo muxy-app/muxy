@@ -57,7 +57,6 @@ const MAPPINGS: &[(&str, &[&str])] = &[
     ("muxy.ui.scale", &["appearance", "interface_size"]),
     ("muxy.activeSidebar", &["appearance", "extension_sidebar"]),
     ("muxy.localization", &["appearance", "language"]),
-    ("muxy.appLayout", &["appearance", "layout"]),
     (
         "editor.richInputImageStrategy",
         &["composer", "image_strategy"],
@@ -126,9 +125,7 @@ pub fn import_settings(source: &[u8], current: &Settings) -> Result<(Settings, I
         let result = (|| -> Result<toml::Value> {
             let mut candidate = document.clone();
             let value = match (key.as_str(), value) {
-                ("muxy.appLayout" | "muxy.ui.scale", Value::String(value)) => {
-                    Value::String(action_id(value))
-                }
+                ("muxy.ui.scale", Value::String(value)) => Value::String(action_id(value)),
                 ("editor.richInputImageStrategy", Value::String(value))
                     if value == "inlinePath" =>
                 {

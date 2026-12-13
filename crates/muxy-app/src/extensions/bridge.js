@@ -227,7 +227,6 @@
     setSidebar: visibility('ui.setSidebar'),
     setAgentsPanel: visibility('ui.setAgentsPanel'),
     setAgentSessions: visibility('ui.setAgentSessions'),
-    setLayout: layout => dispatch('ui.setLayout', { layout: text(layout) }),
     openCommandPalette: () => dispatch('ui.openCommandPalette', {}),
     openSettings: section => dispatch('ui.openSettings', { section: optional(section) }),
     back: () => dispatch('ui.back', {}),

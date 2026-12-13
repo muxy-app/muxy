@@ -67,8 +67,8 @@ Settings has one page for each part of servers:
   the screen; a copied link stays valid until it is used or expires.
   `muxy mobile` does the same without the desktop app.
 
-**Add Project** (the row below each shown server's projects in Project Focused, or the sidebar header's
-filter menu in **Focus Current Project**) offers **Folder…** on that server and its
+**Add Project** (the row below each shown server's projects, or the sidebar
+header's filter menu in **Focus Current Project**) offers **Folder…** on that server and its
 **Recently Removed** projects. ⌘O does the same on the current project's
 server. ⌘O searches folders, saved projects first, and completes typed paths
 with Tab; **Finder…** (**Browse…** on Linux) picks one in the system dialog

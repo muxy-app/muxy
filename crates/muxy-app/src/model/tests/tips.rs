@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
-use muxy_app_core::settings::{AppLayout, SidebarCollapsedStyle};
+use muxy_app_core::settings::SidebarCollapsedStyle;
 
 use super::*;
 use crate::model::banners::TOAST_TRANSITION;
@@ -132,40 +132,12 @@ fn turning_tips_off_in_settings_hides_the_one_on_screen(cx: &mut TestAppContext)
 #[gpui::test]
 fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    for (layout, expanded, style, footer) in [
-        (
-            AppLayout::ProjectFocused,
-            true,
-            SidebarCollapsedStyle::Icons,
-            true,
-        ),
-        (
-            AppLayout::ProjectFocused,
-            false,
-            SidebarCollapsedStyle::Icons,
-            true,
-        ),
-        (
-            AppLayout::ProjectFocused,
-            false,
-            SidebarCollapsedStyle::Hidden,
-            false,
-        ),
-        (
-            AppLayout::TabFocused,
-            true,
-            SidebarCollapsedStyle::Icons,
-            true,
-        ),
-        (
-            AppLayout::TabFocused,
-            false,
-            SidebarCollapsedStyle::Icons,
-            false,
-        ),
+    for (expanded, style, footer) in [
+        (true, SidebarCollapsedStyle::Icons, true),
+        (false, SidebarCollapsedStyle::Icons, true),
+        (false, SidebarCollapsedStyle::Hidden, false),
     ] {
         view.update(cx, |model, cx| {
-            model.appearance.layout = layout;
             model.appearance.sidebar_expanded = expanded;
             model.appearance.sidebar_collapsed_style = style;
             cx.notify();
@@ -175,7 +147,7 @@ fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppC
             view.read_with(cx, |model, _| model.sidebar_footer_shown()),
             footer
         );
-        assert_settings_button(cx, footer, (layout, expanded, style));
+        assert_settings_button(cx, footer, (expanded, style));
     }
 }
 
@@ -185,7 +157,6 @@ fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &m
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
         let (view, cx) = cx.add_window_view(|window, cx| {
             let mut model = AppModel::new(boot, window, cx);
-            model.appearance.layout = AppLayout::ProjectFocused;
             model.appearance.sidebar_expanded = true;
             model.appearance.sidebar_footer_visible = footer;
             model
@@ -211,7 +182,6 @@ fn hidden_top_bar_buttons_leave_the_sidebar_toggle_and_a_narrower_title_bar(
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
         let (_view, cx) = cx.add_window_view(|window, cx| {
             let mut model = AppModel::new(boot, window, cx);
-            model.appearance.layout = AppLayout::ProjectFocused;
             model.appearance.sidebar_expanded = false;
             model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Hidden;
             model.appearance.top_bar_buttons_visible = shown;

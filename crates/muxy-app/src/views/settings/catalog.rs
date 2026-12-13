@@ -436,20 +436,9 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Interface"),
     },
     Setting {
-        id: "sidebar-layout",
-        label: tr_key!("Sidebar layout"),
-        description: tr_key!(
-            "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused)."
-        ),
-        category: Category::Appearance,
-        section: tr_key!("Interface"),
-    },
-    Setting {
         id: "sidebar-collapsed-style",
         label: tr_key!("Collapsed sidebar style"),
-        description: tr_key!(
-            "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed."
-        ),
+        description: tr_key!("Show project icons or hide the sidebar when it is collapsed."),
         category: Category::Appearance,
         section: tr_key!("Interface"),
     },
@@ -499,7 +488,7 @@ pub(super) const SETTINGS: &[Setting] = &[
     Setting {
         id: "auto-expand-worktrees",
         label: tr_key!("Expand worktrees when switching projects"),
-        description: tr_key!("Reveal worktrees when selecting a project in Project Focused."),
+        description: tr_key!("Reveal worktrees when selecting a project."),
         category: Category::Appearance,
         section: tr_key!("Interface"),
     },

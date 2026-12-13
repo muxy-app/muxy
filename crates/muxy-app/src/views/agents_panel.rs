@@ -63,7 +63,6 @@ fn status_glyph(
                 status,
                 m.icon_sm(),
                 Some(owner),
-                None,
                 model,
             ))
             .into_any_element(),
@@ -474,7 +473,7 @@ fn rows(
                     .flex()
                     .items_center()
                     .child(
-                        super::tab_sidebar::group_label(model.agents_location(project), model)
+                        super::sidebar::group_label(model.agents_location(project), model)
                             .debug_selector(move || format!("agents-panel-heading-{project}")),
                     ),
             );

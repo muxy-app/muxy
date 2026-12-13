@@ -564,7 +564,7 @@ fn pane_element(
         .min_h(px(0.0))
         .children(actions)
         .when_some(
-            pane.filter(|pane| model.pane_header_shown(pane, tab)),
+            pane.filter(|pane| model.pane_header_shown(pane)),
             |element, pane| element.child(header::header(pane, tab, group, model, cx)),
         )
         .child(

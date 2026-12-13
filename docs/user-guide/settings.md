@@ -15,7 +15,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | General | Closing behavior, file types, defaults, and opener rules, window size, worktree locations |
 | Quick Terminal | Global shortcut, pinning, size, transparency |
 | Composer | Clearing, image submission, font |
-| Appearance | Language, light and dark themes, interface size, sidebar, sidebar layout, sidebar header, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
+| Appearance | Language, light and dark themes, interface size, sidebar, sidebar header, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
 | Keyboard | Every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
 | Commands | Your own commands, each run in a new tab, with optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
@@ -28,11 +28,6 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 
 To pair phones and computers, see [Mobile](../features/mobile.md) and
 [Remote servers](../features/remote-servers.md#pair-with-another-computer).
-
-Projects are never removed automatically in Project Focused. In Tab Focused, a
-project is removed when its last tab closes or moves to another project, and
-projects without tabs are removed on switching to it and at startup; see
-[Projects](../features/projects.md). There is no setting for this.
 
 ## Files
 
@@ -164,19 +159,17 @@ colors the app and its terminals.
 
 ## Sidebar
 
-`Cmd+B` expands and collapses the sidebar. **Sidebar layout** in
-**Settings → Appearance** lists projects with their worktrees (**Project
-Focused**) or projects with their tabs (**Tab Focused**).
+`Cmd+B` expands and collapses the sidebar. It lists projects with their
+worktrees.
 
 The sidebar header holds the workspace filter, the project sort menu and the
-layout menu. It is hidden by default. Turn on **Show sidebar header** in
+agents panel button. It is hidden by default. Turn on **Show sidebar header** in
 **Settings → Appearance** to show it. Without it, switch workspaces with
 **Switch Workspace** in the command palette.
 
 **Collapsed sidebar style** in
 **Settings → Appearance** picks what a collapsed sidebar leaves: **Icons**, a
-narrow column of project icons in Project Focused or of an extension sidebar,
-or **Hidden**.
+narrow column of project icons or of an extension sidebar, or **Hidden**.
 
 Turn on **Auto-hide sidebar** to give the window its full width. The sidebar
 then stays out of sight until the pointer rests near the window's left edge,
@@ -206,14 +199,6 @@ do stays in the command palette and on their shortcuts. One exception: the app
 list of Open in App has no command. **Open Project in Default App**
 (`Cmd+Opt+O`) still opens the project in the default app; show the buttons
 again to pick another app.
-
-On macOS, the Tab Focused layout has no top bar, except in a project with tab
-groups. The window buttons, sidebar toggle, back and forward arrows and **+**
-stay in the sidebar's top row, or sit on the first pane header when the sidebar
-is collapsed. Every pane along the top shows a header, Settings, browser and
-extension pages included, even with pane headers turned off. Drag the window by
-that row or by those headers; a pane's title still drags the pane. The other top
-bar buttons are not shown.
 
 ## Backup and restore
 

@@ -41,7 +41,7 @@ impl AppModel {
     pub(crate) fn set_host_filter(&mut self, filter: HostFilter, cx: &mut Context<Self>) {
         self.appearance.sidebar_hosts = filter;
         self.save_appearance(cx);
-        self.sync_removal_selection(cx);
+        self.sync_shown_selection(cx);
     }
 
     pub(crate) fn toggle_host(&mut self, server: ServerId, cx: &mut Context<Self>) {
@@ -50,7 +50,18 @@ impl AppModel {
         if shown {
             self.connect_on_demand(server, cx);
         }
-        self.sync_removal_selection(cx);
+        self.sync_shown_selection(cx);
+    }
+
+    pub(super) fn sync_shown_selection(&mut self, cx: &mut Context<Self>) {
+        let previous = self.state.current_project_id();
+        self.settle_selection(cx);
+        if previous != self.state.current_project_id() {
+            self.record_location();
+            self.sync_visible(cx);
+            self.focus_owner.request_active_pane();
+        }
+        cx.notify();
     }
 
     pub(crate) fn reveal_server(&mut self, server: ServerId, cx: &mut Context<Self>) {
@@ -113,13 +124,11 @@ impl AppModel {
             }
             if self.server_shown(server) {
                 self.settled_project = Some(id);
-                self.check_tabs(cx);
                 return;
             }
         }
         self.pick_shown_project();
         self.settled_project = self.state.current_project_id();
-        self.check_tabs(cx);
     }
 
     fn navigated(&self, settled: Option<ProjectId>, current: ProjectId) -> bool {

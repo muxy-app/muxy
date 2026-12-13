@@ -269,18 +269,6 @@ impl AppState {
         })
     }
 
-    pub fn add_named_home_project(&mut self, server: ServerId) -> Result<ProjectId, AppError> {
-        let directory = self
-            .server_home_directory(server)
-            .ok_or(AppError::HomeDirectoryUnavailable)?;
-        let name = crate::project_names::random(uuid::Uuid::new_v4().as_u128(), |name| {
-            self.projects
-                .iter()
-                .any(|project| project.server_id == server && project.name == name)
-        });
-        self.create_project(server, directory, |descriptor| descriptor.name = name)
-    }
-
     fn available_local_project(&self) -> Option<ProjectId> {
         self.home_project(ServerId::local())
             .filter(|project| project.status() == ProjectStatus::Available)
@@ -422,9 +410,6 @@ impl AppState {
     }
 
     pub fn forget_remote_statuses(&mut self, server: ServerId) {
-        if let Some(state) = self.servers.get_mut(&server) {
-            state.removing_empty.clear();
-        }
         for project in &mut self.projects {
             if project.server_id == server && !server.is_local() {
                 project.status = ProjectStatus::Available;
@@ -596,11 +581,6 @@ impl AppState {
         self.removed_projects.truncate(REMOVED_PROJECTS);
     }
 
-    pub(crate) fn forget_empty_project(&mut self, root: ProjectId, removed: RemovedProject) {
-        self.remember_removed_project(removed);
-        self.forget_project_family(root);
-    }
-
     fn forget_project_family(&mut self, root: ProjectId) -> Vec<SessionId> {
         let server = self.project_server(root);
         let mut removed_ids = HashSet::from([root]);
@@ -659,7 +639,6 @@ impl AppState {
                 "Update the server before removing its Home project".into(),
             ));
         }
-        self.check_pending_removal(project)?;
         self.queue_project(project.server_id, mutation)?;
         Ok(self.forget_project_family(id))
     }

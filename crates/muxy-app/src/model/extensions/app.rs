@@ -1,20 +1,13 @@
 use gpui::{ClipboardItem, Context, Window};
 use muxy_app_core::extensions::SettingKind;
 use muxy_app_core::project_layouts::{Config, DIRECTORY, discover};
-use muxy_app_core::settings::{AppLayout, InterfaceSize};
+use muxy_app_core::settings::InterfaceSize;
 use muxy_protocol::ServerPath;
 use serde_json::{Map, Value, json};
 
 use super::{AppModel, Call};
 use crate::model::preferences::Change;
 use crate::views::settings::Category;
-
-fn layout_name(layout: AppLayout) -> &'static str {
-    match layout {
-        AppLayout::ProjectFocused => "project",
-        AppLayout::TabFocused => "tab",
-    }
-}
 
 fn interface_size_name(size: InterfaceSize) -> &'static str {
     match size {
@@ -69,7 +62,6 @@ impl AppModel {
             "composer": self.composer.view.is_some(),
             "quickTerminal": self.quick.visible,
             "floatsHidden": self.state.floats_hidden(),
-            "layout": layout_name(self.appearance.layout),
         })
     }
 
@@ -124,14 +116,6 @@ impl AppModel {
                 if visible != Some(self.appearance.agent_sessions_visible) {
                     self.toggle_agent_sessions(window, cx);
                 }
-            }
-            "ui.setLayout" => {
-                let layout = match call.args["layout"].as_str().unwrap_or("") {
-                    "project" => AppLayout::ProjectFocused,
-                    "tab" | "agents" => AppLayout::TabFocused,
-                    other => return Err(format!("invalid layout '{other}'")),
-                };
-                self.set_layout(layout, cx);
             }
             "ui.openCommandPalette" => {
                 if !matches!(

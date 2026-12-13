@@ -1,0 +1,129 @@
+use super::worktrees::pruning_fixture;
+use super::*;
+
+fn three_projects() -> (AppState, [ProjectId; 3], TabId) {
+    let mut state = state_with_project();
+    let ids = [(); 3].map(|()| {
+        state
+            .add_project(ServerId::local(), crate::test_support::project_directory())
+            .expect("project")
+    });
+    let tab = state.open_terminal_tab(ids[0]).expect("tab");
+    state.select_project(ids[1]).expect("current");
+    (state, ids, tab)
+}
+
+fn open(state: AppState, cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
+    let (mut boot, _requests) = stub_boot(state);
+    boot.settings.appearance.sidebar_expanded = true;
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    cx.run_until_parked();
+    (view, cx)
+}
+
+fn row(cx: &mut VisualTestContext, selector: String) -> Option<gpui::Bounds<gpui::Pixels>> {
+    cx.debug_bounds(selector.leak())
+}
+
+#[gpui::test]
+fn collapsed_project_tiles_fill_their_squares(cx: &mut TestAppContext) {
+    let (state, [with_tab, ..], _) = three_projects();
+    let (view, cx) = open(state, cx);
+    view.update(cx, |model, cx| {
+        model.appearance.sidebar_expanded = false;
+        model.appearance.sidebar_collapsed_style =
+            muxy_app_core::settings::SidebarCollapsedStyle::Icons;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let metrics = view.read_with(cx, |model, _| model.metrics);
+    let sidebar = cx.debug_bounds("workspace-sidebar").expect("sidebar");
+    assert_eq!(sidebar.size.width, metrics.sidebar_collapsed_width());
+    let square = metrics.scaled(34.0);
+    let remote = (!cfg!(windows)).then_some("remote-servers-section");
+    for selector in ["project-row-0", "sidebar-extensions", "settings-button"]
+        .into_iter()
+        .chain(remote)
+    {
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert_eq!(bounds.size, size(square, square), "{selector}");
+    }
+    let tile = cx
+        .debug_bounds(format!("project-tile-{with_tab}").leak())
+        .expect("tile");
+    assert_eq!(tile.size, size(metrics.icon_xxl(), metrics.icon_xxl()));
+}
+
+#[gpui::test]
+fn project_rows_are_tab_sized_with_one_line_and_worktrees_line_up(cx: &mut TestAppContext) {
+    let (state, root, [worktree, ..], _directory) = pruning_fixture();
+    let (view, cx) = open(state, cx);
+    view.update(cx, |model, cx| {
+        model.expanded_worktrees.insert(root);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let metrics = view.read_with(cx, |model, _| model.metrics);
+    let row_height = metrics.control_small() + metrics.spacing2() * 2.0;
+    let index = view.read_with(cx, |model, _| {
+        model
+            .sidebar_projects()
+            .iter()
+            .position(|project| project.id == root)
+            .expect("listed")
+    });
+    let project = row(cx, format!("project-row-{index}")).expect("project row");
+    let worktree = row(cx, format!("worktree-{worktree}")).expect("worktree row");
+    assert_eq!(project.size.height, row_height);
+    assert_eq!(worktree.size.height, row_height);
+    assert!(row(cx, format!("project-worktree-label-{root}")).is_none());
+}
+
+#[gpui::test]
+fn the_sidebar_header_stays_hidden_until_settings_show_it(cx: &mut TestAppContext) {
+    let (state, _, _) = three_projects();
+    let (view, cx) = open(state, cx);
+    assert!(cx.debug_bounds("sidebar-project-filter").is_none());
+    assert!(cx.debug_bounds("agents-panel-toggle").is_none());
+
+    view.update(cx, |model, cx| {
+        model.change_preference(crate::model::preferences::Change::SidebarHeader(true), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("sidebar-project-filter").is_some());
+    assert!(cx.debug_bounds("agents-panel-toggle").is_some());
+}
+
+#[gpui::test]
+fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
+    let (state, [with_tab, ..], _) = three_projects();
+    let (view, cx) = open(state, cx);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("sidebar-server-local").is_none());
+    assert!(cx.debug_bounds("sidebar-host-filter").is_none());
+
+    let remote = ServerId::new();
+    view.update(cx, |model, cx| {
+        model.settings.servers.push(servers::entry(remote, "box"));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("sidebar-server-local").is_some());
+    assert!(cx.debug_bounds("sidebar-host-filter").is_some());
+
+    view.update(cx, |model, cx| model.toggle_host(remote, cx));
+    view.read_with(cx, |model, _| {
+        let groups = model.sidebar_groups();
+        assert!(
+            groups.iter().all(|group| !group.heading),
+            "filtered to this computer"
+        );
+        assert!(
+            model
+                .sidebar_projects()
+                .iter()
+                .any(|project| project.id == with_tab),
+        );
+    });
+}

@@ -19,13 +19,13 @@ use gpui::{
 };
 use muxy_app_core::{
     Project, ProjectId, ProjectStatus, ServerId,
-    settings::{AppLayout, HostFilter, ProjectOrder, SidebarCollapsedStyle},
+    settings::{HostFilter, ProjectOrder, SidebarCollapsedStyle},
 };
 
 use super::{
     menu::{Command, Item, MenuIcon},
     overlays::Overlay,
-    tab_activity, tab_sidebar,
+    tab_activity,
 };
 use muxy_core::capability::Feature;
 use muxy_ui::accessibility::hidden_button;
@@ -172,10 +172,7 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
             .into_any_element();
     }
     let header = header(model, cx);
-    let contents = match model.appearance.layout {
-        AppLayout::ProjectFocused => project_list(model, cx),
-        AppLayout::TabFocused => tab_sidebar::contents(model, window, cx),
-    };
+    let contents = project_list(model, cx);
     div()
         .debug_selector(|| "workspace-sidebar".into())
         .flex()
@@ -401,9 +398,7 @@ fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel
         .hover(|style| style.bg(theme.hover))
         .focus(|style| style.bg(theme.hover))
         .when(wide, |row| {
-            row.p(m.spacing2())
-                .h(tab_sidebar::row_height(model))
-                .gap(m.spacing3())
+            row.p(m.spacing2()).h(row_height(model)).gap(m.spacing3())
         })
         .when(!wide, |row| {
             row.justify_center()
@@ -471,6 +466,20 @@ pub(super) fn client_button(
     hidden_button(id, name, move |position, window, cx| {
         press(&position, window, cx);
     })
+}
+
+pub(super) fn row_height(model: &AppModel) -> Pixels {
+    model.metrics.control_small() + model.metrics.spacing2() * 2.0
+}
+
+pub(super) fn group_label(text: impl Into<SharedString>, model: &AppModel) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(0.0))
+        .truncate()
+        .text_size(model.metrics.font_footnote())
+        .text_color(model.theme.fg_muted)
+        .child(text.into())
 }
 
 pub(super) fn describe(
@@ -640,10 +649,7 @@ impl AppModel {
     pub(crate) fn sidebar_natural_width(&self) -> f32 {
         if self.appearance.sidebar_expanded {
             f32::from(self.expanded_sidebar_width())
-        } else if (self.appearance.layout == AppLayout::ProjectFocused
-            || self.extension_sidebar_active())
-            && self.appearance.sidebar_collapsed_style == SidebarCollapsedStyle::Icons
-        {
+        } else if self.appearance.sidebar_collapsed_style == SidebarCollapsedStyle::Icons {
             f32::from(self.metrics.sidebar_collapsed_width())
         } else {
             0.0
@@ -779,7 +785,6 @@ impl AppModel {
                 .listed_parents_on(active.server_id)
                 .into_iter()
                 .filter(|project| project.id == focused)
-                .flat_map(|parent| self.with_worktrees(parent))
                 .collect();
             return vec![ServerGroup {
                 server: active.server_id,
@@ -793,24 +798,9 @@ impl AppModel {
             .map(|server| ServerGroup {
                 server,
                 heading,
-                projects: self
-                    .listed_parents_on(server)
-                    .into_iter()
-                    .flat_map(|parent| self.with_worktrees(parent))
-                    .collect(),
+                projects: self.listed_parents_on(server),
             })
             .collect()
-    }
-
-    fn with_worktrees<'a>(&'a self, parent: &'a Project) -> Vec<&'a Project> {
-        let children = if self.appearance.layout != AppLayout::ProjectFocused
-            && self.worktrees_visible(parent.id)
-        {
-            self.worktree_children(parent.id)
-        } else {
-            Vec::new()
-        };
-        std::iter::once(parent).chain(children).collect()
     }
 }
 
@@ -828,18 +818,7 @@ fn add_project_id(server: ServerId) -> SharedString {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum HeadingRows {
-    Projects,
-    Tabs,
-}
-
-pub(super) fn server_heading(
-    server: ServerId,
-    rows: HeadingRows,
-    model: &AppModel,
-    cx: &mut Context<AppModel>,
-) -> AnyElement {
+fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
     let name = SharedString::from(model.server_label(server));
@@ -863,10 +842,8 @@ pub(super) fn server_heading(
         .flex_none()
         .items_center()
         .h(m.control_small())
-        .map(|row| match rows {
-            HeadingRows::Projects => row.pl(m.spacing2()).gap(m.spacing2()),
-            HeadingRows::Tabs => row.pl(m.spacing4()).gap(m.spacing3()),
-        })
+        .pl(m.spacing2())
+        .gap(m.spacing2())
         .child(
             IconGlyph::new(Icon::Server, m.icon_sm(), theme.fg_muted)
                 .hover_in_group(group.clone(), theme.fg),
@@ -883,14 +860,10 @@ pub(super) fn server_heading(
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
-                .map(|text| match rows {
-                    HeadingRows::Projects => text
-                        .text_size(m.font_footnote())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.fg_muted)
-                        .group_hover(group.clone(), |style| style.text_color(theme.fg)),
-                    HeadingRows::Tabs => text.text_size(m.font_body()).text_color(theme.fg),
-                })
+                .text_size(m.font_footnote())
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.fg_muted)
+                .group_hover(group.clone(), |style| style.text_color(theme.fg))
                 .child(name.clone()),
         )
         .child(
@@ -1082,7 +1055,7 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                     theme.fg_muted,
                 )),
         )
-        .child(layout_selector(model, cx))
+        .child(agents_panel_toggle(model, cx))
         .into_any_element()
 }
 
@@ -1135,16 +1108,21 @@ fn filter_items(model: &AppModel) -> Vec<Item> {
     items
 }
 
-fn layout_selector(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
+    let visible = model.appearance.agents_panel_visible;
     div()
-        .id("layout-menu")
+        .id("agents-panel-toggle")
         .role(Role::Button)
-        .accessibility_id("layout-menu")
-        .aria_label(tr!("Layout"))
-        .debug_selector(|| "layout-menu".into())
-        .group("layout-menu")
+        .accessibility_id("agents-panel-toggle")
+        .aria_label(if visible {
+            tr!("Hide agents panel")
+        } else {
+            tr!("Show agents panel")
+        })
+        .debug_selector(|| "agents-panel-toggle".into())
+        .group("agents-panel-toggle")
         .flex()
         .flex_none()
         .items_center()
@@ -1155,35 +1133,17 @@ fn layout_selector(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
         .hover(|style| style.bg(theme.hover))
         .cursor_pointer()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(|model, event: &gpui::ClickEvent, window, cx| {
+        .on_click(cx.listener(|model, _, window, cx| {
             cx.stop_propagation();
-            model.open_menu(
-                vec![
-                    Item::action(
-                        tr!("Project Focused"),
-                        Command::Layout(AppLayout::ProjectFocused),
-                    )
-                    .checked_if(model.appearance.layout == AppLayout::ProjectFocused),
-                    Item::action(tr!("Tab Focused"), Command::Layout(AppLayout::TabFocused))
-                        .checked_if(model.appearance.layout == AppLayout::TabFocused),
-                    Item::action(
-                        if model.appearance.agents_panel_visible {
-                            tr!("Hide agents panel")
-                        } else {
-                            tr!("Show agents panel")
-                        },
-                        Command::AgentsPanel(!model.appearance.agents_panel_visible),
-                    )
-                    .separated(),
-                ],
-                event.position(),
-                window,
-                cx,
-            );
+            if model.appearance.agents_panel_visible {
+                model.hide_agents_panel(window, cx);
+            } else {
+                model.toggle_agents_panel(window, cx);
+            }
         }))
         .child(
             IconGlyph::new(Icon::Grid, m.font_body(), theme.fg_muted)
-                .hover_in_group("layout-menu", theme.fg),
+                .hover_in_group("agents-panel-toggle", theme.fg),
         )
         .into_any_element()
 }
@@ -1300,12 +1260,7 @@ fn grouped_rows(
             rows.push(
                 div()
                     .when(position > 0, |heading| heading.pt(m.spacing3()))
-                    .child(server_heading(
-                        group.server,
-                        HeadingRows::Projects,
-                        model,
-                        cx,
-                    ))
+                    .child(server_heading(group.server, model, cx))
                     .into_any_element(),
             );
             ids.push(None);
@@ -1413,7 +1368,7 @@ fn project_row(
         })
         .when(wide, |row| {
             row.p(m.spacing2())
-                .h(tab_sidebar::row_height(model))
+                .h(row_height(model))
                 .gap(m.spacing3())
                 .rounded(m.radius_md())
                 .when(active, |row| row.bg(theme.surface))
@@ -1583,7 +1538,7 @@ pub(super) fn project_description(
     describe([
         missing.then(|| tr!("Project folder is missing")),
         remote,
-        tab_sidebar::activity_description(activity),
+        tab_activity::activity_description(activity),
     ])
 }
 

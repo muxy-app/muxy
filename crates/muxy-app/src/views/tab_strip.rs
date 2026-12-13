@@ -12,7 +12,7 @@ use gpui::{
 use muxy_app_core::{Tab, TabGroup, TabId, TabSide};
 
 use super::sidebar::{client_button, client_press};
-use super::tab_sidebar::tab_description;
+use super::tab_activity::tab_description;
 use super::titlebar;
 use crate::model::AppModel;
 use crate::views::move_drag;
@@ -43,12 +43,8 @@ pub(crate) fn tab_strip(
         return strip.justify_end().child(actions).into_any_element();
     };
     let leading = (titlebar::navigation_width(model) - sidebar_width).max(0.0);
-    let new_button = (!sidebar_opens_tabs(model)).then(|| new_tab_button(None, model, cx));
-    let new_tab_width = if new_button.is_some() {
-        f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0)
-    } else {
-        0.0
-    };
+    let new_button = Some(new_tab_button(None, model, cx));
+    let new_tab_width = f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0);
     let available = (f32::from(titlebar::content_size(window).width)
         - sidebar_width
         - leading
@@ -99,12 +95,6 @@ fn min_tab_width(model: &AppModel) -> f32 {
 
 fn max_tab_width(model: &AppModel) -> f32 {
     f32::from(model.metrics.scaled(200.0))
-}
-
-pub(super) fn sidebar_opens_tabs(model: &AppModel) -> bool {
-    model.appearance.layout != muxy_app_core::settings::AppLayout::ProjectFocused
-        && model.sidebar_docks_expanded()
-        && !model.extension_sidebar_active()
 }
 
 pub(crate) fn group_strip(

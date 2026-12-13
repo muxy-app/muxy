@@ -36,7 +36,6 @@ impl Command {
         let current_server = model.status_server();
         let action = match self {
             Self::AddProject(server) if current_server == server => Some(ShortcutId::AddProject),
-            Self::AgentsPanel(_) => Some(ShortcutId::ToggleAgentsPanel),
             Self::TerminalCopy(_) => Some(ShortcutId::Copy),
             Self::TerminalPaste(_) => Some(ShortcutId::Paste),
             Self::TerminalSelectCommandOutput(_) => Some(ShortcutId::SelectCommandOutput),

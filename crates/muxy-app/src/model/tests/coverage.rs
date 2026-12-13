@@ -169,14 +169,14 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         (
             "menu",
             Box::new(move |model, window, cx| {
-                let item = Item::action("Item", Command::AgentsPanel(true));
+                let item = Item::action("Item", Command::SelectWorkspace(None));
                 model.open_menu(vec![item], at, window, cx);
             }),
         ),
         (
             "menu over remote servers",
             Box::new(move |model, window, cx| {
-                let item = Item::action("Item", Command::AgentsPanel(true));
+                let item = Item::action("Item", Command::SelectWorkspace(None));
                 model.open_menu(vec![item], at, window, cx);
                 if let Some(Overlay::Menu(menu)) = &mut model.overlay {
                     menu.over_remote_servers = true;

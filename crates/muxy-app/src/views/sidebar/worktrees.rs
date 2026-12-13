@@ -218,7 +218,7 @@ fn row(
         .items_center()
         .gap(m.spacing3())
         .px(m.spacing2())
-        .h(super::super::tab_sidebar::row_height(model))
+        .h(super::row_height(model))
         .rounded(m.radius_md())
         .text_size(m.font_body())
         .text_color(theme.fg)
@@ -314,7 +314,7 @@ fn worktree_description(
     super::describe([
         primary.then(|| tr!("PRIMARY")),
         missing.then(|| tr!("Folder missing")),
-        super::super::tab_sidebar::activity_description(activity),
+        super::super::tab_activity::activity_description(activity),
     ])
 }
 
@@ -331,7 +331,7 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
         .aria_level(2)
         .aria_disabled(true)
         .when_some(
-            super::super::tab_sidebar::activity_description(creating),
+            super::super::tab_activity::activity_description(creating),
             StatefulInteractiveElement::aria_description,
         )
         .debug_selector(move || selector.clone())
@@ -339,7 +339,7 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
         .items_center()
         .gap(m.spacing3())
         .px(m.spacing2())
-        .h(super::super::tab_sidebar::row_height(model))
+        .h(super::row_height(model))
         .text_size(m.font_body())
         .text_color(model.theme.fg_muted)
         .child(
@@ -386,7 +386,7 @@ pub(crate) fn new_worktree(
         .items_center()
         .gap(m.spacing3())
         .px(m.spacing2())
-        .h(super::super::tab_sidebar::row_height(model))
+        .h(super::row_height(model))
         .rounded(m.radius_md())
         .text_size(m.font_footnote())
         .font_weight(FontWeight::MEDIUM)
