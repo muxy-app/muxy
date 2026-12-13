@@ -52,7 +52,7 @@ finish alone, or no file because the report isn't a real problem.
    - the CLI or server run from the worktree
    - a VM for UI, window or platform behaviour, as `tasks-start`'s
      "Testing in VMs" describes. Export the worktree, not this checkout:
-     `.agents/skills/e2e-test/scripts/e2e prepare <run> <worktree>`
+     `scripts/e2e/e2e prepare <run> <worktree>`
 
    Skip this when the code already proves it, or for a feature. If you can't
    reproduce it, say what you tried and ask the user for what's missing
