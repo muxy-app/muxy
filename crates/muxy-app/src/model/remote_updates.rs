@@ -89,13 +89,14 @@ impl AppModel {
     }
 
     pub(super) fn probe_installed(&mut self, server: ServerId, cx: &mut Context<Self>) {
-        let Some(runtime) = self.servers.get(server) else {
+        let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
         let Some(target) = runtime.connection_ssh_target().cloned() else {
             return;
         };
-        let generation = runtime.generation;
+        runtime.probes = runtime.probes.wrapping_add(1);
+        let (generation, probe) = (runtime.generation, runtime.probes);
         let run = self.servers.run();
         let printed = cx
             .background_executor()
@@ -106,7 +107,7 @@ impl AppModel {
                 let Some(runtime) = model.servers.get_mut(server) else {
                     return;
                 };
-                if runtime.generation != generation {
+                if runtime.generation != generation || runtime.probes != probe {
                     return;
                 }
                 runtime.installed = printed.ok().as_deref().and_then(parse_installed);

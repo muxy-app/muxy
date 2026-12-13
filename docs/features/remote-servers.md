@@ -212,9 +212,12 @@ only with beta servers, and a stable app only with stable ones.
   [install script](../user-guide/getting-started.md#install-script). Update
   Homebrew, Debian and desktop app installs with the tool that installed them.
 - Updating leaves the running server and its terminals alone. While its
-  server is older than this app and a newer Muxy is installed there, however
-  it got there, the app switches the server to it as soon as no terminals are
-  running there. **Restart Server…** switches now and ends them.
+  server is older than this app and a newer Muxy is installed there, the app
+  switches the server to it as soon as no terminals are running there.
+  **Restart Server…** switches now and ends them.
+- The app checks what is installed there when it connects and after
+  **Update Muxy…**. It notices a Muxy installed there by hand the next time it
+  connects.
 - Update a paired computer on that computer.
 
 When versions can't talk at all, the app shows the command to run there. To
