@@ -52,36 +52,7 @@ fn projects_with_and_without_tabs_are_listed_together(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn closing_the_last_tab_keeps_the_project_available_for_a_new_tab(cx: &mut TestAppContext) {
-    let (state, [with_tab, _, _], tab) = three_projects();
-    let (view, cx) = open(state, AppLayout::TabFocused, cx);
-    view.update(cx, |model, cx| {
-        model.select_project(with_tab, cx);
-        model.close_tab(tab, cx);
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project_id(), Some(with_tab));
-        assert!(
-            model
-                .state
-                .current_project()
-                .expect("project")
-                .tabs
-                .is_empty()
-        );
-    });
-    let new_tab = row(cx, format!("project-new-tab-{with_tab}")).expect("new tab");
-    cx.simulate_click(new_tab.center(), Modifiers::none());
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project_id(), Some(with_tab));
-        assert!(model.active_tab().is_some());
-    });
-}
-
-#[gpui::test]
-fn projects_are_not_indented_under_their_servers_heading(cx: &mut TestAppContext) {
+fn projects_line_up_with_their_servers_icon(cx: &mut TestAppContext) {
     let (state, [with_tab, ..], _) = three_projects();
     let (view, cx) = open(state, AppLayout::TabFocused, cx);
     view.update(cx, |model, cx| {
@@ -93,28 +64,11 @@ fn projects_are_not_indented_under_their_servers_heading(cx: &mut TestAppContext
     });
     cx.run_until_parked();
     let title = row(cx, format!("tab-project-title-{with_tab}")).expect("project title");
-    let chevron = row(cx, format!("tab-project-toggle-{with_tab}")).expect("chevron");
     let heading = cx
         .debug_bounds("sidebar-server-local")
         .expect("this computer's heading");
     let metrics = view.read_with(cx, |model, _| model.metrics);
     assert_eq!(heading.left() + metrics.spacing4(), title.left());
-    assert_eq!(heading.right(), chevron.right());
-}
-
-#[gpui::test]
-fn project_names_are_as_large_as_their_tab_titles(cx: &mut TestAppContext) {
-    let (state, [with_tab, ..], tab) = three_projects();
-    let (view, cx) = open(state, AppLayout::TabFocused, cx);
-    view.update(cx, |model, cx| {
-        model.appearance.tab_focused_expanded.insert(with_tab, true);
-        cx.notify();
-    });
-    cx.run_until_parked();
-
-    let title = row(cx, format!("tab-project-title-{with_tab}")).expect("project title");
-    let tab_title = row(cx, format!("sidebar-tab-title-{tab}")).expect("tab title");
-    assert_eq!(title.size.height, tab_title.size.height);
 }
 
 #[gpui::test]
@@ -161,7 +115,6 @@ fn project_rows_line_up_with_the_header_and_focus_from_their_menu(cx: &mut TestA
             "+ shows on every project"
         );
     }
-    assert!(chevron.left() > header.center().x);
 
     cx.simulate_click(title.center(), Modifiers::none());
     cx.run_until_parked();
@@ -298,12 +251,11 @@ fn the_titlebar_opens_tabs_unless_the_sidebar_shows_them(cx: &mut TestAppContext
         (AppLayout::ProjectFocused, true, true),
         (AppLayout::ProjectFocused, false, true),
         (AppLayout::TabFocused, true, false),
-        (AppLayout::TabFocused, false, true),
+        (AppLayout::TabFocused, false, !cfg!(target_os = "macos")),
     ] {
-        let (state, [with_tab, _, _], _) = three_projects();
-        let (view, cx) = open_with_sidebar(state, layout, expanded, cx);
-        view.update(cx, |model, cx| model.select_project(with_tab, cx));
-        cx.run_until_parked();
+        let (mut state, [with_tab, _, _], _) = three_projects();
+        state.select_project(with_tab).expect("current");
+        let (_view, cx) = open_with_sidebar(state, layout, expanded, cx);
         assert_eq!(
             cx.debug_bounds("new-tab-button").is_some(),
             titlebar,
@@ -360,33 +312,16 @@ fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
     for layout in [AppLayout::ProjectFocused, AppLayout::TabFocused] {
         let (state, [with_tab, ..], _) = three_projects();
         let (view, cx) = open(state, layout, cx);
-        view.update(cx, |model, cx| {
-            model
-                .appearance
-                .sidebar_servers_expanded
-                .insert(ServerId::local(), false);
-            cx.notify();
-        });
         cx.run_until_parked();
         assert!(
             cx.debug_bounds("sidebar-server-local").is_none(),
             "{layout:?}"
         );
-        view.read_with(cx, |model, _| {
-            assert!(
-                model
-                    .sidebar_projects()
-                    .iter()
-                    .any(|project| project.id == with_tab),
-                "a collapsed lone server still lists its projects"
-            );
-        });
+        assert!(cx.debug_bounds("sidebar-host-filter").is_none());
 
+        let remote = ServerId::new();
         view.update(cx, |model, cx| {
-            model
-                .settings
-                .servers
-                .push(servers::entry(ServerId::new(), "box"));
+            model.settings.servers.push(servers::entry(remote, "box"));
             cx.notify();
         });
         cx.run_until_parked();
@@ -394,14 +329,150 @@ fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
             cx.debug_bounds("sidebar-server-local").is_some(),
             "{layout:?}"
         );
+        assert!(cx.debug_bounds("sidebar-host-filter").is_some());
+
+        view.update(cx, |model, cx| model.toggle_host(remote, cx));
         view.read_with(cx, |model, _| {
+            let groups = model.sidebar_groups();
             assert!(
-                !model
+                groups.iter().all(|group| !group.heading),
+                "{layout:?}: filtered to this computer"
+            );
+            assert!(
+                model
                     .sidebar_projects()
                     .iter()
                     .any(|project| project.id == with_tab),
-                "beside other servers, the heading collapses them"
+                "{layout:?}"
             );
         });
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn tab_focused_on_macos_has_no_top_bar_and_keeps_the_pane_titles_clear_of_the_window_controls(
+    cx: &mut TestAppContext,
+) {
+    for (layout, expanded, settings, bare) in [
+        (AppLayout::ProjectFocused, true, false, false),
+        (AppLayout::TabFocused, true, false, true),
+        (AppLayout::TabFocused, false, false, true),
+        (AppLayout::TabFocused, true, true, true),
+    ] {
+        let (state, [with_tab, _, _], _) = three_projects();
+        let (view, cx) = open_with_sidebar(state, layout, expanded, cx);
+        let pane = view.update(cx, |model, cx| {
+            model.select_project(with_tab, cx);
+            model.active_pane().expect("pane")
+        });
+        if settings {
+            cx.update(|window, cx| view.update(cx, |model, cx| model.open_settings(window, cx)));
+        }
+        cx.run_until_parked();
+        let case = format!("{layout:?}, sidebar expanded: {expanded}, settings: {settings}");
+        let content = cx.debug_bounds("workspace-content").expect("content");
+        assert_eq!(content.top() == px(0.0), bare, "{case}");
+        if bare && !expanded {
+            let controls = cx
+                .debug_bounds("titlebar-navigation")
+                .expect("window controls");
+            let handle = cx
+                .debug_bounds(format!("pane-handle-{pane}").leak())
+                .expect("pane handle");
+            assert!(handle.left() >= controls.right(), "{case}");
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn with_the_sidebar_collapsed_no_pane_title_or_tab_group_sits_under_the_window_controls(
+    cx: &mut TestAppContext,
+) {
+    for grouped in [false, true] {
+        let (mut state, [with_tab, _, _], first) = three_projects();
+        state.select_project(with_tab).expect("current");
+        let narrow = if grouped {
+            let second = state.open_terminal_tab(with_tab).expect("second tab");
+            state
+                .split_tab(second, first, Direction::Right)
+                .expect("tab groups");
+            None
+        } else {
+            let pane = state.window().active_pane.expect("pane");
+            let narrow = state.split_pane(pane, Direction::Right).expect("split");
+            state.set_ratio(first, &[], 0.15).expect("ratio");
+            Some(narrow)
+        };
+        let (_view, cx) = open_with_sidebar(state, AppLayout::TabFocused, false, cx);
+        cx.run_until_parked();
+        let controls = cx
+            .debug_bounds("titlebar-navigation")
+            .expect("window controls");
+        let content = cx.debug_bounds("workspace-content").expect("content");
+        if let Some(narrow) = narrow {
+            let handle = cx
+                .debug_bounds(format!("pane-handle-{narrow}").leak())
+                .expect("narrow pane handle");
+            assert!(handle.left() >= controls.right(), "narrow pane");
+        } else {
+            assert!(content.top() >= controls.bottom(), "tab groups");
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn without_a_top_bar_the_top_pane_header_moves_the_window_and_its_handle_the_pane(
+    cx: &mut TestAppContext,
+) {
+    for (layout, expanded, target, moves) in [
+        (AppLayout::ProjectFocused, true, "header", 0),
+        (AppLayout::TabFocused, true, "header", 1),
+        (AppLayout::TabFocused, false, "header", 1),
+        (AppLayout::TabFocused, true, "handle", 0),
+        (AppLayout::TabFocused, true, "settings", 1),
+    ] {
+        let (state, [with_tab, _, _], _) = three_projects();
+        let (view, cx) = open_with_sidebar(state, layout, expanded, cx);
+        view.update(cx, |model, cx| model.select_project(with_tab, cx));
+        if target == "settings" {
+            cx.update(|window, cx| view.update(cx, |model, cx| model.open_settings(window, cx)));
+        }
+        cx.run_until_parked();
+        let pane = view.read_with(cx, |model, _| model.active_pane().expect("pane"));
+        let selector = if target == "handle" {
+            format!("pane-handle-{pane}")
+        } else {
+            format!("pane-header-{pane}")
+        };
+        let bounds = cx.debug_bounds(selector.leak()).expect(target);
+        let position = if target == "handle" {
+            bounds.center()
+        } else {
+            gpui::point(bounds.right() - px(4.0), bounds.center().y)
+        };
+        cx.simulate_event(gpui::MouseDownEvent {
+            position,
+            button: gpui::MouseButton::Left,
+            click_count: 1,
+            ..Default::default()
+        });
+        let dragging = view.read_with(cx, |model, _| model.layout_drag_pending());
+        cx.simulate_event(gpui::MouseUpEvent {
+            position,
+            button: gpui::MouseButton::Left,
+            click_count: 1,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let context = format!("{layout:?}, sidebar expanded: {expanded}, {target}");
+        assert_eq!(
+            view.read_with(cx, |model, _| model.window_moves_begun),
+            moves,
+            "{context}"
+        );
+        assert_eq!(dragging, moves == 0, "{context}");
     }
 }

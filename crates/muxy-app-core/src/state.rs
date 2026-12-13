@@ -269,6 +269,18 @@ impl AppState {
         })
     }
 
+    pub fn add_named_home_project(&mut self, server: ServerId) -> Result<ProjectId, AppError> {
+        let directory = self
+            .server_home_directory(server)
+            .ok_or(AppError::HomeDirectoryUnavailable)?;
+        let name = crate::project_names::random(uuid::Uuid::new_v4().as_u128(), |name| {
+            self.projects
+                .iter()
+                .any(|project| project.server_id == server && project.name == name)
+        });
+        self.create_project(server, directory, |descriptor| descriptor.name = name)
+    }
+
     fn available_local_project(&self) -> Option<ProjectId> {
         self.home_project(ServerId::local())
             .filter(|project| project.status() == ProjectStatus::Available)

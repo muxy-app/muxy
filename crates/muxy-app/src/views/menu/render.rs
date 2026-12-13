@@ -12,7 +12,7 @@ use muxy_ui::tr;
 
 use super::{
     CloseSubmenu, Command, ConfirmHighlighted, DismissMenu, HighlightNext, HighlightPrevious, Item,
-    Level, Menu, MenuIcon, OpenSubmenu,
+    Level, Menu, MenuIcon, OpenSubmenu, Trailing,
 };
 use crate::model::AppModel;
 use crate::views::overlays::{
@@ -265,7 +265,7 @@ impl Item {
             highlighted,
         )
         .debug_selector(move || name)
-        .role(if self.checked.is_some() {
+        .role(if self.toggled().is_some() {
             Role::MenuItemCheckBox
         } else {
             Role::MenuItem
@@ -273,7 +273,7 @@ impl Item {
         .aria_label(self.label.clone())
         .aria_disabled(!enabled)
         .aria_selected(highlighted)
-        .when_some(self.checked, |row, checked| {
+        .when_some(self.toggled(), |row, checked| {
             row.aria_toggled(if checked {
                 Toggled::True
             } else {
@@ -332,6 +332,7 @@ impl Item {
                     .child(shortcut),
             )
         })
+        .when(columns.trailing, |row| row.child(self.trailing_mark(model)))
         .when(self.submenu_items().is_some(), |row| {
             row.child(self.chevron(highlighted, model))
         })
@@ -372,6 +373,44 @@ impl Item {
         }
     }
 
+    fn trailing_mark(&self, model: &AppModel) -> gpui::Div {
+        let m = model.metrics;
+        let theme = &model.theme;
+        let slot = self
+            .part("trailing")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(m.scaled(ICON));
+        match self.trailing {
+            Some(Trailing::Check(true)) => slot.child(SymbolGlyph::new(
+                "checkmark",
+                m.font_caption(),
+                theme.fg_muted,
+            )),
+            Some(Trailing::Checkbox(checked)) => slot.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(m.scaled(ICON))
+                    .rounded(m.radius_sm())
+                    .when(checked, |box_| {
+                        box_.bg(theme.accent).child(SymbolGlyph::new(
+                            "checkmark",
+                            m.font_xs(),
+                            theme.accent_foreground,
+                        ))
+                    })
+                    .when(!checked, |box_| {
+                        box_.border(m.scaled(1.5)).border_color(theme.fg_dim)
+                    }),
+            ),
+            Some(Trailing::Check(false)) | None => slot,
+        }
+    }
+
     fn part(&self, part: &'static str) -> gpui::Div {
         let label = self.label.clone();
         div().debug_selector(move || format!("menu-{part}-{label}"))
@@ -395,10 +434,12 @@ impl Item {
 }
 
 #[derive(Clone, Copy)]
+#[allow(clippy::struct_excessive_bools, reason = "Independent menu columns")]
 struct Columns {
     checkmarks: bool,
     swatches: bool,
     icons: bool,
+    trailing: bool,
 }
 
 impl Columns {
@@ -407,6 +448,7 @@ impl Columns {
             checkmarks: items.iter().any(|item| item.checked.is_some()),
             swatches: items.iter().any(|item| item.swatch.is_some()),
             icons: items.iter().any(|item| item.icon.is_some()),
+            trailing: items.iter().any(|item| item.trailing.is_some()),
         }
     }
 }
@@ -447,6 +489,9 @@ fn dimensions(
         leading += m.scaled(SWATCH + popover::ROW_PADDING);
     }
     if columns.icons {
+        leading += m.scaled(ICON + popover::ROW_PADDING);
+    }
+    if columns.trailing {
         leading += m.scaled(ICON + popover::ROW_PADDING);
     }
     for (item, shortcut) in items.iter().zip(shortcuts) {

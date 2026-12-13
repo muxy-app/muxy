@@ -42,7 +42,7 @@ pub(crate) fn tab_strip(
     else {
         return strip.justify_end().child(actions).into_any_element();
     };
-    let leading = (titlebar::navigation_width(model, window) - sidebar_width).max(0.0);
+    let leading = (titlebar::navigation_width(model) - sidebar_width).max(0.0);
     let new_button = (!sidebar_opens_tabs(model)).then(|| new_tab_button(None, model, cx));
     let new_tab_width = if new_button.is_some() {
         f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0)

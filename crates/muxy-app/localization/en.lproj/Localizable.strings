@@ -77,6 +77,7 @@
 "%@; this app needs a version that speaks protocol V%lld, like %@. %@" = "%@; this app needs a version that speaks protocol V%lld, like %@. %@";
 "%lld Changes" = "%lld Changes";
 "%lld Existing Terminals" = "%lld Existing Terminals";
+"%lld Hosts" = "%lld Hosts";
 "%lld connecting" = "%lld connecting";
 "%lld failing" = "%lld failing";
 "%lld need input" = "%lld need input";
@@ -188,6 +189,7 @@
 "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Servers, then try again." = "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Servers, then try again.";
 "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy." = "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy.";
 "All" = "All";
+"All Hosts" = "All Hosts";
 "All Projects" = "All Projects";
 "All extensions are up to date." = "All extensions are up to date.";
 "All of them at a glance" = "All of them at a glance";
@@ -274,9 +276,7 @@
 "Arrowshape Fill" = "Arrowshape Fill";
 "Arrowshape Forward" = "Arrowshape Forward";
 "Ask Agent…" = "Ask Agent…";
-"Ask before each automatic project removal, instead of removing empty projects immediately." = "Ask before each automatic project removal, instead of removing empty projects immediately.";
 "Ask before ending a running command. Detaching never requires confirmation." = "Ask before ending a running command. Detaching never requires confirmation.";
-"Ask to remove already-empty projects when turned on, then remove projects when their last tab closes or moves away. Applies to every app and discards saved terminal output, not files." = "Ask to remove already-empty projects when turned on, then remove projects when their last tab closes or moves away. Applies to every app and discards saved terminal output, not files.";
 "Asked when connecting if empty" = "Asked when connecting if empty";
 "Asks for: %@" = "Asks for: %@";
 "Attach" = "Attach";
@@ -576,7 +576,6 @@
 "Confirm" = "Confirm";
 "Confirm Git Operation" = "Confirm Git Operation";
 "Confirm before closing a running process" = "Confirm before closing a running process";
-"Confirm before removing empty projects" = "Confirm before removing empty projects";
 "Conflict" = "Conflict";
 "Conflicts" = "Conflicts";
 "Connect" = "Connect";
@@ -1011,6 +1010,7 @@
 "Homepage" = "Homepage";
 "Horizontal padding (points)" = "Horizontal padding (points)";
 "Host" = "Host";
+"Hosts: %@" = "Hosts: %@";
 "House" = "House";
 "House Fill" = "House Fill";
 "How much heavier text is drawn when Thicken font is on." = "How much heavier text is drawn when Thicken font is on.";
@@ -1149,7 +1149,6 @@
 "List Rectangle" = "List Rectangle";
 "List agents under a heading naming their project." = "List agents under a heading naming their project.";
 "List each agent and open its pane, or each project and worktree running agents and open it." = "List each agent and open its pane, or each project and worktree running agents and open it.";
-"List other computers' servers and their projects under this computer's. When off, the sidebar shows only this computer's projects; the Servers button still manages the others." = "List other computers' servers and their projects under this computer's. When off, the sidebar shows only this computer's projects; the Servers button still manages the others.";
 "List program names, such as claude or nvim, separated by commas" = "List program names, such as claude or nvim, separated by commas";
 "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused)." = "List projects with their worktrees (Project Focused), or projects with their tabs (Tab Focused).";
 "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees." = "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.";
@@ -1295,6 +1294,7 @@
 "New Group" = "New Group";
 "New Group…" = "New Group…";
 "New Home Tab" = "New Home Tab";
+"New Project" = "New Project";
 "New Tab" = "New Tab";
 "New Tab in Project…" = "New Tab in Project…";
 "New Tab on %@" = "New Tab on %@";
@@ -1314,6 +1314,7 @@
 "Next match" = "Next match";
 "Next screenshot" = "Next screenshot";
 "No Group" = "No Group";
+"No Hosts" = "No Hosts";
 "No Muxy 1.x configuration was found on this computer. Choose a 1.x backup file instead." = "No Muxy 1.x configuration was found on this computer. Choose a 1.x backup file instead.";
 "No SSH? Pair instead" = "No SSH? Pair instead";
 "No Shortcut" = "No Shortcut";
@@ -1360,6 +1361,7 @@
 "No settings found. Try another search." = "No settings found. Try another search.";
 "No shortcut assigned" = "No shortcut assigned";
 "No symbols found" = "No symbols found";
+"No tabs" = "No tabs";
 "No tabs in %@" = "No tabs in %@";
 "No update for this platform" = "No update for this platform";
 "Normal" = "Normal";
@@ -1390,6 +1392,7 @@
 "On" = "On";
 "On the other computer, open Settings → Servers, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN." = "On the other computer, open Settings → Servers, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN.";
 "One terminal, any client" = "One terminal, any client";
+"Online Hosts" = "Online Hosts";
 "Only hidden files. Type . to list them." = "Only hidden files. Type . to list them.";
 "Open" = "Open";
 "Open %@ with…" = "Open %@ with…";
@@ -1626,10 +1629,7 @@
 "Remove" = "Remove";
 "Remove %@" = "Remove %@";
 "Remove %@ %@ %@" = "Remove %@ %@ %@";
-"Remove %@ empty projects and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects." = "Remove %@ empty projects and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects.";
-"Remove %@ empty projects on %@ and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects." = "Remove %@ empty projects on %@ and their worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps those projects.";
 "Remove %lld Servers…" = "Remove %lld Servers…";
-"Remove Empty Projects?" = "Remove Empty Projects?";
 "Remove Icon" = "Remove Icon";
 "Remove Logo" = "Remove Logo";
 "Remove Project?" = "Remove Project?";
@@ -1640,13 +1640,11 @@
 "Remove Worktree?" = "Remove Worktree?";
 "Remove Worktree…" = "Remove Worktree…";
 "Remove built-in binding" = "Remove built-in binding";
-"Remove projects with no open tabs" = "Remove projects with no open tabs";
 "Remove the selected range after copying its text." = "Remove the selected range after copying its text.";
 "Remove the selected range when sending text to the terminal." = "Remove the selected range when sending text to the terminal.";
 "Remove worktree after merge" = "Remove worktree after merge";
 "Remove worktree “%@” and delete its files? Local processes running from this worktree will stop." = "Remove worktree “%@” and delete its files? Local processes running from this worktree will stop.";
 "Remove worktree “%@” and permanently discard its uncommitted changes? Local processes will stop and its files will be deleted." = "Remove worktree “%@” and permanently discard its uncommitted changes? Local processes will stop and its files will be deleted.";
-"Remove “%@” (%@) and its worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps the project." = "Remove “%@” (%@) and its worktrees from every app? Files stay on disk, but saved terminal output is discarded. If any terminals are still running, Muxy keeps the project.";
 "Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk." = "Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk.";
 "Remove “%@” from every client? Its folder is already gone. All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded." = "Remove “%@” from every client? Its folder is already gone. All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded.";
 "Remove…" = "Remove…";
@@ -1884,7 +1882,6 @@
 "Show in File Explorer" = "Show in File Explorer";
 "Show in File Manager" = "Show in File Manager";
 "Show or hide the sidebar" = "Show or hide the sidebar";
-"Show other servers in the sidebar" = "Show other servers in the sidebar";
 "Show pane headers" = "Show pane headers";
 "Show project colors" = "Show project colors";
 "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed." = "Show project icons or hide the sidebar in Project Focused. Tab Focused always hides it when collapsed.";
@@ -1945,6 +1942,7 @@
 "Star Fill" = "Star Fill";
 "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash." = "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash.";
 "Start Tour" = "Start Tour";
+"Start a new project in your home folder." = "Start a new project in your home folder.";
 "Start new tabs and splits in the focused pane's working directory instead of the project folder." = "Start new tabs and splits in the focused pane's working directory instead of the project folder.";
 "Starting" = "Starting";
 "Starting the server and reconnecting to Muxy." = "Starting the server and reconnecting to Muxy.";

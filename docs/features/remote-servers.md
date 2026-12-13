@@ -31,8 +31,8 @@ On Linux hosts that end your processes when you log out, run
    optionally the user, port, and identity file.
 3. Choose **Test Connection**. If Muxy isn't installed there, the app offers to
    install the same version into `~/.local/bin`.
-4. Expand it in the sidebar, then add projects with its **Add Project →
-   Folder…**, which browses its folders.
+4. Add projects with its **Add Project → Folder…** in the sidebar, which
+   browses its folders.
 
 - Muxy connects to saved paired and SSH servers in the background when it opens,
   without opening new tabs. Until a server connects, the sidebar shows its last
@@ -67,21 +67,38 @@ On Linux hosts that end your processes when you log out, run
 
 The sidebar lists every server under its own heading: **This Mac** (**This
 Computer** on Linux) first, then the others in the Servers popover's order.
-Each heading shows how its server is doing. Click it to expand or collapse
-the server's projects and **Add Project** row. This computer starts expanded
-and the others collapsed. The app remembers each choice after a restart.
-Opening something on a collapsed server, such as from
-**New Tab in Project…**, expands it, and expanding a server that hasn't listed
-its projects yet connects to it. Workspaces filter the projects under every
-heading, and **Focus Current Project** shows only the current project, without
-headings.
+Each heading shows how its server is doing and has the server's menu. A shown
+server's projects are followed by its **Add Project** row. With only this
+computer shown, there are no headings.
 
-Outside **Focus Current Project**, uncheck **Show other servers in the sidebar**
-in the **Servers** popover to list only this computer's projects. This changes
-the same setting as **Settings → Appearance** without disconnecting any servers
-or closing tabs.
-The popover still manages hidden servers, and **New Tab in Project…** still
-offers their projects.
+The **Hosts** filter at the bottom left of the sidebar picks which servers are
+shown. It appears once there is another server:
+
+- **All Hosts**, the default, shows every server.
+- **Online Hosts** shows servers that are connected or connecting.
+- Ticking or unticking a server shows only the ticked ones. The list starts
+  from the servers shown at that moment and stays open, so you can tick
+  several.
+
+The current project is always on a shown server, or there is none:
+
+- Hiding its server, or its server going offline under **Online Hosts**,
+  moves to a project on a shown server, or to none.
+- When a project goes away, such as after closing its last tab, the app picks
+  the next one only from shown servers.
+- Opening something on a hidden server yourself, such as from
+  **New Tab in Project…** or the command palette, shows that server again.
+- With no project selected, ⌘T opens a Home tab on the first shown server,
+  this computer first.
+- In Tab Focused, if the shown servers are left with no tabs, the app opens a
+  terminal in a new project in the home folder of a shown server.
+
+Hiding a server doesn't disconnect it or close its tabs. The Servers popover
+still manages hidden servers, and **New Tab in Project…** still offers their
+projects. The app remembers the filter after a restart, and ticking a server
+that hasn't listed its projects yet connects to it. Workspaces filter the
+projects under every heading, and **Focus Current Project** shows only the
+current project, without headings.
 
 From a server's menu, choose **New Tab** to open a terminal in its home folder
 (creating a Home project if needed) or **Add Project…** to add another folder.

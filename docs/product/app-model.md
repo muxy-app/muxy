@@ -16,18 +16,19 @@ Mac** (**This Computer** on Linux) first, then the other computers' servers in
 the order of the Servers popover. A heading shows how its server is doing, with
 a dot left of its name in the colors of the Servers popover: accent when
 connected, amber while connecting or restarting, red after an error, and dim
-when offline. Clicking it expands or collapses its projects. This computer's starts expanded and
-the others collapsed; each app remembers the choice in `settings.toml`. Opening
-something in a collapsed server expands it, and expanding a server whose
-projects aren't known yet connects to it.
+when offline. The **Hosts** filter at the bottom of the sidebar shows **All
+Hosts**, **Online Hosts**, or the servers you tick; each app remembers it in
+`settings.toml`. With ticked servers, opening something in a hidden one shows
+it, and ticking a server whose projects aren't known yet connects to it.
 
 The app connects to saved paired and SSH servers in the background at launch
 without opening new tabs. Servers that need a password or use a custom command
-other than plain `ssh <host>` wait for you to connect. Turn off **Show other
-servers in the sidebar** in the **Servers** popover or **Settings → Appearance**
-to hide remote headings and projects without disconnecting their servers.
-**Focus Current Project** still shows the current project, even if it is remote.
-With no other server shown, this computer's projects have no heading. Remote
+other than plain `ssh <host>` wait for you to connect. Hiding a server with the
+**Hosts** filter keeps it connected and its tabs open. The current project is
+always on a shown server, or there is none: when a project goes away, the app
+picks the next one only from shown servers, and opening something on a hidden
+server shows it. With no other server shown, this computer's projects have no
+heading. Remote
 projects are marked with their server and path outside the sidebar.
 
 Terminals another client shows on this computer's server, such as another
@@ -67,7 +68,7 @@ servers and their clients lives:
   disconnects, regroups, or removes several at once. Disconnecting leaves a
   server's terminals running there.
 
-**Add Project** (the row below each server's projects, or the sidebar header's
+**Add Project** (the row below each shown server's projects in Project Focused, or the sidebar header's
 filter menu in **Focus Current Project**) offers **Folder…** on that server and its
 **Recently Removed** projects. ⌘O does the same on the current project's
 server. ⌘O searches folders that aren't projects yet and completes typed paths

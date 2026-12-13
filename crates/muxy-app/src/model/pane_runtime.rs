@@ -10,6 +10,7 @@ pub(crate) struct PaneRuntime {
     retained: bool,
     loaded: bool,
     zoom: Option<f32>,
+    directory: Option<String>,
     snapshot: Option<RunGrid>,
     scroll: Option<Scroll>,
 }
@@ -20,6 +21,7 @@ impl PaneRuntime {
             && !self.retained
             && !self.loaded
             && self.zoom.is_none()
+            && self.directory.is_none()
             && self.snapshot.is_none()
             && self.scroll.is_none()
     }
@@ -73,6 +75,14 @@ impl AppModel {
 
     pub(super) fn set_pane_zoom(&mut self, pane: PaneId, zoom: Option<f32>) {
         self.edit_pane_runtime(pane, |runtime| runtime.zoom = zoom);
+    }
+
+    pub(crate) fn hidden_pane_directory(&self, pane: PaneId) -> Option<String> {
+        self.pane_runtime_field(pane, |runtime| runtime.directory.clone())
+    }
+
+    pub(super) fn set_hidden_pane_directory(&mut self, pane: PaneId, directory: Option<String>) {
+        self.edit_pane_runtime(pane, |runtime| runtime.directory = directory);
     }
 
     pub(super) fn clear_pane_zooms(&mut self) {

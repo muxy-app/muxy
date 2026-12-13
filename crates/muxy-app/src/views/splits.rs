@@ -196,12 +196,14 @@ fn tab_content(tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>) -> AnyEl
         .child(
             canvas(
                 move |bounds, window, _| {
-                    geometry.set(
+                    if geometry.set(
                         window.window_handle().window_id(),
                         id,
                         bounds,
                         window.scale_factor(),
-                    );
+                    ) {
+                        window.request_animation_frame();
+                    }
                 },
                 |_, (), _, _| {},
             )
@@ -562,10 +564,7 @@ fn pane_element(
         .min_h(px(0.0))
         .children(actions)
         .when_some(
-            pane.filter(|pane| {
-                model.appearance.pane_headers
-                    && matches!(pane.content, PaneContent::Terminal { .. })
-            }),
+            pane.filter(|pane| model.pane_header_shown(pane, tab)),
             |element, pane| element.child(header::header(pane, tab, group, model, cx)),
         )
         .child(

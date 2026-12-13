@@ -21,6 +21,7 @@ pub(crate) mod focus;
 pub(crate) mod git;
 mod insert_path;
 mod language;
+mod layout;
 mod links;
 pub(crate) mod onboarding;
 mod pairing;
@@ -127,7 +128,6 @@ struct CloseRequest {
     behavior: muxy_app_core::settings::CloseBehavior,
     restart: Option<bool>,
     dialog: Option<dialogs::DialogId>,
-    confirming_empty_project: bool,
 }
 
 #[allow(
@@ -171,6 +171,7 @@ pub(crate) struct AppModel {
     server_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) remote_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) extensions_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
     pub(crate) servers_page: crate::views::servers_page::ServersPage,
@@ -208,6 +209,8 @@ pub(crate) struct AppModel {
     pub(crate) project_logo_task: Option<Task<()>>,
     pub(crate) project_logos: crate::views::project_editor::logo::Cache,
     pub(crate) expanded_worktrees: HashSet<ProjectId>,
+    settled_project: Option<ProjectId>,
+    quit_when_closed: bool,
     pub(crate) tab_sidebar_selection: Option<(ProjectId, Option<TabId>)>,
     pub(crate) shortcut_hints: crate::views::shortcut_hints::ShortcutHints,
     #[cfg(target_os = "macos")]
@@ -762,6 +765,8 @@ impl AppModel {
             project_logos: HashMap::new(),
             project_icons: project_icons::ProjectIcons::default(),
             expanded_worktrees: HashSet::new(),
+            settled_project: None,
+            quit_when_closed: false,
             tab_sidebar_selection: None,
             shortcut_hints: crate::views::shortcut_hints::ShortcutHints::default(),
             settings: boot.settings,
@@ -774,6 +779,7 @@ impl AppModel {
             server_anchor: Rc::default(),
             remote_anchor: Rc::default(),
             extensions_anchor: Rc::default(),
+            host_filter_anchor: Rc::default(),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
             servers_page: crate::views::servers_page::ServersPage::new(metrics),
@@ -849,8 +855,10 @@ impl AppModel {
             _changes: changes,
             _quit: quit,
         };
-        model.sync_configured_project();
+        model.migrate_sidebar_servers(cx);
         model.reveal_restored_server(cx);
+        model.settle_selection(cx);
+        model.settle_layout(cx);
         model.sync_agents_panel(cx);
         model.ensure_servers_search(cx);
         model.bind_extension_keys(cx);
@@ -1193,6 +1201,30 @@ impl AppModel {
         )
     }
 
+    pub(crate) fn new_project_in_home(&mut self, cx: &mut Context<Self>) -> Option<ProjectId> {
+        let server = self
+            .state
+            .current_project()
+            .map(|project| project.server_id)
+            .filter(|server| self.state.server_home_directory(*server).is_some())
+            .or_else(|| {
+                self.shown_servers()
+                    .into_iter()
+                    .find(|server| self.state.server_home_directory(*server).is_some())
+            })
+            .unwrap_or_else(ServerId::local);
+        self.reveal_server(server, cx);
+        if !self.server_shown(server) {
+            return None;
+        }
+        self.create_project(
+            server,
+            true,
+            |state| state.add_named_home_project(server),
+            cx,
+        )
+    }
+
     pub(crate) fn restore_removed_project(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(removed) = self.state.removed_projects().get(index) {
             let server = removed.server_id;
@@ -1212,6 +1244,7 @@ impl AppModel {
         create: impl FnOnce(&mut AppState) -> Result<ProjectId, muxy_app_core::AppError>,
         cx: &mut Context<Self>,
     ) -> Option<ProjectId> {
+        self.reveal_server(server, cx);
         let mut added = None;
         if !self.edit_project(
             |state| {
@@ -1227,7 +1260,6 @@ impl AppModel {
             return None;
         }
         let project = added?;
-        self.reveal_server(server, cx);
         self.hide_new_project_worktrees(project, cx);
         if initial_terminal && self.connection(server) == ConnectionState::Disconnected {
             self.connect_server(server, cx);
@@ -1404,6 +1436,11 @@ impl AppModel {
             tab_windows::Surface::Main => self.state.current_project_id(),
         };
         let Some(project) = project else {
+            if surface == tab_windows::Surface::Main
+                && let Some(server) = self.shown_servers().first().copied()
+            {
+                self.new_home_tab(server, cx);
+            }
             return;
         };
         let directory = self.new_tab_directory(project, cx);
@@ -1447,6 +1484,10 @@ impl AppModel {
         if self.quitting != Quitting::Idle {
             return;
         }
+        let server = self.state.project_server(project);
+        if let Some(server) = server {
+            self.reveal_server(server, cx);
+        }
         match self.state.open_terminal_tab(project) {
             Ok(_) => {
                 if let Some(pane) = self.state.window().active_pane {
@@ -1457,11 +1498,10 @@ impl AppModel {
             }
             Err(error) => self.fail(error.to_string(), cx),
         }
-        if let Some(server) = self.state.project_server(project) {
-            self.reveal_server(server, cx);
-            if self.connection(server) == ConnectionState::Disconnected {
-                self.connect_server(server, cx);
-            }
+        if let Some(server) = server
+            && self.connection(server) == ConnectionState::Disconnected
+        {
+            self.connect_server(server, cx);
         }
     }
 
@@ -1480,6 +1520,7 @@ impl AppModel {
         directory: Option<&std::path::Path>,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.reveal_server(server, cx);
         let created = self.state.home_project(server).is_none();
         if !self.edit_tab(
             |state| {
@@ -1500,7 +1541,6 @@ impl AppModel {
             self.replay_projects(cx);
         }
         self.changed(cx);
-        self.reveal_server(server, cx);
         self.focus_owner.request_active_pane();
         if self.connection(server) == ConnectionState::Disconnected {
             self.connect_server(server, cx);
@@ -1692,7 +1732,6 @@ impl AppModel {
             },
             restart,
             dialog: None,
-            confirming_empty_project: false,
         });
         self.check_webview_closes(cx);
     }
@@ -1703,10 +1742,10 @@ impl AppModel {
                 || !self.settings.window.confirm_running_process
                 || request.checking == request.ending.len()
             {
-                if let Some((project, tab)) = self.closing_last_tab() {
-                    self.remove_empty_project(project, Some(tab), cx);
-                } else {
-                    self.close_confirmed(cx);
+                let emptied = self.closing_last_tab();
+                self.close_confirmed(cx);
+                if let Some(project) = emptied {
+                    self.remove_empty_project(project, cx);
                 }
                 return;
             }
@@ -1906,6 +1945,7 @@ impl AppModel {
         self.focus_owner.request_active_pane();
         self.sync_visible(cx);
         self.discard_pending(server, cx);
+        self.tab_closed(cx);
         cx.notify();
     }
 
@@ -2170,34 +2210,11 @@ impl AppModel {
         }
     }
 
-    fn sync_configured_project(&mut self) {
-        let current = self.state.current_project();
-        if current.is_some_and(|p| self.project_listed(p)) {
-            return;
-        }
-        let keep_workspace = current.is_some_and(|p| self.project_shown(p));
-        let fallback = self
-            .state
-            .projects()
-            .iter()
-            .filter(|p| self.project_listed(p) && p.status() == ProjectStatus::Available)
-            .min_by_key(|p| keep_workspace && !self.state.is_listed(p))
-            .map(|p| p.id);
-        if let Some(id) = fallback {
-            let _ = self.state.select_project(id);
-            if !keep_workspace {
-                self.state.reveal_current_project();
-            }
-        } else {
-            self.state.clear_project_selection();
-        }
-    }
-
     fn sync_visible(&mut self, cx: &mut Context<Self>) {
         if self.quick.visible && self.state.quick_terminal().is_none() {
             self.hide_quick_terminal(true, cx);
         }
-        self.sync_configured_project();
+        self.settle_selection(cx);
         if self.appearance.sidebar_focus
             && self
                 .state
@@ -2225,6 +2242,13 @@ impl AppModel {
             if let Some(pane) = self.grids.remove(&id) {
                 let zoom = pane.view.read(cx).zoomed_font_size();
                 self.set_pane_zoom(id, zoom);
+                if let Some(directory) = pane
+                    .view
+                    .read(cx)
+                    .header_directory(self.state.pane_home(id).as_deref())
+                {
+                    self.set_hidden_pane_directory(id, Some(directory));
+                }
                 pane.view.update(cx, |pane, cx| {
                     pane.set_focused(false, cx);
                     pane.set_native_visible(false, cx);
@@ -2252,11 +2276,7 @@ impl AppModel {
             let sessions = self.state.session_references(server);
             if let Some(runtime) = self.servers.get_mut(server) {
                 runtime.progress.retain(|id, _| sessions.contains(id));
-                let (resume, dialog) = runtime.catalog.empty_cleanup.forget_reopened(&self.state);
-                if let Some(dialog) = dialog {
-                    self.dismiss_dialog(dialog, cx);
-                }
-                if resume {
+                if runtime.catalog.empty_cleanup.forget_reopened(&self.state) {
                     self.resume_empty_project_cleanup(server, cx);
                 }
             }
@@ -3463,14 +3483,13 @@ impl AppModel {
             self.close_ended_quick_terminal(cx);
         }
         let active = self.active_pane();
-        let projects = self.settings.projects.remove_on_last_tab.then(|| {
-            self.state
-                .panes()
-                .filter(|placed| placed.server == server && placed.pane.session() == Some(session))
-                .filter_map(|placed| placed.project)
-                .map(|project| project.parent_id.unwrap_or(project.id))
-                .collect::<std::collections::BTreeSet<_>>()
-        });
+        let projects: std::collections::BTreeSet<_> = self
+            .state
+            .panes()
+            .filter(|placed| placed.server == server && placed.pane.session() == Some(session))
+            .filter_map(|placed| placed.project)
+            .map(|project| project.parent_id.unwrap_or(project.id))
+            .collect();
         if let Err(error) = self.state.close_session_panes(server, session) {
             self.fail(error.to_string(), cx);
             return;
@@ -3493,10 +3512,11 @@ impl AppModel {
         let saved = self.changed(cx);
         self.discard_pending(server, cx);
         if saved {
-            for project in projects.into_iter().flatten() {
+            for project in projects {
                 self.project_emptied(project, cx);
             }
         }
+        self.tab_closed(cx);
     }
 
     fn receive_search(
@@ -3697,6 +3717,10 @@ pub(crate) mod tests {
                 .complete_project_intent(ServerId::local(), intent.operation, true)
                 .expect("fixture server acknowledged project");
         }
+        send_local_catalog(model, cx);
+    }
+
+    pub(in crate::model) fn send_local_catalog(model: &mut AppModel, cx: &mut Context<AppModel>) {
         let page = muxy_protocol::CatalogPage {
             server: muxy_protocol::ServerIdentity::from_u128(1),
             home_directory: local_home_directory(),

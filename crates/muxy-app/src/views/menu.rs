@@ -90,6 +90,8 @@ pub(crate) enum Command {
     OpenProjectIn(usize),
     CreateExtension,
     ManageExtensions,
+    HostFilter(muxy_app_core::settings::HostFilter),
+    ToggleHost(muxy_app_core::ServerId),
 }
 
 #[derive(Clone, Debug)]
@@ -98,9 +100,16 @@ pub(crate) struct Item {
     kind: Kind,
     disabled: bool,
     checked: Option<bool>,
+    trailing: Option<Trailing>,
     swatch: Option<Hsla>,
     icon: Option<MenuIcon>,
     separator_before: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Trailing {
+    Check(bool),
+    Checkbox(bool),
 }
 
 #[derive(Clone)]
@@ -144,6 +153,7 @@ impl Item {
             kind,
             disabled: false,
             checked: None,
+            trailing: None,
             swatch: None,
             icon: None,
             separator_before: false,
@@ -153,6 +163,23 @@ impl Item {
     pub(crate) fn checked_if(mut self, checked: bool) -> Self {
         self.checked = Some(checked);
         self
+    }
+
+    pub(crate) fn trailing_check(mut self, checked: bool) -> Self {
+        self.trailing = Some(Trailing::Check(checked));
+        self
+    }
+
+    pub(crate) fn checkbox(mut self, checked: bool) -> Self {
+        self.trailing = Some(Trailing::Checkbox(checked));
+        self
+    }
+
+    fn toggled(&self) -> Option<bool> {
+        self.checked.or(match self.trailing {
+            Some(Trailing::Check(checked) | Trailing::Checkbox(checked)) => Some(checked),
+            None => None,
+        })
     }
 
     pub(crate) fn disabled(mut self) -> Self {
@@ -719,6 +746,14 @@ impl AppModel {
                 return;
             }
             Command::ManageExtensions => self.show_extensions_settings(window, cx),
+            Command::HostFilter(filter) => self.set_host_filter(filter, cx),
+            Command::ToggleHost(server) => {
+                self.toggle_host(server, cx);
+                if self.overlay.is_none() {
+                    self.open_host_filter(window, cx);
+                }
+                return;
+            }
             Command::OpenProjectIn(index) => self.open_project_in(index, cx),
             Command::BrowserInspect(pane) => {
                 if let Some(view) = self.browser_view(pane)

@@ -19,11 +19,11 @@ use gpui::{
 };
 use muxy_app_core::{
     Project, ProjectId, ProjectStatus, ServerId,
-    settings::{AppLayout, ProjectOrder, SidebarCollapsedStyle},
+    settings::{AppLayout, HostFilter, ProjectOrder, SidebarCollapsedStyle},
 };
 
 use super::{
-    menu::{Command, Item},
+    menu::{Command, Item, MenuIcon},
     overlays::Overlay,
     tab_activity, tab_sidebar,
 };
@@ -226,11 +226,45 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
             footer.flex_col().gap(m.spacing3())
         })
         .bg(model.sidebar_background())
+        .when(model.host_filter_offered(), |footer| {
+            footer.child(host_filter_button(model, cx))
+        })
+        .when(model.appearance.sidebar_expanded, |footer| {
+            footer.child(div().flex_1())
+        })
         .child(extensions_button(model, cx))
         .when(model.supports(Feature::SshRemotes), |footer| {
             footer.child(super::remote_servers::section(model, cx))
         })
         .child(settings_button(model, cx))
+        .into_any_element()
+}
+
+fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+    const ID: &str = "sidebar-host-filter";
+    let theme = &model.theme;
+    let label = tr!("Hosts: %@", model.host_filter_label().as_ref());
+    let anchor = model.host_filter_anchor.clone();
+    let open = model.menu_rises_from(&anchor);
+    let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
+    footer_control(ID, &label, model)
+        .when(!open, |button| button.tooltip(tooltip))
+        .aria_expanded(open)
+        .when(open, |button| button.bg(theme.hover))
+        .button_interaction(cx.listener(|model, _, window, cx| {
+            model.open_host_filter(window, cx);
+        }))
+        .child(
+            canvas(
+                move |bounds, _, _| anchor.set(Some(bounds)),
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        )
+        .child(footer_icon(ID, Icon::Filter, theme.fg_muted, None, model))
         .into_any_element()
 }
 
@@ -300,7 +334,6 @@ pub(super) fn footer_icon(
 
 fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "sidebar-extensions";
-    let m = model.metrics;
     let theme = &model.theme;
     let name = tr!("Extensions");
     let label = match model.extension_update_count() {
@@ -310,24 +343,11 @@ fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement
     };
     let dot =
         (model.extension_update_count() > 0).then_some(("sidebar-extensions-dot", theme.accent));
-    let wide = model.appearance.sidebar_expanded;
     let anchor = model.extensions_anchor.clone();
-    let open = matches!(
-        &model.overlay,
-        Some(Overlay::Menu(menu)) if menu.rises_from.is_some() && menu.rises_from == anchor.get()
-    );
+    let open = model.menu_rises_from(&anchor);
     let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
     footer_control(ID, &label.into(), model)
         .when(!open, |button| button.tooltip(tooltip))
-        .when(wide, |button| {
-            button
-                .flex_1()
-                .min_w(px(0.0))
-                .w_auto()
-                .justify_start()
-                .gap(m.spacing3())
-                .px(m.spacing4())
-        })
         .aria_expanded(open)
         .when(open, |button| button.bg(theme.hover))
         .button_interaction(cx.listener(|model, _, window, cx| {
@@ -344,19 +364,6 @@ fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement
             .size_full(),
         )
         .child(footer_icon(ID, Icon::Puzzle, theme.fg_muted, dot, model))
-        .when(wide, |button| {
-            button.child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .text_size(m.font_body())
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.fg_muted)
-                    .group_hover(ID, |style| style.text_color(theme.fg))
-                    .child(name),
-            )
-        })
         .into_any_element()
 }
 
@@ -486,6 +493,57 @@ impl AppModel {
             Item::action(manage, Command::ManageExtensions),
         ];
         let anchor = self.extensions_anchor.get();
+        let position = anchor.map_or_else(
+            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            |anchor| anchor.bottom_left(),
+        );
+        self.open_menu(items, position, window, cx);
+        if let Some(Overlay::Menu(menu)) = &mut self.overlay {
+            menu.rises_from = anchor;
+        }
+    }
+
+    pub(crate) fn menu_rises_from(&self, anchor: &muxy_ui::popover::PopoverAnchor) -> bool {
+        matches!(
+            &self.overlay,
+            Some(Overlay::Menu(menu)) if menu.rises_from.is_some() && menu.rises_from == anchor.get()
+        )
+    }
+
+    pub(crate) fn host_filter_label(&self) -> SharedString {
+        match self.appearance.sidebar_hosts {
+            HostFilter::All => tr!("All Hosts"),
+            HostFilter::Online => tr!("Online Hosts"),
+            HostFilter::Chosen => match self.shown_servers().as_slice() {
+                [] => tr!("No Hosts"),
+                [server] => self.server_label(*server).into(),
+                shown => tr!("%lld Hosts", shown.len()),
+            },
+        }
+    }
+
+    pub(crate) fn open_host_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let filter = self.appearance.sidebar_hosts;
+        let mut items = vec![
+            Item::action(tr!("All Hosts"), Command::HostFilter(HostFilter::All))
+                .icon(MenuIcon::Glyph(Icon::Layers))
+                .trailing_check(filter == HostFilter::All),
+            Item::action(tr!("Online Hosts"), Command::HostFilter(HostFilter::Online))
+                .icon(MenuIcon::Glyph(Icon::Activity))
+                .trailing_check(filter == HostFilter::Online),
+        ];
+        for (index, server) in self.known_servers().into_iter().enumerate() {
+            let icon = if server.is_local() {
+                Icon::Monitor
+            } else {
+                Icon::Server
+            };
+            let item = Item::action(self.server_label(server), Command::ToggleHost(server))
+                .icon(MenuIcon::Glyph(icon))
+                .checkbox(self.server_shown(server));
+            items.push(if index == 0 { item.separated() } else { item });
+        }
+        let anchor = self.host_filter_anchor.get();
         let position = anchor.map_or_else(
             || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
@@ -654,9 +712,8 @@ impl AppModel {
     }
 
     pub(crate) fn listed_parents(&self) -> Vec<&Project> {
-        self.sidebar_servers()
+        self.shown_servers()
             .into_iter()
-            .filter(|server| self.server_expanded(*server))
             .flat_map(|server| self.listed_parents_on(server))
             .collect()
     }
@@ -733,19 +790,16 @@ impl AppModel {
             }];
         }
         let heading = self.sidebar_server_headings();
-        self.sidebar_servers()
+        self.shown_servers()
             .into_iter()
             .map(|server| ServerGroup {
                 server,
                 heading,
-                projects: if self.server_expanded(server) {
-                    self.listed_parents_on(server)
-                        .into_iter()
-                        .flat_map(|parent| self.with_worktrees(parent))
-                        .collect()
-                } else {
-                    Vec::new()
-                },
+                projects: self
+                    .listed_parents_on(server)
+                    .into_iter()
+                    .flat_map(|parent| self.with_worktrees(parent))
+                    .collect(),
             })
             .collect()
     }
@@ -790,7 +844,6 @@ pub(super) fn server_heading(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let expanded = model.server_expanded(server);
     let name = SharedString::from(model.server_label(server));
     let status = server_status_label(server, model);
     let id = SharedString::from(format!("sidebar-server-{server}"));
@@ -802,31 +855,32 @@ pub(super) fn server_heading(
     let group = id.clone();
     div()
         .id(id.clone())
-        .role(Role::Button)
+        .role(Role::Heading)
         .accessibility_id(id)
         .aria_label(name.clone())
         .aria_description(status.clone())
-        .aria_expanded(expanded)
         .debug_selector(move || selector.to_string())
         .group(group.clone())
         .flex()
         .flex_none()
         .items_center()
-        .cursor_pointer()
         .h(m.control_small())
-        .gap(m.spacing2())
         .map(|row| match rows {
-            HeadingRows::Projects => row.pl(m.spacing2()),
-            HeadingRows::Tabs => row.pl(m.spacing4()),
+            HeadingRows::Projects => row.pl(m.spacing2()).gap(m.spacing2()),
+            HeadingRows::Tabs => row.pl(m.spacing4()).gap(m.spacing3()),
         })
-        .button_interaction(cx.listener(move |model, _, _, cx| {
-            model.toggle_server_group(server, cx);
-        }))
-        .child({
-            let badge = format!("sidebar-server-status-{server}");
-            super::remote_servers::dot(server_status_color(server, model), model)
-                .debug_selector(move || badge.clone())
-        })
+        .child(
+            IconGlyph::new(
+                if server.is_local() {
+                    Icon::Monitor
+                } else {
+                    Icon::Server
+                },
+                m.icon_sm(),
+                theme.fg_muted,
+            )
+            .hover_in_group(group.clone(), theme.fg),
+        )
         .on_mouse_down(
             gpui::MouseButton::Right,
             cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
@@ -839,13 +893,23 @@ pub(super) fn server_heading(
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
-                .text_size(m.font_caption())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg_muted)
-                .group_hover(group, |style| style.text_color(theme.fg))
+                .map(|text| match rows {
+                    HeadingRows::Projects => text
+                        .text_size(m.font_footnote())
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.fg_muted)
+                        .group_hover(group.clone(), |style| style.text_color(theme.fg)),
+                    HeadingRows::Tabs => text.text_size(m.font_body()).text_color(theme.fg),
+                })
                 .child(name.clone()),
         )
-        .child(server_menu_button(server, &name, model, cx))
+        .child(
+            div()
+                .flex_none()
+                .opacity(0.0)
+                .group_hover(group, |style| style.opacity(1.0))
+                .child(server_menu_button(server, &name, model, cx)),
+        )
         .into_any_element()
 }
 
@@ -900,17 +964,6 @@ fn server_menu_button(
                 .hover_in_group(group, theme.fg),
         )
         .into_any_element()
-}
-
-fn server_status_color(server: ServerId, model: &AppModel) -> Hsla {
-    if let Some(remote) = model
-        .remote_servers()
-        .into_iter()
-        .find(|remote| remote.entry.id == server)
-    {
-        return super::remote_servers::status_color(&remote, model);
-    }
-    super::remote_servers::status_tone(model.status_of(server), false, model)
 }
 
 fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
@@ -1253,7 +1306,6 @@ fn grouped_rows(
     let mut ids = Vec::new();
     let mut index = 0;
     for (position, group) in model.sidebar_groups().into_iter().enumerate() {
-        let expanded = !group.heading || model.server_expanded(group.server);
         if group.heading && wide {
             rows.push(
                 div()
@@ -1276,9 +1328,6 @@ fn grouped_rows(
                     .then_some(project.id),
             );
             index += 1;
-        }
-        if !expanded {
-            continue;
         }
         if group.heading
             && let Some(note) = server_note(group.server, model)

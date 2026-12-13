@@ -280,24 +280,6 @@ pub(super) const SETTINGS: &[Setting] = &[
         section: tr_key!("Closing terminals"),
     },
     Setting {
-        id: "remove-on-last-tab",
-        label: tr_key!("Remove projects with no open tabs"),
-        description: tr_key!(
-            "Ask to remove already-empty projects when turned on, then remove projects when their last tab closes or moves away. Applies to every app and discards saved terminal output, not files."
-        ),
-        category: Category::General,
-        section: tr_key!("Closing terminals"),
-    },
-    Setting {
-        id: "confirm-empty-project-removal",
-        label: tr_key!("Confirm before removing empty projects"),
-        description: tr_key!(
-            "Ask before each automatic project removal, instead of removing empty projects immediately."
-        ),
-        category: Category::General,
-        section: tr_key!("Closing terminals"),
-    },
-    Setting {
         id: "always-ask-files",
         label: tr_key!("Always show the file opener"),
         description: tr_key!(
@@ -492,15 +474,6 @@ pub(super) const SETTINGS: &[Setting] = &[
         label: tr_key!("Show tips"),
         description: tr_key!(
             "Show a Muxy tip from time to time in the bottom-right corner of the window."
-        ),
-        category: Category::Appearance,
-        section: tr_key!("Interface"),
-    },
-    Setting {
-        id: "sidebar-servers",
-        label: tr_key!("Show other servers in the sidebar"),
-        description: tr_key!(
-            "List other computers' servers and their projects under this computer's. When off, the sidebar shows only this computer's projects; the Servers button still manages the others."
         ),
         category: Category::Appearance,
         section: tr_key!("Interface"),

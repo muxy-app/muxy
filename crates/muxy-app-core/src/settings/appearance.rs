@@ -17,6 +17,15 @@ pub enum AppLayout {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum HostFilter {
+    #[default]
+    All,
+    Online,
+    Chosen,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProjectOrder {
     #[default]
     Manual,
@@ -134,6 +143,7 @@ pub struct Appearance {
     pub tab_focused_expanded: std::collections::BTreeMap<crate::ProjectId, bool>,
     pub sidebar_servers_expanded: std::collections::BTreeMap<crate::ServerId, bool>,
     pub sidebar_remote_servers: bool,
+    pub sidebar_hosts: HostFilter,
     pub sidebar_header_visible: bool,
     pub sidebar_footer_visible: bool,
     #[serde(rename = "tab_focused_focus")]
@@ -194,6 +204,7 @@ impl Default for Appearance {
             tab_focused_expanded: std::collections::BTreeMap::new(),
             sidebar_servers_expanded: std::collections::BTreeMap::new(),
             sidebar_remote_servers: true,
+            sidebar_hosts: HostFilter::default(),
             sidebar_header_visible: false,
             sidebar_footer_visible: true,
             sidebar_focus: false,

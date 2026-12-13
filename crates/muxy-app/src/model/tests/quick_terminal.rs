@@ -548,7 +548,7 @@ fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_remo
     let existing = project_id(&state);
     let tab = state.open_terminal_tab(existing).expect("tab");
     let (mut boot, requests) = stub_boot(state);
-    boot.settings.projects.remove_on_last_tab = true;
+    boot.settings.appearance.layout = muxy_app_core::settings::AppLayout::TabFocused;
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
@@ -581,7 +581,6 @@ fn quick_terminal_spawns_in_home_and_protects_its_backing_project_from_idle_remo
         )));
 
         model.close_tab(tab, cx);
-        model.update_empty_project_cleanup(cx);
         assert!(model.state.project(existing).is_some());
         assert!(!model.state.empty_after_closing(existing, &[]));
         assert!(!requests.try_iter().any(|(_, work)| matches!(

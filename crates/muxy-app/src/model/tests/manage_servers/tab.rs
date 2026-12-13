@@ -70,9 +70,7 @@ fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn the_servers_popover_toggles_the_saved_sidebar_visibility_without_closing_remote_tabs(
-    cx: &mut TestAppContext,
-) {
+fn hiding_a_server_keeps_its_tabs_and_connection(cx: &mut TestAppContext) {
     let (remote, project) = (ServerId::new(), ProjectId::new());
     let (view, cx, path, _) = tab_window(vec![grouped(remote, "devbox", None)], cx);
     let tab = view.update(cx, |model, cx| {
@@ -80,29 +78,26 @@ fn the_servers_popover_toggles_the_saved_sidebar_visibility_without_closing_remo
         model.new_tab_in(project, cx);
         model.active_tab().expect("remote tab")
     });
-    let remote_row: &'static str = format!("remote-server-{remote}").leak();
-    for visible in [false, true] {
-        press(cx, "remote-servers-section".into());
-        assert!(cx.debug_bounds(remote_row).is_some());
-        press(cx, "remote-sidebar-visibility".into());
-        view.read_with(cx, |model, _| {
-            assert_eq!(model.sidebar_servers().contains(&remote), visible);
+    for shown in [false, true] {
+        view.update(cx, |model, cx| {
+            model.toggle_host(remote, cx);
+            assert_eq!(model.server_shown(remote), shown);
             assert_eq!(
                 model
                     .sidebar_projects()
                     .iter()
                     .any(|entry| entry.id == project),
-                visible
+                shown
             );
-            assert_eq!(model.active_tab(), Some(tab));
+            assert!(model.tab(tab).is_some(), "the tab stays open");
             assert_eq!(model.status_of(remote), ServerStatus::Connected);
         });
         assert_eq!(
             Settings::load(&path)
                 .expect("settings")
                 .appearance
-                .sidebar_remote_servers,
-            visible
+                .server_expanded(remote),
+            shown
         );
     }
 }

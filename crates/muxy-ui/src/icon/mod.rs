@@ -102,6 +102,10 @@ pub enum Icon {
     Quote,
     Stop,
     TriangleAlert,
+    Layers,
+    Activity,
+    Monitor,
+    Server,
 }
 
 impl Icon {
@@ -196,6 +200,10 @@ impl Icon {
             Self::Quote => "text-quote",
             Self::Stop => "square",
             Self::TriangleAlert => "triangle-alert",
+            Self::Layers => "layers",
+            Self::Activity => "activity",
+            Self::Monitor => "monitor",
+            Self::Server => "server",
         };
         SharedString::from(format!("icons/{name}.svg"))
     }
@@ -284,6 +292,10 @@ impl Icon {
             "text.quote" => Self::Quote,
             "stop" => Self::Stop,
             "exclamationmark.triangle" => Self::TriangleAlert,
+            "square.3.layers.3d" => Self::Layers,
+            "waveform.path.ecg" => Self::Activity,
+            "display" => Self::Monitor,
+            "server.rack" => Self::Server,
             _ => return None,
         })
     }
@@ -382,6 +394,10 @@ impl Icon {
             Self::Quote => "text.quote",
             Self::Stop => "stop.fill",
             Self::TriangleAlert => "exclamationmark.triangle.fill",
+            Self::Layers => "square.3.layers.3d",
+            Self::Activity => "waveform.path.ecg",
+            Self::Monitor => "display",
+            Self::Server => "server.rack",
         })
     }
 }

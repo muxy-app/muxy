@@ -318,6 +318,7 @@ impl AppModel {
         }
         self.sync_visible(cx);
         self.resume_worktree_pruning(server, cx);
+        self.settle_layout_once(server, cx);
         self.resume_empty_project_cleanup(server, cx);
         if self
             .servers

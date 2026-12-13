@@ -6,8 +6,23 @@ workspaces, and project order are kept by each app.
 
 ## Projects
 
-- Add one with **Add Project** below the project list or in the sidebar's filter
-  menu when focused on one project, **File → Open Project…**, or `Cmd+O`. Type to search folders, type a
+- In Tab Focused, the **+** after the back and forward arrows in the title bar
+  adds a project in the home folder of the current project's server, with a
+  random two-word name, and opens a terminal in it. Tab Focused always has a
+  tab on the shown servers: whenever the sidebar would be left with none, such
+  as at startup or after the Hosts filter hides the servers that had tabs, the
+  app opens one this way. Closing the last tab yourself quits the app instead.
+- In Tab Focused, a project is removed when its last tab closes or moves to
+  another project. Projects without tabs are also removed when you switch to
+  Tab Focused and when the app first connects to each server after starting.
+  Tabs in worktrees and other windows count. Muxy keeps
+  offline projects and projects with running terminals, and does not retry a
+  skipped removal after reconnecting. Removal affects every app and discards
+  saved terminal output, not files. Project Focused never removes projects on
+  its own.
+- Add one with **Add Project** below the project list in Project Focused or in
+  the sidebar's filter menu when focused on one project, **File → Open
+  Project…**, or `Cmd+O`. Type to search folders, type a
   path, or choose **Finder…** (**Browse…** on Linux) to pick a folder in the
   system dialog. Each server's **Add Project** adds to that server, and
   `Cmd+O` to the current project's. On another computer's server, browse its
@@ -40,8 +55,8 @@ opens a tab in Home, recreating it if it was removed.
 - `Cmd+B` shows or hides the sidebar.
 - Pick a layout in **Settings → Appearance → Sidebar layout**.
   - **Project Focused** (the default) lists worktrees under their projects.
-  - **Tab Focused** lists local and remote projects with their tabs, including
-    projects with no open tabs.
+  - **Tab Focused** lists local and remote projects with their tabs. On
+    macOS it has no top bar: the panes along the top carry headers instead.
 - The sidebar header holds the workspace filter and the sort and layout menus.
   It is hidden by default; turn on **Settings → Appearance → Show sidebar
   header** to show it.
