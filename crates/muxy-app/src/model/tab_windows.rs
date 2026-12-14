@@ -39,6 +39,8 @@ const DEFAULT_SIZE: (f32, f32) = (900.0, 600.0);
 #[derive(Default)]
 pub(crate) struct TabWindows {
     open: HashMap<TabWindowId, WindowHandle<TabWindowView>>,
+    #[cfg(target_os = "macos")]
+    drags: HashMap<TabWindowId, muxy_ui::window_drag::WindowDrag>,
     opening: HashSet<TabWindowId>,
     key: Option<TabWindowId>,
     scope: Option<Surface>,
@@ -65,6 +67,23 @@ impl TabWindows {
 
     pub(crate) fn handle(&self, id: TabWindowId) -> Option<WindowHandle<TabWindowView>> {
         self.open.get(&id).copied()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn set_drag(&mut self, id: TabWindowId, drag: muxy_ui::window_drag::WindowDrag) {
+        self.drags.insert(id, drag);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn drag(&self, id: TabWindowId) -> Option<&muxy_ui::window_drag::WindowDrag> {
+        self.drags.get(&id)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn cancel_drags(&self) {
+        for drag in self.drags.values() {
+            drag.cancel();
+        }
     }
 
     pub(crate) fn page_home(&self, pane: PaneId) -> Option<gpui::WindowId> {
@@ -257,6 +276,8 @@ impl AppModel {
             .filter(|id| !wanted.contains(id))
             .collect();
         for id in gone {
+            #[cfg(target_os = "macos")]
+            self.tab_windows.drags.remove(&id);
             if let Some(handle) = self.tab_windows.open.remove(&id) {
                 if self.tab_windows.key == Some(id) {
                     self.tab_windows.key = None;
@@ -433,6 +454,8 @@ impl AppModel {
     }
 
     pub(crate) fn tab_window_closed(&mut self, id: TabWindowId, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.tab_windows.drags.remove(&id);
         let Some(handle) = self.tab_windows.open.remove(&id) else {
             return;
         };
@@ -445,6 +468,30 @@ impl AppModel {
         self.move_drag.zones.forget_window(window);
         self.layout_drag.geometry.clear(window);
         cx.notify();
+    }
+
+    #[cfg_attr(
+        all(not(target_os = "macos"), not(test)),
+        allow(
+            clippy::unused_self,
+            reason = "macOS reads the window drag handle and tests count moves"
+        )
+    )]
+    pub(crate) fn begin_tab_window_move(&mut self, id: TabWindowId, window: &mut Window) {
+        #[cfg(target_os = "macos")]
+        let _ = &window;
+        #[cfg(not(target_os = "macos"))]
+        let _ = id;
+        #[cfg(test)]
+        {
+            self.window_moves_begun += 1;
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(drag) = self.tab_windows.drag(id) {
+            drag.begin();
+        }
+        #[cfg(not(target_os = "macos"))]
+        crate::views::titlebar::start_window_move(window);
     }
 
     pub(crate) fn close_tab_window(&mut self, id: TabWindowId, cx: &mut Context<Self>) {

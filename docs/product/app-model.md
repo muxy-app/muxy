@@ -123,9 +123,9 @@ to do that refuse the move.
 
 - Drag a tab from the tab bar or the tab sidebar onto another place in the
   tabs, onto a project, or out of the app into a window of its own.
-- Drag a pane by its header, or with Command held, into another tab's splits,
-  onto the tab bar or a sidebar row as a new tab, onto a project, or out of the
-  app into a window of its own.
+- Drag a pane by its title handle, or with Command held, into another tab's
+  splits, onto the tab bar or a sidebar row as a new tab, onto a project, or
+  out of the app into a window of its own.
 - From the first move, a chip with the tab or pane's name follows the pointer,
   also outside the app on macOS. The dragged tab or pane fades in place, the
   drop place is outlined or marked between tabs and glides as the pointer
@@ -133,12 +133,11 @@ to do that refuse the move.
   outlined, and a place on another computer shows as refused.
 - Tabs slide aside as a dragged tab passes the middle of its neighbor.
 - A tab in its own window has the system's window controls and leaves the main
-  window's tabs. Drag its titlebar over the main window to put it back, or use
-  **Move to Main Window**. Closing the window closes the tab. Tab windows reopen
-  where they were after a restart.
-- The pane header of a tab window is its titlebar: it holds the window's
-  controls and moves the window. With a single pane, its title moves the window
-  too, and dropping the window on another tab's splits docks its pane there. A
+  window's tabs. Drag a pane's title handle over the main window to put it
+  back, or use **Move to Main Window**. Closing the window closes the tab. Tab
+  windows reopen where they were after a restart.
+- The empty part of a tab window's top pane header acts as its titlebar: it
+  holds the window's controls and moves the window without docking it back. A
   tab window shows a titlebar of its own only when no pane header runs along
   its top.
 - The tab menu offers **Move to New Window** and **Move to Project**; the pane

@@ -152,6 +152,10 @@ pub(crate) fn begin_window_move(
     window: &mut Window,
     _: &mut Context<AppModel>,
 ) {
+    if let crate::model::tab_windows::Surface::Tab(id) = model.surface_of(window) {
+        model.begin_tab_window_move(id, window);
+        return;
+    }
     #[cfg(target_os = "macos")]
     let _ = &window;
     if !model.window_can_move() {
@@ -170,7 +174,7 @@ pub(crate) fn begin_window_move(
 }
 
 #[cfg(not(target_os = "macos"))]
-fn start_window_move(window: &Window) {
+pub(crate) fn start_window_move(window: &Window) {
     #[cfg(not(test))]
     window.start_window_move();
     #[cfg(test)]
