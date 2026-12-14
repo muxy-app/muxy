@@ -28,6 +28,10 @@ impl TabWindowView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        #[cfg(target_os = "macos")]
+        if let Some(drag) = muxy_ui::window_drag::WindowDrag::new(window) {
+            let _ = model.update(cx, |model, _| model.tab_windows.set_drag(id, drag));
+        }
         let activation = cx.observe_window_activation(window, |view: &mut Self, window, cx| {
             let (id, active) = (view.id, window.is_window_active());
             let _ = view
@@ -124,7 +128,6 @@ impl AppModel {
                 bare.then(|| window_controls(id, self, window, cx))
                     .flatten(),
             )
-            .child(move_drag::track_carry(id, cx))
             .child(move_drag::overlay(self, window, cx))
             .when(menu, |content| {
                 content.child(titlebar::overlay(overlays::layer(self, window, cx), window))
@@ -186,9 +189,8 @@ fn titlebar(
         m.spacing5()
     };
     let weak = cx.weak_entity();
-    let drag = titlebar::background_with("tab-window-titlebar", move |event, window, cx| {
-        let position = event.position;
-        let _ = weak.update(cx, |model, cx| model.begin_carry(id, position, window, cx));
+    let drag = titlebar::background_with("tab-window-titlebar", move |_, window, cx| {
+        let _ = weak.update(cx, |model, _| model.begin_tab_window_move(id, window));
     })
     .flex()
     .flex_1()

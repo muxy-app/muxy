@@ -206,8 +206,11 @@ impl AppModel {
             self.window_move_cancels += 1;
         }
         #[cfg(target_os = "macos")]
-        if let Some(drag) = &self.window_drag {
-            drag.cancel();
+        {
+            if let Some(drag) = &self.window_drag {
+                drag.cancel();
+            }
+            self.tab_windows.cancel_drags();
         }
     }
 

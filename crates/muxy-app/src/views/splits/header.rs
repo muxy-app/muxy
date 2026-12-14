@@ -61,11 +61,9 @@ pub(super) fn header(
         .terminal(&id)
         .is_some_and(|terminal| terminal.view.read(cx).bell_flashing);
     let zoomed = tab.zoomed == Some(id);
-    let movable = tab.zoomed.is_none();
     let actions = actions(pane, tab, model);
     let count = u16::try_from(actions.len()).unwrap_or(u16::MAX);
     let edges = model.header_edges(id, tab);
-    let lone = edges.carries.is_some() && tab.panes.len() == 1;
     let shown = m.spacing4()
         + m.spacing4()
         + edges.trailing
@@ -103,9 +101,8 @@ pub(super) fn header(
                 if let Some(carried) = edges.carries
                     && event.click_count == 1
                 {
-                    model.begin_carry(carried, event.position, window, cx);
-                }
-                if let Some(float) = edges.floats {
+                    model.begin_tab_window_move(carried, window);
+                } else if let Some(float) = edges.floats {
                     model.enter_float(float, cx);
                     model.begin_floating_drag(
                         &crate::model::tab_windows::floating::panel(float),
@@ -116,8 +113,6 @@ pub(super) fn header(
                     );
                     window.prevent_default();
                     cx.stop_propagation();
-                } else if movable && edges.carries.is_none() {
-                    model.begin_pane_handle_drag(id, event, window, cx);
                 }
             }),
         )
@@ -129,7 +124,7 @@ pub(super) fn header(
                 }
             }))
         })
-        .child(handle(pane, tab, bell, lone, foreground, model, cx))
+        .child(handle(pane, tab, bell, foreground, model, cx))
         .child(
             div()
                 .debug_selector(move || format!("pane-header-actions-{id}"))
@@ -178,7 +173,6 @@ fn handle(
     pane: &Pane,
     tab: &Tab,
     bell: bool,
-    moves_window: bool,
     foreground: Hsla,
     model: &AppModel,
     cx: &Context<AppModel>,
@@ -209,14 +203,12 @@ fn handle(
             handle
                 .cursor(CursorStyle::OpenHand)
                 .hover(move |style| style.bg(hover))
-                .when(!moves_window, |handle| {
-                    handle.on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |model, event, window, cx| {
-                            model.begin_pane_handle_drag(id, event, window, cx);
-                        }),
-                    )
-                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |model, event, window, cx| {
+                        model.begin_pane_handle_drag(id, event, window, cx);
+                    }),
+                )
         })
         .child(
             div()

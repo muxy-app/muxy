@@ -6,12 +6,11 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnimationExt as _, AnyElement, AnyWindowHandle, App, Bounds, Context, CursorStyle,
-    DispatchPhase, Hsla, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement,
-    Pixels, Point, SharedString, Size, Styled, Window, WindowHandle, WindowId, canvas, div, point,
-    px, size,
+    AnimationExt as _, AnyElement, AnyWindowHandle, App, Bounds, Context, CursorStyle, Hsla,
+    IntoElement, ParentElement, Pixels, Point, SharedString, Size, Styled, Window, WindowHandle,
+    WindowId, canvas, div, point, px, size,
 };
-use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace, TabWindowId};
+use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
@@ -149,7 +148,6 @@ pub(crate) fn zone(zones: &Zones, owner: Owner, kind: ZoneKind) -> AnyElement {
 pub(crate) enum Moving {
     Tab(TabId),
     Pane(PaneId),
-    Window(TabWindowId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,7 +176,6 @@ struct Indicator {
 const GLIDE: Duration = Duration::from_millis(140);
 const FADE: Duration = Duration::from_millis(120);
 const CHIP_OFFSET: f32 = 14.0;
-const CARRY_LANDING_ALPHA: f32 = 0.45;
 
 struct Gesture {
     moving: Moving,
@@ -190,6 +187,7 @@ struct Gesture {
     glide: Option<(Bounds<Pixels>, Instant)>,
     appeared: Instant,
     pointer: Option<(WindowId, Point<Pixels>)>,
+    outside: bool,
 }
 
 #[derive(Default)]
@@ -198,22 +196,9 @@ pub(crate) struct MoveDragState {
     gesture: Option<Gesture>,
     ghost: Option<WindowHandle<ghost::Ghost>>,
     ghost_opening: bool,
-    carry: Option<Carry>,
-}
-
-#[derive(Clone, Copy)]
-struct Carry {
-    window: TabWindowId,
-    grab: Point<Pixels>,
-    origin: Point<Pixels>,
-    moved: bool,
 }
 
 impl MoveDragState {
-    pub(crate) fn carrying(&self) -> bool {
-        self.carry.is_some()
-    }
-
     pub(crate) fn target(&self) -> Option<Target> {
         self.gesture.as_ref().and_then(|gesture| gesture.target)
     }
@@ -244,11 +229,11 @@ impl AppModel {
         window: &mut Window,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         if !self.lift(moving, window) {
-            return false;
+            return;
         }
-        let (over, local, outside) = self.locate(moving, window, position, cx);
+        let (over, local, outside) = self.locate(window, position, cx);
         let found = match over {
             Some(over) => self.target_in(moving, over, local),
             None if outside && self.can_open_window(moving) => Some((Target::NewWindow, None)),
@@ -256,7 +241,7 @@ impl AppModel {
         };
         let pointer = match over {
             Some(over) => Some((over, local)),
-            None if !can_place_windows() && !matches!(moving, Moving::Window(_)) => {
+            None if !can_place_windows() => {
                 let viewport = window.viewport_size();
                 Some((
                     window.window_handle().window_id(),
@@ -275,10 +260,8 @@ impl AppModel {
             (None, Some(over)) => self.home_marker(moving, over),
             _ => indicator,
         };
-        self.show_gesture(target, indicator, pointer, cx);
-        let ghost = outside && target == Some(Target::NewWindow);
-        self.place_ghost(ghost, cx);
-        target.is_some_and(|target| target != Target::Refused)
+        self.show_gesture(target, indicator, pointer, outside, cx);
+        self.place_ghost(outside, cx);
     }
 
     pub(crate) fn hold_move(
@@ -300,7 +283,7 @@ impl AppModel {
                 mark: Mark::Area,
             })
             .or_else(|| self.home_marker(moving, here));
-        self.show_gesture(None, indicator, Some((here, position)), cx);
+        self.show_gesture(None, indicator, Some((here, position)), false, cx);
         self.place_ghost(false, cx);
     }
 
@@ -323,7 +306,7 @@ impl AppModel {
                 .find(|(id, _)| *id == tab)
                 .map(|(_, bounds)| *bounds)
                 .filter(|bounds| bounds.size.width > px(0.0))?,
-            Moving::Tab(_) | Moving::Window(_) => return None,
+            Moving::Tab(_) => return None,
         };
         Some(Indicator {
             window,
@@ -353,6 +336,7 @@ impl AppModel {
         target: Option<Target>,
         indicator: Option<Indicator>,
         pointer: Option<(WindowId, Point<Pixels>)>,
+        outside: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(gesture) = &mut self.move_drag.gesture else {
@@ -360,7 +344,8 @@ impl AppModel {
         };
         let changed = gesture.target != target
             || gesture.indicator != indicator
-            || gesture.pointer != pointer;
+            || gesture.pointer != pointer
+            || gesture.outside != outside;
         if gesture.indicator != indicator {
             let from = gesture
                 .indicator
@@ -375,6 +360,7 @@ impl AppModel {
         }
         gesture.target = target;
         gesture.pointer = pointer;
+        gesture.outside = outside;
         if changed {
             cx.notify();
         }
@@ -384,7 +370,6 @@ impl AppModel {
         if self.move_drag.gesture.is_some()
             && !self.tab_drag.is_active()
             && !self.layout_drag.active()
-            && !self.move_drag.carrying()
         {
             self.cancel_move(cx);
         }
@@ -406,16 +391,7 @@ impl AppModel {
             (Some(Target::Place(place)), Moving::Pane(pane)) => {
                 self.move_pane_to_new_tab(pane, place, cx);
             }
-            (Some(Target::Place(place)), Moving::Window(window)) => {
-                self.return_tab_window(window, Some(place), cx);
-            }
             (Some(Target::Pane(drop)), Moving::Pane(pane)) => self.move_pane_into(pane, drop, cx),
-            (Some(Target::Pane(drop)), Moving::Window(window)) => {
-                let Some(pane) = self.window_pane(window) else {
-                    return false;
-                };
-                self.move_pane_into(pane, drop, cx);
-            }
             (Some(Target::NewWindow), Moving::Tab(tab)) => {
                 self.move_tab_to_window(tab, grab, bounds, cx);
             }
@@ -440,22 +416,12 @@ impl AppModel {
             cx.notify();
         }
         self.place_ghost(false, cx);
-        if let Some(carry) = self.move_drag.carry.take()
-            && let Some(handle) = self.tab_windows.handle(carry.window)
-        {
-            cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, _| {
-                    muxy_ui::screen::set_window_alpha(window, 1.0);
-                });
-            });
-        }
     }
 
     fn start_gesture(&self, moving: Moving, window: &Window) -> Option<Gesture> {
         let tab = match moving {
             Moving::Tab(tab) => tab,
             Moving::Pane(pane) => self.state.pane_tab(pane)?,
-            Moving::Window(id) => self.window_tab(id)?,
         };
         let source = self
             .state
@@ -498,20 +464,12 @@ impl AppModel {
             glide: None,
             appeared: Instant::now(),
             pointer: None,
+            outside: false,
         })
-    }
-
-    fn window_pane(&self, id: TabWindowId) -> Option<PaneId> {
-        let tab = self.tab(self.window_tab(id)?)?;
-        match tab.panes.as_slice() {
-            [pane] => Some(pane.id),
-            _ => None,
-        }
     }
 
     fn locate(
         &self,
-        moving: Moving,
         window: &mut Window,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
@@ -522,18 +480,11 @@ impl AppModel {
             let inside = Bounds::new(Point::default(), viewport).contains(&position);
             return (inside.then_some(here), position, !inside);
         };
-        let below = match moving {
-            Moving::Window(id) => self
-                .tab_windows
-                .handle(id)
-                .and_then(|handle| self.move_drag.zones.number(handle.window_id())),
-            Moving::Tab(_) | Moving::Pane(_) => None,
-        };
         let ghost = self
             .move_drag
             .ghost
             .and_then(|ghost| self.move_drag.zones.number(ghost.window_id()));
-        let mut number = muxy_ui::screen::window_at(cursor, below);
+        let mut number = muxy_ui::screen::window_at(cursor, None);
         if number.is_some() && number == ghost {
             number = muxy_ui::screen::window_at(cursor, ghost);
         }
@@ -570,7 +521,6 @@ impl AppModel {
                 .pane_tab(pane)
                 .and_then(|tab| self.tab(tab))
                 .is_some_and(|tab| !tab.detached() || tab.floating() || tab.panes.len() > 1),
-            Moving::Window(_) => false,
         }
     }
 
@@ -613,10 +563,8 @@ impl AppModel {
                 }),
             ));
         }
-        let pane = match moving {
-            Moving::Pane(pane) => pane,
-            Moving::Window(id) => self.window_pane(id)?,
-            Moving::Tab(_) => return None,
+        let Moving::Pane(pane) = moving else {
+            return None;
         };
         let placement = self.layout_drag.geometry.at(window, position)?;
         if self.state.pane_tab(pane) == Some(placement.tab) {
@@ -669,7 +617,6 @@ impl AppModel {
     ) -> Option<(TabPlace, Bounds<Pixels>, Mark)> {
         let moving_tab = match moving {
             Moving::Tab(tab) => Some(tab),
-            Moving::Window(id) => self.window_tab(id),
             Moving::Pane(pane) => self
                 .state
                 .pane_tab(pane)
@@ -716,11 +663,7 @@ impl AppModel {
 
     fn place_ghost(&mut self, shown: bool, cx: &mut Context<Self>) {
         let cursor = cursor().filter(|_| can_place_windows());
-        let gesture = self
-            .move_drag
-            .gesture
-            .as_ref()
-            .filter(|gesture| !matches!(gesture.moving, Moving::Window(_)));
+        let gesture = self.move_drag.gesture.as_ref();
         match (cursor, gesture, self.move_drag.ghost) {
             (Some(cursor), Some(_), Some(handle)) => {
                 cx.defer(move |cx| {
@@ -746,7 +689,11 @@ impl AppModel {
                         match opened {
                             Some(handle) if model.move_drag.gesture.is_some() => {
                                 model.move_drag.ghost = Some(handle);
-                                let shown = model.move_drag.target() == Some(Target::NewWindow);
+                                let shown = model
+                                    .move_drag
+                                    .gesture
+                                    .as_ref()
+                                    .is_some_and(|gesture| gesture.outside);
                                 model.place_ghost(shown, cx);
                             }
                             Some(handle) => ghost::close(handle, cx),
@@ -761,64 +708,6 @@ impl AppModel {
                 }
             }
             _ => {}
-        }
-    }
-
-    pub(crate) fn begin_carry(
-        &mut self,
-        id: TabWindowId,
-        grab: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !can_place_windows() {
-            if !cfg!(test) {
-                window.start_window_move();
-            }
-            return;
-        }
-        self.cancel_move(cx);
-        self.move_drag.carry = Some(Carry {
-            window: id,
-            grab,
-            origin: grab,
-            moved: false,
-        });
-    }
-
-    fn move_carry(
-        &mut self,
-        id: TabWindowId,
-        position: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(carry) = &mut self.move_drag.carry else {
-            return;
-        };
-        if carry.window != id {
-            return;
-        }
-        if !carry.moved && (position - carry.origin).magnitude() < 3.0 {
-            return;
-        }
-        carry.moved = true;
-        let grab = carry.grab;
-        if let Some(cursor) = cursor() {
-            muxy_ui::screen::move_window_to(window, cursor, grab);
-        }
-        let landing = self.track_move(Moving::Window(id), window, position, cx);
-        muxy_ui::screen::set_window_alpha(window, if landing { CARRY_LANDING_ALPHA } else { 1.0 });
-    }
-
-    fn end_carry(&mut self, id: TabWindowId, window: &mut Window, cx: &mut Context<Self>) {
-        if self.move_drag.carry.is_none_or(|carry| carry.window != id) {
-            return;
-        }
-        self.move_drag.carry = None;
-        muxy_ui::screen::set_window_alpha(window, 1.0);
-        if !self.finish_move(cx) {
-            self.tab_window_moved(id, window, cx);
         }
     }
 }
@@ -876,23 +765,22 @@ fn line(bounds: Bounds<Pixels>, end: bool) -> Bounds<Pixels> {
 }
 
 pub(super) fn label(moving: Moving, model: &AppModel, cx: &App) -> SharedString {
-    let tab = match moving {
+    match moving {
         Moving::Pane(id) => {
             let Some(pane) = model.state.pane(id) else {
                 return SharedString::default();
             };
-            return model
+            model
                 .terminal(&id)
                 .and_then(|terminal| terminal.view.read(cx).header_title())
                 .unwrap_or_else(|| model.pane_title(pane, cx).to_owned())
-                .into();
+                .into()
         }
-        Moving::Tab(tab) => Some(tab),
-        Moving::Window(id) => model.window_tab(id),
-    };
-    tab.and_then(|tab| model.tab(tab))
-        .map(|tab| SharedString::from(model.webview_title(tab, cx).to_owned()))
-        .unwrap_or_default()
+        Moving::Tab(tab) => model
+            .tab(tab)
+            .map(|tab| SharedString::from(model.webview_title(tab, cx).to_owned()))
+            .unwrap_or_default(),
+    }
 }
 
 pub(super) fn glyph(moving: Moving, model: &AppModel, cx: &App) -> AnyElement {
@@ -915,13 +803,8 @@ pub(super) fn glyph(moving: Moving, model: &AppModel, cx: &App) -> AnyElement {
                 super::tab_activity::pane_glyph(pane, model, size, fallback(Some(pane)))
             })
         }
-        Moving::Tab(_) | Moving::Window(_) => {
-            let tab = match moving {
-                Moving::Window(id) => model.window_tab(id),
-                Moving::Tab(tab) => Some(tab),
-                Moving::Pane(_) => None,
-            };
-            let Some(tab) = tab.and_then(|tab| model.tab(tab)) else {
+        Moving::Tab(tab) => {
+            let Some(tab) = model.tab(tab) else {
                 return fallback(None);
             };
             let shown = tab.displayed_pane(model.state.shown_pane(tab));
@@ -1052,7 +935,6 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
     let chip = gesture
         .pointer
         .filter(|(window, _)| *window == here)
-        .filter(|_| !matches!(gesture.moving, Moving::Window(_)))
         .map(|(_, position)| chip(gesture, position, viewport, main, model, cx));
     let cursor = if gesture.target == Some(Target::Refused) {
         CursorStyle::OperationNotAllowed
@@ -1193,40 +1075,4 @@ fn chip(
             Styled::opacity,
         ))
         .into_any_element()
-}
-
-pub(crate) fn track_carry(id: TabWindowId, cx: &Context<AppModel>) -> AnyElement {
-    let weak = cx.weak_entity();
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            let moving = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = moving.update(cx, |model, cx| {
-                    if model.move_drag.carry.is_none_or(|carry| carry.window != id) {
-                        return;
-                    }
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        model.move_carry(id, event.position, window, cx);
-                        cx.stop_propagation();
-                    } else {
-                        model.end_carry(id, window, cx);
-                    }
-                });
-            });
-            let ending = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let _ = ending.update(cx, |model, cx| model.end_carry(id, window, cx));
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .into_any_element()
 }
