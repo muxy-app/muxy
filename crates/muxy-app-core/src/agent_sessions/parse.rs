@@ -186,17 +186,18 @@ impl Metadata {
                     }
                 }
             }
-            AgentProvider::Cursor => {
-                if value.get("schemaVersion").is_some() || value.get("hasConversation").is_some() {
-                    self.reject |=
-                        value["hasConversation"] != true || !value["createdAtMs"].is_number();
-                    self.child |= value["isSubagent"] == true;
-                    if self.directory.is_none() {
-                        self.directory = value["cwd"].as_str().map(PathBuf::from);
-                    }
-                    if self.title.is_none() {
-                        self.title = text(&value["title"]);
-                    }
+            AgentProvider::Cursor
+                if value.get("schemaVersion").is_some()
+                    || value.get("hasConversation").is_some() =>
+            {
+                self.reject |=
+                    value["hasConversation"] != true || !value["createdAtMs"].is_number();
+                self.child |= value["isSubagent"] == true;
+                if self.directory.is_none() {
+                    self.directory = value["cwd"].as_str().map(PathBuf::from);
+                }
+                if self.title.is_none() {
+                    self.title = text(&value["title"]);
                 }
             }
             _ => {}
