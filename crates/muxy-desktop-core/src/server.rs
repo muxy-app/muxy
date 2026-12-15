@@ -70,20 +70,21 @@ pub enum UpdateMode {
     EndSessions,
 }
 
-pub fn prepare_update<E: std::fmt::Display>(
+pub fn prepare_update(
     client: &Client,
     socket: &Path,
+    update: &crate::updater::PreparedUpdate,
     mode: UpdateMode,
     expected: &muxy_protocol::ServerInfo,
-    validate: impl FnOnce() -> Result<(), E>,
-    compatible_with: impl FnOnce(&muxy_protocol::ServerInfo) -> bool,
 ) -> Result<Option<muxy_core::file_lock::FileLock>, ClientError> {
     let installation = match lock_for_update(socket) {
         Ok(lock) => lock,
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    validate().map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+    update
+        .validate()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
     let probe = Client::connect(socket)?;
     if probe.server_info() != expected || client.server_info() != expected {
         return Err(io::Error::other(
@@ -93,7 +94,7 @@ pub fn prepare_update<E: std::fmt::Display>(
     }
     match mode {
         UpdateMode::Preserve => {
-            if !compatible_with(expected) {
+            if !update.compatible_with(expected) {
                 return Err(io::Error::other(
                     tr!("This update requires a server restart").to_string(),
                 )
@@ -164,5 +165,5 @@ pub fn newer_build(running: &str) -> bool {
     muxy_core::release::is_newer(env!("CARGO_PKG_VERSION"), running)
 }
 
-pub use muxy_client::local::lock_startup as lock_for_update;
+pub(crate) use muxy_client::local::lock_startup as lock_for_update;
 pub use muxy_client::local::read_build_info;

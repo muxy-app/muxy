@@ -7,7 +7,7 @@ mod replacement;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod unsupported;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub(crate) use unsupported::{CAPABILITY, Installation, PreparedUpdate};
+pub use unsupported::{CAPABILITY, Installation, PreparedUpdate};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::io::Read;
@@ -18,16 +18,16 @@ use muxy_core::release;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use muxy_core::release::Channel;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-use muxy_ui::tr;
+use muxy_core::tr;
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{CAPABILITY, Installation, PreparedUpdate};
+pub use linux::{CAPABILITY, Installation, PreparedUpdate};
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{CAPABILITY, Installation, PreparedUpdate};
+pub use macos::{CAPABILITY, Installation, PreparedUpdate};
 
-pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-pub(crate) use muxy_desktop_core::remote_install::RELEASES;
+pub use crate::remote_install::RELEASES;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -40,16 +40,19 @@ fn feed(channel: Channel) -> &'static str {
 }
 
 #[derive(Debug, PartialEq)]
-pub(crate) struct Release {
-    pub(crate) version: String,
+pub struct Release {
+    pub version: String,
     url: String,
     size: u64,
     sha256: Option<String>,
 }
 
 impl Release {
-    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
-    pub(crate) fn fixture(version: &str) -> Self {
+    #[cfg(all(
+        feature = "test-support",
+        any(target_os = "macos", target_os = "linux")
+    ))]
+    pub fn fixture(version: &str) -> Self {
         Self {
             version: version.into(),
             url: String::new(),
@@ -58,7 +61,7 @@ impl Release {
         }
     }
 
-    pub(crate) fn is_newer_than(&self, version: &str) -> bool {
+    pub fn is_newer_than(&self, version: &str) -> bool {
         release::is_newer(&self.version, version)
     }
 

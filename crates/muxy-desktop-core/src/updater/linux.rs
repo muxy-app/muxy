@@ -2,28 +2,28 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use muxy_core::release;
-use muxy_ui::tr;
+use muxy_core::tr;
 
 use super::{Release, Result, client, download, latest};
 
-pub(crate) const CAPABILITY: muxy_core::capability::Capability =
+pub const CAPABILITY: muxy_core::capability::Capability =
     muxy_core::capability::Capability::Supported;
 
 #[derive(Clone, Debug)]
-pub(crate) struct Installation {
+pub struct Installation {
     root: PathBuf,
     installer: PathBuf,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct PreparedUpdate {
-    pub(crate) version: String,
-    pub(crate) build: Option<muxy_protocol::BuildInfo>,
+pub struct PreparedUpdate {
+    pub version: String,
+    pub build: Option<muxy_protocol::BuildInfo>,
     installation: Installation,
 }
 
 impl Installation {
-    pub(crate) fn detect() -> Result<Self> {
+    pub fn detect() -> Result<Self> {
         let executable = muxy_core::executable::current_path()?;
         let root = muxy_core::bundle::linux_root(&executable).ok_or_else(|| {
             tr!("Automatic updates require a user-installed Linux desktop release").to_string()
@@ -58,7 +58,7 @@ impl Installation {
         Ok(serde_json::from_slice(&output)?)
     }
 
-    pub(crate) fn latest() -> Result<Option<Release>> {
+    pub fn latest() -> Result<Option<Release>> {
         let (platform, arch) = if cfg!(target_arch = "aarch64") {
             ("linux-aarch64", "arm64")
         } else {
@@ -67,7 +67,7 @@ impl Installation {
         latest(&client()?, platform, arch)
     }
 
-    pub(crate) fn prepare(&self, release: Release) -> Result<PreparedUpdate> {
+    pub fn prepare(&self, release: Release) -> Result<PreparedUpdate> {
         let directory = tempfile::tempdir()?;
         let archive = directory.path().join("desktop.tar.gz");
         download(&client()?, &release, &archive)?;
@@ -86,7 +86,7 @@ impl Installation {
         })
     }
 
-    pub(crate) fn restore(&self, path: &Path) -> Result<Option<(PreparedUpdate, bool)>> {
+    pub fn restore(&self, path: &Path) -> Result<Option<(PreparedUpdate, bool)>> {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -115,7 +115,7 @@ impl Installation {
         )))
     }
 
-    pub(crate) fn cleanup(&self, _socket: &Path) -> Result<()> {
+    pub fn cleanup(&self, _socket: &Path) -> Result<()> {
         let pruned = run(&mut self.command("prune"));
         run(self
             .command("upgrade-entry")
@@ -125,8 +125,8 @@ impl Installation {
 }
 
 impl PreparedUpdate {
-    #[cfg(test)]
-    pub(crate) fn fixture() -> Self {
+    #[cfg(feature = "test-support")]
+    pub fn fixture() -> Self {
         let root = crate::test_support::directory();
         Self {
             version: "2.0.0-beta.1234".into(),
@@ -138,7 +138,7 @@ impl PreparedUpdate {
         }
     }
 
-    pub(crate) fn compatible_with(&self, server: &muxy_protocol::ServerInfo) -> bool {
+    pub fn compatible_with(&self, server: &muxy_protocol::ServerInfo) -> bool {
         self.build
             .as_ref()
             .is_some_and(|build| build.shares_protocol_with(&server.build))
@@ -164,7 +164,7 @@ impl PreparedUpdate {
         Ok(())
     }
 
-    pub(crate) fn persist(&self, path: &Path, scheduled: bool) -> Result<()> {
+    pub fn persist(&self, path: &Path, scheduled: bool) -> Result<()> {
         use std::io::Write;
         let directory = path
             .parent()
@@ -180,7 +180,7 @@ impl PreparedUpdate {
         Ok(())
     }
 
-    pub(crate) fn discard(&self, _socket: &Path) -> Result<()> {
+    pub fn discard(&self, _socket: &Path) -> Result<()> {
         run(self
             .installation
             .command("discard")
@@ -188,7 +188,7 @@ impl PreparedUpdate {
         Ok(())
     }
 
-    pub(crate) fn install(
+    pub fn install(
         &self,
         _server_lock: muxy_core::file_lock::FileLock,
         _server: &muxy_protocol::ServerInfo,

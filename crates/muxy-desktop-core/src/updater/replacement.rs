@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use muxy_ui::tr;
+use muxy_core::tr;
 
 use super::Result;
 

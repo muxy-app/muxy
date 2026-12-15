@@ -1,16 +1,16 @@
 use super::{Release, Result};
 use std::path::Path;
 
-pub(crate) const CAPABILITY: muxy_core::capability::Capability =
+pub const CAPABILITY: muxy_core::capability::Capability =
     muxy_core::capability::Capability::Unsupported;
 
 #[derive(Clone, Debug)]
-pub(crate) enum Installation {}
+pub enum Installation {}
 
 #[derive(Clone, Debug)]
-pub(crate) struct PreparedUpdate {
-    pub(crate) version: String,
-    pub(crate) build: Option<muxy_protocol::BuildInfo>,
+pub struct PreparedUpdate {
+    pub version: String,
+    pub build: Option<muxy_protocol::BuildInfo>,
     installation: Installation,
 }
 
@@ -21,28 +21,28 @@ fn unavailable<T>() -> Result<T> {
 }
 
 impl Installation {
-    pub(crate) fn detect() -> Result<Self> {
+    pub fn detect() -> Result<Self> {
         unavailable()
     }
-    pub(crate) fn latest() -> Result<Option<Release>> {
+    pub fn latest() -> Result<Option<Release>> {
         unavailable()
     }
-    pub(crate) fn prepare(&self, _release: Release) -> Result<PreparedUpdate> {
+    pub fn prepare(&self, _release: Release) -> Result<PreparedUpdate> {
         match *self {}
     }
-    pub(crate) fn restore(&self, _path: &Path) -> Result<Option<(PreparedUpdate, bool)>> {
+    pub fn restore(&self, _path: &Path) -> Result<Option<(PreparedUpdate, bool)>> {
         match *self {}
     }
-    pub(crate) fn cleanup(&self, _socket: &Path) -> Result<()> {
+    pub fn cleanup(&self, _socket: &Path) -> Result<()> {
         match *self {}
     }
 }
 
 impl PreparedUpdate {
-    pub(crate) fn discard(&self, _socket: &Path) -> Result<()> {
+    pub fn discard(&self, _socket: &Path) -> Result<()> {
         match self.installation {}
     }
-    pub(crate) fn compatible_with(&self, server: &muxy_protocol::ServerInfo) -> bool {
+    pub fn compatible_with(&self, server: &muxy_protocol::ServerInfo) -> bool {
         self.build
             .as_ref()
             .is_some_and(|build| build.shares_protocol_with(&server.build))
@@ -50,10 +50,10 @@ impl PreparedUpdate {
     pub(crate) fn validate(&self) -> Result<()> {
         match self.installation {}
     }
-    pub(crate) fn persist(&self, _path: &Path, _scheduled: bool) -> Result<()> {
+    pub fn persist(&self, _path: &Path, _scheduled: bool) -> Result<()> {
         match self.installation {}
     }
-    pub(crate) fn install(
+    pub fn install(
         &self,
         _lock: muxy_core::file_lock::FileLock,
         _server: &muxy_protocol::ServerInfo,
