@@ -38,25 +38,25 @@ fn queue<T: Send + 'static>(
     }
 }
 
-pub(crate) fn run<T: Send + 'static>(
+pub fn run<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> impl Future<Output = Result<T, String>> {
     queue(&WORKERS, "extension-io", 4, 64, operation)
 }
 
-pub(crate) fn network<T: Send + 'static>(
+pub fn network<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> impl Future<Output = Result<T, String>> {
     queue(&NETWORK, "extension-http", 8, 64, operation)
 }
 
-pub(crate) fn lookup<T: Send + 'static>(
+pub fn lookup<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> impl Future<Output = Result<T, String>> {
     queue(&LOOKUPS, "extension-dns", 2, 64, operation)
 }
 
-pub(crate) fn pictures<T: Send + 'static>(
+pub fn pictures<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> impl Future<Output = Result<T, String>> {
     queue(&PICTURES, "extension-pictures", 4, 256, operation)

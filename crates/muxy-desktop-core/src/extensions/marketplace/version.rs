@@ -79,7 +79,7 @@ fn identifiers(value: &str, pre: bool) -> bool {
     })
 }
 
-pub(crate) fn is_update(installed: &str, available: &str) -> bool {
+pub fn is_update(installed: &str, available: &str) -> bool {
     match (Version::parse(installed), Version::parse(available)) {
         (Some(installed), Some(available)) => available.compare(&installed).is_gt(),
         _ => false,

@@ -8,8 +8,8 @@ use serde_json::Value;
 #[test]
 fn unchanged_manifests_load_without_api_changes() {
     for source in [
-        include_str!("../../fixtures/extensions/git.json"),
-        include_str!("../../fixtures/extensions/files.json"),
+        include_str!("../../../muxy-app/fixtures/extensions/git.json"),
+        include_str!("../../../muxy-app/fixtures/extensions/files.json"),
     ] {
         let root = tempfile::tempdir().unwrap();
         let package: Value = serde_json::from_str(source).unwrap();
@@ -72,7 +72,7 @@ fn members(block: &str, indent: usize) -> Vec<&str> {
 
 #[test]
 fn the_published_types_declare_every_api_member() {
-    let bridge = include_str!("bridge.js");
+    let bridge = include_str!("../../../muxy-app/src/extensions/bridge.js");
     let mut missing = Vec::new();
     let mut checked = 0;
     for (index, _) in bridge.match_indices('\n') {
@@ -101,7 +101,7 @@ fn the_published_types_declare_every_api_member() {
             }
         }
     }
-    let page = include_str!("../views/webview/bridge.js");
+    let page = include_str!("../../../muxy-app/src/views/webview/bridge.js");
     let start = page.find("window.muxy = Object.freeze({").unwrap();
     let end = start + page[start..].find("\n  });").unwrap();
     for member in members(&page[start..end], 4) {

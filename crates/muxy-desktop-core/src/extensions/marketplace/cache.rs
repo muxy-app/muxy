@@ -52,7 +52,7 @@ impl<T: Clone> Indexes<T> {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn load(
         &mut self,
         source: &Marketplace,

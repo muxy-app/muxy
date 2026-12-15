@@ -6,7 +6,10 @@ mod cli_install;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
 mod console;
-mod extensions;
+mod extensions {
+    pub(crate) mod pictures;
+    pub(crate) use muxy_desktop_core::extensions::{authoring, http, io, marketplace, publish};
+}
 mod favicon;
 #[cfg(test)]
 mod localization_tests;

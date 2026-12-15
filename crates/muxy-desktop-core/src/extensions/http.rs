@@ -10,7 +10,7 @@ const MAX_TIMEOUT_MS: f64 = 120_000.0;
 const METHODS: [&str; 6] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
 
 #[derive(Debug)]
-pub(crate) struct Request {
+pub struct Request {
     pub url: reqwest::Url,
     pub method: String,
     pub host: String,
@@ -19,7 +19,7 @@ pub(crate) struct Request {
     timeout: Duration,
 }
 
-pub(crate) fn validate(args: &Value) -> Result<Request, String> {
+pub fn validate(args: &Value) -> Result<Request, String> {
     let url = args["url"]
         .as_str()
         .filter(|url| !url.is_empty())
@@ -100,7 +100,7 @@ fn private(address: IpAddr) -> bool {
     }
 }
 
-pub(crate) fn blocked(host: &str) -> bool {
+pub fn blocked(host: &str) -> bool {
     let host = host
         .trim_start_matches('[')
         .trim_end_matches(']')
@@ -152,7 +152,7 @@ fn follows(host: &str, next: &reqwest::Url) -> bool {
     })
 }
 
-pub(crate) fn fetch(request: Request) -> Result<Value, String> {
+pub fn fetch(request: Request) -> Result<Value, String> {
     let failed = |error: reqwest::Error| format!("http request failed: {error}");
     let host = request.host.clone();
     let client = reqwest::blocking::Client::builder()

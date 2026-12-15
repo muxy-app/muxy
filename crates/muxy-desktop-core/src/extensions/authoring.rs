@@ -3,14 +3,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use muxy_app_core::extensions::workspace;
-use muxy_ui::tr;
+use muxy_core::tr;
 use serde_json::Value;
 
 use crate::ai::{InitialPrompt, Provider};
 
 pub(crate) const STORE_REPOSITORY: &str = "muxy-app/extensions";
 
-pub(crate) trait Tools {
+pub trait Tools {
     fn installed(&self, program: &str) -> bool;
     fn run(
         &self,
@@ -21,7 +21,8 @@ pub(crate) trait Tools {
     fn wait(&self) {}
 }
 
-pub(crate) struct LocalTools;
+#[derive(Debug)]
+pub struct LocalTools;
 
 impl Tools for LocalTools {
     fn installed(&self, program: &str) -> bool {
@@ -43,7 +44,7 @@ impl Tools for LocalTools {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum AgentTask {
+pub enum AgentTask {
     Create,
     Edit { name: String, folder: PathBuf },
     Clone { name: String, installed: PathBuf },
@@ -52,14 +53,14 @@ pub(crate) enum AgentTask {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct AgentStart {
-    pub(crate) directory: PathBuf,
-    pub(crate) prompt: String,
-    pub(crate) title: String,
+pub struct AgentStart {
+    pub directory: PathBuf,
+    pub prompt: String,
+    pub title: String,
 }
 
 impl AgentTask {
-    pub(crate) fn start(&self, root: &Path) -> AgentStart {
+    pub fn start(&self, root: &Path) -> AgentStart {
         let skill = workspace::skill_file(root);
         let skill = skill.display();
         let working_directory = |folder: &Path| {
@@ -123,7 +124,7 @@ impl AgentTask {
         }
     }
 
-    pub(crate) fn prepare(&self, root: &Path) -> Result<(), String> {
+    pub fn prepare(&self, root: &Path) -> Result<(), String> {
         if let Self::Settings { profile } = self {
             return muxy_app_core::settings::agent::prepare(profile)
                 .map_err(|error| error.to_string());
@@ -136,7 +137,7 @@ impl AgentTask {
     }
 }
 
-pub(crate) fn clone_name(name: &str) -> String {
+pub fn clone_name(name: &str) -> String {
     format!("{name}-custom")
 }
 
@@ -167,7 +168,7 @@ pub(crate) fn shell_quote(text: &str) -> String {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn reads_launch_line(shell: &Path) -> bool {
+pub fn reads_launch_line(shell: &Path) -> bool {
     let name = shell
         .file_name()
         .and_then(|name| name.to_str())
@@ -179,7 +180,7 @@ pub(crate) fn reads_launch_line(shell: &Path) -> bool {
     )
 }
 
-pub(crate) fn typed_safely(line: &str) -> Result<(), String> {
+pub fn typed_safely(line: &str) -> Result<(), String> {
     if line.contains(|character: char| character.is_control() || character == '\u{fffd}') {
         return Err(tr!(
             "This folder's path has characters that can't be typed into a terminal safely. Rename it and try again."
@@ -213,7 +214,7 @@ pub(crate) fn shell_quote(text: &str) -> String {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn launch_line(
+pub fn launch_line(
     provider: Provider,
     executable: &Path,
     prompt: &str,
@@ -255,7 +256,7 @@ pub(crate) fn launch_line(
 }
 
 #[cfg(windows)]
-pub(crate) fn launch_line(
+pub fn launch_line(
     provider: Provider,
     executable: &Path,
     prompt: &str,
@@ -300,13 +301,13 @@ pub(crate) fn launch_line(
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) enum CliPlan {
+pub enum CliPlan {
     Ready(Option<PathBuf>),
     AskToInstall,
     Unavailable(String),
 }
 
-pub(crate) fn plan_cli(
+pub fn plan_cli(
     tool: Result<PathBuf, String>,
     installed: Option<&Path>,
     in_shell: Option<&Path>,

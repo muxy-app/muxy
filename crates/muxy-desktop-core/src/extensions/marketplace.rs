@@ -6,14 +6,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use muxy_app_core::extensions::{Extension, Marketplace};
-use muxy_ui::tr;
+use muxy_core::tr;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 mod cache;
 mod version;
-pub(crate) use version::{is_update, is_valid as is_valid_version};
+pub use version::is_update;
+pub(crate) use version::is_valid as is_valid_version;
 
 const ASSET_HOSTS: [&str; 2] = [
     "release-assets.githubusercontent.com",
@@ -32,37 +33,37 @@ static INDEXES: Mutex<cache::Indexes<Arc<[Listing]>>> = Mutex::new(cache::Indexe
 static PICTURES_PAUSED: Mutex<Option<Instant>> = Mutex::new(None);
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-pub(crate) struct MarketplaceItem {
+pub struct MarketplaceItem {
     #[serde(deserialize_with = "required_name")]
-    pub(crate) name: String,
+    pub name: String,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) description: String,
+    pub description: String,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) version: Option<String>,
+    pub version: Option<String>,
     #[serde(default, rename = "icon_url", deserialize_with = "lenient")]
-    pub(crate) icon: Option<String>,
+    pub icon: Option<String>,
     #[serde(default, rename = "screenshot_urls", deserialize_with = "links")]
-    pub(crate) screenshots: Vec<String>,
+    pub screenshots: Vec<String>,
     #[serde(skip)]
-    pub(crate) source: Marketplace,
+    pub source: Marketplace,
     #[serde(flatten)]
-    pub(crate) about: About,
+    pub about: About,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-pub(crate) struct About {
+pub struct About {
     #[serde(default, deserialize_with = "author")]
-    pub(crate) author: Option<String>,
+    pub author: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) categories: Vec<String>,
+    pub categories: Vec<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) downloads: Option<u64>,
+    pub downloads: Option<u64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) official: bool,
+    pub official: bool,
     #[serde(default, deserialize_with = "web_link")]
-    pub(crate) homepage: Option<String>,
+    pub homepage: Option<String>,
     #[serde(default, deserialize_with = "web_link")]
-    pub(crate) repository: Option<String>,
+    pub repository: Option<String>,
 }
 
 impl From<&muxy_app_core::extensions::Listing> for About {
@@ -80,7 +81,7 @@ impl From<&muxy_app_core::extensions::Listing> for About {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum Sort {
+pub enum Sort {
     #[default]
     Popular,
     Recent,
@@ -88,38 +89,38 @@ pub(crate) enum Sort {
 }
 
 #[derive(Debug, PartialEq)]
-pub(crate) struct MarketplacePage {
-    pub(crate) items: Vec<MarketplaceItem>,
-    pub(crate) has_next: bool,
-    pub(crate) unavailable: Vec<Marketplace>,
+pub struct MarketplacePage {
+    pub items: Vec<MarketplaceItem>,
+    pub has_next: bool,
+    pub unavailable: Vec<Marketplace>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-pub(crate) struct ExtensionDetails {
+pub struct ExtensionDetails {
     #[serde(deserialize_with = "required_name")]
-    pub(crate) name: String,
+    pub name: String,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) description: String,
+    pub description: String,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) version: Option<String>,
+    pub version: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) current_version: Option<String>,
+    pub current_version: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) permissions: Option<BTreeSet<String>>,
+    pub permissions: Option<BTreeSet<String>>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) download_url: Option<String>,
+    pub download_url: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) size: Option<u64>,
+    pub size: Option<u64>,
     #[serde(default, deserialize_with = "lenient")]
-    pub(crate) sha256: Option<String>,
+    pub sha256: Option<String>,
     #[serde(default, rename = "icon_url", deserialize_with = "lenient")]
-    pub(crate) icon: Option<String>,
+    pub icon: Option<String>,
     #[serde(default, rename = "screenshot_urls", deserialize_with = "links")]
-    pub(crate) screenshots: Vec<String>,
+    pub screenshots: Vec<String>,
     #[serde(skip)]
-    pub(crate) source: Marketplace,
+    pub source: Marketplace,
     #[serde(flatten)]
-    pub(crate) about: About,
+    pub about: About,
 }
 
 impl From<&Extension> for ExtensionDetails {
@@ -283,8 +284,8 @@ fn index(source: &Marketplace) -> Result<Arc<[Listing]>> {
         .settle(source, Instant::now(), directory.as_deref(), parse, fetched)
 }
 
-#[cfg(test)]
-pub(crate) fn serve_index(source: &Marketplace, body: &[u8]) -> Result<()> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn serve_index(source: &Marketplace, body: &[u8]) -> Result<()> {
     let parse = |body: &[u8]| parse_index(body, source).map(Into::into);
     INDEXES
         .lock()
@@ -298,7 +299,7 @@ pub(crate) fn serve_index(source: &Marketplace, body: &[u8]) -> Result<()> {
         .map(drop)
 }
 
-pub(crate) fn refresh() {
+pub fn refresh() {
     INDEXES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -439,7 +440,7 @@ fn parse_listing(entry: &Value, source: &Marketplace) -> Result<Listing> {
     })
 }
 
-pub(crate) fn list(
+pub fn list(
     sources: &[Marketplace],
     search: &str,
     page: u32,
@@ -495,11 +496,11 @@ fn select(
     }
 }
 
-pub(crate) fn detail(name: &str) -> Result<ExtensionDetails> {
+pub fn detail(name: &str) -> Result<ExtensionDetails> {
     detail_from(&Marketplace::official(), name)
 }
 
-pub(crate) fn detail_from(source: &Marketplace, name: &str) -> Result<ExtensionDetails> {
+pub fn detail_from(source: &Marketplace, name: &str) -> Result<ExtensionDetails> {
     find(&index(source)?, name)
 }
 
@@ -511,7 +512,7 @@ fn find(listings: &[Listing], name: &str) -> Result<ExtensionDetails> {
         .ok_or_else(|| tr!("This extension isn't in the marketplace.").into())
 }
 
-pub(crate) fn picture(url: &str, limit: u64) -> Result<Vec<u8>> {
+pub fn picture(url: &str, limit: u64) -> Result<Vec<u8>> {
     let url = reqwest::Url::parse(url).map_err(|error| error.to_string())?;
     if release_source(&url).is_none() {
         return Err(tr!("untrusted marketplace picture URL").into());
@@ -584,7 +585,7 @@ fn asset_redirect(url: &reqwest::Url) -> bool {
             .is_some_and(|host| ASSET_HOSTS.contains(&host))
 }
 
-pub(crate) fn available_update<'a>(
+pub fn available_update<'a>(
     extension: &Extension,
     installed_from: &Marketplace,
     details: &'a ExtensionDetails,
@@ -596,7 +597,7 @@ pub(crate) fn available_update<'a>(
     .then_some(version)
 }
 
-pub(crate) fn versions(installed: &[(String, Marketplace)]) -> Result<BTreeMap<String, String>> {
+pub fn versions(installed: &[(String, Marketplace)]) -> Result<BTreeMap<String, String>> {
     let sources: Vec<Marketplace> = installed
         .iter()
         .map(|(_, source)| source.clone())
@@ -625,7 +626,7 @@ fn current_versions(
         .collect()
 }
 
-pub(crate) fn download(details: &ExtensionDetails, directory: &Path) -> Result<tempfile::TempDir> {
+pub fn download(details: &ExtensionDetails, directory: &Path) -> Result<tempfile::TempDir> {
     let url = reqwest::Url::parse(
         details
             .download_url
@@ -749,7 +750,7 @@ fn extract(data: &[u8], directory: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn install(stage: &tempfile::TempDir, directory: &Path, name: &str) -> Result<()> {
+pub fn install(stage: &tempfile::TempDir, directory: &Path, name: &str) -> Result<()> {
     let package = stage.path().join("package");
     let extension = Extension::load(&package)?;
     if extension.name != name {
@@ -765,11 +766,7 @@ pub(crate) fn install(stage: &tempfile::TempDir, directory: &Path, name: &str) -
     std::fs::rename(package, destination).map_err(|error| error.to_string())
 }
 
-pub(crate) fn update(
-    stage: &tempfile::TempDir,
-    directory: &Path,
-    expected: &Extension,
-) -> Result<()> {
+pub fn update(stage: &tempfile::TempDir, directory: &Path, expected: &Extension) -> Result<()> {
     let package = stage.path().join("package");
     let next = Extension::load(&package)?;
     let destination = directory.join(&expected.name);

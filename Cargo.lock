@@ -4817,13 +4817,11 @@ dependencies = [
  "muxy-ui",
  "resvg",
  "rustix 1.1.6",
- "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
  "xim-ctext",
  "zed-reqwest",
- "zip",
 ]
 
 [[package]]
@@ -4915,6 +4913,8 @@ dependencies = [
  "muxy-client",
  "muxy-core",
  "muxy-protocol",
+ "rustix 1.1.6",
+ "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
