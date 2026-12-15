@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use muxy_core::tr;
 use muxy_protocol::{ProjectId, ServerPath};
-use muxy_ui::tr;
 
 use super::path_service::{DirectoryItem, TypedPathState, standardize};
 
@@ -11,16 +11,25 @@ type Check = dyn Fn(&str, u64) -> Result<TypedPathState, String> + Send + Sync;
 type Create = dyn Fn(&str, u64) -> Result<(), String> + Send + Sync;
 
 #[derive(Clone)]
-pub(crate) struct RemoteFolders {
-    pub(crate) name: String,
-    pub(crate) home: String,
+pub struct RemoteFolders {
+    pub name: String,
+    pub home: String,
     list: Arc<List>,
     check: Arc<Check>,
     create: Arc<Create>,
 }
 
+impl std::fmt::Debug for RemoteFolders {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteFolders")
+            .field("name", &self.name)
+            .field("home", &self.home)
+            .finish_non_exhaustive()
+    }
+}
+
 impl RemoteFolders {
-    pub(crate) fn new(
+    pub fn new(
         name: String,
         home: &str,
         list: impl Fn(&str) -> Result<Vec<DirectoryItem>, String> + Send + Sync + 'static,
@@ -36,7 +45,7 @@ impl RemoteFolders {
         }
     }
 
-    pub(crate) fn through(
+    pub fn through(
         client: muxy_client::Client,
         name: String,
         project: Option<ProjectId>,
@@ -112,16 +121,16 @@ impl RemoteFolders {
         )
     }
 
-    pub(crate) fn list(&self, path: &str) -> Result<Vec<DirectoryItem>, String> {
+    pub fn list(&self, path: &str) -> Result<Vec<DirectoryItem>, String> {
         (self.list)(path)
     }
 
-    pub(crate) fn check(&self, path: &str, job: u64) -> Result<TypedPathState, String> {
+    pub fn check(&self, path: &str, job: u64) -> Result<TypedPathState, String> {
         validate(path)?;
         (self.check)(path, job)
     }
 
-    pub(crate) fn create(&self, path: &str, job: u64) -> Result<(), String> {
+    pub fn create(&self, path: &str, job: u64) -> Result<(), String> {
         validate(path)?;
         (self.create)(path, job)
     }

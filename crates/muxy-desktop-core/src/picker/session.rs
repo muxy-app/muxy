@@ -1,11 +1,11 @@
-use muxy_ui::l10n::tr_key;
+use muxy_core::tr_key;
 
 use super::navigator::Navigator;
 use super::path_service::{DirectoryItem, PathService, PathState, TypedPathState};
 use crate::picker::search::{SearchResult, Snapshot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InputMode {
+pub enum InputMode {
     FolderSearch,
     Path,
 }
@@ -30,7 +30,7 @@ impl InputMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LoadState {
+pub enum LoadState {
     Loading { shows_message: bool },
     Loaded,
     Failed,
@@ -46,22 +46,23 @@ impl LoadState {
     }
 }
 
-pub(crate) struct Session {
-    pub(crate) input: String,
-    pub(crate) rows: Vec<DirectoryItem>,
-    pub(crate) search_results: Vec<SearchResult>,
+#[derive(Debug)]
+pub struct Session {
+    pub input: String,
+    pub rows: Vec<DirectoryItem>,
+    pub search_results: Vec<SearchResult>,
     pub(crate) folder_search_is_truncated: bool,
     pub(crate) folder_search_has_more_results: bool,
-    pub(crate) highlighted_index: Option<usize>,
-    pub(crate) load_state: LoadState,
-    pub(crate) project_paths: Vec<String>,
-    pub(crate) search_root_path: String,
-    pub(crate) path_service: PathService,
+    pub highlighted_index: Option<usize>,
+    pub load_state: LoadState,
+    pub project_paths: Vec<String>,
+    pub search_root_path: String,
+    pub path_service: PathService,
     pub(crate) remote: bool,
 }
 
 impl Session {
-    pub(crate) fn new(default_display_path: &str, project_paths: Vec<String>) -> Self {
+    pub fn new(default_display_path: &str, project_paths: Vec<String>) -> Self {
         let path_service = PathService::default();
         let search_root_path =
             super::path_service::standardize(&path_service.expanded_path(default_display_path));
@@ -82,7 +83,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn remote(home: &str, project_paths: Vec<String>) -> Self {
+    pub fn remote(home: &str, project_paths: Vec<String>) -> Self {
         let home = super::path_service::standardize(home);
         let mut session = Self::new(&home, project_paths);
         session.path_service.home_directory.clone_from(&home);
@@ -91,18 +92,18 @@ impl Session {
         session
     }
 
-    pub(crate) fn input_mode(&self) -> InputMode {
+    pub fn input_mode(&self) -> InputMode {
         if self.remote {
             return InputMode::Path;
         }
         InputMode::resolve(&self.input)
     }
 
-    pub(crate) fn search_query(&self) -> &str {
+    pub fn search_query(&self) -> &str {
         self.input.trim()
     }
 
-    pub(crate) fn path_state(&self) -> PathState {
+    pub fn path_state(&self) -> PathState {
         if !self.remote {
             return self.path_service.state(&self.input);
         }
@@ -134,7 +135,7 @@ impl Session {
         self.search_results.get(self.highlighted_index?)
     }
 
-    pub(crate) fn confirmation_path(&self) -> Option<String> {
+    pub fn confirmation_path(&self) -> Option<String> {
         match self.input_mode() {
             InputMode::FolderSearch => self
                 .highlighted_search_result()
@@ -143,14 +144,14 @@ impl Session {
         }
     }
 
-    pub(crate) fn typed_path_state(&self) -> TypedPathState {
+    pub fn typed_path_state(&self) -> TypedPathState {
         if self.remote {
             return TypedPathState::Directory;
         }
         PathService::typed_path_state(&self.path_state().standardized_confirm_path)
     }
 
-    pub(crate) fn is_existing_project(&self) -> bool {
+    pub fn is_existing_project(&self) -> bool {
         let Some(path) = self.confirmation_path() else {
             return false;
         };
@@ -159,7 +160,7 @@ impl Session {
             .any(|project| super::path_service::standardize(project) == path)
     }
 
-    pub(crate) fn top_right_action_title(&self) -> &'static str {
+    pub fn top_right_action_title(&self) -> &'static str {
         if self.is_existing_project() {
             return tr_key!("Open Project");
         }
@@ -173,7 +174,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn ghost_text(&self) -> String {
+    pub fn ghost_text(&self) -> String {
         if self.input_mode() != InputMode::Path {
             return String::new();
         }
@@ -185,7 +186,7 @@ impl Session {
         self.rows.iter().filter(|row| !row.is_parent())
     }
 
-    pub(crate) fn shows_unavailable_state(&self) -> bool {
+    pub fn shows_unavailable_state(&self) -> bool {
         match self.input_mode() {
             InputMode::FolderSearch => self.search_results.is_empty(),
             InputMode::Path => {
@@ -194,7 +195,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn set_input(&mut self, input: impl Into<String>) {
+    pub fn set_input(&mut self, input: impl Into<String>) {
         self.input = input.into();
         self.rows.clear();
         self.search_results.clear();
@@ -204,7 +205,7 @@ impl Session {
         };
     }
 
-    pub(crate) fn show_loading_message(&mut self) {
+    pub fn show_loading_message(&mut self) {
         if self.load_state.is_loading() {
             self.load_state = LoadState::Loading {
                 shows_message: true,
@@ -212,13 +213,13 @@ impl Session {
         }
     }
 
-    pub(crate) fn select_row(&mut self, index: usize) {
+    pub fn select_row(&mut self, index: usize) {
         if index < self.active_row_count() {
             self.highlighted_index = Some(index);
         }
     }
 
-    pub(crate) fn apply_search_snapshot(&mut self, snapshot: Snapshot) {
+    pub fn apply_search_snapshot(&mut self, snapshot: Snapshot) {
         self.load_state = if snapshot.read_failed {
             LoadState::Failed
         } else {
@@ -230,7 +231,7 @@ impl Session {
         self.highlighted_index = (!self.search_results.is_empty()).then_some(0);
     }
 
-    pub(crate) fn apply_directory_snapshot(&mut self, rows: Vec<DirectoryItem>, read_failed: bool) {
+    pub fn apply_directory_snapshot(&mut self, rows: Vec<DirectoryItem>, read_failed: bool) {
         self.load_state = if read_failed {
             LoadState::Failed
         } else {
@@ -240,14 +241,14 @@ impl Session {
         self.rows = rows;
     }
 
-    pub(crate) fn go_back(&mut self) {
+    pub fn go_back(&mut self) {
         if self.input_mode() != InputMode::Path {
             return;
         }
         self.go_up();
     }
 
-    pub(crate) fn complete_highlighted(&mut self) {
+    pub fn complete_highlighted(&mut self) {
         if let Some(result) = self.highlighted_search_result() {
             let path = self.path_service.abbreviated_display_path(&result.path);
             self.set_input(path);
@@ -261,7 +262,7 @@ impl Session {
         self.set_input(completed);
     }
 
-    pub(crate) fn activate(&mut self, item: &DirectoryItem) {
+    pub fn activate(&mut self, item: &DirectoryItem) {
         self.descend(item);
     }
 

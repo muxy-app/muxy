@@ -28,6 +28,7 @@ use super::{
     tab_activity,
 };
 use muxy_core::capability::Feature;
+use muxy_desktop_core::picker::path_service::natural_compare;
 use muxy_ui::accessibility::hidden_button;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
@@ -733,8 +734,7 @@ impl AppModel {
             ProjectOrder::Manual => {}
             ProjectOrder::Name | ProjectOrder::NameDescending => {
                 projects.sort_by(|left, right| {
-                    let order =
-                        crate::picker::path_service::natural_compare(&left.name, &right.name);
+                    let order = natural_compare(&left.name, &right.name);
                     if self.appearance.sidebar_project_order == ProjectOrder::NameDescending {
                         order.reverse()
                     } else {

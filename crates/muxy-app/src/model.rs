@@ -69,6 +69,7 @@ use muxy_app_core::{
     WindowBounds, restore, store,
 };
 use muxy_client::ClientEvent;
+use muxy_desktop_core::picker::search::SearchService;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
@@ -221,7 +222,7 @@ pub(crate) struct AppModel {
     #[cfg(test)]
     pub(crate) window_move_cancels: usize,
     pub(crate) overlay_subscription: Option<Subscription>,
-    pub(crate) picker_search: crate::picker::search::SearchService,
+    pub(crate) picker_search: SearchService,
     pub(crate) navigation: crate::navigation::Navigation,
     pub(crate) configuration_error: Option<String>,
     dismissed_banners: [Option<String>; 2],
@@ -822,7 +823,7 @@ impl AppModel {
             #[cfg(test)]
             window_move_cancels: 0,
             overlay_subscription: None,
-            picker_search: crate::picker::search::SearchService::default(),
+            picker_search: SearchService::default(),
             navigation: crate::navigation::Navigation::default(),
             configuration_error,
             dismissed_banners: [None, None],
