@@ -4867,6 +4867,7 @@ dependencies = [
  "procwatch",
  "raw-window-handle",
  "rune",
+ "x11rb",
 ]
 
 [[package]]
