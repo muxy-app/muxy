@@ -1,5 +1,6 @@
 mod input;
 mod stream;
+mod window;
 
 use std::io::Write;
 use std::path::Path;
@@ -32,8 +33,12 @@ impl Panel {
             graphics: terminal.graphics()?,
             reason: None,
         });
+        Ok(Self::from_grid(grid, cell))
+    }
+
+    fn from_grid(grid: RunGrid, cell: Cell) -> Self {
         let pane = Pane::new(&grid, cell, None, |_| Placement::Tracked);
-        Ok(Self { grid, pane })
+        Self { grid, pane }
     }
 
     fn apply(&mut self, frame: &ScreenFrame) {
@@ -101,12 +106,7 @@ impl Bench {
         if overlay && count != 4 {
             return Err("use 4 panes for the panel comparison".into());
         }
-        let side: u16 = match count {
-            1 => 1,
-            4 => 2,
-            9 => 3,
-            _ => return Err("use 1, 4 or 9 panes".into()),
-        };
+        let side = grid_side(count)?;
         let cell = Cell::new(11.0, SCALE, 0.0);
         let mut terminals = (0..count)
             .map(|_| Terminal::new(SIZE, 0))
@@ -287,12 +287,28 @@ impl Bench {
     }
 }
 
+fn grid_side(count: usize) -> Result<u16> {
+    match count {
+        1 => Ok(1),
+        4 => Ok(2),
+        9 => Ok(3),
+        _ => Err("use 1, 4 or 9 panes".into()),
+    }
+}
+
 pub(super) fn run(name: &str) -> Result<()> {
     if cfg!(debug_assertions) {
         return Err("use --release".into());
     }
     if name == "rebuilds" {
         return input::run();
+    }
+    if name == "window" {
+        return window::run();
+    }
+    #[cfg(feature = "tooling")]
+    if name == "--snap" {
+        return window::preview();
     }
     let count = std::env::args()
         .nth(2)
