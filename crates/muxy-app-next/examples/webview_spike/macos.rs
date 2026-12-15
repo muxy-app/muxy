@@ -1,7 +1,10 @@
+use std::ptr::{self, NonNull};
 use std::time::Duration;
 
-use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSCursor, NSView};
+use block2::RcBlock;
+use objc2::rc::Retained;
+use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2_app_kit::{NSApplication, NSCursor, NSEvent, NSEventMask, NSEventModifierFlags, NSView};
 use objc2_foundation::{NSRect, NSString};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -28,7 +31,7 @@ struct State {
     cursor: &'static str,
 }
 
-fn attach(slot: &NativeView) -> Result<(), String> {
+fn attach(slot: &NativeView) -> Result<Retained<WKWebView>, String> {
     let main = MainThreadMarker::new().ok_or("WebKit requires the main thread")?;
     let handle = slot.window_handle().map_err(|error| error.to_string())?;
     let RawWindowHandle::AppKit(raw) = handle.as_raw() else {
@@ -41,8 +44,54 @@ fn attach(slot: &NativeView) -> Result<(), String> {
             WKWebView::initWithFrame_configuration(WKWebView::alloc(main), NSRect::ZERO, &config);
         host.addSubview(&page);
         page.loadHTMLString_baseURL(&NSString::from_str(super::PAGE), None);
+        Ok(page)
     }
-    Ok(())
+}
+
+fn new_tab(state: &mut State, _: &mut rune::Tx) {
+    state.tabs += 1;
+}
+
+fn route(page: &WKWebView, handle: &rune::AppHandle<State>, event: &NSEvent) -> bool {
+    let mask = NSEventModifierFlags::Command
+        | NSEventModifierFlags::Shift
+        | NSEventModifierFlags::Control
+        | NSEventModifierFlags::Option;
+    if event.modifierFlags() & mask != NSEventModifierFlags::Command
+        || page.isHiddenOrHasHiddenAncestor()
+    {
+        return false;
+    }
+    let Some(window) = page.window() else {
+        return false;
+    };
+    if !window.isKeyWindow()
+        || event.window(page.mtm()).as_ref() != Some(&window)
+        || !window.firstResponder().is_some_and(|r| {
+            r.downcast_ref::<NSView>()
+                .is_some_and(|v| v.isDescendantOf(page))
+        })
+    {
+        return false;
+    }
+    let action = match event
+        .charactersIgnoringModifiers()
+        .as_deref()
+        .map(ToString::to_string)
+        .as_deref()
+    {
+        Some("t") => {
+            handle.update(new_tab);
+            return true;
+        }
+        Some("a") => sel!(selectAll:),
+        Some("c") => sel!(copy:),
+        Some("v") => sel!(paste:),
+        _ => return false,
+    };
+    unsafe {
+        NSApplication::sharedApplication(page.mtm()).sendAction_to_from(action, Some(page), None)
+    }
 }
 
 fn cursor() -> &'static str {
@@ -164,17 +213,32 @@ pub(super) fn run() -> Result<(), String> {
         std::mem::replace(&mut state.cursor, next) != next
     });
     let mut state = State::default();
-    attach(&state.slot)?;
+    let page = attach(&state.slot)?;
     state.cursor = cursor();
     let shortcut = "cmd+t".parse().map_err(|_| "Invalid shortcut")?;
-    spec.with_state(state)
-        .standard_menus()
-        .menu_item(
-            MenuItem::new("New tab", |s: &mut State, _| s.tabs += 1)
-                .menu("File")
-                .key_equivalent(shortcut),
-        )
-        .try_run()
+    let app = spec.with_state(state).standard_menus().menu_item(
+        MenuItem::new("New tab", new_tab)
+            .menu("File")
+            .key_equivalent(shortcut),
+    );
+    if std::env::args().nth(2).as_deref() != Some("route") {
+        return app.try_run();
+    }
+    let handle = app.handle();
+    let monitor = RcBlock::new(move |event: NonNull<NSEvent>| {
+        if route(&page, &handle, unsafe { event.as_ref() }) {
+            ptr::null_mut()
+        } else {
+            event.as_ptr()
+        }
+    });
+    let token = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &monitor)
+    }
+    .ok_or("Could not monitor local keys")?;
+    let result = app.try_run();
+    unsafe { NSEvent::removeMonitor(&token) };
+    result
 }
 
 #[test]
