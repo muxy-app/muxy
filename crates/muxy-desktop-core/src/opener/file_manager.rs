@@ -4,7 +4,7 @@ use std::path::Path;
 const SERVICE: &str = "org.freedesktop.FileManager1";
 
 pub fn select(file: &Path) -> io::Result<()> {
-    let uri = ashpd::url::Url::from_file_path(file).map_err(|()| {
+    let uri = reqwest::Url::from_file_path(file).map_err(|()| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
             "a file manager shows absolute paths only",

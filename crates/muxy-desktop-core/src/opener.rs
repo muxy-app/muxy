@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -7,6 +8,8 @@ use std::time::Duration;
 #[cfg(target_os = "macos")]
 use std::time::Instant;
 
+#[cfg(target_os = "linux")]
+pub mod file_manager;
 mod process;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Shell calls that open and reveal files")]
@@ -14,7 +17,7 @@ mod shell;
 
 use muxy_app_core::opener::{FileLocation, OpenContext, OpenRequest, Registry, Target};
 use muxy_core::worker::WorkerPool;
-use muxy_ui::tr;
+use muxy_core::{tr, tr_key};
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
@@ -22,27 +25,27 @@ mod tests;
 
 const FINDER: &str = "com.apple.finder";
 
-pub(crate) const FILE_MANAGER: &str = if cfg!(target_os = "macos") {
+pub const FILE_MANAGER: &str = if cfg!(target_os = "macos") {
     "Finder"
 } else {
-    muxy_ui::l10n::tr_key!("File manager")
+    tr_key!("File manager")
 };
 
-pub(crate) fn reveal_label() -> gpui::SharedString {
-    muxy_ui::l10n::translate(reveal_key())
+pub fn reveal_label() -> Cow<'static, str> {
+    muxy_core::l10n::translate(reveal_key())
 }
 
-pub(crate) fn reveal_key() -> &'static str {
+pub fn reveal_key() -> &'static str {
     if cfg!(target_os = "macos") {
-        muxy_ui::l10n::tr_key!("Reveal in Finder")
+        tr_key!("Reveal in Finder")
     } else if cfg!(windows) {
-        muxy_ui::l10n::tr_key!("Show in File Explorer")
+        tr_key!("Show in File Explorer")
     } else {
-        muxy_ui::l10n::tr_key!("Show in File Manager")
+        tr_key!("Show in File Manager")
     }
 }
 
-pub(crate) fn browse_label() -> gpui::SharedString {
+pub fn browse_label() -> Cow<'static, str> {
     if cfg!(target_os = "macos") {
         tr!("Finder…")
     } else {
@@ -50,7 +53,7 @@ pub(crate) fn browse_label() -> gpui::SharedString {
     }
 }
 
-pub(crate) fn submit<T: Send + 'static>(
+pub fn submit<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> io::Result<async_channel::Receiver<T>> {
     static WORKERS: OnceLock<Result<WorkerPool, String>> = OnceLock::new();
@@ -67,7 +70,7 @@ pub(crate) fn submit<T: Send + 'static>(
     Ok(receive)
 }
 
-pub(crate) fn resolve(text: &str, context: &OpenContext) -> Option<Target> {
+pub fn resolve(text: &str, context: &OpenContext) -> Option<Target> {
     Target::web_url(text).or_else(|| {
         if context.server != muxy_app_core::ServerId::local() {
             return None;
@@ -77,7 +80,7 @@ pub(crate) fn resolve(text: &str, context: &OpenContext) -> Option<Target> {
     })
 }
 
-pub(crate) fn project_file(path: &Path, project: &Path) -> Option<String> {
+pub fn project_file(path: &Path, project: &Path) -> Option<String> {
     let path = path.canonicalize().ok()?;
     if !path.is_file() {
         return None;
@@ -112,7 +115,7 @@ fn registry() -> &'static Registry<Handler> {
     })
 }
 
-pub(crate) fn open(
+pub fn open(
     request: &OpenRequest,
     settings: &muxy_app_core::settings::OpenerSettings,
 ) -> io::Result<()> {
@@ -186,7 +189,7 @@ impl Launch {
 fn launch(launch: &Launch) -> io::Result<()> {
     #[cfg(target_os = "linux")]
     if let Some(file) = &launch.select
-        && muxy_ui::file_manager::select(file).is_ok()
+        && file_manager::select(file).is_ok()
     {
         return Ok(());
     }
@@ -223,7 +226,7 @@ fn missing(program: &Path, error: io::Error) -> io::Error {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
+pub fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
     let mut args = Vec::new();
     if let Some(app) = app {
         args.extend([OsString::from("-a"), app.as_os_str().to_owned()]);
@@ -233,7 +236,7 @@ pub(crate) fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-pub(crate) fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
+pub fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
     match app {
         Some(app) => Command::new(app)
             .arg(url)
@@ -245,7 +248,7 @@ pub(crate) fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
+pub fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
     match app {
         Some(app) => launch(&Launch::program(
             "gio",
@@ -256,32 +259,34 @@ pub(crate) fn open_url(url: &str, app: Option<&Path>) -> io::Result<()> {
 }
 
 #[derive(Debug)]
-pub(crate) struct WebBrowser {
+pub struct WebBrowser {
     pub name: String,
     pub path: PathBuf,
 }
 
-pub(crate) fn web_browsers() -> &'static [WebBrowser] {
+pub fn web_browsers(
+    installed_browsers: impl FnOnce() -> Vec<(String, PathBuf)>,
+) -> &'static [WebBrowser] {
     static BROWSERS: OnceLock<Vec<WebBrowser>> = OnceLock::new();
     BROWSERS.get_or_init(|| {
-        muxy_ui::browser::installed_browsers()
+        installed_browsers()
             .into_iter()
             .map(|(name, path)| WebBrowser { name, path })
             .collect()
     })
 }
 
-pub(crate) fn open_with_default_app(path: &Path) -> io::Result<()> {
+pub fn open_with_default_app(path: &Path) -> io::Result<()> {
     launch(&Launch::system([path.as_os_str().to_owned()]))
 }
 
 #[cfg(not(windows))]
-pub(crate) fn open_in_text_editor(path: &Path) -> io::Result<()> {
+pub fn open_in_text_editor(path: &Path) -> io::Result<()> {
     launch(&Launch::text_editor(path))
 }
 
 #[cfg(windows)]
-pub(crate) fn open_in_text_editor(path: &Path) -> io::Result<()> {
+pub fn open_in_text_editor(path: &Path) -> io::Result<()> {
     Command::new("notepad.exe")
         .arg(path)
         .spawn()
@@ -289,7 +294,7 @@ pub(crate) fn open_in_text_editor(path: &Path) -> io::Result<()> {
         .map_err(|error| missing(Path::new("notepad.exe"), error))
 }
 
-pub(crate) fn reveal(path: &Path) -> io::Result<()> {
+pub fn reveal(path: &Path) -> io::Result<()> {
     let existing = path.ancestors().find(|path| path.exists()).unwrap_or(path);
     launch(&finder(existing))
 }
@@ -316,7 +321,7 @@ struct Editor {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct ProjectApp {
+pub struct ProjectApp {
     pub id: String,
     pub name: String,
     pub path: PathBuf,
@@ -329,13 +334,13 @@ impl AsRef<ProjectApp> for ProjectApp {
 }
 
 impl ProjectApp {
-    pub(crate) fn is_file_manager(&self) -> bool {
+    pub fn is_file_manager(&self) -> bool {
         self.id == FINDER
     }
 }
 
 #[cfg(not(test))]
-pub(crate) fn project_apps() -> Vec<ProjectApp> {
+pub fn project_apps() -> Vec<ProjectApp> {
     project_apps_from(editors())
 }
 
@@ -358,7 +363,7 @@ fn project_apps_from(editors: &[Editor]) -> Vec<ProjectApp> {
         .collect()
 }
 
-pub(crate) fn default_project_app<'a, T: AsRef<ProjectApp>>(
+pub fn default_project_app<'a, T: AsRef<ProjectApp>>(
     apps: &'a [T],
     chosen: Option<&str>,
 ) -> Option<&'a T> {
@@ -368,7 +373,7 @@ pub(crate) fn default_project_app<'a, T: AsRef<ProjectApp>>(
         .or_else(|| apps.first())
 }
 
-pub(crate) fn open_project(directory: &Path, app: &str) -> io::Result<()> {
+pub fn open_project(directory: &Path, app: &str) -> io::Result<()> {
     open_project_with(directory, app, editors(), launch)
 }
 

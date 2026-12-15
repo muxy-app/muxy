@@ -51,6 +51,7 @@ windows-core = "0.62"
 polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+muxy-desktop-core = { path = "../muxy-desktop-core" }
 polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false, features = ["webkit-dynamic"] }
 ashpd = { version = "0.11", default-features = false, features = ["async-std", "wayland", "raw_handle"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }

@@ -4917,6 +4917,8 @@ dependencies = [
  "muxy-protocol",
  "serde_json",
  "tempfile",
+ "windows 0.62.2",
+ "zbus",
  "zed-reqwest",
 ]
 
@@ -5002,6 +5004,7 @@ dependencies = [
  "image",
  "libloading",
  "muxy-core",
+ "muxy-desktop-core",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-graphics",

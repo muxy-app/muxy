@@ -9,6 +9,7 @@ use gpui::{Context, Entity, Pixels, Point, Subscription, Task, Window};
 use muxy_app_core::browser::BrowserPane;
 use muxy_app_core::{PaneContent, PaneId, ProjectId, Tab};
 use muxy_core::capability::Feature;
+use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
 use muxy_ui::tr;
 
@@ -605,7 +606,10 @@ impl AppModel {
                     tr!("Open in Default Browser"),
                     Command::OpenInBrowser(pane, None),
                 )];
-                for (index, app) in crate::opener::web_browsers().iter().enumerate() {
+                for (index, app) in crate::opener::web_browsers(installed_browsers)
+                    .iter()
+                    .enumerate()
+                {
                     let item =
                         Item::action(app.name.clone(), Command::OpenInBrowser(pane, Some(index)));
                     items.push(if index == 0 { item.separated() } else { item });
@@ -654,7 +658,7 @@ impl AppModel {
             return;
         };
         let app = index.and_then(|index| {
-            crate::opener::web_browsers()
+            crate::opener::web_browsers(installed_browsers)
                 .get(index)
                 .map(|app| app.path.clone())
         });
