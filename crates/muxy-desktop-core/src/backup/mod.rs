@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 
 use muxy_app_core::backup::{ImportReport, Result};
 use muxy_app_core::settings::{Settings, TerminalSettings};
-use muxy_ui::tr;
+use muxy_core::tr;
 
-pub(crate) use mobile::apply_mobile_settings;
-pub(crate) use transaction::{apply_pending, cancel_pending, stage};
+pub use mobile::apply_mobile_settings;
+pub use transaction::{apply_pending, cancel_pending, stage};
 
 pub(super) const ROOTS: &[&str] = &[
     "settings.toml",
@@ -55,17 +55,25 @@ pub(super) enum Restore {
     Merge,
 }
 
-pub(crate) struct PreparedImport {
+pub struct PreparedImport {
     pub(super) files: Files,
     pub(super) restore: Restore,
-    pub(crate) summary: String,
+    pub summary: String,
     attention: Vec<String>,
     extensions: Option<extensions::Copies>,
 }
 
+impl std::fmt::Debug for PreparedImport {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PreparedImport")
+            .finish_non_exhaustive()
+    }
+}
+
 type LegacyExtensions<'a> = Option<(&'a Path, &'a dyn Fn(&str) -> bool)>;
 
-pub(crate) fn prepare_installed(profile: &Path) -> Result<PreparedImport> {
+pub fn prepare_installed(profile: &Path) -> Result<PreparedImport> {
     let root = extensions::legacy_root();
     prepare_from(
         profile,
@@ -75,14 +83,22 @@ pub(crate) fn prepare_installed(profile: &Path) -> Result<PreparedImport> {
     )
 }
 
-pub(crate) struct LegacyProjects {
-    pub(crate) state: muxy_app_core::AppState,
-    pub(crate) settings: Settings,
+pub struct LegacyProjects {
+    pub state: muxy_app_core::AppState,
+    pub settings: Settings,
     report: ImportReport,
 }
 
+impl std::fmt::Debug for LegacyProjects {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LegacyProjects")
+            .finish_non_exhaustive()
+    }
+}
+
 impl LegacyProjects {
-    pub(crate) fn summary(&self, projects: usize, workspaces: usize) -> Result<String> {
+    pub fn summary(&self, projects: usize, workspaces: usize) -> Result<String> {
         let mut summary = tr!(
             "Added %lld projects and %lld workspaces from Muxy 1.x. Projects, tabs, and workspaces you already had are unchanged.",
             projects,
@@ -94,11 +110,11 @@ impl LegacyProjects {
     }
 }
 
-pub(crate) fn installed_projects() -> Result<LegacyProjects> {
+pub fn installed_projects() -> Result<LegacyProjects> {
     projects_from(&legacy_directory()?)
 }
 
-pub(crate) fn projects_from(source: &Path) -> Result<LegacyProjects> {
+pub fn projects_from(source: &Path) -> Result<LegacyProjects> {
     let files = archive::collect(source, LEGACY_PROJECTS)?;
     let mut settings = Settings::default();
     let (state, report) = muxy_app_core::backup::import_projects(
@@ -131,7 +147,7 @@ fn installed_legacy() -> Result<Option<PathBuf>> {
     Ok(path.is_dir().then_some(path))
 }
 
-pub(crate) fn migrate_installed(profile: &Path) -> Result<Option<String>> {
+pub fn migrate_installed(profile: &Path) -> Result<Option<String>> {
     if std::env::var_os("MUXY_DIR").is_some() {
         return Ok(None);
     }
@@ -185,11 +201,7 @@ fn migrate_into(
     }))
 }
 
-pub(crate) fn export(
-    profile: &Path,
-    destination: &Path,
-    state: &muxy_app_core::AppState,
-) -> Result<()> {
+pub fn export(profile: &Path, destination: &Path, state: &muxy_app_core::AppState) -> Result<()> {
     let native = profile.join("terminal.toml").try_exists()?;
     let roots: Vec<_> = ROOTS
         .iter()
@@ -219,7 +231,7 @@ pub(crate) fn export(
     archive::write(destination, &files, Restore::Complete)
 }
 
-pub(crate) fn prepare(profile: &Path, source: &Path) -> Result<PreparedImport> {
+pub fn prepare(profile: &Path, source: &Path) -> Result<PreparedImport> {
     prepare_from(profile, source, None)
 }
 
