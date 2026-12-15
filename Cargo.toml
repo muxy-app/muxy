@@ -25,7 +25,7 @@ muxy-client = ["muxy-core", "muxy-protocol"]
 muxy-cli = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core"]
 muxy-app = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-ui"]
 muxy-ui = ["muxy-core"]
-muxy-app-next = ["muxy-ui-next"]
+muxy-app-next = ["muxy-core", "muxy-ui-next"]
 muxy-ui-next = []
 muxy-mobile = ["muxy-client", "muxy-protocol"]
 

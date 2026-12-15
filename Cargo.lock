@@ -4853,6 +4853,7 @@ dependencies = [
 name = "muxy-app-next"
 version = "2.0.0-beta-0"
 dependencies = [
+ "muxy-core",
  "muxy-ui-next",
  "rune",
 ]

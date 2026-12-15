@@ -17,6 +17,7 @@ path = "src/main.rs"
 tooling = ["rune/tooling"]
 
 [dependencies]
+muxy-core = { path = "../muxy-core" }
 muxy-ui-next = { path = "../muxy-ui-next" }
 rune.workspace = true
 
