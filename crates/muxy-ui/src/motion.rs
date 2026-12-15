@@ -62,7 +62,7 @@ fn ease_in_out(progress: f32) -> f32 {
     let mut low = 0.0;
     let mut high = 1.0;
     for _ in 0..16 {
-        let time = (low + high) * 0.5;
+        let time = f32::midpoint(low, high);
         let inverse = 1.0 - time;
         let x = 3.0 * inverse * inverse * time * 0.42
             + 3.0 * inverse * time * time * 0.58
@@ -73,7 +73,7 @@ fn ease_in_out(progress: f32) -> f32 {
             high = time;
         }
     }
-    let time = (low + high) * 0.5;
+    let time = f32::midpoint(low, high);
     3.0 * (1.0 - time) * time * time + time * time * time
 }
 
