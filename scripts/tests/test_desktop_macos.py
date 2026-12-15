@@ -50,7 +50,7 @@ class DesktopMacosTests(unittest.TestCase):
                 self.doCleanups()
 
     def test_any_failed_check_stops_the_guard(self):
-        for failed_step in range(3):
+        for failed_step in range(4):
             with self.subTest(failed_step=failed_step):
                 run, _ = self.environment()
                 run.side_effect = [None] * failed_step + [subprocess.CalledProcessError(1, "check")]
@@ -64,6 +64,7 @@ class DesktopMacosTests(unittest.TestCase):
         GUARD.main()
         commands = [call.args[0] for call in run.call_args_list]
         self.assertEqual(commands, [
+            [sys.executable, "scripts/check-desktop-core-deps.py"],
             [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
             ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"],
             ["cargo", "test", "--locked", "--workspace", "--all-features", "--tests", "--timings"],

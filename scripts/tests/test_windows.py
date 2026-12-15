@@ -50,7 +50,7 @@ class WindowsTests(unittest.TestCase):
                 self.doCleanups()
 
     def test_any_failed_check_stops_the_run(self):
-        for failed_step in range(3):
+        for failed_step in range(4):
             with self.subTest(failed_step=failed_step):
                 run = self.environment()
                 run.side_effect = [None] * failed_step + [subprocess.CalledProcessError(1, "check")]

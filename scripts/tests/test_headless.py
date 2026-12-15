@@ -20,6 +20,7 @@ def module(name):
 
 
 HEADLESS = module("check-headless")
+DESKTOP_CORE = module("check-desktop-core-deps")
 AUDIT = module("audit-linux")
 SMOKE = module("smoke-headless")
 
@@ -94,6 +95,23 @@ class HeadlessTests(unittest.TestCase):
                 bad["packages"][2]["dependencies"].append({"name": dependency})
                 with self.assertRaisesRegex(ValueError, "desktop dependency"):
                     HEADLESS.packages(bad)
+
+    def test_desktop_core_rejects_transitive_ui_build_dependencies_on_other_targets(self):
+        edge = {"name": "alias", "pkg": "ui", "dep_kinds": [{"kind": "dev"}]}
+        metadata = {
+            "workspace_members": ["core", "shared"],
+            "packages": [{"id": "core", "name": "muxy-desktop-core"}, {"id": "shared", "name": "muxy-app-core"},
+                         {"id": "ui", "name": "rune-kit"}],
+            "resolve": {"nodes": [
+                {"id": "core", "deps": [{"pkg": "shared", "dep_kinds": [{"kind": None}]}]},
+                {"id": "shared", "deps": [edge]},
+                {"id": "ui", "deps": []},
+            ]},
+        }
+        DESKTOP_CORE.check(metadata)
+        edge["dep_kinds"].append({"kind": "build", "target": "cfg(windows)"})
+        with self.assertRaisesRegex(ValueError, "rune-kit"):
+            DESKTOP_CORE.check(metadata)
 
     def test_elf_audit_rejects_wrong_architecture_libraries_and_glibc_floor(self):
         header = "Class: ELF64\nData: 2's complement, little endian\nMachine: AArch64\n"

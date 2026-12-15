@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TARGETS = ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"]
 PARTS = {
     "lint": [
+        [sys.executable, "scripts/check-desktop-core-deps.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
         ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"],
     ],
