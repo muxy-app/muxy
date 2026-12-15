@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::path::{Component, Path};
 
 use muxy_app_core::backup::Result;
-use muxy_ui::tr;
+use muxy_core::tr;
 use serde_json::Value;
 
 use super::{Files, MAX_BYTES, MAX_FILE_BYTES, ROOTS, Restore};

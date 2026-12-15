@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use muxy_app_core::backup::{ImportReport, Result};
+use muxy_core::tr;
 use muxy_protocol::RemoteAccessSettings;
-use muxy_ui::tr;
 use serde_json::{Map, Value};
 
 use super::{Files, archive};
@@ -72,7 +72,7 @@ pub(super) fn migrate(
     Ok(())
 }
 
-pub(crate) fn apply_mobile_settings(
+pub fn apply_mobile_settings(
     profile: &Path,
     apply: impl FnOnce(RemoteAccessSettings) -> Result<()>,
 ) -> Result<()> {

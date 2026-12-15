@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::Path;
 
 use muxy_app_core::backup::Result;
-use muxy_ui::tr;
+use muxy_core::tr;
 
 use super::{PENDING, PreparedImport, ROOTS, Restore, archive, extensions, validate_effective};
 
@@ -20,7 +20,7 @@ pub(super) fn applied_before(profile: &Path) -> bool {
     })
 }
 
-pub(crate) fn stage(profile: &Path, import: &PreparedImport) -> Result<()> {
+pub fn stage(profile: &Path, import: &PreparedImport) -> Result<()> {
     validate_effective(profile, &import.files, import.restore)?;
     let staged = extensions::stage(profile, import.extensions.as_ref())
         .and_then(|()| archive::write(&profile.join(PENDING), &import.files, import.restore));
@@ -30,7 +30,7 @@ pub(crate) fn stage(profile: &Path, import: &PreparedImport) -> Result<()> {
     staged
 }
 
-pub(crate) fn cancel_pending(profile: &Path) -> Result<()> {
+pub fn cancel_pending(profile: &Path) -> Result<()> {
     extensions::cancel(profile)?;
     match fs::remove_file(profile.join(PENDING)) {
         Ok(()) => Ok(()),
@@ -39,7 +39,7 @@ pub(crate) fn cancel_pending(profile: &Path) -> Result<()> {
     }
 }
 
-pub(crate) fn apply_pending(profile: &Path) -> Result<Option<String>> {
+pub fn apply_pending(profile: &Path) -> Result<Option<String>> {
     recover(profile)?;
     let pending = profile.join(PENDING);
     if !pending.try_exists()? {

@@ -4920,6 +4920,7 @@ dependencies = [
  "windows 0.62.2",
  "zbus",
  "zed-reqwest",
+ "zip",
 ]
 
 [[package]]
