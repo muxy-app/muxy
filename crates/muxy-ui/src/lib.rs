@@ -82,8 +82,4 @@ pub mod webview;
 )]
 pub mod browser;
 
-#[allow(
-    unsafe_code,
-    reason = "JavaScriptCore contexts confined to script threads"
-)]
-pub mod javascript;
+pub use muxy_desktop_core::javascript;
