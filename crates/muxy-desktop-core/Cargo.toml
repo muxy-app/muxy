@@ -34,7 +34,11 @@ zip = { version = "=9.5.0", default-features = false, features = ["deflate-flate
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.4", features = ["fs"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-javascript-core = { version = "=0.3.2", default-features = false, features = ["std", "JSBase", "JSContextRef", "JSObjectRef", "JSStringRef", "JSValueRef"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8"
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [target.'cfg(windows)'.dependencies]

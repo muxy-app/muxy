@@ -8,8 +8,7 @@ use std::ffi::{c_double, c_int, c_uint};
 use std::sync::OnceLock;
 
 use libloading::Library;
-
-use crate::tr;
+use muxy_core::tr;
 
 const LIBRARY: &str = "libjavascriptcoregtk-4.1.so.0";
 
