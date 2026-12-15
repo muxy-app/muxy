@@ -4,7 +4,6 @@ use crate::tr;
 pub enum AccessibilityRole {
     Group,
     Status,
-    Button,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -13,72 +12,21 @@ pub struct AccessibilityNode {
     pub role: AccessibilityRole,
     pub label: String,
     pub value: String,
-    pub focus_order: usize,
 }
 
-pub fn bridge_accessibility_model(
-    status: &str,
-    shortcut: &str,
-    pinned: bool,
-) -> Vec<AccessibilityNode> {
-    let definitions = [
-        (
-            "quick-terminal",
-            AccessibilityRole::Group,
-            tr!("Quick Terminal"),
-            String::new(),
-        ),
-        (
-            "quick-terminal-status",
-            AccessibilityRole::Status,
-            tr!("Quick Terminal status"),
-            status.to_owned(),
-        ),
-        (
-            "quick-terminal-shortcut",
-            AccessibilityRole::Button,
-            tr!("Quick Terminal shortcut"),
-            shortcut.to_owned(),
-        ),
-        (
-            "quick-terminal-settings",
-            AccessibilityRole::Button,
-            tr!("Open Quick Terminal settings"),
-            tr!("Opens Settings").to_string(),
-        ),
-        (
-            "quick-terminal-pin",
-            AccessibilityRole::Button,
-            if pinned {
-                tr!("Unpin Quick Terminal")
-            } else {
-                tr!("Pin Quick Terminal")
-            },
-            if pinned {
-                tr!("Stays open when it loses focus")
-            } else {
-                tr!("Hides when it loses focus")
-            }
-            .to_string(),
-        ),
-        (
-            "quick-terminal-close",
-            AccessibilityRole::Button,
-            tr!("Close Quick Terminal"),
-            tr!("Hides the panel").to_string(),
-        ),
-    ];
-    definitions
-        .into_iter()
-        .enumerate()
-        .map(
-            |(focus_order, (identifier, role, label, value))| AccessibilityNode {
-                identifier,
-                role,
-                label: label.to_string(),
-                value,
-                focus_order,
-            },
-        )
-        .collect()
+pub fn bridge_accessibility_model(status: &str) -> [AccessibilityNode; 2] {
+    [
+        AccessibilityNode {
+            identifier: "quick-terminal",
+            role: AccessibilityRole::Group,
+            label: tr!("Quick Terminal").to_string(),
+            value: String::new(),
+        },
+        AccessibilityNode {
+            identifier: "quick-terminal-status",
+            role: AccessibilityRole::Status,
+            label: tr!("Quick Terminal status").to_string(),
+            value: status.to_owned(),
+        },
+    ]
 }
