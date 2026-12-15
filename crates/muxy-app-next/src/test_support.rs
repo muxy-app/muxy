@@ -47,3 +47,84 @@ pub(crate) fn empty_boot() -> Result<Boot, AppError> {
         Requests::default(),
     ))
 }
+
+#[cfg(test)]
+pub(crate) use harness::*;
+
+#[cfg(test)]
+mod harness {
+    use std::time::Duration;
+
+    use muxy_app_core::store;
+    use muxy_desktop_core::boot::Update;
+    use rune::Tx;
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::desktop::{Desktop, dispatch};
+    use crate::state::messages::Msg;
+    use crate::state::timers::Clock;
+
+    pub(crate) struct FakeBoot {
+        pub(crate) boot: Boot,
+        pub(crate) requests: Requests,
+        pub(crate) profile: TempDir,
+    }
+
+    pub(crate) fn stub_boot(state: AppState) -> FakeBoot {
+        remote_boot(state, Vec::new())
+    }
+
+    #[allow(clippy::expect_used, reason = "Test profile setup")]
+    pub(crate) fn remote_boot(state: AppState, servers: Vec<ServerEntry>) -> FakeBoot {
+        let profile = tempfile::tempdir().expect("create test profile");
+        let requests = Requests::default();
+        let boot = boot(state, servers, profile.path(), Rc::clone(&requests));
+        FakeBoot {
+            boot,
+            requests,
+            profile,
+        }
+    }
+
+    pub(crate) struct Harness {
+        pub(crate) desktop: Desktop,
+        pub(crate) requests: Requests,
+        pub(crate) profile: TempDir,
+    }
+
+    impl Harness {
+        pub(crate) fn new(fake: FakeBoot) -> Self {
+            Self {
+                desktop: Desktop::new(fake.boot, Clock::Manual(Duration::ZERO), None),
+                requests: fake.requests,
+                profile: fake.profile,
+            }
+        }
+
+        pub(crate) fn send(&mut self, msg: Msg) {
+            dispatch(&mut self.desktop, msg, &mut Tx::default());
+        }
+
+        pub(crate) fn reply(&mut self, server: ServerId, generation: u64, update: Update) {
+            self.send(Msg::ingress(server, generation, update));
+        }
+
+        pub(crate) fn take_work(&mut self, server: ServerId) -> Vec<(u64, Work)> {
+            self.requests.borrow()[&server].try_iter().collect()
+        }
+
+        pub(crate) fn advance(&mut self, by: Duration) {
+            self.desktop.runner.clock.advance(by);
+            self.desktop.drain_timers(&mut Tx::default());
+        }
+
+        pub(crate) fn fail_next_save(&mut self) {
+            self.desktop.runner.fail_next_save = true;
+        }
+
+        pub(crate) fn reload(&self) -> Result<AppState, AppError> {
+            store::load(&self.desktop.runner.state_path)
+        }
+    }
+}

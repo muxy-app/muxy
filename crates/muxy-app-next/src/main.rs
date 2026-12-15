@@ -1,6 +1,6 @@
 mod desktop;
 mod state;
-#[cfg(feature = "tooling")]
+#[cfg(any(test, feature = "tooling"))]
 mod test_support;
 mod view;
 

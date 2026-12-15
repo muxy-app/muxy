@@ -250,3 +250,8 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
     }
     Changed::None
 }
+
+#[cfg(test)]
+mod tests {
+    mod timers;
+}

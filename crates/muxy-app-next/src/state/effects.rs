@@ -27,6 +27,8 @@ pub(crate) struct Runner {
     pub(crate) timers: Timers,
     pub(crate) clock: Clock,
     pub(crate) bridge: Option<Bridge>,
+    #[cfg(test)]
+    pub(crate) fail_next_save: bool,
 }
 
 impl Effect {
@@ -57,6 +59,8 @@ impl Runner {
             timers: Timers::default(),
             clock,
             bridge: None,
+            #[cfg(test)]
+            fail_next_save: false,
         }
     }
 
@@ -157,6 +161,10 @@ impl Runner {
             }
             Effect::Save(candidate, then) => {
                 self.timer(TimerKey::Save, None, tx);
+                #[cfg(test)]
+                if std::mem::take(&mut self.fail_next_save) {
+                    return Some(Msg::Stored(candidate, then, Err("save failed".into())));
+                }
                 let result =
                     store::save(&self.state_path, &candidate).map_err(|error| error.to_string());
                 return Some(Msg::Stored(candidate, then, result));
