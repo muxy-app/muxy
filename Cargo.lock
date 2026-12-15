@@ -7254,6 +7254,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
  "parley",
+ "png 0.18.1",
  "procwatch",
  "raw-window-handle",
  "rfd",
@@ -7389,6 +7390,7 @@ source = "git+https://github.com/anomalyco/rune?rev=94b4a29495934942b67edaab19a2
 dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "png 0.18.1",
  "procwatch",
  "rune-core",
  "windows-sys 0.61.2",
@@ -7589,6 +7591,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
+ "png 0.18.1",
  "rune-core",
  "rune-edit",
  "rune-image",

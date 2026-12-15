@@ -25,6 +25,7 @@ rune.workspace = true
 muxy-client = { path = "../muxy-client" }
 muxy-protocol = { path = "../muxy-protocol" }
 muxy-terminal = { path = "../muxy-terminal" }
+rune = { workspace = true, features = ["png"] }
 
 [lints]
 workspace = true
