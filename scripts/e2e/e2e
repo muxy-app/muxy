@@ -248,6 +248,24 @@ wait_network() {
     'for i in $(seq 1 18); do curl -sS -m 5 -o /dev/null https://github.com 2>/dev/null && exit 0; sleep 5; done; exit 1'
 }
 
+pack_rune() {
+  local root="${CARGO_HOME:-$HOME/.cargo}/git/db" archive="$2" db url rev origin
+  rm -f "$archive"
+  read -r url rev < <(awk -F '[+"?#]' '
+    /^name = / { rune = $2 == "rune" }
+    rune && /^source = "git\+/ { print $3, $5; exit }
+  ' "$1/Cargo.lock") || return 0
+  for db in "$root"/rune-*; do
+    [ -d "$db" ] || continue
+    origin="$(git -C "$db" config --local --get remote.origin.url || awk 'NR == 1 {print $NF}' "$db/FETCH_HEAD" 2>/dev/null)" || continue
+    [ "$origin" = "$url" ] || continue
+    git -C "$db" cat-file -e "$rev^{commit}" 2>/dev/null || continue
+    COPYFILE_DISABLE=1 tar -cf "$archive" --exclude=config --exclude=hooks --exclude=FETCH_HEAD -C "$root" "${db##*/}"
+    note "packed ${db##*/} at $rev"
+    break
+  done
+}
+
 cmd_prepare() {
   local run="${1:-$(date +r%m%d%H%M)}" source="${2:-$ROOT}" dir
   check_run "$run"
@@ -255,6 +273,7 @@ cmd_prepare() {
   dir="$ROOT/target/e2e/$run"
   mkdir -p "$dir"
   python3 "$SCRIPTS/export-source.py" "$source" "$dir/source.tar" > "$dir/source.txt"
+  pack_rune "$source" "$dir/rune.tar"
   {
     echo "source: $source"
     echo "commit: $(git -C "$source" rev-parse HEAD)"
@@ -348,6 +367,9 @@ up_unix() {
   done
   swiftvm exec "$real" -- chmod +x "$w/bin/muxy-e2e" "$w/bin/muxy-vm-build" "$w/bin/muxy-vm-run"
   swiftvm cp "$ROOT/target/e2e/$run/source.tar" "$real:$w/source.tar"
+  if [ -f "$ROOT/target/e2e/$run/rune.tar" ]; then
+    swiftvm cp "$ROOT/target/e2e/$run/rune.tar" "$real:$w/rune.tar"
+  fi
   swiftvm exec "$real" -- bash -s "$w" < "$SCRIPTS/guest/import-source.sh" > "$dir/logs/import.log" 2>&1 \
     || die "ENV: source import failed; see $dir/logs/import.log"
   note "$BUILD_NOTE"
@@ -366,6 +388,9 @@ up_windows() {
     swiftvm cp "$SCRIPTS/guest/$helper" "$real:$w\\bin\\$helper"
   done
   swiftvm cp "$ROOT/target/e2e/$run/source.tar" "$real:$w\\source.tar"
+  if [ -f "$ROOT/target/e2e/$run/rune.tar" ]; then
+    swiftvm cp "$ROOT/target/e2e/$run/rune.tar" "$real:$w\\rune.tar"
+  fi
   # Windows can't move the source folder while a program from an earlier attempt still uses it.
   guest "$vm" stop-all >/dev/null 2>&1 || true
   # PowerShell can exit 0 when it can't run a script, so each step also checks its last line.

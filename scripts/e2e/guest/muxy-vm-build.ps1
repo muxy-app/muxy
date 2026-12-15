@@ -19,9 +19,16 @@ if (-not $env:CARGO_BUILD_JOBS) { $env:CARGO_BUILD_JOBS = '6' }
 $env:CARGO_PROFILE_DEV_DEBUG = '1'
 $env:CARGO_INCREMENTAL = '0'
 
+if (Test-Path "$W\rune.tar") {
+    New-Item -ItemType Directory -Force -Path "$env:CARGO_HOME\git\db" -ErrorAction Stop | Out-Null
+    & tar.exe -xf "$W\rune.tar" -C "$env:CARGO_HOME\git\db"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Remove-Item "$W\rune.tar"
+    Write-Host "Seeded Rune git database in $env:CARGO_HOME\git\db"
+}
 Set-Location $SourceDir
 # Cargo writes progress to stderr; going through cmd keeps PowerShell from turning it into errors.
-& cmd.exe /d /c 'cargo build --locked -p muxy-app -p muxy-cli -p muxy-server 2>&1'
+& cmd.exe /d /c 'cargo build --locked -p muxy-app -p muxy-app-next --features muxy-app-next/tooling -p muxy-cli -p muxy-server 2>&1'
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # All three print the same build-info JSON when they come from one build.

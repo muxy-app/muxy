@@ -26,8 +26,14 @@ if [ "$(uname -s)" = Darwin ]; then
   export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
   export MACOSX_DEPLOYMENT_TARGET=14.0
 fi
+if [ -f "$W/rune.tar" ]; then
+  mkdir -p "$CARGO_HOME/git/db"
+  tar -xf "$W/rune.tar" -C "$CARGO_HOME/git/db"
+  rm "$W/rune.tar"
+  echo "Seeded Rune git database in $CARGO_HOME/git/db"
+fi
 cd "$source_dir"
-cargo build --locked -p muxy-app -p muxy-cli -p muxy-server
+cargo build --locked -p muxy-app -p muxy-app-next --features muxy-app-next/tooling -p muxy-cli -p muxy-server
 for binary in muxy-app muxy muxy-server; do
   "$CARGO_TARGET_DIR/debug/$binary" --build-info
 done
