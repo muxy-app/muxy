@@ -220,9 +220,7 @@ impl Render for QuickTerminalView {
         let menu = self.render_menu(window, cx);
         let accessibility_nodes = window
             .is_a11y_active()
-            .then(|| {
-                accessibility_nodes(&self.model.status, &self.model.shortcut, self.model.pinned)
-            })
+            .then(|| accessibility_nodes(&self.model.status))
             .into_iter()
             .flatten();
         let owner_settings = self.owner.clone();
@@ -526,28 +524,21 @@ fn dispatch_bridge_action(owner: &WeakEntity<AppModel>, action: BridgeAction, cx
     });
 }
 
-fn accessibility_nodes(
-    status: &str,
-    shortcut: &str,
-    pinned: bool,
-) -> impl Iterator<Item = gpui::Stateful<gpui::Div>> {
-    bridge_accessibility_model(status, shortcut, pinned)
-        .into_iter()
-        .filter(|node| !matches!(node.role, AccessibilityRole::Button))
-        .map(|node| {
-            div()
-                .id(node.identifier)
-                .role(if matches!(node.role, AccessibilityRole::Group) {
-                    Role::Group
-                } else {
-                    Role::Status
-                })
-                .accessibility_id(node.identifier)
-                .aria_label(node.label)
-                .aria_value(node.value)
-                .absolute()
-                .inset_0()
-        })
+fn accessibility_nodes(status: &str) -> impl Iterator<Item = gpui::Stateful<gpui::Div>> {
+    bridge_accessibility_model(status).into_iter().map(|node| {
+        div()
+            .id(node.identifier)
+            .role(if matches!(node.role, AccessibilityRole::Group) {
+                Role::Group
+            } else {
+                Role::Status
+            })
+            .accessibility_id(node.identifier)
+            .aria_label(node.label)
+            .aria_value(node.value)
+            .absolute()
+            .inset_0()
+    })
 }
 
 fn confirmation_dialog(
@@ -737,7 +728,7 @@ mod tests {
     fn accessibility_clients_read_the_panel_status_and_controls() {
         use gpui::{Element as _, accesskit};
 
-        let nodes = accessibility_nodes("Ready", "Ctrl+J", false).collect::<Vec<_>>();
+        let nodes = accessibility_nodes("Ready").collect::<Vec<_>>();
         assert_eq!(nodes.len(), 2);
 
         let status = &nodes[1];
