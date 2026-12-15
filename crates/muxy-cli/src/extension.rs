@@ -14,7 +14,7 @@ use crate::args::Command;
 use crate::manage::help;
 
 const CHANGE_TIME: Duration = Duration::from_secs(30);
-const PUBLISH_TIME: Duration = Duration::from_secs(15 * 60);
+const PUBLISH_TIME: Duration = Duration::from_mins(15);
 const DEFAULT_LOG_LINES: u64 = 100;
 const MAX_LOG_LINES: u64 = 10_000;
 

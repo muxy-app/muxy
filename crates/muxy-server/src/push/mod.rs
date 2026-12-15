@@ -21,7 +21,7 @@ const GRACE: Duration = Duration::from_secs(20);
 const TTL_SECONDS: u64 = 3600;
 pub(crate) const REGISTER_WAIT: Duration = Duration::from_secs(12);
 const FIRST_RETRY: Duration = Duration::from_secs(5);
-const LAST_RETRY: Duration = Duration::from_secs(10 * 60);
+const LAST_RETRY: Duration = Duration::from_mins(10);
 const DELETE_ATTEMPTS: u32 = 5;
 const IDLE: Duration = Duration::from_secs(60);
 
