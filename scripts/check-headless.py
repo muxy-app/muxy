@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import slow_test_guard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+DESKTOP_PACKAGES = {"muxy-app", "muxy-app-next", "muxy-ui", "muxy-ui-next", "muxy-desktop-core"}
 
 
 def packages(metadata):
@@ -29,7 +30,7 @@ def packages(metadata):
         package = by_name[name]
         for dependency in package["dependencies"]:
             dep = dependency["name"]
-            if dep in {"muxy-app", "muxy-ui"} or dep.startswith("gpui"):
+            if dep in DESKTOP_PACKAGES or dep.startswith(("gpui", "rune")):
                 raise ValueError(f"{name} brings desktop dependency {dep} into the headless graph")
             if dep in by_name:
                 pending.append(dep)
