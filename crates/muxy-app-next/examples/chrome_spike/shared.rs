@@ -144,10 +144,19 @@ pub(super) fn run() -> Result<(), String> {
     let handle = app.handle();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(2));
-        for _ in 0..330 {
-            std::thread::sleep(Duration::from_millis(40));
-            handle.update(|state, _| state.advance());
+        for local in [false, true] {
+            for _ in 0..330 {
+                std::thread::sleep(Duration::from_millis(40));
+                handle.update(move |state, tx| {
+                    state.advance();
+                    if local {
+                        tx.local_only();
+                    }
+                });
+            }
         }
+        std::thread::sleep(Duration::from_millis(500));
+        handle.update(|state, _| state.advance());
         std::thread::sleep(Duration::from_secs(2));
         handle.quit();
     });
