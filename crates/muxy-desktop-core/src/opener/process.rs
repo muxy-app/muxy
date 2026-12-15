@@ -2,11 +2,13 @@ use std::io;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use muxy_ui::tr;
+use muxy_core::tr;
+#[cfg(windows)]
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 pub(super) fn launch(command: &mut Command, timeout: Duration) -> io::Result<()> {
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(command, crate::NO_WINDOW);
+    std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW.0);
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())

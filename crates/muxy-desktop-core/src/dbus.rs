@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use zbus::blocking::{Connection, connection::Builder, fdo::DBusProxy};
 
-pub(crate) fn session() -> zbus::Result<Connection> {
+pub fn session() -> zbus::Result<Connection> {
     static SESSION: Mutex<Option<Connection>> = Mutex::new(None);
     let mut session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(connection) = session.as_ref() {
@@ -16,7 +16,7 @@ pub(crate) fn session() -> zbus::Result<Connection> {
     Ok(connection)
 }
 
-pub(crate) fn offers(connection: &Connection, name: &str) -> bool {
+pub fn offers(connection: &Connection, name: &str) -> bool {
     let Ok(bus) = DBusProxy::new(connection) else {
         return false;
     };

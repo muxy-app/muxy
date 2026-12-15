@@ -14,7 +14,6 @@ mod favicon;
 mod localization_tests;
 mod model;
 mod navigation;
-mod opener;
 mod profiler;
 mod project_icon;
 mod prompt;
@@ -107,7 +106,7 @@ use model::AppModel;
 use muxy_desktop_core::instance;
 #[cfg(test)]
 use muxy_desktop_core::test_support;
-use muxy_desktop_core::{askpass, diagnostics, proxy, remote_install, server};
+use muxy_desktop_core::{askpass, diagnostics, opener, proxy, remote_install, server};
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{
@@ -121,9 +120,6 @@ use views::workspace::{
     ToggleFloatingTerminals, ToggleFullScreen, ToggleSidebar, ToggleThemePicker, ToggleZoomPane,
     Zoom, bind_keys,
 };
-
-#[cfg(windows)]
-pub(crate) const NO_WINDOW: u32 = windows::Win32::System::Threading::CREATE_NO_WINDOW.0;
 
 fn main() -> ExitCode {
     if std::env::args_os()
