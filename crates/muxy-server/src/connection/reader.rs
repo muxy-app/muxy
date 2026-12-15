@@ -791,7 +791,7 @@ fn attach(
     );
     let id = AttachmentId(
         NEXT_ATTACHMENT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| ServerError::new(ErrorCode::BadRequest, "attachment IDs exhausted"))?,
     );
     last_channel.store(channel.0, Ordering::Release);

@@ -567,7 +567,7 @@ impl RemoteAccess {
 
     pub(crate) fn admit_with(&self, timeout: Duration) -> Option<Admission> {
         self.unauthenticated
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 (count < MAX_UNAUTHENTICATED).then_some(count + 1)
             })
             .ok()?;

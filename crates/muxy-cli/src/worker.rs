@@ -149,7 +149,7 @@ impl Worker {
             _ => 0,
         };
         self.queued_bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 count
                     .checked_add(bytes)
                     .filter(|count| *count <= 16 * muxy_protocol::MAX_INPUT)
