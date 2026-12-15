@@ -27,13 +27,13 @@ muxy-cli = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core"]
 muxy-desktop-core = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core"]
 muxy-app = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-desktop-core", "muxy-ui"]
 muxy-ui = ["muxy-core", "muxy-desktop-core"]
-muxy-app-next = ["muxy-core", "muxy-ui-next"]
+muxy-app-next = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-desktop-core", "muxy-ui-next"]
 muxy-ui-next = []
 muxy-mobile = ["muxy-client", "muxy-protocol"]
 
 [workspace.metadata.architecture.allowed-dev-dependencies]
 muxy-app = ["muxy-terminal"]
-muxy-app-next = ["muxy-client", "muxy-protocol", "muxy-terminal"]
+muxy-app-next = ["muxy-terminal"]
 
 [workspace.package]
 version = "2.0.0-beta-0"

@@ -14,20 +14,25 @@ name = "muxy-next"
 path = "src/main.rs"
 
 [features]
-tooling = ["rune/tooling"]
+tooling = ["rune/tooling", "muxy-desktop-core/test-support"]
 grid-profile = ["rune/frame-profile", "procwatch/release-gauges"]
 
 [dependencies]
+async-channel = "2"
+muxy-app-core = { path = "../muxy-app-core" }
+muxy-client = { path = "../muxy-client" }
 muxy-core = { path = "../muxy-core" }
+muxy-desktop-core = { path = "../muxy-desktop-core" }
+muxy-protocol = { path = "../muxy-protocol" }
 muxy-ui-next = { path = "../muxy-ui-next" }
 rune.workspace = true
 
 [dev-dependencies]
-muxy-client = { path = "../muxy-client" }
-muxy-protocol = { path = "../muxy-protocol" }
+muxy-desktop-core = { path = "../muxy-desktop-core", features = ["test-support"] }
 muxy-terminal = { path = "../muxy-terminal" }
 procwatch = { git = "https://github.com/anomalyco/rune", rev = "94b4a29495934942b67edaab19a23baac80b16ed" }
 rune = { workspace = true, features = ["png"] }
+tempfile = "3"
 
 [lints]
 workspace = true

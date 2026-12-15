@@ -4849,13 +4849,17 @@ dependencies = [
 name = "muxy-app-next"
 version = "2.0.0-beta-0"
 dependencies = [
+ "async-channel",
+ "muxy-app-core",
  "muxy-client",
  "muxy-core",
+ "muxy-desktop-core",
  "muxy-protocol",
  "muxy-terminal",
  "muxy-ui-next",
  "procwatch",
  "rune",
+ "tempfile",
 ]
 
 [[package]]
