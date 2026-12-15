@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod app_socket;
 pub mod askpass;
 pub mod backup;
 pub mod boot;
