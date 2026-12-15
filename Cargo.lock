@@ -7395,6 +7395,7 @@ dependencies = [
  "rune-motion",
  "rune-paint",
  "rune-present",
+ "rune-preview",
  "rune-render",
  "rune-spell",
  "rune-staging",
@@ -7402,6 +7403,7 @@ dependencies = [
  "rune-text",
  "rune-transfer",
  "rune-window",
+ "rustc-demangle",
  "serde",
  "serde_json",
  "taffy 0.15.1",
@@ -7596,6 +7598,15 @@ dependencies = [
  "rune-core",
  "rune-motion",
  "rune-paint",
+]
+
+[[package]]
+name = "rune-preview"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=94b4a29495934942b67edaab19a23baac80b16ed#94b4a29495934942b67edaab19a23baac80b16ed"
+dependencies = [
+ "libc",
+ "serde_json",
 ]
 
 [[package]]

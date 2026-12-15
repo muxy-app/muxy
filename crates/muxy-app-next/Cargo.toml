@@ -13,6 +13,9 @@ publish.workspace = true
 name = "muxy-next"
 path = "src/main.rs"
 
+[features]
+tooling = ["rune/tooling"]
+
 [dependencies]
 muxy-ui-next = { path = "../muxy-ui-next" }
 rune.workspace = true
