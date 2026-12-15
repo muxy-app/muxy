@@ -21,5 +21,10 @@ muxy-core = { path = "../muxy-core" }
 muxy-ui-next = { path = "../muxy-ui-next" }
 rune.workspace = true
 
+[dev-dependencies]
+muxy-client = { path = "../muxy-client" }
+muxy-protocol = { path = "../muxy-protocol" }
+muxy-terminal = { path = "../muxy-terminal" }
+
 [lints]
 workspace = true
