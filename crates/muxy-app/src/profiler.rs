@@ -1,15 +1,12 @@
-mod capture;
 mod element;
 
 pub(crate) use element::workspace;
 
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
+use muxy_desktop_core::profiler::{Metrics, Session};
 use serde_json::{Value, json};
 
 static PROFILE: OnceLock<Profile> = OnceLock::new();
@@ -76,7 +73,7 @@ impl Stat {
     }
 }
 
-impl Profile {
+impl Metrics for Profile {
     fn new(bypass_row_cache: bool) -> Self {
         Self {
             active: AtomicBool::new(true),
@@ -92,92 +89,23 @@ impl Profile {
             .collect::<serde_json::Map<_, _>>()
             .into()
     }
-}
 
-pub(crate) struct Session {
-    stop: Sender<()>,
-    done: Receiver<()>,
-}
-
-impl Session {
-    pub(crate) fn finish_on_quit(self, cx: &gpui::App) {
-        let mut session = Some(self);
-        cx.on_app_quit(move |_| {
-            drop(session.take());
-            async {}
-        })
-        .detach();
-    }
-}
-
-impl Drop for Session {
-    fn drop(&mut self) {
-        let _ = self.stop.send(());
-        let _ = self.done.recv_timeout(Duration::from_millis(250));
-    }
-}
-
-fn output_parent(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let value = value?;
-    if value.is_empty() || value == "0" {
-        None
-    } else if value == "1" {
-        Some(std::env::temp_dir())
-    } else {
-        Some(value.into())
+    fn stop(&self) {
+        self.active.store(false, Ordering::Relaxed);
     }
 }
 
 pub(crate) fn init() -> Option<Session> {
-    let parent = output_parent(std::env::var_os("MUXY_PROFILE"))?;
-    match start(&parent) {
-        Ok(session) => Some(session),
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "Muxy profiler could not start: {error}");
-            None
-        }
-    }
+    muxy_desktop_core::profiler::init(&PROFILE)
 }
 
-fn start(parent: &Path) -> io::Result<Session> {
-    let bypass = std::env::var_os("MUXY_PROFILE_ROW_CACHE").is_some_and(|value| value == "0");
-    let mode = capture::StackMode::parse(std::env::var_os("MUXY_PROFILE_STACKS").as_deref())?;
-    let capture = capture::Capture::new(parent, bypass, mode)?;
-    PROFILE
-        .set(Profile::new(bypass))
-        .map_err(|_| io::Error::other("profiler already initialized"))?;
-    let (stop, receiver) = std::sync::mpsc::channel();
-    let (finished, done) = std::sync::mpsc::channel();
-    let directory = capture.directory.clone();
-    if let Err(error) = std::thread::Builder::new()
-        .name("muxy-profiler".into())
-        .spawn(move || {
-            if let Some(profile) = PROFILE.get() {
-                collect(capture, profile, &receiver, &finished);
-            }
-        })
-    {
-        if let Some(profile) = PROFILE.get() {
-            profile.active.store(false, Ordering::Relaxed);
-        }
-        return Err(error);
-    }
-    let _ = writeln!(io::stderr(), "Muxy profiler: {}", directory.display());
-    Ok(Session { stop, done })
-}
-
-fn collect(
-    mut capture: capture::Capture,
-    profile: &Profile,
-    stop: &Receiver<()>,
-    finished: &Sender<()>,
-) {
-    if let Err(error) = capture.run(profile, stop) {
-        let _ = writeln!(io::stderr(), "Muxy profiler stopped: {error}");
-    }
-    profile.active.store(false, Ordering::Relaxed);
-    drop(capture);
-    let _ = finished.send(());
+pub(crate) fn finish_on_quit(session: Session, cx: &gpui::App) {
+    let mut session = Some(session);
+    cx.on_app_quit(move |_| {
+        drop(session.take());
+        async {}
+    })
+    .detach();
 }
 
 pub(crate) fn bypass_row_cache() -> bool {

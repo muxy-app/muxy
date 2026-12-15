@@ -16,6 +16,7 @@ pub mod javascript;
 pub mod logo;
 pub mod opener;
 pub mod picker;
+pub mod profiler;
 pub mod project_icon;
 pub mod proxy;
 pub mod remote_install;
