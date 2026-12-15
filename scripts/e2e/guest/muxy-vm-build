@@ -18,15 +18,13 @@ export LIBGHOSTTY_VT_SYS_OPTIMIZE=ReleaseFast
 export CARGO_TARGET_DIR="$W/target"
 export CARGO_PROFILE_DEV_DEBUG=1
 export CARGO_INCREMENTAL=0
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
 if [ "$(uname -s)" = Darwin ]; then
-  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
   # Homebrew's zig: the official archive fails to link against recent Apple SDKs.
   export MUXY_ZIG=/opt/homebrew/opt/zig/bin/zig
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
   export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
   export MACOSX_DEPLOYMENT_TARGET=14.0
-else
-  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
 fi
 if [ -f "$W/rune.tar" ]; then
   mkdir -p "$CARGO_HOME/git/db"
