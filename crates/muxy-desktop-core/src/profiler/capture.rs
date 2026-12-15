@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
-use super::Profile;
+use super::Metrics;
 
 const INTERVAL: Duration = Duration::from_secs(1);
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(15);
@@ -109,7 +109,7 @@ impl Capture {
         })
     }
 
-    pub(super) fn run(&mut self, profile: &Profile, stop: &Receiver<()>) -> io::Result<()> {
+    pub(super) fn run(&mut self, profile: &impl Metrics, stop: &Receiver<()>) -> io::Result<()> {
         self.previous_usage = usage().ok().map(|(cpu, _)| (Instant::now(), cpu));
         loop {
             let stopping = match stop.recv_timeout(INTERVAL) {
@@ -123,7 +123,7 @@ impl Capture {
         }
     }
 
-    fn tick(&mut self, profile: &Profile, stopping: bool) -> io::Result<()> {
+    fn tick(&mut self, profile: &impl Metrics, stopping: bool) -> io::Result<()> {
         let now = Instant::now();
         let interval = now.duration_since(self.previous_tick).as_secs_f64();
         self.previous_tick = now;

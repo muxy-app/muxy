@@ -226,7 +226,7 @@ fn run() -> ExitCode {
     let startup_exit_code = exit_code.clone();
     application.run(move |cx: &mut App| {
         if let Some(profile) = profile {
-            profile.finish_on_quit(cx);
+            profiler::finish_on_quit(profile, cx);
         }
         bind_keys(&boot.settings.keymap, cx);
         cx.on_action(|_: &HideApp, cx| cx.hide());
