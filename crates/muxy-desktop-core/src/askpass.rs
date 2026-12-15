@@ -9,11 +9,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use muxy_app_core::ServerId;
 use muxy_protocol::transport::{LocalListener, LocalStream};
 
-pub(crate) const SOCKET: &str = "MUXY_ASKPASS_SOCKET";
-pub(crate) const TOKEN: &str = "MUXY_ASKPASS_TOKEN";
+pub const SOCKET: &str = "MUXY_ASKPASS_SOCKET";
+const TOKEN: &str = "MUXY_ASKPASS_TOKEN";
 
 #[derive(Default)]
-pub(crate) struct Answer {
+struct Answer {
     password: Option<String>,
     login: Option<String>,
     host_key: Option<HostKeyAnswer>,
@@ -25,17 +25,29 @@ struct HostKeyAnswer {
     offered: Option<String>,
 }
 
-pub(crate) type Answers = Arc<Mutex<HashMap<String, Answer>>>;
+pub struct Answers(Arc<Mutex<HashMap<String, Answer>>>);
 
-pub(crate) struct Passwords {
+pub struct Passwords {
     socket: PathBuf,
     listening: bool,
     tokens: HashMap<ServerId, String>,
-    answers: Answers,
+    answers: Arc<Mutex<HashMap<String, Answer>>>,
+}
+
+impl std::fmt::Debug for Answers {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Answers").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for Passwords {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Passwords").finish_non_exhaustive()
+    }
 }
 
 impl Passwords {
-    pub(crate) fn new(socket: PathBuf) -> Self {
+    pub fn new(socket: PathBuf) -> Self {
         Self {
             socket,
             listening: false,
@@ -44,8 +56,8 @@ impl Passwords {
         }
     }
 
-    #[cfg(all(test, unix))]
-    pub(crate) fn set_socket(&mut self, socket: PathBuf) {
+    #[cfg(all(feature = "test-support", unix))]
+    pub fn set_socket(&mut self, socket: PathBuf) {
         assert!(!self.listening, "the socket already listens");
         self.socket = socket;
     }
@@ -61,11 +73,7 @@ impl Passwords {
             .clone()
     }
 
-    pub(crate) fn askpass(
-        &mut self,
-        server: ServerId,
-        login: String,
-    ) -> io::Result<muxy_client::Askpass> {
+    pub fn askpass(&mut self, server: ServerId, login: String) -> io::Result<muxy_client::Askpass> {
         let token = self.token(server);
         self.answers().entry(token.clone()).or_default().login = Some(login);
         self.program(token)
@@ -81,7 +89,7 @@ impl Passwords {
         })
     }
 
-    pub(crate) fn has(&self, server: ServerId) -> bool {
+    pub fn has(&self, server: ServerId) -> bool {
         self.tokens.get(&server).is_some_and(|token| {
             self.answers()
                 .get(token)
@@ -89,12 +97,12 @@ impl Passwords {
         })
     }
 
-    pub(crate) fn password(&self, server: ServerId) -> Option<String> {
+    pub fn password(&self, server: ServerId) -> Option<String> {
         let token = self.tokens.get(&server)?;
         self.answers().get(token)?.password.clone()
     }
 
-    pub(crate) fn for_test(
+    pub fn for_test(
         &mut self,
         password: Option<String>,
         login: Option<String>,
@@ -117,8 +125,9 @@ impl Passwords {
         Ok((token, askpass))
     }
 
-    pub(crate) fn finish_test(answers: &Answers, token: &str) -> Option<String> {
+    pub fn finish_test(answers: &Answers, token: &str) -> Option<String> {
         answers
+            .0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(token)?
@@ -126,14 +135,14 @@ impl Passwords {
             .offered
     }
 
-    pub(crate) fn set(&mut self, server: ServerId, password: String) -> io::Result<()> {
+    pub fn set(&mut self, server: ServerId, password: String) -> io::Result<()> {
         self.listen()?;
         let token = self.token(server);
         self.answers().entry(token).or_default().password = Some(password);
         Ok(())
     }
 
-    pub(crate) fn forget(&mut self, server: ServerId) {
+    pub fn forget(&mut self, server: ServerId) {
         if let Some(token) = self.tokens.get(&server) {
             let token = token.clone();
             if let Some(answer) = self.answers().get_mut(&token) {
@@ -142,8 +151,8 @@ impl Passwords {
         }
     }
 
-    pub(crate) fn shared(&self) -> Answers {
-        Arc::clone(&self.answers)
+    pub fn shared(&self) -> Answers {
+        Answers(Arc::clone(&self.answers))
     }
 
     fn listen(&mut self) -> io::Result<()> {
@@ -237,7 +246,7 @@ fn asks_password_of(prompt: &str, login: &str) -> bool {
         .is_some_and(|words| words.to_lowercase().contains("password"))
 }
 
-pub(crate) fn run(socket: &std::ffi::OsStr, prompt: &str) -> ExitCode {
+pub fn run(socket: &std::ffi::OsStr, prompt: &str) -> ExitCode {
     let token = std::env::var(TOKEN).unwrap_or_default();
     let answer = LocalStream::connect(socket).and_then(|mut stream| {
         stream.write_all(format!("{token}\n{prompt}").as_bytes())?;
