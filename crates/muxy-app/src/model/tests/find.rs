@@ -32,7 +32,7 @@ fn search_replies_ignore_old_queries_continue_empty_pages_and_restart_stale_curs
             .receive(&old, Ok(page(vec![found(1)], None, 50)))
             .is_none()
     );
-    assert!(results.matches.is_empty());
+    assert_eq!(results.matches, []);
     let older = results
         .receive(&fresh, Ok(page(vec![], Some(HistoryCursor(42)), 50)))
         .expect("continue empty page");

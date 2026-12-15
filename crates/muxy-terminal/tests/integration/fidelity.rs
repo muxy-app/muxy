@@ -30,7 +30,7 @@ fn kitty_pixels_placements_replacement_png_and_deletion_survive_fragmented_outpu
         Some(&[0, 255, 0, 255][..])
     );
     terminal.feed(b"\x1b_Ga=d,d=A\x1b\\");
-    assert!(terminal.graphics()?.placements.is_empty());
+    assert_eq!(terminal.graphics()?.placements, []);
     Ok(())
 }
 
@@ -38,7 +38,7 @@ fn kitty_pixels_placements_replacement_png_and_deletion_survive_fragmented_outpu
 fn empty_image_crops_do_not_escape_into_snapshots() -> Result {
     let mut terminal = Terminal::new(Size { cols: 20, rows: 3 }, 65536)?;
     terminal.feed(b"\x1b_Ga=T,f=32,s=1,v=1,i=1,c=1,r=1,x=1;/wAA/w==\x1b\\");
-    assert!(terminal.graphics()?.placements.is_empty());
+    assert_eq!(terminal.graphics()?.placements, []);
     terminal.feed(b"visible");
     assert!(
         terminal.screen()?[0]

@@ -71,7 +71,7 @@ fn saved_projects_open_tabs_and_win_over_folders_and_pending_searches(cx: &mut T
         assert_eq!(current.id, project);
         assert_eq!(current.tabs.len(), 1);
         assert_eq!(model.state.projects().len(), 2);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
         assert!(model.overlay.is_none());
     });
     std::fs::remove_dir(root.path().join("Needle saved")).expect("remove saved folder");
@@ -203,7 +203,7 @@ fn saved_local_paths_with_trailing_spaces_open_tabs_in_their_project(cx: &mut Te
         assert_eq!(current.id, project);
         assert_eq!(current.directory, folder);
         assert_eq!(current.tabs.len(), 2);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
     });
 }
 
@@ -235,7 +235,7 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
         assert_ne!(home_project(&model.state).directory, folder);
         assert_eq!(home_project(&model.state).tabs.len(), 1);
         assert_eq!(model.state.projects().len(), 1);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
         assert!(model.overlay.is_none());
         model.start_attach(
             model.active_pane().expect("pane"),
@@ -375,13 +375,9 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
             assert_eq!(home_project(&model.state).tabs.len(), expected.len() + 1);
             assert_eq!(model.state.projects().len(), 2);
             assert_eq!(model.state.project_intents(ServerId::local()).len(), 1);
-            assert!(
-                model
-                    .state
-                    .project(project)
-                    .expect("saved project")
-                    .tabs
-                    .is_empty()
+            assert_eq!(
+                model.state.project(project).expect("saved project").tabs,
+                []
             );
             assert!(model.overlay.is_none());
             let pane = model.active_pane().expect("pane");
@@ -576,7 +572,7 @@ fn invalid_terminal_paths_never_create_folders_projects_or_tabs(cx: &mut TestApp
             cx.run_until_parked();
             assert!(!cx.has_pending_prompt());
             view.read_with(cx, |model, _| {
-                assert!(model.state.projects().is_empty());
+                assert_eq!(model.state.projects(), []);
                 assert!(matches!(model.overlay, Some(Overlay::Projects(_))));
             });
         }
@@ -1007,7 +1003,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
         assert_eq!(current.directory, std::path::Path::new("/home/dev"));
         assert_eq!(current.tabs.len(), 1);
         assert_eq!(model.state.projects().len(), 2);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
         assert!(model.overlay.is_none());
         let pane = model.active_pane().expect("remote home pane");
         let mut saved = store::load(&model.path).expect("saved state");
@@ -1161,7 +1157,7 @@ fn new_home_tab_recreates_deleted_home_and_reuses_existing_home(cx: &mut TestApp
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
-        assert!(model.state.projects().is_empty());
+        assert_eq!(model.state.projects(), []);
         assert!(model.state.current_project().is_none());
 
         model.new_home_tab(ServerId::local(), cx);

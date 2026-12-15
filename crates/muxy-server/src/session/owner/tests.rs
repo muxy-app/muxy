@@ -131,13 +131,13 @@ fn deferred_refresh_wakes_when_synchronized_output_finishes() -> Result<(), Faul
         .synchronized_since
         .ok_or("missing sync start")?;
     fixture.owner.tick()?;
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
     assert!(fixture.owner.tick_deferred);
     assert_eq!(fixture.owner.next_tick, Some(since + SYNC_TIMEOUT));
 
     fixture.owner.feed(b" second\x1b[?2026")?;
     assert_eq!(fixture.owner.next_tick, Some(since + SYNC_TIMEOUT));
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
     fixture.owner.feed(b"l")?;
     assert!(
         fixture
@@ -173,7 +173,7 @@ fn synchronized_frames_do_not_bypass_the_refresh_interval() -> Result<(), Fault>
         fixture.owner.feed(b"\x1b[?2026l")?;
         assert_eq!(fixture.owner.next_tick, Some(deadline));
         assert!(!fixture.owner.tick_deferred);
-        assert!(fixture.frames().is_empty());
+        assert_eq!(fixture.frames(), []);
     }
     fixture.owner.tick()?;
     assert_eq!(fixture.frames().len(), 1);
@@ -190,7 +190,7 @@ fn partial_output_does_not_postpone_the_synchronization_timeout() -> Result<(), 
     fixture.owner.feed(b" second")?;
     assert_eq!(fixture.owner.synchronized_since, since);
     assert_eq!(fixture.owner.next_tick, deadline);
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
     Ok(())
 }
 
@@ -232,7 +232,7 @@ fn ordinary_output_keeps_a_frame_budget_and_stops_ticking_when_idle() -> Result<
     fixture.owner.tick()?;
     assert!(!fixture.owner.has_pending_work());
     assert!(fixture.owner.next_tick.is_none());
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
     Ok(())
 }
 
@@ -303,7 +303,7 @@ fn attachments_that_share_images_get_them_whole_and_others_get_them_fitted() -> 
     }));
 
     fixture.owner.detach(AttachmentId(2));
-    assert!(fixture.owner.full_graphics.images.is_empty());
+    assert_eq!(fixture.owner.full_graphics.images, []);
     let relisted = fixture.owner.terminal.full_graphics()?;
     assert_ne!(
         relisted.images[0].rgba.as_ptr(),
@@ -338,11 +338,9 @@ fn an_app_that_attaches_is_told_when_images_go_back_to_what_was_last_sent() -> R
         AttachmentEvent::Frame(frame) => frame.graphics,
         _ => None,
     });
-    assert!(
-        cleared
-            .ok_or("the cleared images were not sent")?
-            .images
-            .is_empty()
+    assert_eq!(
+        cleared.ok_or("the cleared images were not sent")?.images,
+        []
     );
     Ok(())
 }

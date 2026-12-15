@@ -383,7 +383,7 @@ fn project_commands_are_unavailable_when_no_projects_exist(cx: &mut TestAppConte
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
-        assert!(model.state.projects().is_empty());
+        assert_eq!(model.state.projects(), []);
         assert_eq!(
             listed(
                 model,

@@ -86,7 +86,7 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
     model.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
         assert_eq!(first_project(&model.state).tabs.len(), 1);
-        assert!(model.settings.openers.file_rules.is_empty());
+        assert_eq!(model.settings.openers.file_rules, []);
     });
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -175,7 +175,7 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
             panic!("remaining extension")
         };
         assert_eq!(page.owner, "files");
-        assert!(model.settings.openers.file_rules.is_empty());
+        assert_eq!(model.settings.openers.file_rules, []);
     });
     model.update(cx, |model, cx| {
         model.settings.openers.always_ask = true;
@@ -190,7 +190,7 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
     });
     model.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
-        assert!(model.settings.openers.file_rules.is_empty());
+        assert_eq!(model.settings.openers.file_rules, []);
     });
 }
 

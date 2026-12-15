@@ -83,7 +83,7 @@ fn sessions_pop_out_beside_a_docked_panel_and_dock_back(cx: &mut TestAppContext)
             model.panels.placement(&sessions()).is_some(),
             "docked again"
         );
-        assert!(model.floating_members().is_empty());
+        assert_eq!(model.floating_members(), []);
     });
 }
 

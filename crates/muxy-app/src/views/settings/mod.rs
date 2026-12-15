@@ -1005,7 +1005,7 @@ mod tests {
     fn the_interface_size_is_found_by_its_other_names() {
         assert!(catalog::search_aliases("interface-size").contains("zoom"));
         assert!(catalog::search_aliases("interface-size").contains("density"));
-        assert!(catalog::search_aliases("sidebar").is_empty());
+        assert_eq!(catalog::search_aliases("sidebar"), "");
     }
 
     #[test]

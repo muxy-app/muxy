@@ -515,7 +515,7 @@ mod tests {
             assert_eq!(grid.content_links(index)[0].uri, uri);
         }
         grid.links.replace(2, vec![link(0, "https://future")]);
-        assert!(grid.content_links(2).is_empty());
+        assert_eq!(grid.content_links(2), []);
         grid.replace_history(HistoryPage {
             links: Some(vec![link(1, "https://refreshed")]),
             prompts: vec![],
@@ -531,7 +531,7 @@ mod tests {
             }),
             graphics: None,
         });
-        assert!(grid.content_links(0).is_empty());
+        assert_eq!(grid.content_links(0), []);
         assert_eq!(grid.content_links(1)[0].uri, "https://refreshed");
         assert!(grid.links.history.is_empty());
         for operation in 0..3 {

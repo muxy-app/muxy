@@ -972,7 +972,7 @@ mod tests {
             },
         )?;
         assert!(page.rows.len() < 500);
-        assert!(!page.rows.is_empty());
+        assert_ne!(page.rows, []);
         assert!(postcard::experimental::serialized_size(&page)? < usize::try_from(SCREEN_LIMIT)?);
         let kept = page.rows.len();
         assert_eq!(page.prompts, [u16::try_from(kept - 1)?]);

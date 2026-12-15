@@ -60,15 +60,15 @@ fn cursor_meta_without_a_trailing_newline_is_listed_while_its_store_exists() -> 
     fs::write(&path, record.to_string())?;
     let roots = Roots::from_home(home.path());
     let mut catalog = Catalog::default();
-    assert!(catalog.scan(&roots, &project).sessions.is_empty());
+    assert_eq!(catalog.scan(&roots, &project).sessions, []);
     fs::write(path.with_file_name("store.db"), [])?;
     let listing = catalog.scan(&roots, &project);
-    assert!(listing.warnings.is_empty());
+    assert_eq!(listing.warnings, []);
     assert_eq!(listing.sessions.len(), 1);
     assert_eq!(listing.sessions[0].id, "cursor-plain");
     assert_eq!(listing.sessions[0].title, "Plain");
     fs::remove_file(path.with_file_name("store.db"))?;
-    assert!(catalog.scan(&roots, &project).sessions.is_empty());
+    assert_eq!(catalog.scan(&roots, &project).sessions, []);
     Ok(())
 }
 
@@ -142,7 +142,7 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
     let mut catalog = Catalog::default();
     let listing = catalog.scan(&roots, &project);
     assert_eq!(listing.sessions.len(), 8);
-    assert!(listing.warnings.is_empty());
+    assert_eq!(listing.warnings, []);
     let title = |provider| {
         listing
             .sessions
@@ -207,7 +207,7 @@ fn refresh_handles_appends_partial_records_renames_and_deletions() -> Result {
     assert!(listing.sessions[0].matches("rename CLAUDE"));
     assert!(!listing.sessions[0].matches("missing"));
     fs::remove_file(path)?;
-    assert!(catalog.scan(&roots, home.path()).sessions.is_empty());
+    assert_eq!(catalog.scan(&roots, home.path()).sessions, []);
     Ok(())
 }
 

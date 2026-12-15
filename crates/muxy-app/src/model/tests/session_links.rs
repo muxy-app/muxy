@@ -97,7 +97,7 @@ fn a_link_jumps_to_the_tab_that_shows_its_terminal(cx: &mut TestAppContext) {
         assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.active_pane(), Some(pane));
         assert_eq!(tab_count(model, project), 2);
-        assert!(located(&requests).is_empty());
+        assert_eq!(located(&requests), []);
     });
 }
 
@@ -123,7 +123,7 @@ fn a_link_to_a_terminal_no_tab_shows_opens_it_in_its_project(cx: &mut TestAppCon
 
         model.select_project(home, cx);
         model.open_session_link(link(8), cx);
-        assert!(located(&requests).is_empty());
+        assert_eq!(located(&requests), []);
         assert_eq!(model.active_pane(), Some(pane));
         assert_eq!(tab_count(model, project), 2);
     });
@@ -191,7 +191,7 @@ fn a_link_to_the_quick_terminal_shows_it_instead_of_opening_a_tab(cx: &mut TestA
     view.update(cx, |model, cx| {
         let tabs = tab_count(model, home);
         model.open_session_link(link(7), cx);
-        assert!(located(&requests).is_empty());
+        assert_eq!(located(&requests), []);
         assert_eq!(tab_count(model, home), tabs);
         assert_eq!(
             model.quick.panel.is_some(),
@@ -206,7 +206,7 @@ fn a_link_that_starts_the_app_waits_for_the_server_and_restored_tabs(cx: &mut Te
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.open_session_link(link(7), cx);
-        assert!(located(&requests).is_empty());
+        assert_eq!(located(&requests), []);
         model.receive(local(1, Update::Connected(vec![])), cx);
         assert!(
             located(&requests).is_empty(),
@@ -232,7 +232,7 @@ fn links_to_unknown_servers_or_ended_terminals_change_nothing(cx: &mut TestAppCo
             cx,
         );
         assert!(model.error.is_some());
-        assert!(located(&requests).is_empty());
+        assert_eq!(located(&requests), []);
 
         model.error = None;
         model.open_session_link(
@@ -276,7 +276,7 @@ fn a_link_with_a_server_opens_that_servers_terminal(cx: &mut TestAppContext) {
             },
             cx,
         );
-        assert!(located(&requests).is_empty());
+        assert_eq!(located(&requests), []);
         assert_eq!(located(&remotes.borrow()[&remote]), [session(7)]);
         locate(model, remote, 7, Some(api), cx);
         assert_eq!(

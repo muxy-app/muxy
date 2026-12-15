@@ -55,7 +55,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
         model.filter_agent_sessions(cx);
         assert_eq!(model.agent_sessions.filtered, [0]);
         model.toggle_session_provider(AgentProvider::Codex, cx);
-        assert!(model.agent_sessions.filtered.is_empty());
+        assert_eq!(model.agent_sessions.filtered, Vec::<usize>::new());
         assert!(
             !muxy_app_core::settings::Settings::load(&model.path.with_file_name("settings.toml"))
                 .expect("settings")
@@ -67,7 +67,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
         let input = model.agent_sessions.input.clone().expect("input");
         input.update(cx, |input, cx| input.set_text("missing", cx));
         model.filter_agent_sessions(cx);
-        assert!(model.agent_sessions.filtered.is_empty());
+        assert_eq!(model.agent_sessions.filtered, Vec::<usize>::new());
         input.update(cx, |input, cx| input.set_text("REGRESSION codex", cx));
         model.filter_agent_sessions(cx);
         assert_eq!(model.agent_sessions.filtered, [0]);
@@ -78,7 +78,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
         );
         assert!(!model.appearance.agent_sessions_visible);
         assert!(model.overlay.is_none());
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
         model.toggle_agent_sessions(window, cx);
         assert_eq!(model.panels.len(), 1);
         model.set_agents_panel_dock(muxy_app_core::settings::AgentsPanelDock::Right, window, cx);
@@ -172,7 +172,7 @@ fn background_discovery_does_not_publish_after_hiding(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     view.update_in(cx, |model, window, cx| {
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
         model.toggle_agent_sessions(window, cx);
     });
     cx.run_until_parked();
@@ -214,7 +214,7 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
         model.select_project(project, cx);
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
     });
     cx.run_until_parked();
     view.update(cx, |model, cx| {
@@ -234,7 +234,7 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
             .expect("remote project");
         model.sync_agent_sessions(cx);
         assert!(model.agent_sessions.scope.is_none());
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
         assert!(
             model.agent_sessions.task.is_none(),
             "remote directories never scan the local disk"
@@ -331,7 +331,7 @@ fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContex
                 .text(),
             "missing"
         );
-        assert!(model.agent_sessions.filtered.is_empty());
+        assert_eq!(model.agent_sessions.filtered, Vec::<usize>::new());
     });
 }
 

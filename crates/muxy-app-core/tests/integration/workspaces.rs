@@ -40,7 +40,7 @@ fn workspaces_persist_and_older_or_stale_state_files_still_load() -> Result {
         .ok_or("window")?
         .remove("workspace");
     let loaded: AppState = serde_json::from_value(older)?;
-    assert!(loaded.workspaces().is_empty());
+    assert_eq!(loaded.workspaces(), []);
     assert!(loaded.active_workspace().is_none());
     Ok(())
 }

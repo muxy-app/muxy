@@ -129,7 +129,7 @@ fn cached_legacy_home_cannot_discard_sessions_before_the_remote_reconnects() -> 
     let mut restored: AppState = serde_json::from_value(saved)?;
     assert!(restored.remove_project(remote_home).is_err());
     assert_eq!(restored.session_references(remote), [session(7)?]);
-    assert!(restored.project_intents(remote).is_empty());
+    assert_eq!(restored.project_intents(remote), []);
     restored.apply_catalog(remote, &remote_catalog(2, remote_home, &[(api, "api")]))?;
     assert_eq!(restored.remove_project(remote_home)?, [session(7)?]);
     Ok(())
@@ -288,8 +288,8 @@ fn closing_ends_only_sessions_no_other_pane_shows() -> TestResult {
     let remote_pane = state.project(remote_home).ok_or("remote Home")?.tabs[0].panes[0].id;
     state.set_pane_session(remote_pane, Some(two))?;
 
-    assert!(state.sessions_ended_by_closing(&[shared]).is_empty());
-    assert!(state.sessions_ended_by_closing(&[quick]).is_empty());
+    assert_eq!(state.sessions_ended_by_closing(&[shared]), []);
+    assert_eq!(state.sessions_ended_by_closing(&[quick]), []);
     assert_eq!(
         state.sessions_ended_by_closing(&[shared, alone]),
         [(alone, LOCAL, two)]
@@ -343,7 +343,7 @@ fn equal_session_ids_on_two_servers_never_mix() -> TestResult {
 
     state.close_session_pane(remote_pane)?;
     assert_eq!(state.pending_discards(remote), [one]);
-    assert!(state.pending_discards(LOCAL).is_empty());
+    assert_eq!(state.pending_discards(LOCAL), []);
     assert_eq!(state.session_references(LOCAL), [one]);
     assert_eq!(
         state.session_references_by_server(),
@@ -357,7 +357,7 @@ fn equal_session_ids_on_two_servers_never_mix() -> TestResult {
     let remote_close = state.close_operation(remote, one).ok_or("remote close")?;
     assert_ne!(local_close, remote_close);
     state.complete_discard(remote, one);
-    assert!(state.pending_discards(remote).is_empty());
+    assert_eq!(state.pending_discards(remote), []);
     assert_eq!(state.pending_discards(LOCAL), [one]);
     assert_eq!(state.close_operation(LOCAL, one), Some(local_close));
 
@@ -365,13 +365,7 @@ fn equal_session_ids_on_two_servers_never_mix() -> TestResult {
     let remote_pane = state.project(remote_home).ok_or("remote Home")?.tabs[0].panes[0].id;
     state.set_pane_session(remote_pane, Some(one))?;
     state.close_session_panes(LOCAL, one)?;
-    assert!(
-        state
-            .project(local_home)
-            .ok_or("local Home")?
-            .tabs
-            .is_empty()
-    );
+    assert_eq!(state.project(local_home).ok_or("local Home")?.tabs, []);
     assert_eq!(state.session_references(remote), [one]);
 
     let creating = state.split_pane(remote_pane, Direction::Right)?;
@@ -381,9 +375,9 @@ fn equal_session_ids_on_two_servers_never_mix() -> TestResult {
         state.pending_cancellations(remote),
         [creating.creation_token()]
     );
-    assert!(state.pending_cancellations(LOCAL).is_empty());
+    assert_eq!(state.pending_cancellations(LOCAL), []);
     state.complete_cancellation(remote, creating.creation_token());
-    assert!(state.pending_cancellations(remote).is_empty());
+    assert_eq!(state.pending_cancellations(remote), []);
 
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("desktop-state.json");
@@ -451,7 +445,7 @@ fn a_replaced_local_catalog_sets_the_view_aside_until_it_is_restored() -> TestRe
         state.project(api).is_some(),
         "other servers keep their projects"
     );
-    assert!(state.project_intents(LOCAL).is_empty());
+    assert_eq!(state.project_intents(LOCAL), []);
     assert!(
         state
             .workspace(workspace)
@@ -698,8 +692,8 @@ fn forgetting_a_server_removes_only_what_belongs_to_it() -> TestResult {
     assert_eq!(state.window().current_project, Some(local_home));
     assert!(!state.window().selected_tab.contains_key(&api));
     assert_eq!(state.startup_command(pane), None);
-    assert!(state.pending_discards(remote).is_empty());
-    assert!(state.project_intents(remote).is_empty());
+    assert_eq!(state.pending_discards(remote), []);
+    assert_eq!(state.project_intents(remote), []);
     assert_eq!(state.catalog_revision(remote), 0);
 
     let directory = tempfile::tempdir()?;
@@ -773,17 +767,11 @@ fn restoring_and_ending_all_stay_on_one_server() -> TestResult {
     let remote_plan = restore::plan(&state, remote, &[live]);
     assert_eq!(remote_plan.close, [(remote_pane, one)]);
     assert_eq!(remote_plan.create, [fresh]);
-    assert!(remote_plan.attach.is_empty());
+    assert_eq!(remote_plan.attach, []);
 
     state.ensure_quick_terminal();
     state.clear_terminal_panes(LOCAL)?;
-    assert!(
-        state
-            .project(local_home)
-            .ok_or("local Home")?
-            .tabs
-            .is_empty()
-    );
+    assert_eq!(state.project(local_home).ok_or("local Home")?.tabs, []);
     assert!(state.quick_terminal().is_none());
     assert_eq!(
         state.project(remote_home).ok_or("remote Home")?.tabs[0]
@@ -966,15 +954,15 @@ fn ended_sessions_close_without_discarding_but_closed_ones_discard() -> TestResu
     let pane = state.projects()[0].tabs[0].panes[0].id;
     state.set_pane_session(pane, Some(ended))?;
     state.close_session_panes(LOCAL, ended)?;
-    assert!(state.projects()[0].tabs.is_empty());
-    assert!(state.pending_discards(LOCAL).is_empty());
+    assert_eq!(state.projects()[0].tabs, []);
+    assert_eq!(state.pending_discards(LOCAL), []);
 
     let quick_ended = session(2)?;
     let quick = state.ensure_quick_terminal();
     state.set_pane_session(quick, Some(quick_ended))?;
     state.close_ended_quick_terminal();
     assert!(state.quick_terminal().is_none());
-    assert!(state.pending_discards(LOCAL).is_empty());
+    assert_eq!(state.pending_discards(LOCAL), []);
 
     let quick_closed = session(3)?;
     let quick = state.ensure_quick_terminal();
@@ -995,7 +983,7 @@ fn ended_sessions_close_without_discarding_but_closed_ones_discard() -> TestResu
         ProjectStatus::Missing
     );
     state.close_ended_pane(pane)?;
-    assert!(state.project(project).ok_or("project")?.tabs.is_empty());
+    assert_eq!(state.project(project).ok_or("project")?.tabs, []);
     assert_eq!(state.pending_discards(LOCAL), [quick_closed]);
     Ok(())
 }

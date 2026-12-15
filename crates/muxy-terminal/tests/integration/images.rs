@@ -150,7 +150,7 @@ fn kitty_queries_answer_ok_for_the_file_medium() -> Result {
     let mut terminal = terminal()?;
     terminal.feed(format!("\x1b_Gi=31,a=q,t=f,f=100;{}\x1b\\", encoded(&path)).as_bytes());
     assert_eq!(terminal.take_pty_output(), b"\x1b_Gi=31;OK\x1b\\");
-    assert!(terminal.graphics()?.images.is_empty());
+    assert_eq!(terminal.graphics()?.images, []);
     Ok(())
 }
 
@@ -241,7 +241,7 @@ fn iterm_inline_images_fill_the_requested_cells() -> Result {
 fn iterm_downloads_and_unknown_commands_show_nothing() -> Result {
     let mut terminal = terminal()?;
     terminal.feed(format!("\x1b]1337;File=name=YQ==:{PNG}\x07ok").as_bytes());
-    assert!(terminal.graphics()?.images.is_empty());
+    assert_eq!(terminal.graphics()?.images, []);
     let rows = terminal.screen()?;
     assert_eq!(
         rows[0]
@@ -410,7 +410,7 @@ fn animations_too_large_to_hand_out_are_listed_as_stills() -> Result {
         .find(|image| image.id == 9)
         .ok_or("no image")?;
     assert_eq!((image.width, image.height), (width, height));
-    assert!(image.frames.is_empty());
+    assert_eq!(image.frames, []);
     Ok(())
 }
 
@@ -502,7 +502,7 @@ fn kitty_animations_list_their_frames_and_hand_out_each_one() -> Result {
     let mut terminal = terminal()?;
     terminal.feed(b"\x1b_Ga=T,i=5,f=32,s=1,v=1,q=2;/wAA/w==\x1b\\");
     let still = terminal.graphics()?.images[0].clone();
-    assert!(still.frames.is_empty());
+    assert_eq!(still.frames, []);
     let pixels = terminal.image_frames(5, &[still.generation])?;
     assert_eq!(pixels.len(), 1);
     assert_eq!(&pixels[0].rgba[..], &[255, 0, 0, 255]);
@@ -539,11 +539,7 @@ fn kitty_animations_list_their_frames_and_hand_out_each_one() -> Result {
     let edited = terminal.graphics()?.images[0].clone();
     assert_ne!(edited.frames[0].key, playing.frames[0].key);
     assert_eq!(edited.frames[1..], playing.frames[1..]);
-    assert!(
-        terminal
-            .image_frames(5, &[playing.frames[0].key])?
-            .is_empty()
-    );
+    assert_eq!(terminal.image_frames(5, &[playing.frames[0].key])?, []);
     Ok(())
 }
 
@@ -601,7 +597,7 @@ fn kitty_gif_files_play_when_sent_and_shown_together() -> Result {
     terminal.feed(format!("\x1b_Gi=3,a=t,f=100,t=f,q=2;{}\x1b\\", encoded(&path)).as_bytes());
     terminal.feed(b"\x1b_Gi=3,a=p,q=2\x1b\\");
     let graphics = terminal.graphics()?;
-    assert!(graphics.images[0].frames.is_empty());
+    assert_eq!(graphics.images[0].frames, []);
     assert_eq!(&graphics.images[0].rgba[..4], &[255, 0, 0, 255]);
     Ok(())
 }

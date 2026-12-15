@@ -568,7 +568,7 @@ fn minimize_and_restore(cx: &mut TestAppContext, headers: bool) {
     cx.simulate_click(pill.center(), Modifiers::none());
     redraw(cx);
     view.read_with(cx, |model, cx| {
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         assert!(model.float_shown(id));
         assert_eq!(model.key_float(), Some(id));
         assert_eq!(model.active_pane(), Some(pane));
@@ -599,14 +599,14 @@ fn minimized_floats_follow_project_scope_and_stay_minimized_when_toggled(cx: &mu
         let id = float_of(model, pane);
         model.minimize_float(id, cx);
         model.select_project(other, cx);
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         model.select_project(home, cx);
         assert_eq!(model.minimized_floats(), [id]);
         model.set_float_scope(id, FloatScope::AllProjects, cx);
         model.select_project(other, cx);
         assert_eq!(model.minimized_floats(), [id]);
         model.toggle_floats(cx);
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         model.toggle_floats(cx);
         assert_eq!(model.minimized_floats(), [id]);
         assert!(!model.float_shown(id));
@@ -627,7 +627,7 @@ fn revealing_a_minimized_pane_restores_it_over_its_project(cx: &mut TestAppConte
         assert_eq!(model.state.current_project_id(), Some(home));
         assert_eq!(model.key_float(), Some(id));
         assert!(model.float_shown(id));
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
     });
     redraw(cx);
     assert!(cx.debug_bounds("floating-tab").is_some());
@@ -677,7 +677,7 @@ fn several_minimized_floats_restore_independently_and_docking_removes_the_pill(
         assert!(model.float_shown(first));
         assert_eq!(model.minimized_floats(), [second]);
         model.return_tab_window(second, None, cx);
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         assert!(model.state.pane(main).is_some());
     });
 }

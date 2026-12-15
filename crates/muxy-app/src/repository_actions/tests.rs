@@ -570,6 +570,6 @@ fn reviewed_drafts_are_validated_before_any_change() {
             failure.detail,
             format!("{error}\n\nChanges were staged before generating AI metadata.")
         );
-        assert!(git.actions().is_empty());
+        assert_eq!(git.actions(), []);
     }
 }

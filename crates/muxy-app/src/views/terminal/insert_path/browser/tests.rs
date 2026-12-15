@@ -93,7 +93,7 @@ fn filters_ignoring_case_with_names_that_start_with_the_filter_first() {
         names(&browser.rows(&entries, "LO")),
         ["locales", "Cargo.lock"]
     );
-    assert!(browser.rows(&entries, "zzz").is_empty());
+    assert_eq!(browser.rows(&entries, "zzz"), []);
 }
 
 #[test]

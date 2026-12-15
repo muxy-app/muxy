@@ -950,7 +950,7 @@ mod tests {
                 .unwrap_err()
                 .contains("Update Muxy")
         );
-        assert!(index(&[]).unwrap().is_empty());
+        assert_eq!(index(&[]).unwrap(), []);
     }
 
     #[test]
@@ -994,11 +994,7 @@ mod tests {
             names(&select(&listings, "", 1, Some("Productivity"), Sort::Name)),
             ["beads"]
         );
-        assert!(
-            select(&listings, "nothing", 1, None, Sort::Name)
-                .items
-                .is_empty()
-        );
+        assert_eq!(select(&listings, "nothing", 1, None, Sort::Name).items, []);
     }
 
     #[test]

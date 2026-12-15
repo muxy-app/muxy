@@ -98,7 +98,7 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     click(cx, "session-provider-filter");
     click(cx, "session-select-none");
     view.read_with(cx, |model, _| {
-        assert!(model.appearance.agent_sessions_providers.is_empty());
+        assert_eq!(model.appearance.agent_sessions_providers, []);
         assert!(
             model
                 .agent_sessions
@@ -129,15 +129,15 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     click(cx, "reset-session-filters");
     view.read_with(cx, |model, cx| {
         assert_eq!(model.agent_sessions.filtered, [0, 1, 2]);
-        assert!(
+        assert_eq!(
             model
                 .agent_sessions
                 .input
                 .as_ref()
                 .expect("input")
                 .read(cx)
-                .text()
-                .is_empty()
+                .text(),
+            ""
         );
     });
 }
@@ -183,7 +183,7 @@ fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContex
     cx.simulate_keystrokes("escape");
     view.update_in(cx, |model, window, cx| {
         let input = model.agent_sessions.input.as_ref().expect("input");
-        assert!(input.read(cx).text().is_empty());
+        assert_eq!(input.read(cx).text(), "");
         assert!(input.focus_handle(cx).is_focused(window));
     });
     cx.simulate_keystrokes("escape");

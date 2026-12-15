@@ -45,7 +45,7 @@ fn backup_round_trip_is_portable_and_restore_waits_for_restart() {
     assert_eq!(restore, Restore::Complete);
     assert!(!files.contains_key("identity.pem"));
     let saved: AppState = serde_json::from_slice(&files["desktop-state.json"]).unwrap();
-    assert!(saved.project_intents(ServerId::local()).is_empty());
+    assert_eq!(saved.project_intents(ServerId::local()), []);
     fs::write(target.path().join("ghostty.conf"), "font-size = 12\n").unwrap();
     let import = prepare(target.path(), &archive).unwrap();
     let reported = import

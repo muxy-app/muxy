@@ -52,7 +52,7 @@ fn reservation_survives_restart_before_pty_start() -> TestResult {
         )?,
         info
     );
-    assert!(registry.list().is_empty());
+    assert_eq!(registry.list(), []);
     assert_eq!(
         registry
             .list_project_sessions(info.project, None, None)?
@@ -79,7 +79,7 @@ fn failed_marker_removal_cannot_replay_an_unstarted_shell_as_a_success() -> Test
         create(&registry, operation).unwrap_err().code(),
         ErrorCode::PersistenceFailed
     );
-    assert!(registry.list().is_empty());
+    assert_eq!(registry.list(), []);
     fs::remove_dir(&marker)?;
     assert_eq!(
         create(&registry, operation).unwrap_err().code(),
@@ -171,11 +171,9 @@ fn a_moved_session_leaves_its_old_project_and_survives_restart() -> TestResult {
 
     assert_eq!(registry.catalog.owned(app.id), Vec::new());
     assert_eq!(registry.catalog.owned(target), vec![info.id]);
-    assert!(
-        registry
-            .list_project_sessions(app.id, None, None)?
-            .sessions
-            .is_empty()
+    assert_eq!(
+        registry.list_project_sessions(app.id, None, None)?.sessions,
+        []
     );
     let listed = registry.list_project_sessions(target, None, None)?.sessions;
     assert_eq!(listed.len(), 1);
