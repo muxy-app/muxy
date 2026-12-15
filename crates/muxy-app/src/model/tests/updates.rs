@@ -48,7 +48,7 @@ fn update_confirmation_cancels_or_flushes_before_stopping_the_server(cx: &mut Te
         }
     )));
     view.read_with(cx, |model, _| {
-        assert!(model.quitting == Quitting::Update);
+        assert_eq!(model.quitting, Quitting::Update);
         assert_eq!(first_project(&model.state).tabs.len(), 1);
     });
 }
@@ -71,7 +71,7 @@ fn failed_server_shutdown_retains_update_tabs_and_retry(cx: &mut TestAppContext)
             ),
             cx,
         );
-        assert!(model.quitting == Quitting::Idle);
+        assert_eq!(model.quitting, Quitting::Idle);
         assert!(model.updates.ready.is_some());
         assert_eq!(model.state, before);
         assert!(
@@ -81,7 +81,7 @@ fn failed_server_shutdown_retains_update_tabs_and_retry(cx: &mut TestAppContext)
                 .is_some_and(|error| error.contains("Could not prepare"))
         );
         model.begin_update(cx);
-        assert!(model.quitting == Quitting::Update);
+        assert_eq!(model.quitting, Quitting::Update);
     });
     assert_eq!(
         requests
@@ -111,7 +111,7 @@ fn update_waits_for_attaches_and_refuses_to_stop_when_saving_fails(cx: &mut Test
         model.pending.clear();
         model.path = model.path.join("invalid/state.json");
         model.receive((ServerId::local(), 1, Update::Flushed), cx);
-        assert!(model.quitting == Quitting::Idle);
+        assert_eq!(model.quitting, Quitting::Idle);
         assert!(model.updates.ready.is_some());
     });
     assert!(
@@ -150,7 +150,7 @@ fn incompatible_update_waits_and_can_be_cancelled_without_shutdown(cx: &mut Test
         .expect("json");
         assert_eq!(record["scheduled"], true);
         assert_eq!(record["version"], "2.0.0-beta.1234");
-        assert!(model.quitting == Quitting::Idle);
+        assert_eq!(model.quitting, Quitting::Idle);
     });
     assert!(
         !requests
@@ -189,7 +189,7 @@ fn ending_sessions_requires_a_second_explicit_confirmation(cx: &mut TestAppConte
     );
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
-    view.read_with(cx, |model, _| assert!(model.quitting == Quitting::Idle));
+    view.read_with(cx, |model, _| assert_eq!(model.quitting, Quitting::Idle));
     view.update(cx, AppModel::confirm_update);
     cx.run_until_parked();
     cx.simulate_prompt_answer("Update and End Sessions…");
@@ -224,7 +224,7 @@ fn scheduled_install_uses_atomic_idle_check_and_resumes_waiting_if_busy(cx: &mut
             (ServerId::local(), 1, Update::ServerChecked(Ok(status))),
             cx,
         );
-        assert!(model.quitting == Quitting::Update);
+        assert_eq!(model.quitting, Quitting::Update);
         model.receive((ServerId::local(), 1, Update::Flushed), cx);
     });
     assert!(requests.try_iter().any(|(_, work)| matches!(
@@ -239,7 +239,7 @@ fn scheduled_install_uses_atomic_idle_check_and_resumes_waiting_if_busy(cx: &mut
             (ServerId::local(), 1, Update::PreparedForInstall(Ok(None))),
             cx,
         );
-        assert!(model.quitting == Quitting::Idle);
+        assert_eq!(model.quitting, Quitting::Idle);
         assert!(model.updates.scheduled);
         assert!(model.updates.ready.is_some());
     });
@@ -269,7 +269,10 @@ fn only_update_notifications_reconnect_other_clients_and_queue_new_terminals(
             ),
             cx,
         );
-        assert!(model.servers.local.connection == ConnectionState::Disconnected);
+        assert_eq!(
+            model.servers.local.connection,
+            ConnectionState::Disconnected
+        );
     });
     assert!(
         !requests
@@ -296,7 +299,7 @@ fn only_update_notifications_reconnect_other_clients_and_queue_new_terminals(
             ),
             cx,
         );
-        assert!(model.servers.local.connection == ConnectionState::Connecting);
+        assert_eq!(model.servers.local.connection, ConnectionState::Connecting);
     });
     assert!(
         requests
@@ -313,7 +316,10 @@ fn only_update_notifications_reconnect_other_clients_and_queue_new_terminals(
             ),
             cx,
         );
-        assert!(model.servers.local.connection == ConnectionState::Disconnected);
+        assert_eq!(
+            model.servers.local.connection,
+            ConnectionState::Disconnected
+        );
         assert_eq!(
             model.update_details().expect("status").action,
             Some((UpdateAction::RetryServer, "Retry connection"))
@@ -352,7 +358,10 @@ fn explicit_stop_does_not_reconnect_when_another_client_announces_an_update(
             ),
             cx,
         );
-        assert!(model.servers.local.connection == ConnectionState::Disconnected);
+        assert_eq!(
+            model.servers.local.connection,
+            ConnectionState::Disconnected
+        );
     });
     assert!(
         !requests

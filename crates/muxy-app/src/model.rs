@@ -4490,10 +4490,10 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.servers.local.connection == ConnectionState::Connecting);
+            assert_eq!(model.servers.local.connection, ConnectionState::Connecting);
             model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
             acknowledge_catalog(model, cx);
-            assert!(model.servers.local.connection == ConnectionState::Ready);
+            assert_eq!(model.servers.local.connection, ConnectionState::Ready);
             assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert_eq!(first_project(&model.state).tabs[0].panes[0].id, renewed);
             renewed
@@ -4970,7 +4970,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.quitting == Quitting::Idle);
+            assert_eq!(model.quitting, Quitting::Idle);
             assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert!(
                 model
