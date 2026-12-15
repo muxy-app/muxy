@@ -229,7 +229,7 @@ place for shared rules.
 - The account `dev`, logged in to its desktop with no screen lock, blanking or sleep, and
   `swiftvm control` able to see and drive it. On Wayland the portal's screenshot
   permission is granted, because its consent dialog takes no synthetic input.
-- Rust `1.92.0` (Muxy's `rust-toolchain.toml`) and `stable`, with rustfmt and clippy,
+- Rust `1.99.1` (Muxy's `rust-toolchain.toml`) and `stable`, with rustfmt and clippy,
   through rustup in `~/.cargo`.
 - Zig 0.17: `~/.local/zig-0.17.0/zig` on Linux, Homebrew's `/opt/homebrew/opt/zig/bin/zig`
   on macOS (the official archive fails to link against recent Apple SDKs),
