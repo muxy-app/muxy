@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -7,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
+pub use muxy_desktop_core::opener::linux::installed_browsers;
 use polybrowser::{Cookie, Engine, Error, FindOptions, Image, Profile, Result};
 
 use super::{Events, NEXT, NativeWebview, Shared, page, post};
@@ -324,12 +324,6 @@ impl NativeBrowser {
             page.browser_clear_cookies(runtime, done);
         })
     }
-}
-
-mod desktop;
-
-pub fn installed_browsers() -> Vec<(String, PathBuf)> {
-    desktop::installed_browsers()
 }
 
 pub fn clear_site_data(

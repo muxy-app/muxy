@@ -13,7 +13,7 @@ struct List {
 type Name = unsafe extern "C" fn(*mut c_void) -> *const c_char;
 type Release = unsafe extern "C" fn(*mut c_void);
 
-pub(super) fn installed_browsers() -> Vec<(String, PathBuf)> {
+pub fn installed_browsers() -> Vec<(String, PathBuf)> {
     unsafe { discover() }.unwrap_or_default()
 }
 
