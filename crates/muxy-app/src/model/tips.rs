@@ -9,8 +9,8 @@ use muxy_ui::tr;
 use super::AppModel;
 use super::banners::TOAST_TRANSITION;
 
-pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_secs(10 * 60);
-pub(crate) const TIP_INTERVAL: Duration = Duration::from_secs(2 * 60 * 60);
+pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_mins(10);
+pub(crate) const TIP_INTERVAL: Duration = Duration::from_hours(2);
 pub(crate) const TIP_RETRY: Duration = Duration::from_secs(60);
 pub(crate) const TIP_DURATION: Duration = Duration::from_secs(30);
 

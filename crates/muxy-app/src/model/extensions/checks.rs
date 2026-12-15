@@ -10,7 +10,7 @@ use crate::extensions::{io, marketplace};
 #[cfg(test)]
 type Resolve = fn(&[String]) -> Result<BTreeMap<String, String>, String>;
 
-pub(crate) const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+pub(crate) const UPDATE_CHECK_INTERVAL: Duration = Duration::from_hours(6);
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) enum UpdateCheck {

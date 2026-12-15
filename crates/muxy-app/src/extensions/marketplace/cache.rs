@@ -366,7 +366,7 @@ mod tests {
             |_| modified("two", "\"b\""),
         );
         assert_eq!(after.unwrap(), "two");
-        assert_eq!(retry_delay(Some(Duration::from_secs(86_400))), MAX_RETRY);
+        assert_eq!(retry_delay(Some(Duration::from_hours(24))), MAX_RETRY);
     }
 
     #[test]
