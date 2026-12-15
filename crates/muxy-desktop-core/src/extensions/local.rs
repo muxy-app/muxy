@@ -5,7 +5,7 @@ use std::sync::mpsc::{SyncSender, sync_channel};
 use muxy_app_core::extensions::{Grants, Registry, Settings, Storage};
 use serde_json::{Map, Value};
 
-pub(super) struct State {
+pub struct State {
     revision: u64,
     pub registry: Registry,
     pub grants: Result<Grants, String>,
@@ -13,8 +13,14 @@ pub(super) struct State {
     pub settings: Settings,
 }
 
+impl std::fmt::Debug for State {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("State").finish_non_exhaustive()
+    }
+}
+
 impl State {
-    pub(super) fn snapshot(&self) -> Snapshot {
+    pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             revision: self.revision,
             registry: self.registry.clone(),
@@ -29,22 +35,28 @@ impl State {
     }
 }
 
-pub(super) struct Snapshot {
+pub struct Snapshot {
     pub revision: u64,
     pub registry: Registry,
     pub grants: Result<Grants, String>,
     pub settings: BTreeMap<String, Map<String, Value>>,
 }
 
+impl std::fmt::Debug for Snapshot {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Snapshot").finish_non_exhaustive()
+    }
+}
+
 type Job = Box<dyn FnOnce(&mut State) + Send>;
 
-#[derive(Clone)]
-pub(super) struct Local {
+#[derive(Clone, Debug)]
+pub struct Local {
     sender: Result<SyncSender<Job>, String>,
 }
 
 impl Local {
-    pub(super) fn new(profile: &Path) -> Self {
+    pub fn new(profile: &Path) -> Self {
         let profile = profile.to_owned();
         let (sender, jobs) = sync_channel::<Job>(64);
         let worker = std::thread::Builder::new()
@@ -67,7 +79,7 @@ impl Local {
         }
     }
 
-    pub(super) fn submit<
+    pub fn submit<
         T: Send + 'static,
         F: FnOnce(&mut State) -> Result<T, String> + Send + 'static,
     >(

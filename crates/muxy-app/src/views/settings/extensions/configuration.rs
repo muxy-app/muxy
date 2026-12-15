@@ -1,6 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{AppContext, Context, IntoElement, ParentElement, Styled, div};
 use muxy_app_core::extensions::{Extension, SettingKind};
+use muxy_desktop_core::extensions::logs::log_file;
 use muxy_ui::{
     controls, form,
     l10n::tr_key,
@@ -155,7 +156,7 @@ impl ExtensionsView {
         background: Option<bool>,
         cx: &Context<Self>,
     ) -> gpui::Div {
-        let file = crate::model::extensions::log_file(&extension.directory);
+        let file = log_file(&extension.directory);
         let shown = file.clone();
         self.section_with_actions(
             &tr!("Logs"),
