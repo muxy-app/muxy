@@ -79,6 +79,30 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+[profile.test.package]
+rune = { opt-level = 2 }
+rune-a11y = { opt-level = 2 }
+rune-core = { opt-level = 2 }
+rune-edit = { opt-level = 2 }
+rune-gpu = { opt-level = 2 }
+rune-headless = { opt-level = 2 }
+rune-image = { opt-level = 2 }
+rune-justify = { opt-level = 2 }
+rune-kit = { opt-level = 2 }
+rune-kit-core = { opt-level = 2 }
+rune-motion = { opt-level = 2 }
+rune-paint = { opt-level = 2 }
+rune-present = { opt-level = 2 }
+rune-preview = { opt-level = 2 }
+rune-render = { opt-level = 2 }
+rune-spell = { opt-level = 2 }
+rune-staging = { opt-level = 2 }
+rune-svg = { opt-level = 2 }
+rune-taffy = { opt-level = 2 }
+rune-text = { opt-level = 2 }
+rune-transfer = { opt-level = 2 }
+rune-window = { opt-level = 2 }
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
