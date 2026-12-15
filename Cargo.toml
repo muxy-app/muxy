@@ -62,9 +62,19 @@ must_use_candidate = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
+debug = 1
+
+[profile.profiling]
+inherits = "release"
 debug = 1
 
 [profile.bench]
