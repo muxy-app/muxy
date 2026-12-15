@@ -105,7 +105,7 @@ fn stdin_is_written_while_output_is_read() {
     )
     .unwrap();
     assert!(output.status.success());
-    assert!(output.stdout.bytes == input);
+    assert_eq!(output.stdout.bytes, input);
 }
 
 #[test]
