@@ -144,7 +144,7 @@ impl Bench {
         })
     }
 
-    fn step(&mut self, tick: usize) -> Result<[f64; 6]> {
+    fn step(&mut self, tick: usize) -> Result<[f64; 7]> {
         let updates = self.stream.frames(&mut self.terminals, tick)?;
         let reverse = self.animate && tick.is_multiple_of(30);
         self.handle.update_if(move |s, tx| {
@@ -178,6 +178,7 @@ impl Bench {
             phases[4],
             frame.encode_ms,
             cpu,
+            phases[3],
         ])
     }
 
@@ -201,8 +202,10 @@ impl Bench {
         let mut position = self.stepper.runtime().find("overlay");
         let before = self.stepper.runtime().retained_stats();
         let rebuilds = self.stepper.runtime().stats.rebuilds;
+        let mut shaped = 0;
         for tick in 0..FRAMES {
             samples.push(self.step(tick)?);
+            shaped += self.stepper.runtime().stats.shaped;
             if position.is_some() {
                 let next = self.stepper.runtime().find("overlay");
                 moving += usize::from(next != position);
@@ -215,19 +218,27 @@ impl Bench {
         }
         let after = rt.retained_stats();
         let late = samples.iter().filter(|s| s[0] > 1000.0 / FPS).count();
-        let mut out = std::io::stdout().lock();
-        write!(out, "| {name} | {} |", self.terminals.len())?;
-        for i in 0..6 {
+        let text_ms = samples.iter().map(|s| s[6]).sum::<f64>();
+        let mut summary = |i: usize| {
             samples.sort_unstable_by(|a, b| a[i].total_cmp(&b[i]));
-            write!(
-                out,
-                " {:.4} / {:.4} / {:.4} |",
+            format!(
+                "{:.4} / {:.4} / {:.4}",
                 samples[FRAMES / 2 - 1][i],
                 samples[FRAMES * 95 / 100 - 1][i],
                 samples[FRAMES - 1][i]
-            )?;
+            )
+        };
+        let mut out = std::io::stdout().lock();
+        write!(out, "| {name} | {} |", self.terminals.len())?;
+        for i in 0..6 {
+            write!(out, " {} |", summary(i))?;
         }
         writeln!(out, " {late} |")?;
+        writeln!(
+            out,
+            "text ms p50/p95/max={} total={text_ms:.4} shaped={shaped}",
+            summary(6)
+        )?;
         writeln!(
             out,
             "splices={} fallbacks={} rebuilds={} moving={moving} instances={}",
