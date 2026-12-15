@@ -31,6 +31,7 @@ muxy-mobile = ["muxy-client", "muxy-protocol"]
 
 [workspace.metadata.architecture.allowed-dev-dependencies]
 muxy-app = ["muxy-terminal"]
+muxy-app-next = ["muxy-client", "muxy-protocol", "muxy-terminal"]
 
 [workspace.package]
 version = "2.0.0-beta-0"
