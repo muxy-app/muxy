@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{SyncSender, sync_channel};
 
 use muxy_app_core::extensions::{AuditEntry, AuditLog};
-use muxy_ui::tr;
+use muxy_core::tr;
 
 const TAIL: usize = 200;
 const MAX_FILE: u64 = 5 * 1024 * 1024;
@@ -18,14 +18,26 @@ enum Job {
     Flush(async_channel::Sender<()>),
 }
 
-pub(crate) struct Logs {
+pub struct Logs {
     lines: HashMap<String, VecDeque<String>>,
     read: HashSet<String>,
     writer: Option<SyncSender<Job>>,
 }
 
+impl std::fmt::Debug for Logs {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Logs").finish_non_exhaustive()
+    }
+}
+
+impl Default for Logs {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Logs {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         let (writer, jobs) = sync_channel::<Job>(1024);
         let started = std::thread::Builder::new()
             .name("extension-logs".into())
@@ -54,7 +66,7 @@ impl Logs {
         }
     }
 
-    pub(crate) fn tail(&self, owner: &str) -> impl Iterator<Item = &str> {
+    pub fn tail(&self, owner: &str) -> impl Iterator<Item = &str> {
         self.lines
             .get(owner)
             .into_iter()
@@ -62,7 +74,7 @@ impl Logs {
             .map(String::as_str)
     }
 
-    pub(super) fn append(&mut self, owner: &str, root: Option<&Path>, line: String) {
+    pub fn append(&mut self, owner: &str, root: Option<&Path>, line: String) {
         let tail = self.lines.entry(owner.into()).or_default();
         if tail.len() == TAIL {
             tail.pop_front();
@@ -73,13 +85,13 @@ impl Logs {
         }
     }
 
-    pub(super) fn audit(&self, log: &AuditLog, entry: AuditEntry) {
+    pub fn audit(&self, log: &AuditLog, entry: AuditEntry) {
         if let Some(writer) = &self.writer {
             let _ = writer.try_send(Job::Audit(log.clone(), entry));
         }
     }
 
-    pub(super) fn flush(&self) -> Result<async_channel::Receiver<()>, String> {
+    pub fn flush(&self) -> Result<async_channel::Receiver<()>, String> {
         let writer = self
             .writer
             .as_ref()
@@ -91,7 +103,7 @@ impl Logs {
         Ok(done)
     }
 
-    pub(super) fn read_earlier(
+    pub fn read_earlier(
         &mut self,
         owner: &str,
         root: &Path,
@@ -105,7 +117,7 @@ impl Logs {
         Some(lines)
     }
 
-    pub(super) fn prepend(&mut self, owner: &str, earlier: Vec<String>) {
+    pub fn prepend(&mut self, owner: &str, earlier: Vec<String>) {
         let tail = self.lines.entry(owner.into()).or_default();
         for line in earlier.into_iter().rev() {
             if tail.len() == TAIL {
@@ -116,7 +128,7 @@ impl Logs {
     }
 }
 
-pub(crate) fn log_file(root: &Path) -> PathBuf {
+pub fn log_file(root: &Path) -> PathBuf {
     root.join("logs").join("output.log")
 }
 

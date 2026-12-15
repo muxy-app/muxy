@@ -10,8 +10,6 @@ mod events;
 mod http;
 mod installs;
 mod items;
-mod local;
-mod logs;
 mod pages;
 mod scripts;
 mod surfaces;
@@ -26,7 +24,6 @@ pub(crate) use commands::{ExtensionShortcut, RunCommand};
 pub(in crate::model) use events::root_of;
 pub(crate) use installs::{ActiveInstall, FinishedInstall};
 pub(crate) use items::Placement;
-pub(crate) use logs::log_file;
 pub(crate) use pages::is_page_verb;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -38,6 +35,7 @@ use muxy_app_core::extensions::{
     AUDIT_LOG, AuditLog, Grants, Registry, Request, Rule, required_permission,
 };
 use muxy_core::capability::Feature;
+use muxy_desktop_core::extensions::{local, logs};
 use muxy_protocol::ProjectId;
 use muxy_ui::tr;
 use serde_json::{Map, Value, json};
