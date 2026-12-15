@@ -88,10 +88,12 @@ class HeadlessTests(unittest.TestCase):
                     "packages": [package("muxy-cli", "runtime"), package("muxy-server", "runtime"), package("runtime", "protocol", "test-helper"),
                                  package("protocol"), package("test-helper", "protocol"), package("unused")]}
         self.assertEqual(HEADLESS.packages(metadata), ["muxy-cli", "muxy-server", "protocol", "runtime", "test-helper"])
-        bad = copy.deepcopy(metadata)
-        bad["packages"][2]["dependencies"].append({"name": "gpui"})
-        with self.assertRaisesRegex(ValueError, "desktop dependency"):
-            HEADLESS.packages(bad)
+        for dependency in ["gpui", "rune-kit", "muxy-app-next", "muxy-ui-next", "muxy-desktop-core"]:
+            with self.subTest(dependency=dependency):
+                bad = copy.deepcopy(metadata)
+                bad["packages"][2]["dependencies"].append({"name": dependency})
+                with self.assertRaisesRegex(ValueError, "desktop dependency"):
+                    HEADLESS.packages(bad)
 
     def test_elf_audit_rejects_wrong_architecture_libraries_and_glibc_floor(self):
         header = "Class: ELF64\nData: 2's complement, little endian\nMachine: AArch64\n"
