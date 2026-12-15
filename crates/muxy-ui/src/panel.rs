@@ -92,64 +92,27 @@ impl PanelPlacement {
             mode,
         }
     }
-
-    pub fn slot(&self) -> PanelSlot {
-        PanelSlot {
-            position: self.position,
-            mode: self.mode,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PanelSlot {
-    pub position: PanelPosition,
-    pub mode: PanelMode,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PanelDisplacement {
-    pub displaced: PanelPlacement,
-    pub replacement: PanelPlacement,
 }
 
 #[derive(Debug, Default)]
 pub struct PanelHost {
-    slots: BTreeMap<PanelSlot, PanelId>,
     placements: BTreeMap<PanelId, PanelPlacement>,
 }
 
 impl PanelHost {
-    pub fn place(&mut self, placement: PanelPlacement) -> Option<PanelDisplacement> {
+    pub fn place(&mut self, placement: PanelPlacement) -> Option<PanelId> {
         self.placements.remove(&placement.id);
-        let displaced = self.placements.pop_first().map(|(_, panel)| panel);
-        self.slots.clear();
-        self.slots.insert(placement.slot(), placement.id.clone());
-        self.placements
-            .insert(placement.id.clone(), placement.clone());
-
-        displaced.map(|displaced| PanelDisplacement {
-            displaced,
-            replacement: placement,
-        })
+        let displaced = self.placements.pop_first().map(|(id, _)| id);
+        self.placements.insert(placement.id.clone(), placement);
+        displaced
     }
 
     pub fn remove(&mut self, id: &PanelId) -> Option<PanelPlacement> {
-        let placement = self.placements.remove(id)?;
-        self.slots.remove(&placement.slot());
-        Some(placement)
+        self.placements.remove(id)
     }
 
     pub fn placement(&self, id: &PanelId) -> Option<&PanelPlacement> {
         self.placements.get(id)
-    }
-
-    pub fn occupant(&self, slot: PanelSlot) -> Option<&PanelId> {
-        self.slots.get(&slot)
-    }
-
-    pub fn placements(&self) -> impl Iterator<Item = &PanelPlacement> {
-        self.placements.values()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -226,10 +189,6 @@ impl PanelLayout {
         } else {
             0.0
         }
-    }
-
-    pub fn overlays_workspace(self) -> bool {
-        self.mode == PanelMode::Floating
     }
 }
 
@@ -336,7 +295,6 @@ impl PanelStyle {
 type PanelActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 enum PanelActionContent {
-    Glyph(SharedString),
     Symbol(SharedString),
     Icon(Icon),
     Element(AnyElement),
@@ -408,24 +366,6 @@ impl PanelAction {
         }
     }
 
-    pub fn new(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        glyph: impl Into<SharedString>,
-        focus_handle: FocusHandle,
-        handler: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            shortcut: None,
-            content: PanelActionContent::Glyph(glyph.into()),
-            focus_handle: focus_handle.tab_stop(true),
-            handler: Rc::new(handler),
-            selected: false,
-        }
-    }
-
     pub fn icon(
         id: impl Into<ElementId>,
         label: impl Into<SharedString>,
@@ -470,14 +410,6 @@ impl PanelAction {
     pub fn shortcut(mut self, key: Option<SharedString>) -> Self {
         self.shortcut = key;
         self
-    }
-
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-
-    pub fn focus_handle(&self) -> &FocusHandle {
-        &self.focus_handle
     }
 }
 
@@ -648,7 +580,6 @@ fn panel_action(
                 .into_any_element()
         }
         PanelActionContent::Element(element) => element,
-        PanelActionContent::Glyph(glyph) => div().child(glyph).into_any_element(),
     };
     let tooltip = shortcut.map_or_else(
         || label.clone(),
@@ -735,10 +666,6 @@ impl PanelFrame {
             theme: style.theme,
             metrics: style.metrics,
         }
-    }
-
-    pub fn layout(&self) -> PanelLayout {
-        self.sizing.layout()
     }
 
     #[must_use]
