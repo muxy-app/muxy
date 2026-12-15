@@ -1,0 +1,21 @@
+[package]
+name = "muxy-app-next"
+description = "The Rune desktop app for Muxy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "muxy-next"
+path = "src/main.rs"
+
+[dependencies]
+muxy-ui-next = { path = "../muxy-ui-next" }
+rune.workspace = true
+
+[lints]
+workspace = true
