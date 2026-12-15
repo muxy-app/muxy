@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod askpass;
 #[cfg(target_os = "linux")]
 pub mod dbus;

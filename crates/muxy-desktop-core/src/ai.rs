@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use muxy_core::process::{Group, Limits, Running};
+use muxy_core::tr;
 use muxy_core::worker::WorkerPool;
-use muxy_ui::tr;
 
 const OUTPUT_LIMIT: usize = 256 * 1024;
 const PROMPT_LIMIT: usize = 256 * 1024;
@@ -16,9 +16,9 @@ static LOGIN_PATH: OnceLock<Vec<PathBuf>> = OnceLock::new();
 static RUNNING_GROUPS: Mutex<Vec<Group>> = Mutex::new(Vec::new());
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Provider {
-    pub(crate) id: &'static str,
-    pub(crate) name: &'static str,
+pub struct Provider {
+    pub id: &'static str,
+    pub name: &'static str,
     executable: &'static str,
     arguments: &'static [&'static str],
     environment: &'static [(&'static str, &'static str)],
@@ -29,13 +29,13 @@ pub(crate) struct Provider {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum InitialPrompt {
+pub enum InitialPrompt {
     Argument,
     Flag(&'static str),
     Typed,
 }
 
-pub(crate) const PROVIDERS: &[Provider] = &[
+pub const PROVIDERS: &[Provider] = &[
     Provider {
         id: "claude",
         name: "Claude Code",
@@ -197,26 +197,26 @@ pub(crate) const PROVIDERS: &[Provider] = &[
     },
 ];
 
-pub(crate) fn selected(installed: &[Provider], configured: Option<&str>) -> Option<Provider> {
+pub fn selected(installed: &[Provider], configured: Option<&str>) -> Option<Provider> {
     match configured.filter(|id| !id.is_empty()) {
         Some(id) => installed.iter().copied().find(|provider| provider.id == id),
         None => installed.first().copied(),
     }
 }
 
-pub(crate) fn provider(id: &str) -> Option<Provider> {
+pub fn provider(id: &str) -> Option<Provider> {
     PROVIDERS.iter().copied().find(|provider| provider.id == id)
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Cancellation(Arc<AtomicBool>);
+pub struct Cancellation(Arc<AtomicBool>);
 
 impl Cancellation {
-    pub(crate) fn cancel(&self) {
+    pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    pub(crate) fn is_cancelled(&self) -> bool {
+    pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -250,12 +250,12 @@ impl Provider {
     }
 
     #[cfg(all(windows, not(test)))]
-    pub(crate) fn discover() -> Vec<Self> {
+    pub fn discover() -> Vec<Self> {
         Self::installed()
     }
 
     #[cfg(all(unix, not(test)))]
-    pub(crate) fn discover() -> Vec<Self> {
+    pub fn discover() -> Vec<Self> {
         LOGIN_PATH.get_or_init(|| {
             let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
             let mut command = Command::new(shell);
@@ -285,7 +285,7 @@ impl Provider {
         Self::installed()
     }
 
-    pub(crate) fn installed() -> Vec<Self> {
+    pub fn installed() -> Vec<Self> {
         let search = Self::search_path();
         PROVIDERS
             .iter()
@@ -294,7 +294,7 @@ impl Provider {
             .collect()
     }
 
-    pub(crate) fn executable_path(self) -> Option<PathBuf> {
+    pub fn executable_path(self) -> Option<PathBuf> {
         self.executable_path_in(&Self::search_path())
     }
 
@@ -302,11 +302,11 @@ impl Provider {
         executable_in(self.executable, search)
     }
 
-    pub(crate) fn interactive(self) -> (&'static [&'static str], InitialPrompt) {
+    pub fn interactive(self) -> (&'static [&'static str], InitialPrompt) {
         (self.interactive, self.initial_prompt)
     }
 
-    pub(crate) fn generate(
+    pub fn generate(
         self,
         prompt: &str,
         directory: &Path,
@@ -315,7 +315,7 @@ impl Provider {
         self.generate_with_model(prompt, None, directory, cancellation)
     }
 
-    pub(crate) fn generate_with_model(
+    pub fn generate_with_model(
         self,
         prompt: &str,
         model: Option<&str>,
@@ -364,11 +364,7 @@ impl Provider {
         Ok(output)
     }
 
-    pub(crate) fn arguments_for(
-        self,
-        prompt: &str,
-        model: Option<&str>,
-    ) -> Result<Vec<String>, String> {
+    pub fn arguments_for(self, prompt: &str, model: Option<&str>) -> Result<Vec<String>, String> {
         let mut arguments: Vec<String> = self
             .arguments
             .iter()
@@ -408,10 +404,7 @@ impl Provider {
     }
 }
 
-pub(crate) fn prompt_provider(
-    installed: &[Provider],
-    configured: &str,
-) -> Result<Provider, String> {
+pub fn prompt_provider(installed: &[Provider], configured: &str) -> Result<Provider, String> {
     let configured = configured.trim();
     if configured.is_empty() {
         return installed
@@ -451,15 +444,15 @@ fn executable_in(name: &str, search: &[PathBuf]) -> Option<PathBuf> {
     muxy_core::executable::find_program(search, name)
 }
 
-pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
+pub fn find_program(name: &str) -> Option<PathBuf> {
     executable_in(name, &Provider::search_path())
 }
 
-pub(crate) fn find_in_login_shell(name: &str) -> Option<PathBuf> {
+pub fn find_in_login_shell(name: &str) -> Option<PathBuf> {
     executable_in(name, LOGIN_PATH.get()?)
 }
 
-pub(crate) fn run_tool(
+pub fn run_tool(
     program: &str,
     arguments: &[&str],
     directory: Option<&Path>,
@@ -484,7 +477,7 @@ pub(crate) fn run_tool(
 }
 
 #[cfg(not(test))]
-pub(crate) fn terminate_all() {
+pub fn terminate_all() {
     for group in RUNNING_GROUPS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -581,7 +574,7 @@ fn capture(
     Ok((output.stdout.bytes, output.stderr.bytes))
 }
 
-pub(crate) fn run<T: Send + 'static>(
+pub fn run<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> impl Future<Output = Result<T, String>> {
     let (reply, result) = async_channel::bounded(1);

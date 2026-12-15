@@ -1,6 +1,5 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
-mod ai;
 mod app_socket;
 mod backup;
 mod boot;
@@ -106,7 +105,7 @@ use model::AppModel;
 use muxy_desktop_core::instance;
 #[cfg(test)]
 use muxy_desktop_core::test_support;
-use muxy_desktop_core::{askpass, diagnostics, opener, proxy, remote_install, server};
+use muxy_desktop_core::{ai, askpass, diagnostics, opener, proxy, remote_install, server};
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{
