@@ -273,7 +273,7 @@ version = "0.2.2"
 package = "gpui-macros"
 
 [dependencies.http_client]
-version = "0.2.2"
+version = "0.3.0"
 package = "gpui_http_client"
 
 [dependencies.image]
@@ -425,7 +425,7 @@ package = "gpui_collections"
 version = "0.11"
 
 [dev-dependencies.http_client]
-version = "0.2.2"
+version = "0.3.0"
 features = ["test-support"]
 package = "gpui_http_client"
 
