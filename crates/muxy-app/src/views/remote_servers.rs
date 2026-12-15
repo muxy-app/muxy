@@ -1066,7 +1066,7 @@ impl AppModel {
     }
 
     fn server_form_installing(&self, form: &ServerFields) -> bool {
-        form.destination().ok().is_some_and(|destination| {
+        form.destination().is_ok_and(|destination| {
             self.server_probe(&destination) == Some(&ConnectionTest::Installing)
         })
     }
