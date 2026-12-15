@@ -626,11 +626,8 @@ pub(crate) fn unpremultiply(pixels: &mut [u8]) {
     for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = u32::from(pixel[3]);
         for channel in &mut pixel[..3] {
-            *channel = if alpha == 0 {
-                0
-            } else {
-                u8::try_from((u32::from(*channel) * 255 + alpha / 2) / alpha).unwrap_or(u8::MAX)
-            };
+            let scaled = u32::from(*channel) * 255 + alpha / 2;
+            *channel = u8::try_from(scaled.checked_div(alpha).unwrap_or(0)).unwrap_or(u8::MAX);
         }
     }
 }
