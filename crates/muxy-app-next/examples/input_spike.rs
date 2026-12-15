@@ -331,6 +331,20 @@ fn app(
     ).as_bytes());
     let grid = session.screen()?;
     let cell = Cell::new(15.0, scale, 0.0);
+    #[cfg(target_os = "linux")]
+    let cell = {
+        let style = cell
+            .style
+            .family(rune::Family::Named("DejaVu Sans Mono"))
+            .tracking(0.0);
+        let advance = text::advance("M", style);
+        let width = (advance * scale).round() / scale;
+        Cell {
+            width,
+            style: style.tracking(width - advance),
+            ..cell
+        }
+    };
     let pane = Pane::new(&grid, cell, None, |_| Placement::Tracked);
     let size = pane.size();
     let input_start = Rc::new(Counter::new(None));
