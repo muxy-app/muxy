@@ -15,7 +15,7 @@ use muxy_ui::tr;
 use super::git::Kind;
 use super::menu::{Command, Item};
 use crate::model::{AppModel, ai::Availability, git::Presence};
-use crate::repository_actions::Action as AiAction;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 
 pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let m = model.metrics;

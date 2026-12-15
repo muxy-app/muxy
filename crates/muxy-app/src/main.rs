@@ -18,7 +18,6 @@ mod opener;
 mod profiler;
 mod project_icon;
 mod prompt;
-mod repository_actions;
 mod theme;
 mod updater;
 mod views {

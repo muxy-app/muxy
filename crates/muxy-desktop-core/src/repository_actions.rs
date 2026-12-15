@@ -1,11 +1,11 @@
 use muxy_app_core::settings::CommitChoices;
 use muxy_client::{Client, ClientError};
+use muxy_core::l10n::translate;
+use muxy_core::{tr, tr_key};
 use muxy_protocol::{
     GitChangesPreview, GitCommit, GitPullRequest, GitPushDestination, GitRawDiff, GitStatus,
     ProjectId, ServerPath,
 };
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
 use serde_json::{Value, json};
 
 const DIFF_LINES: u32 = 800;
@@ -19,48 +19,48 @@ const TEMPLATES: [&str; 5] = [
 ];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum Action {
+pub enum Action {
     Commit,
     CreatePullRequest,
 }
 
 impl Action {
-    pub(crate) fn index(self) -> usize {
+    pub fn index(self) -> usize {
         match self {
             Self::Commit => 0,
             Self::CreatePullRequest => 1,
         }
     }
 
-    pub(crate) fn symbol(self) -> &'static str {
+    pub fn symbol(self) -> &'static str {
         match self {
             Self::Commit => "arrow.up.circle",
             Self::CreatePullRequest => "arrow.triangle.pull",
         }
     }
 
-    pub(crate) fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             Self::Commit => "commit",
             Self::CreatePullRequest => "create_pr",
         }
     }
 
-    pub(crate) fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
             Self::Commit => tr_key!("Commit"),
             Self::CreatePullRequest => tr_key!("Create PR"),
         }
     }
 
-    pub(crate) fn settings_title(self) -> &'static str {
+    pub fn settings_title(self) -> &'static str {
         match self {
             Self::Commit => tr_key!("Commit"),
             Self::CreatePullRequest => tr_key!("Create Pull Request"),
         }
     }
 
-    pub(crate) fn default_prompt(self) -> &'static str {
+    pub fn default_prompt(self) -> &'static str {
         match self {
             Self::Commit => {
                 "Write a concise commit message that explains the intent of all staged changes. Follow the repository's existing commit-message style."
@@ -73,7 +73,7 @@ impl Action {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Step {
+pub enum Step {
     Reading,
     Writing,
     Branching,
@@ -83,7 +83,7 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    pub(crate) fn title(self, action: Action) -> &'static str {
+    pub fn title(self, action: Action) -> &'static str {
         match self {
             Self::Reading => tr_key!("Reading changes"),
             Self::Writing => match action {
@@ -104,7 +104,8 @@ pub(crate) enum Mode {
     NewBranch,
 }
 
-pub(crate) struct Plan {
+#[derive(Debug)]
+pub struct Plan {
     pub(crate) project: ProjectId,
     pub(crate) action: Action,
     pub(crate) mode: Mode,
@@ -138,7 +139,7 @@ impl Plan {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Draft {
+pub enum Draft {
     Commit {
         message: String,
     },
@@ -151,7 +152,7 @@ pub(crate) enum Draft {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     Committed {
         hash: String,
         branch: String,
@@ -161,9 +162,9 @@ pub(crate) enum Outcome {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct Failure {
-    pub(crate) title: String,
-    pub(crate) detail: String,
+pub struct Failure {
+    pub title: String,
+    pub detail: String,
 }
 
 impl Failure {
@@ -175,7 +176,7 @@ impl Failure {
     }
 }
 
-pub(crate) trait Git {
+pub trait Git {
     fn status(&self, project: ProjectId) -> Result<GitStatus, String>;
     fn pull_request(&self, project: ProjectId) -> Result<Option<GitPullRequest>, String>;
     fn stage_all(&self, project: ProjectId) -> Result<(), String>;
@@ -216,7 +217,8 @@ pub(crate) trait Git {
     fn read(&self, project: ProjectId, path: &str) -> Option<String>;
 }
 
-pub(crate) struct Commit {
+#[derive(Debug)]
+pub struct Commit {
     pub(crate) message: String,
     pub(crate) expected_head: Option<String>,
     pub(crate) expected_tree: String,
@@ -332,7 +334,7 @@ impl Git for Client {
     }
 }
 
-pub(crate) fn prepare(
+pub fn prepare(
     git: &impl Git,
     project: ProjectId,
     action: Action,
@@ -433,7 +435,7 @@ fn clip(text: &str, bytes: usize) -> (&str, bool) {
     (&text[..end], end < text.len())
 }
 
-pub(crate) fn prompt(plan: &Plan, instructions: &str) -> String {
+pub fn prompt(plan: &Plan, instructions: &str) -> String {
     let mut files = Vec::new();
     let mut file_bytes = 0;
     for file in plan.preview.files.iter().take(500) {
@@ -556,7 +558,7 @@ fn text_field<'a>(metadata: &'a Value, name: &str) -> &'a str {
         .map_or("", str::trim)
 }
 
-pub(crate) fn parse_draft(plan: &Plan, output: &str) -> Result<Draft, String> {
+pub fn parse_draft(plan: &Plan, output: &str) -> Result<Draft, String> {
     let metadata = parse_metadata(output)?;
     match plan.action {
         Action::Commit => {
@@ -682,7 +684,7 @@ fn publish(
     clippy::too_many_lines,
     reason = "Each confirmed step reports what already happened if it fails"
 )]
-pub(crate) fn apply(
+pub fn apply(
     git: &impl Git,
     plan: &Plan,
     draft: &Draft,

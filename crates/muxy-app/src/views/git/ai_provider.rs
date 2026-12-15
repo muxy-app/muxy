@@ -14,9 +14,9 @@ use muxy_ui::tr;
 
 use crate::ai::{PROVIDERS, Provider};
 use crate::model::AppModel;
-use crate::repository_actions::Action;
 use crate::views::menu;
 use crate::views::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
+use muxy_desktop_core::repository_actions::Action;
 
 pub(crate) struct AiProviderMenu {
     pub(crate) action: Action,

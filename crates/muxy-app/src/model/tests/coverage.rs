@@ -1,11 +1,11 @@
 use super::*;
-use crate::repository_actions::Action as AiAction;
 use crate::views::git::Kind as GitKind;
 use crate::views::menu::{Command, Item};
 use crate::views::overlays::Overlay;
 use crate::views::project_editor::Field;
 use gpui::{Bounds, Pixels};
 use muxy_app_core::settings::ComposerPresentation;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 
 fn attached_terminal(
     cx: &mut TestAppContext,

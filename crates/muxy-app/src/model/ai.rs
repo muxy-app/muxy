@@ -8,9 +8,9 @@ use muxy_ui::tr;
 
 use super::{AppModel, Work, git::Presence};
 use crate::ai::{Cancellation, Provider};
-use crate::repository_actions::{self, Action, Outcome, Step};
 use crate::views::git::AiConfirmation;
 use crate::views::overlays::Overlay;
+use muxy_desktop_core::repository_actions::{self, Action, Outcome, Step};
 
 pub(crate) struct Runtime {
     pub(crate) installed: Vec<Provider>,
