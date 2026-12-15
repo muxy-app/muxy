@@ -110,7 +110,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
             row()
                 .w_full()
                 .h(68.0)
-                .px(20.0)
+                .px(92.0)
                 .gap(18.0)
                 .center_y()
                 .child(button("Popover", |s| s.overlay = Overlay::Popover))
