@@ -222,13 +222,13 @@ fn failed_and_obsolete_worktree_lists_never_prune(cx: &mut TestAppContext) {
             Err(muxy_client::ClientError::Disconnected),
             cx,
         );
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
         model.sync_worktrees(root, cx);
         assert_eq!(sent.syncs(), 1);
         let previous = model.generation(ServerId::local());
         model.servers.local.generation += 1;
         model.worktrees_synced(root, previous, Ok(Vec::new()), cx);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
     });
 }
 
@@ -253,7 +253,7 @@ fn worktree_sync_preserves_tabs_opened_while_it_was_running(cx: &mut TestAppCont
         model.state.open_terminal_tab(with_tab).expect("tab");
         model.state.select_project(root).expect("parent");
         model.worktrees_synced(root, model.generation(ServerId::local()), Ok(entries), cx);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
     });
 }
 

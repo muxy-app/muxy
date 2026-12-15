@@ -31,7 +31,7 @@ fn selection_word_characters_default_migrate_and_survive_preference_edits() -> R
     )?;
     let migrated = TerminalSettings::load_native(&path)?;
     assert_eq!(migrated.options.selection_word_chars, "/._-");
-    assert!(migrated.diagnostics.is_empty());
+    assert_eq!(migrated.diagnostics, Vec::<String>::new());
     for characters in ["/-_", "", "\"'\\界👩", "_ #"] {
         let settings = TerminalSettings::edit_native(&path, |settings| {
             settings.set_preference("selection-word-chars", characters)
@@ -40,7 +40,7 @@ fn selection_word_characters_default_migrate_and_survive_preference_edits() -> R
         assert_eq!(TerminalSettings::load_native(&path)?, settings);
         let (source, skipped) =
             TerminalSettings::import_supported_source(&settings.legacy_source());
-        assert!(skipped.is_empty());
+        assert_eq!(skipped, Vec::<String>::new());
         assert_eq!(TerminalSettings::from_legacy_source(&source)?, settings);
     }
     let mut settings = TerminalSettings::load_native(&path)?;
@@ -182,8 +182,8 @@ fn legacy_font_names_with_quotes_migrate_without_blocking_startup_or_import() ->
     std::fs::write(&legacy, source)?;
     let migrated = TerminalSettings::load_native(&path)?;
     assert_eq!(migrated.font_families, ["Fallback"]);
-    assert!(migrated.font.italic.is_empty());
-    assert!(migrated.font.bold.is_empty());
+    assert_eq!(migrated.font.italic, Vec::<String>::new());
+    assert_eq!(migrated.font.bold, Vec::<String>::new());
     assert_eq!(migrated.font.codepoints.len(), 1);
     assert_eq!(migrated.font.codepoints[0].family, "Symbols Nerd Font");
     assert_eq!(migrated.diagnostics.len(), 5);
@@ -197,7 +197,10 @@ fn legacy_font_names_with_quotes_migrate_without_blocking_startup_or_import() ->
     TerminalSettings::edit_native(&path, |settings| {
         settings.set_preference("dismiss-import-notes", "")
     })?;
-    assert!(TerminalSettings::load_native(&path)?.diagnostics.is_empty());
+    assert_eq!(
+        TerminalSettings::load_native(&path)?.diagnostics,
+        Vec::<String>::new()
+    );
     assert_eq!(std::fs::read_to_string(legacy)?, source);
     assert_eq!(TerminalSettings::from_legacy_source(source)?, migrated);
     assert_eq!(

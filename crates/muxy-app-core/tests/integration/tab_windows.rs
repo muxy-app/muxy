@@ -71,7 +71,7 @@ fn detaching_the_only_tab_leaves_the_project_without_a_selection() -> TestResult
     let (mut state, project) = crate::state_with_project()?;
     let a = state.open_terminal_tab(project)?;
     state.move_tab_to_window(a, None)?;
-    assert!(listed(&state, project).is_empty());
+    assert_eq!(listed(&state, project), []);
     assert_eq!(state.window().selected_tab.get(&project), None);
     assert_eq!(state.window().active_pane, None);
     reload(&state)?;
@@ -143,7 +143,7 @@ fn a_tab_moves_between_projects_and_the_old_project_selects_its_neighbor() -> Te
     let a = state.open_terminal_tab(first)?;
     let b = state.open_terminal_tab(first)?;
     let moves = state.move_tab_to(b, TabPlace::end(other))?;
-    assert!(moves.is_empty());
+    assert_eq!(moves, []);
     assert_eq!(listed(&state, first), [a]);
     assert_eq!(state.window().selected_tab.get(&first), Some(&a));
     assert_eq!(listed(&state, other), [b]);
@@ -172,9 +172,9 @@ fn a_pane_becomes_a_new_tab_or_window_without_cancelling_its_terminal() -> TestR
     let third = state.split_pane(first, Direction::Down)?;
     state.plan_creation(second, Some(&std::env::temp_dir()), Some(true));
     let (tab, moves) = state.move_pane_to_new_tab(second, TabPlace::end(other))?;
-    assert!(moves.is_empty());
+    assert_eq!(moves, []);
     assert_eq!(state.starting_proxy(second), Some(true));
-    assert!(state.pending_cancellations(ServerId::local()).is_empty());
+    assert_eq!(state.pending_cancellations(ServerId::local()), []);
     assert_eq!(listed(&state, other), [tab]);
     assert_eq!(state.window().active_pane, Some(second));
     let window = state.move_pane_to_window(third, None)?;
@@ -209,7 +209,7 @@ fn a_pane_docks_into_another_tab_and_its_emptied_tab_closes() -> TestResult {
         },
     )?;
     assert_eq!(moves.len(), 1);
-    assert!(listed(&state, home).is_empty());
+    assert_eq!(listed(&state, home), []);
     let tab = state
         .project(other)
         .and_then(|project| project.tabs.iter().find(|tab| tab.id == b))
@@ -400,7 +400,7 @@ fn a_terminal_whose_move_never_reached_its_server_reattaches_and_moves_again() -
     }];
     let plan = muxy_app_core::restore::plan(&state, ServerId::local(), &listed);
     assert_eq!(plan.attach, [(pane, session(9)?)]);
-    assert!(plan.close.is_empty());
+    assert_eq!(plan.close, []);
     assert_eq!(
         plan.moves,
         [(
@@ -546,7 +546,7 @@ fn panes_drag_between_a_floating_tab_and_other_projects() -> TestResult {
     let (_, floating, saved) = state.tab_window(window).ok_or("window")?;
     assert_eq!(floating.layout.leaves(), [floated, b_pane]);
     assert_eq!(saved.active_pane(), Some(b_pane));
-    assert!(listed(&state, other).is_empty());
+    assert_eq!(listed(&state, other), []);
     state.move_pane_to_new_tab(floated, TabPlace::end(other))?;
     let (_, floating, _) = state.tab_window(window).ok_or("window")?;
     assert_eq!(floating.layout.leaves(), [b_pane]);

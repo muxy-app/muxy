@@ -605,7 +605,7 @@ mod tests {
             stdin_bytes(io::repeat(b'x').take(muxy_protocol::MAX_INPUT as u64))?.len(),
             muxy_protocol::MAX_INPUT
         );
-        assert!(stdin_bytes(io::empty())?.is_empty());
+        assert_eq!(stdin_bytes(io::empty())?, b"");
         Ok(())
     }
 

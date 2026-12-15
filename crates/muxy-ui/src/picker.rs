@@ -487,7 +487,7 @@ pub struct PickerState {
 impl PickerState {
     pub fn new(tabs: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         let tabs = tabs.into_iter().map(Into::into).collect::<Vec<_>>();
-        assert!(!tabs.is_empty());
+        assert!(!tabs.is_empty(), "a picker needs at least one tab");
         let active_tab = tabs[0].clone();
         let tab_states = tabs
             .iter()
@@ -2281,7 +2281,7 @@ mod gpui_regression_tests {
             } else {
                 "down up enter alt-enter ctrl-shift-enter tab shift-tab"
             });
-            assert!(host.read_with(cx, |host, _| host.events.clone()).is_empty());
+            assert_eq!(host.read_with(cx, |host, _| host.events.clone()), []);
         }
         popover.update(cx, |popover, cx| {
             popover.set_status(PickerStatus::Empty("No results".into()), cx);

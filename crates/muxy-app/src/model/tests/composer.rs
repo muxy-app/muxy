@@ -444,7 +444,7 @@ fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_dr
     let (view, cx, _requests) = attached_composer(cx);
     cx.simulate_input("fix the login bug");
     view.update(cx, |model, cx| {
-        assert!(model.ai.installed.is_empty());
+        assert_eq!(model.ai.installed, []);
         model.enhance_prompt(cx);
         assert!(model.composer.enhancing.is_none());
         assert!(model.notice.is_none());

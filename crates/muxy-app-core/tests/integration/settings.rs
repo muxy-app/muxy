@@ -82,7 +82,7 @@ fn unrecognized_settings_are_ignored_on_load_and_restore() -> Result {
         loaded.projects.search_root.as_deref(),
         Some(std::path::Path::new("/code"))
     );
-    assert!(loaded.projects.search_skip.is_empty());
+    assert_eq!(loaded.projects.search_skip, Vec::<String>::new());
     assert!(!loaded.window.confirm_running_process);
     assert_eq!(
         loaded.window.default_size,
@@ -834,7 +834,7 @@ fn servers_load_and_saves_keep_other_settings_and_hand_edits() -> Result {
     settings.remove_servers(&[first], &path)?;
     assert_eq!(server_names(&settings), ["builder", "hand"]);
     settings.remove_servers(&[build.id, hand.id], &path)?;
-    assert!(settings.servers.is_empty());
+    assert_eq!(settings.servers, []);
     assert!(!fs::read_to_string(&path)?.contains("servers"));
     assert!(!Settings::load(&path)?.window.confirm_running_process);
     Ok(())
@@ -1150,8 +1150,8 @@ fn invalid_servers_are_ignored_without_changing_the_file() -> Result {
     )?;
     let mut settings = Settings::load(&path)?;
     settings.remove_servers(&[settings.servers[0].id], &path)?;
-    assert!(settings.servers.is_empty());
-    assert!(Settings::load(&path)?.servers.is_empty());
+    assert_eq!(settings.servers, []);
+    assert_eq!(Settings::load(&path)?.servers, []);
 
     let path = fixture.write(
         "settings.toml",
@@ -1167,7 +1167,7 @@ fn invalid_servers_are_ignored_without_changing_the_file() -> Result {
     let unknown = ServerEntry::new("box".into(), "dev@box".into());
     assert!(settings.update_server(unknown, &path).is_err());
     assert_eq!(fs::read_to_string(&path)?, before);
-    assert!(settings.servers.is_empty());
+    assert_eq!(settings.servers, []);
     Ok(())
 }
 

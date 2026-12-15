@@ -19,8 +19,8 @@ fn webview_round_trip_singleton_and_terminal_cleanup() -> Result<(), Box<dyn std
     assert_ne!(pane, terminal);
     let plan = restore::plan(&state, ServerId::local(), &[]);
     assert_eq!(plan.create, vec![terminal]);
-    assert!(plan.attach.is_empty());
-    assert!(state.session_references(ServerId::local()).is_empty());
+    assert_eq!(plan.attach, []);
+    assert_eq!(state.session_references(ServerId::local()), []);
     let mut updated = descriptor();
     updated.data = json!({"file":"other.rs"});
     assert_eq!(
@@ -38,12 +38,8 @@ fn webview_round_trip_singleton_and_terminal_cleanup() -> Result<(), Box<dyn std
         restored.projects()[0].tabs[0].panes[0].content,
         PaneContent::Webview(updated)
     );
-    assert!(
-        restore::plan(&restored, ServerId::local(), &[])
-            .create
-            .is_empty()
-    );
+    assert_eq!(restore::plan(&restored, ServerId::local(), &[]).create, []);
     restored.close_pane(pane)?;
-    assert!(restored.projects()[0].tabs.is_empty());
+    assert_eq!(restored.projects()[0].tabs, []);
     Ok(())
 }

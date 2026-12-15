@@ -94,7 +94,7 @@ fn a_session_lists_an_animation_and_hands_out_its_frames() -> Result {
 
     thread::sleep(Duration::from_millis(200));
     assert_eq!(graphics(&handle)?.images[0], image);
-    assert!(frames(&handle, image.id + 1, keys)?.is_empty());
+    assert_eq!(frames(&handle, image.id + 1, keys)?, []);
 
     registry.shutdown();
     let _ = fs::remove_dir_all(directory);

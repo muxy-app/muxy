@@ -162,12 +162,12 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut
         assert_eq!(model.state.removed_projects(), removed);
         let operation = model.state.project_intents(server)[0].operation;
         model.receive_project_mutation(server, operation, Ok(3), cx);
-        assert!(model.state.removed_projects().is_empty());
-        assert!(
+        assert_eq!(model.state.removed_projects(), []);
+        assert_eq!(
             store::load(&model.path)
                 .expect("saved restoration")
-                .removed_projects()
-                .is_empty()
+                .removed_projects(),
+            []
         );
     });
 }
@@ -338,7 +338,7 @@ fn tab_close_confirmation_keeps_its_target_after_project_switch(cx: &mut TestApp
         model.select_project(second, cx);
         let check = model.pending_close.expect("close check");
         model.receive_close_checked(check, session, Ok(None), cx);
-        assert!(model.state.project(first).expect("first").tabs.is_empty());
+        assert_eq!(model.state.project(first).expect("first").tabs, []);
         assert_eq!(model.state.project(second).expect("second").tabs.len(), 1);
         assert_eq!(model.state.current_project_id(), Some(second));
         assert!(
@@ -361,7 +361,7 @@ fn deleting_home_manually_leaves_no_projects(cx: &mut TestAppContext) {
     cx.simulate_prompt_answer("Remove");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert!(model.state.projects().is_empty());
+        assert_eq!(model.state.projects(), []);
         assert!(model.state.current_project().is_none());
         assert!(model.state.home_project(ServerId::local()).is_none());
         assert!(model.error.is_none());
@@ -464,8 +464,8 @@ fn end_all_includes_hidden_projects_and_keeps_empty_project_records(cx: &mut Tes
         model.end_all_and_quit(cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::EndAll(sessions) if sessions == [first_session, second_session])));
         model.finish_end_all(Ok(()), cx);
-        assert!(model.state.project(first).expect("first").tabs.is_empty());
-        assert!(model.state.project(second).expect("second").tabs.is_empty());
+        assert_eq!(model.state.project(first).expect("first").tabs, []);
+        assert_eq!(model.state.project(second).expect("second").tabs, []);
     });
 }
 
@@ -683,7 +683,7 @@ fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mu
         .expect("send");
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        assert!(model.state.projects().is_empty());
+        assert_eq!(model.state.projects(), []);
         let mut projects: Vec<_> = model
             .state
             .projects()
@@ -701,7 +701,7 @@ fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mu
         model.receive_catalog(ServerId::local(), Ok(page), cx);
         assert_eq!(model.state.current_project_id(), Some(shared));
         assert_eq!(model.state.projects().len(), 1);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
     });
     std::fs::remove_dir_all(root).expect("cleanup");
 }
@@ -748,7 +748,7 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
             model.state.current_project().expect("existing").tabs.len(),
             1
         );
-        assert!(model.pending_folders.is_empty());
+        assert_eq!(model.pending_folders, Vec::<PathBuf>::new());
     });
     assert!(
         requests
@@ -770,7 +770,7 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
         );
         assert_eq!(model.state.current_project().expect("new").directory, new);
         assert_eq!(model.state.current_project().expect("new").tabs.len(), 1);
-        assert!(model.pending_folders.is_empty());
+        assert_eq!(model.pending_folders, Vec::<PathBuf>::new());
         assert_eq!(model.state.projects().len(), 3);
     });
 }
@@ -867,7 +867,7 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
         };
         assert_eq!(menu.items.len(), 1, "only Folder…, the project is back");
         acknowledge_catalog(model, cx);
-        assert!(model.state.removed_projects().is_empty());
+        assert_eq!(model.state.removed_projects(), []);
     });
 }
 

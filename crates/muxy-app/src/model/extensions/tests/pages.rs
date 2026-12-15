@@ -132,7 +132,7 @@ fn commands_run_its_commands_and_send_it_only_the_events_it_lists(cx: &mut TestA
             "{args}"
         );
     }
-    assert!(sent_events(&model, cx).is_empty());
+    assert_eq!(sent_events(&model, cx), Vec::<String>::new());
 
     assert_eq!(
         call(&model, cx, "extension.pages", json!({"name": "hello"})),

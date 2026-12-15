@@ -293,6 +293,6 @@ mod tests {
         assert_eq!(shown.identifier(40), None, "another app's notification");
         shown.closed(41);
         assert_eq!(shown.identifier(41), None, "dismissed before the click");
-        assert!(shown.take(&["7".into()]).is_empty());
+        assert_eq!(shown.take(&["7".into()]), Vec::<u32>::new());
     }
 }

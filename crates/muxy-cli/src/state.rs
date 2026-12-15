@@ -782,7 +782,7 @@ mod tests {
         let tab = state.tab().ok_or("tab")?;
         assert!(!tab.panes.contains_key(&ended_pane));
         assert_eq!(tab.focus, first);
-        assert!(state.discards.is_empty());
+        assert_eq!(state.discards, []);
         state.validate()?;
 
         let closed_pane = state.new_pane(

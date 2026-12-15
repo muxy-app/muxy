@@ -3820,7 +3820,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.terminal(&pane).is_none());
             let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
             assert!(
@@ -3852,9 +3852,9 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             let restored = store::load(&model.path).expect("saved state");
-            assert!(first_project(&restored).tabs.is_empty());
+            assert_eq!(first_project(&restored).tabs, []);
             assert_eq!(
                 restore::plan(&restored, ServerId::local(), &[]),
                 restore::RestorePlan::default()
@@ -3885,7 +3885,7 @@ pub(crate) mod tests {
                 cx,
             );
             model.close_tab(tab, cx);
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.error.is_none());
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             assert!(
@@ -3911,7 +3911,7 @@ pub(crate) mod tests {
                 cx,
             );
             acknowledge_catalog(model, cx);
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
             assert!(
                 work.iter()
@@ -3929,11 +3929,11 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(
+            assert_eq!(
                 store::load(&model.path)
                     .expect("cleanup acknowledged")
-                    .pending_discards(ServerId::local())
-                    .is_empty()
+                    .pending_discards(ServerId::local()),
+                []
             );
         });
     }
@@ -4013,7 +4013,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
         });
     }
 
@@ -4060,7 +4060,7 @@ pub(crate) mod tests {
             assert!(model.visible_error().is_none());
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             model.receive(discarded(Ok(())), cx);
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert!(model.error.is_none());
         });
     }
@@ -4261,7 +4261,7 @@ pub(crate) mod tests {
             assert!(model.dialogs.is_open());
             assert!(model.overlay.is_none());
             assert_eq!(first_project(&model.state).tabs.len(), 1);
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
         });
         assert_eq!(
             cx.pending_prompt(),
@@ -4346,7 +4346,7 @@ pub(crate) mod tests {
                 model.close_tab(first, cx);
                 let check = model.pending_close.expect("close check");
                 assert_eq!(first_project(&model.state).tabs.len(), 2);
-                assert!(model.state.pending_discards(ServerId::local()).is_empty());
+                assert_eq!(model.state.pending_discards(ServerId::local()), []);
                 let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
                 assert!(!work.iter().any(|work| matches!(work, Work::Discard(_, _))));
                 assert_eq!(
@@ -4387,7 +4387,7 @@ pub(crate) mod tests {
             assert!(!cx.has_pending_prompt());
             view.read_with(cx, |model, _| {
                 assert_eq!(first_project(&model.state).tabs.len(), 2);
-                assert!(model.state.pending_discards(ServerId::local()).is_empty());
+                assert_eq!(model.state.pending_discards(ServerId::local()), []);
                 assert!(!model.dialogs.is_open());
             });
         }
@@ -4510,7 +4510,7 @@ pub(crate) mod tests {
                 _ => None,
             })
             .collect();
-        assert!(!attaches.is_empty());
+        assert_ne!(attaches, []);
         assert!(
             attaches
                 .iter()
@@ -4780,14 +4780,7 @@ pub(crate) mod tests {
                 first_project(&model.state).tabs[0].layout.leaves(),
                 vec![neighbor]
             );
-            assert!(
-                model
-                    .state
-                    .project(hidden)
-                    .expect("project")
-                    .tabs
-                    .is_empty()
-            );
+            assert_eq!(model.state.project(hidden).expect("project").tabs, []);
             assert_eq!(
                 model.state.session_references(ServerId::local()),
                 vec![live]
@@ -4820,7 +4813,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.active_pane().is_none());
         });
     }
@@ -4881,8 +4874,8 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert!(
                 !requests
                     .try_iter()
@@ -4998,7 +4991,7 @@ pub(crate) mod tests {
             let pane = model.active_pane().expect("pane");
             model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
             model.close_tab(tab, cx);
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             let session = SessionId::new(42).expect("ID");
             model.receive(
                 (
@@ -5029,7 +5022,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
         });
     }
 

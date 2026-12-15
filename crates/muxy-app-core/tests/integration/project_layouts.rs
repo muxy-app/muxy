@@ -102,7 +102,7 @@ fn replacement_closes_only_target_references_and_cancels_pending_creations() {
     let config = Config::parse("tab: echo hello").expect("layout");
     let panes = state.apply_project_layout(target, &config).expect("apply");
     assert_eq!(state.project(other).expect("other").tabs[0].id, other_tab);
-    assert!(state.pending_discards(ServerId::local()).is_empty());
+    assert_eq!(state.pending_discards(ServerId::local()), []);
     assert_eq!(
         state.pending_cancellations(ServerId::local()),
         [pending.creation_token()]

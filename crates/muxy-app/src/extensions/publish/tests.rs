@@ -197,7 +197,7 @@ fn a_published_version_must_be_bumped() {
         ..Readiness::default()
     };
     check_against_store(&mut newer, Some(&published));
-    assert!(newer.problems.is_empty());
+    assert_eq!(newer.problems, Vec::<String>::new());
     check_against_store(&mut same, None);
     assert_eq!(same.problems.len(), 1);
 }
@@ -583,14 +583,14 @@ fn an_icon_named_svg_must_look_like_one() {
     let folder = tempfile::tempdir().unwrap();
     ready_package(folder.path());
     let icon = folder.path().join("public/assets/icon.svg");
-    assert!(check(folder.path()).problems.is_empty());
+    assert_eq!(check(folder.path()).problems, Vec::<String>::new());
     for bad in ["", "not an image", "<html><svgish/></html>"] {
         fs::write(&icon, bad).unwrap();
         let problems = check(folder.path()).problems.join(" ");
         assert!(problems.contains("isn't an SVG"), "{bad:?}: {problems}");
     }
     fs::write(&icon, "<?xml version=\"1.0\"?>\n<SVG xmlns=\"x\"></SVG>").unwrap();
-    assert!(check(folder.path()).problems.is_empty());
+    assert_eq!(check(folder.path()).problems, Vec::<String>::new());
 }
 
 #[test]

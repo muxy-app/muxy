@@ -78,7 +78,7 @@ fn commands_share_the_app_socket_and_preserve_requests_and_replies() -> Result<(
         let (output, received) = exchange(&arguments, reply.as_bytes())?;
         assert_eq!(received, request);
         assert!(output.status.success(), "{:?}", output.stderr);
-        assert!(output.stderr.is_empty());
+        assert_eq!(output.stderr, b"");
         assert_eq!(serde_json::from_slice::<Value>(&output.stdout)?, expected);
     }
     Ok(())
@@ -93,7 +93,7 @@ fn timeout_validation_precedes_connecting_and_missing_apps_keep_command_policy()
             .env("MUXY_CLI_TIMEOUT", timeout)
             .output()?;
         assert!(!output.status.success());
-        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout, b"");
         assert_eq!(
             String::from_utf8(output.stderr)?,
             "muxy: MUXY_CLI_TIMEOUT must be a whole number of seconds\n"
@@ -102,7 +102,7 @@ fn timeout_validation_precedes_connecting_and_missing_apps_keep_command_policy()
     for arguments in [vec!["browser", "list"], vec!["extension", "list"]] {
         let output = command(directory.path(), &arguments).output()?;
         assert!(!output.status.success());
-        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout, b"");
         assert_eq!(
             String::from_utf8(output.stderr)?,
             "muxy: the Muxy desktop app is not running\n"
@@ -110,7 +110,7 @@ fn timeout_validation_precedes_connecting_and_missing_apps_keep_command_policy()
     }
     let output = command(directory.path(), &["config", "reload", "--json"]).output()?;
     assert!(output.status.success());
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, b"");
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout)?,
         json!({"applied": false})

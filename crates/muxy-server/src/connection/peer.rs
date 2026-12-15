@@ -724,7 +724,7 @@ mod tests {
         )?;
         assert_eq!(sent(&commands), [2]);
         connection.set_colors(colors(3));
-        assert!(sent(&commands).is_empty());
+        assert_eq!(sent(&commands), b"");
         connection.set_session_colors(session, Some(colors(4)));
         assert_eq!(sent(&commands), [4]);
         connection.set_session_colors(session, None);
@@ -761,7 +761,7 @@ mod tests {
             },
         };
         connection.push_control(message("ignored".into()));
-        assert!(connection.take_control().is_empty());
+        assert_eq!(connection.take_control(), []);
         referencing(&connection, &[session]);
         connection.push_control(message("first".into()));
         connection.push_control(message("latest".into()));
@@ -769,7 +769,7 @@ mod tests {
         connection.push_control(message("pending".into()));
         referencing(&connection, &[]);
         connection.push_control(message("ignored".into()));
-        assert!(connection.take_control().is_empty());
+        assert_eq!(connection.take_control(), []);
     }
 
     #[test]

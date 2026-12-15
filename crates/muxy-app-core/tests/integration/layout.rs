@@ -48,7 +48,7 @@ fn nested_splits_focus_zoom_and_collapse_survive_roundtrip() -> Result {
     assert_eq!(state.window().active_pane, Some(left));
     assert_eq!(state.projects()[0].tabs[0].zoomed, None);
     state.close_pane(left)?;
-    assert!(state.projects()[0].tabs.is_empty());
+    assert_eq!(state.projects()[0].tabs, []);
     assert!(state.window().selected_tab.is_empty());
     Ok(())
 }
@@ -205,7 +205,7 @@ fn restore_accounts_for_each_leaf_even_when_zoomed() -> Result {
     );
     assert_eq!(plan.attach, [(first, live)]);
     assert_eq!(plan.restart, [(second, ended)]);
-    assert!(plan.close.is_empty());
+    assert_eq!(plan.close, []);
     assert_eq!(plan.create, [third]);
     Ok(())
 }

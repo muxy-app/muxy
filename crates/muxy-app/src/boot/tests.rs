@@ -98,7 +98,7 @@ fn a_terminal_nobody_waits_for_is_detached_and_a_close_check_reads_its_process()
         delivery.event(attached_event(check.tag(), ChannelId(5))?)?.as_slice(),
         [Update::CloseChecked { check: checked, result: Ok(None), .. }] if *checked == check
     ));
-    assert!(delivery.take_strays().is_empty());
+    assert_eq!(delivery.take_strays(), []);
     Ok(())
 }
 

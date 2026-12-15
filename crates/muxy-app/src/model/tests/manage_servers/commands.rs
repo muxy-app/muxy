@@ -86,7 +86,7 @@ fn custom_probes_and_installation_use_the_same_target_without_app_credentials(
         assert!(!model.servers.passwords.has(server));
     });
     let saved = listed(&path).pop().expect("entry");
-    assert!(saved.ssh.is_empty());
+    assert_eq!(saved.ssh, "");
     assert!(saved.identity_file.is_none());
     assert!(!saved.password_login);
     assert_eq!(saved.ssh_command, form.ssh_command);
@@ -297,7 +297,7 @@ fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut T
     click(cx, "server-save");
     let entry = listed(&path).pop().expect("saved command");
     assert_eq!(entry.ssh_command.as_deref(), Some("vm ssh 'dev box' --"));
-    assert!(entry.ssh.is_empty());
+    assert_eq!(entry.ssh, "");
     view.update(cx, |model, cx| model.open_server_form(Some(entry.id), cx));
     cx.run_until_parked();
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
@@ -310,5 +310,5 @@ fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut T
     let edited = listed(&path).pop().expect("edited command");
     assert_eq!(edited.id, entry.id);
     assert_eq!(edited.ssh_command.as_deref(), Some("vm ssh 'other box' --"));
-    assert!(edited.ssh.is_empty());
+    assert_eq!(edited.ssh, "");
 }

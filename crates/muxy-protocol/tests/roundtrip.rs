@@ -107,7 +107,7 @@ fn the_frame_cap_includes_the_entire_header() -> Result<(), WireError> {
             Encoder::new(&mut written).send(ChannelId(1), &message),
             Err(WireError::FrameTooLarge)
         ));
-        assert!(written.is_empty());
+        assert_eq!(written, b"");
     }
     Ok(())
 }

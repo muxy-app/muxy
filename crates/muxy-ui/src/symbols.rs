@@ -811,7 +811,7 @@ mod tests {
         assert_eq!(matches(" FOLDER "), ["folder", "folder.fill"]);
         assert_eq!(matches(" Folder Fill "), ["folder.fill"]);
         assert_eq!(matches(" FOLDER.FILL "), ["folder.fill"]);
-        assert!(matches("no such symbol").is_empty());
+        assert_eq!(matches("no such symbol"), Vec::<&str>::new());
     }
 
     #[test]
@@ -830,10 +830,10 @@ mod tests {
         assert_eq!(matches("Folder Fill"), ["folder.fill"]);
         assert_eq!(matches("folder.fill"), ["folder.fill"]);
         assert_eq!(matches("Star Fill"), ["star.fill"]);
-        assert!(matches("folder d").is_empty());
-        assert!(matches("fill dossier").is_empty());
+        assert_eq!(matches("folder d"), Vec::<&str>::new());
+        assert_eq!(matches("fill dossier"), Vec::<&str>::new());
 
         set_language(None);
-        assert!(matches("dossier").is_empty());
+        assert_eq!(matches("dossier"), Vec::<&str>::new());
     }
 }

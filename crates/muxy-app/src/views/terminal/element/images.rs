@@ -576,13 +576,13 @@ mod tests {
         let prepared = prepare(&mut textures, &graphics, start);
         assert_eq!(prepared.wanted, [(1, vec![10, 11])]);
         assert!(prepared.placements.is_empty());
-        assert!(prepare(&mut textures, &graphics, start).wanted.is_empty());
+        assert_eq!(prepare(&mut textures, &graphics, start).wanted, []);
         textures.receive(1, &[10, 11], Some(vec![frame(10)]));
         let prepared = prepare(&mut textures, &graphics, start);
         assert_eq!(prepared.wanted, [(1, vec![11])]);
         assert_eq!(showing(&textures, &prepared), Some(10));
         textures.receive(1, &[11], Some(Vec::new()));
-        assert!(prepare(&mut textures, &graphics, start).wanted.is_empty());
+        assert_eq!(prepare(&mut textures, &graphics, start).wanted, []);
     }
 
     #[test]
@@ -681,7 +681,7 @@ mod tests {
         let mut textures = Textures::default();
         let start = Instant::now();
         let prepared = prepare(&mut textures, &graphics, start);
-        assert!(prepared.wanted.is_empty());
+        assert_eq!(prepared.wanted, []);
         assert_eq!(prepared.conversions.len(), 1);
         assert!(convert(&mut textures, prepared));
         let prepared = prepare(&mut textures, &graphics, start);
@@ -733,7 +733,7 @@ mod tests {
             name: region.name().to_owned(),
         });
         let prepared = prepare(&mut textures, &shared, start);
-        assert!(prepared.wanted.is_empty());
+        assert_eq!(prepared.wanted, []);
         assert!(convert(&mut textures, prepared));
         let texture = textures
             .frames
@@ -746,7 +746,7 @@ mod tests {
             name: region.name().to_owned(),
         });
         let prepared = prepare(&mut textures, &lost, start);
-        assert!(prepared.wanted.is_empty());
+        assert_eq!(prepared.wanted, []);
         assert!(convert(&mut textures, prepared));
         assert!(!textures.has_frame(2, 2));
         let prepared = prepare(&mut textures, &lost, start);
@@ -809,7 +809,7 @@ mod tests {
         assert!(Arc::ptr_eq(&prepared.placements[0].image, &shown));
         textures.receive(2, &[2], Some(Vec::new()));
         let prepared = prepare(&mut textures, &second, start);
-        assert!(prepared.wanted.is_empty());
+        assert_eq!(prepared.wanted, []);
         assert!(prepared.placements.is_empty());
     }
 
@@ -861,12 +861,12 @@ mod tests {
         assert_eq!(showing(&textures, &prepared), Some(1));
         assert!(!textures.receive(1, &[2], Some(vec![frame(3)])));
         let prepared = prepare(&mut textures, &graphics, start);
-        assert!(prepared.wanted.is_empty());
+        assert_eq!(prepared.wanted, []);
         assert_eq!(showing(&textures, &prepared), Some(3));
         assert_eq!(textures.retired().count(), 1);
         graphics.images[0].generation = 3;
         let prepared = prepare(&mut textures, &graphics, start);
-        assert!(prepared.wanted.is_empty());
+        assert_eq!(prepared.wanted, []);
         assert_eq!(showing(&textures, &prepared), Some(3));
     }
 
@@ -889,26 +889,25 @@ mod tests {
         let start = Instant::now();
         let wanted = prepare(&mut textures, &graphics, start).wanted;
         assert_eq!(wanted.len(), MAX_REQUESTS);
-        assert!(prepare(&mut textures, &graphics, start).wanted.is_empty());
+        assert_eq!(prepare(&mut textures, &graphics, start).wanted, []);
         assert!(textures.receive(1, &[1], None));
         assert!(!textures.receive(2, &[1], Some(vec![frame(1)])));
         let images = |prepared: Prepared| -> Vec<u32> {
             prepared.wanted.iter().map(|(image, _)| *image).collect()
         };
         assert_eq!(images(prepare(&mut textures, &graphics, start)), [5, 6]);
-        assert!(prepare(&mut textures, &graphics, start).wanted.is_empty());
+        assert_eq!(prepare(&mut textures, &graphics, start).wanted, []);
         assert!(!textures.receive(3, &[1], Some(vec![frame(1)])));
-        assert!(prepare(&mut textures, &graphics, start).wanted.is_empty());
+        assert_eq!(prepare(&mut textures, &graphics, start).wanted, []);
         textures.retry();
         assert_eq!(images(prepare(&mut textures, &graphics, start)), [1]);
         let mut idle = Textures::default();
         let prepared = idle.prepare(&graphics, None, Point::default(), CELL, start, false);
-        assert!(prepared.wanted.is_empty());
-        assert!(
-            !idle
-                .prepare(&graphics, None, Point::default(), CELL, start, true)
-                .wanted
-                .is_empty()
+        assert_eq!(prepared.wanted, []);
+        assert_ne!(
+            idle.prepare(&graphics, None, Point::default(), CELL, start, true)
+                .wanted,
+            []
         );
     }
 

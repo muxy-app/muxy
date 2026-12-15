@@ -85,7 +85,7 @@ fn modify_other_keys_and_kitty_modes_encode_press_repeat_release_and_text() -> R
     assert_eq!(terminal.encode_key(key("a"))?, b"a");
     let mut event = key("a");
     event.action = KeyAction::Release;
-    assert!(terminal.encode_key(event)?.is_empty());
+    assert_eq!(terminal.encode_key(event)?, b"");
     Ok(())
 }
 
@@ -138,17 +138,17 @@ fn paste_and_focus_use_current_modes_and_preserve_unicode_and_newline_intent() -
         terminal.encode_paste(text.as_bytes().to_vec())?,
         "one\rtwo\r [201~    201~界\t".as_bytes()
     );
-    assert!(terminal.encode_focus(true)?.is_empty());
+    assert_eq!(terminal.encode_focus(true)?, b"");
     terminal.feed(b"\x1b[?2004h\x1b[?1004h");
     assert_eq!(
         terminal.encode_paste(text.as_bytes().to_vec())?,
         "\x1b[200~one\ntwo\n [201~    201~界\t\x1b[201~".as_bytes()
     );
-    assert!(terminal.encode_paste(Vec::new())?.is_empty());
+    assert_eq!(terminal.encode_paste(Vec::new())?, b"");
     assert_eq!(terminal.encode_focus(true)?, b"\x1b[I");
     assert_eq!(terminal.encode_focus(false)?, b"\x1b[O");
     terminal.feed(b"\x1b[?2004l\x1b[?1004l");
     assert_eq!(terminal.encode_paste(b"one\ntwo".to_vec())?, b"one\rtwo");
-    assert!(terminal.encode_focus(false)?.is_empty());
+    assert_eq!(terminal.encode_focus(false)?, b"");
     Ok(())
 }

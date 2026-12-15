@@ -109,12 +109,7 @@ fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut Tes
                 .pending_discards(ServerId::local())
                 .contains(&session)
         );
-        assert!(
-            model
-                .state
-                .pending_cancellations(ServerId::local())
-                .is_empty()
-        );
+        assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
     });
     let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
     assert!(

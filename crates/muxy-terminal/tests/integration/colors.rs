@@ -20,7 +20,7 @@ fn colors(background: [u8; 3]) -> TerminalColors {
 fn background_and_scheme_queries_report_dark_and_light_themes() -> TestResult {
     let mut terminal = terminal()?;
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
 
     terminal.feed(b"\x1b]11;?\x07");
     assert_eq!(
@@ -32,7 +32,7 @@ fn background_and_scheme_queries_report_dark_and_light_themes() -> TestResult {
     assert_eq!(terminal.take_pty_output(), b"\x1b[?997;1n");
 
     terminal.set_defaults(&colors([0xf5, 0xf5, 0xf5]))?;
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
 
     terminal.feed(b"\x1b[?996n");
     assert_eq!(terminal.take_pty_output(), b"\x1b[?997;2n");
@@ -45,16 +45,16 @@ fn enabling_or_toggling_scheme_mode_stays_silent() -> TestResult {
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
 
     terminal.feed(b"\x1b[?20");
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
     terminal.feed(b"31h");
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
 
     terminal.feed(b"\x1b[?2031l");
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
     terminal.feed(b"\x1b[?2031h");
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
     terminal.feed(b"\x1b[?2031l");
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
     Ok(())
 }
 
@@ -63,16 +63,16 @@ fn scheme_mode_reports_only_when_colors_change_while_enabled() -> TestResult {
     let mut terminal = terminal()?;
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
     terminal.feed(b"\x1b[?2031h");
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
 
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
 
     terminal.set_defaults(&colors([0xf5, 0xf5, 0xf5]))?;
     assert_eq!(terminal.take_pty_output(), b"\x1b[?997;2n");
 
     terminal.feed(b"\x1b[?2031l");
     terminal.set_defaults(&colors([0x19, 0x17, 0x1f]))?;
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
     Ok(())
 }

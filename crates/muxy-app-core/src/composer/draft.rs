@@ -818,7 +818,7 @@ mod tests {
         });
         std::fs::write(&path, serde_json::to_vec(&original).unwrap()).unwrap();
         let mut store = ComposerStore::load_from(profile.path());
-        assert!(!store.load_status().warnings.is_empty());
+        assert_ne!(store.load_status().warnings, Vec::<String>::new());
         assert!(store.edit_content(id(), "new".into(), Vec::new()).is_err());
         assert!(store.replace_draft(id(), ComposerDraft::default()).is_err());
         assert!(store.clear_if_revision(&id(), 0).is_err());
@@ -868,7 +868,7 @@ mod tests {
         store
             .edit_content(id(), "[Image 1]".to_owned(), Vec::new())
             .unwrap();
-        assert!(store.draft(&id()).unwrap().image_attachments.is_empty());
+        assert_eq!(store.draft(&id()).unwrap().image_attachments, []);
     }
 
     #[test]

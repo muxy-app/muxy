@@ -44,7 +44,7 @@ fn reloading_replaces_old_load_errors_instead_of_piling_them_up() {
     assert_eq!(registry.errors.len(), 1);
     fs::remove_dir_all(&broken).unwrap();
     registry.reload();
-    assert!(registry.errors.is_empty());
+    assert_eq!(registry.errors, Vec::<String>::new());
 }
 
 #[test]

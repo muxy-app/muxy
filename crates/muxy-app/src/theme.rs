@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(files, ["Dracula+"]);
         assert_eq!(fs::read_to_string(themes.join("Dracula+"))?, source);
         let catalog = Catalog::load(&themes);
-        assert!(catalog.errors.is_empty());
+        assert_eq!(catalog.errors, Vec::<String>::new());
         assert_eq!(catalog.active_name("Dracula+", true), "Dracula+");
         assert_eq!(
             catalog.resolve("Dracula+", true).1,

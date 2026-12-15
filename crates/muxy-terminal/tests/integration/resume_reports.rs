@@ -15,7 +15,7 @@ fn resume_reports_reach_the_server_whole_and_split_across_reads() -> TestResult 
             b"pid=3:time=4:argv=dmlt:mac=cd".to_vec(),
         ]
     );
-    assert!(terminal.take_resume_reports().is_empty());
+    assert_eq!(terminal.take_resume_reports(), Vec::<Vec<u8>>::new());
     Ok(())
 }
 
@@ -27,6 +27,6 @@ fn oversized_resume_reports_are_dropped_instead_of_cut_short() -> TestResult {
         "A".repeat(8192)
     );
     terminal.feed(long.as_bytes());
-    assert!(terminal.take_resume_reports().is_empty());
+    assert_eq!(terminal.take_resume_reports(), Vec::<Vec<u8>>::new());
     Ok(())
 }

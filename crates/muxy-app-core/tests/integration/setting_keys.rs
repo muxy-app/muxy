@@ -189,11 +189,8 @@ fn set_refuses_a_value_the_app_would_only_partly_use() {
     profile
         .set("projects", "{ search_skip = [] }")
         .expect("an emptied list");
-    assert!(
-        Settings::load(&path)
-            .expect("load")
-            .projects
-            .search_skip
-            .is_empty()
+    assert_eq!(
+        Settings::load(&path).expect("load").projects.search_skip,
+        Vec::<String>::new()
     );
 }

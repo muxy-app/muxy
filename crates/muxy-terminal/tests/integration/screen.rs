@@ -104,7 +104,7 @@ fn changed_rows_report_only_touched_rows_then_nothing() -> TestResult {
     assert_eq!(changed[0].index, 1);
     assert_eq!(changed[0].runs, vec![run("second", Style::default())]);
 
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     Ok(())
 }
 
@@ -123,18 +123,18 @@ fn resize_returns_every_row_and_clamps_the_cursor() -> TestResult {
     let cursor = terminal.cursor()?;
     assert!(cursor.row < smaller.rows, "{cursor:?}");
     assert!(cursor.col < smaller.cols, "{cursor:?}");
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     Ok(())
 }
 
 #[test]
 fn cursor_position_request_writes_a_report_to_the_pty() -> TestResult {
     let mut terminal = terminal()?;
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
 
     terminal.feed(b"\x1b[2;5H\x1b[6n");
 
     assert_eq!(terminal.take_pty_output(), b"\x1b[2;5R");
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
     Ok(())
 }

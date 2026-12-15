@@ -121,7 +121,7 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
         model
             .forget_remote_servers(&[studio], cx)
             .expect("forgotten");
-        assert!(listed(&path).is_empty());
+        assert_eq!(listed(&path), []);
         assert_eq!(
             PairingTokens::load(&tokens).expect("tokens").token(studio),
             None

@@ -2530,7 +2530,7 @@ mod tests {
                 pane.replace_and_mark_text_in_range(None, "é", Some(1..1), window, cx);
                 pane.unmark_text(window, cx);
                 pane.unmark_text(window, cx);
-                assert!(pane.composition.text.is_empty());
+                assert_eq!(pane.composition.text, "");
             });
         });
         cx.run_until_parked();
@@ -2541,11 +2541,11 @@ mod tests {
                 pane.replace_and_mark_text_in_range(None, "cancelled", None, window, cx);
                 pane.replace_and_mark_text_in_range(None, "", None, window, cx);
                 pane.unmark_text(window, cx);
-                assert!(pane.composition.text.is_empty());
+                assert_eq!(pane.composition.text, "");
                 pane.set_state(PaneState::Disconnected, cx);
                 pane.replace_text_in_range(None, "lost", window, cx);
                 pane.replace_and_mark_text_in_range(None, "lost", None, window, cx);
-                assert!(pane.composition.text.is_empty());
+                assert_eq!(pane.composition.text, "");
             });
         });
         cx.run_until_parked();
@@ -2740,7 +2740,7 @@ mod tests {
                     );
                 }
                 assert!(pane.selection.is_none());
-                assert!(pane.held_buttons.is_empty());
+                assert_eq!(pane.held_buttons, []);
             });
         });
         cx.run_until_parked();
@@ -2896,7 +2896,7 @@ mod tests {
                     cx.read_from_clipboard().unwrap().text().as_deref(),
                     Some("alpha")
                 );
-                assert!(pane.held_buttons.is_empty());
+                assert_eq!(pane.held_buttons, []);
             });
         });
         cx.run_until_parked();

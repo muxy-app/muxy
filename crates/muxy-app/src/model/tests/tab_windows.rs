@@ -125,7 +125,7 @@ fn terminals_change_project_only_on_servers_that_can_follow(cx: &mut TestAppCont
         model.servers.local.features = vec![muxy_protocol::Feature::SESSION_MOVE];
         model.move_tab_to_place(a, TabPlace::end(other), cx);
         assert_eq!(listed(model, other), [a]);
-        assert!(listed(model, home).is_empty());
+        assert_eq!(listed(model, home), []);
         assert_eq!(model.state.current_project_id(), Some(other));
         assert!(requests.try_iter().any(|(_, work)| matches!(
             work,
@@ -302,7 +302,7 @@ fn a_move_the_server_refuses_puts_the_terminal_back(cx: &mut TestAppContext) {
             cx,
         );
         assert_eq!(model.state.pane_project(pane).map(|p| p.id), Some(home));
-        assert!(listed(model, other).is_empty());
+        assert_eq!(listed(model, other), []);
         assert!(
             model
                 .state

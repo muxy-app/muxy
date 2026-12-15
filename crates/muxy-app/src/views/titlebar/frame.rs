@@ -320,7 +320,7 @@ mod tests {
             }
         }
         assert_eq!(resize_regions(viewport, Tiling::default()).len(), 8);
-        assert!(resize_regions(viewport, Tiling::tiled()).is_empty());
+        assert_eq!(resize_regions(viewport, Tiling::tiled()), []);
         assert_eq!(content_bounds(viewport, Tiling::tiled()).size, viewport);
         let snapped = content_bounds(
             viewport,

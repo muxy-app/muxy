@@ -346,7 +346,7 @@ mod tests {
         };
         let mut plain = request("/bin/zsh");
         apply_resume(&mut plain, &Resume::default(), true);
-        assert!(plain.env.is_empty());
+        assert_eq!(plain.env, []);
         assert_eq!(
             plain.remove,
             ["OSC7577_TOKEN", "MUXY_RESUME_ARGV", "MUXY_RESUME_PARENT"]

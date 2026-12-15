@@ -221,5 +221,5 @@ fn push_requests_carry_the_token_and_expect_their_replies() {
         environment: None,
     });
     assert!(matches!(invalid, Err(ClientError::Invalid(_))));
-    assert!(fake.answered().is_empty());
+    assert_eq!(fake.answered(), []);
 }

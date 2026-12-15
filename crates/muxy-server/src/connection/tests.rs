@@ -36,8 +36,8 @@ fn a_phone_that_connects_first_never_receives_desktop_notifications() {
     let desktop = Arc::new(Connection::new(Arc::clone(&registry.notifier)));
     desktop.identify(muxy_protocol::ClientKind::Desktop);
     registry.notifier.register(&desktop);
-    assert!(!events.is_empty());
-    assert!(registry.claim_activity(&phone, &events).is_empty());
+    assert_ne!(events, Vec::<u64>::new());
+    assert_eq!(registry.claim_activity(&phone, &events), Vec::<u64>::new());
     assert_eq!(registry.claim_activity(&desktop, &events), events);
 }
 

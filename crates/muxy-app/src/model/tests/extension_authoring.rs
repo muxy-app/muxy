@@ -189,7 +189,7 @@ fn an_empty_picker_says_what_to_install(cx: &mut TestAppContext) {
         cx.debug_bounds("picker-footer-check-again").is_some(),
         "Check Again"
     );
-    picker.read_with(cx, |picker, _| assert!(picker.items().is_empty()));
+    picker.read_with(cx, |picker, _| assert_eq!(picker.items(), []));
 }
 
 #[gpui::test]
@@ -622,7 +622,7 @@ fn validate_reports_what_the_store_needs(cx: &mut TestAppContext) {
     let path = source.path().display().to_string();
     let reply = call(&model, cx, "extension.validate", json!({"path": path})).unwrap();
     let problems = reply["problems"].as_array().expect("problems");
-    assert!(!problems.is_empty());
+    assert_ne!(problems.len(), 0);
     assert_eq!(reply["name"], "hello");
 }
 

@@ -244,7 +244,7 @@ fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
             .next()
             .expect("opened");
         model.detach_terminal(pane, cx);
-        assert!(sessions_in(model, local_home).is_empty());
+        assert_eq!(sessions_in(model, local_home), []);
         assert!(
             model
                 .state
@@ -323,7 +323,7 @@ fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
         assert!(!saved.server_expanded(remote));
 
         model.toggle_host(ServerId::local(), cx);
-        assert!(model.sidebar_projects().is_empty());
+        assert_eq!(model.sidebar_projects().len(), 0);
         model.select_project(api, cx);
         assert!(model.server_shown(remote), "opening it shows it");
         assert!(!model.server_shown(ServerId::local()));

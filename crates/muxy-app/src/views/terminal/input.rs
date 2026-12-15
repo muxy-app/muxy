@@ -310,7 +310,7 @@ mod tests {
         assert!(keyboard.release(&Keystroke::parse("1").unwrap()).is_some());
         keyboard.press(&alt);
         assert_eq!(keyboard.release_all().len(), 1);
-        assert!(keyboard.release_all().is_empty());
+        assert_eq!(keyboard.release_all(), []);
     }
 
     #[test]

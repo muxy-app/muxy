@@ -385,7 +385,7 @@ fn an_empty_catalog_stays_empty_if_the_home_directory_moves() {
     state.home_directory = ServerPath::from("/new");
     let catalog = Catalog::from_state(state, None, std::sync::Arc::default());
     let page = catalog.page(None, None).unwrap().into_catalog().unwrap();
-    assert!(page.projects.is_empty());
+    assert_eq!(page.projects, []);
     assert_eq!(page.home_directory, ServerPath::from("/new"));
 }
 
@@ -797,7 +797,7 @@ fn an_unreadable_catalog_is_moved_aside_and_startup_continues() -> std::io::Resu
         assert_eq!(std::fs::read(kept)?, contents);
         assert!(path.exists(), "the fresh catalog is saved");
         let page = catalog.page(None, None).expect("wire catalog");
-        assert!(page.into_catalog().expect("catalog").projects.is_empty());
+        assert_eq!(page.into_catalog().expect("catalog").projects, []);
         std::fs::remove_dir_all(&directory)?;
     }
     Ok(())
@@ -917,7 +917,7 @@ fn last_tab_removal_keeps_running_sessions_in_worktrees_and_can_retry_with_a_new
     };
     let refused = request();
     assert!(catalog.begin_mutation(&refused).is_err());
-    assert!(catalog.deleting().is_empty());
+    assert_eq!(catalog.deleting(), []);
     assert!(catalog.owned(child).contains(&session(21)));
     for id in [20, 21] {
         catalog
@@ -1019,7 +1019,7 @@ fn project_deletion_stays_pending_until_child_sessions_are_discarded() {
     catalog.finish_deletions().unwrap();
     assert!(!catalog.lock().projects.contains_key(&parent));
     assert!(!catalog.lock().projects.contains_key(&child));
-    assert!(catalog.deleting().is_empty());
+    assert_eq!(catalog.deleting(), []);
     assert_eq!(catalog.begin_mutation(&delete), Ok(true));
 }
 

@@ -341,7 +341,7 @@ mod tests {
             new_lines(&before, &lines(&["b", "c", "d", "e"])),
             ["d", "e"]
         );
-        assert!(new_lines(&before, &lines(&["a", "b", "c"])).is_empty());
+        assert_eq!(new_lines(&before, &lines(&["a", "b", "c"])), lines(&[]));
         assert_eq!(new_lines(&[], &lines(&["x"])), ["x"]);
         assert_eq!(new_lines(&before, &lines(&["x", "y"])), ["x", "y"]);
     }

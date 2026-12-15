@@ -188,7 +188,7 @@ fn removing_the_cached_owner_does_not_discard_a_moved_quick_terminal(cx: &mut Te
     view.update(cx, |model, cx| {
         assert!(model.remove_project_confirmed(old, cx));
         let saved = store::load(&model.path).expect("saved deletion");
-        assert!(saved.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(saved.pending_discards(ServerId::local()), []);
         assert_eq!(saved.pane_session(quick), Some((ServerId::local(), id)));
         assert!(saved.pane_project(quick).is_none());
         let live = SessionInfo {
@@ -255,7 +255,7 @@ fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &m
             catalog.projects.clear();
             catalog.revision += 1;
         }
-        assert!(model.state.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(model.state.pending_discards(ServerId::local()), []);
     });
 }
 
@@ -313,7 +313,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
             cx,
         );
         assert!(model.state.quick_terminal().is_none());
-        assert!(model.state.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(model.state.pending_discards(ServerId::local()), []);
         assert!(
             !requests
                 .try_iter()
@@ -359,7 +359,7 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
         assert_eq!(model.palette.terminal_colors(), app);
         assert_eq!(sent(), [(session, Some(colors))]);
         model.refresh_quick_terminal(cx);
-        assert!(sent().is_empty());
+        assert_eq!(sent(), []);
         settings.set_theme(model.dark, None);
         model
             .apply_quick_settings(settings, cx)
@@ -462,7 +462,7 @@ fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        assert!(model.state.projects().is_empty());
+        assert_eq!(model.state.projects(), []);
         let quick = model
             .prepare_quick_terminal_session(cx)
             .expect("quick terminal");

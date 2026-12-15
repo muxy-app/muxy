@@ -260,7 +260,7 @@ mod tests {
             };
             assert_eq!(bytes, expected.as_bytes());
         }
-        assert!(paste("", modes(true)).is_empty());
+        assert_eq!(paste("", modes(true)), b"");
     }
 
     fn typed(path: &str, quoting: Option<PathQuoting>) -> Option<String> {

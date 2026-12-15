@@ -297,7 +297,7 @@ fn recent_paths_are_kept_per_server_most_recent_first_and_survive_a_restart() ->
     let fixture = Fixture::new()?;
     let mut state = AppState::bootstrap()?;
     let local = ServerId::local();
-    assert!(state.recent_paths(local).is_empty());
+    assert_eq!(state.recent_paths(local), Vec::<String>::new());
     assert!(state.remember_path(local, "/tmp/a"));
     assert!(state.remember_path(local, "/tmp/b"));
     assert!(!state.remember_path(local, "/tmp/b"), "already the latest");

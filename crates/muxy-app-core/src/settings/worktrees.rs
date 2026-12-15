@@ -247,7 +247,7 @@ mod tests {
         .map_err(|e| Error::new("test", e))?;
         let loaded = WorktreeSettings::load(&path)?;
         assert_eq!(loaded.default_location.parent_path, "/trees");
-        assert!(loaded.default_location.path_template.is_empty());
+        assert_eq!(loaded.default_location.path_template, "");
         Ok(())
     }
 

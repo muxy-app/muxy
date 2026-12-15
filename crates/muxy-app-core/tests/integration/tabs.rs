@@ -22,15 +22,13 @@ fn bulk_close_targets_follow_project_order_and_skip_pinned_tabs() -> Result {
         state.projects()[0].closable_tabs(third, TabCloseScope::Right),
         [fourth]
     );
-    assert!(
-        state.projects()[0]
-            .closable_tabs(first, TabCloseScope::Left)
-            .is_empty()
+    assert_eq!(
+        state.projects()[0].closable_tabs(first, TabCloseScope::Left),
+        []
     );
-    assert!(
-        state.projects()[0]
-            .closable_tabs(TabId::new(), TabCloseScope::Other)
-            .is_empty()
+    assert_eq!(
+        state.projects()[0].closable_tabs(TabId::new(), TabCloseScope::Other),
+        []
     );
     Ok(())
 }

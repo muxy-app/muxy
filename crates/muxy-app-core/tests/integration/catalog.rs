@@ -195,7 +195,7 @@ fn quick_terminal_keeps_its_session_owner_when_home_is_recreated() -> Result {
     legacy.open_terminal_tab(owner)?;
     let duplicate = legacy.window().active_pane.ok_or("duplicate")?;
     legacy.set_pane_session(duplicate, Some(session))?;
-    assert!(legacy.remove_project(owner)?.is_empty());
+    assert_eq!(legacy.remove_project(owner)?, []);
     assert_eq!(legacy.pane_session(quick), Some((local, session)));
     assert!(legacy.pane_project(quick).is_none());
     Ok(())
@@ -317,7 +317,7 @@ fn restoration_acknowledgements_do_not_erase_newer_removals() -> Result {
         "Removed again"
     );
     acknowledge(&mut state)?;
-    assert!(state.removed_projects().is_empty());
+    assert_eq!(state.removed_projects(), []);
     Ok(())
 }
 
@@ -337,8 +337,8 @@ fn foreign_session_membership_is_never_inferred_from_directory() -> Result {
             directory: ServerPath(b"/tmp".into()),
         }],
     );
-    assert!(plan.attach.is_empty());
-    assert!(plan.create.is_empty());
+    assert_eq!(plan.attach, []);
+    assert_eq!(plan.create, []);
     assert_eq!(plan.close, [(pane, session)]);
     Ok(())
 }

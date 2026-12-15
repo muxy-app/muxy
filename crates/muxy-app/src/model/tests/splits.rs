@@ -291,7 +291,7 @@ fn closing_one_pane_discards_only_its_session_and_last_closes_tab(cx: &mut TestA
         assert_eq!(model.active_pane(), Some(panes[0]));
         model.close_pane(panes[0], cx);
         acknowledge_close(model, cx);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
         assert!(model.grids.is_empty());
     });
 }
@@ -316,7 +316,7 @@ fn closing_tab_checks_every_hidden_pane_and_cancel_keeps_all(cx: &mut TestAppCon
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(first_project(&model.state).tabs[0].panes.len(), 3);
-        assert!(model.state.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(model.state.pending_discards(ServerId::local()), []);
     });
 }
 

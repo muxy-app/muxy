@@ -820,6 +820,6 @@ mod tests {
 
     #[gpui::test]
     fn a_disabled_button_cannot_be_pressed(cx: &mut TestAppContext) {
-        assert!(press_each_from_the_keyboard(false, cx).is_empty());
+        assert_eq!(press_each_from_the_keyboard(false, cx), []);
     }
 }

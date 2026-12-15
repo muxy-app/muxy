@@ -218,7 +218,7 @@ fn a_new_server_sends_nothing_to_the_relay_until_push_is_turned_on() {
     let paused = fixture.register(0, apns("ab"));
     assert_eq!(paused.status, PushStatus::Disabled);
     assert_eq!(paused.key, None);
-    assert!(fixture.relay.calls().is_empty());
+    assert_eq!(fixture.relay.calls(), []);
     assert!(fixture.registry.set_push_notifications(true).is_ok());
     assert_eq!(fixture.register(0, apns("ab")).status, PushStatus::Active);
     assert_eq!(fixture.relay.calls(), vec![Call::Register("ab".repeat(32))]);
@@ -362,7 +362,7 @@ fn nothing_is_sent_for_an_event_handled_in_time_or_while_sending_is_off() {
     fixture.blocked(3);
     settle();
     drop(connection);
-    assert!(fixture.relay.sent().is_empty());
+    assert_eq!(fixture.relay.sent(), []);
     fixture.blocked(4);
     assert!(eventually(|| fixture.relay.sent().len() == 1));
 }
@@ -396,7 +396,7 @@ fn turning_push_off_pauses_phones_and_turning_it_on_resumes_them_with_their_keys
     );
     fixture.blocked(1);
     settle();
-    assert!(fixture.relay.sent().is_empty());
+    assert_eq!(fixture.relay.sent(), []);
     let calls = fixture.relay.calls().len();
 
     let Ok(on) = fixture.registry.set_push_notifications(true) else {

@@ -26,7 +26,7 @@ fn links_track_uri_only_changes_clear_resize_and_history_reads() -> Result {
         "https://other.test"
     );
     terminal.history(0..10)?;
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     assert_eq!(
         terminal.screen_links()[0].spans[0].uri,
         "https://other.test"
@@ -42,7 +42,7 @@ fn links_track_uri_only_changes_clear_resize_and_history_reads() -> Result {
     );
     terminal.feed(b"\x1b[2J\x1b[H");
     terminal.take_changed_rows()?;
-    assert!(terminal.screen_links().is_empty());
+    assert_eq!(terminal.screen_links(), []);
     Ok(())
 }
 
@@ -70,7 +70,7 @@ fn history_links_follow_page_rows_without_consuming_live_changes() -> Result {
         );
     }
     assert_eq!(links.len(), rows.len());
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     assert_eq!(terminal.screen_links(), screen_links);
     terminal.feed(format!("\x1b[H{}", osc("https://changed.test", "界link")).as_bytes());
     terminal.history_with_links(0..5)?;
@@ -150,7 +150,7 @@ fn dense_history_keeps_whole_recent_rows_and_rebases_prompts() -> Result {
     let (rows, unbounded_prompts) = terminal.history_with_prompts(0..218)?;
     assert_eq!(rows.len(), 218);
     assert_eq!(unbounded_prompts, prompts(0, 218)?);
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     Ok(())
 }
 
@@ -171,7 +171,7 @@ fn uri_and_screen_budgets_are_bounded_and_recover_after_eviction() -> Result {
         .as_bytes(),
     );
     terminal.take_changed_rows()?;
-    assert!(terminal.screen_links().is_empty());
+    assert_eq!(terminal.screen_links(), []);
     terminal.feed(b"\x1b[2J\x1b[H");
     for i in 0..MAX_LINK_SPANS + 10 {
         terminal.feed(osc(&format!("https://test/{i}"), "x").as_bytes());
