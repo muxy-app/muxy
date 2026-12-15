@@ -133,8 +133,10 @@ impl ExtensionsView {
         }
         let source = source.clone();
         cx.spawn(async move |view, cx| {
-            let result =
-                crate::extensions::io::pictures(move || pictures::load(&source, size)).await;
+            let result = crate::extensions::io::pictures(move || {
+                pictures::load(&source, size).map(crate::views::render_image)
+            })
+            .await;
             let _ = view.update(cx, |view, cx| {
                 let state = match result {
                     Ok(image) => State::Ready(Arc::new(image)),

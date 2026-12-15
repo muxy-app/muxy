@@ -307,20 +307,14 @@ fn skips_broken_candidates_and_uses_stable_priority() {
     .expect("write");
     let source = Source::Local(root.path().into());
     assert_eq!(
-        discover(&source)
-            .expect("logo")
-            .as_bytes(0)
-            .expect("pixels")[..4],
-        [0, 0, 255, 255]
+        discover(&source).expect("logo").get_pixel(0, 0).0,
+        [255, 0, 0, 255]
     );
     image::RgbaImage::from_pixel(32, 16, image::Rgba([0, 255, 0, 255]))
         .save(root.path().join("favicon.png"))
         .expect("favicon");
     assert_eq!(
-        discover(&source)
-            .expect("favicon")
-            .as_bytes(0)
-            .expect("pixels")[..4],
+        discover(&source).expect("favicon").get_pixel(0, 0).0,
         [0, 255, 0, 255]
     );
     std::fs::write(
@@ -328,11 +322,8 @@ fn skips_broken_candidates_and_uses_stable_priority() {
         br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"><rect width="32" height="16" fill="blue"/></svg>"#,
     ).expect("svg");
     assert_eq!(
-        discover(&source)
-            .expect("svg favicon")
-            .as_bytes(0)
-            .expect("pixels")[..4],
-        [255, 0, 0, 255]
+        discover(&source).expect("svg favicon").get_pixel(0, 0).0,
+        [0, 0, 255, 255]
     );
     std::fs::write(root.path().join("favicon.svg"), b"broken").expect("invalid svg");
     std::fs::remove_file(root.path().join("favicon.png")).expect("remove favicon");

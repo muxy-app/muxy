@@ -5,6 +5,7 @@ pub mod io;
 pub mod local;
 pub mod logs;
 pub mod marketplace;
+pub mod pictures;
 pub mod publish;
 
 #[cfg(test)]

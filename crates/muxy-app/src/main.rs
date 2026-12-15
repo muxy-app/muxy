@@ -6,17 +6,11 @@ mod cli_install;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
 mod console;
-mod extensions {
-    pub(crate) mod pictures;
-    pub(crate) use muxy_desktop_core::extensions::{authoring, http, io, marketplace, publish};
-}
-mod favicon;
 #[cfg(test)]
 mod localization_tests;
 mod model;
 mod navigation;
 mod profiler;
-mod project_icon;
 mod prompt;
 mod theme;
 mod views {
@@ -89,6 +83,13 @@ mod views {
     pub(crate) mod webview;
     pub(crate) mod workspace;
     pub(crate) mod worktree_picker;
+
+    pub(crate) fn render_image(mut pixels: image::RgbaImage) -> gpui::RenderImage {
+        for pixel in pixels.pixels_mut() {
+            pixel.0.swap(0, 2);
+        }
+        gpui::RenderImage::new([image::Frame::new(pixels)])
+    }
 }
 
 use std::cell::Cell;
@@ -107,7 +108,7 @@ use muxy_desktop_core::instance;
 #[cfg(test)]
 use muxy_desktop_core::test_support;
 use muxy_desktop_core::{
-    ai, askpass, backup, diagnostics, opener, proxy, remote_install, server, updater,
+    ai, askpass, backup, diagnostics, extensions, opener, proxy, remote_install, server, updater,
 };
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;

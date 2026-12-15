@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 
 use gpui::{Context, RenderImage, Task};
 use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId};
+use muxy_desktop_core::project_icon::{self, Source};
 
 use super::AppModel;
-use crate::project_icon::Source;
 
 #[derive(Default)]
 pub(crate) struct ProjectIcons {
@@ -132,9 +132,9 @@ impl AppModel {
             };
             self.project_icons.next_request = self.project_icons.next_request.wrapping_add(1);
             let request = self.project_icons.next_request;
-            let scan = cx
-                .background_executor()
-                .spawn(async move { crate::project_icon::discover(&source) });
+            let scan = cx.background_executor().spawn(async move {
+                project_icon::discover(&source).map(crate::views::render_image)
+            });
             let task = cx.spawn(async move |model, cx| {
                 let image = scan.await.map(Arc::new);
                 let _ = model.update(cx, |model, cx| {
