@@ -10,7 +10,6 @@ pub use raster::{tinted, tinted_symbol, tinted_symbol_weight};
 
 use gpui::SharedString;
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     AppWindow,
@@ -18,7 +17,6 @@ pub enum Icon {
     ArrowUp,
     ArrowUpDown,
     Bell,
-    BellDot,
     Broadcast,
     BroadcastOff,
     Bug,
@@ -116,7 +114,6 @@ impl Icon {
             Self::ArrowUp => "arrow-up",
             Self::ArrowUpDown => "arrow-up-down",
             Self::Bell => "bell",
-            Self::BellDot => "bell-dot",
             Self::Broadcast => "broadcast",
             Self::BroadcastOff => "broadcast-off",
             Self::Bug => "bug",
@@ -311,7 +308,6 @@ impl Icon {
             Self::ArrowUp => "arrow.up",
             Self::ArrowUpDown => "arrow.up.arrow.down",
             Self::Bell => "bell",
-            Self::BellDot => "bell.badge",
             Self::Broadcast => "dot.radiowaves.left.and.right",
             Self::BroadcastOff => "antenna.radiowaves.left.and.right.slash",
             Self::Bug => "ladybug",
