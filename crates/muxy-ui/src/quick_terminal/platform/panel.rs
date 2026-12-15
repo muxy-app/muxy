@@ -22,8 +22,7 @@ impl PanelAdapter {
         configuration: QuickTerminalConfiguration,
         window: &mut Window,
     ) -> Result<(), String> {
-        self.0.prepare(configuration, window)?;
-        Ok(())
+        self.0.prepare(configuration, window)
     }
 
     pub fn sync_bounds(&self, visible: bool) {

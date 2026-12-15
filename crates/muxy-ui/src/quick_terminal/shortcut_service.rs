@@ -66,7 +66,6 @@ pub struct QuickTerminalShortcutService {
     active_backend: Option<Box<dyn ShortcutBackend>>,
     generation: u64,
     active_generation: Rc<Cell<Option<u64>>>,
-    trigger_count: Rc<Cell<u64>>,
     trigger_sender: Sender<()>,
     trigger_receiver: Receiver<()>,
     factory: Box<dyn ShortcutBackendFactory>,
@@ -92,7 +91,6 @@ impl QuickTerminalShortcutService {
             active_backend: None,
             generation: 0,
             active_generation: Rc::new(Cell::new(None)),
-            trigger_count: Rc::new(Cell::new(0)),
             trigger_sender,
             trigger_receiver,
             factory,
@@ -304,10 +302,6 @@ impl QuickTerminalShortcutService {
         self.error_message.as_deref()
     }
 
-    pub fn trigger_count(&self) -> u64 {
-        self.trigger_count.get()
-    }
-
     pub fn try_receive_trigger(&self) -> bool {
         self.trigger_receiver.try_recv().is_ok()
     }
@@ -327,13 +321,11 @@ impl QuickTerminalShortcutService {
 
     fn trigger(&self, generation: u64) -> Rc<dyn Fn()> {
         let active_generation = self.active_generation.clone();
-        let trigger_count = self.trigger_count.clone();
         let trigger_sender = self.trigger_sender.clone();
         Rc::new(move || {
             if active_generation.get() != Some(generation) {
                 return;
             }
-            trigger_count.set(trigger_count.get().wrapping_add(1));
             let _ = trigger_sender.try_send(());
         })
     }
