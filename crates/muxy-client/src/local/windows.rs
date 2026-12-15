@@ -116,7 +116,7 @@ fn command_line(program: &OsStr, arguments: &[OsString]) -> OsString {
 
 fn quote(argument: &OsStr) -> OsString {
     let text: Vec<u16> = argument.encode_wide().collect();
-    let [space, tab, quote, backslash] = [b' ', b'\t', b'"', b'\\'].map(u16::from);
+    let [space, tab, quote, backslash] = b" \t\"\\".map(u16::from);
     if !text.is_empty() && !text.iter().any(|unit| [space, tab, quote].contains(unit)) {
         return argument.to_owned();
     }
