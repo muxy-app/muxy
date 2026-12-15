@@ -10,6 +10,9 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 pub mod file_manager;
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code, reason = "Browser discovery through the GIO C API")]
+pub mod linux;
 mod process;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Shell calls that open and reveal files")]
