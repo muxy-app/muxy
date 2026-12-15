@@ -181,7 +181,7 @@ impl Row {
         let mut cells = Vec::new();
         let mut backgrounds = Vec::new();
         let mut col = 0;
-        for run in runs {
+        for (index, run) in runs.iter().enumerate() {
             let Style {
                 bold,
                 italic,
@@ -202,7 +202,14 @@ impl Row {
             let pin = placement == Placement::Pinned
                 || ((bold || italic) && placement != Placement::Spans);
             if ascii && !pin {
-                let mut span = Span::new(text.len(), text.len() + run.text.len()).color(fg);
+                let mut content = run.text.as_str();
+                if index + 1 == runs.len() {
+                    content = content.trim_end_matches(' ');
+                    if content.is_empty() {
+                        break;
+                    }
+                }
+                let mut span = Span::new(text.len(), text.len() + content.len()).color(fg);
                 if bold {
                     span = span.weight(700.0);
                 }
@@ -210,7 +217,7 @@ impl Row {
                     span = span.italic();
                 }
                 spans.push(span);
-                text.push_str(&run.text);
+                text.push_str(content);
             } else {
                 text.extend(std::iter::repeat_n(' ', usize::from(run.width)));
                 let mut face = TextStyle {
