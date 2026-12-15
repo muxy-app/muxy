@@ -120,12 +120,8 @@ impl Page {
     pub(in crate::webview::linux) fn install_browser(&self, runtime: &Runtime) -> Result<()> {
         let g = runtime.g;
         if let Some(browser) = &self.browser {
-            match unsafe { polybrowser::webkitgtk::NativeView::from_raw(self.view) } {
-                Ok(native) => {
-                    browser.native.replace(Some(native));
-                }
-                Err(failure) => return Err(failure),
-            }
+            let native = unsafe { polybrowser::webkitgtk::NativeView::from_raw(self.view) }?;
+            browser.native.replace(Some(native));
         }
         unsafe {
             let script = g.webkit_user_script_new_for_world(
