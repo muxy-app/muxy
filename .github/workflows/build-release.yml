@@ -71,7 +71,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config binutils
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.99.1
           targets: ${{ matrix.target }}
       - name: Install Rosetta to run the x86_64 build on Apple silicon
         if: runner.os == 'macOS' && matrix.arch == 'x86_64'
@@ -219,7 +219,7 @@ jobs:
           libssl-dev libwebkit2gtk-4.1-0 curl dpkg-dev file desktop-file-utils
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.99.1
           targets: ${{ matrix.target }}
       - uses: mlugg/setup-zig@v2
         with:
@@ -285,7 +285,7 @@ jobs:
           ref: ${{ inputs.source }}
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.99.1
           targets: ${{ matrix.target }}
       - uses: mlugg/setup-zig@v2
         with:
@@ -341,7 +341,7 @@ jobs:
           ref: ${{ inputs.source }}
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.99.1
       - name: Install cargo-ndk for the runner's Android NDK
         run: cargo install cargo-ndk --locked --version 4.1.2
       - name: Stamp the build version without committing a bump
