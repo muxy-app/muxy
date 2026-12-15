@@ -546,6 +546,18 @@ mod tests {
             launch_line(provider("kiro"), executable, "hi", None, None),
             "printf '%s\\n' 'Paste this into the agent: hi'; /bin/agent chat"
         );
+        assert_eq!(
+            launch_line(provider("pi"), executable, "hi there", None, None),
+            "/bin/agent 'hi there'"
+        );
+        assert_eq!(
+            launch_line(provider("omp"), executable, "hi there", None, None),
+            "/bin/agent 'hi there'"
+        );
+        assert_eq!(
+            launch_line(provider("antigravity"), executable, "hi", None, None),
+            "/bin/agent -i hi"
+        );
         for provider in crate::ai::PROVIDERS {
             let line = launch_line(*provider, executable, "hi", None, None);
             for headless in ["--print", "--tools=", "exec", "--no-interactive", " run"] {
