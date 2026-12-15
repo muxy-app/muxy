@@ -27,7 +27,7 @@ pub(crate) use macos::{CAPABILITY, Installation, PreparedUpdate};
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-pub(crate) const RELEASES: &str = "https://github.com/muxy-app/muxy/releases/download";
+pub(crate) use muxy_desktop_core::remote_install::RELEASES;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
 

@@ -1289,7 +1289,16 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
             server,
         } => {
             return Some(Update::PreparedForInstall(target.socket().and_then(
-                |socket| prepare_update(client, socket, &update, mode, &server),
+                |socket| {
+                    prepare_update(
+                        client,
+                        socket,
+                        mode,
+                        &server,
+                        || update.validate(),
+                        |expected| update.compatible_with(expected),
+                    )
+                },
             )));
         }
         Work::CheckServerUpdate { replace } => {
