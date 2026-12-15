@@ -854,17 +854,6 @@ impl TextInput {
         }
     }
 
-    pub fn set_paste_delegate(
-        &mut self,
-        delegate: impl FnMut(&mut Window, &mut App) -> bool + 'static,
-    ) {
-        self.paste_delegate = Some(Rc::new(RefCell::new(Box::new(delegate))));
-    }
-
-    pub fn clear_paste_delegate(&mut self) {
-        self.paste_delegate = None;
-    }
-
     pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
         self.placeholder = placeholder.into();
         self.placeholder_key = false;
