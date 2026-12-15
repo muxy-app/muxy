@@ -12,19 +12,25 @@ use serde_json::Value;
 
 const CONCURRENT: usize = 16;
 
-pub(crate) struct Incoming {
+pub struct Incoming {
     pub request: Request,
     reply: async_channel::Sender<Result<Value, String>>,
 }
 
+impl std::fmt::Debug for Incoming {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Incoming").finish_non_exhaustive()
+    }
+}
+
 impl Incoming {
-    pub(crate) fn reply(self, result: Result<Value, String>) {
+    pub fn reply(self, result: Result<Value, String>) {
         let _ = self.reply.try_send(result);
     }
 }
 
 #[derive(Debug)]
-pub(crate) struct AppSocket {
+pub struct AppSocket {
     path: PathBuf,
 }
 
@@ -34,7 +40,7 @@ impl Drop for AppSocket {
     }
 }
 
-pub(crate) fn listen(path: &Path) -> io::Result<(AppSocket, async_channel::Receiver<Incoming>)> {
+pub fn listen(path: &Path) -> io::Result<(AppSocket, async_channel::Receiver<Incoming>)> {
     if LocalStream::connect(path).is_ok() {
         return Err(io::Error::new(
             io::ErrorKind::AddrInUse,

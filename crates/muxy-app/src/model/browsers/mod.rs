@@ -9,6 +9,7 @@ use gpui::{Context, Entity, Pixels, Point, Subscription, Task, Window};
 use muxy_app_core::browser::BrowserPane;
 use muxy_app_core::{PaneContent, PaneId, ProjectId, Tab};
 use muxy_core::capability::Feature;
+use muxy_desktop_core::app_socket;
 use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
 use muxy_ui::tr;
@@ -57,7 +58,7 @@ pub(crate) struct Browsers {
     shortcuts: Option<Rc<Vec<gpui::Keystroke>>>,
     profile_list: Vec<(String, String)>,
     pub(crate) import_sources: Vec<muxy_ui::browser::polybrowser::ExternalProfile>,
-    pub(crate) socket: Option<crate::app_socket::AppSocket>,
+    pub(crate) socket: Option<app_socket::AppSocket>,
 }
 
 #[derive(Clone, Debug)]
@@ -329,7 +330,7 @@ impl AppModel {
                 .parent()
                 .unwrap_or_else(|| std::path::Path::new(".")),
         );
-        let (socket, requests) = match crate::app_socket::listen(&path) {
+        let (socket, requests) = match app_socket::listen(&path) {
             Ok(listening) => listening,
             Err(error) => {
                 crate::diagnostics::event("browser.socket", format_args!("error={error}"));
