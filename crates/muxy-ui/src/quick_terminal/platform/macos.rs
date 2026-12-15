@@ -233,15 +233,6 @@ fn special_key_name(virtual_key_code: u16) -> Option<&'static str> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct PanelTelemetry {
-    pub screen_index: usize,
-    pub screen_name: String,
-    pub frame: Rect,
-    pub collapsed_cutout: Option<Rect>,
-    pub active_space_intent: bool,
-}
-
 #[derive(Debug)]
 struct FocusSnapshot {
     window: Option<Retained<NSWindow>>,
@@ -256,7 +247,6 @@ pub struct PanelAdapter {
     target_frame: Option<NSRect>,
     collapsed_mask_frame: Option<NSRect>,
     collapsed_mask_radius: f64,
-    telemetry: Option<PanelTelemetry>,
     focus_snapshot: Option<FocusSnapshot>,
 }
 
@@ -313,13 +303,11 @@ impl PanelAdapter {
             target_frame: None,
             collapsed_mask_frame: None,
             collapsed_mask_radius: 14.0,
-            telemetry: None,
             focus_snapshot: None,
         })
     }
 
     #[allow(
-        clippy::too_many_lines,
         clippy::cast_possible_truncation,
         reason = "Native screen coordinates convert to GPUI pixels after screen clamping"
     )]
@@ -327,7 +315,7 @@ impl PanelAdapter {
         &mut self,
         configuration: QuickTerminalConfiguration,
         window: &mut Window,
-    ) -> Result<PanelTelemetry, String> {
+    ) -> Result<(), String> {
         let mtm = MainThreadMarker::new()
             .ok_or_else(|| "Quick Terminal geometry requires the main thread".to_owned())?;
         let screens = NSScreen::screens(mtm);
@@ -420,15 +408,7 @@ impl PanelAdapter {
                 std::time::Duration::ZERO,
             );
         }
-        let telemetry = PanelTelemetry {
-            screen_index: selected_index,
-            screen_name: selected.localizedName().to_string(),
-            frame,
-            collapsed_cutout,
-            active_space_intent: true,
-        };
-        self.telemetry = Some(telemetry.clone());
-        Ok(telemetry)
+        Ok(())
     }
 
     pub fn sync_bounds(&self, revealed: bool) {
@@ -516,25 +496,9 @@ impl PanelAdapter {
             .setCollectionBehavior(collection_behavior(pinned));
     }
 
-    pub fn telemetry(&self) -> Option<&PanelTelemetry> {
-        self.telemetry.as_ref()
-    }
-
-    pub fn is_key(&self) -> bool {
-        self.window.isKeyWindow()
-    }
-
     #[allow(clippy::unused_self, reason = "Shared panel backend interface")]
     pub fn is_active(&self, active: bool) -> bool {
         active
-    }
-
-    pub fn native_frame(&self) -> Rect {
-        rect_from_ns(self.window.frame())
-    }
-
-    pub fn is_visible(&self) -> bool {
-        self.window.isVisible()
     }
 }
 

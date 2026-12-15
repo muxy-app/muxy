@@ -80,8 +80,6 @@ impl QuickTerminalConfiguration {
 pub struct EffectiveAppearance {
     pub background: WindowBackgroundAppearance,
     pub tint_alpha_percent: u8,
-    pub effective_transparency: i64,
-    pub effective_blur: i64,
 }
 
 pub fn effective_appearance(
@@ -106,8 +104,6 @@ pub fn effective_appearance(
     EffectiveAppearance {
         background,
         tint_alpha_percent: u8::try_from(100 - effective_transparency).unwrap_or(100),
-        effective_transparency,
-        effective_blur,
     }
 }
 
@@ -133,10 +129,6 @@ impl PanelPresentation {
 
     pub fn complete(&mut self, transition: PresentationTransition) -> bool {
         self.state.complete(transition)
-    }
-
-    pub fn target_is_visible(&self) -> bool {
-        self.state.target_is_visible
     }
 }
 
