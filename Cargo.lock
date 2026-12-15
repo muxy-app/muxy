@@ -4853,12 +4853,18 @@ dependencies = [
 name = "muxy-app-next"
 version = "2.0.0-beta-0"
 dependencies = [
+ "libloading",
  "muxy-client",
  "muxy-core",
  "muxy-protocol",
  "muxy-terminal",
  "muxy-ui-next",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-web-kit",
  "procwatch",
+ "raw-window-handle",
  "rune",
 ]
 
