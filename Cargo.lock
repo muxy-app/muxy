@@ -4858,6 +4858,7 @@ dependencies = [
  "muxy-protocol",
  "muxy-terminal",
  "muxy-ui-next",
+ "procwatch",
  "rune",
 ]
 
