@@ -157,10 +157,6 @@ impl NativeBrowser {
         self.host.clicked_within(elapsed)
     }
 
-    pub fn is_visible(&self) -> bool {
-        self.host.is_visible()
-    }
-
     pub fn set_visible(&self, visible: bool) {
         self.host.set_visible(visible);
     }

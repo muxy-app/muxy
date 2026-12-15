@@ -590,10 +590,6 @@ impl Host {
         )
     }
 
-    pub(crate) fn is_visible(&self) -> bool {
-        self.visible.get()
-    }
-
     pub(crate) fn set_visible(&self, visible: bool) {
         if self.visible.replace(visible) == visible && self.container.isHidden() != visible {
             return;
