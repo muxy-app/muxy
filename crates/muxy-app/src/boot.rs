@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use muxy_core::worker::WorkerPool;
 use std::thread;
 
+use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{AppState, PaneId, ServerId, store};
 use muxy_client::{Attachment, Client, ClientError, ClientEvent, RemoteEndpoint, SshTarget, Start};
 use muxy_protocol::{
@@ -17,8 +18,6 @@ use muxy_protocol::{
 use muxy_ui::tr;
 
 use crate::server::{ServerUpdate, UpdateMode, prepare_update};
-use crate::views::terminal::find::SearchRequest;
-use crate::views::terminal::scroll::HistoryRequest;
 
 pub(crate) type Worker = Sender<(u64, Work)>;
 pub(crate) type Updates = async_channel::Receiver<(ServerId, u64, Update)>;

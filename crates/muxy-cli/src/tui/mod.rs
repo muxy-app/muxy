@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use muxy_app_core::PaneId;
+use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{SshTarget, Start};
 use muxy_protocol::CursorShape;
 use ratatui::crossterm::{
@@ -17,7 +18,6 @@ use ratatui::crossterm::{
 use ratatui::layout::Rect;
 
 use crate::input::Input;
-use crate::scroll::HistoryRequest;
 use crate::state::{Result, State};
 use crate::target::Target;
 use crate::ui::{self, Mode, Overlay, Ui, layout::Chrome};

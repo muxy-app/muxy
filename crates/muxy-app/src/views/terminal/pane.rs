@@ -7,6 +7,7 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use muxy_app_core::ServerId;
+use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_client::{AttachedTerminal, Attachment, RunGrid};
 use muxy_protocol::{
     ChannelId, ExitReason, ForegroundProcess, HistoryPage, InputModes, MetadataEvent, MouseAction,
@@ -18,7 +19,7 @@ use super::{
     clipboard,
     colors::Palette,
     element, find, input,
-    scroll::{HistoryRequest, Scroll, output_changed},
+    scroll::{Scroll, output_changed},
     scrollbar::Scrollbar,
     selection::{Point, SelectedRow, Selection},
     slide::Slide,
@@ -45,7 +46,7 @@ pub(crate) enum PaneEvent {
     History(HistoryRequest),
     ImageFrames { image: u32, keys: Vec<u64> },
     Ack(ChannelId, u64),
-    Search(find::SearchRequest),
+    Search(SearchRequest),
     BrowsePaths,
     PathChosen(String),
 }
