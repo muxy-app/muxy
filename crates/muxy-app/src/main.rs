@@ -2,7 +2,6 @@
 
 mod ai;
 mod app_socket;
-mod askpass;
 mod backup;
 mod boot;
 mod cli_install;
@@ -11,8 +10,6 @@ mod cli_install;
 mod console;
 mod extensions;
 mod favicon;
-#[cfg(any(target_os = "linux", windows))]
-mod instance;
 #[cfg(test)]
 mod localization_tests;
 mod model;
@@ -22,7 +19,6 @@ mod picker;
 mod profiler;
 mod project_icon;
 mod prompt;
-mod proxy;
 mod remote_install;
 mod repository_actions;
 mod server;
@@ -111,9 +107,11 @@ use gpui::{
 };
 
 use model::AppModel;
-use muxy_desktop_core::diagnostics;
+#[cfg(any(target_os = "linux", windows))]
+use muxy_desktop_core::instance;
 #[cfg(test)]
 use muxy_desktop_core::test_support;
+use muxy_desktop_core::{askpass, diagnostics, proxy};
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{
@@ -169,6 +167,17 @@ fn run_askpass() -> Option<ExitCode> {
     Some(askpass::run(&socket, &prompt))
 }
 
+#[cfg(any(target_os = "linux", windows))]
+fn claim_instance(
+    opened: &async_channel::Sender<Vec<String>>,
+) -> io::Result<Option<instance::Instance>> {
+    let arguments = std::env::args_os().skip(1);
+    #[cfg(windows)]
+    let arguments =
+        arguments.filter(|argument| argument != muxy_ui::notifications::ACTIVATION_ARGUMENT);
+    instance::claim(arguments, opened)
+}
+
 fn run() -> ExitCode {
     #[cfg(target_os = "macos")]
     if std::env::args_os()
@@ -192,7 +201,7 @@ fn run() -> ExitCode {
     };
     let (opened, opened_urls) = async_channel::unbounded();
     #[cfg(any(target_os = "linux", windows))]
-    let _instance = match instance::claim(std::env::args_os().skip(1), &opened) {
+    let _instance = match claim_instance(&opened) {
         Ok(Some(instance)) => instance,
         Ok(None) => return ExitCode::SUCCESS,
         Err(error) => {

@@ -9,27 +9,27 @@ use std::time::Duration;
 use muxy_app_core::settings::{ProxyKind, ProxySettings};
 use muxy_client::ProxyCommand;
 
-pub(crate) const TUNNEL: &str = "--muxy-proxy-tunnel";
+pub const TUNNEL: &str = "--muxy-proxy-tunnel";
 const SETTINGS: &str = "MUXY_PROXY";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REPLY: usize = 16 * 1024;
 
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 static APP: RwLock<Option<ProxySettings>> = RwLock::new(None);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     static APP: RwLock<Option<ProxySettings>> = const { RwLock::new(None) };
 }
 
 fn with_app<T>(use_proxy: impl FnOnce(&RwLock<Option<ProxySettings>>) -> T) -> T {
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     return use_proxy(&APP);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     APP.with(use_proxy)
 }
 
-pub(crate) fn use_for_app(proxy: Option<&ProxySettings>) {
+pub fn use_for_app(proxy: Option<&ProxySettings>) {
     with_app(|app| {
         *app.write().unwrap_or_else(PoisonError::into_inner) =
             proxy.filter(|proxy| proxy.global).cloned();
@@ -40,7 +40,7 @@ fn app() -> Option<ProxySettings> {
     with_app(|app| app.read().unwrap_or_else(PoisonError::into_inner).clone())
 }
 
-pub(crate) fn configure(
+pub fn configure(
     builder: reqwest::blocking::ClientBuilder,
 ) -> reqwest::Result<reqwest::blocking::ClientBuilder> {
     let Some(proxy) = app() else {
@@ -55,7 +55,7 @@ pub(crate) fn configure(
     Ok(builder.proxy(route))
 }
 
-pub(crate) fn ssh_command(proxy: &ProxySettings) -> io::Result<ProxyCommand> {
+pub fn ssh_command(proxy: &ProxySettings) -> io::Result<ProxyCommand> {
     Ok(ProxyCommand {
         program: std::env::current_exe()?,
         arguments: vec![TUNNEL.into()],
@@ -68,7 +68,7 @@ pub(crate) fn ssh_command(proxy: &ProxySettings) -> io::Result<ProxyCommand> {
     })
 }
 
-pub(crate) fn run_tunnel(mut arguments: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
+pub fn run_tunnel(mut arguments: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
     let result = (|| {
         let host = arguments
             .next()
@@ -94,7 +94,7 @@ pub(crate) fn run_tunnel(mut arguments: impl Iterator<Item = std::ffi::OsString>
     }
 }
 
-pub(crate) fn connect(proxy: &ProxySettings, host: &str, port: u16) -> io::Result<TcpStream> {
+fn connect(proxy: &ProxySettings, host: &str, port: u16) -> io::Result<TcpStream> {
     if proxy.bypasses(host) {
         return open(host, port);
     }

@@ -1,4 +1,3 @@
-#[cfg(any(target_os = "linux", windows))]
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
 #[cfg(unix)]
@@ -8,15 +7,15 @@ use std::time::{Duration, Instant};
 
 use muxy_app_core::extension_link::ExtensionLink;
 use muxy_app_core::session_link::SessionLink;
+use muxy_core::tr;
 use muxy_protocol::ServerPath;
 use muxy_protocol::transport::{LocalListener, LocalStream};
-use muxy_ui::tr;
 
 const LIMIT: u64 = 256 * 1024;
 const ANSWER: Duration = Duration::from_secs(2);
 const DONE: u8 = 1;
 
-pub(crate) type Opened = async_channel::Sender<Vec<String>>;
+type Opened = async_channel::Sender<Vec<String>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asked {
@@ -25,24 +24,19 @@ enum Asked {
 }
 
 #[derive(Debug)]
-pub(crate) struct Instance {
+pub struct Instance {
     _lock: muxy_core::file_lock::FileLock,
 }
 
-#[cfg(any(target_os = "linux", windows))]
-pub(crate) fn claim(
+pub fn claim(
     arguments: impl Iterator<Item = OsString>,
     opened: &Opened,
 ) -> io::Result<Option<Instance>> {
     let profile = muxy_core::dirs::muxy_dir()?;
-    #[cfg(windows)]
-    let arguments =
-        arguments.filter(|argument| argument != muxy_ui::notifications::ACTIVATION_ARGUMENT);
     let asked: Vec<Asked> = arguments.filter_map(asked).collect();
     claim_in(&profile, &asked, opened, ANSWER)
 }
 
-#[cfg(any(target_os = "linux", windows))]
 fn asked(argument: OsString) -> Option<Asked> {
     if let Some(text) = argument.to_str() {
         if app_link(text) {
