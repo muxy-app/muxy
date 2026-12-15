@@ -16,7 +16,6 @@ mod profiler;
 mod project_icon;
 mod prompt;
 mod theme;
-mod updater;
 mod views {
     pub(crate) mod agent_sessions;
     pub(crate) mod agents_panel;
@@ -104,7 +103,9 @@ use model::AppModel;
 use muxy_desktop_core::instance;
 #[cfg(test)]
 use muxy_desktop_core::test_support;
-use muxy_desktop_core::{ai, askpass, backup, diagnostics, opener, proxy, remote_install, server};
+use muxy_desktop_core::{
+    ai, askpass, backup, diagnostics, opener, proxy, remote_install, server, updater,
+};
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{

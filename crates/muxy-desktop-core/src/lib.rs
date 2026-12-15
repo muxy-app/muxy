@@ -14,3 +14,4 @@ pub mod repository_actions;
 pub mod server;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+pub mod updater;

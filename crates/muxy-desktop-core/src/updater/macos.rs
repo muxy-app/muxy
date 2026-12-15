@@ -3,29 +3,29 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use muxy_core::release::{self, Channel};
-use muxy_ui::tr;
+use muxy_core::tr;
 
 use super::{Release, Result, client, download, latest, replacement};
 
-pub(crate) const CAPABILITY: muxy_core::capability::Capability =
+pub const CAPABILITY: muxy_core::capability::Capability =
     muxy_core::capability::Capability::Supported;
 
 #[derive(Clone, Debug)]
-pub(crate) struct Installation {
+pub struct Installation {
     bundle: PathBuf,
     team: String,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct PreparedUpdate {
-    pub(crate) version: String,
+pub struct PreparedUpdate {
+    pub version: String,
     installation: Installation,
     staging: PathBuf,
-    pub(crate) build: Option<muxy_protocol::BuildInfo>,
+    pub build: Option<muxy_protocol::BuildInfo>,
 }
 
 impl Installation {
-    pub(crate) fn detect() -> Result<Self> {
+    pub fn detect() -> Result<Self> {
         let app_name = Channel::current().app_name();
         release::Version::current().ok_or_else(|| {
             tr!(
@@ -82,7 +82,7 @@ impl Installation {
         Ok(installation)
     }
 
-    pub(crate) fn latest() -> Result<Option<Release>> {
+    pub fn latest() -> Result<Option<Release>> {
         let client = client()?;
         let (platform, arch) = if cfg!(target_arch = "aarch64") {
             ("macos-aarch64", "arm64")
@@ -92,7 +92,7 @@ impl Installation {
         latest(&client, platform, arch)
     }
 
-    pub(crate) fn prepare(&self, release: Release) -> Result<PreparedUpdate> {
+    pub fn prepare(&self, release: Release) -> Result<PreparedUpdate> {
         let client = client()?;
         let staging = tempfile::Builder::new()
             .prefix(".muxy-beta-update-")
@@ -129,7 +129,7 @@ impl Installation {
         })
     }
 
-    pub(crate) fn restore(&self, path: &Path) -> Result<Option<(PreparedUpdate, bool)>> {
+    pub fn restore(&self, path: &Path) -> Result<Option<(PreparedUpdate, bool)>> {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -180,7 +180,7 @@ impl Installation {
             && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !m.is_symlink())
     }
 
-    pub(crate) fn cleanup(&self, socket: &Path) -> Result<()> {
+    pub fn cleanup(&self, socket: &Path) -> Result<()> {
         let _server_lock = match crate::server::lock_for_update(socket) {
             Ok(lock) => lock,
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
@@ -290,7 +290,7 @@ impl Installation {
 }
 
 impl PreparedUpdate {
-    pub(crate) fn discard(&self, socket: &Path) -> Result<()> {
+    pub fn discard(&self, socket: &Path) -> Result<()> {
         if !self.installation.owns_staging(&self.staging) {
             return Ok(());
         }
@@ -314,8 +314,8 @@ impl PreparedUpdate {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(crate) fn fixture() -> Self {
+    #[cfg(feature = "test-support")]
+    pub fn fixture() -> Self {
         let staging = crate::test_support::directory();
         Self {
             version: "2.0.0-beta.1234".into(),
@@ -328,7 +328,7 @@ impl PreparedUpdate {
         }
     }
 
-    pub(crate) fn compatible_with(&self, server: &muxy_protocol::ServerInfo) -> bool {
+    pub fn compatible_with(&self, server: &muxy_protocol::ServerInfo) -> bool {
         self.build
             .as_ref()
             .is_some_and(|build| build.shares_protocol_with(&server.build))
@@ -356,7 +356,7 @@ impl PreparedUpdate {
         self.staging.join(bundle_name())
     }
 
-    pub(crate) fn persist(&self, path: &Path, scheduled: bool) -> Result<()> {
+    pub fn persist(&self, path: &Path, scheduled: bool) -> Result<()> {
         let record = serde_json::json!({"version": self.version, "staging": self.staging, "scheduled": scheduled});
         write_record(path, &record)
     }
@@ -377,7 +377,7 @@ impl PreparedUpdate {
         write_record(&path, &record)
     }
 
-    pub(crate) fn install(
+    pub fn install(
         &self,
         _server_lock: muxy_core::file_lock::FileLock,
         server: &muxy_protocol::ServerInfo,
