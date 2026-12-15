@@ -255,6 +255,6 @@ mod tests {
         let expected = i32::try_from(PAGE_ICON_SIDE).expect("small");
         assert_eq!((size.width.0, size.height.0), (expected, expected));
         let pixels = rendered.as_bytes(0).expect("one frame");
-        assert!(pixels.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert!(pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
     }
 }

@@ -2749,7 +2749,7 @@ mod tests {
         let reported_buttons = MouseButton::all()
             .into_iter()
             .filter(|button| !matches!(button, MouseButton::Navigate(_)));
-        for (events, button) in events.chunks_exact(3).zip(reported_buttons) {
+        for (events, button) in events.as_chunks::<3>().0.iter().zip(reported_buttons) {
             assert_eq!(
                 events.iter().map(|event| event.action).collect::<Vec<_>>(),
                 [
@@ -2962,7 +2962,7 @@ mod tests {
         cx.run_until_parked();
         let events = reported.borrow();
         assert_eq!(events.len(), 8);
-        for chunk in events.chunks_exact(4) {
+        for chunk in events.as_chunks::<4>().0 {
             assert_eq!(
                 chunk.iter().map(|event| event.scroll).collect::<Vec<_>>(),
                 [

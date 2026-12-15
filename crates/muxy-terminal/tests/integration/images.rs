@@ -644,7 +644,8 @@ fn frames_too_large_for_one_command_arrive_whole() -> Result {
     assert_eq!(frames.len(), 2);
     for (frame, color) in frames.iter().zip([[255, 0, 0, 255], [0, 0, 255, 255]]) {
         assert_eq!(frame.rgba.len(), (width * height * 4) as usize);
-        assert!(frame.rgba.chunks_exact(4).all(|pixel| pixel == color));
+        let (pixels, _) = frame.rgba.as_chunks::<4>();
+        assert!(pixels.iter().all(|&pixel| pixel == color));
     }
     Ok(())
 }
@@ -727,12 +728,8 @@ fn kitty_images_larger_than_a_screen_are_scaled_to_fit_it() -> Result {
     assert!(image.rgba.len() <= muxy_terminal::MAX_GRAPHICS_BYTES);
     assert!(image.width < width && image.height < height);
     assert_eq!(image.width * 3, image.height * 4);
-    assert!(
-        image
-            .rgba
-            .chunks_exact(4)
-            .all(|pixel| pixel == [10, 20, 30, 255])
-    );
+    let (pixels, _) = image.rgba.as_chunks::<4>();
+    assert!(pixels.iter().all(|&pixel| pixel == [10, 20, 30, 255]));
     let placement = &graphics.placements[0];
     assert_eq!(
         placement.size,
