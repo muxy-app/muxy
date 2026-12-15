@@ -15,7 +15,7 @@ use muxy_ui::tr;
 use super::git::Kind;
 use super::menu::{Command, Item};
 use crate::model::{AppModel, ai::Availability, git::Presence};
-use crate::repository_actions::Action as AiAction;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 
 pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let m = model.metrics;
@@ -443,7 +443,11 @@ fn ai_action_chip(
                             model,
                         )
                     } else {
-                        IconGlyph::new(action.icon(), m.font_caption(), color).into_any_element()
+                        let icon = match action {
+                            AiAction::Commit => Icon::Commit,
+                            AiAction::CreatePullRequest => Icon::PullRequest,
+                        };
+                        IconGlyph::new(icon, m.font_caption(), color).into_any_element()
                     })
                     .child(
                         div()

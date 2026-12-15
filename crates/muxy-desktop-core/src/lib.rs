@@ -5,6 +5,7 @@ pub mod instance;
 pub mod picker;
 pub mod proxy;
 pub mod remote_install;
+pub mod repository_actions;
 pub mod server;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

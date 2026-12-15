@@ -33,6 +33,7 @@ use gpui::{
 use muxy_app_core::settings::{Settings, TerminalSettings};
 use muxy_core::l10n::{searchable, translate};
 use muxy_core::tr_key;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form;
@@ -306,8 +307,8 @@ impl SettingsView {
                 PickerKind::Theme(true),
                 PickerKind::QuickTheme(false),
                 PickerKind::QuickTheme(true),
-                PickerKind::AiProvider(crate::repository_actions::Action::Commit),
-                PickerKind::AiProvider(crate::repository_actions::Action::CreatePullRequest),
+                PickerKind::AiProvider(AiAction::Commit),
+                PickerKind::AiProvider(AiAction::CreatePullRequest),
                 PickerKind::PromptProvider,
                 PickerKind::ExtensionSidebar,
                 PickerKind::FileOpener,
@@ -1029,8 +1030,8 @@ mod tests {
                 PickerKind::Theme(true),
                 PickerKind::QuickTheme(false),
                 PickerKind::QuickTheme(true),
-                PickerKind::AiProvider(crate::repository_actions::Action::Commit),
-                PickerKind::AiProvider(crate::repository_actions::Action::CreatePullRequest),
+                PickerKind::AiProvider(AiAction::Commit),
+                PickerKind::AiProvider(AiAction::CreatePullRequest),
                 PickerKind::PromptProvider,
                 PickerKind::ExtensionSidebar,
                 PickerKind::FileOpener,

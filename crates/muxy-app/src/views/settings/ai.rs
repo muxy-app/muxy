@@ -6,7 +6,7 @@ use muxy_ui::{controls, tr};
 
 use super::{Category, PickerKind, SettingsEvent, SettingsView};
 use crate::model::preferences::Change;
-use crate::repository_actions::Action;
+use muxy_desktop_core::repository_actions::Action;
 
 pub(super) const PROMPTS: [(Action, &str); 2] = [
     (Action::Commit, "ai-commit-prompt"),

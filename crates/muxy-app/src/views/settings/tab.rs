@@ -4,6 +4,7 @@ use gpui::{
     Subscription, WeakEntity, Window, div,
 };
 
+use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::command_palette::{CommandPalette, CommandPaletteEvent};
 use muxy_ui::l10n::translate;
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow};
@@ -502,7 +503,7 @@ impl SettingsTab {
 
     fn open_provider_picker(
         &mut self,
-        action: Option<crate::repository_actions::Action>,
+        action: Option<AiAction>,
         request: PickerRequest,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -511,10 +512,7 @@ impl SettingsTab {
         let _ = self.model.update(cx, AppModel::refresh_ai_installed);
         let view = self.view.read(cx);
         let installed = view.snapshot.ai_installed.clone();
-        let key = action.map_or(
-            crate::prompt::PROMPT_PROVIDER,
-            crate::repository_actions::Action::key,
-        );
+        let key = action.map_or(crate::prompt::PROMPT_PROVIDER, AiAction::key);
         let current = view
             .snapshot
             .settings

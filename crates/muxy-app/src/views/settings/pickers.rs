@@ -1,4 +1,5 @@
 use gpui::{Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
+use muxy_desktop_core::repository_actions::Action as AiAction;
 pub(crate) use muxy_ui::popover::PopoverAnchor as PickerAnchor;
 use muxy_ui::{controls, tr};
 
@@ -42,7 +43,7 @@ pub(crate) enum PickerKind {
     Terminal(&'static str),
     Theme(bool),
     QuickTheme(bool),
-    AiProvider(crate::repository_actions::Action),
+    AiProvider(AiAction),
     PromptProvider,
     ExtensionSidebar,
     FileOpener,

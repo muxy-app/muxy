@@ -1,7 +1,7 @@
 use super::git::registered_current_project;
 use super::*;
 use crate::ai::PROVIDERS;
-use crate::repository_actions::Action;
+use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::{GitAction, GitPullRequestAction, GitReply, GitRequest, GitSummary};
 
 fn feature_changes() -> GitSummary {
