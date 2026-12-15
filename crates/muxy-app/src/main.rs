@@ -15,7 +15,6 @@ mod localization_tests;
 mod model;
 mod navigation;
 mod opener;
-mod picker;
 mod profiler;
 mod project_icon;
 mod prompt;

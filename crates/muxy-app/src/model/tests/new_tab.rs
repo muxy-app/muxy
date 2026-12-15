@@ -871,9 +871,11 @@ fn the_finder_action_adds_the_chosen_folder_and_cancelling_adds_nothing(cx: &mut
         assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
         assert_eq!(
             crate::views::project_picker::ASKED_FOLDER.take(),
-            Some(PathBuf::from(crate::picker::path_service::standardize(
-                &root.path().to_string_lossy()
-            )))
+            Some(PathBuf::from(
+                muxy_desktop_core::picker::path_service::standardize(
+                    &root.path().to_string_lossy()
+                )
+            ))
         );
     }
     view.read_with(cx, |model, _| {
@@ -920,9 +922,9 @@ fn show_remote_folder_picker(
     created: Arc<Mutex<Vec<String>>>,
     cx: &mut VisualTestContext,
 ) {
-    use crate::picker::path_service::{DirectoryItem, TypedPathState};
-    use crate::picker::remote::RemoteFolders;
     use crate::views::project_picker::ProjectPicker;
+    use muxy_desktop_core::picker::path_service::{DirectoryItem, TypedPathState};
+    use muxy_desktop_core::picker::remote::RemoteFolders;
 
     let folders = RemoteFolders::new(
         "buildbox".into(),

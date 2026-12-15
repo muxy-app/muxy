@@ -29,15 +29,15 @@ const SKIPPED_NAMES: [&str; 12] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SearchResult {
-    pub(crate) name: String,
-    pub(crate) path: String,
-    pub(crate) display_path: String,
+pub struct SearchResult {
+    pub name: String,
+    pub path: String,
+    pub display_path: String,
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Snapshot {
-    pub(crate) results: Vec<SearchResult>,
+pub struct Snapshot {
+    pub results: Vec<SearchResult>,
     pub(crate) read_failed: bool,
     pub(crate) is_truncated: bool,
     pub(crate) has_more_results: bool,
@@ -57,11 +57,12 @@ struct Index {
     is_truncated: bool,
 }
 
-#[derive(Clone)]
-pub(crate) struct SearchService {
+#[derive(Clone, Debug)]
+pub struct SearchService {
     state: Arc<Mutex<ServiceState>>,
 }
 
+#[derive(Debug)]
 struct ServiceState {
     indexes: HashMap<String, (Instant, Arc<Index>)>,
     cache_order: Vec<String>,
@@ -76,7 +77,7 @@ impl Default for SearchService {
 }
 
 impl SearchService {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             state: Arc::new(Mutex::new(ServiceState {
                 indexes: HashMap::new(),
@@ -95,7 +96,7 @@ impl SearchService {
         }
     }
 
-    pub(crate) fn set_skipped_paths(&self, paths: &[String]) {
+    pub fn set_skipped_paths(&self, paths: &[String]) {
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if guard.skipped_paths != paths {
             guard.skipped_paths = paths.to_vec();
@@ -104,7 +105,7 @@ impl SearchService {
         }
     }
 
-    pub(crate) fn prepare(&self, root_path: &str, cancelled: &AtomicBool) {
+    pub fn prepare(&self, root_path: &str, cancelled: &AtomicBool) {
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(root) = standardized_absolute_path(root_path, &guard.home_directory) else {
             return;
@@ -119,7 +120,7 @@ impl SearchService {
         let _ = guard.prepared_index(&root, cancelled);
     }
 
-    pub(crate) fn search(
+    pub fn search(
         &self,
         query: &str,
         root_path: &str,

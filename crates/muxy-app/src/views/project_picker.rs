@@ -2,10 +2,6 @@ mod targets;
 
 use super::overlays::{Mark, Overlay, OverlayView};
 use crate::model::{AppModel, PendingRemote, RemoteIntent};
-use crate::picker::path_service::{self, DirectoryItem, TypedPathState};
-use crate::picker::remote::RemoteFolders;
-use crate::picker::search::{SearchService, Snapshot};
-use crate::picker::session::{InputMode, LoadState, Session};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     IntoElement, Render, Subscription,
@@ -14,6 +10,10 @@ use muxy_app_core::extension_link::ExtensionLink;
 use muxy_app_core::session_link::SessionLink;
 use muxy_app_core::{ProjectStatus, ServerId, settings::Keymap};
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
+use muxy_desktop_core::picker::path_service::{self, DirectoryItem, TypedPathState};
+use muxy_desktop_core::picker::remote::RemoteFolders;
+use muxy_desktop_core::picker::search::{SearchService, Snapshot};
+use muxy_desktop_core::picker::session::{InputMode, LoadState, Session};
 use muxy_ui::command_palette::Registry;
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;

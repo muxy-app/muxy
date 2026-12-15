@@ -2,7 +2,7 @@ use std::env::home_dir;
 
 pub(crate) const PARENT_ROW: &str = "..";
 
-pub(crate) fn from_native(path: &str) -> String {
+pub fn from_native(path: &str) -> String {
     if cfg!(windows) {
         from_windows(path)
     } else {
@@ -10,7 +10,7 @@ pub(crate) fn from_native(path: &str) -> String {
     }
 }
 
-pub(crate) fn to_native(path: &str) -> String {
+pub fn to_native(path: &str) -> String {
     if cfg!(windows) {
         to_windows(path)
     } else {
@@ -69,37 +69,37 @@ fn shown_on_windows(path: &str) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum DirectoryItem {
+pub enum DirectoryItem {
     Parent,
     Directory(String),
     DirectorySymlink(String),
 }
 
 impl DirectoryItem {
-    pub(crate) fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         match self {
             Self::Parent => PARENT_ROW,
             Self::Directory(name) | Self::DirectorySymlink(name) => name,
         }
     }
 
-    pub(crate) fn is_parent(&self) -> bool {
+    pub fn is_parent(&self) -> bool {
         matches!(self, Self::Parent)
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TypedPathState {
+pub enum TypedPathState {
     Missing,
     Directory,
     NotDirectory,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PathState {
+pub struct PathState {
     pub(crate) input: String,
-    pub(crate) directory_path: String,
-    pub(crate) leaf_filter: String,
+    pub directory_path: String,
+    pub leaf_filter: String,
     pub(crate) confirm_path: String,
     pub(crate) standardized_confirm_path: String,
     pub(crate) parent_display_path: String,
@@ -107,7 +107,7 @@ pub(crate) struct PathState {
 }
 
 impl PathState {
-    pub(crate) fn directory_read_failure_items(&self) -> Vec<DirectoryItem> {
+    pub fn directory_read_failure_items(&self) -> Vec<DirectoryItem> {
         if self.directory_path == "/" {
             Vec::new()
         } else {
@@ -115,7 +115,7 @@ impl PathState {
         }
     }
 
-    pub(crate) fn directory_items(&self, items: Vec<DirectoryItem>) -> Vec<DirectoryItem> {
+    pub fn directory_items(&self, items: Vec<DirectoryItem>) -> Vec<DirectoryItem> {
         let shows_dotfiles = self.leaf_filter.starts_with('.');
         let filter = self.leaf_filter.to_lowercase();
         let mut rows: Vec<DirectoryItem> = items
@@ -134,7 +134,7 @@ impl PathState {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct PathService {
+pub struct PathService {
     pub(crate) home_directory: String,
 }
 
@@ -187,7 +187,7 @@ impl PathService {
         }
     }
 
-    pub(crate) fn abbreviated_display_path(&self, path: &str) -> String {
+    pub fn abbreviated_display_path(&self, path: &str) -> String {
         let standardized = standardize(path);
         let display = if standardized == self.home_directory {
             "~".to_owned()
@@ -282,7 +282,7 @@ pub(crate) fn directory_state(path: &str) -> DirectoryState {
     }
 }
 
-pub(crate) fn directory_contents(path: &str) -> Result<Vec<DirectoryItem>, std::io::Error> {
+pub fn directory_contents(path: &str) -> Result<Vec<DirectoryItem>, std::io::Error> {
     if cfg!(windows) && path == "/" {
         return Ok(drives());
     }
@@ -313,7 +313,7 @@ fn drives() -> Vec<DirectoryItem> {
         .collect()
 }
 
-pub(crate) fn standardize(path: &str) -> String {
+pub fn standardize(path: &str) -> String {
     let trimmed = path.trim();
     let is_absolute = trimmed.starts_with('/');
     let mut components: Vec<&str> = Vec::new();
@@ -340,7 +340,7 @@ pub(crate) fn standardize(path: &str) -> String {
     }
 }
 
-pub(crate) fn parent_path(path: &str) -> String {
+pub fn parent_path(path: &str) -> String {
     let standardized = standardize(path);
     match standardized.rfind('/') {
         Some(0) | None => "/".to_owned(),
@@ -348,7 +348,7 @@ pub(crate) fn parent_path(path: &str) -> String {
     }
 }
 
-pub(crate) fn last_component(path: &str) -> String {
+pub fn last_component(path: &str) -> String {
     let trimmed = path.trim_end_matches('/');
     match trimmed.rfind('/') {
         Some(index) => trimmed[index + 1..].to_owned(),
@@ -363,7 +363,7 @@ fn leaf_filter(trimmed: &str) -> String {
     last_component(trimmed)
 }
 
-pub(crate) fn natural_compare(left: &str, right: &str) -> std::cmp::Ordering {
+pub fn natural_compare(left: &str, right: &str) -> std::cmp::Ordering {
     let mut left_chars = left.chars().peekable();
     let mut right_chars = right.chars().peekable();
 
