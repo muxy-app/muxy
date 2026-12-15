@@ -127,9 +127,6 @@ impl NativeBrowser {
             .get()
             .is_some_and(|click| click.elapsed() <= elapsed)
     }
-    pub fn is_visible(&self) -> bool {
-        self.visible.get()
-    }
     pub fn set_visible(&self, visible: bool) {
         self.visible.set(visible);
         self.page.set_visible(visible);
