@@ -38,7 +38,9 @@ pub(super) fn rasterize(symbol: &str, point_size: f32, weight: f32, scale: f32) 
         let height = dimension(natural.height * f64::from(scale))?;
 
         let alpha = bitmap::render_rgba(&image, width, height)?
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|pixel| pixel[3])
             .collect();
         Some(Mask {
@@ -87,7 +89,9 @@ pub(super) fn rasterize_svg(bytes: &[u8], point_size: f32, scale: f32) -> Option
         let width = dimension(logical_width * f64::from(scale))?;
         let height = dimension(logical_height * f64::from(scale))?;
         let alpha = bitmap::render_rgba(&image, width, height)?
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|pixel| pixel[3])
             .collect();
         Some(Mask {

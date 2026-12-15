@@ -188,7 +188,9 @@ fn rasterize_svg(bytes: &[u8], point_size: f32, scale: f32, cx: &App) -> Option<
         .ok()?;
     let alpha: Vec<u8> = image
         .as_bytes(0)?
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|pixel| pixel[3])
         .collect();
     (alpha.len() == (side * side) as usize && alpha.iter().any(|alpha| *alpha != 0)).then_some(
@@ -244,7 +246,9 @@ mod tests {
                 (0..16)
                     .filter(|row| {
                         bytes[row * 64..(row + 1) * 64]
-                            .chunks_exact(4)
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
                             .any(|pixel| pixel[3] != 0)
                     })
                     .collect(),
@@ -282,9 +286,9 @@ mod tests {
             gpui::Image::from_bytes(gpui::ImageFormat::Svg, svg.clone().into_bytes())
                 .to_image_data(cx.svg_renderer())
                 .is_ok_and(|image| {
-                    image
-                        .as_bytes(0)
-                        .is_some_and(|bytes| bytes.chunks_exact(4).any(|pixel| pixel[3] != 0))
+                    image.as_bytes(0).is_some_and(|bytes| {
+                        bytes.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0)
+                    })
                 })
         });
         let drawn = inked_rows("reference", &svg, cx);

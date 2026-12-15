@@ -120,7 +120,7 @@ pub(crate) fn png(picture: Picture) -> Result<Vec<u8>, String> {
         mut rgba,
     } = picture;
     super::unpremultiply(&mut rgba);
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let image = image::RgbaImage::from_raw(width, height, rgba)

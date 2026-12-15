@@ -798,14 +798,12 @@ fn frame_pixels(
 fn fingerprint(data: &[u8]) -> u64 {
     const MULTIPLIER: u64 = 0x517c_c1b7_2722_0a95;
     let mix = |hash: u64, word: u64| (hash.rotate_left(5) ^ word).wrapping_mul(MULTIPLIER);
-    let mut words = data.chunks_exact(8);
+    let (words, remainder) = data.as_chunks::<8>();
     let mut hash = mix(0, data.len() as u64);
-    for word in &mut words {
-        let mut bytes = [0; 8];
-        bytes.copy_from_slice(word);
-        hash = mix(hash, u64::from_le_bytes(bytes));
+    for &word in words {
+        hash = mix(hash, u64::from_le_bytes(word));
     }
-    for &byte in words.remainder() {
+    for &byte in remainder {
         hash = mix(hash, u64::from(byte));
     }
     hash
@@ -910,8 +908,16 @@ fn is_opaque(image: &graphics::Image<'_>) -> bool {
     };
     match image.format() {
         Ok(ImageFormat::Rgb | ImageFormat::Gray) => true,
-        Ok(ImageFormat::Rgba) => data.chunks_exact(4).all(|pixel| pixel[3] == u8::MAX),
-        Ok(ImageFormat::GrayAlpha) => data.chunks_exact(2).all(|pixel| pixel[1] == u8::MAX),
+        Ok(ImageFormat::Rgba) => data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[3] == u8::MAX),
+        Ok(ImageFormat::GrayAlpha) => data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|pixel| pixel[1] == u8::MAX),
         _ => false,
     }
 }
@@ -1009,7 +1015,8 @@ fn pixels(
         return Some(data.into());
     }
     let mut rgba = vec![255; len];
-    for (to, from) in rgba.chunks_exact_mut(4).zip(data.chunks_exact(channels)) {
+    let (pixels, _) = rgba.as_chunks_mut::<4>();
+    for (to, from) in pixels.iter_mut().zip(data.chunks_exact(channels)) {
         match *from {
             [red, green, blue] => to[..3].copy_from_slice(&[red, green, blue]),
             [gray, alpha] => to.copy_from_slice(&[gray, gray, gray, alpha]),

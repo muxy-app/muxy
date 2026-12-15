@@ -941,7 +941,7 @@ impl Page {
                     bgra.extend_from_slice(std::slice::from_raw_parts(data.add(y * stride), row));
                 }
                 if format == ffi::CAIRO_FORMAT_RGB24 {
-                    for pixel in bgra.chunks_exact_mut(4) {
+                    for pixel in bgra.as_chunks_mut::<4>().0 {
                         pixel[3] = 0xff;
                     }
                 }
