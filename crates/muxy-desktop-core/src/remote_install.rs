@@ -1,19 +1,21 @@
 use std::path::{Path, PathBuf};
 
-use muxy_ui::tr;
+use muxy_core::tr;
+
+pub const RELEASES: &str = "https://github.com/muxy-app/muxy/releases/download";
 
 #[derive(Clone, Debug)]
-pub(crate) enum Source {
+pub enum Source {
     Release(String),
     Development(PathBuf),
 }
 
 impl Source {
-    pub(crate) fn current() -> Self {
-        crate::model::released_version().map_or_else(
+    pub fn current(version: Option<&str>, manifest_dir: &str) -> Self {
+        version.map_or_else(
             || {
                 Self::Development(
-                    Path::new(env!("CARGO_MANIFEST_DIR"))
+                    Path::new(manifest_dir)
                         .join("../../target/linux-dev/muxy-dev-linux-x86_64.tar.gz"),
                 )
             },
@@ -21,11 +23,10 @@ impl Source {
         )
     }
 
-    pub(crate) fn command(&self) -> String {
+    pub fn command(&self) -> String {
         match self {
             Self::Release(version) => format!(
-                "sh -c 'curl -fsSL {}/v{version}/install-muxy.sh | sh -s -- --version {version}'",
-                crate::updater::RELEASES
+                "sh -c 'curl -fsSL {RELEASES}/v{version}/install-muxy.sh | sh -s -- --version {version}'"
             ),
             Self::Development(_) => {
                 let installer = include_str!("../../../scripts/install-muxy.sh");
@@ -37,14 +38,14 @@ impl Source {
         }
     }
 
-    pub(crate) fn archive(&self) -> Option<&Path> {
+    pub fn archive(&self) -> Option<&Path> {
         match self {
             Self::Release(_) => None,
             Self::Development(archive) => Some(archive),
         }
     }
 
-    pub(crate) fn description(&self, name: &str) -> String {
+    pub fn description(&self, name: &str) -> String {
         match self {
             Self::Release(version) => tr!(
                 "Muxy %@ is downloaded from GitHub and installed in ~/.local/bin on %@. It needs curl and glibc 2.35 or newer there.",

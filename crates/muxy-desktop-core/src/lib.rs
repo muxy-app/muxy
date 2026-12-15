@@ -3,5 +3,7 @@ pub mod diagnostics;
 #[cfg(any(target_os = "linux", windows, test))]
 pub mod instance;
 pub mod proxy;
+pub mod remote_install;
+pub mod server;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

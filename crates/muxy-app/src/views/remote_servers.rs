@@ -1088,7 +1088,10 @@ impl AppModel {
         ) {
             return;
         }
-        let source = crate::remote_install::Source::current();
+        let source = crate::remote_install::Source::current(
+            crate::model::released_version(),
+            env!("CARGO_MANIFEST_DIR"),
+        );
         let described = source.clone();
         self.ask_once(
             crate::model::dialogs::Question::InstallFormServer(destination.clone()),

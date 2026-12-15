@@ -19,9 +19,7 @@ mod picker;
 mod profiler;
 mod project_icon;
 mod prompt;
-mod remote_install;
 mod repository_actions;
-mod server;
 mod theme;
 mod updater;
 mod views {
@@ -111,7 +109,7 @@ use model::AppModel;
 use muxy_desktop_core::instance;
 #[cfg(test)]
 use muxy_desktop_core::test_support;
-use muxy_desktop_core::{askpass, diagnostics, proxy};
+use muxy_desktop_core::{askpass, diagnostics, proxy, remote_install, server};
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{
