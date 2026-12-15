@@ -2,6 +2,9 @@
 mod drawing;
 #[path = "grid_spike/fixtures/mod.rs"]
 mod fixtures;
+#[cfg(feature = "grid-profile")]
+#[path = "grid_spike/perf/mod.rs"]
+mod perf;
 
 use std::{error::Error, io::Write, path::Path};
 
@@ -122,6 +125,10 @@ fn faces(gpu: &Gpu, cell: Cell) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    #[cfg(feature = "grid-profile")]
+    if let Some(scenario) = std::env::args().nth(1) {
+        return perf::run(&scenario);
+    }
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
     for size in 11_u16..=15 {
         for scale in [1.0, 2.0] {

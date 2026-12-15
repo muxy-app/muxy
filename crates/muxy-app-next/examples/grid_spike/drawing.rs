@@ -324,7 +324,7 @@ impl Pane {
             .instant_changes()
     }
 
-    fn draw(&self) -> El {
+    pub(crate) fn draw(&self) -> El {
         let (w, h) = self.size();
         let (cw, ch) = (self.cell.width, self.cell.height);
         let layer = |rows| {
