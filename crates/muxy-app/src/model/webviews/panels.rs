@@ -1053,8 +1053,7 @@ impl AppModel {
     }
 
     pub(crate) fn place_panel(&mut self, placement: PanelPlacement, cx: &mut Context<Self>) {
-        if let Some(displacement) = self.panels.place(placement) {
-            let id = displacement.displaced.id;
+        if let Some(id) = self.panels.place(placement) {
             if id.as_str() == crate::views::composer::PANEL {
                 self.dismiss_composer(false, cx);
             } else if id.as_str() == crate::model::agents_panel::PANEL {
