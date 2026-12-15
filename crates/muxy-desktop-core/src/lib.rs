@@ -4,6 +4,7 @@ pub mod backup;
 #[cfg(target_os = "linux")]
 pub mod dbus;
 pub mod diagnostics;
+pub mod extensions;
 #[cfg(any(target_os = "linux", windows, test))]
 pub mod instance;
 pub mod opener;

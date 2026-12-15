@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use muxy_app_core::extensions::Extension;
-use muxy_ui::tr;
+use muxy_core::tr;
 use serde_json::{Value, json};
 
 use super::authoring::{STORE_REPOSITORY, Tools, copy_tree};
@@ -63,17 +63,17 @@ const LEFT_OUT_ENDINGS: &[&str] = &[
 ];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct Readiness {
-    pub(crate) name: String,
-    pub(crate) version: String,
+pub struct Readiness {
+    pub name: String,
+    pub version: String,
     pub(crate) description: String,
     pub(crate) permissions: Vec<String>,
-    pub(crate) problems: Vec<String>,
-    pub(crate) files: Vec<PathBuf>,
+    pub problems: Vec<String>,
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum GitHub {
+pub enum GitHub {
     Missing,
     SignedOut,
     Unreachable(String),
@@ -81,20 +81,20 @@ pub(crate) enum GitHub {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Published {
+pub struct Published {
     pub(crate) version: String,
     pub(crate) author: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct PullRequest {
-    pub(crate) url: String,
-    pub(crate) branch: String,
-    pub(crate) updated: bool,
+pub struct PullRequest {
+    pub url: String,
+    pub branch: String,
+    pub updated: bool,
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) enum PublishFailure {
+pub enum PublishFailure {
     NotReady(Vec<String>),
     NeedsGitHub(String),
     Declined,
@@ -102,7 +102,7 @@ pub(crate) enum PublishFailure {
 }
 
 impl PublishFailure {
-    pub(crate) fn describe(&self) -> String {
+    pub fn describe(&self) -> String {
         match self {
             Self::NotReady(problems) => not_ready_message(problems),
             Self::NeedsGitHub(reason) | Self::Failed(reason) => reason.clone(),
@@ -118,15 +118,15 @@ fn not_ready_message(problems: &[String]) -> String {
 }
 
 #[derive(Debug)]
-pub(crate) struct PublishPlan {
-    pub(crate) readiness: Readiness,
-    pub(crate) login: String,
-    pub(crate) update: bool,
+pub struct PublishPlan {
+    pub readiness: Readiness,
+    pub login: String,
+    pub update: bool,
     pub(crate) other_author: Option<String>,
-    pub(crate) staged: tempfile::TempDir,
+    pub staged: tempfile::TempDir,
 }
 
-pub(crate) fn plan(tools: &dyn Tools, source: &Path) -> Result<PublishPlan, PublishFailure> {
+pub fn plan(tools: &dyn Tools, source: &Path) -> Result<PublishPlan, PublishFailure> {
     let mut readiness = check(source);
     if !readiness.problems.is_empty() {
         return Err(PublishFailure::NotReady(readiness.problems));
@@ -170,7 +170,7 @@ fn package_path(file: &Path) -> String {
 }
 
 impl PublishPlan {
-    pub(crate) fn confirmation(&self) -> String {
+    pub fn confirmation(&self) -> String {
         let readiness = &self.readiness;
         let shown = readiness.files.len().min(FILES_IN_CONFIRMATION);
         let mut files: Vec<String> = readiness.files[..shown]
@@ -227,7 +227,7 @@ pub(crate) fn pull_request_title(name: &str, version: &str) -> String {
     format!("{name} {version}")
 }
 
-pub(crate) fn check(source: &Path) -> Readiness {
+pub fn check(source: &Path) -> Readiness {
     let mut readiness = Readiness::default();
     let manifest = source.join("package.json");
     let value = match fs::read_to_string(&manifest)
@@ -520,7 +520,7 @@ fn files_to_publish(source: &Path) -> io::Result<(Vec<PathBuf>, u64)> {
     Ok((files, bytes))
 }
 
-pub(crate) fn github_account(tools: &dyn Tools) -> GitHub {
+pub fn github_account(tools: &dyn Tools) -> GitHub {
     if !tools.installed("gh") {
         return GitHub::Missing;
     }
@@ -566,10 +566,7 @@ fn stage(source: &Path, files: &[PathBuf]) -> Result<tempfile::TempDir, String> 
     Ok(staged)
 }
 
-pub(crate) fn published_version(
-    tools: &dyn Tools,
-    name: &str,
-) -> Result<Option<Published>, String> {
+pub fn published_version(tools: &dyn Tools, name: &str) -> Result<Option<Published>, String> {
     let path = format!("repos/{STORE_REPOSITORY}/contents/extensions/{name}/package.json");
     let text = match tools.run(
         "gh",
@@ -596,7 +593,7 @@ pub(crate) fn published_version(
     }))
 }
 
-pub(crate) fn check_against_store(readiness: &mut Readiness, published: Option<&Published>) {
+pub fn check_against_store(readiness: &mut Readiness, published: Option<&Published>) {
     if let Some(published) = published
         && !marketplace::is_update(&published.version, &readiness.version)
     {
@@ -777,7 +774,7 @@ fn push(
     result
 }
 
-pub(crate) fn publish(
+pub fn publish(
     tools: &dyn Tools,
     staged: &Path,
     readiness: &Readiness,
