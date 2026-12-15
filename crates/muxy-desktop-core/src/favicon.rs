@@ -9,7 +9,7 @@ const SIZE: u32 = 64;
 const MAX_SIDE: u32 = 1024;
 const MAX_DECODED_BYTES: u64 = 16 * 1024 * 1024;
 
-pub(crate) fn submit(url: String) -> Option<async_channel::Receiver<Option<gpui::RenderImage>>> {
+pub fn submit(url: String) -> Option<async_channel::Receiver<Option<image::RgbaImage>>> {
     static WORKERS: OnceLock<Option<WorkerPool>> = OnceLock::new();
     let pool = WORKERS
         .get_or_init(|| WorkerPool::new("favicons", 2, 16).ok())
@@ -24,7 +24,7 @@ pub(crate) fn submit(url: String) -> Option<async_channel::Receiver<Option<gpui:
     Some(receive)
 }
 
-fn fetch(url: &str) -> Option<gpui::RenderImage> {
+fn fetch(url: &str) -> Option<image::RgbaImage> {
     let client = crate::proxy::configure(
         reqwest::blocking::Client::builder().timeout(Duration::from_secs(5)),
     )
@@ -37,7 +37,7 @@ fn fetch(url: &str) -> Option<gpui::RenderImage> {
     decode(&bytes)
 }
 
-fn decode(bytes: &[u8]) -> Option<gpui::RenderImage> {
+fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -46,11 +46,7 @@ fn decode(bytes: &[u8]) -> Option<gpui::RenderImage> {
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_DECODED_BYTES);
     reader.limits(limits);
-    let mut bgra = reader.decode().ok()?.thumbnail(SIZE, SIZE).into_rgba8();
-    for pixel in bgra.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    Some(gpui::RenderImage::new([image::Frame::new(bgra)]))
+    Some(reader.decode().ok()?.thumbnail(SIZE, SIZE).into_rgba8())
 }
 
 #[cfg(test)]

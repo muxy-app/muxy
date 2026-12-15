@@ -4805,8 +4805,6 @@ version = "2.0.0-beta-0"
 dependencies = [
  "async-channel",
  "gpui",
- "hayro-jpeg2000",
- "icns",
  "image",
  "muxy-app-core",
  "muxy-client",
@@ -4815,7 +4813,6 @@ dependencies = [
  "muxy-protocol",
  "muxy-terminal",
  "muxy-ui",
- "resvg",
  "rustix 1.1.6",
  "serde_json",
  "tempfile",
@@ -4909,10 +4906,14 @@ name = "muxy-desktop-core"
 version = "2.0.0-beta-0"
 dependencies = [
  "async-channel",
+ "hayro-jpeg2000",
+ "icns",
+ "image",
  "muxy-app-core",
  "muxy-client",
  "muxy-core",
  "muxy-protocol",
+ "resvg",
  "rustix 1.1.6",
  "serde",
  "serde_json",

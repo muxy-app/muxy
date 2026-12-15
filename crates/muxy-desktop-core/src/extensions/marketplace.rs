@@ -512,7 +512,7 @@ fn find(listings: &[Listing], name: &str) -> Result<ExtensionDetails> {
         .ok_or_else(|| tr!("This extension isn't in the marketplace.").into())
 }
 
-pub fn picture(url: &str, limit: u64) -> Result<Vec<u8>> {
+pub(super) fn picture(url: &str, limit: u64) -> Result<Vec<u8>> {
     let url = reqwest::Url::parse(url).map_err(|error| error.to_string())?;
     if release_source(&url).is_none() {
         return Err(tr!("untrusted marketplace picture URL").into());

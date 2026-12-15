@@ -5,10 +5,13 @@ pub mod backup;
 pub mod dbus;
 pub mod diagnostics;
 pub mod extensions;
+pub mod favicon;
 #[cfg(any(target_os = "linux", windows, test))]
 pub mod instance;
+pub mod logo;
 pub mod opener;
 pub mod picker;
+pub mod project_icon;
 pub mod proxy;
 pub mod remote_install;
 pub mod repository_actions;

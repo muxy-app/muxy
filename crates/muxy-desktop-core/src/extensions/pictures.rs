@@ -2,7 +2,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum Size {
+pub enum Size {
     Icon,
     Card,
     Full,
@@ -26,12 +26,12 @@ impl Size {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum Source {
+pub enum Source {
     Marketplace(String),
     File(PathBuf),
 }
 
-pub(crate) fn load(source: &Source, size: Size) -> Result<gpui::RenderImage, String> {
+pub fn load(source: &Source, size: Size) -> Result<image::RgbaImage, String> {
     let bytes = match source {
         Source::Marketplace(url) => super::marketplace::picture(url, size.limit())?,
         Source::File(path) => read(path, size.limit())?,
@@ -50,20 +50,17 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn render(bytes: &[u8], size: Size) -> Result<gpui::RenderImage, String> {
-    let image = crate::views::project_editor::logo::decode(bytes)?;
+fn render(bytes: &[u8], size: Size) -> Result<image::RgbaImage, String> {
+    let image = crate::logo::decode(bytes)?;
     let longest = size.side();
-    let mut bgra = if image.width() > longest || image.height() > longest {
+    let image = if image.width() > longest || image.height() > longest {
         image::DynamicImage::ImageRgba8(image)
             .thumbnail(longest, longest)
             .into_rgba8()
     } else {
         image
     };
-    for pixel in bgra.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    Ok(gpui::RenderImage::new([image::Frame::new(bgra)]))
+    Ok(image)
 }
 
 #[cfg(test)]
@@ -88,12 +85,12 @@ mod tests {
     #[test]
     fn pictures_are_scaled_to_where_they_are_drawn() {
         let card = render(&png(1600, 1000), Size::Card).unwrap();
-        assert_eq!((card.size(0).width.0, card.size(0).height.0), (720, 450));
+        assert_eq!(card.dimensions(), (720, 450));
         let icon = render(&png(32, 32), Size::Icon).unwrap();
-        assert_eq!((icon.size(0).width.0, icon.size(0).height.0), (32, 32));
+        assert_eq!(icon.dimensions(), (32, 32));
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="red"/></svg>"#;
         let icon = render(svg, Size::Icon).unwrap();
-        assert_eq!((icon.size(0).width.0, icon.size(0).height.0), (128, 128));
+        assert_eq!(icon.dimensions(), (128, 128));
         assert!(render(b"not a picture", Size::Icon).is_err());
     }
 

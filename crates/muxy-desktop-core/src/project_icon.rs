@@ -37,7 +37,8 @@ const NAMES: &[&str] = &[
 ];
 const EXTENSIONS: &[&str] = &["svg", "ico", "png", "jpg", "jpeg", "webp", "gif", "icns"];
 
-pub(crate) enum Source {
+#[derive(Debug)]
+pub enum Source {
     Local(PathBuf),
     Remote(Client, ProjectId),
 }
@@ -116,7 +117,7 @@ fn rank(path: &Path) -> Option<(usize, usize)> {
     ))
 }
 
-pub(crate) fn discover(source: &Source) -> Option<gpui::RenderImage> {
+pub fn discover(source: &Source) -> Option<image::RgbaImage> {
     for directory in DIRECTORIES {
         let directory = Path::new(directory);
         let mut candidates: Vec<_> = source
@@ -132,13 +133,11 @@ pub(crate) fn discover(source: &Source) -> Option<gpui::RenderImage> {
             let Some(image) = decode(&bytes) else {
                 continue;
             };
-            let mut bgra = image::DynamicImage::ImageRgba8(image)
-                .thumbnail(64, 64)
-                .into_rgba8();
-            for pixel in bgra.pixels_mut() {
-                pixel.0.swap(0, 2);
-            }
-            return Some(gpui::RenderImage::new([image::Frame::new(bgra)]));
+            return Some(
+                image::DynamicImage::ImageRgba8(image)
+                    .thumbnail(64, 64)
+                    .into_rgba8(),
+            );
         }
     }
     None
@@ -148,5 +147,5 @@ fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
     if bytes.starts_with(b"icns") {
         return icns::decode(bytes);
     }
-    crate::views::project_editor::logo::decode(bytes).ok()
+    crate::logo::decode(bytes).ok()
 }

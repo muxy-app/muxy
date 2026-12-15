@@ -28,7 +28,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
             .iter()
             .find(|element| element.ostype == kind.ostype())?;
         if element.data.starts_with(b"\x89PNG") {
-            return crate::views::project_editor::logo::decode(&element.data).ok();
+            return crate::logo::decode(&element.data).ok();
         }
         if element.data.starts_with(b"\0\0\0\x0cjP  ") {
             return jpeg2000(&element.data);

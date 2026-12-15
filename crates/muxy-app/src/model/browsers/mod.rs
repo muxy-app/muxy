@@ -558,14 +558,20 @@ impl AppModel {
             waiting.push(pane);
             return;
         }
-        let Some(fetched) = crate::favicon::submit(url.clone()) else {
+        let Some(fetched) = muxy_desktop_core::favicon::submit(url.clone()) else {
             return;
         };
         self.browsers
             .favicons_loading
             .insert(url.clone(), vec![pane]);
         cx.spawn(async move |model, cx| {
-            let image = fetched.recv().await.ok().flatten().map(Arc::new);
+            let image = fetched
+                .recv()
+                .await
+                .ok()
+                .flatten()
+                .map(crate::views::render_image)
+                .map(Arc::new);
             let _ = model.update(cx, |model, cx| {
                 let waiting = model
                     .browsers
