@@ -260,7 +260,8 @@ pack_rune() {
     origin="$(git -C "$db" config --local --get remote.origin.url || awk 'NR == 1 {print $NF}' "$db/FETCH_HEAD" 2>/dev/null)" || continue
     [ "$origin" = "$url" ] || continue
     git -C "$db" cat-file -e "$rev^{commit}" 2>/dev/null || continue
-    COPYFILE_DISABLE=1 tar -cf "$archive" --exclude=config --exclude=hooks --exclude=FETCH_HEAD -C "$root" "${db##*/}"
+    COPYFILE_DISABLE=1 tar -cf "$archive" --no-xattrs --exclude=config --exclude=hooks --exclude=FETCH_HEAD \
+      -C "$root" "${db##*/}"
     note "packed ${db##*/} at $rev"
     break
   done
