@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod askpass;
 pub mod backup;
+pub mod boot;
 #[cfg(target_os = "linux")]
 pub mod dbus;
 pub mod diagnostics;

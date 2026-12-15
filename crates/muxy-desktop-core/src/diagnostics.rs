@@ -15,7 +15,7 @@ struct Trace {
     sender: SyncSender<String>,
 }
 
-pub fn init(directory: &Path) {
+pub(crate) fn init(directory: &Path) {
     if !cfg!(debug_assertions) && std::env::var_os("MUXY_DIAGNOSTICS").is_none() {
         return;
     }

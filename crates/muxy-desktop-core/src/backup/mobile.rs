@@ -72,7 +72,7 @@ pub(super) fn migrate(
     Ok(())
 }
 
-pub fn apply_mobile_settings(
+pub(crate) fn apply_mobile_settings(
     profile: &Path,
     apply: impl FnOnce(RemoteAccessSettings) -> Result<()>,
 ) -> Result<()> {

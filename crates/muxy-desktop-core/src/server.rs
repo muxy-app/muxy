@@ -7,11 +7,11 @@ use muxy_client::{Client, ClientError};
 use muxy_core::files::FileId;
 use muxy_core::tr;
 
-pub fn ensure_server_running(socket: &Path) -> Result<Client, ClientError> {
+pub(crate) fn ensure_server_running(socket: &Path) -> Result<Client, ClientError> {
     muxy_client::local::ensure_running_hosted(socket, &server_executable()?)
 }
 
-pub fn reconnect_after_update(
+pub(crate) fn reconnect_after_update(
     socket: &Path,
     previous_instance: u64,
 ) -> Result<Client, ClientError> {
@@ -36,7 +36,7 @@ fn retryable_restart(error: &ClientError) -> bool {
 
 use muxy_client::local::server_executable;
 
-pub fn stop_server(client: &Client, socket: &Path) -> Result<(), ClientError> {
+pub(crate) fn stop_server(client: &Client, socket: &Path) -> Result<(), ClientError> {
     let identity = FileId::of_link(socket)?;
     client.stop_server()?;
     wait_stopped(socket, identity)
@@ -70,7 +70,7 @@ pub enum UpdateMode {
     EndSessions,
 }
 
-pub fn prepare_update(
+pub(crate) fn prepare_update(
     client: &Client,
     socket: &Path,
     update: &crate::updater::PreparedUpdate,
@@ -127,7 +127,7 @@ pub struct ServerUpdate {
     pub replaced: bool,
 }
 
-pub fn check_update(
+pub(crate) fn check_update(
     client: &Client,
     socket: &Path,
     replace: bool,
