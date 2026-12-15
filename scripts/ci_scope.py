@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FULL = "full"
 DESKTOP = "desktop"
 SCOPES = (FULL, DESKTOP)
-DESKTOP_CRATES = ("muxy-app", "muxy-ui", "muxy-app-next", "muxy-ui-next")
+DESKTOP_CRATES = ("muxy-app", "muxy-ui", "muxy-app-next", "muxy-ui-next", "muxy-desktop-core")
 DESKTOP_TEST = [
     "cargo", "test", "--locked", *(arg for crate in DESKTOP_CRATES for arg in ("-p", crate)),
     "--all-features", "--tests", "--timings",

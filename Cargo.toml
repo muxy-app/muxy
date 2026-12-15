@@ -8,6 +8,7 @@ members = [
     "crates/muxy-cli",
     "crates/muxy-app-core",
     "crates/muxy-client",
+    "crates/muxy-desktop-core",
     "crates/muxy-app",
     "crates/muxy-ui",
     "crates/muxy-app-next",
@@ -23,7 +24,8 @@ muxy-server = ["muxy-core", "muxy-protocol", "muxy-terminal"]
 muxy-app-core = ["muxy-core", "muxy-protocol"]
 muxy-client = ["muxy-core", "muxy-protocol"]
 muxy-cli = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core"]
-muxy-app = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-ui"]
+muxy-desktop-core = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core"]
+muxy-app = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-desktop-core", "muxy-ui"]
 muxy-ui = ["muxy-core"]
 muxy-app-next = ["muxy-core", "muxy-ui-next"]
 muxy-ui-next = []

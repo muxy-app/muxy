@@ -25,6 +25,7 @@ tempfile = "3"
 gpui = { version = "=0.2.2", default-features = false, features = ["font-kit"] }
 muxy-app-core = { path = "../muxy-app-core" }
 muxy-client = { path = "../muxy-client" }
+muxy-desktop-core = { path = "../muxy-desktop-core" }
 muxy-protocol = { path = "../muxy-protocol" }
 
 [target.'cfg(unix)'.dependencies]
@@ -45,6 +46,7 @@ gpui = { version = "=0.2.2", default-features = false, features = ["x11", "wayla
 
 [dev-dependencies]
 muxy-core = { path = "../muxy-core", features = ["test-support"] }
+muxy-desktop-core = { path = "../muxy-desktop-core", features = ["test-support"] }
 muxy-ui = { path = "../muxy-ui", features = ["test-support"] }
 muxy-terminal = { path = "../muxy-terminal" }
 gpui = { version = "=0.2.2", default-features = false, features = ["test-support"] }

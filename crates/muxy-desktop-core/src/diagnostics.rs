@@ -15,7 +15,7 @@ struct Trace {
     sender: SyncSender<String>,
 }
 
-pub(crate) fn init(directory: &Path) {
+pub fn init(directory: &Path) {
     if !cfg!(debug_assertions) && std::env::var_os("MUXY_DIAGNOSTICS").is_none() {
         return;
     }
@@ -58,11 +58,11 @@ pub(crate) fn init(directory: &Path) {
     event("startup", format_args!("pid={}", std::process::id()));
 }
 
-pub(crate) fn enabled() -> bool {
+pub fn enabled() -> bool {
     TRACE.get().is_some()
 }
 
-pub(crate) fn event(name: &str, details: Arguments<'_>) {
+pub fn event(name: &str, details: Arguments<'_>) {
     let Some(trace) = TRACE.get() else {
         return;
     };
@@ -76,14 +76,15 @@ pub(crate) fn event(name: &str, details: Arguments<'_>) {
     }
 }
 
-pub(crate) struct Span {
+#[derive(Debug)]
+pub struct Span {
     id: u64,
     name: &'static str,
     started: Instant,
 }
 
 impl Span {
-    pub(crate) fn new(name: &'static str, details: Arguments<'_>) -> Self {
+    pub fn new(name: &'static str, details: Arguments<'_>) -> Self {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         event(name, format_args!("id={id} phase=queued {details}"));
         Self {
@@ -93,7 +94,7 @@ impl Span {
         }
     }
 
-    pub(crate) fn stage(&self, details: Arguments<'_>) {
+    pub fn stage(&self, details: Arguments<'_>) {
         event(
             self.name,
             format_args!(
