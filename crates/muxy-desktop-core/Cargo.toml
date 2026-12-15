@@ -1,0 +1,22 @@
+[package]
+name = "muxy-desktop-core"
+description = "Desktop I/O, processes and networking for Muxy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+test-support = ["dep:tempfile"]
+
+[lints]
+workspace = true
+
+[dependencies]
+tempfile = { version = "3", optional = true }
+
+[dev-dependencies]
+tempfile = "3"

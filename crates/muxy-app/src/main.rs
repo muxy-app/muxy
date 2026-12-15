@@ -9,7 +9,6 @@ mod cli_install;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
 mod console;
-mod diagnostics;
 mod extensions;
 mod favicon;
 #[cfg(any(target_os = "linux", windows))]
@@ -27,8 +26,6 @@ mod proxy;
 mod remote_install;
 mod repository_actions;
 mod server;
-#[cfg(test)]
-mod test_support;
 mod theme;
 mod updater;
 mod views {
@@ -114,6 +111,9 @@ use gpui::{
 };
 
 use model::AppModel;
+use muxy_desktop_core::diagnostics;
+#[cfg(test)]
+use muxy_desktop_core::test_support;
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{
