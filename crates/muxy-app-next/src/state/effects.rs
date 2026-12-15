@@ -1,0 +1,190 @@
+use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use muxy_app_core::settings::{PairingTokens, ProxySettings, ServerEntry};
+use muxy_app_core::{ServerId, store};
+use muxy_client::{ProxyCommand, RemoteEndpoint, SshTarget};
+use muxy_core::tr;
+use muxy_desktop_core::askpass::Passwords;
+use muxy_desktop_core::boot::{Target, Work, Worker, Workers};
+use muxy_desktop_core::{diagnostics, proxy};
+use muxy_protocol::DeviceCredential;
+use rune::{AppHandle, Tx};
+
+use super::messages::{Effect, Epoch, Msg};
+use super::timers::{Clock, TimerKey, Timers};
+use crate::desktop::{Bridge, Desktop};
+
+pub(crate) struct Runner {
+    pub(crate) state_path: PathBuf,
+    workers: Workers,
+    passwords: Passwords,
+    proxy: Option<ProxyCommand>,
+    senders: BTreeMap<ServerId, Worker>,
+    pub(crate) handle: Option<AppHandle<Desktop>>,
+    pub(crate) timers: Timers,
+    pub(crate) clock: Clock,
+    pub(crate) bridge: Option<Bridge>,
+}
+
+impl Effect {
+    pub(super) fn diagnostics_timer() -> Self {
+        Self::Timer(TimerKey::Diagnostics, Some(Duration::from_secs(2)))
+    }
+
+    pub(super) fn save_soon() -> Self {
+        Self::Timer(TimerKey::Save, Some(Duration::from_millis(200)))
+    }
+}
+
+impl Runner {
+    pub(super) fn new(state_path: PathBuf, work: Worker, workers: Workers, clock: Clock) -> Self {
+        let socket = state_path.with_file_name(format!("askpass-{}.sock", std::process::id()));
+        let proxy = ProxySettings::load(&state_path.with_file_name("proxy.toml"))
+            .ok()
+            .flatten()
+            .filter(|settings| settings.global)
+            .and_then(|settings| proxy::ssh_command(&settings).ok());
+        Self {
+            state_path,
+            workers,
+            proxy,
+            passwords: Passwords::new(socket),
+            senders: BTreeMap::from([(ServerId::local(), work)]),
+            handle: None,
+            timers: Timers::default(),
+            clock,
+            bridge: None,
+        }
+    }
+
+    pub(crate) fn stop(&self, epoch: Epoch) {
+        if let Some(worker) = self.senders.get(&epoch.server) {
+            let _ = worker.send((epoch.generation, Work::Stop));
+        }
+    }
+
+    fn start(&mut self, epoch: Epoch, entry: &ServerEntry) -> io::Result<()> {
+        let target = self.target(entry)?;
+        let worker = self.workers.start(entry.id, target)?;
+        if let Some(old) = self.senders.insert(entry.id, worker) {
+            let _ = old.send((epoch.generation, Work::Stop));
+        }
+        Ok(())
+    }
+
+    fn target(&mut self, entry: &ServerEntry) -> io::Result<Target> {
+        if let Some(paired) = &entry.paired {
+            let tokens = self.state_path.with_file_name("paired-servers.toml");
+            let token = PairingTokens::load(&tokens)
+                .map_err(|error| io::Error::other(error.to_string()))?
+                .token(entry.id)
+                .ok_or_else(|| {
+                    io::Error::other(
+                        tr!("This computer has no pairing for it. Pair again with a new link.")
+                            .to_string(),
+                    )
+                })?;
+            let fingerprint = paired.fingerprint().ok_or_else(|| {
+                io::Error::other(tr!("Its saved certificate fingerprint is invalid.").to_string())
+            })?;
+            return Ok(Target::Paired {
+                endpoint: RemoteEndpoint {
+                    hosts: paired.hosts.clone(),
+                    port: paired.port,
+                    fingerprint,
+                },
+                credential: DeviceCredential {
+                    device: paired.device,
+                    token,
+                },
+            });
+        }
+        let mut ssh = if let Some(command) = &entry.ssh_command {
+            SshTarget::custom_command(command)?
+        } else {
+            let mut ssh = SshTarget::new(&entry.ssh)?;
+            if let Some(identity) = &entry.identity_file {
+                ssh = ssh.with_identity(identity);
+            }
+            if let Some(proxy) = &self.proxy {
+                ssh = ssh.with_proxy(proxy.clone());
+            }
+            ssh
+        };
+        if entry.password_login {
+            let login = ssh.login()?;
+            ssh = ssh.with_askpass(self.passwords.askpass(entry.id, login)?);
+        }
+        Ok(Target::Ssh(ssh))
+    }
+
+    fn timer(&mut self, key: TimerKey, delay: Option<Duration>, tx: &mut Tx) {
+        let now = self.clock.now();
+        self.timers.set(key, delay.map(|delay| now + delay));
+        if tx.window_key().is_none() {
+            self.timers.arm(now, tx);
+        } else if let Some(handle) = &self.handle {
+            handle.wake();
+        }
+    }
+
+    fn run(&mut self, effect: Effect, tx: &mut Tx) -> Option<Msg> {
+        match effect {
+            Effect::StartWorker(epoch, entry) => {
+                let result = self
+                    .start(epoch, &entry)
+                    .map_err(|error| format!("{}: {error}", entry.destination()));
+                return Some(Msg::WorkerReady(epoch, result));
+            }
+            Effect::Send(epoch, work) => {
+                let Some(worker) = self.senders.get(&epoch.server) else {
+                    return Some(Msg::SendFailed(epoch, work));
+                };
+                let work = match (*work, &self.proxy) {
+                    (Work::ConnectWithSsh(ssh), Some(proxy)) => {
+                        Work::ConnectWithSsh(Box::new(ssh.with_proxy(proxy.clone())))
+                    }
+                    (work, _) => work,
+                };
+                if let Err(std::sync::mpsc::SendError((_, work))) =
+                    worker.send((epoch.generation, work))
+                {
+                    return Some(Msg::SendFailed(epoch, Box::new(work)));
+                }
+            }
+            Effect::Save(candidate, then) => {
+                self.timer(TimerKey::Save, None, tx);
+                let result =
+                    store::save(&self.state_path, &candidate).map_err(|error| error.to_string());
+                return Some(Msg::Stored(candidate, then, result));
+            }
+            Effect::Timer(TimerKey::Diagnostics, _) if !diagnostics::enabled() => {}
+            Effect::Timer(key, delay) => self.timer(key, delay, tx),
+            Effect::Trace(snapshot) => diagnostics::event(
+                "model.state",
+                format_args!(
+                    "project={:?} active={:?}",
+                    snapshot.project, snapshot.active
+                ),
+            ),
+            Effect::RedrawShared => {}
+        }
+        None
+    }
+}
+
+pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
+    let mut effects = super::update(&mut d.model, msg);
+    effects.reverse();
+    let mut redraw = false;
+    while let Some(effect) = effects.pop() {
+        redraw |= matches!(effect, Effect::RedrawShared);
+        if let Some(reply) = d.runner.run(effect, tx) {
+            effects.extend(super::update(&mut d.model, reply).into_iter().rev());
+        }
+    }
+    redraw
+}
