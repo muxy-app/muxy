@@ -6,6 +6,7 @@ use gpui::{
     AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
+use muxy_app_core::terminal::SearchRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
 use muxy_ui::components::IconButton;
@@ -21,14 +22,6 @@ use crate::views::workspace::{FindNext, FindPrevious};
 
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 const REFRESH: Duration = Duration::from_millis(250);
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct SearchRequest {
-    pub(crate) token: u64,
-    pub(crate) query: String,
-    pub(crate) ignore_case: bool,
-    pub(crate) before: HistoryCursor,
-}
 
 #[derive(Debug, Default)]
 pub(crate) struct Results {

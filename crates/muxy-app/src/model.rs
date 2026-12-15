@@ -64,6 +64,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AppContext, Context, Entity, FocusHandle, Subscription, Task, Window};
+use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{
     AppState, Direction, PaneContent, PaneId, ProjectId, ProjectStatus, ServerId, TabId,
     WindowBounds, restore, store,
@@ -2624,12 +2625,7 @@ impl AppModel {
         );
     }
 
-    fn fetch_history(
-        &mut self,
-        pane: PaneId,
-        request: crate::views::terminal::scroll::HistoryRequest,
-        cx: &mut Context<Self>,
-    ) {
+    fn fetch_history(&mut self, pane: PaneId, request: HistoryRequest, cx: &mut Context<Self>) {
         let Some((server, session)) = self.state.pane_session(pane) else {
             return;
         };
@@ -2655,12 +2651,7 @@ impl AppModel {
         );
     }
 
-    fn search(
-        &mut self,
-        pane: PaneId,
-        request: crate::views::terminal::find::SearchRequest,
-        cx: &mut Context<Self>,
-    ) {
+    fn search(&mut self, pane: PaneId, request: SearchRequest, cx: &mut Context<Self>) {
         let Some((server, session)) = self.state.pane_session(pane) else {
             return;
         };
@@ -3475,7 +3466,7 @@ impl AppModel {
     fn receive_search(
         &mut self,
         pane: PaneId,
-        request: &crate::views::terminal::find::SearchRequest,
+        request: &SearchRequest,
         result: Result<muxy_protocol::SearchPage, muxy_client::ClientError>,
         cx: &mut Context<Self>,
     ) {

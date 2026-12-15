@@ -5,13 +5,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use muxy_app_core::PaneId;
+use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{AttachedTerminal, Attachment, Client, ClientError, ClientEvent};
 use muxy_protocol::{
     ActivitySnapshot, CatalogPage, ChannelId, ForegroundProcess, InputModes, MetadataEvent,
     MouseEvent, ProjectSession, SessionId, SessionMetadata, Size,
 };
 
-use crate::scroll::{HistoryRequest, Scroll};
+use crate::scroll::Scroll;
 use crate::state::{Result, State};
 
 #[derive(Clone, Debug)]
