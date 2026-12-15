@@ -263,9 +263,7 @@ fn scan(root: &str, home: &str, skipped_paths: &[String], cancelled: &AtomicBool
                 continue;
             };
             let is_directory = if file_type.is_symlink() {
-                std::fs::metadata(entry.path())
-                    .map(|metadata| metadata.is_dir())
-                    .unwrap_or(false)
+                std::fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_dir())
             } else {
                 file_type.is_dir()
             };

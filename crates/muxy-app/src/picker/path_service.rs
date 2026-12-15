@@ -292,22 +292,14 @@ pub(crate) fn directory_contents(path: &str) -> Result<Vec<DirectoryItem>, std::
         let name = entry.file_name().to_string_lossy().into_owned();
         let symlink = entry
             .file_type()
-            .map(|file_type| file_type.is_symlink())
-            .unwrap_or(false);
+            .is_ok_and(|file_type| file_type.is_symlink());
         if symlink {
-            if std::fs::metadata(entry.path())
-                .map(|metadata| metadata.is_dir())
-                .unwrap_or(false)
-            {
+            if std::fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_dir()) {
                 items.push(DirectoryItem::DirectorySymlink(name));
             }
             continue;
         }
-        if entry
-            .file_type()
-            .map(|file_type| file_type.is_dir())
-            .unwrap_or(false)
-        {
+        if entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
             items.push(DirectoryItem::Directory(name));
         }
     }

@@ -42,10 +42,7 @@ fn serve(reply: String) -> (HttpRelay, mpsc::Receiver<Received>) {
     let Ok(listener) = TcpListener::bind("127.0.0.1:0") else {
         panic!("no loopback port");
     };
-    let port = listener
-        .local_addr()
-        .map(|address| address.port())
-        .unwrap_or(0);
+    let port = listener.local_addr().map_or(0, |address| address.port());
     let (sender, received) = mpsc::channel();
     thread::spawn(move || {
         let Ok((stream, _)) = listener.accept() else {
@@ -240,10 +237,7 @@ fn no_answer_is_unavailable_and_a_missing_relay_sends_nothing() {
     let Ok(listener) = TcpListener::bind("127.0.0.1:0") else {
         panic!("no loopback port");
     };
-    let port = listener
-        .local_addr()
-        .map(|address| address.port())
-        .unwrap_or(0);
+    let port = listener.local_addr().map_or(0, |address| address.port());
     drop(listener);
     let relay = HttpRelay::new(Some(format!("http://127.0.0.1:{port}")));
     assert_eq!(
