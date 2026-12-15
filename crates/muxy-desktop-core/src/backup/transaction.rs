@@ -39,7 +39,7 @@ pub fn cancel_pending(profile: &Path) -> Result<()> {
     }
 }
 
-pub fn apply_pending(profile: &Path) -> Result<Option<String>> {
+pub(crate) fn apply_pending(profile: &Path) -> Result<Option<String>> {
     recover(profile)?;
     let pending = profile.join(PENDING);
     if !pending.try_exists()? {

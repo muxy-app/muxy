@@ -1,7 +1,6 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
 mod app_socket;
-mod boot;
 mod cli_install;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
@@ -108,7 +107,8 @@ use muxy_desktop_core::instance;
 #[cfg(test)]
 use muxy_desktop_core::test_support;
 use muxy_desktop_core::{
-    ai, askpass, backup, diagnostics, extensions, opener, proxy, remote_install, server, updater,
+    ai, askpass, backup, boot, diagnostics, extensions, opener, proxy, remote_install, server,
+    updater,
 };
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;

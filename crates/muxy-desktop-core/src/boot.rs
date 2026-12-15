@@ -3,43 +3,41 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
-
-use muxy_core::worker::WorkerPool;
 use std::thread;
 
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{AppState, PaneId, ServerId, store};
 use muxy_client::{Attachment, Client, ClientError, ClientEvent, RemoteEndpoint, SshTarget, Start};
+use muxy_core::tr;
+use muxy_core::worker::WorkerPool;
 use muxy_protocol::{
     ChannelId, ErrorCode, ForegroundProcess, HistoryPage, MouseEvent, SavedScreen, SearchPage,
     SearchSource, SessionId, SessionInfo, Size, TerminalColors,
 };
 
-use muxy_ui::tr;
-
 use crate::server::{ServerUpdate, UpdateMode, prepare_update};
 
-pub(crate) type Worker = Sender<(u64, Work)>;
-pub(crate) type Updates = async_channel::Receiver<(ServerId, u64, Update)>;
+pub type Worker = Sender<(u64, Work)>;
+type Updates = async_channel::Receiver<(ServerId, u64, Update)>;
 
 #[derive(Debug)]
-pub(crate) struct Boot {
-    pub(crate) import_message: Option<String>,
-    pub(crate) stopped_in_background: bool,
-    pub(crate) show_onboarding: bool,
-    pub(crate) fresh: bool,
-    pub(crate) composer: muxy_app_core::composer::ComposerStore,
-    pub(crate) state: AppState,
-    pub(crate) state_path: PathBuf,
-    pub(crate) settings: muxy_app_core::settings::Settings,
-    pub(crate) terminal: muxy_app_core::settings::TerminalSettings,
-    pub(crate) work: Worker,
-    pub(crate) workers: Workers,
-    pub(crate) updates: Updates,
+pub struct Boot {
+    pub import_message: Option<String>,
+    pub stopped_in_background: bool,
+    pub show_onboarding: bool,
+    pub fresh: bool,
+    pub composer: muxy_app_core::composer::ComposerStore,
+    pub state: AppState,
+    pub state_path: PathBuf,
+    pub settings: muxy_app_core::settings::Settings,
+    pub terminal: muxy_app_core::settings::TerminalSettings,
+    pub work: Worker,
+    pub workers: Workers,
+    pub updates: Updates,
 }
 
 impl Boot {
-    pub(crate) fn load() -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    pub fn load() -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let state_path = store::default_path()?;
         crate::diagnostics::init(
             state_path
@@ -116,7 +114,7 @@ fn reset_close_shortcuts_once(profile: &std::path::Path) {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Target {
+pub enum Target {
     Local(PathBuf),
     Ssh(SshTarget),
     Paired {
@@ -151,10 +149,10 @@ impl Target {
     }
 }
 
-pub(crate) type Probe = Arc<dyn Fn(&SshTarget) -> Result<String, ProbeFailure> + Send + Sync>;
+pub type Probe = Arc<dyn Fn(&SshTarget) -> Result<String, ProbeFailure> + Send + Sync>;
 
 #[derive(Debug)]
-pub(crate) enum ProbeFailure {
+pub enum ProbeFailure {
     NotInstalled(String),
     Other(String),
 }
@@ -171,10 +169,10 @@ impl From<&str> for ProbeFailure {
     }
 }
 
-pub(crate) type Run =
+pub type Run =
     Arc<dyn Fn(&SshTarget, &str, Option<&std::path::Path>) -> Result<String, String> + Send + Sync>;
 
-pub(crate) struct Workers {
+pub struct Workers {
     start: Box<dyn Fn(ServerId, Target) -> std::io::Result<Worker>>,
     probe: Probe,
     run: Run,
@@ -189,10 +187,8 @@ impl Workers {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn with(
-        start: impl Fn(ServerId, Target) -> std::io::Result<Worker> + 'static,
-    ) -> Self {
+    #[cfg(feature = "test-support")]
+    pub fn with(start: impl Fn(ServerId, Target) -> std::io::Result<Worker> + 'static) -> Self {
         Self {
             start: Box::new(start),
             probe: Arc::new(|_| Err("SSH is unavailable in tests".into())),
@@ -200,8 +196,9 @@ impl Workers {
         }
     }
 
-    #[cfg(all(test, unix))]
-    pub(crate) fn with_probe(
+    #[cfg(all(feature = "test-support", unix))]
+    #[must_use]
+    pub fn with_probe(
         self,
         probe: impl Fn(&SshTarget) -> Result<String, ProbeFailure> + Send + Sync + 'static,
     ) -> Self {
@@ -211,8 +208,9 @@ impl Workers {
         }
     }
 
-    #[cfg(all(test, unix))]
-    pub(crate) fn with_run(
+    #[cfg(all(feature = "test-support", unix))]
+    #[must_use]
+    pub fn with_run(
         self,
         run: impl Fn(&SshTarget, &str, Option<&std::path::Path>) -> Result<String, String>
         + Send
@@ -225,15 +223,15 @@ impl Workers {
         }
     }
 
-    pub(crate) fn start(&self, server: ServerId, target: Target) -> std::io::Result<Worker> {
+    pub fn start(&self, server: ServerId, target: Target) -> std::io::Result<Worker> {
         (self.start)(server, target)
     }
 
-    pub(crate) fn probe(&self) -> Probe {
+    pub fn probe(&self) -> Probe {
         self.probe.clone()
     }
 
-    pub(crate) fn run(&self) -> Run {
+    pub fn run(&self) -> Run {
         self.run.clone()
     }
 }
@@ -282,7 +280,7 @@ fn run(
         }))
 }
 
-pub(crate) fn probe(host: &SshTarget) -> Result<String, ProbeFailure> {
+fn probe(host: &SshTarget) -> Result<String, ProbeFailure> {
     let client = Client::connect_ssh(host, Start::IfNeeded).map_err(|error| {
         let message = explain(&Target::Ssh(host.clone()), &error);
         match error {
@@ -305,10 +303,16 @@ impl std::fmt::Debug for Workers {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct CloseCheckId(u64);
+pub struct CloseCheckId(u64);
+
+impl Default for CloseCheckId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl CloseCheckId {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self(attach_tag())
     }
 
@@ -317,13 +321,13 @@ impl CloseCheckId {
     }
 }
 
-pub(crate) fn attach_tag() -> u64 {
+pub fn attach_tag() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 #[derive(Debug)]
-pub(crate) enum Work {
+pub enum Work {
     ExtensionClient(async_channel::Sender<Option<Client>>),
     ExtensionConnection(async_channel::Sender<Result<Client, String>>),
     WriteInput {
@@ -447,7 +451,7 @@ pub(crate) enum Work {
 }
 
 impl Work {
-    pub(crate) fn name(&self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Self::ExtensionClient(..) => "ExtensionClient",
             Self::ExtensionConnection(..) => "ExtensionConnection",
@@ -515,7 +519,7 @@ impl Work {
 }
 
 #[derive(Debug)]
-pub(crate) enum Update {
+pub enum Update {
     Activity(Result<muxy_protocol::ActivitySnapshot, ClientError>),
     ActivityAcknowledged {
         ids: Vec<u64>,
@@ -631,7 +635,7 @@ pub(crate) enum Update {
     Error(String),
 }
 
-pub(crate) fn worker(
+fn worker(
     server: ServerId,
     target: Target,
     updates: async_channel::Sender<(ServerId, u64, Update)>,
@@ -1640,7 +1644,7 @@ fn attach(
         })
 }
 
-pub(crate) fn missing_session(error: &ClientError) -> bool {
+pub fn missing_session(error: &ClientError) -> bool {
     matches!(error, ClientError::Server(reply) if reply.code == ErrorCode::UnknownSession)
 }
 

@@ -14,8 +14,9 @@ use muxy_app_core::backup::{ImportReport, Result};
 use muxy_app_core::settings::{Settings, TerminalSettings};
 use muxy_core::tr;
 
-pub use mobile::apply_mobile_settings;
-pub use transaction::{apply_pending, cancel_pending, stage};
+pub(crate) use mobile::apply_mobile_settings;
+pub(crate) use transaction::apply_pending;
+pub use transaction::{cancel_pending, stage};
 
 pub(super) const ROOTS: &[&str] = &[
     "settings.toml",
@@ -147,7 +148,7 @@ fn installed_legacy() -> Result<Option<PathBuf>> {
     Ok(path.is_dir().then_some(path))
 }
 
-pub fn migrate_installed(profile: &Path) -> Result<Option<String>> {
+pub(crate) fn migrate_installed(profile: &Path) -> Result<Option<String>> {
     if std::env::var_os("MUXY_DIR").is_some() {
         return Ok(None);
     }
