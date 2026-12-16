@@ -3,6 +3,8 @@ pub(crate) mod activity;
 mod adoption;
 pub(crate) mod agents;
 mod attach;
+mod banners;
+use banners::Problems;
 mod catalog;
 mod chrome;
 mod close;
@@ -165,69 +167,6 @@ struct Listing {
 }
 
 #[derive(Default)]
-pub(crate) struct Problems {
-    pub(crate) error: Option<String>,
-    notice: Option<(String, Option<String>)>,
-    pub(crate) toasts: muxy_ui_next::ToastRegion,
-    pub(crate) configuration: Option<String>,
-}
-
-impl Problems {
-    fn dismiss(&mut self) {
-        if self.error.take().is_none() {
-            self.configuration = None;
-        }
-    }
-
-    pub(crate) fn poll(&mut self, now: f64, tx: &mut rune::Tx) -> bool {
-        use muxy_ui_next::{Status, Toast, motion::NOTICE_TIMEOUT};
-        let mut changed = self.toasts.poll(now, tx);
-        let problem = self
-            .error
-            .as_deref()
-            .map(|t| (Status::Danger, t))
-            .or_else(|| self.configuration.as_deref().map(|t| (Status::Warning, t)));
-        let visible = self
-            .toasts
-            .get("problem")
-            .map(|t| (t.status, t.title.as_str()));
-        if problem != visible {
-            if let Some((status, title)) = problem {
-                self.toasts.show(
-                    "problem",
-                    Toast {
-                        status,
-                        title: title.into(),
-                        message: String::new(),
-                        action: None,
-                        timeout: None,
-                    },
-                    tx,
-                );
-            } else {
-                self.toasts.dismiss("problem", tx);
-            }
-            changed = true;
-        }
-        if let Some((title, body)) = self.notice.take() {
-            self.toasts.show(
-                "notice",
-                Toast {
-                    status: Status::Success,
-                    title,
-                    message: body.unwrap_or_default(),
-                    action: None,
-                    timeout: Some(NOTICE_TIMEOUT),
-                },
-                tx,
-            );
-            changed = true;
-        }
-        changed
-    }
-}
-
-#[derive(Default)]
 struct Catalog {
     scans: HashMap<ProjectId, bool>,
     pending: bool,
@@ -346,7 +285,7 @@ impl S {
     }
 
     fn fail(&mut self, message: impl Into<String>, out: &mut Effects) {
-        self.problems.error = Some(message.into());
+        self.problems.set_error(Some(message.into()));
         out.push(Effect::RedrawShared);
     }
 }
@@ -401,6 +340,7 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Notice => out.extend([Effect::DismissNotice, Effect::RedrawShared]),
         TimerKey::Icons(server) => s.retry_icons(server, out),
         TimerKey::Folders(win) => s.folder_search(win, out),
         TimerKey::FolderLoading(win) => s.folder_loading(win, out),

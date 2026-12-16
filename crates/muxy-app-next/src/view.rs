@@ -114,7 +114,14 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         &d.model.problems.toasts,
         |d| &mut d.model.problems.toasts,
         |_, _, _| {},
-        |d, _, tx| dispatch(d, Msg::DismissProblem, tx),
+        |d, _, tx| {
+            dispatch(d, Msg::DismissProblem, tx);
+            dispatch(
+                d,
+                Msg::Window(Win::Main, crate::state::messages::WindowCmd::RefreshFocus),
+                tx,
+            );
+        },
     );
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main)
         .child(body)

@@ -421,7 +421,7 @@ impl S {
                 .and_then(|s| s.catalog.cleanup_failure.take())
             && self.problems.error.as_ref() == Some(&error)
         {
-            self.problems.error = None;
+            self.problems.set_error(None);
         }
     }
 }

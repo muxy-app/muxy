@@ -197,12 +197,12 @@ impl S {
                     ui.terminal = crate::terminal::WindowStyle::default();
                 }
                 self.refresh_palettes();
-                self.problems.configuration = None;
+                self.problems.configure(None);
                 out.push(Effect::RefreshBindings);
                 Ok(json!({"reloaded": true}))
             }
             Err(error) => {
-                self.problems.configuration = Some(error.clone());
+                self.problems.configure(Some(error.clone()));
                 Err(error)
             }
         };

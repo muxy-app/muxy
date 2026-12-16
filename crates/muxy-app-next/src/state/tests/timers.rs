@@ -91,3 +91,42 @@ fn failed_catalog_save_supersedes_debounce_without_adopting_the_candidate() -> R
     assert_eq!(h.reload()?, h.desktop.model.state);
     Ok(())
 }
+
+#[test]
+fn replacing_a_notice_restarts_only_its_deadline_and_dismissal_is_message_specific() {
+    use muxy_ui_next::Status;
+    let mut h = super::input::focused();
+    let problems = &mut h.rt.state.model.problems;
+    problems.configure(Some("bad settings".into()));
+    problems.set_error(Some("could not save\ndisk full".into()));
+    problems.notice = Some(("first".into(), None));
+    h.frame(Duration::ZERO);
+    let toast = |h: &crate::test_support::Headless, key| {
+        h.rt.state
+            .model
+            .problems
+            .toasts
+            .get(key)
+            .map(|t| (t.status, t.message.clone()))
+    };
+    assert_eq!(
+        toast(&h, "problem"),
+        Some((Status::Danger, "disk full".into()))
+    );
+    h.frame(Duration::from_secs(2));
+    h.rt.state.model.problems.notice = Some(("second".into(), None));
+    h.post(Msg::DismissProblem);
+    h.frame(Duration::ZERO);
+    h.frame(Duration::from_secs(2));
+    assert!(matches!(toast(&h, "problem"), Some((Status::Warning, _))));
+    assert!(toast(&h, "notice").is_some());
+    h.post(Msg::DismissProblem);
+    h.frame(Duration::from_secs(2));
+    assert!(toast(&h, "notice").is_none());
+    let p = &mut h.rt.state.model.problems;
+    p.configure(Some("bad settings".into()));
+    p.set_error(Some("could not save\ndisk full".into()));
+    assert!(p.problem().is_none());
+    p.configure(Some("invalid key".into()));
+    assert!(p.problem().is_some());
+}

@@ -164,6 +164,7 @@ pub(super) enum Effect {
     ToggleFullScreen,
     Save(Edit),
     Appearance(Box<muxy_app_core::settings::Appearance>),
+    DismissNotice,
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
     Quit,

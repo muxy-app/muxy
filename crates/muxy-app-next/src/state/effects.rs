@@ -175,7 +175,7 @@ impl Runner {
         Ok(Target::Ssh(ssh))
     }
 
-    fn timer(&mut self, key: TimerKey, delay: Option<Duration>, tx: &mut Tx) {
+    pub(crate) fn timer(&mut self, key: TimerKey, delay: Option<Duration>, tx: &mut Tx) {
         let now = self.clock.now();
         self.timers.set(key, delay.map(|delay| now + delay));
         if crate::desktop::primary(tx) {
@@ -459,7 +459,8 @@ impl Runner {
             Effect::OpenWindow(id) => {
                 crate::view::tab_window::open(model, id, self.handle.clone(), tx);
             }
-            Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
+            Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared | Effect::DismissNotice => {
+            }
         }
         None
     }
@@ -560,6 +561,10 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             && win == Win::key(tx.window_key())
         {
             tx.focus(format!("pane-{id}"), false);
+        }
+        if matches!(effect, Effect::DismissNotice) {
+            d.model.problems.toasts.dismiss("notice", tx);
+            continue;
         }
         if matches!(effect, Effect::Quit) {
             d.paint.clear();

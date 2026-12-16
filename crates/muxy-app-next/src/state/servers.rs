@@ -254,7 +254,7 @@ impl S {
         self.refresh_switchers();
         self.sync_status(out);
         if id.is_local() || self.problems.error == failure {
-            self.problems.error = None;
+            self.problems.set_error(None);
         }
         if let Some(message) = self.unreadable_message(id) {
             self.server_problem(id, message, out);

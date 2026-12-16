@@ -20,9 +20,18 @@ pub struct ToastRegion(ToastStack<Toast>);
 
 impl ToastRegion {
     pub fn show(&mut self, key: impl Into<String>, toast: Toast, tx: &mut Tx) {
+        let timeout = toast.timeout;
+        self.insert(key.into(), toast, timeout, tx);
+    }
+
+    pub fn show_managed(&mut self, key: &str, toast: Toast, tx: &mut Tx) {
+        self.insert(key.into(), toast, None, tx);
+    }
+
+    fn insert(&mut self, key: String, toast: Toast, timeout: Option<Duration>, tx: &mut Tx) {
         self.0.step(ToastEvent::Shown {
-            key: key.into(),
-            secs: toast.timeout.map(|duration| duration.as_secs_f64()),
+            key,
+            secs: timeout.map(|duration| duration.as_secs_f64()),
             options: toast,
             now: tx.clock(),
         });
@@ -162,7 +171,13 @@ impl<S: 'static> OverlayStack<'_, S> {
         let mut region = rune_kit::ToastRegion::new()
             .pin(inset, Some(m.toast_top()), inset, None)
             .gap(m.space_6());
-        for entry in notices.0.entries() {
+        let priority = |t: &Toast| matches!(t.status, Status::Warning | Status::Danger);
+        let entries = notices.0.entries();
+        for entry in entries
+            .iter()
+            .filter(|e| priority(&e.options))
+            .chain(entries.iter().filter(|e| !priority(&e.options)))
+        {
             let toast = &entry.options;
             let mut surface = toast.surface(k).key(format!("notice-{}", entry.id));
             if let Some(label) = &toast.action {
@@ -188,6 +203,7 @@ impl<S: 'static> OverlayStack<'_, S> {
                         .size(Size::Compact)
                         .build(k)
                         .size(m.control_small(), m.control_small())
+                        .key(format!("dismiss-{key}"))
                         .tab_always(true)
                         .press_on_return()
                         .on_press(move |s: &mut S, tx: &mut Tx| {

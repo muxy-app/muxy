@@ -17,7 +17,7 @@ pub(crate) fn install(app: App<Desktop>, keys: &Keymap) -> App<Desktop> {
                 if let Some(handle) = &d.runner.handle
                     && let Err(error) = refresh(handle, &s.settings.keymap, &s.capabilities)
                 {
-                    s.problems.error = Some(error.to_string());
+                    s.problems.set_error(Some(error.to_string()));
                 }
             });
         });
