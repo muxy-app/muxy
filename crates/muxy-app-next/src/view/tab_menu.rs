@@ -96,7 +96,7 @@ fn items(s: &S, project: &Project, tab: &Tab) -> Vec<MenuEntry> {
         Separator,
         item("detach", tr!("Move to New Window"), MoveTabToNewWindow),
     ];
-    entries.extend(destinations(s, project, "move"));
+    entries.extend(destinations(s, project));
     entries.push(Separator);
     entries.push(item("rename", tr!("Rename Tab"), Id::RenameTab));
     if tab.custom_title.is_some() {
@@ -142,8 +142,8 @@ pub(super) fn swatch(mut item: MenuItem, hex: &str, selected: bool) -> MenuEntry
     Item(item)
 }
 
-pub(super) fn destinations(s: &S, project: &Project, key: &str) -> Option<MenuEntry> {
-    let mut menu = MenuItem::new(key, tr!("Move to Project"));
+pub(super) fn destinations(s: &S, project: &Project) -> Option<MenuEntry> {
+    let mut menu = MenuItem::new("move-to-project", tr!("Move to Project"));
     let mut seen = std::collections::HashSet::new();
     for p in s
         .navigation_projects()

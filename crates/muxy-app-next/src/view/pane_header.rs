@@ -576,7 +576,7 @@ fn pane_items(
         ),
     });
     if !missing {
-        entries.extend(super::tab_menu::destinations(model, owner, "projects"));
+        entries.extend(super::tab_menu::destinations(model, owner));
     }
     let proxy = model.state.pane(id).is_some_and(|p| p.proxy);
     let setup = !proxy && model.proxy.is_none();
