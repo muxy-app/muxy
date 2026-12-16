@@ -26,6 +26,7 @@ muxy-desktop-core = { path = "../muxy-desktop-core" }
 muxy-protocol = { path = "../muxy-protocol" }
 muxy-ui-next = { path = "../muxy-ui-next" }
 rune = { workspace = true, features = ["png"] }
+regex = "1"
 serde_json.workspace = true
 url = "2"
 

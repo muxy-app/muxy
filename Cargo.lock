@@ -4838,6 +4838,7 @@ dependencies = [
  "muxy-terminal",
  "muxy-ui-next",
  "procwatch",
+ "regex",
  "rune",
  "serde_json",
  "tempfile",
