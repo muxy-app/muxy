@@ -3,6 +3,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use muxy_app_core::opener::OpenRequest;
 use muxy_app_core::settings::{PairingTokens, ProxySettings, ServerEntry};
 use muxy_app_core::{PaneId, ServerId, store};
 use muxy_client::{ProxyCommand, RemoteEndpoint, SshTarget};
@@ -34,6 +35,8 @@ pub(crate) struct Runner {
     pub(crate) launches: Option<Bridge<Vec<String>>>,
     #[cfg(test)]
     pub(crate) raises: usize,
+    #[cfg(test)]
+    pub(super) links: Vec<OpenRequest>,
     #[cfg(test)]
     pub(crate) fail_next_save: bool,
 }
@@ -75,6 +78,8 @@ impl Runner {
             launches: None,
             #[cfg(test)]
             raises: 0,
+            #[cfg(test)]
+            links: Vec::new(),
             #[cfg(test)]
             fail_next_save: false,
         }
@@ -222,6 +227,21 @@ impl Runner {
         ))
     }
 
+    fn open_link(&mut self, request: OpenRequest, model: &super::S) -> Option<Msg> {
+        if rune::is_headless() || cfg!(test) {
+            #[cfg(test)]
+            self.links.push(request);
+            return None;
+        }
+        let settings = model.settings.openers.clone();
+        let handle = self.handle.clone()?;
+        opened(rune::task::spawn("open-link", move || {
+            if let Some(msg) = opened(muxy_desktop_core::opener::open(&request, &settings)) {
+                crate::desktop::post(&handle, msg);
+            }
+        }))
+    }
+
     fn run(&mut self, effect: Effect, model: &super::S, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
@@ -238,6 +258,8 @@ impl Runner {
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
+            Effect::ResolveLink(c) => return super::links::resolve(self.handle.clone(), c),
+            Effect::OpenLink(request) => return self.open_link(*request, model),
             Effect::FocusFind(id) => tx.focus(format!("find-{id}"), false),
             Effect::Copy(text) => tx.copy(text),
             Effect::TerminalMenu(id, at, row) => terminal_menu(id, at, row, tx),
@@ -410,6 +432,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                     page,
                     animate.then_some(d.model.frame_time),
                     crate::terminal::Highlights {
+                        links: pane.link.as_ref().map_or(&[], super::links::Hover::spans),
                         selection: pane.selection,
                         find: pane.find.as_deref(),
                     },

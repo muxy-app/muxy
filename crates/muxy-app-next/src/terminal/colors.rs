@@ -6,7 +6,7 @@ use rune::Color;
 #[derive(PartialEq)]
 pub(super) struct Palette {
     pub background: Color,
-    foreground: Color,
+    pub foreground: Color,
     cursor: CellColor,
     text: CellColor,
     selection: [CellColor; 2],

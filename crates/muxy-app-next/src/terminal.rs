@@ -86,12 +86,14 @@ pub(crate) struct Appearance {
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Highlights<'a> {
+    pub links: &'a [crate::state::links::Span],
     pub selection: Option<Selection>,
     pub find: Option<&'a crate::state::find::Find>,
 }
 
 #[derive(Default, PartialEq, Clone)]
 struct Marks {
+    link: Option<Range<u16>>,
     selected: Range<u16>,
     matches: Vec<(muxy_protocol::SearchMatch, bool)>,
 }
@@ -187,6 +189,9 @@ impl Appearance {
                 ink.alpha(muxy_ui_next::theme::terminal::SEARCH[usize::from(current)]),
             ));
         }
+        if let Some(c) = &marks.link {
+            line.shape = cells.underline(line.shape, c, self.palette.foreground);
+        }
         line.finish(runs, self.font.style, split)
     }
 }
@@ -237,7 +242,12 @@ impl PanePaint {
         animate: Option<f64>,
         highlights: Highlights<'_>,
     ) -> bool {
-        let Highlights { selection, find } = highlights;
+        let Highlights {
+            selection,
+            find,
+            links,
+        } = highlights;
+        let marked = selection.is_some() || find.is_some() || !links.is_empty();
         let resized = self.size != grid.size;
         self.size = grid.size;
         let cache = self.cache.get_mut();
@@ -266,7 +276,7 @@ impl PanePaint {
                 cache.appearance.highlight(index, runs, false, selected)
             }
         };
-        if page.is_some() || selection.is_some() || find.is_some() || !cache.selected.is_empty() {
+        if page.is_some() || marked || !cache.selected.is_empty() {
             let (start, height, offset) =
                 page.unwrap_or((grid.history.len(), grid.rows.len(), 0.0));
             let previous = cache.page.unwrap_or_default().ceil() as usize;
@@ -285,10 +295,16 @@ impl PanePaint {
                         })
                         .unwrap_or_default();
                     let selected = Marks {
+                        link: links
+                            .iter()
+                            .find(|(row, _)| {
+                                grid.history.len().checked_add_signed(*row) == Some(start + i)
+                            })
+                            .map(|(_, c)| c.clone()),
                         selected,
                         matches: find.map_or_else(Vec::new, |f| f.highlights(grid, start + i)),
                     };
-                    if selection.is_some() || find.is_some() {
+                    if marked {
                         cache.selected.push(selected.clone());
                     }
                     let source = (i + previous)

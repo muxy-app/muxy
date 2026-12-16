@@ -470,7 +470,7 @@ fn scrollbar_leaves_pointer_input_alone_without_history_or_a_connection() {
     let captures = |h: &mut crate::test_support::Headless| {
         h.rt.state.model.scrollbar_input(
             id,
-            super::super::mouse::Pointer::Hover,
+            super::super::mouse::Pointer::Hover(0.0),
             edge,
             &mut Vec::new(),
         )
@@ -491,7 +491,7 @@ fn scrollbar_leaves_pointer_input_alone_without_history_or_a_connection() {
     let pane = active(&empty.rt.state.model.state);
     assert!(!empty.rt.state.model.scrollbar_input(
         pane,
-        super::super::mouse::Pointer::Hover,
+        super::super::mouse::Pointer::Hover(0.0),
         edge,
         &mut Vec::new()
     ));

@@ -9,6 +9,7 @@ pub(crate) mod effects;
 mod events;
 pub(crate) mod find;
 pub(crate) mod input;
+pub(crate) mod links;
 pub(crate) mod messages;
 pub(crate) mod mouse;
 mod pane_runtime;
@@ -292,6 +293,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Command(win, command) => s.command(win, command, out),
+        Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
         Msg::Find(id, event) => s.find(id, event, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
         Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),

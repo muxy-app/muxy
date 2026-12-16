@@ -371,6 +371,12 @@ impl S {
         };
         let report = pane.modes.is_some_and(|m| m.focus_events);
         if !active {
+            if pane.link.take().is_some() {
+                out.push(super::Effect::Rows(
+                    id,
+                    super::messages::Damage::Rows(vec![]),
+                ));
+            }
             pane.stop_drag();
             let release = pane.mouse.release();
             for (_, mut key) in std::mem::take(&mut pane.keyboard.0) {

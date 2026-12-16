@@ -8,6 +8,7 @@ use crate::desktop::Desktop;
 
 #[derive(Default)]
 pub(super) struct Mouse {
+    hover: Option<[f32; 2]>,
     drag: Option<(MouseButton, bool)>,
     last: Option<MouseEvent>,
     wheel: f32,
@@ -42,7 +43,8 @@ pub(crate) struct Gesture {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Pointer {
-    Hover,
+    Hover(f32),
+    Modifier(f32),
     Drag(Phase, MouseButton, Gesture),
     Leave,
     Wheel(f32, bool, rune::GesturePhase),
@@ -61,6 +63,18 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
             tx.live_only();
         }
     };
+    let shift = move |d: &Desktop| {
+        d.paint
+            .get(&(Win::Main, id))
+            .map_or(0.0, crate::terminal::PanePaint::shift)
+    };
+    let host = host.on_physical_input(move |d: &mut Desktop, event, tx| {
+        if let rune::PhysicalInput::Modifiers(mods) = event {
+            send(d, tx, Pointer::Modifier(shift(d)), 0.0, 0.0, *mods);
+            return true;
+        }
+        false
+    });
     host.pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
         .on_hover_change(move |d, hover, tx| {
             if !hover {
@@ -71,7 +85,7 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
             if p.pressing {
                 tx.live_only();
             } else {
-                send(d, tx, Pointer::Hover, p.x, p.y, tx.mods());
+                send(d, tx, Pointer::Hover(shift(d)), p.x, p.y, tx.mods());
             }
         })
         .on_drag(move |d, p, tx| {
@@ -94,10 +108,7 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
                     button,
                     Gesture {
                         clicks: p.clicks,
-                        slide: d
-                            .paint
-                            .get(&(Win::Main, id))
-                            .map_or(0.0, crate::terminal::PanePaint::shift),
+                        slide: shift(d),
                         cancelled: p.cancelled(),
                         window: p.window_point(),
                     },
@@ -135,10 +146,36 @@ impl S {
         mods: Mods,
         out: &mut Effects,
     ) {
+        if let Pointer::Modifier(slide) = kind {
+            if let Some(at) = self.pane_runtime.get(&id).and_then(|p| p.mouse.hover) {
+                self.link(id, Some(at), slide, mods, false, out);
+            }
+            return;
+        }
         if !matches!(kind, Pointer::Leave) {
             self.reclaim_size(id, out);
         }
-        if !matches!(kind, Pointer::Wheel(..)) && self.scrollbar_input(id, kind, [px, py], out) {
+        let bar =
+            !matches!(kind, Pointer::Wheel(..)) && self.scrollbar_input(id, kind, [px, py], out);
+        let (position, slide, click) = match kind {
+            Pointer::Hover(shift) if !bar => (Some([x, y]), shift, false),
+            Pointer::Drag(Phase::Down, MouseButton::Left, g) if !bar => {
+                (Some([x, y]), g.slide, true)
+            }
+            _ => (None, 0.0, false),
+        };
+        if let Some(p) = self.pane_runtime.get_mut(&id) {
+            if !matches!(kind, Pointer::Drag(Phase::Up, ..)) {
+                p.mouse.hover = position;
+            }
+            if (position.is_some() || p.link.is_some())
+                && !matches!(kind, Pointer::Drag(Phase::Up, ..))
+                && self.link(id, position, slide, mods, click, out)
+            {
+                return;
+            }
+        }
+        if bar {
             return;
         }
         if let Pointer::Wheel(delta, discrete, phase) = kind
@@ -245,7 +282,7 @@ impl S {
             Pointer::Drag(Phase::Move, b, _) if report && mouse.drag == Some((b, true)) => {
                 (MouseAction::Motion, Some(b))
             }
-            Pointer::Hover
+            Pointer::Hover(_)
                 if report
                     && mouse.drag.is_none()
                     && (0.0..f32::from(cols)).contains(&x)

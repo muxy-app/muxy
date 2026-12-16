@@ -31,6 +31,7 @@ pub(super) struct PaneRuntime {
     pub selection: Option<muxy_app_core::selection::Selection>,
     pub selection_rows: Vec<Option<muxy_app_core::selection::SelectedRow>>,
     pub drag: Option<super::selection::Drag>,
+    pub link: Option<super::links::Hover>,
     pub find: Option<Box<super::find::Find>>,
     pub scroll: super::scroll::Scroll,
     pub modes: Option<muxy_protocol::InputModes>,
@@ -89,6 +90,7 @@ impl S {
         let pane = self.pane_runtime.entry(id).or_default();
         pane.keyboard = Keyboard::default();
         pane.clear_selection();
+        pane.link = None;
         pane.mouse = super::mouse::Mouse::default();
         pane.modes = None;
         pane.history_before = None;
@@ -326,7 +328,12 @@ impl S {
                 return;
             }
             MetadataEvent::Title(title) => pane.title = title,
-            MetadataEvent::Directory(directory) => pane.directory = Some(directory),
+            MetadataEvent::Directory(directory) => {
+                pane.directory = Some(directory);
+                if pane.link.take().is_some() {
+                    out.push(Effect::Rows(id, Damage::Rows(vec![])));
+                }
+            }
             MetadataEvent::ForegroundProcess { name, is_shell } => {
                 pane.process = Some(ForegroundProcess { name, is_shell });
             }

@@ -112,8 +112,8 @@ impl S {
         let bar = &mut p.bar;
         let near = thumb.as_ref().is_some_and(|t| t.contains(x, y));
         match kind {
-            Pointer::Hover | Pointer::Leave => {
-                let hover = near && matches!(kind, Pointer::Hover);
+            Pointer::Hover(_) | Pointer::Leave => {
+                let hover = near && matches!(kind, Pointer::Hover(_));
                 if bar.hover != hover {
                     bar.hover = hover;
                     bar.reveal(id, out);

@@ -12,6 +12,7 @@ mod find;
 mod history;
 mod input;
 mod isolation;
+mod links;
 mod projects;
 #[cfg(unix)]
 mod remote_parity;

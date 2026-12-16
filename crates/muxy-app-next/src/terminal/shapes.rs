@@ -22,6 +22,19 @@ impl Cells {
         }
     }
 
+    pub(super) fn underline(self, shape: Shape, c: &std::ops::Range<u16>, fg: Color) -> Shape {
+        let w = self.w * self.px;
+        shape.rect(
+            [
+                f32::from(c.start) * w,
+                (self.h - 2.0).max(0.0) * self.px,
+                f32::from(c.end - c.start) * w,
+                self.px,
+            ],
+            fg,
+        )
+    }
+
     pub(super) fn decorate(
         self,
         mut shape: Shape,
@@ -46,7 +59,9 @@ impl Cells {
         let bottom = (self.h - 2.0).max(0.0);
         match style.underline {
             Underline::None => shape,
-            Underline::Single => line(shape, bottom, ink()),
+            Underline::Single => {
+                self.underline(shape, &(col..col.saturating_add(run.width)), ink())
+            }
             Underline::Double => {
                 let ink = ink();
                 shape = line(shape, bottom, ink);
