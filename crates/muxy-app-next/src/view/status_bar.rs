@@ -276,7 +276,7 @@ fn chip(k: &Kit, name: &str) -> El {
 
 fn route(
     k: &Kit,
-    key: &str,
+    key: &'static str,
     icon: Icon,
     label: &str,
     name: &str,
@@ -295,7 +295,9 @@ fn route(
     if !enabled {
         return chip.disabled(true).cursor(Cursor::Default);
     }
-    chip.on_press(move |d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::Route(name.clone()), tx))
+    chip.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+        dispatch(d, Msg::git_route(key, name.clone()), tx)
+    })
 }
 
 fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, id: ServerId) -> El {
@@ -439,41 +441,6 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, name: &str) -
     )))
 }
 
-fn ai(k: &Kit, commit: bool, can_run: bool, enabled: bool) -> El {
-    let (key, provider, name) = if commit {
-        ("ai-commit-status", "ai-commit-provider", tr!("Commit"))
-    } else {
-        (
-            "ai-create-pr-status",
-            "ai-create-pr-provider",
-            tr!("Create PR"),
-        )
-    };
-    let choose = tr!("Choose Provider for %@", name.as_ref());
-    row()
-        .h_full()
-        .items_center()
-        .shrink()
-        .child(route(
-            k,
-            key,
-            Icon::Sparkles,
-            &name,
-            &name,
-            k.c.text_muted,
-            can_run,
-        ))
-        .child(route(
-            k,
-            provider,
-            Icon::ChevronDown,
-            "",
-            &choose,
-            k.c.icon_muted,
-            enabled,
-        ))
-}
-
 fn git(mut left: El, s: &S, k: &Kit) -> El {
     let Some(summary) = &s.status.summary else {
         return left;
@@ -500,29 +467,58 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
     };
     let can_run =
         enabled && summary.branch.is_some() && summary.conflicted == 0 && summary.changed > 0;
-    left = left
-        .child(divider(k))
-        .child(route(
+    let muted = k.c.text_muted;
+    let ai = |commit| {
+        let (key, provider, name) = if commit {
+            ("ai-commit-status", "ai-commit-provider", tr!("Commit"))
+        } else {
+            (
+                "ai-create-pr-status",
+                "ai-create-pr-provider",
+                tr!("Create PR"),
+            )
+        };
+        let choose = tr!("Choose Provider for %@", name.as_ref());
+        let action = route(k, key, Icon::Sparkles, &name, &name, muted, can_run);
+        let arrow = route(
             k,
-            "git-branch-status",
-            Icon::GitBranch,
-            &branch,
-            &tr!("Branch: %@", &branch),
-            k.c.text_muted,
+            provider,
+            Icon::ChevronDown,
+            "",
+            &choose,
+            k.c.icon_muted,
             enabled,
-        ))
-        .child(divider(k))
-        .child(route(
-            k,
-            "git-changes-status",
-            Icon::ArrowUpDown,
-            &changes,
-            &tr!("Git Changes: %@", changes.as_ref()),
-            color,
-            enabled,
-        ))
-        .child(divider(k))
-        .child(ai(k, true, can_run, enabled));
+        );
+        row()
+            .h_full()
+            .items_center()
+            .shrink()
+            .child(action)
+            .child(arrow)
+    };
+    let title = tr!("Branch: %@", &branch);
+    let branch = route(
+        k,
+        "git-branch-status",
+        Icon::GitBranch,
+        &branch,
+        &title,
+        muted,
+        enabled,
+    );
+    let title = tr!("Git Changes: %@", changes.as_ref());
+    let changes = route(
+        k,
+        "git-changes-status",
+        Icon::ArrowUpDown,
+        &changes,
+        &title,
+        color,
+        enabled,
+    );
+    for item in [branch, changes, ai(true)] {
+        left = left.child(divider(k)).child(item);
+    }
     if let Some(label) = &s.status.progress {
         return left
             .child(divider(k))
@@ -536,7 +532,7 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
     }
     let item = match &s.status.pr {
         None => return left,
-        Some(Ok(None)) => ai(k, false, can_run, enabled),
+        Some(Ok(None)) => ai(false),
         Some(Err(())) => {
             let tip = tr!(
                 "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."

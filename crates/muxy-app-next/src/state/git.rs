@@ -23,6 +23,7 @@ pub(super) enum Next {
     Inspect(Win, bool),
     Remove(Win, WorktreeRemoval),
     Base(String),
+    List,
 }
 pub(super) struct Confirmation(pub Epoch, pub Dialog, pub ProjectId, pub A, pub Next);
 pub(super) fn tree(action: Tree, name: Option<String>, hooks: Option<Vec<WorktreeHook>>) -> A {
@@ -89,6 +90,7 @@ impl S {
         };
         let here = self.state.current_project_id() == p.from;
         match (p.next, result) {
+            (Next::List, Ok(list)) if here => self.git_list(epoch, id, list, out),
             (Next::Inspect(win, merged), Ok(R::Removal(expected))) if here || merged => {
                 self.git(
                     id,
@@ -214,6 +216,8 @@ pub(super) struct Form {
     setup: bool,
     error: String,
     picker: PickerState,
+    list: Option<(Epoch, ProjectId, bool)>,
+    files: Vec<muxy_protocol::GitFile>,
     pub picking: bool,
 }
 
@@ -376,19 +380,36 @@ impl WindowUi {
             let pick = move |d: &mut Desktop, accept: bool, tx: &mut Tx| {
                 let f = form(d, win);
                 f.picking = false;
+                if let Some((epoch, id, branches)) = f.list.take() {
+                    if accept
+                        && branches
+                        && let Some(r) = f.picker.active().filter(|r| !r.current)
+                    {
+                        let action = A::SwitchBranch(r.id.clone());
+                        dispatch(d, run(epoch, id, action), tx);
+                    }
+                    return;
+                }
                 if accept && let Some(r) = f.picker.active() {
                     f.branch[usize::from(f.existing)].clone_from(&r.id);
                 }
                 tx.focus(if f.existing { "git-0" } else { "git-1" }, false);
                 validate(d, win, tx);
             };
-            let name = tr!("Search branches…");
-            let body = Picker {
+            let name = if f.picker.multiple {
+                tr!("Search changes…")
+            } else {
+                tr!("Search branches…")
+            };
+            let mut picker = Picker {
                 key: "git-picker",
                 name: &name,
                 ..Default::default()
+            };
+            if let Some((epoch, id, branches)) = f.list {
+                f.configure(k, epoch, id, branches, &mut picker);
             }
-            .build(
+            let body = picker.build(
                 k,
                 &f.picker,
                 move |d| &mut form(d, win).picker,
@@ -502,5 +523,182 @@ impl S {
             }))
         };
         out.push(Effect::Files(epoch, Box::new(load)));
+    }
+}
+
+impl Msg {
+    pub(crate) fn git_route(key: &'static str, name: String) -> Self {
+        change(move |s, out| {
+            let Some(id) = s.state.current_project_id() else {
+                return s.placeholder(name, out);
+            };
+            match key {
+                "git-branch-status" => s.git(id, A::Branches, Next::List, out),
+                "git-changes-status" => s.git(id, A::Changes, Next::List, out),
+                _ => s.placeholder(name, out),
+            }
+        })
+    }
+}
+
+impl S {
+    fn git_list(&mut self, epoch: Epoch, id: ProjectId, list: R, out: &mut Effects) {
+        let ui = self.windows.entry(Win::Main).or_default();
+        if ui.route.is_open() {
+            return;
+        }
+        let f = &mut ui.git;
+        let branches = matches!(list, R::Branches(_));
+        let rows = match list {
+            R::Branches(list) => list
+                .into_iter()
+                .map(|b| {
+                    let mut r = PickerRow::new(&b.name, &b.name);
+                    r.current = b.current;
+                    r.detail = b.checked_out.then(|| tr!("Checked out").into_owned());
+                    r
+                })
+                .collect(),
+            R::Changes(files) => {
+                f.files = files;
+                f.files
+                    .iter()
+                    .enumerate()
+                    .map(|(i, file)| {
+                        let mut r =
+                            PickerRow::new(i.to_string(), String::from_utf8_lossy(&file.path.0));
+                        let state = match (file.staged(), file.unstaged()) {
+                            _ if file.conflicted() => tr!("Conflict"),
+                            (true, true) => tr!("Staged and unstaged"),
+                            (true, _) => tr!("Staged"),
+                            (_, true) => tr!("Unstaged"),
+                            _ => tr!("Untracked"),
+                        };
+                        r.detail = Some(state.into_owned());
+                        r.shortcut = file
+                            .added
+                            .zip(file.removed)
+                            .map(|(a, d)| format!("+{a} −{d}"));
+                        r
+                    })
+                    .collect()
+            }
+            _ => return,
+        };
+        f.list = Some((epoch, id, branches));
+        f.picking = true;
+        f.picker = PickerState::new(PickerFilter::Substring, rows);
+        f.picker.multiple = !branches;
+        out.push(Effect::FocusField("git-picker-query".into()));
+    }
+}
+
+fn run(epoch: Epoch, id: ProjectId, action: A) -> Msg {
+    change(move |s, out| {
+        if s.project_target(id).is_none_or(|t| t.0 != epoch)
+            || s.state.current_project_id() != Some(id)
+        {
+            return;
+        }
+        let title = tr!("Confirm Git Operation");
+        let question = match &action {
+            A::DeleteBranch(b) => tr!(
+                "Permanently delete branch “%@”? Unmerged commits may become unreachable.",
+                b
+            ),
+            A::Discard(files) => tr!(
+                "Discard changes to “%@”? Untracked files will be permanently deleted; staged changes are preserved.",
+                String::from_utf8_lossy(&files[0].0)
+            ),
+            A::Branches | A::Changes => return s.git(id, action, Next::List, out),
+            _ => return s.git(id, action, Next::Refresh, out),
+        };
+        let q = Dialog::confirm(title, question, tr!("Confirm"), tr!("Cancel")).danger();
+        let request = Confirmation(epoch, q, id, action, Next::Refresh);
+        s.ask(Win::Main, Prompt::Git(Box::new(request)));
+    })
+}
+
+impl Form {
+    fn configure(&self, k: &Kit, epoch: Epoch, id: ProjectId, branches: bool, picker: &mut Picker) {
+        let button = move |k: &Kit, label: std::borrow::Cow<'_, str>, op: A| {
+            let b = Button::new(ButtonKind::Ghost, label).size(muxy_ui_next::Size::Compact);
+            b.build(k).on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                *form(d, Win::Main) = Form::default();
+                dispatch(d, run(epoch, id, op.clone()), tx);
+            })
+        };
+        let refresh = if branches { A::Branches } else { A::Changes };
+        let mut footer = rune::row().child(button(k, tr!("Refresh"), refresh));
+        if branches {
+            let new = Button::new(ButtonKind::Ghost, tr!("New Branch…")).build(k);
+            footer.push_child(new.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                *form(d, Win::Main) = Form::default();
+                let mut q = Dialog::form(tr!("New Branch"), tr!("Create"), tr!("Cancel"));
+                q.input = Some((String::new(), tr!("Branch name").into()));
+                let ui = d.model.windows.entry(Win::Main).or_default();
+                let _ = ui.route.open(q, move |d, a, tx| {
+                    if let DialogAnswer::Chosen {
+                        input: Some(name), ..
+                    } = a
+                    {
+                        dispatch(d, run(epoch, id, A::CreateBranch(name.trim().into())), tx);
+                    }
+                });
+                tx.focus("placeholder-input", false);
+            }));
+            picker.trailing = Some(Box::new(move |k, r| {
+                (!r.current && r.detail.is_none())
+                    .then(|| button(k, tr!("Delete"), A::DeleteBranch(r.id.clone())))
+            }));
+        } else {
+            let selected = self.picker.selected();
+            let all = selected.is_empty();
+            let mut stage = vec![];
+            let mut unstage = vec![];
+            for (i, f) in self.files.iter().enumerate() {
+                if all || selected.contains(&i.to_string()) {
+                    if f.untracked() || f.unstaged() {
+                        stage.push(f.path.clone());
+                    }
+                    if f.staged() {
+                        unstage.push(f.path.clone());
+                    }
+                }
+            }
+            if !stage.is_empty() {
+                let label = if all {
+                    tr!("Stage All")
+                } else {
+                    tr!("Stage Selected")
+                };
+                footer.push_child(button(k, label, A::Stage(stage)));
+            }
+            if !unstage.is_empty() {
+                let label = if all {
+                    tr!("Unstage All")
+                } else {
+                    tr!("Unstage Selected")
+                };
+                footer.push_child(button(k, label, A::Unstage(unstage)));
+            }
+            let files = self.files.clone();
+            picker.trailing = Some(Box::new(move |k, r| {
+                let f = files.get(r.id.parse::<usize>().ok()?)?;
+                let mut actions = rune::row();
+                let paths = || vec![f.path.clone()];
+                if f.staged() {
+                    actions.push_child(button(k, tr!("Unstage"), A::Unstage(paths())));
+                }
+                if f.untracked() || f.unstaged() {
+                    actions.push_child(button(k, tr!("Stage"), A::Stage(paths())));
+                    if !f.conflicted() {
+                        actions.push_child(button(k, tr!("Discard"), A::Discard(paths())));
+                    }
+                }
+                Some(actions)
+            }));
+        }
+        picker.footer = Some(footer);
     }
 }
