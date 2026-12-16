@@ -31,4 +31,4 @@ if [ "$(uname -s)" = Linux ]; then
 fi
 mkdir -p "$MUXY_DIR"
 cd "$W/src"
-exec "$W/target/debug/muxy-app" "$@"
+exec "$W/target/debug/${MUXY_E2E_BINARY:-muxy-app}" "$@"

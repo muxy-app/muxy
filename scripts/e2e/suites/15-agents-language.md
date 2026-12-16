@@ -12,7 +12,7 @@ Start: run `$E g $VM reset`, then
 `$E g $VM muxy project add '~/e2e/alpha'`. Tests continue from each other in order.
 
 Muxy's macOS dialogs are native: when a step says **Dialog**, also save
-`$E desktop $VM look --app muxy-app` as evidence. On Linux the shot alone is
+`$E desktop $VM look --app "${MUXY_E2E_BINARY:-muxy-app}"` as evidence. On Linux the shot alone is
 enough.
 
 ## T15.1 The commit confirmation can be cancelled

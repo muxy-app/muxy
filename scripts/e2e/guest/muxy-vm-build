@@ -33,7 +33,15 @@ if [ -f "$W/rune.tar" ]; then
   echo "Seeded Rune git database in $CARGO_HOME/git/db"
 fi
 cd "$source_dir"
-cargo build --locked -p muxy-app -p muxy-app-next --features muxy-app-next/tooling -p muxy-cli -p muxy-server
-for binary in muxy-app muxy muxy-server; do
+package="${MUXY_E2E_PACKAGE:-muxy-app}"
+app="${MUXY_E2E_BINARY:-muxy-app}"
+targets=(-p "$package" --bin "$app" -p muxy-cli --bin muxy -p muxy-server --bin muxy-server)
+if [ "$package" = muxy-app-next ]; then targets+=(--features muxy-app-next/tooling); fi
+cargo build --locked "${targets[@]}"
+for binary in "$app" muxy muxy-server; do
+  if [ "$binary" = muxy-next ]; then
+    test -x "$CARGO_TARGET_DIR/debug/$binary"
+    continue
+  fi
   "$CARGO_TARGET_DIR/debug/$binary" --build-info
 done

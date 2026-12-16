@@ -8,6 +8,7 @@ set -uo pipefail
 W="$(cd -P "$(dirname "$0")/.." && pwd)"
 export MUXY_DIR="$W/state"
 BIN="$W/target/debug"
+APP_BINARY="${MUXY_E2E_BINARY:-muxy-app}"
 export MUXY_SERVER_BIN="$BIN/muxy-server"
 export PATH="$W/bin:$BIN:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 SHARE="$W/share"
@@ -79,7 +80,7 @@ write_launcher() {
 [Desktop Entry]
 Type=Application
 Name=Muxy VM
-Exec=$W/bin/muxy-vm-run
+Exec=env MUXY_E2E_BINARY=$APP_BINARY "$W/bin/muxy-vm-run"
 Terminal=false
 Categories=Development;TerminalEmulator;
 ENTRY
@@ -91,7 +92,7 @@ run_muxy() {
   muxy "${args[@]}"
 }
 
-app_pid() { pgrep -x muxy-app | head -1; }
+app_pid() { pgrep -x "$APP_BINARY" | head -1; }
 
 live_ids() { muxy session list --json 2>/dev/null | jq -r '.[] | select(.status == "Live") | .id'; }
 
@@ -157,15 +158,16 @@ cmd_link_launch() {
     rm -rf "$LINK_APP"
     mkdir -p "$LINK_APP/Contents/MacOS" "$MUXY_DIR"
     local binary
-    for binary in muxy-app muxy muxy-server; do
+    for binary in "$APP_BINARY" muxy muxy-server; do
       cp -c "$BIN/$binary" "$LINK_APP/Contents/MacOS/$binary" 2>/dev/null || cp "$BIN/$binary" "$LINK_APP/Contents/MacOS/$binary"
     done
-    python3 - "$W/src/scripts" "$LINK_APP/Contents/Info.plist" "$MUXY_DIR" "$BIN" "$W/bin" <<'PLIST' || die "could not write the bundle's Info.plist"
+    python3 - "$W/src/scripts" "$LINK_APP/Contents/Info.plist" "$MUXY_DIR" "$BIN" "$W/bin" "$APP_BINARY" <<'PLIST' || die "could not write the bundle's Info.plist"
 import plistlib
 import sys
 sys.path.insert(0, sys.argv[1])
 import release
 info = release.bundle_info("2.0.0-beta.1", "1")
+info["CFBundleExecutable"] = sys.argv[6]
 info["LSEnvironment"] = {"MUXY_DIR": sys.argv[3], "MUXY_SERVER_BIN": sys.argv[4] + "/muxy-server",
                          "PATH": sys.argv[5] + ":" + sys.argv[4] + ":/usr/bin:/bin:/usr/sbin:/sbin"}
 with open(sys.argv[2], "wb") as output:
@@ -187,7 +189,7 @@ PLIST
 [Desktop Entry]
 Type=Application
 Name=Muxy Beta E2E
-Exec="$W/bin/muxy-vm-run" %U
+Exec=env MUXY_E2E_BINARY=$APP_BINARY "$W/bin/muxy-vm-run" %U
 Terminal=false
 NoDisplay=true
 MimeType=x-scheme-handler/muxy-beta;
@@ -1287,8 +1289,12 @@ cmd_info() {
   echo "session: $(session_type)"
   echo "shell: $SHELL"
   local binary
-  for binary in muxy-app muxy muxy-server; do
-    echo "$binary: $("$BIN/$binary" --build-info 2>&1)"
+  for binary in "$APP_BINARY" muxy muxy-server; do
+    if [ "$binary" = muxy-next ]; then
+      echo "$binary: --build-info unavailable"
+    else
+      echo "$binary: $("$BIN/$binary" --build-info 2>&1)"
+    fi
   done
 }
 
@@ -1301,7 +1307,7 @@ cmd_logs() {
     echo "### $(basename "$file") (last 40 lines)"; tail -40 "$file"
   done
   echo "### processes"
-  ps -axo pid,etime,comm | grep -E 'muxy|sleep|python3' | grep -v grep
+  ps -axo pid,etime,comm | grep -F -e "$APP_BINARY" -e muxy -e sleep -e python3 | grep -v grep
 }
 
 cmd_running() {

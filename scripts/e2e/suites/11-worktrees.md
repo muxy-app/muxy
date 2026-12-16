@@ -16,7 +16,7 @@ Commands marked "refused" must print a `muxy:` error and exit non-zero; that is
 the expected result, so quote the message and keep going.
 
 Muxy's macOS confirmation dialogs are native: when a step says **Dialog**, also
-save `$E desktop $VM look --app muxy-app` as evidence. On Linux the shot alone
+save `$E desktop $VM look --app "${MUXY_E2E_BINARY:-muxy-app}"` as evidence. On Linux the shot alone
 is enough.
 
 ## T11.1 Where worktrees are refused

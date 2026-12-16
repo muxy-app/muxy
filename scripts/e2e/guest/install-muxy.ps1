@@ -14,16 +14,19 @@ $env:CARGO_TARGET_DIR = Join-Path $W 'target-release'
 if (-not $env:CARGO_BUILD_JOBS) { $env:CARGO_BUILD_JOBS = '8' }
 
 Set-Location (Join-Path $W 'src')
-& cmd.exe /d /c 'cargo build --locked --release -p muxy-app -p muxy-cli -p muxy-server 2>&1'
+$package = if ($env:MUXY_E2E_PACKAGE) { $env:MUXY_E2E_PACKAGE } else { 'muxy-app' }
+$app = if ($env:MUXY_E2E_BINARY) { $env:MUXY_E2E_BINARY } else { 'muxy-app' }
+if ($package -notmatch '^[\w][\w-]*$' -or $app -notmatch '^[\w][\w-]*$') { throw 'Invalid app package or binary name' }
+& cmd.exe /d /c "cargo build --locked --release -p $package --bin $app -p muxy-cli --bin muxy -p muxy-server --bin muxy-server 2>&1"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $install = Join-Path $env:LOCALAPPDATA 'Programs\Muxy'
 # Windows can't replace a running program, so the app and server stop first.
-Get-Process muxy-app -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process -Name $app -ErrorAction SilentlyContinue | Stop-Process -Force
 if (Test-Path "$install\muxy.exe") { & "$install\muxy.exe" server stop --force *> $null }
 Get-Process muxy-server -ErrorAction SilentlyContinue | Stop-Process -Force
 New-Item -ItemType Directory -Force -Path $install | Out-Null
-foreach ($binary in 'muxy-app', 'muxy', 'muxy-server') {
+foreach ($binary in $app, 'muxy', 'muxy-server') {
     Copy-Item (Join-Path $env:CARGO_TARGET_DIR "release\$binary.exe") $install -Force
 }
 
@@ -36,12 +39,13 @@ $shell = New-Object -ComObject WScript.Shell
 $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Muxy.lnk'
 foreach ($link in (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Muxy.lnk'), $startMenu) {
     $shortcut = $shell.CreateShortcut($link)
-    $shortcut.TargetPath = Join-Path $install 'muxy-app.exe'
+    $shortcut.TargetPath = Join-Path $install "$app.exe"
     $shortcut.WorkingDirectory = $HOME
     $shortcut.Save()
 }
 
-foreach ($binary in 'muxy-app', 'muxy', 'muxy-server') {
+foreach ($binary in $app, 'muxy', 'muxy-server') {
+    if ($binary -eq 'muxy-next') { "${binary}: --build-info unavailable"; continue }
     "${binary}: $((& (Join-Path $install "$binary.exe") --build-info | Out-String).Trim())"
 }
 "Installed in $install"

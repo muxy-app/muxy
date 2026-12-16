@@ -77,6 +77,13 @@ key_for() {
 die() { echo "e2e: $*" >&2; exit 1; }
 note() { echo "e2e: $*" >&2; }
 
+APP_PACKAGE="${MUXY_E2E_PACKAGE:-muxy-app}"
+APP_BINARY="${MUXY_E2E_BINARY:-muxy-app}"
+for name in "$APP_PACKAGE" "$APP_BINARY"; do
+  case "$name" in -*|*[!a-zA-Z0-9_-]*) die "invalid app package or binary name: $name" ;; esac
+done
+APP_ENV=(--env "MUXY_E2E_PACKAGE=$APP_PACKAGE" --env "MUXY_E2E_BINARY=$APP_BINARY")
+
 # A run's VM handle is muxy-e2e-<run>-<platform>: the name in docs, testers' $VM and every
 # command. It stands for the shared VM vm-<platform>, which this run leases as muxy-<run>.
 # Artifacts live in target/e2e/<run>/<platform>.
@@ -129,7 +136,7 @@ work_windows() { printf '%s\n' "$WINDOWS_HOME\\work\\$(lease_name "$(run_of "$1"
 
 # windows_script <vm> <seconds> <script> [arguments]: runs one of the helpers up copies into $W\bin.
 windows_script() {
-  swiftvm exec "$(real_vm "$1")" --timeout "$2" -- powershell.exe -NoProfile -ExecutionPolicy Bypass \
+  swiftvm exec "$(real_vm "$1")" --timeout "$2" "${APP_ENV[@]}" -- powershell.exe -NoProfile -ExecutionPolicy Bypass \
     -File "$(work_windows "$1")\\bin\\$3" "${@:4}"
 }
 
@@ -137,7 +144,7 @@ guest() {
   if [ "$(platform_of "$1")" = windows ]; then
     windows_script "$1" 600 muxy-e2e.ps1 "${@:2}"
   else
-    swiftvm exec "$(real_vm "$1")" -- bash -c 'w="$1"; shift; exec "$HOME/$w/bin/muxy-e2e" "$@"' \
+    swiftvm exec "$(real_vm "$1")" "${APP_ENV[@]}" -- bash -c 'w="$1"; shift; exec "$HOME/$w/bin/muxy-e2e" "$@"' \
       muxy-e2e "$(work_unix "$1")" "${@:2}"
   fi
 }
@@ -374,7 +381,7 @@ up_unix() {
   swiftvm exec "$real" -- bash -s "$w" < "$SCRIPTS/guest/import-source.sh" > "$dir/logs/import.log" 2>&1 \
     || die "ENV: source import failed; see $dir/logs/import.log"
   note "$BUILD_NOTE"
-  if ! swiftvm exec "$real" --timeout 7200 -- bash "$w/bin/muxy-vm-build" > "$dir/logs/build.log" 2>&1; then
+  if ! swiftvm exec "$real" --timeout 7200 "${APP_ENV[@]}" -- bash "$w/bin/muxy-vm-build" > "$dir/logs/build.log" 2>&1; then
     tail -40 "$dir/logs/build.log" >&2
     die "BUILD: build failed; see $dir/logs/build.log"
   fi
@@ -467,7 +474,7 @@ cmd_click() {
 find_element() {
   local vm="$1" target="$2" role="${3:-}" nth="${4:-}" ocr="${5:-}" out attempt number scope status
   for attempt in 1 2 3; do
-    for scope in "--app muxy-app" "--all"; do
+    for scope in "--app $APP_BINARY" "--all"; do
       # shellcheck disable=SC2086
       out="$(control "$vm" look $scope $ocr --json 2>&1)" || true
       status=0
@@ -741,7 +748,7 @@ muxy-<run> through the vm skill; everything the run puts in the guest lives in ~
   press <vm> <action>            Press Muxy's shortcut for an action on the VM's platform, e.g. new-tab
   actions <vm>                   List the actions and the keys they press on the VM's platform
   key <vm> <key>...              Press literal keys in the guest, e.g. Return, Escape, ctrl+c
-  desktop <vm> <command> [args]  Run swiftvm control on the VM, e.g. look --app muxy-app
+  desktop <vm> <command> [args]  Run swiftvm control on the VM, e.g. look --app "${MUXY_E2E_BINARY:-muxy-app}"
   banners <vm>                   macOS: dismiss notification banners covering the window
   type <vm> <text>               Type ASCII text in the guest
   click-element <vm> <name> [--right] [--role <role>] [--nth <n>]

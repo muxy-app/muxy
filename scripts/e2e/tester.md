@@ -141,7 +141,7 @@ from outside the VM. Use those commands for everything a step asks; never drive
 the VM another way.
 
 `$E desktop $VM <action>` runs `swiftvm control` directly, for example
-`$E desktop $VM look --app muxy-app`, which lists Muxy's controls by name. Use it
+`$E desktop $VM look --app "${MUXY_E2E_BINARY:-muxy-app}"`, which lists Muxy's controls by name. Use it
 only where a step asks for it.
 
 Click controls with `$E click-element` (see Clicking). Terminal text and how things
@@ -195,7 +195,7 @@ Only click when a step says so. Steps name the control:
   pixels. It fails with a clear message when the control isn't there, or when several
   controls have that name: take a shot, then report it with the message. Type the
   `--role` and `--nth` options exactly as the step gives them; never add them yourself.
-- `$E desktop $VM look --app muxy-app` lists the controls, when a step asks you to read one.
+- `$E desktop $VM look --app "${MUXY_E2E_BINARY:-muxy-app}"` lists the controls, when a step asks you to read one.
 
 A few steps still say `$E click $VM <x> <y>`, because what they click isn't a control.
 Coordinates are pixels of the **original** screenshot, whose size `shot` printed (for

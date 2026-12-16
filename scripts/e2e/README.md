@@ -26,6 +26,9 @@ Two ways to use it:
 Run every command from the main checkout's root. Read first: `docs/product/README.md`,
 `docs/tech/README.md`, and [the tester protocol](tester.md).
 
+`MUXY_E2E_PACKAGE` selects the Cargo package and `MUXY_E2E_BINARY` selects its executable. Both default to `muxy-app`.
+For Rune, use `export MUXY_E2E_PACKAGE=muxy-app-next MUXY_E2E_BINARY=muxy-next` from `up` through `clean`.
+
 # Release pass
 
 You are the **coordinator**. You never drive a VM yourself. Low-cost tester
@@ -219,7 +222,7 @@ a name repeats, add `--role <role>` (as `look` prints it: `button`, `toggle`,
 matches macOS's `checkbox`, and `tab` also matches macOS's `radio`) or `--nth <n>` (the nth match in tree order),
 and say in the step why. `--right` finds the control by name and right-clicks it with the
 pointer. `click-element` fails and lists the matches when a name is ambiguous. For a native dialog on macOS, ask
-for `$E desktop $VM look --app muxy-app` as well as a shot (`swiftvm control`
+for `$E desktop $VM look --app "${MUXY_E2E_BINARY:-muxy-app}"` as well as a shot (`swiftvm control`
 has no `snapshot` action). Verify new steps
 in a guest before committing them. Keep `tester.md` the single
 place for shared rules.

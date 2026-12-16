@@ -27,12 +27,19 @@ if (Test-Path "$W\rune.tar") {
     Write-Host "Seeded Rune git database in $env:CARGO_HOME\git\db"
 }
 Set-Location $SourceDir
+$package = if ($env:MUXY_E2E_PACKAGE) { $env:MUXY_E2E_PACKAGE } else { 'muxy-app' }
+$app = if ($env:MUXY_E2E_BINARY) { $env:MUXY_E2E_BINARY } else { 'muxy-app' }
+if ($package -notmatch '^[\w][\w-]*$' -or $app -notmatch '^[\w][\w-]*$') { throw 'Invalid app package or binary name' }
+$features = if ($package -eq 'muxy-app-next') { '--features muxy-app-next/tooling' }
 # Cargo writes progress to stderr; going through cmd keeps PowerShell from turning it into errors.
-& cmd.exe /d /c 'cargo build --locked -p muxy-app -p muxy-app-next --features muxy-app-next/tooling -p muxy-cli -p muxy-server 2>&1'
+& cmd.exe /d /c "cargo build --locked -p $package --bin $app $features -p muxy-cli --bin muxy -p muxy-server --bin muxy-server 2>&1"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# All three print the same build-info JSON when they come from one build.
-$builds = foreach ($binary in 'muxy-app', 'muxy', 'muxy-server') {
+$builds = foreach ($binary in $app, 'muxy', 'muxy-server') {
+    if ($binary -eq 'muxy-next') {
+        if (-not (Test-Path "$env:CARGO_TARGET_DIR\debug\$binary.exe" -PathType Leaf)) { throw "$binary.exe missing" }
+        continue
+    }
     # Capturing the output makes PowerShell wait for the GUI-subsystem app.
     $info = (& (Join-Path $env:CARGO_TARGET_DIR "debug\$binary.exe") --build-info | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $info) { [Console]::Error.WriteLine("$binary --build-info failed"); exit 1 }

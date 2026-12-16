@@ -9,6 +9,8 @@ $OutputEncoding = [Console]::OutputEncoding
 $W = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $env:MUXY_DIR = Join-Path $W 'state'
 $Bin = Join-Path $W 'target\debug'
+$AppBinary = if ($env:MUXY_E2E_BINARY) { $env:MUXY_E2E_BINARY } else { 'muxy-app' }
+if ($AppBinary -notmatch '^[\w][\w-]*$') { throw 'Invalid app binary name' }
 $env:MUXY_SERVER_BIN = Join-Path $Bin 'muxy-server.exe'
 $env:Path = "$W\bin;$Bin;$HOME\.cargo\bin;$HOME\.local\bin;$env:Path"
 $Share = Join-Path $W 'share'
@@ -32,7 +34,7 @@ function Expand-Home([string]$Path) {
 
 function Invoke-Muxy { & (Join-Path $Bin 'muxy.exe') @args }
 
-function Get-AppProcess { Get-Process -Name muxy-app -ErrorAction SilentlyContinue | Select-Object -First 1 }
+function Get-AppProcess { Get-Process -Name $AppBinary -ErrorAction SilentlyContinue | Select-Object -First 1 }
 
 function Get-Sessions {
     $json = Invoke-Muxy session list --json 2>$null
@@ -270,7 +272,8 @@ function Invoke-Info {
     "os: $($os.Caption) $($os.Version) (build $($os.BuildNumber)) $arch"
     'session: windows'
     "shell: $((Get-Command pwsh.exe -ErrorAction SilentlyContinue).Source)"
-    foreach ($binary in 'muxy-app', 'muxy', 'muxy-server') {
+    foreach ($binary in $AppBinary, 'muxy', 'muxy-server') {
+        if ($binary -eq 'muxy-next') { "${binary}: --build-info unavailable"; continue }
         # Capturing the output makes PowerShell wait for the GUI-subsystem app.
         "${binary}: $(& (Join-Path $Bin "$binary.exe") --build-info 2>&1 | Out-String)".Trim()
     }
@@ -284,7 +287,7 @@ function Invoke-Logs {
         "### $($file.Name) (last 40 lines)"; Get-Content $file.FullName -Tail 40
     }
     '### processes'
-    Get-Process | Where-Object { $_.Name -match 'muxy|pwsh|powershell|conhost|python' } |
+    Get-Process | Where-Object { $_.Name -eq $AppBinary -or $_.Name -match 'muxy|pwsh|powershell|conhost|python' } |
         Format-Table Id, Name, StartTime -AutoSize | Out-String -Width 200
 }
 
