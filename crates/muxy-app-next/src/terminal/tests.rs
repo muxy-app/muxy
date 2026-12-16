@@ -4,7 +4,7 @@ use super::*;
 use muxy_app_core::settings::{CellHeight, TerminalOptions};
 use muxy_protocol::Style;
 use muxy_ui_next::theme::terminal;
-use rune::{GridRow, Runtime, grid};
+use rune::{GridRow, Runtime, Shape, grid, shape::Op};
 
 fn run(text: &str, width: u16) -> Run {
     Run {
@@ -70,7 +70,7 @@ fn shaping_preserves_server_cell_boundaries_and_clusters() {
             positions.extend(s.chars().map(|_| f32::from(col) * appearance.font.width));
             col += width;
         }
-        let rt = render(&appearance, appearance.row(&runs, false).text);
+        let rt = render(&appearance, appearance.row(0, &runs, false).text);
         let tree = rt.accessibility_tree();
         let (_, row) = tree
             .nodes
@@ -90,6 +90,14 @@ fn pinned_glyphs_and_the_following_text_stay_on_their_columns() {
             ..TerminalSettings::default()
         };
         settings.font.cell_width = CellHeight::Pixels(1);
+        settings
+            .font
+            .codepoints
+            .push(muxy_app_core::settings::FontMap {
+                start: 0x2500,
+                end: 0x257f,
+                family: "monospace".into(),
+            });
         let scheme = ColorScheme::named("Muxy", true);
         let appearance = Appearance::new(&settings, &scheme, Env::default());
         let style = appearance.font.style.tracking(0.0);
@@ -100,6 +108,7 @@ fn pinned_glyphs_and_the_following_text_stay_on_their_columns() {
             run("i", 1),
             run("漢", 2),
             run("🚀", 2),
+            run("╬", 1),
             run("|", 1),
         ];
         runs[0].style.invisible = true;
@@ -112,7 +121,8 @@ fn pinned_glyphs_and_the_following_text_stay_on_their_columns() {
             .cell(7, 1, "i", style.italic(), fg)
             .cell(8, 2, "漢", style, fg)
             .cell(10, 2, "🚀", style, fg)
-            .cell(12, 1, "|", style, fg);
+            .cell(12, 1, "╬", style.family(rune::Family::SystemMono), fg)
+            .cell(13, 1, "|", style, fg);
         let positions = |row| {
             let rt = render(&appearance, row);
             let mut xs: Vec<_> = rt.instances().iter().map(|i| i.rect[0]).collect();
@@ -122,7 +132,7 @@ fn pinned_glyphs_and_the_following_text_stay_on_their_columns() {
         let reference = positions(Rc::new(expected));
         assert!(reference.len() >= if cfg!(target_os = "macos") { 5 } else { 3 });
         assert_eq!(
-            positions(appearance.row(&runs, false).text),
+            positions(appearance.row(0, &runs, false).text),
             reference,
             "{size} pt"
         );
@@ -164,7 +174,7 @@ fn underlines_span_pinned_cells_and_trailing_blanks_but_skip_hidden_text() {
     }
     runs[0].style.invisible = true;
     runs[2].style.italic = true;
-    let rt = render(&appearance, appearance.row(&runs, false).text);
+    let rt = render(&appearance, appearance.row(0, &runs, false).text);
     let mut edges = Vec::new();
     for i in rt.instances() {
         if i.fill[0] > 0.99 && i.fill[1] < 0.01 && i.fill[2] < 0.01 {
@@ -176,4 +186,107 @@ fn underlines_span_pinned_cells_and_trailing_blanks_but_skip_hidden_text() {
         edges,
         [[w, 3.0 * w], [3.0 * w, 4.0 * w], [4.0 * w, 7.0 * w]]
     );
+}
+
+fn symbol(text: &str, scale: f32, row: usize, col: u16) -> Shape {
+    let mut line = Line::default();
+    let cells = Cells::new(7.0, 15.0, scale);
+    assert!(cells.symbol(&mut line, row, col, &run(text, 1), rune::Color::default()));
+    line.shape
+}
+
+#[test]
+fn slant_glyphs_are_drawn_over_the_whole_cell() {
+    for ch in '\u{e0b8}'..='\u{e0bf}' {
+        let shape = symbol(&ch.to_string(), 2.0, 0, 3);
+        let endpoints = match shape.ops.as_slice() {
+            [Op::Fill { points, .. }] => Some((points[0], points[2])),
+            [Op::Segment { a, b, .. }] => Some((*a, *b)),
+            _ => None,
+        };
+        let ([x, y], [u, v]) = endpoints.expect("a triangular fill or diagonal stroke");
+        assert_eq!(
+            [x.min(u), x.max(u), y.min(v), y.max(v)],
+            [21.0, 28.0, 0.0, 15.0]
+        );
+    }
+}
+
+#[test]
+fn box_junctions_meet_horizontal_and_vertical_neighbours() {
+    for scale in [1.0, 2.0] {
+        let edge = |s, axis: usize, far: bool| {
+            let mut bands = Vec::new();
+            for op in symbol(s, scale, 0, 0).ops {
+                if let Op::Rect { rect, .. } = op {
+                    let end = if far {
+                        [7.0, 15.0][axis] - rect[axis + 2]
+                    } else {
+                        0.0
+                    };
+                    if (rect[axis] - end).abs() < f32::EPSILON {
+                        bands.push([rect[1 - axis], rect[3 - axis]]);
+                    }
+                }
+            }
+            bands
+        };
+        for (junction, horizontal, vertical) in [("┼", "─", "│"), ("╋", "━", "┃"), ("╬", "═", "║")]
+        {
+            for (axis, line) in [horizontal, vertical].into_iter().enumerate() {
+                let bands = edge(line, axis, false);
+                assert_eq!(bands.len(), if junction == "╬" { 2 } else { 1 });
+                assert_eq!(edge(junction, axis, true), bands);
+                assert_eq!(edge(junction, axis, false), edge(line, axis, true));
+            }
+        }
+    }
+}
+
+#[test]
+fn shade_density_stays_continuous_across_odd_cell_dimensions() {
+    for (s, fraction) in [("░", 0.25), ("▒", 0.5), ("▓", 0.75)] {
+        let mut area = 0.0;
+        for row in 0..2 {
+            for col in 0..2 {
+                for op in symbol(s, 1.0, row, col).ops {
+                    if let Op::Rect { rect, .. } = op {
+                        area += rect[2] * rect[3];
+                    }
+                }
+            }
+        }
+        assert!((area / (14.0 * 30.0) - fraction).abs() < f32::EPSILON);
+    }
+}
+
+#[test]
+fn scrolling_rebuilds_shades_only_when_the_pattern_shifts() {
+    let size = Size { cols: 1, rows: 4 };
+    let mut grid = RunGrid::from_saved(muxy_protocol::SavedScreen {
+        size,
+        graphics: muxy_protocol::Graphics::default(),
+        cursor: muxy_protocol::Cursor {
+            row: 0,
+            col: 0,
+            shape: muxy_protocol::CursorShape::default(),
+            visible: false,
+        },
+        rows: vec![],
+        reason: None,
+    });
+    let scheme = ColorScheme::named("Muxy", true);
+    for (height, shift, reuse) in [(15.0, 1, false), (15.0, 2, true), (16.0, 1, true)] {
+        let mut appearance = Appearance::new(&TerminalSettings::default(), &scheme, Env::default());
+        appearance.font.height = height;
+        let mut pane = PanePaint::new(size, Rc::new(appearance));
+        grid.rows = ["a", "b", "▒", "╬"].map(|s| vec![run(s, 1)]).into();
+        pane.patch(&grid, &Damage::All);
+        let shade = pane.row(2);
+        let joint = pane.row(3);
+        grid.rows.rotate_left(shift);
+        pane.patch(&grid, &Damage::All);
+        assert_eq!(Rc::ptr_eq(&shade, &pane.row(2 - shift)), reuse);
+        assert!(Rc::ptr_eq(&joint, &pane.row(3 - shift)));
+    }
 }

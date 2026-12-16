@@ -5,7 +5,7 @@ use muxy_protocol::{MAX_COLS, MAX_ROWS, Run, Size};
 use muxy_ui_next::theme::terminal;
 use rune::{Color, Family, TextStyle, text};
 
-use super::rows::Line;
+use super::{rows::Line, shapes::Cells};
 
 #[derive(PartialEq)]
 pub(super) struct Font {
@@ -103,7 +103,14 @@ impl Font {
             .map(|(_, family)| *family)
     }
 
-    pub(super) fn draw(&self, line: &mut Line, col: u16, run: &Run, fg: Color) {
+    pub(super) fn draw(
+        &self,
+        line: &mut Line,
+        cells: Cells,
+        (row, col): (usize, u16),
+        run: &Run,
+        fg: Color,
+    ) {
         let style = run.style;
         let face = usize::from(style.bold) + 2 * usize::from(style.italic);
         let mut font = self.style.family(self.faces[face]);
@@ -112,8 +119,12 @@ impl Font {
         }
         font.italic = style.italic;
         if !run.text.is_ascii() || run.text.len() != usize::from(run.width) {
-            let family = self.mapped(&run.text).unwrap_or(font.family);
-            line.pin(col, run.width, &run.text, font.family(family), fg);
+            if let Some(family) = self.mapped(&run.text) {
+                font.family = family;
+            } else if cells.symbol(line, row, col, run, fg) {
+                return;
+            }
+            line.pin(col, run.width, &run.text, font, fg);
             return;
         }
         let track = face == 0 && self.fixed;

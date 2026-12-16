@@ -23,6 +23,7 @@ use crate::state::{
 use colors::Palette;
 use font::Font;
 use rows::{Line, Row, Rows};
+use shapes::Cells;
 
 #[derive(Default)]
 pub(crate) struct WindowStyle(RefCell<Option<Rc<Appearance>>>);
@@ -66,12 +67,16 @@ impl Appearance {
         }
     }
 
-    fn row(&self, runs: &[Run], split: bool) -> Row {
-        let cells = shapes::Cells::new(
+    fn cells(&self) -> Cells {
+        Cells::new(
             self.font.width,
             self.font.height,
             f32::from_bits(self.scale),
-        );
+        )
+    }
+
+    fn row(&self, index: usize, runs: &[Run], split: bool) -> Row {
+        let cells = self.cells();
         let mut line = Line::default();
         let mut col = 0u16;
         for run in runs {
@@ -84,7 +89,7 @@ impl Appearance {
                 let ink = self.palette.readable(run, fg, bg);
                 line.shape =
                     cells.decorate(line.shape, col, run, ink, |c| self.palette.resolve(c, ink));
-                self.font.draw(&mut line, col, run, ink);
+                self.font.draw(&mut line, cells, (index, col), run, ink);
             }
             col = end;
         }
@@ -131,12 +136,12 @@ impl PanePaint {
             grid,
             indices,
             |_, _| true,
-            |_, runs| {
+            |index, runs| {
                 #[cfg(test)]
                 {
                     cache.builds += 1;
                 }
-                cache.appearance.row(runs, false)
+                cache.appearance.row(index, runs, false)
             },
         );
         self.region.invalidate() && !resized
@@ -156,8 +161,8 @@ impl PanePaint {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
             cache.appearance = appearance.clone();
-            for row in &mut cache.rows.0 {
-                *row = appearance.row(&row.runs, false);
+            for (i, row) in cache.rows.0.iter_mut().enumerate() {
+                *row = appearance.row(i, &row.runs, false);
             }
             #[cfg(test)]
             {

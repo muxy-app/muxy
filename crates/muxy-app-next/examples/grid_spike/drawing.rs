@@ -6,7 +6,7 @@ use rows::{Line, Row, Rows};
 
 use muxy_client::RunGrid;
 use muxy_protocol::{Color as Ink, Cursor, Run, Size, Style};
-use rune::{Color, Cx, El, Family, Pixels, RetainedRegion, Shape, TextStyle, el};
+use rune::{Color, Cx, El, Family, Pixels, RetainedRegion, TextStyle, el};
 
 const BACKGROUND: u32 = 0x10_17_24;
 const FOREGROUND: u32 = 0xcb_d8_e9;
@@ -43,77 +43,6 @@ impl Cell {
             style: style.lh(height).tracking(width - advance),
         }
     }
-
-    fn symbol(self, shape: &mut Shape, col: u16, text: &str, fg: Color) -> bool {
-        let x = f32::from(col) * self.width;
-        let (w, h) = (self.width, self.height);
-        let mut draw = std::mem::take(shape);
-        match text {
-            "\u{e0b0}" => draw = draw.fill([[x, 0.0], [x + w, h / 2.0], [x, h]], fg),
-            "░" | "▒" | "▓" => {
-                let density = match text {
-                    "░" => 1,
-                    "▒" => 2,
-                    _ => 3,
-                };
-                let px = self.scale.recip();
-                let mut y = 0.0;
-                while y < h {
-                    let mut dx = 0.0;
-                    while dx < w {
-                        let rank = match ((x + dx) % (2.0 * px) < px, y % (2.0 * px) < px) {
-                            (true, true) => 0,
-                            (false, false) => 1,
-                            (true, false) => 2,
-                            (false, true) => 3,
-                        };
-                        if rank < density {
-                            draw = draw.rect([x + dx, y, px, px], fg);
-                        }
-                        dx += px;
-                    }
-                    y += px;
-                }
-            }
-            "┌" | "┬" | "┐" | "├" | "┼" | "┤" | "└" | "┴" | "┘" | "─" | "│" =>
-            {
-                let mid_x = (w / 2.0).floor();
-                let mid_y = (h / 2.0).floor();
-                if text != "│" {
-                    let left = if "┌├└".contains(text) {
-                        mid_x
-                    } else {
-                        0.0
-                    };
-                    let right = if "┐┤┘".contains(text) {
-                        mid_x + 1.0
-                    } else {
-                        w
-                    };
-                    draw = draw.rect([x + left, mid_y, right - left, 1.0], fg);
-                }
-                if text != "─" {
-                    let top = if "┌┬┐".contains(text) {
-                        mid_y
-                    } else {
-                        0.0
-                    };
-                    let end = if "└┴┘".contains(text) {
-                        mid_y + 1.0
-                    } else {
-                        h
-                    };
-                    draw = draw.rect([x + mid_x, top, 1.0, end - top], fg);
-                }
-            }
-            _ => {
-                *shape = draw;
-                return false;
-            }
-        }
-        *shape = draw;
-        true
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -124,7 +53,7 @@ pub(crate) enum Placement {
     Spans,
 }
 
-fn draw_row(runs: &[Run], cell: Cell, placement: Placement, split: bool) -> Row {
+fn draw_row(row: usize, runs: &[Run], cell: Cell, placement: Placement, split: bool) -> Row {
     let style = if placement == Placement::Natural {
         cell.style.tracking(0.0)
     } else {
@@ -169,7 +98,7 @@ fn draw_row(runs: &[Run], cell: Cell, placement: Placement, split: bool) -> Row 
                 for (at, ch) in (col..end).zip(run.text.chars()) {
                     line.pin(at, 1, ch.encode_utf8(&mut [0; 4]), face, fg);
                 }
-            } else if !cell.symbol(&mut line.shape, col, &run.text, fg) {
+            } else if !cells.symbol(&mut line, row, col, run, fg) {
                 if matches!(run.text.chars().next(), Some('\u{e000}'..='\u{f8ff}')) {
                     face.family = Family::Named("Agave Nerd Font Mono");
                 }
@@ -220,6 +149,7 @@ impl Pane {
             |from, to| (self.placement)(from) == (self.placement)(to),
             |index, runs| {
                 draw_row(
+                    index,
                     runs,
                     self.cell,
                     (self.placement)(index),

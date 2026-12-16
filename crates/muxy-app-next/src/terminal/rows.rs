@@ -10,6 +10,7 @@ pub(crate) struct Row {
     pub(crate) runs: Rc<[Run]>,
     pub(crate) text: Rc<GridRow>,
     fills: Option<Rc<GridRow>>,
+    alternating_shade: bool,
 }
 
 #[derive(Default)]
@@ -19,6 +20,7 @@ pub(crate) struct Line {
     pins: Vec<(u16, u16, String, TextStyle, Color)>,
     pub(crate) backgrounds: Vec<(u16, u16, Color)>,
     pub(crate) shape: Shape,
+    pub(crate) alternating_shade: bool,
 }
 
 impl Line {
@@ -67,6 +69,7 @@ impl Line {
         }
         Row {
             runs: runs.into(),
+            alternating_shade: self.alternating_shade,
             text: Rc::new(row),
             fills: fills.map(Rc::new),
         }
@@ -105,6 +108,7 @@ impl Rows {
             let row = if shift > 0
                 && let Some(src) = rows.get(i + shift)
                 && &*src.runs == runs
+                && (!src.alternating_shade || shift.is_multiple_of(2))
                 && can_move(i + shift, i)
             {
                 src.clone()
