@@ -31,10 +31,21 @@ fn icon(k: &Kit, icon: Icon, name: impl Into<String>) -> El {
     Button::icon_only(ButtonKind::Ghost, icon, name).build(k)
 }
 
-pub(super) fn toggle(k: &Kit) -> El {
-    icon(k, Icon::PanelLeft, tr!("Toggle Sidebar"))
-        .key("toggle-sidebar")
-        .on_press(|d: &mut Desktop, tx: &mut Tx| act(d, Action::Toggle, tx))
+fn appearance<'a>(s: &'a S, k: &Kit, cx: &Cx<Desktop>) -> impl std::hash::Hash + use<'a> {
+    (
+        s.settings.appearance.theme(cx.system_dark()),
+        k.ext::<Metrics>().multiplier().to_bits(),
+        muxy_core::l10n::language()
+            .as_ref()
+            .map(std::sync::Arc::as_ptr),
+    )
+}
+
+pub(super) fn toggle(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
+    memo("toggle-sidebar", appearance(s, k, cx), || {
+        icon(k, Icon::PanelLeft, tr!("Toggle Sidebar"))
+            .on_press(|d: &mut Desktop, tx: &mut Tx| act(d, Action::Toggle, tx))
+    })
 }
 
 fn width(s: &S, m: Metrics) -> f32 {
@@ -103,7 +114,7 @@ pub(super) fn build(
                 .border(m.stroke(), k.c.border_base)
                 .transition(Transition::offset(-width - margin, 0.0))
                 .on_background_press(|_: &mut Desktop| {});
-            layer = layer.child(Token::Standard.apply(card.cache(), cx));
+            layer = layer.child(Token::Standard.apply(card, cx));
         }
         if peek == Peek::Pinned {
             layer = layer.on_any_press(|d: &mut Desktop, _, p, tx| {
@@ -159,7 +170,7 @@ pub(super) fn build(
             );
         }
     }
-    (width, Some(Token::Standard.apply(dock.cache(), cx)))
+    (width, Some(Token::Standard.apply(dock, cx)))
 }
 
 fn server_name(s: &S, id: ServerId) -> Cow<'_, str> {
@@ -237,17 +248,18 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         }
         panel = panel.child(header);
     }
-    let list = projects(s, k, cx, stack);
-    panel = panel.child(
-        scroll_area(k, "projects", &tr!("Projects"), list)
-            .w_full()
-            .role("tree")
-            .min_h(0.0)
-            .grow(1.0)
-            .flex_basis(0.0),
-    );
+    panel = panel.child(projects(s, k, cx, stack));
     if a.sidebar_footer_visible {
-        panel = panel.child(footer(s, k, stack));
+        let footer = if s.sidebar.filter {
+            footer(s, k, stack)
+        } else {
+            memo(
+                "sidebar-footer",
+                (appearance(s, k, cx), wide, s.settings.servers.is_empty()),
+                || footer(s, k, stack),
+            )
+        };
+        panel = panel.child(footer);
     }
     panel
 }
@@ -296,7 +308,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
     let focus = s
         .current_parent()
         .filter(|_| s.settings.appearance.sidebar_focus);
-    let mut list = col().w_full().gap(m.space_4()).px(m.space_4());
+    let mut rows = Vec::new();
     let servers: Vec<_> = s
         .known_servers()
         .into_iter()
@@ -328,7 +340,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                 .child(status.dot(k, cx))
                 .child(Text::Label.truncated(k, name).min_w(0.0).grow(1.0))
                 .child(Icon::Ellipsis.build(k, Size::Default, k.c.icon_muted));
-            list = list.child(menus::attach(s, stack, heading, MenuTarget::Server(id)));
+            rows.push(menus::attach(s, stack, heading, MenuTarget::Server(id)));
         }
         for p in s
             .parents(id)
@@ -345,12 +357,12 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                 && s.trees_visible(p.id)
                 && children().next().is_some();
             let open = trees && wide && s.sidebar.expanded.contains(&p.id);
-            list = list.child(project(s, k, cx, stack, p, Some((trees, open))));
+            rows.push(project(s, k, cx, stack, p, Some((trees, open))));
             if open {
                 for child in std::iter::once(p).chain(children()) {
-                    list = list.child(project(s, k, cx, stack, child, None));
+                    rows.push(project(s, k, cx, stack, child, None));
                 }
-                list = list.child(
+                rows.push(
                     Button::new(ButtonKind::Ghost, tr!("New Worktree"))
                         .icon(Icon::Plus)
                         .state(muxy_ui_next::State::Disabled)
@@ -359,11 +371,37 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
             }
         }
         if focus.is_none() {
-            let add = add_project(k, wide);
-            list = list.child(menus::attach(s, stack, add, MenuTarget::Add(id)));
+            let add = memo(format!("add-{id}"), (wide, appearance(s, k, cx)), || {
+                add_project(k, wide)
+            });
+            rows.push(menus::attach(s, stack, add, MenuTarget::Add(id)));
         }
     }
-    list
+    let height = f32::from(u16::try_from(rows.len()).unwrap_or(u16::MAX))
+        * (m.control_large() + m.space_8());
+    let list = col()
+        .w_full()
+        .gap(m.space_4())
+        .px(m.space_4())
+        .children(rows);
+    let name = tr!("Projects");
+    let fits = cx
+        .layout_size("project-list")
+        .is_some_and(|[_, available]| height <= available);
+    let body = if fits {
+        list.key("projects").label(name)
+    } else {
+        scroll_area(k, "projects", &name, list)
+            .w_full()
+            .flex_basis(0.0)
+    };
+    col()
+        .key("project-list")
+        .w_full()
+        .min_h(0.0)
+        .grow(1.0)
+        .flex_basis(0.0)
+        .child(body.role("tree"))
 }
 
 fn add_project(k: &Kit, wide: bool) -> El {
@@ -486,11 +524,7 @@ fn project(
         badge,
         manual,
         marker,
-        m.multiplier().to_bits(),
-        [k.c.layer_03, k.c.text_base, k.c.bg_accent],
-        muxy_core::l10n::language()
-            .as_ref()
-            .map(std::sync::Arc::as_ptr),
+        appearance(s, k, cx),
     );
     let item = memo(format!("project-cell-{id}-{child}"), version, || {
         let mut item = row()

@@ -53,7 +53,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .pl((insets.leading + m.space_12() - width).max(0.0))
         .pr(insets.trailing)
         .items_center()
-        .child(sidebar::toggle(k))
+        .child(sidebar::toggle(&d.model, k, cx))
         .child(tab_strip::build(&d.model, k, cx, None, &mut stack));
     let mut body = col()
         .grow(1.0)
