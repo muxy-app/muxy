@@ -38,7 +38,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .fill(k.c.bg_base);
     cx.help_look(help_look(k));
     cx.set_titlebar(m.titlebar(cx.env().scale));
-    cx.caption_color(k.c.bg_base);
+    cx.caption_color(k.c.text_base);
     let insets = cx.chrome_insets();
     let width =
         sidebar_width(a, m).min((cx.window_width() - insets.trailing - m.control_large()).max(0.0));
