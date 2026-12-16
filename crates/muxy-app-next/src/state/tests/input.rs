@@ -1,0 +1,259 @@
+use muxy_protocol::{KeyAction, KeyEvent as SentKey, TerminalInput};
+use muxy_terminal::Terminal;
+use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode as Code};
+
+use super::*;
+use crate::test_support::Headless;
+use KeyAction::{Press, Release, Repeat};
+
+fn focused() -> Headless {
+    let (state, pane) = terminal();
+    let mut h = ready(state, &[42]);
+    h.session(viewport(pane));
+    let mut reply = attached(pane, session(42), 1, false);
+    if let Update::Attached { attachment, .. } = &mut reply {
+        attachment.server_input = true;
+    }
+    h.local(reply);
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
+    h.rt.window_focus(true);
+    for _ in 0..3 {
+        h.frame(Duration::ZERO);
+    }
+    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    h
+}
+
+fn writes(h: &Headless) -> Vec<Work> {
+    h.requests.borrow()[&LOCAL]
+        .try_iter()
+        .map(|(_, work)| work)
+        .filter(|w| {
+            matches!(
+                w,
+                Work::Input(..)
+                    | Work::TerminalInput(_, TerminalInput::Key(_) | TerminalInput::ClearScreen)
+            )
+        })
+        .collect()
+}
+
+fn keys(h: &Headless) -> Vec<SentKey> {
+    writes(h)
+        .into_iter()
+        .map(|w| match w {
+            Work::TerminalInput(ChannelId(1), TerminalInput::Key(k)) => Some(k),
+            _ => None,
+        })
+        .collect::<Option<_>>()
+        .expect("only structured keys for channel 1")
+}
+
+fn event(key: Key, mods: Mods) -> KeyEvent {
+    KeyEvent { key, mods }
+}
+
+fn tap(h: &mut Headless, key: Key, mods: Mods) {
+    h.key(event(key.clone(), mods));
+    h.frame(Duration::ZERO);
+    h.rt.key_up(event(key, mods));
+    h.frame(Duration::ZERO);
+}
+
+#[test]
+fn shortcuts_never_reach_the_shell_but_control_c_does() {
+    let mut h = focused();
+    tap(&mut h, Key::Command('c'), Mods::CTRL);
+    let mut term = Terminal::new(SIZE, 0).expect("terminal");
+    let bytes: Vec<_> = keys(&h)
+        .into_iter()
+        .flat_map(|k| term.encode_key(k).expect("cancel"))
+        .collect();
+    assert_eq!(bytes, b"\x03");
+    let chord = muxy_core::shortcuts::ShortcutId::NewTab.definition().keys[0];
+    let mods = crate::commands::keymap::menu_shortcut(chord)
+        .expect("New Tab")
+        .modifiers();
+    tap(&mut h, Key::Command('t'), mods);
+    let state = &h.rt.state.model.state;
+    assert_eq!(state.current_project().expect("project").tabs.len(), 2);
+    assert!(writes(&h).is_empty());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn terminal_bindings_replace_press_and_release() {
+    let mut h = focused();
+    for key in [Key::Backspace, Key::Left, Key::Right, Key::Command('k')] {
+        tap(&mut h, key, Mods::CMD);
+    }
+    for key in [Key::Left, Key::Right] {
+        tap(&mut h, key, Mods::ALT);
+    }
+    let bytes = writes(&h)
+        .into_iter()
+        .map(|w| match w {
+            Work::Input(_, bytes) => Some(bytes),
+            Work::TerminalInput(_, TerminalInput::ClearScreen) => None,
+            _ => Some(Vec::new()),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        bytes,
+        [
+            Some(vec![21]),
+            Some(vec![1]),
+            Some(vec![5]),
+            None,
+            Some(b"\x1bb".to_vec()),
+            Some(b"\x1bf".to_vec())
+        ]
+    );
+}
+
+#[test]
+fn kitty_reports_repeats_and_releases_only_for_delivered_keys_without_rebuilding() {
+    let mut h = focused();
+    let before = h.rt.stats.rebuilds;
+    let a = KeyEvent::from(Key::Text("a".into()));
+    h.rt.key_up(a.clone());
+    h.key(a.clone());
+    h.rt.repeat_key(a.clone());
+    h.frame(Duration::ZERO);
+    h.rt.key_up(a);
+    h.frame(Duration::ZERO);
+    let mut term = Terminal::new(SIZE, 0).expect("terminal");
+    term.feed(b"\x1b[>31u");
+    let encoded = keys(&h)
+        .into_iter()
+        .map(|k| term.encode_key(k).expect("kitty"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        encoded,
+        [
+            b"\x1b[97;;97u".as_slice(),
+            b"\x1b[97;1:2;97u",
+            b"\x1b[97;1:3u"
+        ]
+    );
+    assert_eq!(h.rt.stats.rebuilds, before);
+    for key in [Key::Up, Key::Backspace] {
+        h.key(key.clone().into());
+        h.key(key.into());
+    }
+    h.frame(Duration::ZERO);
+    h.rt.window_focus(false);
+    h.frame(Duration::ZERO);
+    assert_eq!(
+        keys(&h).iter().map(|k| k.action).collect::<Vec<_>>(),
+        [Press, Repeat, Press, Repeat, Release, Release]
+    );
+}
+
+#[test]
+fn physical_keys_distinguish_the_application_keypad_and_preserve_layout_text() {
+    let mut h = focused();
+    h.rt.key_with(Key::Text("1".into()).into(), Code::Numpad1, Some('1'));
+    h.rt.key_with(
+        event(Key::Text("!".into()), Mods::SHIFT),
+        Code::Digit1,
+        Some('1'),
+    );
+    h.rt.key_with(Key::Text("a".into()).into(), Code::KeyQ, Some('a'));
+    h.frame(Duration::ZERO);
+    h.rt.physical_key_input(
+        rune::PhysicalInput::Key {
+            key: Code::Digit1,
+            pressed: false,
+            mods: Mods::NONE,
+            repeat: false,
+            text: None,
+            consumed_mods: Mods::NONE,
+        },
+        Key::Text("1".into()).into(),
+        Some('1'),
+    );
+    h.frame(Duration::ZERO);
+    let sent = keys(&h);
+    assert_eq!(sent.len(), 4);
+    let mut term = Terminal::new(SIZE, 0).expect("terminal");
+    term.feed(b"\x1b=\x1b[?1035l");
+    assert_eq!(term.encode_key(sent[0].clone()).expect("keypad"), b"\x1bOq");
+    assert_eq!(sent[2].key, "q");
+    assert_eq!(sent[2].unshifted_codepoint, u32::from('a'));
+    assert_eq!(term.encode_key(sent[2].clone()).expect("AZERTY"), b"a");
+    assert_eq!(sent[3].action, Release);
+    assert_eq!(sent[3].text, "!");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn option_sides_distinguish_meta_from_layout_text() {
+    use muxy_app_core::settings::OptionAsAlt::{False, Left, Right, True};
+    use rune::Modifier::{AltLeft, AltRight};
+    let mut h = focused();
+    let mut term = Terminal::new(SIZE, 0).expect("terminal");
+    for (mode, sides) in [
+        (Left, [true, false]),
+        (Right, [false, true]),
+        (True, [true, true]),
+        (False, [false, false]),
+    ] {
+        h.rt.state.model.terminal.macos_option_as_alt = mode;
+        for (modifier, alt) in [AltLeft, AltRight].into_iter().zip(sides) {
+            let side = |pressed| Key::Modifier { modifier, pressed };
+            h.key(event(side(true), Mods::ALT));
+            h.rt.key_with(
+                event(Key::Text("∫".into()), Mods::ALT),
+                Code::KeyB,
+                Some('b'),
+            );
+            h.key(event(side(false), Mods::NONE));
+            h.frame(Duration::ZERO);
+            let mut sent = keys(&h);
+            assert_eq!(sent.len(), 1);
+            let bytes = term.encode_key(sent.remove(0)).expect("Option-B");
+            assert_eq!(bytes, if alt { "\x1bb" } else { "∫" }.as_bytes());
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "Needs a private MUXY_DIR with server.sock and a test-shell marker"]
+fn live_shell_echoes_rune_keys() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    use crate::{desktop::Desktop, state::Clock};
+    let profile = std::path::PathBuf::from(std::env::var("MUXY_DIR")?);
+    assert!(profile.join("test-shell").is_file() && profile.join("server.sock").exists());
+    let mut boot = muxy_desktop_core::boot::Boot::load()?;
+    boot.state.open_home_tab(LOCAL)?;
+    let pane = active(&boot.state);
+    let app = crate::app(&boot.state, &boot.settings, &boot.terminal, &[]);
+    let desktop = Desktop::new(boot, Clock::Manual(Duration::ZERO), Some(app.handle()));
+    let mut rt = app
+        .with_state(desktop)
+        .headless_runtime((900.0, 600.0), Env::default());
+    rt.window_focus(true);
+    let mut typed = false;
+    for _ in 0..500 {
+        rt.frame(0.01);
+        if let Some(grid) = rt.state.model.live_grid(pane) {
+            if !typed {
+                for key in "echo rune-$((6*7))"
+                    .chars()
+                    .map(|c| Key::Text(c.to_string()))
+                    .chain([Key::Enter])
+                {
+                    rt.key(key.clone().into());
+                    rt.frame(0.0);
+                    rt.key_up(key.into());
+                }
+                typed = true;
+            } else if (0..grid.rows.len()).any(|i| grid.row_text(i).trim() == "rune-42") {
+                return Ok(());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Err(format!("shell did not echo the result, typed={typed}").into())
+}

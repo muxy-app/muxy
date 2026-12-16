@@ -47,6 +47,10 @@ fn terminal_override_replaces_line_feed_but_cannot_steal_previous_project() {
     assert_eq!(terminal_writes(""), [b"\n"]);
     assert_eq!(terminal_writes("keybindings = ['clear']"), [b"\r"]);
     assert_eq!(
+        terminal_writes("keybindings = ['shift+enter=unbind']"),
+        [b"\r"]
+    );
+    assert_eq!(
         terminal_writes(
             r"keybindings = ['shift+enter=text:replacement', 'ctrl+left_bracket=text:\e']"
         ),

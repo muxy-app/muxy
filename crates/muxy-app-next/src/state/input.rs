@@ -1,6 +1,6 @@
 use muxy_app_core::{PaneId, settings::OptionAsAlt};
 use muxy_protocol::{KeyAction, KeyEvent, KeyModifiers as M, Modes, TerminalInput};
-use rune::{Key, KeyEvent as Event, Mods, PhysicalKeyCode, Tx};
+use rune::{Key, KeyEvent as Event, Mods, PhysicalKeyCode, StrokeRef, Tx};
 
 use super::{Effects, Quitting, S, Win, messages::SessionCmd};
 
@@ -28,28 +28,28 @@ pub(crate) fn modifier(d: &mut crate::desktop::Desktop, ev: &Event, tx: &mut Tx)
     true
 }
 
-fn modifiers(m: Mods, tx: &Tx) -> M {
+fn modifiers(m: Mods, locks: rune::KeyModifierState) -> M {
     let mac = cfg!(target_os = "macos");
     let mut mods = M::default();
     mods.set(M::SHIFT, m.shift);
     mods.set(M::ALT, m.alt);
     mods.set(M::CTRL, m.ctrl || !mac && m.cmd);
     mods.set(M::SUPER, m.logo || mac && m.cmd);
-    mods.set(M::CAPS_LOCK, tx.key_modifier_state().caps_lock());
-    mods.set(M::NUM_LOCK, tx.key_modifier_state().num_lock());
+    mods.set(M::CAPS_LOCK, locks.caps_lock());
+    mods.set(M::NUM_LOCK, locks.num_lock());
     mods
 }
 
-fn key_event(ev: &Event, tx: &Tx, option_as_alt: bool) -> Option<KeyEvent> {
-    let mods = modifiers(ev.mods, tx);
-
+fn key_event(stroke: StrokeRef<'_>, repeat: bool, option_as_alt: bool) -> Option<KeyEvent> {
+    let ev = stroke.ev;
+    let mods = modifiers(ev.mods, stroke.key_modifier_state);
     let mut text = String::new();
     let mut base = None;
     let mut key = match &ev.key {
         Key::Text(_) | Key::Command(_) => {
             text = rune::dom_key(&ev.key)?.into_owned();
             let mut chars = text.chars();
-            base = tx.key_base().or_else(|| {
+            base = stroke.key_base.or_else(|| {
                 chars
                     .next()
                     .filter(|_| chars.next().is_none())
@@ -58,11 +58,11 @@ fn key_event(ev: &Event, tx: &Tx, option_as_alt: bool) -> Option<KeyEvent> {
             if let Some(ch) = base
                 && (mods.contains(M::CTRL) || ev.mods.alt && option_as_alt)
             {
-                text = if ev.mods.shift {
-                    ch.to_uppercase().collect()
-                } else {
-                    ch.to_string()
-                };
+                if !ev.mods.shift {
+                    text = ch.to_string();
+                } else if ch.is_alphabetic() {
+                    text = ch.to_uppercase().collect();
+                }
             }
             base.map_or_else(String::new, |c| c.to_string())
         }
@@ -93,7 +93,7 @@ fn key_event(ev: &Event, tx: &Tx, option_as_alt: bool) -> Option<KeyEvent> {
             ev.mods.alt && !option_as_alt && !mods.contains(M::CTRL),
         );
     }
-    if let Some(code) = tx.physical_key() {
+    if let Some(code) = stroke.physical_key {
         if let Some(name) = rune::dom_code(code).filter(|s| s.starts_with("Numpad")) {
             key = name.to_ascii_lowercase();
         } else if !text.is_empty()
@@ -110,7 +110,7 @@ fn key_event(ev: &Event, tx: &Tx, option_as_alt: bool) -> Option<KeyEvent> {
         text,
         unshifted_codepoint: base.map_or(0, u32::from),
         option_as_alt,
-        action: if tx.key_repeat() {
+        action: if repeat {
             KeyAction::Repeat
         } else {
             KeyAction::Press
@@ -124,10 +124,10 @@ pub(super) struct Keyboard(Vec<(Option<PhysicalKeyCode>, KeyEvent)>);
 impl Keyboard {
     fn update(
         &mut self,
-        event: KeyEvent,
+        mut event: KeyEvent,
         code: Option<PhysicalKeyCode>,
         up: bool,
-    ) -> Option<KeyEvent> {
+    ) -> Option<TerminalInput> {
         let held = self.0.iter().position(|(id, key)| match (code, id) {
             (Some(code), Some(id)) => code == *id,
             _ => key.key == event.key,
@@ -136,20 +136,19 @@ impl Keyboard {
             let mut key = self.0.swap_remove(held?).1;
             key.action = KeyAction::Release;
             key.modifiers = event.modifiers;
-            return Some(key);
+            return Some(TerminalInput::Key(key));
         }
-        let input = TerminalInput::Key(event);
-        input.validate().ok()?;
-        let TerminalInput::Key(mut event) = input else {
-            return None;
-        };
-        if let Some(index) = held {
+        if held.is_some() {
             event.action = KeyAction::Repeat;
-            self.0[index].1 = event.clone();
-        } else if self.0.len() < 64 {
-            self.0.push((code, event.clone()));
         }
-        Some(event)
+        let input = TerminalInput::Key(event.clone());
+        input.validate().ok()?;
+        if let Some(index) = held {
+            self.0[index].1 = event;
+        } else if self.0.len() < 64 {
+            self.0.push((code, event));
+        }
+        Some(input)
     }
 }
 
@@ -170,9 +169,9 @@ impl S {
             return None;
         }
         pane.live()?;
-        let key = key_event(ev, tx, alt)?;
+        let key = key_event(StrokeRef::from_tx(ev, tx), tx.key_repeat(), alt)?;
         if pane.server_input {
-            let input = TerminalInput::Key(pane.keyboard.update(key, tx.physical_key(), up)?);
+            let input = pane.keyboard.update(key, tx.physical_key(), up)?;
             Some(SessionCmd::Input(id, input))
         } else if !up {
             Some(SessionCmd::Bytes(
@@ -276,7 +275,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn legacy_option_and_control_keys_follow_cursor_mode_and_modifiers() {
+    fn option_text_and_meta_use_different_bytes_and_consumed_modifiers() {
+        for (base, composed, meta, shift) in [
+            ('b', "∫", "\x1bb", false),
+            ('b', "ı", "\x1bB", true),
+            ('.', "≥", "\x1b.", false),
+            ('~', "˘", "\x1b~", false),
+        ] {
+            let mods = Mods { shift, ..Mods::ALT };
+            let ev = Event {
+                key: Key::Text(composed.into()),
+                mods,
+            };
+            let mut stroke = StrokeRef::from_event(&ev);
+            stroke.key_base = Some(base);
+            for (alt, expected) in [(true, meta), (false, composed)] {
+                let bytes = key_event(stroke, false, alt).and_then(|k| {
+                    assert_eq!(k.consumed_modifiers.contains(M::ALT), !alt);
+                    encode(&ev.key, k, Modes::default())
+                });
+                assert_eq!(bytes.as_deref(), Some(expected.as_bytes()));
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_control_and_navigation_keys_follow_cursor_mode_and_modifiers() {
         for (key, mods, bytes) in [
             (Key::Command('a'), Mods::CTRL, "\x01"),
             (Key::Command(' '), Mods::CTRL, "\0"),
@@ -297,8 +321,8 @@ mod tests {
                     application_cursor_keys: true,
                     ..Modes::default()
                 };
-                let result =
-                    key_event(&ev, &Tx::default(), alt).and_then(|k| encode(&ev.key, k, modes));
+                let result = key_event(StrokeRef::from_event(&ev), false, alt)
+                    .and_then(|k| encode(&ev.key, k, modes));
                 assert_eq!(result.as_deref(), Some(bytes.as_bytes()), "{ev:?}");
             }
         }
@@ -307,7 +331,7 @@ mod tests {
             mods: Mods::LOGO,
         };
         assert!(
-            key_event(&ev, &Tx::default(), true)
+            key_event(StrokeRef::from_event(&ev), false, true)
                 .and_then(|k| encode(&ev.key, k, Modes::default()))
                 .is_none()
         );
