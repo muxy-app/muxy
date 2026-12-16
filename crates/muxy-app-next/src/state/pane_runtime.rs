@@ -3,6 +3,7 @@ use muxy_client::{AttachedTerminal, RunGrid};
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ChannelId, ExitReason, ForegroundProcess, MetadataEvent, ServerPath, Size};
 
+use super::input::Keyboard;
 use super::messages::Damage;
 use super::{Effect, Effects, Epoch, Pending, Quitting, Request, S, Win};
 use crate::terminal::Frame;
@@ -22,6 +23,7 @@ pub(super) struct PaneRuntime {
     pub process: Option<ForegroundProcess>,
     pub directory: Option<ServerPath>,
     pub server_input: bool,
+    pub keyboard: Keyboard,
 }
 
 pub(super) enum Screen {
@@ -45,6 +47,7 @@ impl PaneRuntime {
     }
 
     pub(super) fn freeze(&mut self) {
+        self.keyboard = Keyboard::default();
         self.screen = self.screen.take().map(|screen| {
             Screen::Snapshot(match screen {
                 Screen::Live(_, terminal) => terminal.grid,
@@ -67,6 +70,7 @@ fn host(state: &AppState, id: PaneId) -> Option<Win> {
 impl S {
     pub(super) fn set_screen(&mut self, id: PaneId, screen: Screen, out: &mut Effects) {
         let pane = self.pane_runtime.entry(id).or_default();
+        pane.keyboard = Keyboard::default();
         pane.screen = Some(screen);
         pane.window = host(&self.state, id);
         out.push(Effect::Rows(id, Damage::All));
@@ -191,6 +195,14 @@ impl S {
 
     pub(super) fn sync_screens(&mut self, out: &mut Effects) {
         let visible = self.visible_panes();
+        for win in self.windows.keys().copied().collect::<Vec<_>>() {
+            if let Some(id) = self.windows[&win]
+                .focused_pane()
+                .filter(|id| !visible.contains(id))
+            {
+                self.release_keys(win, id, out);
+            }
+        }
         self.pane_runtime.retain(|&id, r| {
             if !visible.contains(&id) {
                 if let Some((epoch, channel)) = r.live() {

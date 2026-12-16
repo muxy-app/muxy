@@ -9,6 +9,7 @@ use rune::{Chord, El, Key, KeyBinding, KeyEvent, KeyPredicate, KeySequence, Keym
 
 use super::{Id, Msg, S, Win, all};
 use crate::desktop::{Desktop, dispatch};
+use crate::state::effects;
 
 const SHIFTED: &str = "~!@#$%^&*()_+{}|:\"<>?";
 const BASE: &str = "`1234567890-=[]\\;',./";
@@ -94,10 +95,19 @@ pub(crate) fn build(settings: &Settings, terminal: &TerminalBindings) -> Keymap 
     bindings.sort_by_key(|(context, alias, ..)| (std::cmp::Reverse(priority(context)), *alias));
     let mut taken: HashMap<KeySequence, Vec<&str>> = HashMap::new();
     let mut map = Keymap::new();
+    let mut prefixes = Vec::new();
     for (context, _, seq, id) in bindings {
+        if let [first, _, ..] = seq.chords() {
+            prefixes.push((*first, context));
+        }
         let earlier = taken.entry(seq.clone()).or_default();
         if earlier.contains(&context) {
             continue;
+        }
+        if id.starts_with("terminal.") {
+            earlier.extend(prefixes.iter().filter_map(|(first, scope)| {
+                (seq.chords().first() == Some(first)).then_some(*scope)
+            }));
         }
         let mut guard = context.to_owned();
         if !earlier.is_empty() {
@@ -165,19 +175,46 @@ fn apply_binding(d: &mut Desktop, win: Win, pane: PaneId, key: &KeyChord, tx: &m
     if *action == TerminalAction::Unbind {
         return false;
     }
-    dispatch(d, Msg::TerminalBinding(win, pane, action.clone()), tx);
+    send(d, Msg::TerminalBinding(win, pane, action.clone()), tx)
+}
+
+fn send(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
+    if !effects::dispatch(d, msg, tx) {
+        tx.live_only();
+    }
     true
 }
 
 pub(crate) fn terminal(mut host: El, pane: PaneId, win: Win, bindings: &TerminalBindings) -> El {
-    for key in bindings.bindings.keys() {
-        let chord = key.clone();
-        host = host.on_action_id(format!("terminal.{key}"), move |d: &mut Desktop, tx| {
-            d.model.active(win) == Some(pane)
-                && !tx.text_focused()
-                && apply_binding(d, win, pane, &chord, tx)
+    let focused =
+        move |d: &Desktop, tx: &Tx| tx.key_on_focused() && d.model.active(win) == Some(pane);
+    if !bindings.bindings.is_empty() {
+        let custom: Vec<_> = bindings
+            .bindings
+            .keys()
+            .filter_map(|key| {
+                Some((
+                    stroke(key.as_str())?,
+                    format!("terminal.{key}"),
+                    key.clone(),
+                ))
+            })
+            .collect();
+        host = host.on_key_preview(move |d: &mut Desktop, ev, tx| {
+            focused(d, tx)
+                && tx.pending_key_sequence().is_none()
+                && custom.iter().any(|(chord, id, key)| {
+                    rune::StrokeRef::from_tx(ev, tx).matches(chord, tx.key_platform())
+                        && tx.shortcut_label(id).is_some()
+                        && apply_binding(d, win, pane, key, tx)
+                })
         });
     }
+    let input = move |d: &mut Desktop, ev: &KeyEvent, tx: &mut Tx, up| {
+        d.model
+            .key_input(win, pane, ev, tx, up)
+            .is_some_and(|cmd| send(d, Msg::Session(win, cmd), tx))
+    };
     host.focusable(true)
         .key_context("TerminalPane")
         .on_action_any(Id::TextInputSelectAll.name(), |tx| {
@@ -185,13 +222,13 @@ pub(crate) fn terminal(mut host: El, pane: PaneId, win: Win, bindings: &Terminal
             true
         })
         .on_key(move |d: &mut Desktop, ev, tx| {
-            d.model.active(win) == Some(pane)
-                && !tx.text_focused()
-                && default_chord(ev).is_some_and(|key| {
+            focused(d, tx)
+                && (default_chord(ev).is_some_and(|key| {
                     !d.model.terminal.keybindings.bindings.contains_key(&key)
                         && apply_binding(d, win, pane, &key, tx)
-                })
+                }) || input(d, ev, tx, false))
         })
+        .on_key_up(move |d, ev, tx| input(d, ev, tx, true))
 }
 
 #[cfg(test)]

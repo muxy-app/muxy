@@ -45,10 +45,7 @@ fn shortcuts_open_split_and_switch_once_in_the_app_root() {
 #[test]
 fn terminal_override_replaces_line_feed_but_cannot_steal_previous_project() {
     assert_eq!(terminal_writes(""), [b"\n"]);
-    assert_eq!(
-        terminal_writes("keybindings = ['clear']"),
-        [] as [Vec<u8>; 0]
-    );
+    assert_eq!(terminal_writes("keybindings = ['clear']"), [b"\r"]);
     assert_eq!(
         terminal_writes(
             r"keybindings = ['shift+enter=text:replacement', 'ctrl+left_bracket=text:\e']"
@@ -72,7 +69,7 @@ fn terminal_writes(toml: &str) -> Vec<Vec<u8>> {
     h.take_work(LOCAL);
     let mut h = h.into_headless((900.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
-    h.rt.update(move |_, tx| tx.focus(format!("pane-{pane}"), false));
+    h.rt.window_focus(true);
     h.frame(Duration::ZERO);
     assert!(h.rt.active_key_context().has_tag("TerminalPane"));
     press(&mut h, Key::Enter, Mods::SHIFT);

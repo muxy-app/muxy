@@ -107,6 +107,10 @@ fn app(
     let title = muxy_core::release::Channel::current().app_name();
     let mut spec = AppSpec::without_init(title, size, view::view);
     spec.poll = Some(desktop::poll);
+    #[cfg(target_os = "macos")]
+    {
+        spec.on_key = Some(state::input::modifier);
+    }
     let app = App::new(spec)
         .window_options(
             WindowOptions::default()
@@ -124,6 +128,8 @@ fn app(
             rune::QuitResponse::Defer
         })
         .on_quit(desktop::on_quit);
+    #[cfg(target_os = "macos")]
+    let app = app.modifier_keys();
     let app = launch::install(commands::menu::install(app, &settings.keymap));
     #[cfg(feature = "grid-profile")]
     let app = if std::env::var_os("MUXY_FRAME_LOG").is_some() {

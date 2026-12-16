@@ -258,7 +258,12 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
         host = host.child(paint.view((win, id), &appearance, frame));
         if d.model.live_grid(id).is_some() {
             let focus = (ui.focused_pane() == Some(id)).then_some(&d.model.cursor_opacity);
-            host = host.child(paint.cursor.view(&paint.cache.borrow(), frame, focus, opts));
+            host = host.child(paint.cursor.view(
+                &paint.cache.borrow(),
+                frame,
+                focus,
+                &d.model.terminal,
+            ));
         }
     }
     host

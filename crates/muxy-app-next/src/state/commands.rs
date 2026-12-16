@@ -72,6 +72,10 @@ impl S {
                 TerminalAction::Text(bytes) => {
                     out.push(Msg::Session(win, SessionCmd::Bytes(pane, bytes)).dispatch());
                 }
+                TerminalAction::ClearScreen => {
+                    let input = muxy_protocol::TerminalInput::ClearScreen;
+                    out.push(Msg::Session(win, SessionCmd::Input(pane, input)).dispatch());
+                }
                 TerminalAction::IncreaseFontSize(_)
                 | TerminalAction::DecreaseFontSize(_)
                 | TerminalAction::ResetFontSize => {

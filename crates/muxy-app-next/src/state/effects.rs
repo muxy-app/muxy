@@ -308,7 +308,7 @@ impl Runner {
                     snapshot.project, snapshot.active
                 ),
             ),
-            Effect::Rows(..) | Effect::RedrawShared => {}
+            Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }
         None
     }
@@ -338,6 +338,11 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                 redraw |= mounted.replace(win).is_some_and(|previous| previous != win);
             }
             continue;
+        }
+        if let Effect::Focus(Win::Main, id) = effect
+            && crate::desktop::primary(tx)
+        {
+            tx.focus(format!("pane-{id}"), false);
         }
         if matches!(effect, Effect::Quit) {
             d.paint.clear();

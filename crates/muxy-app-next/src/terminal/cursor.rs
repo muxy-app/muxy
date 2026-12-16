@@ -1,4 +1,4 @@
-use muxy_app_core::settings::TerminalOptions;
+use muxy_app_core::settings::TerminalSettings;
 use muxy_client::RunGrid;
 use muxy_protocol::{Cursor, CursorShape, Run};
 use rune::{El, ImePurpose, Live, el, grid};
@@ -63,9 +63,10 @@ impl Overlay {
         cache: &Cache,
         frame: Frame,
         focus: Option<&Live<f32>>,
-        opts: &TerminalOptions,
+        settings: &TerminalSettings,
     ) -> El {
         let Some(c) = self.cursor else { return el() };
+        let opts = &settings.options;
         let a = &cache.appearance;
         let (w, h) = (a.font.width, a.font.height);
         let scale = f32::from_bits(a.scale);
@@ -80,6 +81,9 @@ impl Overlay {
                 el().absolute(0.0, 0.0)
                     .size(scale.recip(), h)
                     .ime_cursor()
+                    .ime_option_as_alt_mode(crate::state::input::option_mode(
+                        settings.macos_option_as_alt,
+                    ))
                     .ime_purpose(ImePurpose::Terminal),
             );
         }

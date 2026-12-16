@@ -42,6 +42,7 @@ pub(crate) struct WindowUi {
     pub(super) prompts: VecDeque<(DialogId, super::projects::Prompt)>,
     pub(super) logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
     active: bool,
+    pub(super) option: [bool; 2],
     focus: Target,
     pub(super) overlay: Option<Overlay>,
     pub(super) composer: Option<Composer>,
@@ -71,7 +72,11 @@ enum Target {
 pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> Changed {
     match cmd {
         WindowCmd::Activate(active) => {
-            s.windows.entry(win).or_default().active = active;
+            let ui = s.windows.entry(win).or_default();
+            ui.active = active;
+            if !active {
+                ui.option = [false; 2];
+            }
             if active {
                 out.push(Effect::ReloadTerminal);
                 s.project_command(win, super::messages::ProjectCmd::Refresh, out);
@@ -119,8 +124,15 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
         ui.focus = active
             .filter(|_| ui.active && !ui.modal())
             .map_or(Target::Root, Target::Terminal);
-        if let Some(id) = ui.focused_pane().filter(|id| Some(*id) != previous) {
-            s.reclaim_size(id, out);
+        let current = ui.focused_pane();
+        if current != previous {
+            if let Some(id) = previous {
+                s.release_keys(win, id, out);
+            }
+            if let Some(id) = current {
+                out.push(Effect::Focus(win, id));
+                s.reclaim_size(id, out);
+            }
         }
     }
 }

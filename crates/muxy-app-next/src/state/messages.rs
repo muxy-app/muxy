@@ -91,6 +91,7 @@ pub(super) enum Effect {
     Send(Epoch, Box<Work>),
     Startup(Epoch, PaneId, ChannelId, String),
     Rows(PaneId, Damage),
+    Focus(Win, PaneId),
     Dispatch(Box<Msg>),
     Pick(Win, Picker, Option<PathBuf>),
     CreateFolder(Win, PathBuf),

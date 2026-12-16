@@ -80,7 +80,12 @@ impl S {
                 self.reclaim_size(pane, out);
                 self.write(
                     pane,
-                    |c, server| server.then_some(Work::TerminalInput(c, input)),
+                    |c, server| match input {
+                        muxy_protocol::TerminalInput::ClearScreen if !server => {
+                            Some(Work::ClearScreen(c))
+                        }
+                        _ => server.then_some(Work::TerminalInput(c, input)),
+                    },
                     out,
                 );
             }
