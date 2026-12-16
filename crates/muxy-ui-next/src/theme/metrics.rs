@@ -73,6 +73,10 @@ impl Metrics {
         space_20 = 20.0;
         space_24 = space::S6;
         space_32 = 32.0;
+        sidebar_collapsed = 44.0;
+        sidebar_expanded = 270.0;
+        sidebar_min = 180.0;
+        sidebar_max = 480.0;
         scrollbar_width = 7.0;
         number_width = 72.0;
         menu_width = 192.0;

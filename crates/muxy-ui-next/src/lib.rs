@@ -25,10 +25,10 @@ pub use overlay::{
     MenuMark, MenuState, OverlayStack, Popover, Toast, ToastRegion, in_window_popup_menus,
 };
 pub use picker::{Picker, PickerEvent, PickerFilter, PickerRow, PickerState, PickerTab};
-pub use rune_kit::{Divider, Placement};
+pub use rune_kit::{Divider, Kit, Placement};
 pub use status::{ContentState, Status};
 pub use text::{Text, Tooltip, help_look};
-pub use theme::{DEFAULT_WINDOW_SIZE, GRID_CELL, GRID_TEXT, project_list};
+pub use theme::{DEFAULT_WINDOW_SIZE, GRID_CELL, GRID_TEXT};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {

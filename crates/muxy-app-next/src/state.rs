@@ -50,7 +50,7 @@ pub(crate) struct S {
     existing_sessions: HashMap<ProjectId, Listing>,
     pending_folders: Vec<PathBuf>,
     pending_remote: Option<RemoteIntent>,
-    windows: HashMap<Win, WindowUi>,
+    pub(crate) windows: HashMap<Win, WindowUi>,
     close_request: Option<CloseRequest>,
     flushing: HashSet<ServerId>,
     quitting: Quitting,

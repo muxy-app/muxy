@@ -17,6 +17,20 @@ pub(super) enum Prompt {
 }
 
 impl S {
+    fn folder_action(&self, id: ProjectId, reveal: bool) -> Option<Effect> {
+        let p = self
+            .state
+            .project(id)
+            .filter(|p| p.status() == ProjectStatus::Available)?;
+        if reveal {
+            p.server_id
+                .is_local()
+                .then(|| Effect::Reveal(p.directory.clone()))
+        } else {
+            Some(Effect::Copy(p.directory.to_string_lossy().into_owned()))
+        }
+    }
+
     pub(super) fn project_command(&mut self, win: Win, cmd: ProjectCmd, out: &mut Effects) {
         use ProjectCmd::{
             Add, CreateFolder, Edit, Import, Move, OpenFolder, OpenFolders, PickFolder, PickLogo,
@@ -27,6 +41,8 @@ impl S {
         }
         let local = ServerId::local();
         match cmd {
+            ProjectCmd::CopyPath(id) => out.extend(self.folder_action(id, false)),
+            ProjectCmd::RevealPath(id) => out.extend(self.folder_action(id, true)),
             Select(project) => {
                 if let Some(id) = self.state.project_server(project)
                     && self.servers.contains_key(&id)

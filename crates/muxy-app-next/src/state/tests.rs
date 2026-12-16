@@ -582,7 +582,7 @@ fn attached_split() -> (Harness, PaneId, PaneId) {
     let (s, left, right) = split();
     let mut h = ready(s, &[42, 43]);
     for (pane, channel, id) in [(left, 1, 42), (right, 2, 43)] {
-        h.session(SessionCmd::Attach(pane, SIZE));
+        h.session(Viewport(pane, SIZE));
         h.local(attached(pane, session(id), channel, false));
     }
     h.take_work(LOCAL);

@@ -83,6 +83,7 @@ pub(super) enum Effect {
     Pick(Win, Picker, Option<PathBuf>),
     CreateFolder(Win, PathBuf),
     Copy(String),
+    Reveal(PathBuf),
     Save(Edit),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
@@ -165,6 +166,8 @@ pub(crate) enum SessionCmd {
 #[allow(dead_code, reason = "The workspace dispatches project actions")]
 pub(crate) enum ProjectCmd {
     Select(ProjectId),
+    CopyPath(ProjectId),
+    RevealPath(ProjectId),
     OpenFolders(Vec<PathBuf>),
     OpenFolder(PathBuf),
     Add(ServerId, PathBuf),

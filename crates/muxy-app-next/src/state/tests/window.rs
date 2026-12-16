@@ -127,3 +127,125 @@ fn unrepresentable_bounds_use_the_display_limited_default() {
     );
     assert_eq!(saved.size, (1100.0, 900.0));
 }
+
+#[test]
+fn restored_workspace_keeps_the_selected_tab_and_nested_session_splits() {
+    let state = crate::test_support::restore_fixture().expect("restore");
+    let space = state.active_workspace().expect("workspace");
+    assert_eq!(space.projects.len(), 2);
+    let name = space.name.clone();
+    let project = state.current_project().expect("selection");
+    let selected = state.window().selected_tab[&project.id];
+    let other = project
+        .tabs
+        .iter()
+        .find(|t| t.id != selected)
+        .expect("other tab")
+        .id;
+    let second = state
+        .projects()
+        .iter()
+        .find(|p| p.id != project.id)
+        .expect("other project");
+    let (next, third) = (second.id, second.tabs[0].id);
+    let mut h = Harness::new(stub_boot(state)).into_headless((1200.0, 800.0), rune::Env::default());
+    h.frame(Duration::ZERO);
+    let tree = h.rt.accessibility_tree();
+    let nodes = || tree.nodes.iter().map(|(_, n)| n);
+    assert!(nodes().any(|n| n.label() == Some(&name)));
+    let panes: Vec<_> = nodes()
+        .filter(|n| n.author_id().is_some_and(|id| id.starts_with("pane-")))
+        .collect();
+    assert_eq!(panes.len(), 3);
+    let pane = |title| {
+        let node = panes
+            .iter()
+            .find(|n| n.label() == Some(title))
+            .expect("restored session");
+        let center = h.rt.find(node.author_id().expect("id")).expect("visible");
+        (center, node.bounds().expect("pane bounds"))
+    };
+    let ((x, _), left) = pane("Editor");
+    let ((right, y), top) = pane("Build");
+    let ((lower_x, lower_y), bottom) = pane("Tests");
+    assert!(x < right && x < lower_x && y < lower_y);
+    assert!((left.width() / (left.width() + top.width()) - 0.6).abs() < 0.01);
+    assert!((top.height() / (top.height() + bottom.height()) - 0.4).abs() < 0.01);
+    for (action, expected) in [
+        (Msg::Tab(Win::Main, TabCmd::Select(other)), other),
+        (Msg::Project(Win::Main, ProjectCmd::Select(next)), third),
+    ] {
+        h.post(action);
+        h.frame(Duration::ZERO);
+        assert!(h.rt.find(&format!("tab-{expected}")).is_some());
+        assert!(h.rt.find(&format!("tab-{selected}")).is_none());
+    }
+}
+
+#[test]
+fn window_drag_excludes_the_restored_panes() {
+    let state = crate::test_support::restore_fixture().expect("restore");
+    let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), rune::Env::default());
+    h.frame(Duration::ZERO);
+    for (key, drag) in [("tab-strip", true), ("workspace-content", false)] {
+        let (x, y) = h.rt.find(key).expect("target");
+        h.rt.pointer_move(x, y);
+        h.rt.pointer_down(x, y);
+        h.rt.pointer_move(x + 20.0, y);
+        assert_eq!(
+            h.rt.take_titlebar_action(),
+            drag.then_some(rune::TitlebarAction::Drag)
+        );
+        assert!(h.rt.take_resize_action().is_none());
+        h.rt.pointer_up(x + 20.0, y);
+    }
+}
+
+#[test]
+fn restored_sessions_are_running_even_when_excluded_from_the_available_list() {
+    use muxy_protocol::SessionStatus;
+
+    let (state, left, right) = split();
+    let mut h = ready(state, &[42]);
+    h.local(listing(h.current().id, 1, vec![]));
+    assert_eq!(h.desktop.model.session_status(left), SessionStatus::Live);
+    assert_eq!(
+        h.desktop.model.session_status(right),
+        SessionStatus::Starting
+    );
+}
+
+#[test]
+fn moving_between_scales_keeps_the_logical_frame_and_latest_origin() {
+    let mut h = Harness::new(stub_boot(empty()));
+    let mut tx = rune::Tx::default();
+    let mut placement = rune::WindowPlacement {
+        position: (-500, -250),
+        content_size: (1250, 750),
+        scale: 1.25,
+        ..Default::default()
+    };
+    crate::desktop::on_placement(&mut h.desktop, placement, &mut tx);
+    let first = h.state().window().bounds.expect("first display");
+    placement.position = (120, 80);
+    placement.content_size = (2000, 1200);
+    placement.scale = 2.0;
+    crate::desktop::on_placement(&mut h.desktop, placement, &mut tx);
+    h.advance(Duration::from_secs(1));
+    let second = h.saved().window().bounds.expect("second display");
+    assert_eq!((second.width, second.height), (first.width, first.height));
+    assert_eq!((second.x - first.x, second.y - first.y), (460.0, 240.0));
+}
+
+#[test]
+fn undersized_saved_window_keeps_its_valid_dimension_and_position() {
+    let bounds = muxy_app_core::WindowBounds {
+        x: -300.0,
+        y: 145.0,
+        width: 1.0,
+        height: 750.0,
+    };
+    let launch = crate::launch(Some(bounds), [900.0, 600.0], None);
+    assert_eq!(launch.size, (muxy_ui_next::theme::MIN_WINDOW_SIZE.0, 750.0));
+    assert_eq!(launch.position, Some((bounds.x, bounds.y)));
+}

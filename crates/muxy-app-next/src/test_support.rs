@@ -38,14 +38,44 @@ fn boot(state: AppState, servers: Vec<ServerEntry>, profile: &Path, requests: Re
 }
 
 #[cfg(feature = "tooling")]
-pub(crate) fn empty_boot() -> Result<Boot, AppError> {
+pub(crate) fn tooling_boot() -> Result<Boot, AppError> {
     let profile = muxy_desktop_core::test_support::directory();
-    Ok(boot(
-        AppState::bootstrap()?,
-        Vec::new(),
-        &profile,
-        Requests::default(),
-    ))
+    let state = if std::env::var_os("MUXY_RESTORE_FIXTURE").is_some() {
+        restore_fixture()?
+    } else {
+        AppState::bootstrap()?
+    };
+    Ok(boot(state, Vec::new(), &profile, Requests::default()))
+}
+
+pub(crate) fn restore_fixture() -> Result<AppState, AppError> {
+    use muxy_app_core::{Branch, Direction, store};
+    use muxy_desktop_core::test_support::directory;
+    let mut state = AppState::bootstrap()?;
+    let local = ServerId::local();
+    let space = state.create_workspace("Studio")?;
+    let docs = state.add_project(local, directory())?;
+    state.set_workspace_member(space, docs, true)?;
+    state.open_terminal_tab(docs)?;
+    let app = state.add_project(local, directory())?;
+    state.set_workspace_member(space, app, true)?;
+    state.select_workspace(Some(space))?;
+    state.open_terminal_tab(app)?;
+    let tab = state.open_terminal_tab(app)?;
+    let left = state
+        .window()
+        .active_pane
+        .ok_or_else(|| AppError::InvalidState("missing fixture pane".into()))?;
+    let top = state.split_pane(left, Direction::Right)?;
+    let bottom = state.split_pane(top, Direction::Down)?;
+    state.set_ratio(tab, &[], 0.6)?;
+    state.set_ratio(tab, &[Branch::Second], 0.4)?;
+    for (pane, title) in [(left, "Editor"), (top, "Build"), (bottom, "Tests")] {
+        state.set_pane_title(pane, title)?;
+    }
+    let file = directory().join("desktop-state.json");
+    store::save(&file, &state)?;
+    store::load(file)
 }
 
 #[cfg(test)]

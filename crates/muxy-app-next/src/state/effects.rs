@@ -178,6 +178,11 @@ impl Runner {
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
             Effect::Copy(text) => tx.copy(text),
+            Effect::Reveal(path) => {
+                if let Err(error) = tx.reveal_path(path) {
+                    return Some(Msg::EditFailed(super::EditError::Change(error.to_string())));
+                }
+            }
             Effect::Dispatch(msg) => return Some(*msg),
             Effect::Pick(win, picker, directory) => {
                 let options = rune::FileDialogOptions {

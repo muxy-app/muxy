@@ -101,7 +101,7 @@ fn run() -> Result<(), String> {
     let headless = rune::is_headless();
     #[cfg(feature = "tooling")]
     if headless && std::env::var_os("MUXY_DIR").is_none() {
-        let boot = test_support::empty_boot().map_err(|error| error.to_string())?;
+        let boot = test_support::tooling_boot().map_err(|error| error.to_string())?;
         return app(&boot.state, &boot.settings, &[])
             .init(move || Desktop::new(boot, Clock::Manual(Duration::ZERO), None))
             .try_run();

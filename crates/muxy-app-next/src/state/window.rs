@@ -1,9 +1,9 @@
 use std::collections::VecDeque;
 
 use muxy_app_core::settings::CloseBehavior;
-use muxy_app_core::{PaneId, ServerId, TabId, TabWindowId};
+use muxy_app_core::{PaneId, ProjectStatus, ServerId, Tab, TabId, TabWindowId};
 use muxy_desktop_core::boot::CloseCheckId;
-use muxy_protocol::SessionId;
+use muxy_protocol::{SessionId, SessionStatus};
 
 use super::messages::{Changed, Effect, WindowCmd};
 use super::{Effects, S};
@@ -32,14 +32,15 @@ pub(super) struct CloseRequest {
 }
 
 #[derive(Default)]
-pub(super) struct WindowUi {
-    pub next_dialog: u64,
-    pub prompts: VecDeque<(DialogId, super::projects::Prompt)>,
-    pub logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
+pub(crate) struct WindowUi {
+    pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],
+    pub(super) next_dialog: u64,
+    pub(super) prompts: VecDeque<(DialogId, super::projects::Prompt)>,
+    pub(super) logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
     active: bool,
     focus: Target,
-    pub overlay: Option<Overlay>,
-    pub composer: Option<Composer>,
+    pub(super) overlay: Option<Overlay>,
+    pub(super) composer: Option<Composer>,
 }
 
 #[allow(dead_code, reason = "Overlay coverage is set by the workspace")]
@@ -142,14 +143,16 @@ impl WindowUi {
 }
 
 impl S {
-    pub(crate) fn main_tab(&self) -> Option<&muxy_app_core::Tab> {
-        let project = self.state.current_project()?;
+    pub(crate) fn main_tab(&self) -> Option<&Tab> {
+        let project = self
+            .state
+            .current_project()
+            .filter(|p| p.status() != ProjectStatus::Missing)?;
         let id = self.state.window().selected_tab.get(&project.id)?;
-        project.tabs.iter().find(|tab| {
-            tab.id == *id
-                && !tab.detached()
-                && project.status() != muxy_app_core::ProjectStatus::Missing
-        })
+        project
+            .tabs
+            .iter()
+            .find(|tab| tab.id == *id && !tab.detached())
     }
 
     pub(super) fn window_title(&self) -> String {
@@ -163,5 +166,53 @@ impl S {
             ("", project) => project.to_owned(),
             (tab, project) => format!("{tab} — {project}"),
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ServerStatus {
+    Connected,
+    Connecting,
+    Disconnected,
+    Stopping,
+    Restarting,
+}
+
+impl S {
+    pub(crate) fn server_status(&self, id: ServerId) -> ServerStatus {
+        match self.servers.get(&id) {
+            Some(s) if s.stopping => ServerStatus::Stopping,
+            Some(s) if s.restarting.is_some() => ServerStatus::Restarting,
+            Some(s) if s.ready() => ServerStatus::Connected,
+            Some(s) if !s.disconnected() => ServerStatus::Connecting,
+            _ => ServerStatus::Disconnected,
+        }
+    }
+
+    pub(crate) fn has_viewport(&self, id: PaneId) -> bool {
+        self.pane_runtime
+            .get(&id)
+            .is_some_and(|p| p.viewport.is_some())
+    }
+
+    pub(crate) fn session_status(&self, id: PaneId) -> SessionStatus {
+        if let Some(pane) = self.pane_runtime.get(&id) {
+            if pane.retained {
+                return SessionStatus::Ended;
+            }
+            if pane.live().is_some() {
+                return SessionStatus::Live;
+            }
+        }
+        let Some((server, _)) = self.state.pane_session(id) else {
+            return SessionStatus::Starting;
+        };
+        let Some(server) = self.servers.get(&server).filter(|s| s.ready()) else {
+            return SessionStatus::Unavailable;
+        };
+        if self.pending.contains_key(&id) || server.catalog.restore.is_some() {
+            return SessionStatus::Starting;
+        }
+        SessionStatus::Live
     }
 }
