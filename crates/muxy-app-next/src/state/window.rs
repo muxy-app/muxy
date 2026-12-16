@@ -44,6 +44,7 @@ pub(crate) struct WindowUi {
     pub(super) logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
     active: bool,
     pub(super) option: [bool; 2],
+    pub(super) swipe: super::mouse::Swipe,
     pub(super) composition: super::input::Composition,
     focus: Target,
     pub(super) overlay: Option<Overlay>,

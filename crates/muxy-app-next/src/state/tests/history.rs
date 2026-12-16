@@ -602,3 +602,37 @@ fn live_animation_preserves_outgoing_order_caps_lag_and_drops_stale_rows() {
     );
     assert_eq!(show(&mut h, 105, Some(502), false), "105");
 }
+
+#[test]
+fn horizontal_swipe_cycles_once_across_tabs_but_diagonal_scrolls() {
+    use rune::{
+        GesturePhase::{Began, Moved},
+        WheelEvent,
+    };
+    let (mut h, first, x, y, _) = with_history(0);
+    let wheel = |h: &mut crate::test_support::Headless, dx, dy, phase, momentum, time, enabled| {
+        h.rt.state.model.terminal.options.swipe_switches_tabs = enabled;
+        h.rt.wheel_event(
+            WheelEvent::new(dx, dy)
+                .precise(true)
+                .phase(phase)
+                .momentum(momentum)
+                .time(Some(time))
+                .at(x + 30.0, y + 30.0),
+        );
+        h.frame(Duration::from_millis(16));
+        active(&h.rt.state.model.state)
+    };
+    assert_eq!(wheel(&mut h, -120.0, 0.0, Began, false, 0.0, false), first);
+    assert_eq!(wheel(&mut h, -110.0, 80.0, Began, false, 0.1, true), first);
+    assert!(input::runtime(&mut h).scroll.offset > 0.0);
+    h.post(Msg::Tab(Win::Main, TabCmd::New));
+    h.frame(Duration::ZERO);
+    let second = active(&h.rt.state.model.state);
+    h.post(Msg::Tab(Win::Main, TabCmd::Cycle(false)));
+    h.frame(Duration::ZERO);
+    assert_eq!(wheel(&mut h, -70.0, 0.0, Began, false, 0.2, true), first);
+    assert_eq!(wheel(&mut h, -30.0, 0.0, Moved, false, 0.3, true), second);
+    assert_eq!(wheel(&mut h, -150.0, 0.0, Began, true, 0.4, true), second);
+    assert_eq!(wheel(&mut h, 110.0, 0.0, Moved, false, 0.9, true), first);
+}

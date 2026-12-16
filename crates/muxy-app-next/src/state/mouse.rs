@@ -7,6 +7,31 @@ use super::{Effects, Msg, S, Win, effects, input, messages::SessionCmd};
 use crate::desktop::Desktop;
 
 #[derive(Default)]
+pub(super) struct Swipe {
+    last: f64,
+    dx: f32,
+    travel_y: f32,
+    fired: bool,
+}
+
+impl Swipe {
+    fn feed(&mut self, p: &rune::WheelEvent) -> Option<bool> {
+        let now = p.time.unwrap_or_default();
+        if !p.momentum && (p.phase == rune::GesturePhase::Began || now - self.last > 0.3) {
+            *self = Self::default();
+        }
+        self.last = now;
+        self.dx += p.dx;
+        self.travel_y += p.dy.abs();
+        if self.fired || self.dx.abs() < 90.0 || self.dx.abs() < self.travel_y * 2.0 {
+            return None;
+        }
+        self.fired = true;
+        Some(self.dx < 0.0)
+    }
+}
+
+#[derive(Default)]
 pub(super) struct Mouse {
     hover: Option<[f32; 2]>,
     drag: Option<(MouseButton, bool)>,
@@ -119,6 +144,20 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
             );
         })
         .on_wheel(move |d: &mut Desktop, p, tx| {
+            if d.model.terminal.options.swipe_switches_tabs
+                && p.ticks.is_none()
+                && p.ticks_x.is_none()
+                && p.unrouted_dy.is_none()
+            {
+                let tracker = &mut d.model.windows.entry(Win::Main).or_default().swipe;
+                if let Some(next) = tracker.feed(&p) {
+                    effects::dispatch(d, Msg::Tab(Win::Main, super::tabs::TabCmd::Cycle(next)), tx);
+                    return true;
+                }
+                if tracker.fired {
+                    return true;
+                }
+            }
             let options = &d.model.terminal.options;
             let pixels = p.unrouted_dy.unwrap_or(p.dy);
             let delta = p.ticks.map_or(pixels / ch * options.scroll_precision, |n| {
