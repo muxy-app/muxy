@@ -17,6 +17,7 @@ pub(crate) mod floating;
     reason = "The settings fields in P11a supply the destination slot"
 )]
 pub(crate) mod font_picker;
+mod git;
 mod images;
 pub(crate) mod input;
 mod layouts;
@@ -85,6 +86,8 @@ pub(crate) struct S {
     blink: Option<(PaneId, muxy_protocol::Cursor)>,
     pub(crate) cursor_opacity: rune::Live<f32>,
     pub(crate) proxy: Option<ProxySettings>,
+    pending_git: HashMap<ProjectId, git::Pending>,
+    select_child: Option<(Epoch, ProjectId, Option<ProjectId>)>,
     layouts: layouts::Layouts,
     pub(crate) status: chrome::Status,
     pub(crate) update_status: Option<(String, bool)>,
@@ -208,6 +211,8 @@ impl S {
             blink: None,
             cursor_opacity: rune::Live::new(1.0),
             proxy,
+            pending_git: HashMap::new(),
+            select_child: None,
             layouts: layouts::Layouts::default(),
             status: chrome::Status::default(),
             update_status: None,
@@ -363,6 +368,7 @@ fn changes_focus(msg: &Msg) -> bool {
         Msg::Start
             | Msg::Modal(..)
             | Msg::Route(_)
+            | Msg::Git(_)
             | Msg::Sidebar(_)
             | Msg::Server(_)
             | Msg::Project(..)
@@ -407,6 +413,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Scanned(epoch, root, prune) => s.scanned(epoch, root, prune, out),
         Msg::RetryPr => s.retry_pr(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
+        Msg::Git(change) => change(s, out),
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(&app), out),
         Msg::Openers(settings) => s.settings.openers = *settings,

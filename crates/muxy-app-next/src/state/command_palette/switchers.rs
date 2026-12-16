@@ -1,5 +1,4 @@
-use muxy_desktop_core::boot::Work;
-use muxy_protocol::{GitAction, GitRequest, SessionId};
+use muxy_protocol::{GitAction, SessionId};
 use muxy_ui_next::{Button, ButtonKind, ContentState, Size, Text};
 use rune::row;
 
@@ -234,6 +233,8 @@ impl S {
         use muxy_protocol::ProjectMutation::{Create, Delete, DeleteIfIdle, PruneWorktree};
         if id == parent {
             return None;
+        } else if self.pending_git.contains_key(&id) {
+            return Some(tr!("Removing worktree").into_owned());
         }
         self.state
             .project_intents(self.state.project_server(id)?)
@@ -281,13 +282,12 @@ impl S {
                 Msg::Project(win, ProjectCmd::Remove(id))
             }
             Id::RemoveProject => {
-                let Some(server) = self.servers.get(&p.server_id).filter(|s| s.ready()) else {
-                    return;
-                };
-                out.push(server.epoch(p.server_id).send(Work::Git(GitRequest {
-                    project: id,
-                    action: GitAction::InspectRemoval,
-                })));
+                self.git(
+                    id,
+                    GitAction::InspectRemoval,
+                    crate::state::git::Next::Inspect(win, false),
+                    out,
+                );
                 self.palette_event(win, None, out);
                 return;
             }

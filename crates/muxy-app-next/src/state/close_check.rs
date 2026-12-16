@@ -248,6 +248,9 @@ impl S {
                     },
                     _ => Answer::Name(name),
                 },
+                DialogAnswer::Chosen { checked: true, .. } if matches!(prompt, Prompt::Git(_)) => {
+                    Answer::Checked
+                }
                 DialogAnswer::Chosen { checked, .. } => {
                     if checked
                         && matches!(prompt, Prompt::Close)
@@ -304,6 +307,7 @@ impl S {
                 }
                 dialog
             }
+            Prompt::Git(q) => q.1.clone(),
             Prompt::Background => Dialog::confirm(
                 tr!("Allow Muxy to Run in the Background?"),
                 tr!(

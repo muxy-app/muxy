@@ -28,6 +28,7 @@ pub(crate) enum Msg {
     File(Box<super::command_palette::FileChoice>),
     Remember(Win),
     FileRule(Option<String>, muxy_app_core::opener::FileRule),
+    Git(super::git::Change),
     RetryPr,
     Scanned(Epoch, ProjectId, Vec<super::worktrees::Child>),
     Layouts(ProjectId),
@@ -133,6 +134,7 @@ pub(super) enum Effect {
     Rows(PaneId, Damage),
     Focus(Win, PaneId),
     SaveQuickTheme,
+    SaveWorktrees,
     FocusField(String),
     Files(Epoch, FileJob),
     ResolveLink(std::sync::Arc<super::links::Candidate>),
@@ -274,6 +276,7 @@ pub(crate) enum ProjectCmd {
 pub(crate) enum Answer {
     Name(String),
     Confirm,
+    Checked,
     Cancel,
     Restore(usize),
 }

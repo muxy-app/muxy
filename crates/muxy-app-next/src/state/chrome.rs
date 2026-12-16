@@ -197,9 +197,6 @@ const PR: GitAction = GitAction::PullRequest(GitPullRequestAction::Info);
 impl Status {
     pub(super) fn update(&mut self, epoch: Epoch, update: Update, out: &mut Effects) {
         match update {
-            Update::Git { request, result } => {
-                self.git(epoch, request, result, out);
-            }
             Update::ProjectLayouts {
                 project,
                 request,
@@ -230,7 +227,7 @@ impl Status {
         })));
     }
 
-    fn git(
+    pub(super) fn git(
         &mut self,
         epoch: Epoch,
         request: GitRequest,

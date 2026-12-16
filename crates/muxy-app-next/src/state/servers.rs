@@ -328,6 +328,12 @@ impl S {
                 runtime.exit = None;
             }
         }
+        self.pending_git.retain(|_, p| p.epoch.server != id);
+        self.select_child.take_if(|v| v.0.server == id);
+        for ui in self.windows.values_mut() {
+            ui.prompts
+                .retain(|(_, p)| !matches!(p, super::projects::Prompt::Git(q) if q.0.server==id));
+        }
         self.forget_link(id);
         self.state.forget_remote_statuses(id);
         self.forget_requests(id);

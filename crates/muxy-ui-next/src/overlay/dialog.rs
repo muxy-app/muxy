@@ -16,7 +16,7 @@ use crate::{
     theme::Metrics,
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct DialogButton {
     pub label: String,
     pub kind: ButtonKind,
@@ -40,7 +40,7 @@ pub enum DialogStyle {
     Critical,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Dialog {
     pub style: DialogStyle,
     pub title: String,

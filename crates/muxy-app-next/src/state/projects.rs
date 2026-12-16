@@ -13,6 +13,7 @@ use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
     Background,
+    Git(Box<super::git::Confirmation>),
     Password(super::Epoch),
     NewWorkspace(Option<ProjectId>),
     RenameWorkspace(WorkspaceId),
@@ -279,6 +280,18 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
+            (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked))
+                if self.server(q.0).is_some_and(|s| s.ready()) =>
+            {
+                let super::git::Confirmation(_, _, id, mut action, next) = *q;
+                if let muxy_protocol::GitAction::Worktree(intent) = &mut action {
+                    if !matches!(a, Answer::Checked) {
+                        intent.options = None;
+                    }
+                    self.leave_child(id, out);
+                }
+                self.git(id, action, next, out);
+            }
             (Prompt::NewWorkspace(project), Answer::Name(name)) => {
                 super::transact(out, Then::Changed, move |s| {
                     let id = s.create_workspace(name.trim())?;
@@ -332,6 +345,7 @@ impl S {
             }
             (Prompt::Remove(project), Answer::Confirm) => {
                 if let Some(id) = self.state.project_server(project) {
+                    self.leave_child(project, out);
                     super::transact(out, Then::Removed(id), move |state| {
                         for session in state.remove_project(project)? {
                             state.queue_discard(id, session);

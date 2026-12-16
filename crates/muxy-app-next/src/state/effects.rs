@@ -373,6 +373,13 @@ impl Runner {
             Effect::ResolveLink(c) => return super::links::resolve(self, model, c),
             Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
+            Effect::SaveWorktrees => {
+                return opened(
+                    model
+                        .settings
+                        .save_worktrees(&self.state_path.with_file_name("settings.toml")),
+                );
+            }
             Effect::SaveQuickTheme => {
                 return opened(
                     model

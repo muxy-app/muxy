@@ -258,6 +258,7 @@ impl S {
     fn catalog_ready(&mut self, id: ServerId, out: &mut Effects) {
         use super::RemoteIntent::{AddProject, HomeTab, NewTab};
         self.scan_all(id, out);
+        self.select_created(self.servers[&id].epoch(id), out);
         if id.is_local()
             && std::mem::take(&mut self.fresh_launch)
             && !self.state.projects().iter().any(|p| !p.tabs.is_empty())

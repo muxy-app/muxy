@@ -40,9 +40,10 @@ impl S {
                     }
                 }
             }
-            Update::Git { .. } | Update::ProjectLayouts { .. } | Update::ProjectLayout { .. }
-                if server.ready() =>
-            {
+            Update::Git { request, result } if server.ready() => {
+                self.git_reply(epoch, request, result, out)
+            }
+            Update::ProjectLayouts { .. } | Update::ProjectLayout { .. } if server.ready() => {
                 self.layout_update(epoch, update, out);
             }
             Update::Catalog(result) => self.catalog(epoch, result, out),

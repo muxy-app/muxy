@@ -73,7 +73,7 @@ impl S {
         );
     }
 
-    fn layout_target(&self, project: ProjectId) -> Option<(Epoch, &Project)> {
+    pub(super) fn project_target(&self, project: ProjectId) -> Option<(Epoch, &Project)> {
         let p = self.state.project(project)?;
         let server = self.servers.get(&p.server_id)?;
         (server.ready() && p.status() == ProjectStatus::Available)
@@ -81,7 +81,7 @@ impl S {
     }
 
     pub(super) fn open_layouts(&mut self, project: ProjectId, out: &mut Effects) {
-        let Some((epoch, p)) = self.layout_target(project) else {
+        let Some((epoch, p)) = self.project_target(project) else {
             return;
         };
         let request = attach_tag();
@@ -188,7 +188,7 @@ impl S {
         let directory = std::mem::take(&mut self.layouts).directory;
         out.push(Effect::RedrawShared);
         let Some((_, p)) = self
-            .layout_target(project)
+            .project_target(project)
             .filter(|(e, p)| *e == epoch && p.directory == directory)
         else {
             return;
@@ -218,7 +218,7 @@ impl S {
             ..
         } = change;
         if self
-            .layout_target(project)
+            .project_target(project)
             .is_none_or(|(e, p)| e != epoch || p.directory != directory || panes(p) != expected)
         {
             self.fail(
