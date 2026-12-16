@@ -7,6 +7,8 @@ use rune_kit::{Combobox, ComboboxOption, ComboboxState, Select, SelectState};
 #[derive(Default)]
 pub(super) struct Samples {
     name: TextEdit,
+    recorder: muxy_ui_next::ShortcutRecorder,
+    chord: String,
     size: rune_kit::NumberFieldState,
     shell: String,
     font: Option<String>,
@@ -17,6 +19,7 @@ pub(super) struct Samples {
 impl Samples {
     pub(super) fn new() -> Self {
         Self {
+            chord: "ctrl-[".into(),
             size: rune_kit::NumberFieldState::new(Some(14.0)),
             ..Self::default()
         }
@@ -71,11 +74,20 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
         |s: &mut Gallery| &mut s.forms.size,
         |_, _, _, _| {},
     );
+    let recorder = s.forms.recorder.build(
+        k,
+        "shortcut",
+        Field::new("Previous project"),
+        Some(&s.forms.chord),
+        |s: &mut Gallery| &mut s.forms.recorder,
+        |s, v, _| s.forms.chord = v,
+    );
     let left = col()
         .grow(1.0)
         .gap(m.space_16())
         .child(name.build(k, input))
-        .child(Field::new("Font size").build(k, size));
+        .child(Field::new("Font size").build(k, size))
+        .child(recorder);
     let right = col()
         .grow(1.0)
         .gap(m.space_16())

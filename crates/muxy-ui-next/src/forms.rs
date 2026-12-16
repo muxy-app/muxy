@@ -1,8 +1,9 @@
-use rune::{El, Tx};
+use rune::{Chord, ChordKey, El, PhysicalInput, PhysicalKeyCode, Tx};
 use rune_kit::{
     Kit, NumberFieldState,
     headless::number_field::{parse_commit_number, round_to_decimals},
 };
+use rune_kit::{ShortcutRecorderState, headless::shortcut::ShortcutStep};
 
 use crate::{Size, State, theme::Metrics, tr};
 
@@ -165,6 +166,121 @@ impl NumberRange {
             .instant_changes()
             .motion(rune::Spring::NONE)
             .tab_always(true)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct ShortcutRecorder {
+    capture: ShortcutRecorderState,
+    function: bool,
+}
+
+impl ShortcutRecorder {
+    fn input(&mut self, event: &PhysicalInput) -> ShortcutStep {
+        match event {
+            PhysicalInput::Key {
+                key: PhysicalKeyCode::Fn,
+                pressed,
+                ..
+            } => self.function = *pressed,
+            PhysicalInput::FocusLost => self.function = false,
+            _ => {}
+        }
+        self.capture.step_physical(event, false, true)
+    }
+
+    fn chord(&self, shortcut: Option<&rune::Shortcut>) -> Result<String, rune::ShortcutError> {
+        let key = shortcut.map_or(ChordKey::Backspace, |v| v.to_chord().key());
+        let m = shortcut.map(rune::Shortcut::modifiers).unwrap_or_default();
+        let mut value = String::new();
+        for (name, down) in [
+            ("cmd-", m.logo),
+            ("ctrl-", m.ctrl),
+            ("alt-", m.alt),
+            ("shift-", m.shift),
+            ("fn-", self.function),
+        ] {
+            if down {
+                value.push_str(name);
+            }
+        }
+        match key {
+            ChordKey::PrintScreen => {
+                return Err(rune::ShortcutError::InvalidAccelerator(
+                    Chord::new(key).to_string(),
+                ));
+            }
+            ChordKey::Char(c) if c != ' ' => value.push(c),
+            _ => value.push_str(&Chord::new(key).to_string()),
+        }
+        Ok(value)
+    }
+
+    pub fn recording(&self) -> bool {
+        self.capture.is_recording()
+    }
+
+    pub fn build<S: 'static>(
+        &self,
+        k: &Kit,
+        key: &str,
+        field: Field<'_>,
+        chord: Option<&str>,
+        access: impl Fn(&mut S) -> &mut Self + Clone + 'static,
+        change: impl Fn(&mut S, String, &mut Tx) + 'static,
+    ) -> El {
+        let prompt = if self.recording() {
+            tr!("Press a shortcut…")
+        } else {
+            tr!("Not assigned")
+        };
+        let chord = chord.filter(|_| !self.recording());
+        let content = chord.map_or_else(
+            || crate::Text::Label.truncated(k, &*prompt),
+            |v| crate::keybinding(k, v),
+        );
+        let button = rune_kit::Button::new(field.label)
+            .skin(crate::ButtonKind::Secondary.skin(k, self.recording()))
+            .label_with(move |_, _| content)
+            .build(k)
+            .key(key)
+            .a11y_value(chord.unwrap_or(&prompt))
+            .tab_always(true)
+            .press_on_return();
+        let start = access.clone();
+        let button = button
+            .on_press(move |s: &mut S| {
+                let recorder = start(s);
+                recorder.capture.mark_unregistered();
+                recorder.capture.begin();
+            })
+            .on_physical_input(move |s, event, tx| {
+                let recorder = access(s);
+                match recorder.input(event) {
+                    ShortcutStep::Pass => false,
+                    ShortcutStep::Consumed => true,
+                    ShortcutStep::Propose(next) => {
+                        match recorder.chord(next.as_ref()) {
+                            Ok(value) => {
+                                recorder.capture.finish_change(next, Ok(()));
+                                change(s, value, tx);
+                            }
+                            Err(e) => recorder.capture.finish_change(next, Err(e)),
+                        }
+                        true
+                    }
+                }
+            });
+        let error = tr!("Unsupported key");
+        if self.capture.rejection().is_some() {
+            Field {
+                error: Some(&error),
+                ..field
+            }
+            .build(k, button)
+        } else {
+            field.build(k, button)
+        }
     }
 }
 

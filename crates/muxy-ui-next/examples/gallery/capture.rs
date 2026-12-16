@@ -328,5 +328,10 @@ pub(super) fn forms(dir: &Path) -> Result<()> {
     rt.frame(0.0);
     rt.paste("mono");
     rt.frame(0.35);
-    save(&gpu, &mut rt, w, h, &dir.join("Combobox.png"))
+    save(&gpu, &mut rt, w, h, &dir.join("Combobox.png"))?;
+    rt.key(Key::Enter.into());
+    rt.frame(0.0);
+    rt.click("shortcut");
+    rt.frame(0.35);
+    save(&gpu, &mut rt, w, h, &dir.join("Recording.png"))
 }

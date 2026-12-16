@@ -458,7 +458,7 @@ fn main() -> Result<()> {
             let (w, h) = DEFAULT_WINDOW_SIZE;
             let mut spec = AppSpec::without_init("Muxy gallery", (w.into(), h.into()), gallery);
             spec.poll = Some(|s, now, tx| s.samples.notices.poll(now, tx));
-            let app = spec.with_state(Gallery::new(THEMES_TO_RENDER[0], 0)?);
+            let app = spec.with_state(Gallery::new(THEMES_TO_RENDER[0], 0)?).modifier_keys();
             let handle = app.handle();
             let app = app.on_window(move |window| {
                 let parent = (window.clone(), handle.clone());

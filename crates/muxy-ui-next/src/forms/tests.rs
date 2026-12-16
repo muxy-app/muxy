@@ -11,6 +11,7 @@ struct Form {
     value: String,
     steps: Vec<f64>,
     number: NumberFieldState,
+    recorder: ShortcutRecorder,
 }
 
 fn runtime() -> Runtime<Form> {
@@ -43,7 +44,7 @@ fn runtime() -> Runtime<Form> {
                 max: 26.0,
                 step: 10.0,
             };
-            stack.mount(root.child(range.slider_field(
+            let root = root.child(range.slider_field(
                 &k,
                 "width",
                 "Width",
@@ -54,7 +55,16 @@ fn runtime() -> Runtime<Form> {
                         s.steps.push(v);
                     }
                 },
-            )))
+            ));
+            let recorder = s.recorder.build(
+                &k,
+                "binding",
+                Field::new("Shortcut"),
+                Some(&s.value),
+                |s: &mut Form| &mut s.recorder,
+                |s, v, _| s.value = v,
+            );
+            stack.mount(root.child(recorder))
         },
         (w.into(), h.into()),
         Env::default(),
@@ -134,4 +144,39 @@ fn number_field_clamps_steps_and_reverts_unparseable_input() {
     rt.paste("-9");
     press(&mut rt, &[Key::Enter]);
     assert_eq!(rt.state.number.value(), Some(3.0));
+}
+
+#[test]
+fn recorder_waits_for_a_key_and_escape_preserves_the_chord() {
+    use rune::{Mods, PhysicalKeyCode as Code};
+    let mut rt = runtime();
+    let send = |rt: &mut Runtime<Form>, key, mods| {
+        rt.physical_input(PhysicalInput::Key {
+            key,
+            mods,
+            pressed: true,
+            repeat: false,
+            text: None,
+            consumed_mods: Mods::default(),
+        });
+        rt.frame(0.0);
+    };
+    rt.click("binding");
+    let mods = Mods {
+        logo: true,
+        ctrl: true,
+        shift: true,
+        ..Mods::default()
+    };
+    send(&mut rt, Code::ControlLeft, mods);
+    assert_eq!(rt.state.value, "");
+    assert!(rt.state.recorder.recording());
+    send(&mut rt, Code::BracketLeft, mods);
+    assert_eq!(rt.state.value, "cmd-ctrl-shift-[");
+    assert!(!rt.state.recorder.recording());
+    press(&mut rt, &[Key::Enter]);
+    assert!(rt.state.recorder.recording());
+    send(&mut rt, Code::Escape, Mods::default());
+    assert_eq!(rt.state.value, "cmd-ctrl-shift-[");
+    assert!(!rt.state.recorder.recording());
 }
