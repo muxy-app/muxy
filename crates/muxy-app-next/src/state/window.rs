@@ -214,7 +214,7 @@ impl S {
         let project = self.state.current_project().map_or("", |p| p.name.trim());
         let tab = self
             .main_tab()
-            .map_or("", |t| t.title(self.state.window().active_pane).trim());
+            .map_or("", |t| t.title(self.state.shown_pane(t)).trim());
         match (tab, project) {
             ("", "") => muxy_core::release::Channel::current().app_name().to_owned(),
             (tab, "") => tab.to_owned(),

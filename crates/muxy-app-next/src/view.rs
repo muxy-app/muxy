@@ -2,6 +2,7 @@ mod activity;
 mod pane_header;
 mod splits;
 mod status_bar;
+mod tab_strip;
 
 use muxy_app_core::{
     PaneContent, PaneId, ProjectStatus, ServerId, Tab,
@@ -55,10 +56,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             )
             .child(Divider::vertical().build(k));
     }
-    let ringing = d
-        .model
-        .main_tab()
-        .is_some_and(|tab| tab.panes.iter().any(|p| d.model.bells.contains(&p.id)));
+    let mut stack = OverlayStack::new(k, cx);
     let header = row()
         .key("titlebar")
         .fill(k.c.bg_base)
@@ -67,7 +65,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .h(m.control_large())
         .pl((insets.leading - width).max(0.0))
         .pr(insets.trailing)
-        .child(bell(row().key("tab-strip").grow(1.0).h_full(), k, ringing));
+        .child(tab_strip::build(&d.model, k, cx, None));
     let mut body = col()
         .grow(1.0)
         .min_w(0.0)
@@ -98,7 +96,6 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         content = content.role("region").label(space.name.clone());
     }
     body = body.child(content.child(workspace(d, k, cx)));
-    let mut stack = OverlayStack::new(k, cx);
     d.model.path_popup(k, &mut stack);
     if a.status_bar_visible {
         body = body
@@ -122,16 +119,6 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     stack
         .mount(root.child(body))
         .on_paste_content(crate::state::input::paste)
-}
-
-fn bell(host: El, k: &Kit, ringing: bool) -> El {
-    if !ringing {
-        return host;
-    }
-    host.items_center()
-        .px(k.ext::<Metrics>().space_8())
-        .label(tr!("Bell"))
-        .child(Icon::Bell.build(k, muxy_ui_next::Size::Default, k.c.text_accent))
 }
 
 fn sidebar_width(a: &Appearance, m: Metrics) -> f32 {
@@ -192,12 +179,18 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El {
             k,
             cx,
             |id| {
-                let selected = groups.group(id).map(muxy_app_core::TabGroup::selected);
+                let Some(group) = groups.group(id) else {
+                    return col();
+                };
                 project
                     .tabs
                     .iter()
-                    .find(|t| Some(t.id) == selected)
-                    .map_or_else(col, |tab| tab_view(d, k, tab, cx))
+                    .find(|t| t.id == group.selected())
+                    .map_or_else(col, |tab| {
+                        col()
+                            .child(tab_strip::build(s, k, cx, Some(group)))
+                            .child(tab_view(d, k, tab, cx).min_h(0.0).grow(1.0).flex_basis(0.0))
+                    })
             },
         );
     }
@@ -284,7 +277,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
     };
     let root = col()
         .role("tabpanel")
-        .label(tab.title(d.model.state.window().active_pane))
+        .label(tab.title(d.model.state.shown_pane(tab)))
         .clip_rounded(0.0);
     let root = if animated && d.model.terminal.options.background_opacity.is_none() {
         root.fill(k.c.bg_base)

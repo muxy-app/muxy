@@ -14,6 +14,10 @@ pub const MIN_WINDOW_SIZE: (f32, f32) = (640.0, 400.0);
 pub const DEFAULT_WINDOW_SIZE: (u16, u16) = (1200, 800);
 
 pub(crate) const TRANSPARENT: Color = Color::TRANSPARENT;
+pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
+    over(color.alpha(if selected { 0.18 } else { 0.04 }), base)
+}
+
 pub(crate) const DISABLED_OPACITY: f32 = 0.4;
 
 #[derive(Debug, Clone, Copy)]
