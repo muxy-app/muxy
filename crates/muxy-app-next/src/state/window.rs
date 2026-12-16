@@ -73,6 +73,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
         WindowCmd::Activate(active) => {
             s.windows.entry(win).or_default().active = active;
             if active {
+                out.push(Effect::ReloadTerminal);
                 s.project_command(win, super::messages::ProjectCmd::Refresh, out);
                 s.reconnect_waiting(out);
             }

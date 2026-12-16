@@ -33,6 +33,27 @@ pub(super) fn listen(path: &Path, handle: AppHandle<Desktop>) -> Option<Listener
     }
 }
 
+pub(super) fn reload_terminal(path: &Path, model: &S) -> Option<Msg> {
+    let path = path.with_file_name("terminal.toml");
+    if !path.exists() {
+        return None;
+    }
+    let loaded = TerminalSettings::load_native(&path).and_then(|terminal| {
+        model.settings.validate_command_shortcuts(&terminal)?;
+        Ok(terminal)
+    });
+    if loaded.as_ref().is_ok_and(|t| *t == model.terminal) && model.problems.configuration.is_none()
+    {
+        return None;
+    }
+    Some(Msg::Reloaded(
+        None,
+        loaded
+            .map(|t| Box::new((model.settings.clone(), t)))
+            .map_err(|e| e.to_string()),
+    ))
+}
+
 pub(super) fn load(path: &Path) -> Reload {
     let (settings, terminal) = Settings::load(&path.with_file_name("settings.toml"))
         .and_then(|settings| {
@@ -160,10 +181,10 @@ impl S {
                     .system_dark
                     .map(|dark| crate::terminal::server_colors(self, dark));
                 self.settings = settings;
-                if self.terminal.font_size.to_bits() != terminal.font_size.to_bits() {
-                    for pane in self.pane_runtime.values_mut() {
-                        pane.zoom = None;
-                    }
+                for pane in self.pane_runtime.values_mut() {
+                    pane.zoom = pane
+                        .zoom
+                        .filter(|z| z.to_bits() != terminal.font_size.to_bits());
                 }
                 self.terminal = terminal;
                 if let Some(dark) = self.system_dark

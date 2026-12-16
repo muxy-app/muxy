@@ -100,6 +100,7 @@ pub(super) enum Effect {
     #[cfg(target_os = "macos")]
     Visibility(muxy_core::shortcuts::ShortcutId),
     Reload(Option<Call>),
+    ReloadTerminal,
     RefreshBindings,
     Reply(Call, Result<serde_json::Value, String>),
     Raise,

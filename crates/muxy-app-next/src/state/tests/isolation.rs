@@ -212,22 +212,32 @@ fn resize_zoom_and_live_font_changes_reach_the_owning_channels() {
     assert!(work.iter().any(
         |w| matches!(w, Work::CellSize(ChannelId(2), cell) if *cell == layout(&h, right).cell)
     ));
+    let zoomed = layout(&h, right);
+    h.rt.window_focus(false);
+    settle(&mut h);
+    std::fs::write(
+        &path,
+        "font_size = 19.0\n[font]\nthicken = true\n[options]\npadding_x = [15.0, 7.0]\ncursor_style = 'Bar'\ncursor_blink = false\n",
+    )
+    .expect("settings");
+    h.rt.window_focus(true);
+    let work = settle(&mut h);
+    assert_eq!(h.rt.font_smoothing(), rune::FontSmoothing::On);
+    assert!(layout(&h, left).cell.height > new.cell.height);
+    assert!(work.iter().any(|w| matches!(w, Work::Colors(c) if c.cursor_style == Some(CursorShape::Bar) && c.cursor_blink == Some(false))));
+    assert_eq!(layout(&h, right).cell, zoomed.cell);
+    assert!(
+        !work
+            .iter()
+            .any(|w| matches!(w, Work::CellSize(ChannelId(2), _)))
+    );
     h.post(Msg::TerminalBinding(
         Win::Main,
         right,
         TerminalAction::ResetFontSize,
     ));
-    settle(&mut h);
-    assert_eq!(layout(&h, right), normal);
-    std::fs::write(
-        &path,
-        "font_size = 19.0\n[font]\nthicken = true\n[options]\npadding_x = [15.0, 7.0]\n",
-    )
-    .expect("settings");
-    h.post(Msg::Reloaded(None, super::super::socket::load(&path)));
-    let work = settle(&mut h);
-    assert_eq!(h.rt.font_smoothing(), rune::FontSmoothing::On);
-    assert!(layout(&h, left).cell.height > new.cell.height);
+    let work: Vec<_> = work.into_iter().chain(settle(&mut h)).collect();
+    assert_eq!(layout(&h, right).cell, layout(&h, left).cell);
     for (pane, ch) in [(left, ChannelId(1)), (right, ChannelId(2))] {
         let f = layout(&h, pane);
         assert!(
