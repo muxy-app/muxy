@@ -35,6 +35,7 @@ pub(super) struct CloseRequest {
 
 #[derive(Default)]
 pub(crate) struct WindowUi {
+    pub(crate) animate_split: Option<TabId>,
     pub(crate) terminal: crate::terminal::WindowStyle,
     pub(crate) background: DialogState<Desktop>,
     pub(crate) popup: Option<rune::PopupMenuRequest>,

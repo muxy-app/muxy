@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use muxy_app_core::{
-    AppError, AppState, Axis, Direction, PaneId, ProjectId, ServerId, TabCloseScope, TabId,
+    AppError, AppState, Axis, Branch, Direction, PaneId, ProjectId, ServerId, TabCloseScope, TabId,
     TabSide, settings::NewPaneDirectory,
 };
 use muxy_desktop_core::boot::Work;
@@ -11,6 +11,21 @@ use TabCmd::{
     Beside, Close, CloseAround, Cycle, DropPane, DropTab, Equalize, Focus, Home, In, Move,
     Neighbor, New, Open, Pin, Resize, Select, Split, Title, Zoom,
 };
+
+#[derive(Clone, Copy)]
+pub(crate) enum SplitOwner {
+    Tab(TabId),
+    Groups(ProjectId),
+}
+
+impl SplitOwner {
+    pub(crate) fn key(self) -> String {
+        match self {
+            Self::Tab(id) => format!("tab-{id}"),
+            Self::Groups(id) => format!("groups-{id}"),
+        }
+    }
+}
 
 pub(crate) struct OpenTerminal {
     pub project: ProjectId,
@@ -39,6 +54,8 @@ pub(crate) enum TabCmd {
     Zoom(PaneId),
     Equalize(PaneId),
     Resize(Direction),
+    Divider(SplitOwner, Vec<Branch>, f32),
+    EndResize,
     DropTab(TabId, TabDrop, Option<TabId>),
     DropPane(PaneId, PaneId, Option<(Direction, usize)>),
 }
@@ -161,6 +178,40 @@ impl S {
         });
     }
 
+    pub(super) fn split_transition(&mut self, previous: &AppState, out: &mut Effects) {
+        let tab = self.main_tab();
+        let old = tab.and_then(|t| {
+            previous
+                .current_project()?
+                .tabs
+                .iter()
+                .find(|p| p.id == t.id)
+        });
+        let animate = old
+            .zip(tab)
+            .filter(|(a, b)| {
+                a.zoomed.is_none()
+                    && b.zoomed.is_none()
+                    && a.panes.len().abs_diff(b.panes.len()) == 1
+                    && previous
+                        .current_project_id()
+                        .is_some_and(|p| previous.visible_tabs(p).contains(&a.id))
+            })
+            .map(|(_, t)| t.id);
+        if animate.is_some() {
+            out.push(Effect::AnimateSplit);
+        }
+        if let Some(ui) = self.windows.get_mut(&Win::Main) {
+            ui.animate_split = animate;
+        }
+    }
+
+    fn tab_shown(&self, id: TabId) -> bool {
+        self.state
+            .current_project_id()
+            .is_some_and(|project| self.state.visible_tabs(project).contains(&id))
+    }
+
     fn navigate(&mut self, win: Win, cmd: TabCmd, out: &mut Effects) {
         let pane = self.active(win);
         let tab = pane.and_then(|p| self.state.pane_tab(p));
@@ -187,6 +238,22 @@ impl S {
                     }
                 }
             }
+            TabCmd::Divider(owner, path, ratio) => {
+                let changed = match owner {
+                    SplitOwner::Tab(t) if self.tab_shown(t) => {
+                        self.state.set_ratio(t, &path, ratio)
+                    }
+                    SplitOwner::Groups(id) if self.state.current_project_id() == Some(id) => {
+                        self.state.set_group_ratio(id, &path, ratio)
+                    }
+                    _ => return,
+                };
+                if changed.is_ok() {
+                    self.windows.entry(win).or_default().animate_split = None;
+                    out.push(Effect::save_soon());
+                }
+            }
+            TabCmd::EndResize => out.push(Effect::save()),
             Neighbor(edge) => {
                 if let Some(id) = pane.and_then(|p| self.state.neighbor(p, edge)) {
                     super::transact(out, Then::Changed, move |s| s.focus_pane(id));
@@ -200,7 +267,9 @@ impl S {
                     out.push(select(next.selected()));
                 }
             }
-            Focus(id) if !self.visible_panes().contains(&id) || pane == Some(id) => {}
+            Focus(id)
+                if pane == Some(id)
+                    || !self.state.pane_tab(id).is_some_and(|t| self.tab_shown(t)) => {}
             Move(from, to) if win == Win::Main => {
                 let Some(p) = project else { return };
                 let (id, tabs) = (p.id, p.group_tabs(from));

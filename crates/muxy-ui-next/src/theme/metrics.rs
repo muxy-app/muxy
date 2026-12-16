@@ -78,6 +78,7 @@ impl Metrics {
         sidebar_min = 180.0;
         sidebar_max = 480.0;
         scrollbar_width = 7.0;
+        resize_handle_hit_area = 10.0;
         number_width = 72.0;
         menu_width = 192.0;
         notice_width = 320.0;

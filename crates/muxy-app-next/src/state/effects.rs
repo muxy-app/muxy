@@ -375,6 +375,7 @@ impl Runner {
                     snapshot.project, snapshot.active
                 ),
             ),
+            Effect::AnimateSplit => tx.animated(),
             Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }
         None

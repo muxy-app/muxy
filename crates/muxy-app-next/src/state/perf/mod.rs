@@ -47,22 +47,19 @@ fn measure() -> Result<()> {
         .map(|_| Terminal::new(SIZE, 0))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut out = std::io::BufWriter::new(std::fs::File::create(profile.join("samples"))?);
+    let divider = (name == "divider")
+        .then(|| begin_drag(&mut bench))
+        .transpose()?;
     let warmup = 60;
     let rss = || procwatch::memory_usage().resident.ok_or("missing RSS");
     for tick in 0..warmup + samples {
-        if name == "divider" {
-            let tab = bench.runtime().state.model.main_tab().ok_or("no tab")?.id;
-            let offset = f32::from(u16::try_from(tick % 120)?.abs_diff(60)) - 30.0;
-            handle.update(move |d, tx| {
-                assert!(
-                    d.model
-                        .state
-                        .set_ratio(tab, &[], 0.5 + offset / 300.0)
-                        .is_ok()
-                );
-                tx.instant();
-            });
-        }
+        let drag = divider.as_ref().map(|(key, x, y, step)| {
+            let offset =
+                f32::from(u16::try_from(tick % 120).unwrap_or_default().abs_diff(60)) - 30.0;
+            let position = x + offset * step;
+            bench.runtime_mut().pointer_move(position, *y);
+            (key, position)
+        });
         match name.as_str() {
             "idle" if tick >= warmup => {}
             "rebuild" if tick >= warmup => handle.update(|_, _| {}),
@@ -105,6 +102,12 @@ fn measure() -> Result<()> {
         match name.as_str() {
             "idle" => {}
             "rebuild" => assert_ne!(rebuilds, 0),
+            "divider" => {
+                let (key, x) = drag.ok_or("no divider")?;
+                let (actual, _) = rt.find(key).ok_or("lost divider")?;
+                assert!((actual - x).abs() <= 1.0);
+                assert_eq!(acks, 4);
+            }
             _ => assert_eq!(acks, channels.len()),
         }
         writeln!(
@@ -118,9 +121,30 @@ fn measure() -> Result<()> {
             rt.stats.shaped
         )?;
     }
+    if let Some((_, x, y, _)) = divider {
+        bench.runtime_mut().pointer_up(x, y);
+    }
     writeln!(out, "{}", rss()?)?;
     out.flush()?;
     Ok(())
+}
+
+fn begin_drag(
+    bench: &mut rune::tooling::HeadlessStepper<Desktop>,
+) -> Result<(String, f32, f32, f32)> {
+    let rt = bench.runtime_mut();
+    let tab = rt.state.model.main_tab().ok_or("no tab")?.id;
+    let key = format!("divider-tab-{tab}-[]");
+    let (x, y) = rt.find(&key).ok_or("no divider")?;
+    let container = format!("tab-{tab}");
+    let width = rt
+        .elements()
+        .iter()
+        .find(|e| e.key.as_ref() == Some(&container))
+        .ok_or("missing tab")?
+        .rect[2];
+    rt.pointer_down(x, y);
+    Ok((key, x, y, width / 300.0))
 }
 
 type Window = (

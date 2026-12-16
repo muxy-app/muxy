@@ -1,7 +1,8 @@
+mod splits;
 mod status_bar;
 
 use muxy_app_core::{
-    Axis, Layout, PaneContent, PaneId, ProjectStatus, ServerId, Tab,
+    PaneContent, PaneId, ProjectStatus, ServerId, Tab,
     settings::{Appearance, SidebarCollapsedStyle},
 };
 use muxy_protocol::SessionStatus;
@@ -16,7 +17,7 @@ use crate::desktop::{Desktop, dispatch};
 use crate::state::{
     S,
     messages::{Msg, ProjectCmd},
-    tabs::TabCmd,
+    tabs::{SplitOwner, TabCmd},
     window::{ServerStatus, Win},
 };
 use crate::terminal;
@@ -94,7 +95,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if let Some(space) = d.model.state.active_workspace() {
         content = content.role("region").label(space.name.clone());
     }
-    body = body.child(content.child(workspace(d, k, cx.env())));
+    body = body.child(content.child(workspace(d, k, cx)));
     let mut stack = OverlayStack::new(k, cx);
     d.model.path_popup(k, &mut stack);
     if a.status_bar_visible {
@@ -146,7 +147,7 @@ fn sidebar_width(a: &Appearance, m: Metrics) -> f32 {
     }
 }
 
-fn workspace(d: &Desktop, k: &Kit, env: rune::Env) -> El {
+fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El {
     let s = &d.model;
     let Some(project) = s.state.current_project() else {
         let buttons = row()
@@ -182,17 +183,24 @@ fn workspace(d: &Desktop, k: &Kit, env: rune::Env) -> El {
         return ContentState::Error.build(k, tr!("Project folder is missing"), tr!("This project’s folder could not be found. Remove the project from the sidebar to clear its tabs."), None);
     }
     if let Some(groups) = project.groups() {
-        return split(k, groups.layout(), &|id| {
-            let selected = groups.group(id).map(muxy_app_core::TabGroup::selected);
-            project
-                .tabs
-                .iter()
-                .find(|t| Some(t.id) == selected)
-                .map_or_else(col, |tab| tab_view(d, k, tab, env))
-        });
+        return splits::tree(
+            col(),
+            SplitOwner::Groups(project.id),
+            groups.layout(),
+            k,
+            cx,
+            |id| {
+                let selected = groups.group(id).map(muxy_app_core::TabGroup::selected);
+                project
+                    .tabs
+                    .iter()
+                    .find(|t| Some(t.id) == selected)
+                    .map_or_else(col, |tab| tab_view(d, k, tab, cx))
+            },
+        );
     }
     if let Some(tab) = s.main_tab() {
-        return tab_view(d, k, tab, env);
+        return tab_view(d, k, tab, cx);
     }
     let button = Button::new(ButtonKind::Primary, tr!("New Tab"))
         .build(k)
@@ -208,37 +216,12 @@ fn workspace(d: &Desktop, k: &Kit, env: rune::Env) -> El {
     )
 }
 
-fn split<L: Copy>(k: &Kit, layout: &Layout<L>, leaf: &impl Fn(L) -> El) -> El {
-    match layout {
-        Layout::Leaf(id) => leaf(*id),
-        Layout::Split {
-            axis,
-            ratio,
-            first,
-            second,
-        } => {
-            let (container, divider) = match axis {
-                Axis::Horizontal => (row(), Divider::vertical()),
-                Axis::Vertical => (col(), Divider::horizontal()),
-            };
-            let branch = |layout, weight| {
-                split(k, layout, leaf)
-                    .flex_basis(0.0)
-                    .grow(weight)
-                    .min_w(0.0)
-                    .min_h(0.0)
-            };
-            container
-                .w_full()
-                .h_full()
-                .child(branch(first, *ratio))
-                .child(divider.build(k))
-                .child(branch(second, 1.0 - ratio))
-        }
-    }
-}
-
-fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
+fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
+    let animated = d
+        .model
+        .windows
+        .get(&Win::Main)
+        .is_some_and(|ui| ui.animate_split == Some(tab.id));
     let pane = |id| {
         let mut host = col()
             .key(format!("pane-{id}"))
@@ -255,7 +238,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                         Win::Main,
                         &d.model.terminal.keybindings,
                     );
-                    terminal::pane(d, id, host, env, k)
+                    terminal::pane(d, id, host, cx.env(), k)
                 }
                 PaneContent::Browser(_) => host.key_context("Browser"),
                 PaneContent::Settings => host.key_context("SettingsTab"),
@@ -303,18 +286,40 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                     .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
             }
         }
-        host
+        let frame = col()
+            .key(format!("frame-{id}"))
+            .w_full()
+            .h_full()
+            .clip_rounded(0.0);
+        let frame = if animated {
+            motion::Token::Standard.apply(frame, cx).motion_snaps()
+        } else {
+            frame
+        };
+        frame.child(host.instant_changes())
     };
-    let body = tab
-        .zoomed
-        .map_or_else(|| split(k, &tab.layout, &pane), pane);
-    col()
-        .key(format!("tab-{}", tab.id))
+    let root = col()
         .role("tabpanel")
         .label(tab.title(d.model.state.window().active_pane))
-        .w_full()
-        .h_full()
-        .child(body)
+        .clip_rounded(0.0);
+    let owner = SplitOwner::Tab(tab.id);
+    if let Some(id) = tab.zoomed {
+        let m = k.ext::<Metrics>();
+        let zoom = col()
+            .w_full()
+            .h_full()
+            .clip_rounded(k.radius.lg)
+            .border(m.stroke(), k.c.border_base)
+            .child(pane(id));
+        return root
+            .key(owner.key())
+            .w_full()
+            .h_full()
+            .padding(m.space_12())
+            .fill(k.c.bg_base)
+            .child(zoom);
+    }
+    splits::tree(root, owner, &tab.layout, k, cx, pane)
 }
 
 fn session_status(s: &S, id: PaneId) -> std::borrow::Cow<'static, str> {

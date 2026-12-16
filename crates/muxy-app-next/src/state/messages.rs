@@ -139,6 +139,7 @@ pub(super) enum Effect {
     Quit,
     CancelQuit,
     RedrawShared,
+    AnimateSplit,
 }
 
 pub(crate) enum Damage {
