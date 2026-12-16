@@ -440,6 +440,7 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
     }
     let viewport = col()
         .key("samples")
+        .label("Component gallery")
         .w_full()
         .max_w(width)
         .grow(1.0)
@@ -456,8 +457,9 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
 
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
-    match (args.next(), args.next(), args.next()) {
-        (None, None, None) => {
+    let flag = args.next();
+    match (flag.as_deref().and_then(std::ffi::OsStr::to_str), args.next(), args.next()) {
+        (None, None, None) if flag.is_none() => {
             let (w, h) = DEFAULT_WINDOW_SIZE;
             let mut spec = AppSpec::without_init("Muxy gallery", (w.into(), h.into()), gallery);
             spec.poll = Some(|s, now, tx| s.samples.notices.poll(now, tx));
@@ -471,17 +473,13 @@ fn main() -> Result<()> {
                 .try_run()?;
             Ok(())
         }
-        (Some(flag), Some(dir), None) if flag == "--render" => capture::render(Path::new(&dir)),
-        (Some(flag), Some(dir), None) if flag == "--overlays" => {
-            capture::overlays::<false>(Path::new(&dir))
+        (Some("--render"), Some(dir), None) => capture::render(Path::new(&dir)),
+        (Some(part @ ("--kit" | "--overlays" | "--picker" | "--forms")), Some(dir), None) => {
+            capture::kit(Path::new(&dir), part)
         }
-        (Some(flag), Some(dir), None) if flag == "--picker" => {
-            capture::overlays::<true>(Path::new(&dir))
-        }
-        (Some(flag), Some(dir), None) if flag == "--forms" => capture::forms(Path::new(&dir)),
-        (Some(flag), Some(dir), None) if flag == "--lists" => capture::lists(Path::new(&dir)),
+        (Some("--lists"), Some(dir), None) => capture::lists(Path::new(&dir)),
         _ => Err(
-            "Usage: gallery [--render DIRECTORY | --overlays DIRECTORY | --picker DIRECTORY | --forms DIRECTORY | --lists DIRECTORY]"
+            "Usage: gallery [--kit DIRECTORY | --render DIRECTORY | --overlays DIRECTORY | --picker DIRECTORY | --forms DIRECTORY | --lists DIRECTORY]"
                 .into(),
         ),
     }

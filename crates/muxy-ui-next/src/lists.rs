@@ -138,6 +138,7 @@ pub fn virtual_list<S: 'static>(
         .reveal_selected(true);
     col()
         .key(key)
+        .label(name)
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())

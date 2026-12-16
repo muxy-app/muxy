@@ -35,24 +35,40 @@ fn snapshots<'a, S: 'static>(
     }
 }
 
+fn runtime(
+    theme: &str,
+    i: usize,
+    h: u16,
+    view: fn(&Gallery, &mut Cx<Gallery>) -> El,
+) -> Result<Runtime<Gallery>> {
+    let state = Gallery::new(theme, i)?;
+    let env = Env::new(state.kit.dark, 1.0);
+    let mut rt = Runtime::new(state, view, (SIZES[i].1.into(), h.into()), env);
+    rt.poll = Some(|s, now, tx| s.samples.notices.poll(now, tx));
+    rt.frame(0.0);
+    Ok(rt)
+}
+
+fn full(name: &str, i: usize) -> Result<(Runtime<Gallery>, u16)> {
+    let w = SIZES[i].1;
+    let mut rt = runtime(name, i, super::DEFAULT_WINDOW_SIZE.1, gallery)?;
+    let (rect, _) = rt.presented("sheet").ok_or("Missing gallery")?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let h = (rect[1] + rect[3]).ceil() as u16;
+    rt.set_viewport((w.into(), h.into()), 1.0);
+    rt.frame(0.0);
+    rt.update(|_, tx| tx.focus("Selection", false));
+    rt.frame(0.0);
+    rt.frame(0.25);
+    Ok((rt, h))
+}
+
 pub(super) fn render(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
     for (i, (scale, w)) in SIZES.into_iter().enumerate() {
         for name in THEMES_TO_RENDER {
-            let s = Gallery::new(name, i)?;
-            let env = Env::new(s.kit.dark, 1.0);
-            let size = (w.into(), super::DEFAULT_WINDOW_SIZE.1.into());
-            let mut rt = Runtime::new(s, gallery, size, env);
-            rt.frame(0.0);
-            let (rect, _) = rt.presented("sheet").ok_or("Missing gallery")?;
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let h = (rect[1] + rect[3]).ceil() as u16;
-            rt.set_viewport((w.into(), h.into()), 1.0);
-            rt.frame(0.0);
-            rt.update(|_, tx| tx.focus("Selection", false));
-            rt.frame(0.0);
-            rt.frame(0.25);
+            let (mut rt, h) = full(name, i)?;
             let slug = name.to_lowercase().replace(' ', "-");
             snapshots(&gpu, dir, w, h)(&mut rt, &format!("{slug}-{scale:?}"))?;
         }
@@ -215,11 +231,59 @@ fn strips(dir: &Path, gpu: &Gpu) -> Result<()> {
     snapshots(gpu, dir, w, h)(&mut rt, "motion")
 }
 
-pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
-    fs::create_dir_all(dir)?;
+pub(super) fn kit(dir: &Path, flag: &str) -> Result<()> {
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
-    let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 * 3 / 4);
-    let keys: &[&str] = if PICKER {
+    let themes = if flag == "--kit" {
+        &THEMES_TO_RENDER[..2]
+    } else {
+        &THEMES_TO_RENDER[..1]
+    };
+    for &theme in themes {
+        let path = if flag == "--kit" {
+            dir.join(theme.to_lowercase().replace(' ', "-"))
+        } else {
+            dir.to_owned()
+        };
+        fs::create_dir_all(&path)?;
+        scenes(theme, flag, |w, h| snapshots(&gpu, &path, w, h))?;
+    }
+    Ok(())
+}
+
+fn scenes<F>(theme: &str, flag: &str, capture: impl Fn(u16, u16) -> F) -> Result<()>
+where
+    F: FnMut(&mut Runtime<Gallery>, &str) -> Result<()>,
+{
+    let w = SIZES[0].1;
+    if flag == "--kit" {
+        let (mut rt, h) = full(theme, 0)?;
+        capture(w, h)(&mut rt, "Gallery")?;
+        let h = super::DEFAULT_WINDOW_SIZE.1;
+        let mut rt = runtime(theme, 0, h, gallery)?;
+        rt.click("theme-trigger");
+        rt.frame(0.0);
+        rt.frame(0.35);
+        capture(w, h)(&mut rt, "Theme")?;
+    }
+    for picker in [false, true] {
+        let part = if picker { "--picker" } else { "--overlays" };
+        if flag == "--kit" || flag == part {
+            let h = super::DEFAULT_WINDOW_SIZE.1 * 3 / 4;
+            overlays(theme, picker, h, || capture(w, h))?;
+        }
+    }
+    if matches!(flag, "--kit" | "--forms") {
+        let h = super::DEFAULT_WINDOW_SIZE.1 / 2;
+        forms(theme, h, capture(w, h))?;
+    }
+    Ok(())
+}
+
+fn overlays<F>(theme: &str, picker: bool, h: u16, snapshots: impl Fn() -> F) -> Result<()>
+where
+    F: FnMut(&mut Runtime<Gallery>, &str) -> Result<()>,
+{
+    let keys: &[&str] = if picker {
         &["Projects", "Loading", "Error"]
     } else {
         &[
@@ -238,22 +302,17 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
         ]
     };
     for &key in keys {
-        let state = Gallery::new("Muxy", 0)?;
-        let mut rt = Runtime::new(
-            state,
-            |s, cx| {
-                let build = if PICKER {
-                    overlays::picker
-                } else {
-                    overlays::samples
-                };
-                overlays::preview(s, cx, build, !PICKER)
+        let mut capture = snapshots();
+        let mut rt = runtime(
+            theme,
+            0,
+            h,
+            if picker {
+                |s, cx| overlays::preview(s, cx, overlays::picker, false)
+            } else {
+                |s, cx| overlays::preview(s, cx, overlays::samples, true)
             },
-            (w.into(), h.into()),
-            Env::default(),
-        );
-        rt.poll = Some(|s, now, tx| s.samples.notices.poll(now, tx));
-        rt.frame(0.0);
+        )?;
         if key == "Tooltip" {
             rt.update(|_, tx| tx.focus("Tooltip", true));
         } else if key == "Right-click" {
@@ -275,13 +334,13 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
         }
         rt.frame(0.0);
         rt.frame(0.35);
-        let mut capture = snapshots(&gpu, dir, w, h);
         capture(&mut rt, key)?;
         if key == "Projects" {
             rt.key(Key::Enter.into());
             rt.key(Key::Down.into());
             rt.key(Key::Enter.into());
             rt.frame(0.0);
+            rt.frame(0.35);
             capture(&mut rt, "Selected")?;
             for (query, name) in [("mx", "Matches"), ("z", "Empty")] {
                 rt.paste(query);
@@ -302,18 +361,14 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn forms(dir: &Path) -> Result<()> {
-    fs::create_dir_all(dir)?;
-    let gpu = Gpu::try_new(Gpu::instance(), None)?;
-    let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 / 2);
-    let mut rt = Runtime::new(
-        Gallery::new("Muxy", 0)?,
-        |s, cx| overlays::preview(s, cx, super::forms::samples, false),
-        (w.into(), h.into()),
-        Env::default(),
-    );
-    rt.frame(0.0);
-    let mut capture = snapshots(&gpu, dir, w, h);
+fn forms(
+    theme: &str,
+    h: u16,
+    mut capture: impl FnMut(&mut Runtime<Gallery>, &str) -> Result<()>,
+) -> Result<()> {
+    let mut rt = runtime(theme, 0, h, |s, cx| {
+        overlays::preview(s, cx, super::forms::samples, false)
+    })?;
     capture(&mut rt, "Forms")?;
     rt.click("profile");
     rt.paste("Development");
@@ -348,14 +403,10 @@ pub(super) fn lists(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
     let (w, h) = (SIZES[0].1, 524);
-    let mut rt = Runtime::new(
-        Gallery::new("Muxy", 0)?,
-        |s, cx| overlays::preview(s, cx, super::lists::samples, false),
-        (w.into(), h.into()),
-        Env::default(),
-    );
+    let mut rt = runtime("Muxy", 0, h, |s, cx| {
+        overlays::preview(s, cx, super::lists::samples, false)
+    })?;
     let mut capture = snapshots(&gpu, dir, w, h);
-    rt.frame(0.0);
     let (x, y) = rt.find("Console").ok_or("Missing project")?;
     rt.pointer_move(x, y);
     rt.frame(0.35);
@@ -384,4 +435,52 @@ pub(super) fn lists(dir: &Path) -> Result<()> {
         capture(&mut rt, label)?;
     }
     Ok(())
+}
+
+#[test]
+fn interactive_gallery_nodes_have_a_role_and_name() -> Result<()> {
+    let check = |rt: &mut Runtime<Gallery>, scene: &str| {
+        let tree = rt.accessibility_json();
+        let mut nodes = vec![(&tree, false)];
+        let mut interactive = false;
+        while let Some((node, inside_control)) = nodes.pop() {
+            let role = node["role"].as_str().unwrap_or_default().trim();
+            let named = node["name"].as_str().is_some_and(|s| !s.trim().is_empty());
+            let actions = node["actions"].as_array().into_iter().flatten();
+            let actionable = actions.filter_map(|a| a.as_str()).any(|a| {
+                a != "scroll-into-view"
+                    && !(inside_control
+                        && role == "scroll-view"
+                        && (a.starts_with("scroll-") || a == "set-scroll-offset"))
+            });
+            let control = !matches!(
+                role,
+                "window" | "group" | "label" | "status" | "scroll-view" | "separator"
+            );
+            if actionable || control {
+                assert!(
+                    named
+                        && !matches!(
+                            role,
+                            "" | "none" | "unknown" | "generic" | "group" | "presentation"
+                        ),
+                    "{scene} has an unnamed or untyped control at {} ({role}, key {})",
+                    node["bounds"],
+                    node["key"]
+                );
+                interactive |= actionable;
+            }
+            let owner = match role {
+                "group" => inside_control,
+                "dialog" | "tree" | "menu" | "list-box" | "toolbar" => named,
+                _ => false,
+            };
+            if let Some(children) = node["children"].as_array() {
+                nodes.extend(children.iter().map(|child| (child, owner)));
+            }
+        }
+        assert!(interactive, "No accessible controls in {scene}");
+        Ok(())
+    };
+    scenes("Muxy", "--kit", |_, _| check)
 }
