@@ -174,7 +174,7 @@ pub(crate) enum Opening {
 pub(crate) enum SessionCmd {
     Open(ProjectId, SessionId, Opening),
     Attach(PaneId, Size),
-    Viewport(PaneId, crate::terminal::Frame),
+    Viewport(PaneId, crate::terminal::Frame, bool),
     Reclaim(PaneId),
     Input(PaneId, TerminalInput),
     Bytes(PaneId, Vec<u8>),

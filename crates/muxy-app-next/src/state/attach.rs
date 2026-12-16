@@ -232,6 +232,7 @@ impl S {
             out.push(epoch.send(Work::CellSize(channel, frame.cell)));
         }
         r.session_size = Some(a.terminal.grid.size);
+        r.blink = None;
         let title = muxy_app_core::title::derive(&a.title, a.process.as_ref(), &a.directory);
         let _ = self.state.set_pane_title(pane, title);
         r.server_input = a.server_input;

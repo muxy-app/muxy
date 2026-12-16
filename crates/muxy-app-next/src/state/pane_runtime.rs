@@ -14,6 +14,7 @@ pub(super) struct PaneRuntime {
     pub window: Option<Win>,
     pub viewport: Option<Frame>,
     pub session_size: Option<Size>,
+    pub blink: Option<bool>,
     pub retained: bool,
     pub exit: Option<Result<Option<ExitReason>, ()>>,
     pub zoom: Option<f32>,
@@ -93,6 +94,47 @@ impl S {
             && let Some(work) = work(channel, runtime.server_input)
         {
             out.push(epoch.send(work));
+        }
+    }
+
+    pub(crate) fn live_grid(&self, id: PaneId) -> Option<&RunGrid> {
+        let pane = self.pane_runtime.get(&id)?;
+        pane.live()?;
+        pane.grid()
+    }
+
+    pub(super) fn blink_cursor(&self, out: &mut Effects) {
+        if self.blink.is_some() {
+            self.cursor_opacity.set(1.0 - self.cursor_opacity.get());
+            out.push(Effect::Timer(
+                super::TimerKey::Cursor,
+                Some(muxy_ui_next::theme::terminal::BLINK),
+            ));
+        }
+    }
+
+    pub(super) fn sync_blink(&mut self, out: &mut Effects) {
+        let target = self
+            .windows
+            .get(&Win::Main)
+            .and_then(super::WindowUi::focused_pane)
+            .and_then(|id| {
+                let grid = self.live_grid(id)?;
+                let c = grid.cursor;
+                let enabled = self.pane_runtime[&id]
+                    .blink
+                    .or(self.terminal.options.cursor_blink)
+                    .unwrap_or(true);
+                (enabled && c.visible && c.row < grid.size.rows && c.col < grid.size.cols)
+                    .then_some((id, c))
+            });
+        if target != self.blink {
+            self.blink = target;
+            self.cursor_opacity.set(1.0);
+            out.push(Effect::Timer(
+                super::TimerKey::Cursor,
+                target.map(|_| muxy_ui_next::theme::terminal::BLINK),
+            ));
         }
     }
 
@@ -220,6 +262,10 @@ impl S {
             return;
         };
         match event {
+            MetadataEvent::CursorBlinking(enabled) => {
+                pane.blink = Some(enabled);
+                return;
+            }
             MetadataEvent::Title(title) => pane.title = title,
             MetadataEvent::Directory(directory) => pane.directory = Some(directory),
             MetadataEvent::ForegroundProcess { name, is_shell } => {

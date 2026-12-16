@@ -240,3 +240,58 @@ fn resize_zoom_and_live_font_changes_reach_the_owning_channels() {
         );
     }
 }
+
+#[test]
+fn cursor_blinks_without_rebuilding_and_hidden_cursor_still_moves_the_ime_anchor() {
+    use muxy_ui_next::theme::terminal::BLINK;
+
+    let (h, _, pane) = attached_split();
+    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    h.rt.window_focus(true);
+    settle(&mut h);
+    let initial = h.rt.ime_area().expect("focused input cell");
+    let counts = |h: &Headless| {
+        (
+            h.rt.stats.rebuilds,
+            h.rt.retained_stats().regions_rebuilt,
+            h.row_builds(Win::Main, pane),
+        )
+    };
+    let before = counts(&h);
+    let visible = |h: &Headless| h.rt.instances().iter().filter(|i| i.fill[3] > 0.0).count();
+    let painted = visible(&h);
+    h.frame(BLINK);
+    assert!(visible(&h) < painted);
+    assert_eq!(h.rt.ime_area(), Some(initial));
+    h.frame(BLINK);
+    assert_eq!(visible(&h), painted);
+    assert_eq!(counts(&h), before);
+    let post = |event| Msg::ingress(LOCAL, 1, Update::Event(event));
+    let channel = ChannelId(2);
+    h.post(post(ClientEvent::Metadata {
+        channel,
+        event: muxy_protocol::MetadataEvent::CursorBlinking(false),
+    }));
+    settle(&mut h);
+    h.frame(BLINK);
+    assert_eq!(visible(&h), painted);
+    let mut frame = row_frame(8, 0, "input");
+    frame.size = h.rt.state.model.size(pane);
+    frame.cursor.visible = false;
+    frame.cursor.col = 5;
+    h.post(post(ClientEvent::Frame {
+        channel,
+        frame: frame.clone(),
+    }));
+    settle(&mut h);
+    let hidden = h.rt.ime_area().expect("hidden caret");
+    assert!(hidden[0] > initial[0]);
+    frame.seq += 1;
+    frame.cursor.row = 2;
+    h.post(post(ClientEvent::Frame { channel, frame }));
+    settle(&mut h);
+    assert!(h.rt.ime_area().expect("moved anchor")[1] > hidden[1]);
+    h.rt.window_focus(false);
+    settle(&mut h);
+    assert!(h.rt.ime_area().is_none());
+}

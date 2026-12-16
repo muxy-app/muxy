@@ -148,7 +148,7 @@ impl WindowUi {
         self.overlay.is_some() || self.hides_overlay_webviews()
     }
 
-    pub(super) fn focused_pane(&self) -> Option<PaneId> {
+    pub(crate) fn focused_pane(&self) -> Option<PaneId> {
         match self.focus {
             Target::Terminal(id) => Some(id),
             Target::Root => None,

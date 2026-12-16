@@ -63,13 +63,20 @@ impl S {
     pub(super) fn session_command(&mut self, win: super::Win, cmd: SessionCmd, out: &mut Effects) {
         match cmd {
             SessionCmd::Attach(pane, size) => out.extend(self.request_attach(pane, size)),
-            SessionCmd::Viewport(pane, frame) => self.viewport(pane, frame, out),
+            SessionCmd::Viewport(pane, frame, dark) => {
+                if self.system_dark.replace(dark) != Some(dark) {
+                    self.send_colors(dark, out);
+                }
+                self.viewport(pane, frame, out);
+            }
             SessionCmd::Reclaim(pane) => self.reclaim_size(pane, out),
             SessionCmd::Bytes(pane, bytes) => {
+                self.blink = None;
                 self.reclaim_size(pane, out);
                 self.write(pane, |c, _| Some(Work::Input(c, bytes)), out);
             }
             SessionCmd::Input(pane, input) => {
+                self.blink = None;
                 self.reclaim_size(pane, out);
                 self.write(
                     pane,

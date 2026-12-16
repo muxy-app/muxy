@@ -43,6 +43,9 @@ pub(crate) struct S {
     pub(crate) settings: Settings,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) terminal: TerminalSettings,
+    system_dark: Option<bool>,
+    blink: Option<(PaneId, muxy_protocol::Cursor)>,
+    pub(crate) cursor_opacity: rune::Live<f32>,
     proxy: Option<ProxySettings>,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
@@ -140,6 +143,9 @@ impl S {
             settings: boot.settings,
             capabilities: crate::commands::backends(),
             terminal: boot.terminal,
+            system_dark: None,
+            blink: None,
+            cursor_opacity: rune::Live::new(1.0),
             proxy,
             fresh_launch: boot.fresh,
             _composer: boot.composer,
@@ -218,6 +224,7 @@ fn update(s: &mut S, msg: Msg) -> Effects {
     let mut out = Vec::new();
     let changed = reduce(s, msg, &mut out);
     sync_pane_focus(s, &changed, &mut out);
+    s.sync_blink(&mut out);
     update_worktree_switcher(s, &changed, &mut out);
     schedule_extension_events(s, &changed, &mut out);
     sync_onboarding(s, &changed, &mut out);
@@ -287,6 +294,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Boot(epoch, update) => s.receive(epoch, *update, out),
         Msg::Client(epoch, event) => s.receive_event(epoch, event, out),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
+        Msg::Timer(TimerKey::Cursor) => s.blink_cursor(out),
         Msg::Timer(TimerKey::Save) => out.push(Effect::save()),
         Msg::Timer(TimerKey::Diagnostics) => {
             out.push(Effect::Trace(Snapshot {

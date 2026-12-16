@@ -1,12 +1,14 @@
-use muxy_app_core::settings::TerminalOptions;
+use muxy_app_core::settings::{TerminalColor, TerminalOptions};
 use muxy_protocol::{Color as Ink, Run, Style};
-use muxy_ui_next::theme::{ColorScheme, terminal};
+use muxy_ui_next::theme::{CellColor, ColorScheme, terminal};
 use rune::Color;
 
 #[derive(PartialEq)]
 pub(super) struct Palette {
     pub background: Color,
     foreground: Color,
+    cursor: CellColor,
+    text: CellColor,
     colors: [Color; 256],
     bold_is_bright: bool,
     minimum: f32,
@@ -25,13 +27,36 @@ impl Palette {
         for (&index, &value) in &options.palette {
             colors[usize::from(index)] = Color::srgb(value);
         }
+        let foreground = color(options.foreground, scheme.foreground);
+        let background = color(options.background, scheme.background);
+        let cell = |setting: Option<TerminalColor>, theme, fallback| {
+            setting
+                .map(|value| match value {
+                    TerminalColor::Rgb(rgb) => CellColor::Rgb(Color::srgb(rgb)),
+                    TerminalColor::CellForeground => CellColor::Foreground,
+                    TerminalColor::CellBackground => CellColor::Background,
+                })
+                .or(theme)
+                .unwrap_or(CellColor::Rgb(fallback))
+        };
         Self {
-            foreground: color(options.foreground, scheme.foreground),
-            background: color(options.background, scheme.background),
+            foreground,
+            background,
+            cursor: cell(options.cursor_color, scheme.cursor_color, foreground),
+            text: cell(options.cursor_text, scheme.cursor_text, background),
             colors,
             bold_is_bright: options.bold_is_bright,
             minimum: options.minimum_contrast,
         }
+    }
+
+    pub(super) fn caret(&self, style: Style) -> [Color; 2] {
+        let (fg, bg) = self.style(style);
+        [self.cursor, self.text].map(|color| match color {
+            CellColor::Rgb(rgb) => rgb,
+            CellColor::Foreground => fg,
+            CellColor::Background => bg,
+        })
     }
 
     pub(super) fn resolve(&self, ink: Ink, default: Color) -> Color {
@@ -72,5 +97,25 @@ impl Palette {
         } else {
             fg
         }
+    }
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(crate) fn server_colors(model: &super::S, dark: bool) -> muxy_protocol::TerminalColors {
+    let opts = &model.terminal.options;
+    let scheme = ColorScheme::named(model.settings.appearance.theme(dark), dark);
+    let p = Palette::new(&scheme, opts);
+    let rgb =
+        |c: Color| [c.r, c.g, c.b].map(|v| (rune::theme::srgb_encode(v) * 255.0).round() as u8);
+    muxy_protocol::TerminalColors {
+        foreground: rgb(p.foreground),
+        background: rgb(p.background),
+        cursor: rgb(p.caret(Style::default())[0]),
+        ansi: std::array::from_fn(|i| rgb(p.colors[i])),
+        palette: (16..=255)
+            .map(|i| (i, rgb(p.colors[usize::from(i)])))
+            .collect(),
+        cursor_style: opts.cursor_style,
+        cursor_blink: opts.cursor_blink,
     }
 }

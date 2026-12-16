@@ -156,6 +156,9 @@ impl S {
             Ok(loaded) => {
                 let (mut settings, terminal) = *loaded;
                 settings.servers = std::mem::take(&mut self.settings.servers);
+                let previous = self
+                    .system_dark
+                    .map(|dark| crate::terminal::server_colors(self, dark));
                 self.settings = settings;
                 if self.terminal.font_size.to_bits() != terminal.font_size.to_bits() {
                     for pane in self.pane_runtime.values_mut() {
@@ -163,6 +166,11 @@ impl S {
                     }
                 }
                 self.terminal = terminal;
+                if let Some(dark) = self.system_dark
+                    && previous != Some(crate::terminal::server_colors(self, dark))
+                {
+                    self.send_colors(dark, out);
+                }
                 for ui in self.windows.values_mut() {
                     ui.terminal = crate::terminal::WindowStyle::default();
                 }

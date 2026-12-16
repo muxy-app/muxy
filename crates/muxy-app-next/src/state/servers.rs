@@ -185,6 +185,15 @@ impl S {
         }
     }
 
+    pub(super) fn send_colors(&self, dark: bool, out: &mut Effects) {
+        let colors = crate::terminal::server_colors(self, dark);
+        for (&id, server) in &self.servers {
+            if server.ready() {
+                out.push(server.epoch(id).send(Work::Colors(colors.clone())));
+            }
+        }
+    }
+
     pub(super) fn connected(
         &mut self,
         epoch: Epoch,
@@ -207,6 +216,9 @@ impl S {
         server.catalog.identified = false;
         server.catalog.restore = Some(sessions);
         let failure = server.error.take();
+        if let Some(dark) = self.system_dark {
+            out.push(epoch.send(Work::Colors(crate::terminal::server_colors(self, dark))));
+        }
         self.forget_listings(id);
         if id.is_local() || self.problems.error == failure {
             self.problems.error = None;

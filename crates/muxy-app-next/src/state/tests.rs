@@ -219,6 +219,7 @@ fn viewport(pane: PaneId) -> SessionCmd {
             1.0,
             &muxy_app_core::settings::TerminalOptions::default(),
         ),
+        true,
     )
 }
 
@@ -279,7 +280,8 @@ impl Harness {
 }
 
 fn attached(pane: PaneId, session: SessionId, channel: u32, created: bool) -> Update {
-    let grid = muxy_client::RunGrid::from_saved(screen());
+    let mut grid = muxy_client::RunGrid::from_saved(screen());
+    grid.cursor = screen().cursor;
     let attachment = Attachment {
         terminal: muxy_client::AttachedTerminal::new(ChannelId(channel), grid),
         server_input: false,

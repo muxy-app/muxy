@@ -1,4 +1,5 @@
 mod colors;
+mod cursor;
 mod font;
 mod padding;
 mod rows;
@@ -22,6 +23,7 @@ use crate::state::{
     window::Win,
 };
 use colors::Palette;
+pub(crate) use colors::server_colors;
 use font::Font;
 pub(crate) use padding::Frame;
 use rows::{Line, Row, Rows};
@@ -129,6 +131,7 @@ struct Cache {
 
 pub(crate) struct PanePaint {
     region: RetainedRegion,
+    cursor: cursor::Overlay,
     size: Size,
     cache: RefCell<Cache>,
 }
@@ -137,6 +140,7 @@ impl PanePaint {
     pub(crate) fn new(size: Size, appearance: Rc<Appearance>) -> Self {
         Self {
             region: RetainedRegion::new(),
+            cursor: cursor::Overlay::new(),
             size,
             cache: RefCell::new(Cache {
                 appearance,
@@ -156,6 +160,7 @@ impl PanePaint {
             Damage::Rows(indices) if !resized => Some(indices.as_slice()),
             _ => None,
         };
+        let overlay_changed = self.cursor.update(grid, cache);
         cache.rows.patch(
             grid,
             indices,
@@ -168,7 +173,7 @@ impl PanePaint {
                 cache.appearance.row(index, runs, false)
             },
         );
-        self.region.invalidate() && !resized
+        self.region.invalidate() && !resized && !overlay_changed
     }
 
     #[cfg(test)]
@@ -215,8 +220,9 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
     let appearance = ui.terminal.get(&d.model, id, Some(env));
     let cell = [appearance.font.width, appearance.font.height];
     let opts = &d.model.terminal.options;
+    let dark = env.system_dark;
     let key = format!(
-        "viewport-{id}-{cell:?}-{:?}-{:?}-{}-{:?}",
+        "viewport-{id}-{dark}-{cell:?}-{:?}-{:?}-{}-{:?}",
         opts.padding_x, opts.padding_y, opts.padding_balance, opts.padding_color
     );
     let measure = el()
@@ -226,7 +232,11 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
         .h_full()
         .on_layout_tx(move |d: &mut Desktop, bounds, tx| {
             let frame = Frame::new(bounds, cell, env.scale, &d.model.terminal.options);
-            dispatch(d, Msg::Session(win, SessionCmd::Viewport(id, frame)), tx);
+            dispatch(
+                d,
+                Msg::Session(win, SessionCmd::Viewport(id, frame, dark)),
+                tx,
+            );
         });
     let mut host = host.fill(appearance.palette.background).child(measure);
     let reclaim = move |d: &mut Desktop, tx: &mut rune::Tx| {
@@ -246,6 +256,10 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
             .or_else(|| paint.cache.borrow().frame)
             .unwrap_or_else(|| Frame::fitting(paint.size, cell, env.scale, opts));
         host = host.child(paint.view((win, id), &appearance, frame));
+        if d.model.live_grid(id).is_some() {
+            let focus = (ui.focused_pane() == Some(id)).then_some(&d.model.cursor_opacity);
+            host = host.child(paint.cursor.view(&paint.cache.borrow(), frame, focus, opts));
+        }
     }
     host
 }
