@@ -1,7 +1,29 @@
+mod icon;
 pub mod motion;
+mod text;
 pub mod theme;
 
+pub use icon::Icon;
 pub use muxy_core::tr;
+pub use text::Text;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Size {
+    Compact,
+    #[default]
+    Default,
+    Large,
+}
+
+impl Size {
+    fn icon(self, m: theme::Metrics) -> f32 {
+        match self {
+            Self::Compact => m.icon_sm(),
+            Self::Default => m.icon_md(),
+            Self::Large => m.icon_lg(),
+        }
+    }
+}
 
 pub const DEFAULT_WINDOW_SIZE: (u16, u16) = (1200, 800);
 pub const GRID_CELL: (f32, f32) = (9.0, 18.0);
