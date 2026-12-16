@@ -14,7 +14,8 @@ use muxy_desktop_core::{diagnostics, proxy};
 use muxy_protocol::DeviceCredential;
 use rune::{AppHandle, Tx};
 
-use super::messages::{Effect, Epoch, Msg, Picker, Then};
+use super::S;
+use super::messages::{Effect, Epoch, FileJob, Msg, Picker, Then};
 use super::timers::{Clock, TimerKey, Timers};
 use super::window::Win;
 use crate::desktop::{Bridge, Desktop};
@@ -191,7 +192,7 @@ impl Runner {
         }
     }
 
-    fn save(&mut self, edit: super::messages::Edit, model: &super::S, tx: &mut Tx) -> Msg {
+    fn save(&mut self, edit: super::messages::Edit, model: &S, tx: &mut Tx) -> Msg {
         let mut candidate = Box::new(model.state.clone());
         let mut then = match edit(&mut candidate) {
             Ok(then) => then,
@@ -216,7 +217,7 @@ impl Runner {
     }
 
     #[cfg(target_os = "macos")]
-    fn refresh_menu(&self, model: &super::S) -> Option<Msg> {
+    fn refresh_menu(&self, model: &S) -> Option<Msg> {
         if rune::is_headless() {
             return None;
         }
@@ -227,7 +228,19 @@ impl Runner {
         ))
     }
 
-    fn open_link(&mut self, request: OpenRequest, model: &super::S) -> Option<Msg> {
+    fn open_link(
+        &mut self,
+        request: OpenRequest,
+        at: [f32; 2],
+        model: &S,
+        tx: &mut Tx,
+    ) -> Option<Msg> {
+        if let muxy_app_core::opener::Target::File(file) = &request.target
+            && !request.context.server.is_local()
+        {
+            model.remote_menu(request.context.server, &file.path, at, tx);
+            return None;
+        }
         if rune::is_headless() || cfg!(test) {
             #[cfg(test)]
             self.links.push(request);
@@ -242,7 +255,7 @@ impl Runner {
         }))
     }
 
-    fn files(&self, model: &super::S, epoch: Epoch, job: super::messages::FileJob) -> Option<Msg> {
+    pub(super) fn files(&self, model: &S, epoch: Epoch, job: FileJob) -> Option<Msg> {
         let (send, recv) = async_channel::bounded(1);
         if model.servers.get(&epoch.server).is_some_and(|s| {
             s.ready() && s.catalog.restore.is_none() && s.generation == epoch.generation
@@ -263,7 +276,8 @@ impl Runner {
             }
         }))
     }
-    fn run(&mut self, effect: Effect, model: &super::S, tx: &mut Tx) -> Option<Msg> {
+
+    fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
                 let result = self
@@ -280,8 +294,8 @@ impl Runner {
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
             Effect::ReadPixels(id, batch) => return batch.start(id, self.handle.clone()),
-            Effect::ResolveLink(c) => return super::links::resolve(self.handle.clone(), c),
-            Effect::OpenLink(request) => return self.open_link(*request, model),
+            Effect::ResolveLink(c) => return super::links::resolve(self, model, c),
+            Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
             Effect::FocusField(key) => tx.focus(key, false),
             Effect::Copy(text) => tx.copy(text),

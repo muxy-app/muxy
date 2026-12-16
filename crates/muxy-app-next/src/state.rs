@@ -17,6 +17,7 @@ mod pane_runtime;
 mod paths;
 mod projects;
 mod reconnect;
+mod remote;
 mod scroll;
 mod scrollbar;
 pub(crate) mod selection;
@@ -303,7 +304,8 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Pixels(id, batch, frames) => s.pixels(id, &batch, frames, out),
         Msg::Path(event) => s.path(event, out),
         Msg::Listed(tag, result) => s.paths.listed(tag, result, out),
-        Msg::Paste(id, content) => s.paste(id, &content, out),
+        Msg::Paste(id, content) => s.paste(id, content, out),
+        Msg::Uploaded(id, owner, paths) => s.uploaded(id, owner, paths, out),
         Msg::Find(id, event) => s.find(id, event, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
         Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),

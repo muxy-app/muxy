@@ -666,12 +666,10 @@ fn insert_path_refuses_unsafe_input_cancels_and_rejects_late_answers() {
     h.frame(Duration::ZERO);
     assert!(h.rt.state.model.paths.picker.active().is_none());
     listed(&mut h, &[("README", false)]);
-    h.post(Msg::Client(
-        super::super::Epoch {
-            server: LOCAL,
-            generation: 1,
-        },
-        ClientEvent::Disconnected,
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::Event(ClientEvent::Disconnected),
     ));
     h.frame(Duration::ZERO);
     assert!(!h.rt.state.model.browsing(id));

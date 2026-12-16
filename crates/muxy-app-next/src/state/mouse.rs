@@ -187,7 +187,7 @@ impl S {
     ) {
         if let Pointer::Modifier(slide) = kind {
             if let Some(at) = self.pane_runtime.get(&id).and_then(|p| p.mouse.hover) {
-                self.link(id, Some(at), slide, mods, false, out);
+                self.link(id, Some(at), slide, mods, None, out);
             }
             return;
         }
@@ -197,11 +197,11 @@ impl S {
         let bar =
             !matches!(kind, Pointer::Wheel(..)) && self.scrollbar_input(id, kind, [px, py], out);
         let (position, slide, click) = match kind {
-            Pointer::Hover(shift) if !bar => (Some([x, y]), shift, false),
+            Pointer::Hover(shift) if !bar => (Some([x, y]), shift, None),
             Pointer::Drag(Phase::Down, MouseButton::Left, g) if !bar => {
-                (Some([x, y]), g.slide, true)
+                (Some([x, y]), g.slide, Some(g.window))
             }
-            _ => (None, 0.0, false),
+            _ => (None, 0.0, None),
         };
         if !matches!(kind, Pointer::Drag(Phase::Up, ..))
             && let Some(p) = self.pane_runtime.get_mut(&id)

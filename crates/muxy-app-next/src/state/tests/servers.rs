@@ -273,3 +273,49 @@ fn reconnect_uses_the_known_catalog_and_rejects_pages_older_than_the_last_change
     h.event(LOCAL, ClientEvent::Disconnected);
     assert_eq!(h.desktop.model.servers[&LOCAL].catalog.restore, Some(live));
 }
+
+#[cfg(unix)]
+#[test]
+fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_server() {
+    use rune::{ClipboardContent as Clip, ClipboardImage, Mods, PhysicalInput};
+    let (h, id, _, pane) = attached_pair();
+    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    h.rt.window_focus(true);
+    h.frame(Duration::ZERO);
+    let owner = input::runtime(&mut h).live().expect("connected");
+    let board = rune::clipboard::memory();
+    h.rt.use_clipboard(&board);
+    let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).expect("image");
+    let files = Clip::new("/local").with_files(["/local".into()]);
+    let (x, y) = input::grid_origin(&h);
+    h.rt.drop_files(files.files().to_vec(), Some((x + 1.0, y + 1.0)));
+    for item in [files, Clip::new("").with_image(image)] {
+        board.set_content(item);
+        h.rt.dispatch_action("paste");
+        h.frame(Duration::ZERO);
+    }
+    input::runtime(&mut h).directory = Some("/home/dev/api".into());
+    let Some(Screen::Live(_, t)) = &mut input::runtime(&mut h).screen else {
+        unreachable!()
+    };
+    t.grid.rows[0] = vec![run("README")];
+    h.rt.physical_input(PhysicalInput::Modifiers(Mods::CMD));
+    h.rt.pointer_move(x + 2.0, y + 2.0);
+    h.frame(Duration::ZERO);
+    let paths = || Ok(vec!["/remote/a b".into()]);
+    h.post(Msg::Uploaded(pane, (owner.0, ChannelId(2)), paths()));
+    h.frame(Duration::ZERO);
+    let receiver = h.requests.borrow_mut().remove(&id).expect("remote");
+    let sent = || receiver.try_iter().map(|(_, work)| work);
+    let work = sent().collect::<Vec<_>>();
+    assert!(!work.iter().any(|w| matches!(w, Work::Input(..))));
+    assert_eq!(
+        work.iter()
+            .filter(|w| matches!(w, Work::ExtensionClient(_)))
+            .count(),
+        4
+    );
+    h.post(Msg::Uploaded(pane, owner, paths()));
+    h.frame(Duration::ZERO);
+    assert!(sent().any(|w| matches!(w,Work::Input(_,v) if v==b"'/remote/a b'")));
+}

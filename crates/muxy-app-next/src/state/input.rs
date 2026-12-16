@@ -139,21 +139,18 @@ pub(crate) fn paste(d: &mut Desktop, content: &rune::ClipboardContent, tx: &mut 
 }
 
 impl S {
-    pub(super) fn paste(&self, id: PaneId, content: &rune::ClipboardContent, out: &mut Effects) {
+    pub(super) fn paste(&self, id: PaneId, content: rune::ClipboardContent, out: &mut Effects) {
         let Some(pane) = self.pane_runtime.get(&id) else {
             return;
         };
-        let Some((epoch, _)) = pane.live() else {
-            return;
-        };
-        if !content.files().is_empty() {
-            if epoch.server.is_local() {
-                pane.paste_paths(id, content.files(), out);
-            }
-        } else if content.text().is_empty() && content.image().is_some() {
-            if epoch.server.is_local() {
-                out.push(Msg::Session(Win::Main, SessionCmd::Bytes(id, vec![0x16])).dispatch());
-            }
+        let Some(owner) = pane.live() else { return };
+        let image = content.text().is_empty() && content.image().is_some();
+        if !owner.0.server.is_local() && (image || !content.files().is_empty()) {
+            out.extend(self.transfer(id, owner, content));
+        } else if !content.files().is_empty() {
+            pane.paste_paths(id, content.files(), out);
+        } else if image {
+            out.push(Msg::Session(Win::Main, SessionCmd::Bytes(id, vec![0x16])).dispatch());
         } else if pane.server_input {
             send_paste(id, content.text().as_bytes(), true, out);
         } else {

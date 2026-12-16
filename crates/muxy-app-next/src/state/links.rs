@@ -14,7 +14,7 @@ use muxy_protocol::Run;
 use rune::Mods;
 
 use super::{Effect, Effects, Msg, S, messages::Damage};
-use crate::desktop::{Desktop, post};
+use crate::desktop::post;
 
 pub(crate) type Span = (isize, Range<u16>);
 type Choice = (String, Vec<Span>);
@@ -261,7 +261,7 @@ impl S {
         position: Option<[f32; 2]>,
         slide: f32,
         mods: Mods,
-        click: bool,
+        click: Option<[f32; 2]>,
         out: &mut Effects,
     ) -> bool {
         let Some(p) = self.pane_runtime.get(&id) else {
@@ -286,21 +286,24 @@ impl S {
             p.link = next.map(|candidate| {
                 let candidate = Arc::new(candidate);
                 let target = Target::web_url(&candidate.choices[0].0).map(|t| (t, 0));
-                if target.is_none() && candidate.context.server.is_local() {
+                if target.is_none() {
                     out.push(Effect::ResolveLink(candidate.clone()));
                 }
                 Hover { candidate, target }
             });
             out.push(Effect::Rows(id, Damage::Rows(vec![])));
         }
-        if click
+        if let Some(at) = click
             && let Some(h) = &p.link
             && let Some((target, _)) = &h.target
         {
-            out.push(Effect::OpenLink(Box::new(OpenRequest {
-                target: target.clone(),
-                context: h.candidate.context.clone(),
-            })));
+            out.push(Effect::OpenLink(
+                Box::new(OpenRequest {
+                    target: target.clone(),
+                    context: h.candidate.context.clone(),
+                }),
+                at,
+            ));
             p.stop_drag();
             return true;
         }
@@ -308,8 +311,41 @@ impl S {
     }
 }
 
-pub(super) fn resolve(handle: Option<rune::AppHandle<Desktop>>, c: Arc<Candidate>) -> Option<Msg> {
-    let Some(handle) = handle else {
+pub(super) fn resolve(
+    runner: &super::effects::Runner,
+    model: &S,
+    c: Arc<Candidate>,
+) -> Option<Msg> {
+    let server = c.context.server;
+    if !server.is_local() {
+        let epoch = model.servers.get(&server)?.epoch(server);
+        let roots = super::remote::Roots::new(model, server);
+        let home = model.state.server_home_directory(server)?;
+        return runner.files(
+            model,
+            epoch,
+            Box::new(move |client| {
+                let client = client.ok()?;
+                for (i, (text, _)) in c.choices.iter().take(33).enumerate() {
+                    if Arc::strong_count(&c) == 1 {
+                        return None;
+                    }
+                    let found =
+                        Target::file(text, &c.context.directory, Some(&home), |path| match roots
+                            .locate(path)
+                        {
+                            Some((id, relative)) => client.file_info(id, relative).is_ok(),
+                            None => text.starts_with('/') || text.starts_with("file://"),
+                        });
+                    if let Some(target) = found {
+                        return Some(Msg::Resolved(c, (target, i)));
+                    }
+                }
+                None
+            }),
+        );
+    }
+    let Some(handle) = runner.handle.clone() else {
         return c.resolve().map(|t| Msg::Resolved(c, t));
     };
     let _ = rune::task::spawn_background("resolve-link", move || {
