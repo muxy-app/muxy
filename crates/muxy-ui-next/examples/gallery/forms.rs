@@ -41,7 +41,6 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     let input = TextInput::new("profile", &s.forms.name, |s: &mut Gallery| {
         &mut s.forms.name
     })
-    .placeholder("Development")
     .in_field(k, name);
     let shell_field = Field {
         help: Some("Used for new terminals."),

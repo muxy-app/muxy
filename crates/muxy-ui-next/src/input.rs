@@ -182,15 +182,13 @@ impl<S: 'static> TextInput<S> {
             let clear = self.clear(k, label);
             self.input = self.input.trailing(clear);
         }
-        let mut kit = k.clone();
-        kit.c.text_faint = c.text_muted;
         let access = self.access;
         let field = self
             .input
             .text_style(Text::Body.style(k))
             .height(m.control())
             .on_edit(move |s| access(s))
-            .build(&kit);
+            .build(&editor_kit(k, self.has_value));
         let field = chrome(k, field, self.state, self.focused, invalid);
         let mut group = col()
             .key(self.key)
@@ -209,6 +207,17 @@ impl<S: 'static> TextInput<S> {
         }
         group
     }
+}
+
+pub(crate) fn editor_kit(k: &Kit, has_value: bool) -> Kit {
+    let mut kit = k.clone();
+    kit.c.text_faint = k.c.text_muted;
+    kit.c.danger.fg = if has_value {
+        k.c.text_base
+    } else {
+        k.c.text_muted
+    };
+    kit
 }
 
 pub(crate) fn chrome(k: &Kit, field: El, state: State, focused: bool, invalid: bool) -> El {

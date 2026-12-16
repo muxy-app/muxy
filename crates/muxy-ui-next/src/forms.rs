@@ -93,7 +93,7 @@ impl NumberRange {
             .plain()
             .height(k.ext::<Metrics>().control())
             .text_style(k.ty.body)
-            .build(k);
+            .build(&crate::input::editor_kit(k, !state.text().is_empty()));
         crate::input::chrome(k, field, State::Rest, focused, invalid).key(key)
     }
 
