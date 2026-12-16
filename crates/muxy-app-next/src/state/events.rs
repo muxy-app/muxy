@@ -89,13 +89,18 @@ impl S {
             Update::Flushed => self.flushed(epoch, out),
             Update::CloseSessionPanes(session) => self.ended(id, session, out),
             Update::EndedAll(result) if id.is_local() => self.ended_all(result, out),
-            _ if !server.ready() => {}
             Update::CloseChecked {
                 check,
                 session,
                 result,
-            } => self.checked(epoch, check, session, result, out),
-            other => self.attachment_reply(epoch, other, out),
+            } if server.ready() => self.checked(epoch, check, session, result, out),
+            Update::Attached { .. } | Update::AttachFailed { .. } => {
+                self.attachment_reply(epoch, update, out);
+            }
+            Update::EndReason { .. } | Update::Saved { .. } if server.ready() => {
+                self.attachment_reply(epoch, update, out);
+            }
+            _ => {}
         }
     }
 

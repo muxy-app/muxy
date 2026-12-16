@@ -115,21 +115,21 @@ impl S {
             } => (pane, session, created, Err(error)),
             _ => return,
         };
-        let detached = self.finish(epoch, pane, Request::Attach);
-        if detached == Some(true)
-            && let Some(server) = self.server(epoch)
-        {
+        let detached = self.finish(epoch, pane, Request::Attach).unwrap_or(false);
+        if detached && let Some(server) = self.server(epoch) {
             server.references = None;
             self.sync_references(out);
         }
         if self.state.pane_server(pane) != Some(id)
-            || detached != Some(false)
+            || detached
             || (session.is_some() && self.state.set_pane_session(pane, session).is_err())
         {
-            if let Ok(a) = result {
+            if self.servers[&id].ready()
+                && let Ok(a) = result
+            {
                 out.push(epoch.send(Work::Detach(a.terminal.channel())));
             }
-            if let (Some(session), Some(detached)) = (session, detached) {
+            if let Some(session) = session {
                 if created && !detached {
                     super::transact(out, Then::Cleanup(id), move |state| {
                         state.queue_discard(id, session);
@@ -145,6 +145,11 @@ impl S {
             self.state.forget_starting_proxy(pane);
         }
         match result {
+            Ok(a) if !self.servers[&id].ready() => {
+                out.push(Effect::save());
+                self.sync_references(out);
+                self.set_screen(pane, Screen::Snapshot(a.terminal.grid), out);
+            }
             Ok(a) => super::transact(out, Then::Bound(epoch, pane, Box::new(a)), move |s| {
                 s.take_startup_command(pane);
                 Ok(())

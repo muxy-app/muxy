@@ -752,3 +752,41 @@ fn failed_binding_save_keeps_the_session_for_reattachment() {
         );
     }
 }
+
+#[test]
+fn late_creations_after_disconnect_are_bound_or_discarded_on_reconnect() {
+    for closed in [false, true] {
+        for success in [true, false] {
+            let (mut h, pane) = new_tab();
+            if closed {
+                h.session(Close(pane));
+                h.event(LOCAL, ClientEvent::Disconnected);
+            } else {
+                h.local(Update::ReferencesSynced(Err(ClientError::Disconnected)));
+            }
+            h.take_work(LOCAL);
+            if success {
+                h.attached(LOCAL, pane, session(42), true);
+            } else {
+                h.failed(pane, true, Some(session(42)), ErrorCode::BadPath);
+            }
+            if closed {
+                h.pending_cleanup();
+            } else {
+                assert_eq!(h.saved().pane_session(pane), Some((LOCAL, session(42))));
+            }
+            assert_eq!(h.take_work(LOCAL).len(), 0);
+            h.send(Msg::Server(ServerCmd::Connect(LOCAL)));
+            h.reply(LOCAL, 1, attached(pane, session(99), 5, true));
+            h.identify(vec![info(h.current().id, 42)]);
+            if closed {
+                assert!(discarded(&mut h, session(42)));
+                h.pending_cleanup();
+            } else {
+                h.session(Viewport(pane, SIZE));
+                assert!(sent!(h, Work::Attach { session: Some(id), .. } if id == session(42)));
+                assert_eq!(h.saved().pending_discards(LOCAL), []);
+            }
+        }
+    }
+}
