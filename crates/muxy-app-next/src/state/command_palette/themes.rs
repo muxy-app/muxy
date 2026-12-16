@@ -31,11 +31,14 @@ pub(super) fn swatches(k: &Kit, r: &PickerRow) -> Option<El> {
     let scheme = ColorScheme::named(&r.id, false);
     Some(
         row()
-            .gap(-m.space_8())
+            .gap(-m.space_10())
             .children((0..16).filter_map(|i| scheme.palette_color(i)).map(|c| {
-                el().size(m.space_20(), m.space_20())
-                    .radius(m.radius_full())
-                    .fill(c)
+                k.elevate(
+                    el().size(m.space_20(), m.space_20())
+                        .radius(m.radius_full())
+                        .fill(c),
+                    &k.elevation.floating,
+                )
             })),
     )
 }

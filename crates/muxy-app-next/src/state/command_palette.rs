@@ -10,7 +10,8 @@ use std::borrow::Cow;
 use muxy_app_core::{ProjectId, ProjectStatus, ServerId};
 use muxy_core::{capability::Feature, shortcuts::ShortcutId as Id, tr};
 use muxy_ui_next::{
-    Icon, Kit, OverlayStack, Picker, PickerEvent, PickerFilter, PickerRow, PickerState,
+    Icon, Kit, OverlayStack, Picker, PickerEvent, PickerFilter, PickerLayout, PickerRow,
+    PickerState,
 };
 
 use super::{
@@ -188,17 +189,15 @@ pub(super) fn commands(s: &S, win: Win) -> Vec<PickerRow> {
             }
             let mut row = PickerRow::new(c.id(), c.title());
             row.keywords = c.keywords.into();
-            row.detail = Some(category(id).into_owned());
             row.disabled = !c.available(s, win);
             row.shortcut = shortcut(s, win, c, id);
-            row.trailing_icon = Page::for_command(c).map(|_| Icon::ChevronRight);
+            row.trailing = Page::for_command(c).map(|_| "›".into());
             Some(row)
         })
         .collect();
     rows.extend(s.settings.commands.iter().map(|custom| {
         let mut row = PickerRow::new(custom.shortcut_id(), &custom.name);
         row.keywords = format!("custom command terminal {}", custom.command);
-        row.detail = Some(tr!("Commands").into_owned());
         row.shortcut = keys.binding(&row.id).map(ToString::to_string);
         row.disabled = s.custom_command_project().is_none() || custom.validate().is_err();
         row
@@ -215,83 +214,6 @@ fn shortcut(s: &S, win: Win, command: Command, id: Id) -> Option<String> {
         return None;
     }
     s.terminal_shortcut(id, command.terminal_action().as_ref())
-}
-
-fn category(id: Id) -> Cow<'static, str> {
-    use Id as I;
-    match id {
-        I::NewTab
-        | I::NewHomeTab
-        | I::NewTabInProject
-        | I::CloseTab
-        | I::NextTab
-        | I::PreviousTab
-        | I::RenameTab
-        | I::ResetTabTitle
-        | I::ToggleTabPin
-        | I::CloseOtherTabs
-        | I::CloseTabsToTheLeft
-        | I::CloseTabsToTheRight
-        | I::NewTabToTheLeft
-        | I::NewTabToTheRight
-        | I::MoveTabLeft
-        | I::MoveTabRight => tr!("Tabs"),
-        I::AddProject
-        | I::SwitchProject
-        | I::NextProject
-        | I::PreviousProject
-        | I::RenameProject
-        | I::RemoveProject
-        | I::CopyProjectPath
-        | I::RevealProject
-        | I::ApplyLayout
-        | I::ToggleProjectFocus
-        | I::OpenProjectInDefaultApp => tr!("Projects"),
-        I::NewWorktree | I::SwitchWorktree | I::ToggleWorktrees => tr!("Worktrees"),
-        I::SwitchWorkspace | I::NewWorkspace => tr!("Workspaces"),
-        I::ToggleAgentsPanel | I::ToggleAgentSessions => tr!("Agents"),
-        I::ToggleComposer | I::EnhancePrompt => tr!("Composer"),
-        I::ToggleSidebar
-        | I::ToggleStatusBar
-        | I::ToggleTopBarButtons
-        | I::ToggleThemePicker
-        | I::NavigateBack
-        | I::NavigateForward => tr!("View"),
-        I::ShowServers => tr!("Servers"),
-        I::OpenSettings | I::OpenKeyboardShortcuts | I::ReloadConfiguration => tr!("Settings"),
-        I::CreateExtension | I::ManageExtensions => tr!("Extensions"),
-        I::CheckForUpdates
-        | I::ShowWelcomeTour
-        | I::ShowTip
-        | I::InstallCommandLineTool
-        | I::Quit
-        | I::EndAllSessionsAndQuit => tr!("Muxy"),
-        I::NewBrowserTab => tr!("Browser"),
-        _ if id.name().starts_with("browser.") => tr!("Browser"),
-        I::Find
-        | I::FindNext
-        | I::FindPrevious
-        | I::PreviousPrompt
-        | I::NextPrompt
-        | I::InsertPath
-        | I::SelectCommandOutput
-        | I::ScrollToBottom
-        | I::IncreaseFontSize
-        | I::DecreaseFontSize
-        | I::ExistingTerminals
-        | I::DetachTerminal
-        | I::SelectAll
-        | I::ClearScreen
-        | I::ScrollToTop
-        | I::ResetFontSize => tr!("Terminal"),
-        I::ToggleFullScreen
-        | I::Minimize
-        | I::Zoom
-        | I::MoveTabToNewWindow
-        | I::MoveTabToMainWindow
-        | I::MovePaneToNewWindow => tr!("Window"),
-        _ => tr!("Panes"),
-    }
 }
 
 fn projects(s: &S) -> Vec<PickerRow> {
@@ -344,7 +266,7 @@ fn servers(s: &S) -> Vec<PickerRow> {
             entry.destination(),
             entry.group.as_deref().unwrap_or_default()
         );
-        row.trailing_icon = Some(Icon::ChevronRight);
+        row.trailing = Some("›".into());
         row
     }));
     rows
@@ -418,6 +340,7 @@ impl WindowUi {
         let mut picker = Picker {
             key: "command-palette",
             max_rows: Some(10),
+            compact_footer: self.palette.folder.is_some(),
             name,
             ..Default::default()
         };
@@ -448,7 +371,16 @@ impl WindowUi {
             picker.footer = Some(self.palette.folder_footer(k, s, win));
         }
         self.palette.configure(&mut picker, s, win, k);
-        let body = picker.build(
+        let layout = PickerLayout {
+            checkmarks: matches!(
+                self.palette.page,
+                Some(Page::Sessions(_) | Page::Worktrees(_) | Page::Files)
+            ),
+            ..Default::default()
+        };
+        let body = picker.build_with(
+            layout,
+            None,
             k,
             &self.palette.picker,
             move |d: &mut Desktop| &mut d.model.windows.entry(win).or_default().palette.picker,

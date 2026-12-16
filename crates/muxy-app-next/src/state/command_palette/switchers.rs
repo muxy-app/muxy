@@ -1,5 +1,5 @@
 use muxy_protocol::{GitAction, SessionId};
-use muxy_ui_next::{Button, ButtonKind, ContentState, Size, Text};
+use muxy_ui_next::{Button, ButtonKind, ContentState, PickerLayout};
 use rune::row;
 
 use super::{
@@ -17,51 +17,44 @@ impl CommandPalette {
     }
 
     pub(super) fn configure(&self, picker: &mut Picker<'_>, s: &S, win: Win, k: &Kit) {
-        match self.page {
-            Some(Page::Sessions(_) | Page::Folders) => {
-                picker.trailing = Some(Box::new(|k, r| {
-                    (!r.badge.is_empty()).then(|| Text::Caption.truncated(k, &r.badge))
-                }));
-            }
-            Some(Page::Worktrees(parent)) => {
-                let missing: Vec<_> = s
-                    .children_of(parent)
-                    .filter(|p| p.status() != ProjectStatus::Available)
-                    .map(|p| p.id)
-                    .collect();
-                picker.trailing = Some(Box::new(move |k, r| {
-                    let id = r.id.parse().ok()?;
-                    if id == parent {
-                        return Some(Text::Caption.truncated(k, tr!("PRIMARY")));
-                    }
-                    let action = |icon, label, cmd: Id| {
-                        Button::icon_only(ButtonKind::Ghost, icon, label)
-                            .size(Size::Compact)
-                            .build(k)
-                            .key(format!("{}-{id}", cmd.name()))
-                            .disabled(cmd == Id::RenameProject && missing.contains(&id))
-                            .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                                dispatch(d, Msg::Worktree(win, id, cmd), tx);
-                            })
-                    };
-                    Some(
-                        row()
-                            .child(action(Icon::Pencil, tr!("Rename…"), Id::RenameProject))
-                            .child(action(Icon::Trash, tr!("Remove…"), Id::RemoveProject)),
-                    )
-                }));
-                picker.footer = Some(
-                    row().w_full().justify_end().child(
-                        Button::new(ButtonKind::Secondary, tr!("New Worktree…"))
-                            .icon(Icon::Plus)
-                            .build(k)
-                            .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                                dispatch(d, Msg::Worktree(win, parent, Id::NewWorktree), tx);
-                            }),
-                    ),
-                );
-            }
-            _ => {}
+        if let Some(Page::Worktrees(parent)) = self.page {
+            let missing: Vec<_> = s
+                .children_of(parent)
+                .filter(|p| p.status() != ProjectStatus::Available)
+                .map(|p| p.id)
+                .collect();
+            picker.trailing = Some(Box::new(move |k, r| {
+                let id = r.id.parse().ok()?;
+                if id == parent {
+                    return None;
+                }
+                let layout = PickerLayout::default();
+                let action = |label: &str, cmd: Id| {
+                    layout
+                        .action(k, label, cmd == Id::RemoveProject)
+                        .disabled(cmd == Id::RenameProject && missing.contains(&id))
+                        .key(format!("{}-{id}", cmd.name()))
+                        .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
+                            dispatch(d, Msg::Worktree(win, id, cmd), tx);
+                        })
+                };
+                Some(
+                    layout
+                        .actions(k)
+                        .child(action(&tr!("Rename…"), Id::RenameProject))
+                        .child(action(&tr!("Remove…"), Id::RemoveProject)),
+                )
+            }));
+            picker.footer = Some(
+                row().w_full().justify_end().child(
+                    Button::new(ButtonKind::Secondary, tr!("New Worktree…"))
+                        .icon(Icon::Plus)
+                        .build(k)
+                        .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
+                            dispatch(d, Msg::Worktree(win, parent, Id::NewWorktree), tx);
+                        }),
+                ),
+            );
         }
     }
 }
@@ -144,11 +137,12 @@ impl S {
                 r.icon = Some(Icon::Terminal);
                 let path = s.info.directory.as_path();
                 r.keywords = path.display().to_string();
-                r.detail = Some(self.picker_path(project, path));
-                r.badge = s
-                    .owner
-                    .map_or_else(|| tr!("No owner"), |o| tr!("Owner: %@", o.to_string()))
-                    .into_owned();
+                r.detail = Some(r.keywords.clone());
+                r.trailing = Some(
+                    s.owner
+                        .map_or_else(|| tr!("No owner"), |o| tr!("Owner: %@", o.to_string()))
+                        .into_owned(),
+                );
                 r
             })
             .collect()
@@ -180,6 +174,9 @@ impl S {
             .map(|p| {
                 let mut r = PickerRow::new(p.id.to_string(), &p.name);
                 r.current = Some(p.id) == current;
+                if p.id == parent {
+                    r.badge = tr!("PRIMARY").into_owned();
+                }
                 r.icon = Some(if p.id == parent {
                     Icon::Folder
                 } else {
@@ -188,15 +185,16 @@ impl S {
                 r.keywords = p.directory.display().to_string();
                 if let Some(busy) = self.worktree_pending(p.id, parent) {
                     r.disabled = true;
-                    r.detail = Some(busy);
+                    r.trailing = Some(busy);
                     return r;
                 }
                 let display = self.picker_path(p.id, &p.directory);
-                let status = self.project_badge(p.id, false).description();
+                r.trailing = self
+                    .project_badge(p.id, false)
+                    .description()
+                    .map(std::borrow::Cow::into_owned);
                 r.detail = Some(if p.status() == ProjectStatus::Missing {
                     tr!("Folder missing").into_owned()
-                } else if let Some(status) = status {
-                    format!("{status} · {display}")
                 } else {
                     display
                 });
@@ -205,7 +203,8 @@ impl S {
             .chain(self.creating(parent).map(|name| {
                 let mut row = PickerRow::new("creating", name);
                 row.disabled = true;
-                row.detail = Some(tr!("Creating worktree").into());
+                row.icon = Some(Icon::GitBranch);
+                row.trailing = Some(tr!("Creating worktree").into());
                 row
             }))
             .collect()

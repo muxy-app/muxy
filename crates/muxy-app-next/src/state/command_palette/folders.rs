@@ -18,7 +18,7 @@ use muxy_desktop_core::{
         session::{InputMode, LoadState, Session},
     },
 };
-use muxy_ui_next::{Button, ButtonKind, ContentState, PickerTab, Size, theme::Metrics};
+use muxy_ui_next::{Button, ButtonKind, ContentState, PickerTab, Size, Text, theme::Metrics};
 use rune::{El, row};
 
 use super::{
@@ -173,6 +173,7 @@ impl CommandPalette {
             None if session.is_existing_project() => vec![tr!("New Tab")],
             None => vec![tr!("Terminal in Home"), add],
         };
+        let m = k.ext::<Metrics>();
         let mut footer = row()
             .w_full()
             .justify_end()
@@ -188,12 +189,20 @@ impl CommandPalette {
                 .iter()
                 .find(|k| k.as_str() == preferred)
                 .or_else(|| keys.first());
-            let title = hint.map_or_else(|| title.to_string(), |key| format!("{title}  {key}"));
+            let hint = hint.map(|key| {
+                Text::Caption
+                    .truncated(k, key.as_str())
+                    .font(m.caption())
+                    .color(k.c.text_muted)
+            });
             let event = [PickerEvent::Confirm, PickerEvent::SecondaryConfirm][i];
             footer.push_child(
                 Button::new(ButtonKind::Secondary, title)
                     .size(Size::Compact)
                     .build(k)
+                    .px(m.space_6())
+                    .gap(m.space_4())
+                    .children(hint)
                     .key(ACTIONS[i].name())
                     .disabled(
                         self.picker.status.is_some()
@@ -209,6 +218,7 @@ impl CommandPalette {
                 Button::new(ButtonKind::Secondary, browse_label())
                     .size(Size::Compact)
                     .build(k)
+                    .px(m.space_6())
                     .key("browse-folders")
                     .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
                         dispatch(d, Msg::Project(win, ProjectCmd::PickFolder), tx);

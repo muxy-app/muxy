@@ -8,7 +8,8 @@ use rune_kit::{
 };
 
 use crate::{
-    Button, ButtonKind, ContentState, Icon, Size, State, Text, TextInput, checkbox, keybinding,
+    Button, ButtonKind, ContentState, Icon, Size, State, Text, TextInput, checkbox,
+    keybinding::shortcut,
     theme::{
         Colors, Metrics, PICKER_LABEL_SHARE, PICKER_THUMB, PICKER_THUMB_ACTIVE,
         PICKER_TRAILING_SHARE,
@@ -57,7 +58,7 @@ pub struct PickerRow {
     pub badge: String,
     pub detail: Option<String>,
     pub shortcut: Option<String>,
-    pub trailing_icon: Option<Icon>,
+    pub trailing: Option<String>,
     pub icon: Option<Icon>,
     pub disabled: bool,
     pub current: bool,
@@ -166,20 +167,25 @@ impl PickerRow {
                     ),
             );
         }
-        if let Some(chord) = &self.shortcut {
+        let mut hint = self.shortcut.as_deref().map(shortcut).unwrap_or_default();
+        if let Some(detail) = &self.trailing {
+            if !hint.is_empty() {
+                hint.push_str("  ");
+            }
+            hint.push_str(detail);
+        }
+        if !hint.is_empty() {
             line.push_child(
-                keybinding(k, chord)
-                    .color(muted)
+                Text::Caption
+                    .truncated(k, hint)
+                    .color(c.text_muted)
                     .max_w_frac(PICKER_TRAILING_SHARE),
             );
-        }
-        if let Some(icon) = self.trailing_icon {
-            line.push_child(icon.build(k, Size::Compact, muted));
         }
         if self.enabled()
             && let Some(trailing) = trailing
         {
-            line.extend_children(trailing(k, self));
+            line = line.hover_group().children(trailing(k, self));
         }
         line
     }
@@ -219,7 +225,12 @@ impl PickerFilter {
             return Some(Rank::Exact);
         }
         let title = self.normalize(&item.title);
-        let context = self.normalize(&format!("{} {}", item.keywords, item.badge));
+        let context = self.normalize(&format!(
+            "{} {} {}",
+            item.keywords,
+            item.badge,
+            item.trailing.as_deref().unwrap_or_default()
+        ));
         let mut rank = Rank::Context;
         let mut score = None;
         for term in terms {
@@ -445,6 +456,7 @@ pub struct Picker<'a> {
     pub trailing: Option<Trailing>,
     pub preview: Option<El>,
     pub footer: Option<El>,
+    pub compact_footer: bool,
 }
 
 impl fmt::Debug for Picker<'_> {
@@ -463,12 +475,53 @@ pub struct PickerLayout {
 }
 
 impl PickerLayout {
-    fn footer(self, k: &Kit) -> El {
+    pub fn actions(self, k: &Kit) -> El {
+        let m = *k.ext::<Metrics>();
+        let base = if self.popover {
+            k.c.bg_base
+        } else {
+            k.c.layer_01
+        };
+        row()
+            .pin(None, Some(0.0), Some(self.inset(m)), Some(0.0))
+            .pl(m.space_4())
+            .center_y()
+            .gap(m.space_2())
+            .fill(rune_kit::over(k.c.hover, base))
+            .group_opacity(0.0, 1.0)
+    }
+
+    pub fn action(self, k: &Kit, name: &str, danger: bool) -> El {
+        let m = k.ext::<Metrics>();
+        let height = if self.popover {
+            m.control_small()
+        } else {
+            m.control_medium()
+        };
+        let ink = if danger {
+            k.c.danger.icon
+        } else {
+            k.c.text_muted
+        };
+        row()
+            .h(height)
+            .px(m.space_6())
+            .center_y()
+            .radius(k.radius.sm)
+            .hover_fill(k.c.hover)
+            .cursor(rune::Cursor::Pointer)
+            .role("button")
+            .label(name)
+            .press_on_return()
+            .child(Text::Caption.truncated(k, name).color(ink))
+    }
+
+    fn footer(self, k: &Kit, compact: bool) -> El {
         let m = k.ext::<Metrics>();
         if self.popover {
             return crate::Popover::footer(k);
         }
-        let pad = if self.compact {
+        let pad = if compact || self.compact {
             m.space_4()
         } else {
             m.space_6()
@@ -505,10 +558,17 @@ impl PickerLayout {
             .always_visible()
             .webkit_parts(
                 m.space_8(),
-                m.space_2(),
+                0.0,
                 if self.popover { m.space_4() } else { 0.0 },
             )
-            .track_offset(0.0, if self.popover { -m.space_6() } else { 0.0 })
+            .track_offset(
+                0.0,
+                if self.popover {
+                    -m.space_2()
+                } else {
+                    m.space_4()
+                },
+            )
             .min_thumb(m.space_24())
             .width(m.space_4())
             .hover_width(m.space_5())
@@ -750,7 +810,7 @@ impl Picker<'_> {
         };
         body.push_child(content);
         if let Some(actions) = self.footer {
-            body.push_child(layout.footer(k).child(actions));
+            body.push_child(layout.footer(k, self.compact_footer).child(actions));
         }
         body
     }

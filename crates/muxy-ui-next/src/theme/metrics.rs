@@ -171,7 +171,7 @@ impl Metrics {
         TextStyle::new(self.scaled(14.0), 400.0).lh(self.space_20())
     }
 
-    pub(crate) const fn caption(self) -> TextStyle {
+    pub const fn caption(self) -> TextStyle {
         TextStyle::new(self.scaled(10.0), 400.0)
     }
 

@@ -1,5 +1,7 @@
-use muxy_ui_next::{Kit, Picker, PickerEvent, PickerFilter, PickerRow, PickerState, Text, tr};
-use rune::{El, Family, Tx};
+use muxy_ui_next::{
+    Kit, Picker, PickerEvent, PickerFilter, PickerLayout, PickerRow, PickerState, tr,
+};
+use rune::{El, Tx};
 
 pub(crate) struct FontPicker<T> {
     slot: T,
@@ -8,12 +10,19 @@ pub(crate) struct FontPicker<T> {
 
 impl<T: Copy + 'static> FontPicker<T> {
     pub(crate) fn new(slot: T, active: &str) -> Self {
-        let rows = rune::text::installed_families()
+        let mut names: Vec<_> = rune::text::installed_families()
             .iter()
-            .map(|font| {
-                let mut r = PickerRow::new(font.name(), font.name());
-                r.current = font.name() == active;
-                r
+            .map(|font| font.name())
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        names.sort_unstable_by_key(|name| name.to_lowercase());
+        names.dedup();
+        let rows = names
+            .into_iter()
+            .map(|name| {
+                let mut row = PickerRow::new(name, name);
+                row.current = name == active;
+                row
             })
             .collect();
         Self {
@@ -31,16 +40,15 @@ impl<T: Copy + 'static> FontPicker<T> {
         Picker {
             key: "font-browser",
             name: &tr!("Search fonts…"),
-            trailing: Some(Box::new(|k, r| {
-                Some(
-                    rune::text("AaBb 0123")
-                        .font(Text::Body.style(k).family(Family::intern(&r.id)))
-                        .color(k.c.text_base),
-                )
-            })),
             ..Default::default()
         }
-        .build(
+        .build_with(
+            PickerLayout {
+                compact: true,
+                popover: true,
+                checkmarks: true,
+            },
+            None,
             k,
             &self.picker,
             move |s| &mut access(s).picker,
