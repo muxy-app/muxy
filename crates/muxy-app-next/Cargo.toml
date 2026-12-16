@@ -19,6 +19,7 @@ grid-profile = ["rune/frame-profile", "procwatch/release-gauges"]
 
 [dependencies]
 async-channel = "2"
+image = { version = "0.25", default-features = false, features = ["png"] }
 muxy-app-core = { path = "../muxy-app-core" }
 muxy-client = { path = "../muxy-client" }
 muxy-core = { path = "../muxy-core" }
