@@ -23,13 +23,13 @@ impl Glyph {
             }
             return shape;
         }
-        shape = self.axis(shape, true, [left, right, up, down], dash);
-        self.axis(shape, false, [up, down, left, right], dash)
+        shape = self.axis(shape, true, [left, right], dash);
+        self.axis(shape, false, [up, down], dash)
     }
 
     fn rounded(&self, shape: Shape, right: bool, down: bool) -> Shape {
-        let x = (self.w / 2.0).floor() + 0.5;
-        let y = (self.h / 2.0).floor() + 0.5;
+        let x = (self.w / 2.0).round() + 0.5;
+        let y = (self.h / 2.0).round() + 0.5;
         let end_x = if right { self.w } else { 0.0 };
         let end_y = if down { self.h } else { 0.0 };
         let r = (end_x - x).abs().min((end_y - y).abs());
@@ -51,7 +51,7 @@ impl Glyph {
         &self,
         mut shape: Shape,
         horizontal: bool,
-        [start_weight, end_weight, before, after]: [u8; 4],
+        [start_weight, end_weight]: [u8; 2],
         dash: u8,
     ) -> Shape {
         let (length, breadth) = if horizontal {
@@ -59,20 +59,22 @@ impl Glyph {
         } else {
             (self.h, self.w)
         };
-        let center = (length / 2.0).floor();
-        let bends = (before == 3 || after == 3) && (start_weight == 3 || end_weight == 3);
-        let through = start_weight == end_weight && !bends;
+        let center = (length / 2.0).round();
+        let through = start_weight == end_weight;
         for (first, weight) in [(true, start_weight), (false, end_weight)] {
             if weight == 0 || (through && !first) {
                 continue;
             }
-            let thickness = if weight == 2 { 2.0 } else { 1.0 };
+            let thickness: f32 = if weight == 2 { 2.0 } else { 1.0 };
             let offsets: &[f32] = if weight == 3 { &[-1.0, 1.0] } else { &[0.0] };
             for &offset in offsets {
-                let cross = ((breadth - thickness) / 2.0).round() + offset;
+                let cross = ((breadth / 2.0).round() + offset - thickness / 2.0).round();
                 let segment = |shape, start, end| {
                     let pos = cross.max(0.0);
                     let size = (cross + thickness).min(breadth) - pos;
+                    if size <= 0.0 || start >= end {
+                        return shape;
+                    }
                     if horizontal {
                         self.rect(shape, start, pos, end - start, size)
                     } else {
@@ -91,24 +93,10 @@ impl Glyph {
                     shape = segment(shape, 0.0, length);
                     continue;
                 }
-                let (low, high) = if bends {
-                    let inner = if offset < 0.0 {
-                        before == 3
-                    } else {
-                        after == 3
-                    };
-                    let turn = center + if first == inner { -1.0 } else { 1.0 };
-                    (turn, turn + 1.0)
-                } else if before == 2 || after == 2 {
-                    let edge = (length / 2.0).round() - 1.0;
-                    (edge, edge + 2.0)
-                } else {
-                    (center, center + 1.0)
-                };
                 let (start, end) = if first {
-                    (0.0, high.min(length))
+                    (0.0, (center + thickness).min(length))
                 } else {
-                    (low.max(0.0), length)
+                    (center, length)
                 };
                 shape = segment(shape, start, end);
             }

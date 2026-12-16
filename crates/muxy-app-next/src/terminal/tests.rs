@@ -293,7 +293,10 @@ fn scrolling_rebuilds_shades_only_when_the_pattern_shifts() {
 
 #[test]
 fn balanced_padding_and_glyphs_land_on_device_pixels() {
-    let mut settings = TerminalSettings::default();
+    let mut settings = TerminalSettings {
+        font_size: 11.0,
+        ..TerminalSettings::default()
+    };
     settings.options.padding_balance = true;
     settings.options.padding_x = [2.3, 5.2];
     settings.options.padding_y = [1.1, 4.3];
@@ -301,6 +304,17 @@ fn balanced_padding_and_glyphs_land_on_device_pixels() {
         let env = Env::new(true, scale);
         let style = Appearance::new(&settings, &ColorScheme::named("Muxy", true), env);
         let cell = [style.font.width, style.font.height];
+        let mut face = style.font.style.tracking(0.0);
+        face.size *= scale;
+        face.line_height *= scale;
+        if let Some((ascent, descent)) = rune::text::primary_extents(face) {
+            let baseline = rune::text::measure_line_metrics("M", face, None)[0].baseline;
+            let centered = f32::midpoint(cell[1] * scale, (ascent - descent) * face.size);
+            assert!(
+                (baseline - centered).abs() <= 0.501,
+                "{scale}: {baseline} vs {centered}"
+            );
+        }
         let bounds = [10.25, 20.25, 301.7, 203.9];
         let frame = Frame::new(bounds, cell, scale, &settings.options);
         let on_pixel = |x: f32| (x * scale - (x * scale).round()).abs() < 1e-3;

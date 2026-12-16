@@ -54,22 +54,20 @@ impl Cells {
             }
             pattern => {
                 let ink = ink();
-                let (dash, step) = match pattern {
+                let (dash, step): (f32, f32) = match pattern {
                     Underline::Curly => (1.0, 1.0),
                     Underline::Dotted => (1.0, 2.0),
                     _ => (3.0, 4.0),
                 };
                 let right = left + width;
-                let mut x = left - left % step;
+                let mut x = left;
                 while x < right && x + step > x {
                     let y = if pattern == Underline::Curly {
                         (bottom - (x % 4.0 - 2.0).abs()).max(0.0)
                     } else {
                         bottom
                     };
-                    let start = x.max(left);
-                    let end = (x + dash).min(right);
-                    shape = shape.rect([start * px, y * px, (end - start) * px, px], ink);
+                    shape = shape.rect([x * px, y * px, dash.min(right - x) * px, px], ink);
                     x += step;
                 }
                 shape
