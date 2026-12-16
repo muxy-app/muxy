@@ -269,7 +269,6 @@ impl S {
         for value in server.progress.values_mut() {
             value.progress = None;
         }
-        server.catalog = Catalog::default();
         server.references = None;
         server.sessions_revision = 0;
         server.info = None;

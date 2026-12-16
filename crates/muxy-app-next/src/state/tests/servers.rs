@@ -254,3 +254,22 @@ fn failed_restore_save_after_reclaiming_an_alias_allows_reattachment() {
     h.session(SessionCmd::Attach(pane, SIZE));
     assert!(sent!(h, Work::Attach { session: Some(id), .. } if id == session(42)));
 }
+
+#[test]
+fn reconnect_uses_the_known_catalog_and_rejects_pages_older_than_the_last_change() {
+    let mut h = Harness::new(stub_boot(empty()));
+    h.identify(vec![]);
+    h.event(LOCAL, ClientEvent::CatalogChanged { revision: 8 });
+    h.reconnect();
+    let folder = directory();
+    h.project(ProjectCmd::OpenFolders(vec![folder.clone()]));
+    assert_eq!(h.current().directory, folder);
+    let live = vec![info(h.current().id, 42)];
+    h.local(Update::Connected(live.clone()));
+    h.take_work(LOCAL);
+    h.local(Update::Catalog(Ok(page(1, 7))));
+    assert!(sent!(h, Work::ReadCatalog));
+    assert_eq!(h.saved().catalog_revision(LOCAL), 1);
+    h.event(LOCAL, ClientEvent::Disconnected);
+    assert_eq!(h.desktop.model.servers[&LOCAL].catalog.restore, Some(live));
+}
