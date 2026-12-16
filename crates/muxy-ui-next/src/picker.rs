@@ -296,6 +296,7 @@ pub struct PickerState {
     pub confirm_actions: Option<[&'static str; 2]>,
     pub multiple: bool,
     pub can_go_back: bool,
+    pub backspace_on_empty: bool,
     pub tab: PickerTab,
     pub status: Option<(ContentState, String, String)>,
 }
@@ -414,6 +415,11 @@ impl PickerState {
             m.ctrl && m.shift
         };
         let step = match ev.key {
+            Key::Backspace
+                if m.is_empty() && self.backspace_on_empty && self.query().is_empty() =>
+            {
+                return Some(Back);
+            }
             Key::Backspace | Key::Left if m == Mods::ALT => return Some(Back),
             Key::Tab if m.ctrl => return Some(CycleTab { backwards: m.shift }),
             Key::Tab if self.tab == PickerTab::Focus => return None,

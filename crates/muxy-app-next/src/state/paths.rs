@@ -15,7 +15,6 @@ mod provider {
         ContentState, Icon, Kit, OverlayStack, Picker, PickerEvent, PickerFilter, PickerRow,
         PickerState, PickerTab, Placement, Popover, theme::Metrics,
     };
-    use rune::Key;
     type Listing = Result<Vec<Entry>, String>;
 
     use crate::desktop::{Desktop, dispatch};
@@ -113,16 +112,6 @@ mod provider {
                 .on_action_id(ShortcutId::InsertPath.name(), |d: &mut Desktop, tx| {
                     dispatch(d, Msg::Path(None), tx);
                     true
-                })
-                .on_key_preview(|d: &mut Desktop, ev, tx| {
-                    if ev.key == Key::Backspace
-                        && ev.mods.is_empty()
-                        && d.model.paths.picker.query().is_empty()
-                    {
-                        dispatch(d, Msg::Path(Some(PickerEvent::Back)), tx);
-                        return true;
-                    }
-                    false
                 });
             stack.anchored_popover(
                 "path-anchor",
@@ -161,6 +150,7 @@ mod provider {
                 ..Default::default()
             };
             self.paths.picker.tab = PickerTab::Complete;
+            self.paths.picker.backspace_on_empty = true;
             out.extend([
                 Effect::FocusField("insert-path-query".into()),
                 Effect::RedrawShared,
