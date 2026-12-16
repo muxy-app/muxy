@@ -1,6 +1,7 @@
 mod colors;
 mod font;
 mod rows;
+mod shapes;
 #[cfg(test)]
 mod tests;
 
@@ -66,6 +67,11 @@ impl Appearance {
     }
 
     fn row(&self, runs: &[Run], split: bool) -> Row {
+        let cells = shapes::Cells::new(
+            self.font.width,
+            self.font.height,
+            f32::from_bits(self.scale),
+        );
         let mut line = Line::default();
         let mut col = 0u16;
         for run in runs {
@@ -76,6 +82,8 @@ impl Appearance {
             }
             if !run.style.invisible {
                 let ink = self.palette.readable(run, fg, bg);
+                line.shape =
+                    cells.decorate(line.shape, col, run, ink, |c| self.palette.resolve(c, ink));
                 self.font.draw(&mut line, col, run, ink);
             }
             col = end;

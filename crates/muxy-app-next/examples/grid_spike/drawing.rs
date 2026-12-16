@@ -1,9 +1,11 @@
 #[path = "../../src/terminal/rows.rs"]
 mod rows;
+#[path = "../../src/terminal/shapes.rs"]
+mod shapes;
 use rows::{Line, Row, Rows};
 
 use muxy_client::RunGrid;
-use muxy_protocol::{Color as Ink, Cursor, Run, Size, Style, Underline};
+use muxy_protocol::{Color as Ink, Cursor, Run, Size, Style};
 use rune::{Color, Cx, El, Family, Pixels, RetainedRegion, Shape, TextStyle, el};
 
 const BACKGROUND: u32 = 0x10_17_24;
@@ -39,46 +41,6 @@ impl Cell {
             height,
             scale,
             style: style.lh(height).tracking(width - advance),
-        }
-    }
-
-    fn underline(self, mut shape: Shape, col: u16, run: &Run, fg: Color) -> Shape {
-        let left = f32::from(col) * self.width;
-        let width = f32::from(run.width) * self.width;
-        let px = self.scale.recip();
-        let bottom = self.height - 2.0 * px;
-        if run.style.strikethrough {
-            shape = shape.rect([left, self.height / 2.0, width, px], fg);
-        }
-        let ink = match run.style.underline_color {
-            Ink::Default => fg,
-            c => color(c, FOREGROUND),
-        };
-        match run.style.underline {
-            Underline::None => shape,
-            Underline::Single => shape.rect([left, bottom, width, px], ink),
-            Underline::Double => shape
-                .rect([left, bottom, width, px], ink)
-                .rect([left, bottom - 2.0 * px, width, px], ink),
-            pattern => {
-                let dash = if pattern == Underline::Dashed {
-                    3.0 * px
-                } else {
-                    px
-                };
-                let mut x = left;
-                while x < left + width {
-                    let curly = pattern == Underline::Curly;
-                    let offset = if curly {
-                        ((x * self.scale) % 4.0 - 2.0).abs() * px
-                    } else {
-                        0.0
-                    };
-                    shape = shape.rect([x, bottom - offset, dash.min(left + width - x), px], ink);
-                    x += if curly { px } else { dash + px };
-                }
-                shape
-            }
         }
     }
 
@@ -168,6 +130,7 @@ fn draw_row(runs: &[Run], cell: Cell, placement: Placement, split: bool) -> Row 
     } else {
         cell.style
     };
+    let cells = shapes::Cells::new(cell.width, cell.height, cell.scale);
     let mut line = Line::default();
     let mut col = 0;
     for run in runs {
@@ -186,7 +149,10 @@ fn draw_row(runs: &[Run], cell: Cell, placement: Placement, split: bool) -> Row 
         if inverse || run.style.bg != Ink::Default {
             line.backgrounds.push((col, end, bg));
         }
-        line.shape = cell.underline(line.shape, col, run, fg);
+        line.shape = cells.decorate(line.shape, col, run, fg, |c| match c {
+            Ink::Default => fg,
+            _ => color(c, FOREGROUND),
+        });
         let ascii = run.text.is_ascii() && run.text.len() == usize::from(run.width);
         let pin =
             placement == Placement::Pinned || ((bold || italic) && placement != Placement::Spans);

@@ -149,3 +149,31 @@ fn unavailable_primary_face_falls_back_to_system_monospace() {
         rune::text::ascii_metrics(system)
     );
 }
+
+#[test]
+fn underlines_span_pinned_cells_and_trailing_blanks_but_skip_hidden_text() {
+    let appearance = Appearance::new(
+        &TerminalSettings::default(),
+        &ColorScheme::named("Muxy", true),
+        Env::default(),
+    );
+    let mut runs = [run("x", 1), run("漢", 2), run("i", 1), run("   ", 3)];
+    for r in &mut runs {
+        r.style.underline = muxy_protocol::Underline::Single;
+        r.style.underline_color = Ink::Rgb(255, 0, 0);
+    }
+    runs[0].style.invisible = true;
+    runs[2].style.italic = true;
+    let rt = render(&appearance, appearance.row(&runs, false).text);
+    let mut edges = Vec::new();
+    for i in rt.instances() {
+        if i.fill[0] > 0.99 && i.fill[1] < 0.01 && i.fill[2] < 0.01 {
+            edges.push([i.rect[0], i.rect[0] + i.rect[2]]);
+        }
+    }
+    let w = appearance.font.width;
+    assert_eq!(
+        edges,
+        [[w, 3.0 * w], [3.0 * w, 4.0 * w], [4.0 * w, 7.0 * w]]
+    );
+}
