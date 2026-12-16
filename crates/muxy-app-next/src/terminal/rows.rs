@@ -175,6 +175,15 @@ impl Rows {
         }
     }
 
+    pub(super) fn text(&self, cols: u16, cw: f32, ch: f32) -> El {
+        grid(
+            cols,
+            cw,
+            ch,
+            self.0.iter().map(|row| row.text.clone()).collect(),
+        )
+    }
+
     pub(crate) fn draw(
         &self,
         cols: u16,
@@ -198,7 +207,7 @@ impl Rows {
                 )
                 .child(image);
         }
-        let mut text = layer(self.0.iter().map(|row| row.text.clone()).collect());
+        let mut text = self.text(cols, cw, ch).w_full().h_full().absolute(0.0, 0.0);
         if let Some(key) = key {
             text = text.key(key);
         }

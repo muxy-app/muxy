@@ -349,3 +349,33 @@ fn cursor_blinks_without_rebuilding_and_hidden_cursor_still_moves_the_ime_anchor
     settle(&mut h);
     assert!(h.rt.ime_area().is_none());
 }
+
+#[test]
+fn typing_and_echo_skip_chrome_and_activity_reads() {
+    let mut h = input::focused();
+    let id = h.rt.state.model.active(Win::Main).expect("focused");
+    settle(&mut h);
+    let builds = h.rt.stats.rebuilds;
+    let rows = h.row_builds(Win::Main, id);
+    input::tap(&mut h, rune::Key::Text("x".into()), rune::Mods::NONE);
+    let mut frame = row_frame(7, 0, "x");
+    frame.size = h.rt.state.model.size(id);
+    frame.cursor.col = 1;
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::Event(ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame,
+        }),
+    ));
+    let work = settle(&mut h);
+    assert!(
+        work.iter()
+            .any(|w| matches!(w, Work::TerminalInput(ChannelId(1), _)))
+    );
+    assert!(work.iter().any(|w| matches!(w, Work::Ack(ChannelId(1), 7))));
+    assert!(!work.iter().any(|w| matches!(w, Work::ReadActivity)));
+    assert_eq!(h.row_builds(Win::Main, id), rows + 1);
+    assert_eq!(h.rt.stats.rebuilds, builds);
+}

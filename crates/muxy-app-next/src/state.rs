@@ -240,7 +240,9 @@ fn transact(
 fn update(s: &mut S, msg: Msg) -> Effects {
     let mut out = Vec::new();
     let changed = reduce(s, msg, &mut out);
-    s.sync_tab_dialog(&mut out);
+    if changed == Changed::Focus || s.close_request.is_some() {
+        s.sync_tab_dialog(&mut out);
+    }
     sync_pane_focus(s, &changed, &mut out);
     s.sync_paths(&mut out);
     s.sync_blink(&mut out);

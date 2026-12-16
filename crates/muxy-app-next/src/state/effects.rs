@@ -471,7 +471,6 @@ fn opened(result: Result<(), impl ToString>) -> Option<Msg> {
 
 pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
     d.model.frame_time = tx.clock();
-    let selected = d.model.main_tab().map(|t| t.id);
     let mut effects = super::update(&mut d.model, msg);
     effects.reverse();
     let mut redraw = false;
@@ -532,10 +531,12 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
     if redraw {
         if crate::desktop::primary(tx) {
             tx.set_title(d.model.window_title());
-            if let Some(tab) = d.model.main_tab()
-                && selected != Some(tab.id)
+            let selected = d.model.main_tab().map(|t| t.id);
+            if let Some(ui) = d.model.windows.get_mut(&Win::Main)
+                && std::mem::replace(&mut ui.shown_tab, selected) != selected
+                && let Some(id) = selected
             {
-                tx.scroll_into_view(format!("tab-cell-{}", tab.id));
+                tx.scroll_into_view(format!("tab-cell-{id}"));
             }
         }
         d.paint.retain(|&(win, id), _| {

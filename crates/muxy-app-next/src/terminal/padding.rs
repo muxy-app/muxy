@@ -68,22 +68,24 @@ impl Frame {
         pictures: &[super::Picture],
     ) -> El {
         let (cw, ch) = (style.font.width, style.font.height);
-        let grid = el()
-            .absolute(self.x, self.y)
-            .size(
-                cw * f32::from(self.size.cols),
-                ch * f32::from(self.size.rows),
-            )
-            .clip_rounded(0.0);
-        let mut pane = el().size(self.width, self.height);
-        if self.color != PaddingColor::Background {
-            pane = pane.child(
-                canvas(self.padding(rows, style, shift))
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full(),
-            );
+        let bounds = |el: El| {
+            el.absolute(self.x, self.y)
+                .size(
+                    cw * f32::from(self.size.cols),
+                    ch * f32::from(self.size.rows),
+                )
+                .clip_rounded(0.0)
+        };
+        let padding = (self.color != PaddingColor::Background)
+            .then(|| self.padding(rows, style, shift))
+            .filter(|shape| !shape.is_empty());
+        let pane = padding
+            .map_or_else(el, canvas)
+            .size(self.width, self.height);
+        if shift == 0.0 && pictures.is_empty() {
+            return pane.child(bounds(rows.text(self.size.cols, cw, ch).key(key)));
         }
+        let grid = bounds(el());
         if shift == 0.0 {
             pane.child(rows.composite(grid, self.size.cols, [cw, ch], key, pictures))
         } else {
