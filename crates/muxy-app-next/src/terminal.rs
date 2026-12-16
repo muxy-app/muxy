@@ -18,7 +18,7 @@ use muxy_app_core::{PaneId, settings::TerminalSettings};
 use muxy_client::RunGrid;
 use muxy_protocol::{Color as Ink, Run, Size};
 use muxy_ui_next::theme::ColorScheme;
-use rune::{El, Env, RetainedRegion, el};
+use rune::{El, Env, Live, RetainedRegion, el};
 
 use crate::desktop::{Desktop, dispatch};
 use crate::state::{
@@ -84,6 +84,8 @@ pub(crate) struct Appearance {
     scale: u32,
     font: Font,
     palette: Palette,
+    cursor_thickness: muxy_app_core::settings::CellHeight,
+    cursor_opacity: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -108,6 +110,8 @@ impl Appearance {
             scale: env.scale.to_bits(),
             font: Font::new(settings, env.scale),
             palette: Palette::new(scheme, &settings.options),
+            cursor_thickness: settings.options.cursor_thickness,
+            cursor_opacity: settings.options.cursor_opacity,
         }
     }
 
@@ -206,6 +210,7 @@ struct Cache {
     rows: Rows,
     header: Option<rune::Color>,
     dimmed: bool,
+    cursor: cursor::Mode,
     pictures: Vec<Picture>,
     marks: Vec<Marks>,
     frame: Option<Frame>,
@@ -217,7 +222,7 @@ struct Cache {
 
 pub(crate) struct PanePaint {
     region: RetainedRegion,
-    cursor: cursor::Overlay,
+    ime_offset: Live<[f32; 2]>,
     size: Size,
     cache: RefCell<Cache>,
 }
@@ -233,13 +238,14 @@ impl PanePaint {
     pub(crate) fn new(size: Size, appearance: Rc<Appearance>) -> Self {
         Self {
             region: RetainedRegion::new(),
-            cursor: cursor::Overlay::new(),
+            ime_offset: Live::new([0.0; 2]),
             size,
             cache: RefCell::new(Cache {
                 appearance,
                 rows: Rows::default(),
                 header: None,
                 dimmed: false,
+                cursor: cursor::Mode::Hidden,
                 pictures: Vec::new(),
                 marks: Vec::new(),
                 frame: None,
@@ -283,8 +289,14 @@ impl PanePaint {
             );
         }
         let split = cache.place(pictures, grid, page);
-        let overlay_changed = (page.is_none() && self.cursor.update(grid, cache))
-            || page.is_some() != cache.page.is_some();
+        let page_changed = page.is_some() != cache.page.is_some();
+        if page.is_none() {
+            self.ime_offset.set(cursor::offset(
+                grid.cursor,
+                &cache.appearance.font,
+                cache.slide.shift,
+            ));
+        }
         let build = &mut |index, runs: &[Run], selected: &Marks| {
             #[cfg(test)]
             {
@@ -346,7 +358,7 @@ impl PanePaint {
             );
         }
         let changed = cache.refresh_header(self.size);
-        self.region.invalidate() && !resized && !overlay_changed && !changed
+        self.region.invalidate() && !resized && !page_changed && !changed
     }
 
     pub(crate) fn header_colors(&self) -> [rune::Color; 2] {
@@ -385,6 +397,7 @@ impl PanePaint {
         frame: Frame,
         colors: [rune::Color; 2],
         dimmed: bool,
+        cursor: cursor::Mode,
     ) -> El {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
@@ -407,7 +420,8 @@ impl PanePaint {
             self.region.invalidate();
         }
         let focus_changed = std::mem::replace(&mut cache.dimmed, dimmed) != dimmed;
-        if cache.frame.replace(frame) != Some(frame) || focus_changed {
+        let cursor_changed = std::mem::replace(&mut cache.cursor, cursor) != cursor;
+        if cache.frame.replace(frame) != Some(frame) || focus_changed || cursor_changed {
             self.region.invalidate();
         }
         self.region
@@ -430,6 +444,19 @@ impl PanePaint {
                 }
                 if let Some(thumb) = d.model.scrollbar(key.1, colors) {
                     pane = pane.child(thumb);
+                }
+                if cache.cursor != cursor::Mode::Hidden
+                    && let Some(grid) = d.model.live_grid(key.1)
+                    && grid.cursor.visible
+                    && grid.cursor.col < grid.size.cols
+                    && grid.cursor.row < grid.size.rows
+                {
+                    pane = pane.child(cursor::paint(
+                        &cache,
+                        frame,
+                        grid.cursor,
+                        &d.model.cursor_opacity,
+                    ));
                 }
                 pane
             })
@@ -477,30 +504,46 @@ pub(crate) fn pane(
             .frame(id)
             .or_else(|| paint.cache.borrow().frame)
             .unwrap_or_else(|| Frame::fitting(paint.size, cell, env.scale, opts));
+        let live = d.model.live_grid(id).filter(|_| !d.model.scrolled(id));
+        let focused = ui.focused_pane() == Some(id);
+        let preedit = d.model.preedit(win, id);
+        let cursor = if live.is_none() || preedit.is_some() {
+            cursor::Mode::Hidden
+        } else if focused {
+            cursor::Mode::Focused
+        } else {
+            cursor::Mode::Hollow
+        };
         host = host.child(paint.view(
             (win, id),
             &appearance,
             frame,
             [k.c.text_faint, k.c.text_muted],
             d.model.active(win).is_some_and(|active| active != id),
+            cursor,
         ));
-        if let Some(grid) = d.model.live_grid(id)
-            && !d.model.scrolled(id)
-        {
+        if let Some(grid) = live {
             if d.model.browsing(id) {
                 let [width, height] = cell;
                 let x = frame.x + width * f32::from(grid.cursor.col);
                 let y = frame.y + height * f32::from(grid.cursor.row);
                 host = host.child(el().key("path-anchor").absolute(x, y).size(width, height));
             }
-            let focus = (ui.focused_pane() == Some(id)).then_some(&d.model.cursor_opacity);
-            host = host.child(paint.cursor.view(
-                &paint.cache.borrow(),
-                frame,
-                focus,
-                d.model.preedit(win, id),
-                &d.model.terminal,
-            ));
+            if focused {
+                let cache = paint.cache.borrow();
+                paint.ime_offset.set(cursor::offset(
+                    grid.cursor,
+                    &appearance.font,
+                    cache.slide.shift,
+                ));
+                host = host.child(cursor::ime(
+                    &cache,
+                    frame,
+                    &paint.ime_offset,
+                    preedit,
+                    &d.model.terminal,
+                ));
+            }
         }
     }
     host

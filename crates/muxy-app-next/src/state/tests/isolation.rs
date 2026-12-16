@@ -60,7 +60,8 @@ fn first_viewport_uses_the_configured_font_before_async_fallbacks_arrive() {
 
 #[test]
 fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
-    let (h, a, b) = attached_split();
+    let (mut h, a, b) = attached_split();
+    h.desktop.model.settings.appearance.pane_headers = true;
     let mut h = h.into_headless((900.0, 1100.0), rune::Env::default());
     let initial = settle(&mut h);
     for (pane, channel) in [(a, ChannelId(1)), (b, ChannelId(2))] {
@@ -86,10 +87,22 @@ fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
         let channel = ChannelId(channel);
         let mut frame = row_frame(7, 3, text);
         frame.size = size;
+        frame.cursor.row = 3;
         let event = ClientEvent::Frame { channel, frame };
         h.post(Msg::ingress(LOCAL, 1, Update::Event(event)));
         h.frame(Duration::from_millis(16));
         assert_eq!(rendered_row(&h, pane, 3), text);
+        let damage = h.rt.frame_damage();
+        let screen = format!("/screen-{pane}/");
+        let grid = format!("/grid-{pane}");
+        assert!(damage.repainted.iter().any(|path| path.ends_with(&grid)));
+        assert!(
+            damage
+                .rebuilt
+                .iter()
+                .chain(&damage.repainted)
+                .all(|path| path.contains(&screen))
+        );
         let work: Vec<_> = h.requests.borrow()[&LOCAL].try_iter().collect();
         assert!(matches!(work.as_slice(), [(1, Work::Ack(c, 7))] if *c == channel));
         assert_eq!(h.row_builds(Win::Main, pane), builds + 1);
@@ -376,6 +389,25 @@ fn typing_and_echo_skip_chrome_and_activity_reads() {
     );
     assert!(work.iter().any(|w| matches!(w, Work::Ack(ChannelId(1), 7))));
     assert!(!work.iter().any(|w| matches!(w, Work::ReadActivity)));
+    assert_eq!(h.row_builds(Win::Main, id), rows + 1);
+    assert_eq!(h.rt.stats.rebuilds, builds);
+
+    let end = h.rt.ime_area().expect("after the echoed character");
+    input::tap(&mut h, rune::Key::Left, rune::Mods::NONE);
+    let mut frame = row_frame(8, 0, "x");
+    frame.size = h.rt.state.model.size(id);
+    frame.rows.clear();
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::Event(ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame,
+        }),
+    ));
+    settle(&mut h);
+    assert!(h.rt.ime_area().expect("over the character")[0] < end[0]);
+    assert_eq!(rendered_row(&h, id, 0), "x");
     assert_eq!(h.row_builds(Win::Main, id), rows + 1);
     assert_eq!(h.rt.stats.rebuilds, builds);
 }
