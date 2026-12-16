@@ -55,6 +55,7 @@ pub(crate) struct WindowUi {
     pub(crate) screen: [f32; 4],
     pub(crate) zones: std::collections::HashMap<crate::view::move_drag::Zone, [f32; 4]>,
     pub(crate) previous_tab: Option<TabId>,
+    pub(crate) hovered_pane: Option<PaneId>,
     pub(crate) settle_pane: Option<PaneId>,
     pub(super) shown_tab: Option<TabId>,
     pub(crate) tab_drag: Option<(TabId, f32)>,

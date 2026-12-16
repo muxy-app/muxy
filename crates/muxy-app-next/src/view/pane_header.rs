@@ -3,7 +3,7 @@ use crate::state::floating::Action;
 use crate::state::moves::Moving;
 use muxy_app_core::FloatScope;
 use muxy_app_core::{Direction, Pane};
-use muxy_ui_next::theme::{self, terminal::UNFOCUSED_OPACITY};
+use muxy_ui_next::theme;
 use rune::{Color, Tx, memo, row_reverse};
 
 use super::{
@@ -45,7 +45,15 @@ pub(super) fn frame(
         .label(name)
         .w_full()
         .h_full()
-        .hover_group_pointer();
+        .hover_group_pointer()
+        .on_hover_change(move |d: &mut Desktop, inside, _| {
+            let ui = d.model.windows.entry(win).or_default();
+            if inside {
+                ui.hovered_pane = Some(id);
+            } else if ui.hovered_pane == Some(id) {
+                ui.hovered_pane = None;
+            }
+        });
     if focused || zoomed {
         let state = match (focused, zoomed) {
             (true, true) => tr!("%@, %@", tr!("Focused").as_ref(), tr!("Zoomed").as_ref()),
@@ -168,11 +176,10 @@ fn header(
     let closable = !tab.pinned || split;
     let zoomed = tab.zoomed == Some(id);
     let backdrop = super::backdrop(s, k);
-    let ink = if focused {
-        ink
-    } else {
-        ink.alpha(UNFOCUSED_OPACITY)
-    };
+    let show = focused
+        || s.windows
+            .get(&Win::key(cx.window_key()))
+            .is_some_and(|ui| ui.hovered_pane == Some(id));
     let agent = s
         .provider(pane)
         .map(|p| (p, s.badge(std::slice::from_ref(pane))));
@@ -181,7 +188,7 @@ fn header(
         agent,
         &title,
         &folder,
-        focused,
+        show,
         bell,
         pane.proxy,
         split,
@@ -207,54 +214,102 @@ fn header(
         } else {
             (Icon::Terminal, ink)
         };
-        let mut handle = row()
-            .key(format!("header-handle-{id}"))
-            .items_center()
-            .shrink()
-            .min_w(0.0)
-            .h_full()
-            .clip_rounded(0.0)
-            .gap(m.space_6())
-            .child(agent.map_or_else(
-                || icon.glyph(m.space_13(), tint),
-                |(provider, badge)| {
-                    let icon = super::activity::provider(provider).sized(m.space_13(), ink);
-                    super::activity::decorate(icon, badge, k, cx)
-                },
-            ))
-            .child(Text::Field.truncated(k, &title).color(ink).shrink())
-            .on_drag(move |d: &mut Desktop, p, tx| {
-                move_drag::track(d, Moving::Pane(id), p, tx);
-            })
-            .focusable(false);
-        if let Some(folder) = &folder {
-            handle = handle.child(
-                Text::Field
-                    .truncated(k, folder)
-                    .color(ink.alpha(ink.a * theme::PATH_OPACITY))
-                    .shrink_by(1000.0),
-            );
-        }
-        let mut actions = actions(k, tab, id, ink);
-        if !focused {
-            actions = actions.group_opacity(0.0, 1.0);
-        }
+        let glyph = agent.map_or_else(
+            || icon.glyph(m.space_13(), tint),
+            |(provider, badge)| {
+                let icon = super::activity::provider(provider).sized(m.space_13(), ink);
+                super::activity::decorate(icon, badge, k, cx)
+            },
+        );
+        let handle = handle(k, id, ink, zoomed, glyph, &title, folder.as_deref());
+        let count = 3
+            + u16::from(closable)
+            + u16::from(zoomed || split)
+            + u16::from(tab.detached())
+            + u16::from(tab.floating());
+        let reserve = if show {
+            f32::from(count) * m.control_medium() + m.space_4()
+        } else {
+            0.0
+        };
+        let actions =
+            actions(k, tab, id, ink).pin(Some(left), Some(m.space_6()), Some(right), None);
         header_row(bg, backdrop)
             .w_full()
             .h(m.title_bar_height())
             .pl(left)
-            .pr(right)
+            .pr(right + reserve)
             .items_center()
             .clip_rounded(0.0)
             .child(handle)
             .child(space(top, tab, id))
-            .child(actions.ml(m.space_8()))
+            .child(if show {
+                actions
+            } else {
+                actions.group_opacity(0.0, 1.0)
+            })
             .on_secondary_press(move |d: &mut Desktop, p, tx| {
                 if focus(d, id, tx) {
                     d.model.terminal_menu(id, p, None);
                 }
             })
     })
+}
+
+fn handle(
+    k: &Kit,
+    id: PaneId,
+    ink: Color,
+    zoomed: bool,
+    icon: El,
+    title: &str,
+    folder: Option<&str>,
+) -> El {
+    let m = k.ext::<Metrics>();
+    let mut handle = row()
+        .key(format!("header-handle-{id}"))
+        .items_center()
+        .shrink()
+        .min_w(0.0)
+        .h(m.control_medium())
+        .ml(-m.space_6())
+        .px(m.space_6())
+        .clip_rounded(k.radius.md)
+        .gap(m.space_6())
+        .child(handle_icon(k, ink, zoomed, icon))
+        .child(Text::Field.truncated(k, title).color(ink).shrink())
+        .on_drag(move |d: &mut Desktop, p, tx| {
+            move_drag::track(d, Moving::Pane(id), p, tx);
+        })
+        .focusable(false);
+    if let Some(folder) = folder {
+        handle = handle.child(
+            Text::Field
+                .truncated(k, folder)
+                .color(ink.alpha(ink.a * theme::PATH_OPACITY))
+                .shrink_by(1000.0),
+        );
+    }
+    if !zoomed {
+        handle = handle
+            .hover_group_pointer()
+            .hover_fill(ink.alpha(theme::HANDLE_HOVER));
+    }
+    handle
+}
+
+fn handle_icon(k: &Kit, ink: Color, zoomed: bool, icon: El) -> El {
+    let side = k.ext::<Metrics>().space_13();
+    let slot = row().size(side, side).center();
+    if zoomed {
+        return slot.child(icon);
+    }
+    slot.child(icon.group_opacity(1.0, 0.0)).child(
+        Icon::Move
+            .sized(side, ink)
+            .absolute(0.0, 0.0)
+            .group_opacity(0.0, 1.0),
+    )
 }
 
 fn action_button(k: &Kit, icon: Icon, name: impl Into<String>, ink: Option<Color>) -> El {

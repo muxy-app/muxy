@@ -27,6 +27,7 @@ pub(crate) const SHORTCUT_OPACITY: f32 = 0.72;
 pub(crate) fn workspace_primary() -> Color {
     Color::srgb(0x0a_7c_ff)
 }
+pub const HANDLE_HOVER: f32 = 0.08;
 pub const ACTION_HOVER: f32 = 0.12;
 pub const NAV_DISABLED: f32 = 0.35;
 pub const MISSING_OPACITY: f32 = 0.5;
