@@ -252,9 +252,8 @@ fn output_uses_the_cursor_or_clicked_prompt_and_excludes_commands() {
     assert_eq!(copy(&mut h).as_deref(), Some("two\nthree"));
     h.rt.secondary_down(x, y);
     h.rt.secondary_up(x, y);
-    h.frame(Duration::ZERO);
-    h.rt.resolve_popup(Some(Id::SelectCommandOutput.name()))
-        .expect("context command");
+    h.frame(Duration::from_millis(350));
+    h.click(Id::SelectCommandOutput.name());
     h.frame(Duration::ZERO);
     assert_eq!(runtime(&mut h).selected_text().as_deref(), Some("one"));
 }

@@ -359,7 +359,6 @@ impl Runner {
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
             Effect::FocusField(key) => tx.focus(key, false),
             Effect::Copy(text) => tx.copy(text),
-            Effect::TerminalMenu(id, at, row) => terminal_menu(model, id, at, row, tx),
             Effect::Primary(id) => primary(id, None, tx),
             Effect::PastePrimary(id, epoch, channel) => primary(id, Some((epoch, channel)), tx),
             #[cfg(target_os = "macos")]
@@ -470,83 +469,6 @@ fn primary(id: PaneId, paste: Option<(Epoch, muxy_protocol::ChannelId)>, tx: &mu
                 .unwrap_or_default()
         });
     }
-}
-
-pub(crate) fn terminal_menu(
-    model: &S,
-    id: PaneId,
-    [x, y]: [f32; 2],
-    row: Option<isize>,
-    tx: &mut Tx,
-) {
-    use super::moves::Moving;
-    use muxy_app_core::{ProjectStatus, TabPlace};
-    use muxy_core::shortcuts::ShortcutId as Id;
-    let win = Win::key(tx.window_key());
-    let Some(tab) = model.command_tab(win) else {
-        return;
-    };
-    let Some(owner) = model.state.pane_project(id) else {
-        return;
-    };
-    let split = tab.panes.len() > 1;
-    let closable = !tab.pinned || split || tab.detached();
-    let items = [
-        Id::Copy,
-        Id::Paste,
-        Id::SelectAll,
-        Id::SelectCommandOutput,
-        Id::SplitRight,
-        Id::SplitDown,
-    ]
-    .into_iter()
-    .chain(split.then_some(Id::ToggleZoomPane))
-    .chain(split.then_some(Id::EqualizeSplits))
-    .chain(split.then_some(Id::MovePaneToNewTab))
-    .chain((!tab.detached() || split).then_some(Id::MovePaneToNewWindow))
-    .chain(tab.detached().then_some(Id::MoveTabToMainWindow))
-    .chain(closable.then_some(Id::ClosePane))
-    .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
-    .map(|c| {
-        let title = match c.shortcut {
-            Some(Id::MoveTabToMainWindow) => tr!("Move to Main Window"),
-            Some(Id::MovePaneToNewWindow) => tr!("Move to New Window"),
-            Some(Id::MovePaneToNewTab) => tr!("Move to New Tab"),
-            _ => c.title(),
-        };
-        rune::PopupItem::new(c.id(), title)
-    });
-    let mut menu = rune::PopupMenu::new().items(items);
-    let projects = rune::PopupMenu::new().items(
-        model
-            .state
-            .projects()
-            .iter()
-            .filter(|p| {
-                p.id != owner.id
-                    && p.server_id == owner.server_id
-                    && p.status() == ProjectStatus::Available
-            })
-            .map(|p| rune::PopupItem::new(p.id.to_string(), &p.name)),
-    );
-    if !projects.entries().is_empty() {
-        menu = menu.submenu(tr!("Move to Project"), projects);
-    }
-    tx.popup_menu(menu, (x, y), move |d: &mut Desktop, picked, tx| {
-        if d.model.active(win) == Some(id)
-            && let Some(action) = picked
-        {
-            tx.focus(format!("pane-{id}"), false);
-            if action == Id::SelectCommandOutput.name() {
-                let cmd = super::messages::SessionCmd::SelectOutput(id, row);
-                dispatch(d, Msg::Session(win, cmd), tx);
-            } else if let Ok(p) = action.parse() {
-                dispatch(d, Msg::Tab(win, Moving::Pane(id).to(TabPlace::end(p))), tx);
-            } else {
-                tx.dispatch_action(action);
-            }
-        }
-    });
 }
 
 fn opened(result: Result<(), impl ToString>) -> Option<Msg> {

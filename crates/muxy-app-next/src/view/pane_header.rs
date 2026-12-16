@@ -8,7 +8,7 @@ use super::{
     Button, ButtonKind, Cx, Desktop, El, Icon, Kit, Metrics, Msg, PaneContent, PaneId, S, Tab,
     TabCmd, Text, Win, col, dispatch, motion, row, terminal, tr,
 };
-use crate::state::{effects::terminal_menu, input::focus, messages::SessionCmd};
+use crate::state::{input::focus, messages::SessionCmd};
 
 pub(super) fn frame(
     d: &Desktop,
@@ -201,7 +201,7 @@ fn header(
             .child(actions)
             .on_secondary_press(move |d: &mut Desktop, p, tx| {
                 if focus(d, id, tx) {
-                    terminal_menu(&d.model, id, [p.x, p.y], None, tx);
+                    d.model.terminal_menu(id, p, None);
                 }
             })
     })
@@ -278,4 +278,90 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
             |win, id| Msg::Tab(win, TabCmd::Split(id, Direction::Right)),
         ));
     actions
+}
+
+pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>) {
+    use muxy_app_core::{ProjectStatus, TabPlace};
+    use muxy_core::shortcuts::ShortcutId as Id;
+    use muxy_ui_next::{Menu, MenuEntry::Item, MenuItem};
+    let Some(ui) = model.windows.get(&win).filter(|ui| ui.pane_menu.is_open()) else {
+        return;
+    };
+    let Some((id, row)) = ui.pane_context else {
+        return;
+    };
+    let Some(tab) = model.command_tab(win) else {
+        return;
+    };
+    let Some(owner) = model.state.pane_project(id) else {
+        return;
+    };
+    let split = tab.panes.len() > 1;
+    let closable = !tab.pinned || split || tab.detached();
+    let mut entries: Vec<_> = [
+        Id::Copy,
+        Id::Paste,
+        Id::SelectAll,
+        Id::SelectCommandOutput,
+        Id::SplitRight,
+        Id::SplitDown,
+    ]
+    .into_iter()
+    .chain(split.then_some(Id::ToggleZoomPane))
+    .chain(split.then_some(Id::EqualizeSplits))
+    .chain(split.then_some(Id::MovePaneToNewTab))
+    .chain((!tab.detached() || split).then_some(Id::MovePaneToNewWindow))
+    .chain(tab.detached().then_some(Id::MoveTabToMainWindow))
+    .chain(closable.then_some(Id::ClosePane))
+    .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
+    .map(|c| {
+        let title = match c.shortcut {
+            Some(Id::MoveTabToMainWindow) => tr!("Move to Main Window"),
+            Some(Id::MovePaneToNewWindow) => tr!("Move to New Window"),
+            Some(Id::MovePaneToNewTab) => tr!("Move to New Tab"),
+            _ => c.title(),
+        };
+        Item(MenuItem::new(c.id(), title))
+    })
+    .collect();
+    let mut projects = MenuItem::new("projects", tr!("Move to Project"));
+    projects.submenu = model
+        .state
+        .projects()
+        .iter()
+        .filter(|p| {
+            p.id != owner.id
+                && p.server_id == owner.server_id
+                && p.status() == ProjectStatus::Available
+        })
+        .map(|p| Item(MenuItem::new(p.id.to_string(), &p.name)))
+        .collect();
+    if !projects.submenu.is_empty() {
+        entries.push(Item(projects));
+    }
+    let menu = Menu {
+        key: "pane-menu",
+        name: &tr!("Terminal"),
+        context: true,
+        entries,
+    };
+    stack.menu(
+        menu,
+        rune::el(),
+        &ui.pane_menu,
+        move |d| &mut d.model.windows.entry(win).or_default().pane_menu,
+        move |d, action, tx| {
+            if d.model.active(win) == Some(id) {
+                tx.focus(format!("pane-{id}"), false);
+                if action == Id::SelectCommandOutput.name() {
+                    let cmd = SessionCmd::SelectOutput(id, row);
+                    dispatch(d, Msg::Session(win, cmd), tx);
+                } else if let Ok(p) = action.parse() {
+                    dispatch(d, Msg::Tab(win, Moving::Pane(id).to(TabPlace::end(p))), tx);
+                } else {
+                    tx.dispatch_action(action);
+                }
+            }
+        },
+    );
 }

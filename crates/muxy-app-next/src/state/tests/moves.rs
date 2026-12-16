@@ -120,9 +120,8 @@ fn detached_panes_keep_their_channels_and_return_from_their_own_window() {
     let (x, y) = h.rt.find(&format!("header-handle-{left}")).expect("handle");
     h.rt.secondary_down(x, y);
     h.rt.secondary_up(x, y);
-    h.frame(Duration::ZERO);
-    h.rt.resolve_popup(Some(Id::MovePaneToNewTab.name()))
-        .expect("new tab");
+    h.frame(Duration::from_millis(350));
+    h.click(Id::MovePaneToNewTab.name());
     h.frame(Duration::from_millis(350));
     let tab = h.rt.state.model.main_tab().expect("new tab").id;
     assert_ne!(h.rt.state.model.state.pane_tab(right), Some(tab));
@@ -326,4 +325,16 @@ fn dragging_a_tab_out_keeps_the_same_pane_in_a_second_window() {
     assert_eq!(h.rt.shared_window_keys(), [id.to_string()]);
     assert_eq!(model.main_tab().expect("remaining").id, first);
     assert_eq!(model.active(Win::Tab(id)), Some(pane));
+    h.rt.with_window(&id.to_string(), |w| {
+        w.frame(0.0);
+        let (x, y) = w.find(&format!("header-handle-{pane}")).expect("handle");
+        w.secondary_down(x, y);
+        w.secondary_up(x, y);
+        w.frame(0.35);
+        w.click(Id::MoveTabToMainWindow.name());
+    })
+    .expect("shared window");
+    h.frame(Duration::from_millis(350));
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
+    assert_eq!(h.rt.state.model.main_tab().expect("returned").id, last);
 }

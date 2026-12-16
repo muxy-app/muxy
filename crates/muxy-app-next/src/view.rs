@@ -102,6 +102,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             .child(Divider::horizontal().build(k))
             .child(status_bar::build(&d.model, k, cx, &mut stack));
     }
+    pane_header::menu(&d.model, Win::Main, &mut stack);
     if let Some(ui) = d.model.windows.get(&Win::Main) {
         dialogs(ui, Win::Main, &mut stack);
         stack.dialog(

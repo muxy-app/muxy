@@ -66,6 +66,7 @@ pub(super) fn view(d: &Desktop, cx: &Cx<Desktop>, k: &Kit, id: TabWindowId, root
         return root;
     };
     let mut stack = OverlayStack::new(k, cx);
+    super::pane_header::menu(&d.model, win, &mut stack);
     super::dialogs(ui, win, &mut stack);
     let root = crate::commands::keymap::workspace(root, &d.model, win)
         .on_mount(move |d: &mut Desktop, tx: &mut Tx| {

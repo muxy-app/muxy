@@ -208,6 +208,14 @@ pub(crate) fn bind(host: El, win: Win, id: PaneId, [cw, ch]: [f32; 2]) -> El {
 }
 
 impl S {
+    pub(crate) fn terminal_menu(&mut self, id: PaneId, at: rune::PointerPress, row: Option<isize>) {
+        let win = self.state.pane_window(id).map_or(Win::Main, Win::Tab);
+        if let Some(ui) = self.windows.get_mut(&win) {
+            ui.pane_context = Some((id, row));
+            ui.pane_menu.open(Some(at));
+        }
+    }
+
     pub(super) fn mouse(
         &mut self,
         id: PaneId,
@@ -289,7 +297,9 @@ impl S {
                     MouseButton::Right if phase == Phase::Down => {
                         p.stop_drag();
                         let row = p.point_at([x, y], gesture.slide, false).map(|p| p.row);
-                        out.push(super::Effect::TerminalMenu(id, gesture.window, row));
+                        let [x, y] = gesture.window;
+                        self.terminal_menu(id, rune::PointerPress { x, y }, row);
+                        out.push(super::Effect::RedrawShared);
                     }
                     MouseButton::Middle if cfg!(target_os = "linux") && phase == Phase::Down => {
                         if let Some((epoch, channel)) = p.live() {

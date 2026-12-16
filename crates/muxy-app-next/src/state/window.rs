@@ -54,6 +54,8 @@ pub(crate) struct WindowUi {
     pub(crate) terminal: crate::terminal::WindowStyle,
     pub(crate) menu_tab: Option<TabId>,
     pub(crate) tab_menu: muxy_ui_next::MenuState,
+    pub(crate) pane_menu: muxy_ui_next::MenuState,
+    pub(crate) pane_context: Option<(PaneId, Option<isize>)>,
     pub(crate) tab_dialog: DialogState<Desktop>,
     pub(super) presented_tab: Option<DialogId>,
     pub(crate) route: DialogState<Desktop>,

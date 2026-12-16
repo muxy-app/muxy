@@ -406,9 +406,8 @@ fn the_terminal_menu_equalizes_the_clicked_split() {
         let (x, y) = h.rt.find(&format!("{target}-{left}")).expect("pane");
         h.rt.secondary_down(x, y);
         h.rt.secondary_up(x, y);
-        h.frame(Duration::ZERO);
-        h.rt.resolve_popup(Some(Id::EqualizeSplits.name()))
-            .expect("context command");
+        h.frame(Duration::from_millis(350));
+        h.click(Id::EqualizeSplits.name());
         h.frame(Duration::ZERO);
         assert_eq!(tab(&h).layout, expected);
         assert_eq!(h.rt.state.model.active(Win::Main), Some(left));

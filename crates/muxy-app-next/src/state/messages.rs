@@ -127,7 +127,6 @@ pub(super) enum Effect {
     Pick(Win, Picker, Option<PathBuf>),
     CreateFolder(Win, PathBuf),
     Copy(String),
-    TerminalMenu(PaneId, [f32; 2], Option<isize>),
     Primary(PaneId),
     PastePrimary(PaneId, Epoch, ChannelId),
     Reveal(PathBuf),
