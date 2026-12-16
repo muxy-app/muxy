@@ -173,7 +173,7 @@ impl S {
             r.exit = Some(result.as_ref().map(|s| s.reason).map_err(|_| ()));
             match result {
                 Ok(screen) => {
-                    r.screen = Some(Screen::Snapshot(RunGrid::from_saved(screen)));
+                    self.set_screen(pane, Screen::Snapshot(RunGrid::from_saved(screen)), out);
                 }
                 Err(ClientError::Server(e)) if e.code == ErrorCode::SavedContentUnavailable => {}
                 Err(e) => {
@@ -206,12 +206,12 @@ impl S {
             out.push(Effect::Startup(epoch, pane, channel, command.into()));
         }
         let visible = self.visible_panes().contains(&pane);
-        let r = self.pane_runtime.entry(pane).or_default();
         if !visible {
             out.push(epoch.send(Work::Detach(channel)));
-            r.screen = Some(Screen::Snapshot(a.terminal.grid));
+            self.set_screen(pane, Screen::Snapshot(a.terminal.grid), out);
             return;
         }
+        let r = self.pane_runtime.entry(pane).or_default();
         if let Some(size) = r.viewport.filter(|s| *s != a.terminal.grid.size) {
             out.push(epoch.send(Work::Resize(channel, size)));
             a.terminal.grid.resize(size);
@@ -222,6 +222,6 @@ impl S {
         r.process = a.process;
         r.directory = Some(a.directory);
         r.title = a.title;
-        r.screen = Some(Screen::Live(epoch, a.terminal));
+        self.set_screen(pane, Screen::Live(epoch, a.terminal), out);
     }
 }

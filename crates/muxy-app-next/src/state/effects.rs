@@ -15,7 +15,8 @@ use rune::{AppHandle, Tx};
 
 use super::messages::{Effect, Epoch, Msg, Picker, Then};
 use super::timers::{Clock, TimerKey, Timers};
-use crate::desktop::{Bridge, Desktop};
+use super::window::Win;
+use crate::desktop::{Bridge, Desktop, PanePaint};
 
 pub(crate) struct Runner {
     pub(crate) state_path: PathBuf,
@@ -250,11 +251,38 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
     let mut effects = super::update(&mut d.model, msg);
     effects.reverse();
     let mut redraw = false;
+    let mut local = false;
     while let Some(effect) = effects.pop() {
-        redraw |= matches!(effect, Effect::RedrawShared | Effect::Rows(..));
+        if let Effect::Rows(id, damage) = effect {
+            if let Some(pane) = d.model.pane_runtime.get(&id)
+                && let (Some(win), Some(grid)) = (pane.window, pane.grid())
+                && d.model.windows.contains_key(&win)
+            {
+                let paint = d
+                    .paint
+                    .entry((win, id))
+                    .or_insert_with(|| PanePaint::new(grid.size));
+                redraw |= !paint.patch(grid, damage);
+                local = win == Win::Main && tx.window_key().is_none();
+            }
+            continue;
+        }
+        redraw |= matches!(effect, Effect::RedrawShared | Effect::Quit);
         if let Some(reply) = d.runner.run(effect, tx) {
             effects.extend(super::update(&mut d.model, reply).into_iter().rev());
         }
+    }
+    if redraw {
+        d.paint.retain(|&(win, id), _| {
+            d.model.windows.contains_key(&win)
+                && d.model
+                    .pane_runtime
+                    .get(&id)
+                    .is_some_and(|p| p.window == Some(win))
+                && d.model.state.pane(id).is_some()
+        });
+    } else if local {
+        tx.local_only();
     }
     redraw
 }

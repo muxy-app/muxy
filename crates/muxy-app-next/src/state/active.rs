@@ -17,7 +17,7 @@ impl S {
         }
     }
 
-    pub(super) fn visible_panes(&self) -> Vec<PaneId> {
+    pub(crate) fn visible_panes(&self) -> Vec<PaneId> {
         let current = self.state.current_project_id();
         let main = current
             .filter(|_| self.active(Win::Main).is_some())

@@ -9,7 +9,6 @@ use super::{Effects, S};
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub(crate) enum Win {
     Main,
-    #[allow(dead_code, reason = "Secondary windows supply their own source")]
     Tab(TabWindowId),
     Quick,
 }
@@ -84,7 +83,10 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
                 out.push(Effect::save_soon());
             }
         }
-        WindowCmd::Close => out.push(s.save()),
+        WindowCmd::Close => {
+            s.windows.remove(&win);
+            out.extend([s.save(), Effect::RedrawShared]);
+        }
     }
     Changed::None
 }

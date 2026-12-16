@@ -63,7 +63,6 @@ pub(super) enum Effect {
     ForgetPassword(ServerId),
     Send(Epoch, Box<Work>),
     Startup(Epoch, PaneId, ChannelId, String),
-    #[allow(dead_code, reason = "The retained pane cache consumes row damage")]
     Rows(PaneId, Damage),
     Dispatch(Box<Msg>),
     Pick(Win, Picker, Option<PathBuf>),
@@ -77,9 +76,8 @@ pub(super) enum Effect {
     RedrawShared,
 }
 
-pub(super) enum Damage {
+pub(crate) enum Damage {
     All,
-    #[allow(dead_code, reason = "The retained pane cache consumes row damage")]
     Rows(Vec<u16>),
 }
 

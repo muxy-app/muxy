@@ -1,14 +1,17 @@
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use muxy_app_core::{ServerId, WindowBounds};
-use muxy_client::ClientEvent;
+use muxy_app_core::{PaneId, ServerId, WindowBounds};
+use muxy_client::{ClientEvent, RunGrid};
 use muxy_desktop_core::boot::{Boot, Update};
-use rune::{AppHandle, Tx, WindowPlacement};
+use muxy_protocol::Size;
+use rune::{AppHandle, GridRow, RetainedRegion, Tx, WindowPlacement};
 
 use crate::state::S;
 use crate::state::effects::{self, Runner};
-use crate::state::messages::{Msg, WindowCmd};
+use crate::state::messages::{Damage, Msg, WindowCmd};
 use crate::state::timers::Clock;
 use crate::state::window::Win;
 
@@ -17,6 +20,57 @@ pub(crate) type Updates = async_channel::Receiver<(ServerId, u64, Update)>;
 pub(crate) struct Desktop {
     pub(crate) model: S,
     pub(crate) runner: Runner,
+    pub(crate) paint: HashMap<(Win, PaneId), PanePaint>,
+}
+
+pub(crate) struct PanePaint {
+    pub(crate) region: RetainedRegion,
+    pub(crate) rows: Vec<Rc<GridRow>>,
+    pub(crate) size: Size,
+    #[cfg(test)]
+    pub(crate) builds: usize,
+}
+
+impl PanePaint {
+    pub(crate) fn new(size: Size) -> Self {
+        Self {
+            region: RetainedRegion::new(),
+            rows: Vec::new(),
+            size,
+            #[cfg(test)]
+            builds: 0,
+        }
+    }
+
+    pub(crate) fn patch(&mut self, grid: &RunGrid, damage: Damage) -> bool {
+        let resized = self.size != grid.size;
+        self.size = grid.size;
+        let height = usize::from(grid.size.rows);
+        let mut build = |index| {
+            #[cfg(test)]
+            {
+                self.builds += 1;
+            }
+            Rc::new(GridRow::new(
+                grid.row_text(index),
+                vec![],
+                muxy_ui_next::GRID_TEXT,
+            ))
+        };
+        if !resized
+            && self.rows.len() == height
+            && let Damage::Rows(indices) = damage
+        {
+            for index in indices.into_iter().map(usize::from) {
+                if let Some(row) = self.rows.get_mut(index) {
+                    *row = build(index);
+                }
+            }
+        } else {
+            self.rows = (0..height).map(&mut build).collect();
+        }
+        self.region.invalidate() && !resized
+    }
 }
 
 pub(crate) struct Bridge {
@@ -27,7 +81,11 @@ pub(crate) struct Bridge {
 impl Desktop {
     pub(crate) fn new(boot: Boot, clock: Clock, handle: Option<AppHandle<Self>>) -> Self {
         let (model, runner, updates) = S::new(boot, clock);
-        let mut desktop = Self { model, runner };
+        let mut desktop = Self {
+            model,
+            runner,
+            paint: HashMap::new(),
+        };
         if let Some(handle) = handle {
             desktop.runner.handle = Some(handle.clone());
             handle.update(|d, tx| dispatch(d, Msg::Start, tx));
@@ -56,12 +114,7 @@ impl Bridge {
         let receiver = updates.clone();
         let thread = thread::spawn(move || {
             while let Ok((server, generation, update)) = receiver.recv_blocking() {
-                let msg = Msg::ingress(server, generation, update);
-                if matches!(msg, Msg::Client(_, ClientEvent::Frame { .. })) {
-                    handle.update_if(move |d, tx| dispatch_frame(d, msg, tx));
-                } else {
-                    handle.update(move |d, tx| dispatch(d, msg, tx));
-                }
+                post(&handle, Msg::ingress(server, generation, update));
             }
         });
         Self { updates, thread }
@@ -87,8 +140,12 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) {
     effects::dispatch(d, msg, tx);
 }
 
-fn dispatch_frame(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
-    effects::dispatch(d, msg, tx)
+pub(crate) fn post(handle: &AppHandle<Desktop>, msg: Msg) {
+    if matches!(msg, Msg::Client(_, ClientEvent::Frame { .. })) {
+        handle.update_if(move |d, tx| effects::dispatch(d, msg, tx));
+    } else {
+        handle.update(move |d, tx| dispatch(d, msg, tx));
+    }
 }
 
 pub(crate) fn poll(d: &mut Desktop, seconds: f64, tx: &mut Tx) -> bool {

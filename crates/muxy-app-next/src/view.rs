@@ -1,8 +1,10 @@
+use muxy_app_core::PaneId;
 use muxy_core::tr;
-use muxy_ui_next::project_list as list;
-use rune::{Cx, El, ScrollSpec, col, text};
+use muxy_ui_next::{GRID_CELL, project_list as list};
+use rune::{Cx, El, ScrollSpec, col, grid, text};
 
-use crate::desktop::Desktop;
+use crate::desktop::{Desktop, PanePaint};
+use crate::state::window::Win;
 
 pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let theme = list::theme(cx.system_dark());
@@ -33,9 +35,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .role("list")
         .label(title)
         .gap(list::GAP)
-        .w_full()
-        .grow(1.0)
-        .scroll(ScrollSpec::default());
+        .w_full();
     for project in d
         .model
         .state
@@ -53,5 +53,34 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
                 .truncate(),
         );
     }
-    root.child(rows)
+    let mut body = col()
+        .w_full()
+        .grow(1.0)
+        .gap(list::GAP)
+        .scroll(ScrollSpec::default())
+        .child(rows);
+    for id in d.model.visible_panes() {
+        let key = (Win::Main, id);
+        if let Some(pane) = d.paint.get(&key) {
+            body = body.child(pane.view(key));
+        }
+    }
+    root.child(body)
+}
+
+impl PanePaint {
+    fn view(&self, key: (Win, PaneId)) -> El {
+        let (cw, ch) = GRID_CELL;
+        let w = f32::from(self.size.cols) * cw;
+        let h = f32::from(self.size.rows) * ch;
+        self.region
+            .view(format!("pane-{}", key.1), move |d: &Desktop, cx| {
+                let pane = &d.paint[&key];
+                grid(pane.size.cols, cw, ch, pane.rows.clone())
+                    .key(format!("grid-{}", key.1))
+                    .size(w, h)
+                    .color(list::theme(cx.system_dark()).text)
+            })
+            .size(w, h)
+    }
 }

@@ -1,14 +1,16 @@
-use muxy_app_core::PaneId;
+use muxy_app_core::{AppState, PaneId};
 use muxy_client::{AttachedTerminal, RunGrid};
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ChannelId, ExitReason, ForegroundProcess, MetadataEvent, ServerPath, Size};
 
-use super::{Effect, Effects, Epoch, Pending, Quitting, Request, S};
+use super::messages::Damage;
+use super::{Effect, Effects, Epoch, Pending, Quitting, Request, S, Win};
 
 #[derive(Default)]
 pub(super) struct PaneRuntime {
     pub completed: bool,
     pub screen: Option<Screen>,
+    pub window: Option<Win>,
     pub viewport: Option<Size>,
     pub retained: bool,
     pub exit: Option<Result<Option<ExitReason>, ()>>,
@@ -26,6 +28,13 @@ pub(super) enum Screen {
 }
 
 impl PaneRuntime {
+    pub(super) fn grid(&self) -> Option<&RunGrid> {
+        Some(match self.screen.as_ref()? {
+            Screen::Live(_, terminal) => &terminal.grid,
+            Screen::Snapshot(grid) => grid,
+        })
+    }
+
     pub(super) fn live(&self) -> Option<(Epoch, ChannelId)> {
         match &self.screen {
             Some(Screen::Live(owner, t)) => Some((*owner, t.channel())),
@@ -43,7 +52,24 @@ impl PaneRuntime {
     }
 }
 
+fn host(state: &AppState, id: PaneId) -> Option<Win> {
+    Some(match state.placed_pane(id)?.tab {
+        None => Win::Quick,
+        Some(tab) => match &tab.window {
+            Some(w) if !w.is_floating() => Win::Tab(w.id),
+            _ => Win::Main,
+        },
+    })
+}
+
 impl S {
+    pub(super) fn set_screen(&mut self, id: PaneId, screen: Screen, out: &mut Effects) {
+        let pane = self.pane_runtime.entry(id).or_default();
+        pane.screen = Some(screen);
+        pane.window = host(&self.state, id);
+        out.push(Effect::Rows(id, Damage::All));
+    }
+
     pub(super) fn size(&self, pane: PaneId) -> Size {
         self.pane_runtime
             .get(&pane)
@@ -81,6 +107,7 @@ impl S {
         }
         if let Some(Screen::Live(_, t)) = &mut r.screen {
             t.grid.resize(size);
+            out.push(Effect::Rows(id, Damage::All));
             self.write(id, |c, _| Some(Work::Resize(c, size)), out);
         } else {
             out.extend(self.request_attach(id, size));
@@ -98,7 +125,12 @@ impl S {
                 r.exit = None;
                 r.viewport = None;
             }
-            self.state.pane(id).is_some()
+            let window = host(&self.state, id);
+            if window != r.window && r.screen.is_some() {
+                r.window = window;
+                out.push(Effect::Rows(id, Damage::All));
+            }
+            window.is_some()
         });
         if self.quitting != Quitting::Idle {
             return;

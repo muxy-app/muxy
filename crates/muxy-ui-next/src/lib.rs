@@ -1,4 +1,6 @@
 pub const DEFAULT_WINDOW_SIZE: (u16, u16) = (1200, 800);
+pub const GRID_CELL: (f32, f32) = (9.0, 18.0);
+pub const GRID_TEXT: rune::TextStyle = rune::TextStyle::new(14.0, 400.0).mono();
 
 pub mod project_list {
     use rune::{TextStyle, tok::space};
