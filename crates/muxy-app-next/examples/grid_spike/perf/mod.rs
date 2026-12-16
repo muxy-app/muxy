@@ -1,6 +1,6 @@
 mod input;
+#[path = "../../../src/state/perf/stream.rs"]
 mod stream;
-mod window;
 
 use std::io::Write;
 use std::path::Path;
@@ -302,13 +302,6 @@ pub(super) fn run(name: &str) -> Result<()> {
     }
     if name == "rebuilds" {
         return input::run();
-    }
-    if name == "window" {
-        return window::run();
-    }
-    #[cfg(feature = "tooling")]
-    if name == "--snap" {
-        return window::preview();
     }
     let count = std::env::args()
         .nth(2)

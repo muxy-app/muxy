@@ -125,6 +125,19 @@ fn app(
         })
         .on_quit(desktop::on_quit);
     let app = launch::install(commands::menu::install(app, &settings.keymap));
+    #[cfg(feature = "grid-profile")]
+    let app = if std::env::var_os("MUXY_FRAME_LOG").is_some() {
+        app.on_frame_encoded(|frame| {
+            use std::io::Write;
+            if frame.outcome() == rune::FrameOutcome::Drawn
+                && let (Some(update), Some(encode)) = (frame.update_ms(), frame.encode_ms())
+            {
+                let _ = writeln!(std::io::stdout(), "frame {} {update} {encode}", frame.seq());
+            }
+        })
+    } else {
+        app
+    };
     #[cfg(target_os = "linux")]
     let app = app.app_id(muxy_core::release::Channel::current().bundle_identifier());
     match position {
