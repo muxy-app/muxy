@@ -253,10 +253,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                     .child(ContentState::Empty(icon).build(k, name, status, None));
             }
             if terminal && d.model.settings.appearance.pane_headers {
-                let header = row()
-                    .key(format!("pane-header-{id}"))
-                    .w_full()
-                    .h(k.ext::<Metrics>().control_large());
+                let header = row().w_full().h(k.ext::<Metrics>().control_large());
                 host = col()
                     .w_full()
                     .h_full()
