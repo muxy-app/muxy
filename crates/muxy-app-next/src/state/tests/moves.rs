@@ -338,3 +338,31 @@ fn dragging_a_tab_out_keeps_the_same_pane_in_a_second_window() {
     assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
     assert_eq!(h.rt.state.model.main_tab().expect("returned").id, last);
 }
+
+#[test]
+fn detached_titlebar_drags_the_window_without_starting_a_pane_move() {
+    for headers in [false, true] {
+        let (mut h, [tab]) = fixture();
+        let pane = h.active();
+        h.desktop.model.settings.appearance.pane_headers = headers;
+        h.tab(TabCmd::Drop(Moving::Tab(tab), Destination::Window(None)));
+        let id = h.saved().pane_window(pane).expect("detached");
+        let mut h = window(h);
+        h.rt.with_window(&id.to_string(), |w| {
+            w.frame(0.0);
+            let area = if headers {
+                format!("header-space-{pane}")
+            } else {
+                "tab-window-titlebar".into()
+            };
+            let (x, y) = w.find(&area).expect("drag area");
+            w.pointer_down(x, y);
+            w.pointer_move(x + 40.0, y);
+            assert_eq!(w.take_titlebar_action(), Some(rune::TitlebarAction::Drag));
+            w.pointer_up(x + 40.0, y);
+        })
+        .expect("shared window");
+        assert!(h.rt.state.model.gesture.is_none());
+        assert_eq!(h.rt.state.model.state.pane_window(pane), Some(id));
+    }
+}

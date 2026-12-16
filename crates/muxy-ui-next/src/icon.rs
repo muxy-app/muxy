@@ -4,6 +4,9 @@ use rune_kit::Kit;
 use crate::{Size, theme::Metrics};
 
 macro_rules! asset {
+    (TerminalWindow, $name:literal) => {
+        include_str!("../assets/terminal-window.svg")
+    };
     (Agents, $name:literal) => {
         include_str!("../assets/agents.svg")
     };
@@ -147,6 +150,7 @@ icons! {
     Sparkles => "sparkles"; "sparkles",
     Stop => "square"; "stop",
     Terminal => "terminal"; "terminal",
+    TerminalWindow => "terminal-window",
     TerminalStack => "terminal-stack",
     Timer => "timer"; "timer",
     Tower => "radio-tower"; "tower.broadcast" | "antenna.radiowaves.left.and.right",

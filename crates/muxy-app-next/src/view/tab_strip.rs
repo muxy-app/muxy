@@ -269,7 +269,7 @@ fn symbol(
     } else if tab.uses_proxy() {
         Icon::Network
     } else {
-        Icon::Terminal
+        Icon::TerminalWindow
     };
     let tint = if matches!(icon, Icon::Bell | Icon::Network) {
         k.c.text_accent

@@ -78,23 +78,19 @@ pub(super) fn frame(
     )
 }
 
-fn padding(tab: &Tab, id: PaneId, cx: &Cx<Desktop>, m: Metrics) -> (f32, f32) {
-    let (mut left, mut right) = (m.space_12(), m.space_8());
-    if tab.detached() {
-        let inset = cx.chrome_insets();
-        if tab.zoomed == Some(id) {
-            return (left + inset.leading, right + inset.trailing);
-        }
-        if let Some((_, [x, 0.0, w, _])) = tab.layout.rects().into_iter().find(|(p, _)| *p == id) {
-            if x == 0.0 {
-                left += inset.leading;
-            }
-            if x + w >= 1.0 - f32::EPSILON {
-                right += inset.trailing;
-            }
-        }
-    }
-    (left, right)
+pub(super) fn headers_on_top(s: &S, tab: &Tab) -> bool {
+    s.settings.appearance.pane_headers
+        && tab.zoomed.is_none()
+        && tab
+            .layout
+            .rects()
+            .into_iter()
+            .filter(|(_, r)| r[1] == 0.0)
+            .all(|(p, _)| {
+                s.state
+                    .pane(p)
+                    .is_some_and(|p| matches!(p.content, PaneContent::Terminal { .. }))
+            })
 }
 
 fn header(
@@ -122,7 +118,26 @@ fn header(
     let agent = s
         .provider(pane)
         .map(|p| (p, s.badge(std::slice::from_ref(pane))));
-    let (left, right) = padding(tab, id, cx, *m);
+    let top = tab.detached()
+        && headers_on_top(s, tab)
+        && tab
+            .layout
+            .rects()
+            .iter()
+            .any(|(p, r)| *p == id && r[1] == 0.0);
+    let (mut left, mut right) = (m.space_12(), m.space_8());
+    if top
+        && !tab.floating()
+        && let Some((_, [x, _, w, _])) = tab.layout.rects().into_iter().find(|(p, _)| *p == id)
+    {
+        let inset = cx.chrome_insets();
+        if x == 0.0 {
+            left += inset.leading;
+        }
+        if x + w >= 1.0 - f32::EPSILON {
+            right += inset.trailing;
+        }
+    }
     let version = (
         agent,
         &title,
@@ -132,7 +147,7 @@ fn header(
         pane.proxy,
         split,
         closable,
-        zoomed,
+        (zoomed, top, tab.detached()),
         [bg, ink, k.c.text_accent, k.c.text_muted],
         [m.multiplier(), left, right].map(f32::to_bits),
         muxy_core::l10n::language()
@@ -145,7 +160,7 @@ fn header(
         } else if pane.proxy {
             (Icon::Network, k.c.text_accent)
         } else {
-            (Icon::Terminal, ink)
+            (Icon::TerminalWindow, ink)
         };
         let mut handle = row()
             .key(format!("header-handle-{id}"))
@@ -188,16 +203,19 @@ fn header(
             .items_center()
             .clip_rounded(0.0)
             .child(handle)
-            .child(
-                row()
-                    .grow(1.0)
-                    .h_full()
-                    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                        focus(d, id, tx);
-                    })
-                    .press_on_down()
-                    .focusable(false),
-            )
+            .child({
+                let space = row().key(format!("header-space-{id}")).grow(1.0).h_full();
+                if top {
+                    space.window_drag().preserve_focus_on_press(true)
+                } else {
+                    space
+                        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                            focus(d, id, tx);
+                        })
+                        .press_on_down()
+                        .focusable(false)
+                }
+            })
             .child(actions)
             .on_secondary_press(move |d: &mut Desktop, p, tx| {
                 if focus(d, id, tx) {
@@ -205,6 +223,66 @@ fn header(
                 }
             })
     })
+}
+
+fn return_button(k: &Kit, id: PaneId, ink: Color) -> El {
+    Button::icon_only(
+        ButtonKind::Ghost,
+        Icon::AppWindow,
+        tr!("Move to Main Window"),
+    )
+    .ink(ink)
+    .size(Size::Compact)
+    .build(k)
+    .key(format!("header-return-{id}"))
+    .on_press(|_: &mut Desktop, tx: &mut Tx| {
+        tx.dispatch_action(muxy_core::shortcuts::ShortcutId::MoveTabToMainWindow.name());
+    })
+}
+
+pub(super) fn surface(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, tab: &Tab) -> El {
+    let body = super::tab_view(d, k, tab, cx);
+    let Some(pane) = d.model.state.shown_pane(tab) else {
+        return body;
+    };
+    if headers_on_top(&d.model, tab) {
+        return body;
+    }
+    let m = k.ext::<Metrics>();
+    let inset = cx.chrome_insets();
+    let mut title = row()
+        .key("tab-window-titlebar")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .items_center()
+        .gap(m.space_6())
+        .window_drag()
+        .preserve_focus_on_press(true)
+        .child(Text::Body.truncated(k, tab.title(Some(pane))).shrink());
+    if let Some(p) = d.model.state.pane_project(pane) {
+        title = title.child(
+            Text::Label
+                .truncated(k, &p.name)
+                .color(k.c.text_muted)
+                .shrink(),
+        );
+    }
+    let bar = row()
+        .w_full()
+        .h(m.control_large())
+        .fill(k.c.bg_base)
+        .pl(inset.leading + m.space_12())
+        .pr(inset.trailing + m.space_8())
+        .items_center()
+        .child(title)
+        .child(return_button(k, pane, k.c.text_muted));
+    col()
+        .w_full()
+        .h_full()
+        .child(bar)
+        .child(super::Divider::horizontal().build(k))
+        .child(body.min_h(0.0).flex_basis(0.0).grow(1.0))
 }
 
 fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
@@ -233,20 +311,7 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
             })
     };
     if tab.detached() {
-        actions = actions.child(
-            Button::icon_only(
-                ButtonKind::Ghost,
-                Icon::AppWindow,
-                tr!("Move to Main Window"),
-            )
-            .ink(ink)
-            .size(Size::Compact)
-            .build(k)
-            .key(format!("header-return-{id}"))
-            .on_press(|_: &mut Desktop, tx: &mut Tx| {
-                tx.dispatch_action(muxy_core::shortcuts::ShortcutId::MoveTabToMainWindow.name());
-            }),
-        );
+        actions = actions.child(return_button(k, id, ink));
     }
     if closable {
         actions = actions.child(button("close", tr!("Close Pane"), Icon::X, |win, id| {

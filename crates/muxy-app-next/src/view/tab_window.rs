@@ -78,7 +78,7 @@ pub(super) fn view(d: &Desktop, cx: &Cx<Desktop>, k: &Kit, id: TabWindowId, root
                 tx.focus(format!("pane-{p}"), false);
             }
         })
-        .child(super::tab_view(d, k, tab, cx));
+        .child(super::pane_header::surface(d, k, cx, tab));
     stack
         .mount(super::move_drag::overlay(root, &d.model, k, cx))
         .on_paste_content(crate::state::input::paste)
