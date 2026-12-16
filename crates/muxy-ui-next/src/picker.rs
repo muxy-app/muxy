@@ -8,7 +8,8 @@ use rune_kit::{
 };
 
 use crate::{
-    ContentState, Divider, Icon, Size, State, Text, TextInput, checkbox,
+    Button, ButtonKind, ContentState, Divider, Icon, Size, State, Text, TextInput, checkbox,
+    keybinding,
     theme::{Colors, Metrics},
     tr,
 };
@@ -52,6 +53,8 @@ pub struct PickerRow {
     pub title: String,
     pub keywords: String,
     pub badge: String,
+    pub shortcut: Option<String>,
+    pub submenu: bool,
     pub icon: Option<Icon>,
     pub disabled: bool,
     pub current: bool,
@@ -94,6 +97,12 @@ impl PickerRow {
         let mut end = row().center_y().gap(k.ext::<Metrics>().space_4()).shrink();
         if self.current {
             end.push_child(Icon::Check.build(k, Size::Default, k.c.text_accent));
+        }
+        if let Some(chord) = &self.shortcut {
+            end.push_child(keybinding(k, chord));
+        }
+        if self.submenu {
+            end.push_child(Icon::ChevronRight.build(k, Size::Compact, k.c.icon_muted));
         }
         if self.enabled()
             && let Some(trailing) = trailing
@@ -203,6 +212,7 @@ pub struct PickerState {
     anchor: Option<usize>,
     selected: Rc<HashSet<String>>,
     pub multiple: bool,
+    pub can_go_back: bool,
     pub tab: PickerTab,
     pub status: Option<(ContentState, String, String)>,
 }
@@ -434,6 +444,21 @@ impl Picker<'_> {
     ) -> El {
         let m = k.ext::<Metrics>();
         let field = self.field(k, state, access, notify.clone());
+        let field = if state.can_go_back {
+            let back = notify.clone();
+            let button = Button::icon_only(ButtonKind::Ghost, Icon::ChevronLeft, tr!("Back"))
+                .build(k)
+                .key(format!("{}-back", self.key))
+                .on_press(move |s: &mut S, tx: &mut Tx| back(s, PickerEvent::Back, tx));
+            row()
+                .w_full()
+                .center_y()
+                .gap(m.space_8())
+                .child(button)
+                .child(field.grow(1.0).flex_basis(0.0).min_w(0.0))
+        } else {
+            field
+        };
         let highlighted = notify.clone();
         let content = if let Some((status, title, message)) = &state.status {
             status.build(k, title, message, None)

@@ -298,20 +298,41 @@ impl<S: 'static> OverlayStack<'_, S> {
             }
             footer.push_child(button);
         }
-        let mut layers = Vec::new();
-        rune_kit::Dialog::new(key, &request.title)
-            .open(true)
-            .fit()
-            .width(m.dialog_width())
-            .layer_margin(m.space_16())
-            .close_button(false)
+        let dialog = rune_kit::Dialog::new(key, &request.title)
             .click_outside(false)
-            .body_padded(true)
             .body_scrollable(true)
             .child(content)
             .footer(footer)
-            .on_close_tx(move |s, tx| finish(s, None, tx))
-            .build(k, &mut layers);
+            .on_close_tx(move |s, tx| finish(s, None, tx));
+        self.modal(dialog, m.dialog_width());
+    }
+
+    pub fn picker_dialog(
+        &mut self,
+        key: &str,
+        name: &str,
+        body: El,
+        dismiss: impl Fn(&mut S, &mut Tx) + 'static,
+    ) {
+        let dialog = rune_kit::Dialog::new(key, name)
+            .header(false)
+            .click_outside(true)
+            .preserve_focus_on_body_press(true)
+            .child(body)
+            .on_close_tx(dismiss);
+        self.modal(dialog, self.k.ext::<Metrics>().picker_width());
+    }
+
+    fn modal(&mut self, dialog: rune_kit::Dialog, width: f32) {
+        let mut layers = Vec::new();
+        dialog
+            .open(true)
+            .fit()
+            .width(width)
+            .layer_margin(self.k.ext::<Metrics>().space_16())
+            .close_button(false)
+            .body_padded(true)
+            .build(self.k, &mut layers);
         for (i, el) in layers.into_iter().enumerate() {
             let mut transition = Transition::opacity();
             if i != 0 {
