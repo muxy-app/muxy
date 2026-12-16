@@ -251,7 +251,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
     let mut effects = super::update(&mut d.model, msg);
     effects.reverse();
     let mut redraw = false;
-    let mut local = false;
+    let mut mounted = None;
     while let Some(effect) = effects.pop() {
         if let Effect::Rows(id, damage) = effect {
             if let Some(pane) = d.model.pane_runtime.get(&id)
@@ -263,11 +263,14 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                     .entry((win, id))
                     .or_insert_with(|| PanePaint::new(grid.size));
                 redraw |= !paint.patch(grid, damage);
-                local = win == Win::Main && tx.window_key().is_none();
+                redraw |= mounted.replace(win).is_some_and(|previous| previous != win);
             }
             continue;
         }
-        redraw |= matches!(effect, Effect::RedrawShared | Effect::Quit);
+        if matches!(effect, Effect::Quit) {
+            d.paint.clear();
+        }
+        redraw |= matches!(effect, Effect::RedrawShared);
         if let Some(reply) = d.runner.run(effect, tx) {
             effects.extend(super::update(&mut d.model, reply).into_iter().rev());
         }
@@ -279,9 +282,8 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                     .pane_runtime
                     .get(&id)
                     .is_some_and(|p| p.window == Some(win))
-                && d.model.state.pane(id).is_some()
         });
-    } else if local {
+    } else if mounted == Some(Win::Main) && tx.window_key().is_none() {
         tx.local_only();
     }
     redraw
