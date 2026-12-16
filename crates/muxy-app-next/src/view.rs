@@ -93,6 +93,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     body = body.child(content.child(workspace(d, k, cx.env())));
     let mut stack = OverlayStack::new(k, cx);
+    d.model.path_popup(k, &mut stack);
     if a.status_bar_visible {
         body = body
             .child(Divider::horizontal().build(k))

@@ -242,6 +242,27 @@ impl Runner {
         }))
     }
 
+    fn files(&self, model: &super::S, epoch: Epoch, job: super::messages::FileJob) -> Option<Msg> {
+        let (send, recv) = async_channel::bounded(1);
+        if model.servers.get(&epoch.server).is_some_and(|s| {
+            s.ready() && s.catalog.restore.is_none() && s.generation == epoch.generation
+        }) {
+            self.send(epoch, Box::new(Work::ExtensionClient(send)), None);
+        } else {
+            drop(send);
+        }
+        let handle = self.handle.clone()?;
+        opened(rune::task::spawn_background("terminal-files", move || {
+            let client = recv
+                .recv_blocking()
+                .ok()
+                .flatten()
+                .ok_or_else(|| tr!("Disconnected").to_string());
+            if let Some(reply) = job(client) {
+                crate::desktop::post(&handle, reply);
+            }
+        }))
+    }
     fn run(&mut self, effect: Effect, model: &super::S, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
@@ -261,7 +282,8 @@ impl Runner {
             Effect::ReadPixels(id, batch) => return batch.start(id, self.handle.clone()),
             Effect::ResolveLink(c) => return super::links::resolve(self.handle.clone(), c),
             Effect::OpenLink(request) => return self.open_link(*request, model),
-            Effect::FocusFind(id) => tx.focus(format!("find-{id}"), false),
+            Effect::Files(epoch, job) => return self.files(model, epoch, job),
+            Effect::FocusField(key) => tx.focus(key, false),
             Effect::Copy(text) => tx.copy(text),
             Effect::TerminalMenu(id, at, row) => terminal_menu(id, at, row, tx),
             Effect::Primary(id) => primary(id, None, tx),

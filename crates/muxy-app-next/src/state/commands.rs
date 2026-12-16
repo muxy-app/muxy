@@ -28,6 +28,11 @@ impl S {
                 Some(Id::ReloadConfiguration) if self.quitting == Quitting::Idle => {
                     out.push(Effect::Reload(None));
                 }
+                Some(Id::InsertPath) => {
+                    if let Some(id) = self.active(win) {
+                        self.insert_path(id, out);
+                    }
+                }
                 Some(action @ (Id::Find | Id::FindNext | Id::FindPrevious)) => {
                     if let Some(id) = self.active(win) {
                         if action == Id::Find {

@@ -109,6 +109,11 @@ pub(crate) fn build(settings: &Settings, terminal: &TerminalBindings) -> Keymap 
                 (seq.chords().first() == Some(first)).then_some(*scope)
             }));
         }
+        let context = if id == Id::InsertPath.name() && context == "WorkspaceTabs" {
+            "(WorkspaceTabs || InsertPath)"
+        } else {
+            context
+        };
         let mut guard = context.to_owned();
         if !earlier.is_empty() {
             guard = format!("({context}) && !({})", earlier.join(" || "));
@@ -229,7 +234,17 @@ pub(crate) fn terminal(mut host: El, pane: PaneId, win: Win, bindings: &Terminal
             tx.live_only();
             true
         })
-        .on_drop_files(move |d, paths, tx| crate::state::input::drop_paths(d, pane, paths, tx))
+        .on_drop_files(move |d, paths, tx| {
+            crate::state::input::drop_content(
+                d,
+                pane,
+                rune::ClipboardContent::new("").with_files(paths.to_vec()),
+                tx,
+            );
+        })
+        .on_drop_text(move |d, text, tx| {
+            crate::state::input::drop_content(d, pane, rune::ClipboardContent::new(text), tx);
+        })
         .on_action_any(Id::TextInputSelectAll.name(), |tx| {
             tx.dispatch_action(Id::SelectAll.name());
             true

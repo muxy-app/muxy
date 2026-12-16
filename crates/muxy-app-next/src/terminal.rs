@@ -449,6 +449,19 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env, k: &muxy_ui_next
             [k.c.text_faint, k.c.text_muted],
         ));
         if d.model.live_grid(id).is_some() && !d.model.scrolled(id) {
+            if d.model.browsing(id)
+                && let Some(grid) = d.model.live_grid(id)
+            {
+                let c = grid.cursor;
+                host = host.child(
+                    el().key("path-anchor")
+                        .absolute(
+                            frame.x + cell[0] * f32::from(c.col),
+                            frame.y + cell[1] * f32::from(c.row),
+                        )
+                        .size(cell[0], cell[1]),
+                );
+            }
             let focus = (ui.focused_pane() == Some(id)).then_some(&d.model.cursor_opacity);
             host = host.child(paint.cursor.view(
                 &paint.cache.borrow(),

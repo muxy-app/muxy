@@ -35,6 +35,9 @@ pub(crate) enum Msg {
         std::sync::Arc<super::images::Batch>,
         Vec<Option<rune::Pixels>>,
     ),
+    Path(Option<muxy_ui_next::PickerEvent>),
+    Listed(u64, Result<Vec<super::paths::Entry>, String>),
+    Paste(PaneId, rune::ClipboardContent),
     Find(PaneId, muxy_ui_next::FindEvent),
     CustomCommand(Win, String),
     TerminalBinding(Win, PaneId, muxy_app_core::settings::TerminalAction),
@@ -95,6 +98,9 @@ impl From<AppError> for EditError {
 
 pub(super) type Edit = Box<dyn FnOnce(&mut AppState) -> Result<Then, EditError>>;
 
+pub(super) type FileJob =
+    Box<dyn FnOnce(Result<muxy_client::Client, String>) -> Option<Msg> + Send>;
+
 pub(super) enum Effect {
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),
@@ -103,7 +109,8 @@ pub(super) enum Effect {
     ReadPixels(PaneId, std::sync::Arc<super::images::Batch>),
     Rows(PaneId, Damage),
     Focus(Win, PaneId),
-    FocusFind(PaneId),
+    FocusField(String),
+    Files(Epoch, FileJob),
     ResolveLink(std::sync::Arc<super::links::Candidate>),
     OpenLink(Box<muxy_app_core::opener::OpenRequest>),
     Dispatch(Box<Msg>),

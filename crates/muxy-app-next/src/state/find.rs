@@ -223,7 +223,10 @@ impl S {
         {
             let edit = self.find_edit(id);
             edit.set_selection(0, edit.text.len());
-            out.extend([Effect::FocusFind(id), Effect::RedrawShared]);
+            out.extend([
+                Effect::FocusField(format!("find-{id}")),
+                Effect::RedrawShared,
+            ]);
         }
     }
 

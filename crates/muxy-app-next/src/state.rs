@@ -14,6 +14,7 @@ pub(crate) mod links;
 pub(crate) mod messages;
 pub(crate) mod mouse;
 mod pane_runtime;
+mod paths;
 mod projects;
 mod reconnect;
 mod scroll;
@@ -66,6 +67,7 @@ pub(crate) struct S {
     pub(crate) bells: HashSet<PaneId>,
     existing_sessions: HashMap<ProjectId, Listing>,
     link: Option<session_links::Link>,
+    paths: paths::Paths,
     pending_folders: Vec<PathBuf>,
     pending_remote: Option<RemoteIntent>,
     pub(crate) windows: HashMap<Win, WindowUi>,
@@ -168,6 +170,7 @@ impl S {
             bells: HashSet::new(),
             existing_sessions: HashMap::new(),
             link: None,
+            paths: paths::Paths::default(),
             pending_folders: Vec::new(),
             pending_remote: None,
             windows: HashMap::from([(Win::Main, WindowUi::default())]),
@@ -236,6 +239,7 @@ fn update(s: &mut S, msg: Msg) -> Effects {
     let mut out = Vec::new();
     let changed = reduce(s, msg, &mut out);
     sync_pane_focus(s, &changed, &mut out);
+    s.sync_paths(&mut out);
     s.sync_blink(&mut out);
     update_worktree_switcher(s, &changed, &mut out);
     schedule_extension_events(s, &changed, &mut out);
@@ -297,6 +301,9 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Command(win, command) => s.command(win, command, out),
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
         Msg::Pixels(id, batch, frames) => s.pixels(id, &batch, frames, out),
+        Msg::Path(event) => s.path(event, out),
+        Msg::Listed(tag, result) => s.paths.listed(tag, result, out),
+        Msg::Paste(id, content) => s.paste(id, &content, out),
         Msg::Find(id, event) => s.find(id, event, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
         Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),

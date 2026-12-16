@@ -115,58 +115,75 @@ pub(crate) fn focus(d: &mut Desktop, id: PaneId, tx: &mut Tx) -> bool {
     true
 }
 
-pub(crate) fn drop_paths(d: &mut Desktop, id: PaneId, paths: &[std::path::PathBuf], tx: &mut Tx) {
-    if focus(d, id, tx)
-        && let Some(pane) = d.model.pane_runtime.get(&id)
-        && let Some((epoch, _)) = pane.live()
-        && epoch.server.is_local()
-        && let Some(quoting) = PathQuoting::for_process(pane.process.as_ref())
-        && let Some(bytes) = input::quoted_paths(paths, quoting, pane.paste_modes())
-    {
-        send_paste(d, id, &bytes, tx);
+pub(crate) fn drop_content(
+    d: &mut Desktop,
+    id: PaneId,
+    content: rune::ClipboardContent,
+    tx: &mut Tx,
+) {
+    if focus(d, id, tx) {
+        effects::dispatch(d, Msg::Paste(id, content), tx);
     }
 }
 
 pub(crate) fn paste(d: &mut Desktop, content: &rune::ClipboardContent, tx: &mut Tx) {
-    let win = Win::Main;
-    let model = &d.model;
-    let Some(id) = model
+    if let Some(id) = d
+        .model
         .windows
-        .get(&win)
+        .get(&Win::Main)
         .and_then(super::WindowUi::focused_pane)
-    else {
-        return;
-    };
-    let Some(pane) = model.pane_runtime.get(&id) else {
-        return;
-    };
-    let Some((epoch, _)) = pane.live() else {
-        return;
-    };
-    if tx.focused() != Some(&format!("pane-{id}"))
-        || !epoch.server.is_local() && (content.image().is_some() || !content.files().is_empty())
+        && tx.focused() == Some(&format!("pane-{id}"))
     {
-        return;
+        effects::dispatch(d, Msg::Paste(id, content.clone()), tx);
     }
-    if content.text().is_empty() && content.image().is_some() {
-        effects::dispatch(d, Msg::Session(win, SessionCmd::Bytes(id, vec![0x16])), tx);
-    } else if pane.server_input {
-        send_paste(d, id, content.text().as_bytes(), tx);
-    } else {
-        send_paste(d, id, &input::paste(content.text(), pane.paste_modes()), tx);
+}
+
+impl S {
+    pub(super) fn paste(&self, id: PaneId, content: &rune::ClipboardContent, out: &mut Effects) {
+        let Some(pane) = self.pane_runtime.get(&id) else {
+            return;
+        };
+        let Some((epoch, _)) = pane.live() else {
+            return;
+        };
+        if !content.files().is_empty() {
+            if epoch.server.is_local() {
+                pane.paste_paths(id, content.files(), out);
+            }
+        } else if content.text().is_empty() && content.image().is_some() {
+            if epoch.server.is_local() {
+                out.push(Msg::Session(Win::Main, SessionCmd::Bytes(id, vec![0x16])).dispatch());
+            }
+        } else if pane.server_input {
+            send_paste(id, content.text().as_bytes(), true, out);
+        } else {
+            send_paste(
+                id,
+                &input::paste(content.text(), pane.paste_modes()),
+                false,
+                out,
+            );
+        }
     }
 }
 
 impl super::PaneRuntime {
-    fn paste_modes(&self) -> Modes {
+    pub(super) fn paste_paths(&self, id: PaneId, paths: &[std::path::PathBuf], out: &mut Effects) {
+        if let Some(quoting) = PathQuoting::for_process(self.process.as_ref())
+            && let Some(bytes) = input::quoted_paths(paths, quoting, self.paste_modes())
+        {
+            send_paste(id, &bytes, self.server_input, out);
+        }
+    }
+
+    pub(super) fn paste_modes(&self) -> Modes {
         self.grid()
             .filter(|_| !self.server_input)
             .map_or_else(Modes::default, |g| g.modes)
     }
 }
 
-fn send_paste(d: &mut Desktop, id: PaneId, mut rest: &[u8], tx: &mut Tx) {
-    let server = d.model.pane_runtime[&id].server_input;
+pub(super) fn send_paste(id: PaneId, mut rest: &[u8], server: bool, out: &mut Effects) {
     while !rest.is_empty() {
         let mut end = rest.len().min(MAX_INPUT);
         while end > 0 && rest.get(end).is_some_and(|b| b & 0xc0 == 0x80) {
@@ -182,7 +199,7 @@ fn send_paste(d: &mut Desktop, id: PaneId, mut rest: &[u8], tx: &mut Tx) {
         } else {
             SessionCmd::Bytes(id, chunk.to_vec())
         };
-        effects::dispatch(d, Msg::Session(Win::Main, cmd), tx);
+        out.push(Msg::Session(Win::Main, cmd).dispatch());
     }
 }
 

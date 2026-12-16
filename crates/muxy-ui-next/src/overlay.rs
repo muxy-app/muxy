@@ -133,6 +133,16 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
             .expanded(open.is_some())
             .has_popup(rune::HasPopup::Dialog);
         let Some(p) = open else { return trigger };
+        self.anchored_popover(key, p, close.clone());
+        trigger.on_unmount(close)
+    }
+
+    pub fn anchored_popover(
+        &mut self,
+        key: &str,
+        p: Popover<'_>,
+        close: impl Fn(&mut S, &mut Tx) + 'static,
+    ) {
         let m = self.k.ext::<Metrics>();
         let mut popup = rune_kit::Popover::new(key)
             .anchor_key(key)
@@ -150,9 +160,8 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         }
         popup.build_overlay(self.k, &mut self.layer);
         if let Some(surface) = self.layer.pop() {
-            self.floating(surface.modal_tx(true, close.clone()), p.placement.split().0);
+            self.floating(surface.modal_tx(true, close), p.placement.split().0);
         }
-        trigger.on_unmount(close)
     }
 }
 
