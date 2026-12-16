@@ -1,4 +1,5 @@
 use muxy_app_core::{PaneId, settings::OptionAsAlt};
+use muxy_desktop_core::boot::Work;
 use muxy_protocol::{KeyAction, KeyEvent, KeyModifiers as M, Modes, TerminalInput};
 use rune::{Ime, Key, KeyEvent as Event, Mods, PhysicalKeyCode, StrokeRef, Tx};
 
@@ -280,13 +281,29 @@ impl S {
         }
     }
 
-    pub(super) fn release_keys(&mut self, win: Win, id: PaneId, out: &mut Effects) {
-        if let Some(pane) = self.pane_runtime.get_mut(&id) {
+    pub(super) fn focus_input(&mut self, win: Win, id: PaneId, active: bool, out: &mut Effects) {
+        let Some(pane) = self.pane_runtime.get_mut(&id) else {
+            return;
+        };
+        let report = pane.modes.focus_events;
+        if !active {
             for (_, mut key) in std::mem::take(&mut pane.keyboard.0) {
                 key.action = KeyAction::Release;
                 self.session_command(win, SessionCmd::Input(id, TerminalInput::Key(key)), out);
             }
         }
+        self.write(
+            id,
+            |c, server| {
+                if server {
+                    Some(Work::TerminalInput(c, TerminalInput::Focus(active)))
+                } else {
+                    let bytes = if active { b"\x1b[I" } else { b"\x1b[O" };
+                    report.then(|| Work::Input(c, bytes.to_vec()))
+                }
+            },
+            out,
+        );
     }
 }
 

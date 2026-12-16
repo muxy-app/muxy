@@ -1,4 +1,4 @@
-use muxy_protocol::{KeyAction, KeyEvent as SentKey, TerminalInput};
+use muxy_protocol::{InputModes, KeyAction, KeyEvent as SentKey, MetadataEvent, TerminalInput};
 use muxy_terminal::Terminal;
 use rune::{Clause, Env, Ime, Key, KeyEvent, Mods, PhysicalKeyCode as Code};
 
@@ -31,6 +31,7 @@ fn with_bindings(config: &str) -> Headless {
         h.frame(Duration::ZERO);
     }
     assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    writes(&h);
     h
 }
 
@@ -41,13 +42,7 @@ fn writes(h: &Headless) -> Vec<Work> {
         .filter(|w| {
             matches!(
                 w,
-                Work::Input(..)
-                    | Work::TerminalInput(
-                        _,
-                        TerminalInput::Key(_)
-                            | TerminalInput::ClearScreen
-                            | TerminalInput::Paste(_)
-                    )
+                Work::Input(..) | Work::TerminalInput(..) | Work::Mouse(..)
             )
         })
         .collect()
@@ -182,7 +177,13 @@ fn shortcuts_never_reach_the_shell_but_control_c_does() {
     tap(&mut h, Key::Command('t'), mods);
     let state = &h.rt.state.model.state;
     assert_eq!(state.current_project().expect("project").tabs.len(), 2);
-    assert!(writes(&h).is_empty());
+    assert!(matches!(
+        writes(&h)[..],
+        [Work::TerminalInput(
+            ChannelId(1),
+            TerminalInput::Focus(false)
+        )]
+    ));
 }
 
 #[cfg(target_os = "macos")]
@@ -249,10 +250,69 @@ fn kitty_reports_repeats_and_releases_only_for_delivered_keys_without_rebuilding
     h.frame(Duration::ZERO);
     h.rt.window_focus(false);
     h.frame(Duration::ZERO);
-    assert_eq!(
-        keys(&h).iter().map(|k| k.action).collect::<Vec<_>>(),
-        [Press, Repeat, Press, Repeat, Release, Release]
+    let mut sent = writes(&h);
+    assert!(matches!(
+        sent.pop(),
+        Some(Work::TerminalInput(_, TerminalInput::Focus(false)))
+    ));
+    assert!(
+        sent.iter()
+            .zip([Press, Repeat, Press, Repeat, Release, Release])
+            .all(
+                |(w, a)| matches!(w, Work::TerminalInput(_, TerminalInput::Key(k)) if k.action == a)
+            )
     );
+    assert_eq!(sent.len(), 6);
+}
+
+#[test]
+fn focus_uses_live_server_modes_and_advertised_legacy_modes() {
+    let mut h = focused();
+    let mut term = Terminal::new(SIZE, 0).expect("terminal");
+    let cycle = |h: &mut Headless, term: &Terminal| {
+        for active in [false, true] {
+            h.rt.window_focus(active);
+            h.frame(Duration::ZERO);
+        }
+        let mut bytes = vec![];
+        for work in writes(h) {
+            match work {
+                Work::TerminalInput(ChannelId(1), TerminalInput::Focus(active)) => {
+                    bytes.extend(term.encode_focus(active).expect("focus"));
+                }
+                Work::Input(ChannelId(1), data) => bytes.extend(data),
+                _ => unreachable!(),
+            }
+        }
+        bytes
+    };
+    assert_eq!(cycle(&mut h, &term), b"");
+    term.feed(b"\x1b[?1004h");
+    assert_eq!(cycle(&mut h, &term), b"\x1b[O\x1b[I");
+    runtime(&mut h).server_input = false;
+    assert_eq!(cycle(&mut h, &term), b"");
+    modes(&mut h, term.input_modes().expect("modes"));
+    assert_eq!(cycle(&mut h, &term), b"\x1b[O\x1b[I");
+}
+
+fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
+    let model = &mut h.rt.state.model;
+    model
+        .pane_runtime
+        .get_mut(&active(&model.state))
+        .expect("pane")
+}
+
+fn modes(h: &mut Headless, modes: InputModes) {
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::Event(ClientEvent::Metadata {
+            channel: ChannelId(1),
+            event: MetadataEvent::InputModes(modes),
+        }),
+    ));
+    h.frame(Duration::ZERO);
 }
 
 #[test]

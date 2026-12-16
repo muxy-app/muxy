@@ -50,6 +50,10 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             )
             .child(Divider::vertical().build(k));
     }
+    let ringing = d
+        .model
+        .main_tab()
+        .is_some_and(|tab| tab.panes.iter().any(|p| d.model.bells.contains(&p.id)));
     let header = row()
         .key("titlebar")
         .window_drag()
@@ -57,7 +61,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .h(m.control_large())
         .pl((insets.leading - width).max(0.0))
         .pr(insets.trailing)
-        .child(row().key("tab-strip").grow(1.0).h_full());
+        .child(bell(row().key("tab-strip").grow(1.0).h_full(), k, ringing));
     let mut body = col()
         .grow(1.0)
         .min_w(0.0)
@@ -104,6 +108,16 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack.mount(root.child(body))
+}
+
+fn bell(host: El, k: &Kit, ringing: bool) -> El {
+    if !ringing {
+        return host;
+    }
+    host.items_center()
+        .px(k.ext::<Metrics>().space_8())
+        .label(tr!("Bell"))
+        .child(Icon::Bell.build(k, muxy_ui_next::Size::Default, k.c.text_accent))
 }
 
 fn sidebar_width(a: &Appearance, m: Metrics) -> f32 {
@@ -257,7 +271,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                 host = col()
                     .w_full()
                     .h_full()
-                    .child(header)
+                    .child(bell(header, k, d.model.bells.contains(&id)))
                     .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
             }
         }

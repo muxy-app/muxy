@@ -55,6 +55,7 @@ pub(crate) struct S {
     servers: BTreeMap<ServerId, Server>,
     pending: HashMap<PaneId, Pending>,
     pane_runtime: HashMap<PaneId, PaneRuntime>,
+    pub(crate) bells: HashSet<PaneId>,
     existing_sessions: HashMap<ProjectId, Listing>,
     link: Option<session_links::Link>,
     pending_folders: Vec<PathBuf>,
@@ -155,6 +156,7 @@ impl S {
             servers: BTreeMap::from([(ServerId::local(), local)]),
             pending: HashMap::new(),
             pane_runtime: HashMap::new(),
+            bells: HashSet::new(),
             existing_sessions: HashMap::new(),
             link: None,
             pending_folders: Vec::new(),
@@ -296,6 +298,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Client(epoch, event) => s.receive_event(epoch, event, out),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
         Msg::Timer(TimerKey::Cursor) => s.blink_cursor(out),
+        Msg::Timer(TimerKey::Bell(id)) => s.expire_bell(id, out),
         Msg::Timer(TimerKey::Save) => out.push(Effect::save()),
         Msg::Timer(TimerKey::Diagnostics) => {
             out.push(Effect::Trace(Snapshot {

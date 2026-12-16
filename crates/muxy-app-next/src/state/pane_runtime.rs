@@ -24,6 +24,7 @@ pub(super) struct PaneRuntime {
     pub directory: Option<ServerPath>,
     pub server_input: bool,
     pub keyboard: Keyboard,
+    pub modes: muxy_protocol::InputModes,
 }
 
 pub(super) enum Screen {
@@ -71,6 +72,7 @@ impl S {
     pub(super) fn set_screen(&mut self, id: PaneId, screen: Screen, out: &mut Effects) {
         let pane = self.pane_runtime.entry(id).or_default();
         pane.keyboard = Keyboard::default();
+        pane.modes = muxy_protocol::InputModes::default();
         pane.screen = Some(screen);
         pane.window = host(&self.state, id);
         out.push(Effect::Rows(id, Damage::All));
@@ -105,6 +107,11 @@ impl S {
         let pane = self.pane_runtime.get(&id)?;
         pane.live()?;
         pane.grid()
+    }
+
+    pub(super) fn expire_bell(&mut self, id: PaneId, out: &mut Effects) {
+        self.bells.remove(&id);
+        out.push(Effect::RedrawShared);
     }
 
     pub(super) fn blink_cursor(&self, out: &mut Effects) {
@@ -200,7 +207,7 @@ impl S {
                 .focused_pane()
                 .filter(|id| !visible.contains(id))
             {
-                self.release_keys(win, id, out);
+                self.focus_input(win, id, false, out);
             }
         }
         self.pane_runtime.retain(|&id, r| {
@@ -293,7 +300,17 @@ impl S {
                 return;
             }
             MetadataEvent::ClipboardWrite(text) => return copy(text, out),
-            _ => return,
+            MetadataEvent::InputModes(modes) => {
+                pane.modes = modes;
+                return;
+            }
+            MetadataEvent::Bell => {
+                self.bells.insert(id);
+                let expiry = std::time::Duration::from_millis(1250);
+                out.push(Effect::Timer(super::TimerKey::Bell(id), Some(expiry)));
+                out.push(Effect::RedrawShared);
+                return;
+            }
         }
         if let Some(directory) = &pane.directory {
             let title = muxy_app_core::title::derive(&pane.title, pane.process.as_ref(), directory);

@@ -524,6 +524,7 @@ fn metadata_titles_and_close_confirmation_follow_the_attached_process() {
     let channel = ChannelId(1);
     h.event(LOCAL, ClientEvent::Metadata { channel, event });
     assert_eq!(h.state().pane(pane).expect("pane").title, "hello");
+    assert_eq!(h.current().tabs[0].title(Some(pane)), "hello");
     h.session(Close(pane));
     h.check_running();
     h.session(Close(pane));
@@ -536,6 +537,29 @@ fn metadata_titles_and_close_confirmation_follow_the_attached_process() {
     assert_eq!(h.current().tabs, []);
     let discards = h.sent(LOCAL).filter(|w| matches!(w, Work::Discard(..)));
     assert_eq!(discards.count(), 1);
+}
+
+#[test]
+fn repeated_bells_extend_only_the_ringing_panes_deadline() {
+    let (mut h, left, right) = attached_split();
+    let ring = |h: &mut Harness, channel| {
+        h.event(
+            LOCAL,
+            ClientEvent::Metadata {
+                channel: ChannelId(channel),
+                event: muxy_protocol::MetadataEvent::Bell,
+            },
+        );
+    };
+    ring(&mut h, 1);
+    ring(&mut h, 2);
+    h.advance(Duration::from_secs(1));
+    ring(&mut h, 2);
+    h.advance(Duration::from_millis(250));
+    assert!(!h.desktop.model.bells.contains(&left));
+    assert!(h.desktop.model.bells.contains(&right));
+    h.advance(Duration::from_secs(1));
+    assert!(h.desktop.model.bells.is_empty());
 }
 
 #[test]

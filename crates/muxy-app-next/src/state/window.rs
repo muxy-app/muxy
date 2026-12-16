@@ -129,11 +129,12 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
         if current != previous {
             ui.composition.cancel();
             if let Some(id) = previous {
-                s.release_keys(win, id, out);
+                s.focus_input(win, id, false, out);
             }
             if let Some(id) = current {
                 out.push(Effect::Focus(win, id));
                 s.reclaim_size(id, out);
+                s.focus_input(win, id, true, out);
             }
         }
     }
