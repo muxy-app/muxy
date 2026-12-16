@@ -1,4 +1,4 @@
-use rune::{Color, El, row};
+use rune::{Color, El, Spring, row};
 use rune_kit::{ButtonSkin, ButtonVariant, ControlSize, Kit};
 
 use crate::{
@@ -29,7 +29,7 @@ impl State {
     }
 
     fn finish(self, control: El, k: &Kit, size: Size, ink: Color, cover: Color) -> El {
-        let control = control.instant_changes();
+        let control = control.instant_changes().motion(Spring::NONE);
         match self {
             Self::Disabled => control
                 .disabled(true)
@@ -200,10 +200,93 @@ impl Button {
             Some(on) => control.checked(on),
             None => control,
         };
-        let control = control.no_focus_ring().hover_group().child(focus(k, 0.0));
+        let control = control
+            .no_focus_ring()
+            .hover_group()
+            .child(focus(k, k.ext::<Metrics>().space_2()));
         self.state
             .finish(control, k, self.size, ink, Color::TRANSPARENT)
     }
+}
+
+fn choice_kit(k: &Kit) -> Kit {
+    let mut kit = k.clone();
+    kit.motion.control = Spring::NONE;
+    kit.c.border_focus = Color::TRANSPARENT;
+    kit
+}
+
+fn choice(k: &Kit, control: El, state: State) -> El {
+    let m = k.ext::<Metrics>();
+    let control = control
+        .h(m.control_compact())
+        .px(m.space_4())
+        .radius(k.radius.sm)
+        .hover_group()
+        .child(focus(k, 0.0));
+    let visual = state.preview();
+    let control = k.overlay_state(control, visual, state == State::Hover, state == State::Rest);
+    let control = if state == State::Focus {
+        control.outline(m.focus_width(), 0.0, k.c.border_focus)
+    } else {
+        control
+    };
+    state.finish(control, k, Size::Default, k.c.text_base, k.c.layer_01)
+}
+
+pub fn toggle(k: &Kit, name: impl Into<String>, checked: bool, state: State) -> El {
+    let control = rune_kit::Switch::new(checked)
+        .label(name)
+        .hide_label()
+        .flat()
+        .build(&choice_kit(k));
+    choice(k, control, state)
+}
+
+pub fn checkbox(k: &Kit, name: impl Into<String>, checked: bool, state: State) -> El {
+    let control = rune_kit::Checkbox::new(checked)
+        .label(name)
+        .hide_label()
+        .icon(Icon::Check.svg())
+        .build(&choice_kit(k));
+    choice(k, control, state)
+}
+
+pub fn segmented<S: 'static>(
+    k: &Kit,
+    name: impl Into<String>,
+    labels: &[impl AsRef<str>],
+    selected: Option<usize>,
+    state: State,
+    on_pick: impl Fn(&mut S, usize, &mut rune::Tx) + Clone + 'static,
+) -> El {
+    let mut group = rune_kit::SegmentedControl::new(labels, selected)
+        .label(name)
+        .fit()
+        .on_pick(on_pick);
+    let width = k.ext::<Metrics>().focus_width();
+    for i in 0..labels.len() {
+        let highlight = match (i, state) {
+            (0, State::Pressed) => overlay().radius(k.radius.sm).fill(k.c.pressed),
+            (0, State::Focus) => {
+                overlay()
+                    .radius(k.radius.sm)
+                    .outline(width, -width, k.c.border_focus)
+            }
+            _ => focus(k, -width).group_focus_within(format!("segment{i}")),
+        };
+        group = group.trailing(i, highlight);
+    }
+    if state == State::Hover {
+        group = group.segment_state(0, rune_kit::State::Hover);
+    }
+    state.finish(
+        group.build(&choice_kit(k)).shrink(),
+        k,
+        Size::Default,
+        k.c.text_base,
+        k.c.layer_01,
+    )
 }
 
 #[cfg(test)]

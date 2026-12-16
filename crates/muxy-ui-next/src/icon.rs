@@ -124,6 +124,7 @@ icons! {
 impl Icon {
     pub fn build(self, k: &Kit, size: Size, color: Color) -> El {
         icon(self.svg(), size.icon(*k.ext::<Metrics>()))
+            .icon_stroke_scale(crate::theme::stroke_scale(self))
             .color(color)
             .a11y_hidden()
     }

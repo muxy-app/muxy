@@ -4,10 +4,10 @@ pub mod motion;
 mod text;
 pub mod theme;
 
-pub use controls::{Button, ButtonKind, State, spinner};
+pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, toggle};
 pub use icon::Icon;
 pub use muxy_core::tr;
-pub use text::Text;
+pub use text::{Text, help_look};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {

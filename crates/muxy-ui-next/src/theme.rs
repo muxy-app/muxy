@@ -3,6 +3,7 @@ mod metrics;
 mod palette;
 
 pub use metrics::Metrics;
+pub(crate) use metrics::stroke_scale;
 pub use palette::{CellColor, ColorScheme, parse_hex};
 use rune::Color;
 use rune_kit::{Kit, KitExt, PaletteFocus, PaletteSeed, StateColors, legible_on_all, over};

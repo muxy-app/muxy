@@ -3,9 +3,32 @@ use rune::{
     tok::{radius, space, type_},
 };
 use rune_kit::{
-    ButtonMetrics, BySize, DialogMetrics, Elevation, FieldMetrics, FocusRingMetrics,
-    IconButtonMetrics, Kit, KitExt, PopupRowMetrics, Radius, SegmentedMetrics,
+    ButtonMetrics, BySize, CheckboxColors, DialogMetrics, Elevation, FieldMetrics,
+    FocusRingMetrics, IconButtonMetrics, Kit, KitExt, PopupRowMetrics, Radius, SegmentedMetrics,
+    SwitchLook, SwitchMetrics,
 };
+
+use crate::Icon;
+
+pub(crate) const fn stroke_scale(icon: Icon) -> f32 {
+    const STROKE: f32 = 2.6;
+    match icon {
+        Icon::Minimize => STROKE / 24.0 * 16.0 / 1.25,
+        Icon::PinOff => STROKE / 2.4,
+        Icon::Archive
+        | Icon::Broadcast
+        | Icon::BroadcastOff
+        | Icon::Check
+        | Icon::Eye
+        | Icon::GitBranch
+        | Icon::Keyboard
+        | Icon::PanelBottom
+        | Icon::PanelRight
+        | Icon::Settings
+        | Icon::Trash => STROKE / 2.0,
+        _ => 1.0,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics(f32);
@@ -102,7 +125,7 @@ impl Metrics {
         k.metrics.icon_button = Some(by_size(icon(small), icon(regular), icon(large)));
         k.metrics.focus_ring = Some(FocusRingMetrics {
             width: self.focus_width(),
-            offset: 0.0,
+            offset: self.space_2(),
         });
         k.metrics.field = Some(FieldMetrics {
             height: self.control(),
@@ -116,7 +139,31 @@ impl Metrics {
             height: self.control(),
             padding_x: self.space_12(),
             radius: k.radius.sm,
+            inset: self.space_2(),
             ..SegmentedMetrics::kit(k)
+        });
+        k.metrics.checkbox = Some(CheckboxColors {
+            fill: k.c.bg_accent,
+            border: k.c.bg_accent,
+            mark: k.c.text_contrast,
+            unchecked_fill: Some(k.c.layer_01),
+            unchecked_border: Some(k.c.border_strong),
+            size: self.icon_md(),
+            radius: k.radius.sm,
+            border_width: self.stroke(),
+        });
+        let switch = SwitchMetrics {
+            track_width: self.control(),
+            track_height: self.icon_md(),
+            knob_width: self.icon_sm(),
+            knob_height: self.icon_sm(),
+            inset: self.space_2(),
+        };
+        k.metrics.switch = Some(by_size(switch, switch, switch));
+        k.metrics.switch_look = Some(SwitchLook {
+            track_border: self.stroke(),
+            track_border_off: k.c.border_strong,
+            ..SwitchLook::flat(k)
         });
         k.metrics.popup_row = Some(PopupRowMetrics {
             height: self.control_compact(),
