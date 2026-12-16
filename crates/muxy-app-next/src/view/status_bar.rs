@@ -511,7 +511,8 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
         } else {
             Icon::GitPullRequest
         };
-        let action = route(k, key, icon, &name, &name, muted, can_run);
+        let available = can_run && s.can_run_ai(key);
+        let action = route(k, key, icon, &name, &name, muted, available);
         let arrow = item(provider, Icon::ChevronDown, "", &choose, k.c.icon_muted);
         row()
             .key(format!("{key}-trigger"))

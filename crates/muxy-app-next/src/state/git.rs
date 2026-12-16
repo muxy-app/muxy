@@ -42,6 +42,13 @@ fn hooks(list: &[WorktreeHook]) -> String {
 }
 
 impl S {
+    pub(crate) fn can_run_ai(&self, key: &str) -> bool {
+        let configured = self.settings.ai.providers.get(ai_action(key).key());
+        self.state
+            .current_project_id()
+            .is_some_and(|id| !self.pending_git.contains_key(&id))
+            && ai::selected(&self.installed_ai, configured.map(String::as_str)).is_some()
+    }
     pub(crate) fn git_progress(&self) -> Option<&String> {
         self.running_ai.get(&self.state.current_project_id()?)
     }
@@ -625,6 +632,14 @@ impl S {
     }
 }
 
+fn ai_action(key: &str) -> Action {
+    if key.starts_with("ai-commit") {
+        Action::Commit
+    } else {
+        Action::CreatePullRequest
+    }
+}
+
 impl Msg {
     pub(crate) fn git_route(key: &'static str, name: String) -> Self {
         change(move |s, out| {
@@ -636,13 +651,9 @@ impl Msg {
                 "git-branch-status" => s.git(id, A::Branches, Next::List, out),
                 "git-changes-status" => s.git(id, A::Changes, Next::List, out),
                 _ if key.starts_with("ai-") => {
-                    let action = if key.starts_with("ai-commit") {
-                        Action::Commit
-                    } else {
-                        Action::CreatePullRequest
-                    };
+                    s.installed_ai = Provider::installed();
                     let select = key.ends_with("provider");
-                    s.ai(id, action, select, Provider::installed(), out);
+                    s.ai(id, ai_action(key), select, s.installed_ai.clone(), out);
                 }
                 _ => s.placeholder(name, out),
             }
