@@ -1,7 +1,7 @@
 use rune::{Cx, El, Side, Transition, Tx, memo};
 use rune_kit::{Kit, Placement};
 
-use crate::{motion::Token, theme::Metrics};
+use crate::{Field, motion::Token, theme::Metrics};
 
 mod dialog;
 pub use dialog::{Dialog, DialogAnswer, DialogButton, DialogState, DialogStyle};
@@ -56,6 +56,39 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         let transition = Transition::offset(x, y).combined(Transition::opacity());
         let surface = surface.anchored_margin(m.space_8()).transition(transition);
         self.layer.push(Token::Standard.apply(surface, self.cx));
+    }
+
+    fn dropdown(&mut self, field: Field<'_>, build: impl FnOnce(&Kit, &mut Vec<El>) -> El) -> El {
+        let m = self.k.ext::<Metrics>();
+        let start = self.layer.len();
+        let trigger = build(self.k, &mut self.layer)
+            .radius(self.k.radius.md)
+            .border(m.stroke(), self.k.c.border_base)
+            .focus_visible_within_ring(m.focus_width(), m.space_2(), self.k.c.border_focus);
+        if matches!(field.state, crate::State::Busy | crate::State::Disabled) {
+            self.layer.truncate(start);
+        } else if self.layer.len() > start
+            && let Some(surface) = self.layer.pop()
+        {
+            self.floating(surface, Side::Bottom);
+        }
+        field.build(self.k, trigger)
+    }
+
+    pub fn select(&mut self, field: Field<'_>, select: rune_kit::Select) -> El {
+        self.dropdown(field, |k, layer| {
+            select
+                .label(field.label)
+                .appearance(rune_kit::SelectAppearance::Field)
+                .fill()
+                .match_trigger_width()
+                .placement(Placement::BottomStart)
+                .invalid(field.error.is_some())
+                .state(field.state.preview())
+                .build(k, layer)
+                .tab_always(true)
+                .press_on_return()
+        })
     }
 
     pub fn popover(

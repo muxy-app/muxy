@@ -2,13 +2,16 @@ use muxy_ui_next::{Field, OverlayStack, TextInput, theme::Metrics};
 use rune::{El, TextEdit, col};
 
 use super::Gallery;
+use rune_kit::{Select, SelectState};
 
 #[derive(Default)]
 pub(super) struct Samples {
     name: TextEdit,
+    shell: String,
+    select: SelectState,
 }
 
-pub(super) fn samples(s: &Gallery, _stack: &mut OverlayStack<Gallery>) -> El {
+pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     let k = &s.kit;
     let m = k.ext::<Metrics>();
     let name = Field {
@@ -30,5 +33,21 @@ pub(super) fn samples(s: &Gallery, _stack: &mut OverlayStack<Gallery>) -> El {
     .label(name.label)
     .placeholder("Development")
     .build(k);
-    col().w_full().gap(m.space_16()).child(name.build(k, input))
+    let shell = Select::new("shell", &["Bash", "Fish", "Zsh"])
+        .placeholder("System default")
+        .current((!s.forms.shell.is_empty()).then_some(&s.forms.shell))
+        .open_state(&s.forms.select, |s: &mut Gallery| &mut s.forms.select)
+        .on_choose(|s: &mut Gallery, id, _| s.forms.shell = id.into());
+    let left = col()
+        .grow(1.0)
+        .gap(m.space_16())
+        .child(name.build(k, input));
+    let right = col()
+        .grow(1.0)
+        .gap(m.space_16())
+        .child(stack.select(Field::new("Shell"), shell));
+    rune::row()
+        .w_full()
+        .gap(m.space_32())
+        .children([left, right])
 }

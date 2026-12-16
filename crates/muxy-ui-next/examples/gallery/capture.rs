@@ -317,5 +317,9 @@ pub(super) fn forms(dir: &Path) -> Result<()> {
         Env::default(),
     );
     rt.frame(0.0);
-    save(&gpu, &mut rt, w, h, &dir.join("Forms.png"))
+    save(&gpu, &mut rt, w, h, &dir.join("Forms.png"))?;
+    rt.click("shell-trigger");
+    rt.frame(0.0);
+    rt.frame(0.35);
+    save(&gpu, &mut rt, w, h, &dir.join("Select.png"))
 }

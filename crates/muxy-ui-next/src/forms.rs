@@ -46,3 +46,6 @@ impl<'a> Field<'a> {
             .gap(k.ext::<Metrics>().space_8())
     }
 }
+
+#[cfg(test)]
+mod tests;
