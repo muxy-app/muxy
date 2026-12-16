@@ -268,7 +268,7 @@ impl S {
             return;
         }
         self.windows.entry(Win::Main).or_default().server_popup = None;
-        let request = self.status.request.wrapping_add(1);
+        let request = muxy_desktop_core::boot::attach_tag();
         self.status = Status {
             revision: self.status.revision.wrapping_add(1),
             owner,

@@ -197,6 +197,13 @@ impl S {
             return;
         };
         let dialog = match prompt {
+            Prompt::Layout(change) => Dialog::confirm(
+                tr!("Apply Layout?"),
+                change.message.clone(),
+                tr!("Apply Layout"),
+                tr!("Cancel"),
+            )
+            .danger(),
             Prompt::Remove(id) => {
                 let Some(p) = self.state.project(*id) else {
                     return;

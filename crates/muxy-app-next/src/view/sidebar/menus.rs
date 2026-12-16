@@ -220,6 +220,7 @@ impl Actions {
                 tr!("New Terminal Tab"),
                 Msg::Tab(Win::Main, TabCmd::In(id)),
             )));
+            items.push(Item(self.item(tr!("Apply Layout…"), Msg::Layouts(id))));
             if !child {
                 let (name, focus) = if a.sidebar_focus {
                     (tr!("Show All Projects"), None)

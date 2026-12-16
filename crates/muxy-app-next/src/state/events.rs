@@ -40,8 +40,10 @@ impl S {
                     }
                 }
             }
-            Update::Git { .. } | Update::ProjectLayouts { .. } if server.ready() => {
-                self.status.update(epoch, update, out);
+            Update::Git { .. } | Update::ProjectLayouts { .. } | Update::ProjectLayout { .. }
+                if server.ready() =>
+            {
+                self.layout_update(epoch, update, out);
             }
             Update::Catalog(result) => self.catalog(epoch, result, out),
             Update::RestoreSessions(result) if id.is_local() => {

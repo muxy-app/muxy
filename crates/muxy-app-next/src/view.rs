@@ -97,6 +97,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         &d.model,
         k,
     ));
+    d.model.layout_popup(k, &mut stack);
     d.model.path_popup(k, &mut stack);
     if a.status_bar_visible {
         body = body

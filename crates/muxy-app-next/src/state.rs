@@ -13,6 +13,7 @@ pub(crate) mod find;
 pub(crate) mod floating;
 mod images;
 pub(crate) mod input;
+mod layouts;
 pub(crate) mod links;
 pub(crate) mod messages;
 pub(crate) mod mouse;
@@ -75,6 +76,7 @@ pub(crate) struct S {
     blink: Option<(PaneId, muxy_protocol::Cursor)>,
     pub(crate) cursor_opacity: rune::Live<f32>,
     pub(crate) proxy: Option<ProxySettings>,
+    layouts: layouts::Layouts,
     pub(crate) status: chrome::Status,
     pub(crate) update_status: Option<(String, bool)>,
     fresh_launch: bool,
@@ -190,6 +192,7 @@ impl S {
             blink: None,
             cursor_opacity: rune::Live::new(1.0),
             proxy,
+            layouts: layouts::Layouts::default(),
             status: chrome::Status::default(),
             update_status: None,
             fresh_launch: boot.fresh,
@@ -378,6 +381,8 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
         Msg::Icons(request, result) => s.icons_loaded(request, result, out),
         Msg::Pixels(id, batch, frames) => s.pixels(id, &batch, frames, out),
+        Msg::Layouts(id) => s.open_layouts(id, out),
+        Msg::Layout(event) => s.layout(event, out),
         Msg::Path(event) => s.path(event, out),
         Msg::Listed(tag, result) => s.paths.listed(tag, result, out),
         Msg::Paste(id, content) => s.paste(id, content, out),
@@ -496,12 +501,16 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             }
             s.sync_visible(out);
         }
-        Then::Navigate(index, pane) => {
-            s.arrive(&previous, index, pane, out);
-        }
+        Then::Navigate(index, pane) => s.arrive(&previous, index, pane, out),
         Then::Project(connect) => {
             s.enter(None);
             s.project_saved(&previous, connect, out);
+        }
+        Then::Layout(id, panes) => {
+            s.enter(None);
+            s.project_saved(&previous, None, out);
+            s.discard_pending(id, out);
+            out.extend(panes.into_iter().map(|p| Effect::attach(p, s.size(p))));
         }
         Then::Removed(id) => {
             s.project_saved(&previous, None, out);

@@ -10,6 +10,7 @@ use super::window::DialogId;
 use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
+    Layout(Box<super::layouts::Replacement>),
     Rename(muxy_app_core::TabId, String),
     Close,
     Create(PathBuf),
@@ -219,6 +220,7 @@ impl S {
             return;
         };
         match (prompt, answer) {
+            (Prompt::Layout(change), Answer::Confirm) => self.apply_layout(*change, out),
             (Prompt::Close, answer) => {
                 if let Some(r) = self
                     .close_request

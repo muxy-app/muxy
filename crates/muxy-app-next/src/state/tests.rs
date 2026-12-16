@@ -14,6 +14,7 @@ mod history;
 mod images;
 mod input;
 mod isolation;
+mod layouts;
 mod links;
 mod moves;
 mod projects;

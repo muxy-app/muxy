@@ -28,6 +28,11 @@ impl S {
                 Some(Id::ReloadConfiguration) if self.quitting == Quitting::Idle => {
                     out.push(Effect::Reload(None));
                 }
+                Some(Id::ApplyLayout) => {
+                    if let Some(id) = self.state.current_project_id() {
+                        self.open_layouts(id, out);
+                    }
+                }
                 Some(Id::InsertPath) => {
                     if let Some(id) = self.active(win) {
                         self.insert_path(id, out);
@@ -76,7 +81,6 @@ impl S {
                     | Id::ShowServers
                     | Id::NewBrowserTab
                     | Id::ExistingTerminals
-                    | Id::ApplyLayout
                     | Id::CheckForUpdates,
                 ) => out.push(Msg::Route(command.title().into_owned()).dispatch()),
                 Some(Id::Minimize) => out.push(Effect::Minimize),
