@@ -189,6 +189,10 @@ pub struct MenuState {
 }
 
 impl MenuState {
+    pub fn origin(&self) -> Option<PointerPress> {
+        self.point
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }

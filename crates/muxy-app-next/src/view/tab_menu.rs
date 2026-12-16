@@ -32,6 +32,7 @@ pub(super) fn attach(
                 ui.tab_menu.open(Some(point));
             });
     }
+    let origin = ui.tab_menu.origin();
     let menu = Menu {
         key: &key,
         name: &tr!("Tab"),
@@ -66,6 +67,14 @@ pub(super) fn attach(
                 },
             };
             act(d, cmd, tx);
+            if key == "rename" {
+                d.model
+                    .windows
+                    .entry(Win::Main)
+                    .or_default()
+                    .tab_dialog
+                    .position_editor(origin);
+            }
         },
     )
 }

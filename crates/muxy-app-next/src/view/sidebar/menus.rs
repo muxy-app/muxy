@@ -62,6 +62,7 @@ pub(super) fn attach(
                 .on_press(move |d: &mut Desktop| open(d, target, None))
         };
     }
+    let origin = s.sidebar.menu.origin();
     let mut actions = Actions(s, std::collections::HashMap::new());
     let entries = actions.entries(target);
     let actions = std::rc::Rc::new(std::cell::RefCell::new(actions.1));
@@ -80,7 +81,19 @@ pub(super) fn attach(
                 if matches!(msg, Sidebar(A::Server(_))) {
                     open(d, target, None);
                 }
+                let edit = matches!(
+                    msg,
+                    Sidebar(A::Rename(_) | A::RenameWorkspace(_) | A::NewWorkspace(_))
+                );
                 dispatch(d, msg, tx);
+                if edit {
+                    d.model
+                        .windows
+                        .entry(Win::Main)
+                        .or_default()
+                        .tab_dialog
+                        .position_editor(origin);
+                }
             }
         },
     )

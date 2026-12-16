@@ -109,6 +109,10 @@ impl Metrics {
         toast_text = 360.0;
         toast_problem = 420.0;
         toast_scroll = 120.0;
+        editor_width = 320.0;
+        editor_height = 220.0;
+        editor_offset = 120.0;
+        form_width = 460.0;
         dialog_width = 440.0;
         picker_width = 480.0;
         picker_top = 48.0;

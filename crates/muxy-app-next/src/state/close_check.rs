@@ -215,7 +215,17 @@ impl S {
             return;
         };
         let prompt = &self.windows[&win].prompts[0].1;
-        let secure = matches!(prompt, Prompt::Password(_));
+        let password = if let Prompt::Password(epoch) = prompt {
+            let failed = self.server_failure(epoch.server)
+                == Some(muxy_client::RemoteReason::AuthenticationFailed);
+            Some(
+                self.server_error(epoch.server)
+                    .filter(|_| failed)
+                    .map(str::to_owned),
+            )
+        } else {
+            None
+        };
         let Some(dialog) = self.dialog(key, prompt) else {
             return;
         };
@@ -269,8 +279,10 @@ impl S {
         }) {
             out.push(Msg::Answer(win, key, Answer::Cancel).dispatch());
             self.fail(error, out);
-        } else if secure {
-            ui.tab_dialog.secure_input();
+        } else if let Some(error) = password {
+            ui.tab_dialog.secure_input(error);
+        } else if ui.tab_dialog.request().is_some_and(|q| q.input.is_some()) {
+            ui.tab_dialog.editor();
         }
     }
 
@@ -298,13 +310,9 @@ impl S {
                     tr!("Connect"),
                     tr!("Cancel"),
                 );
-                dialog.input = Some((String::new(), tr!("Password").into_owned()));
+                dialog.input = Some((String::new(), String::new()));
                 dialog.message =
                     tr!("%@ · Muxy keeps it in memory until it quits.", &entry.ssh).into_owned();
-                if let Some(error) = self.server_error(epoch.server) {
-                    dialog.message.push('\n');
-                    dialog.message.push_str(error);
-                }
                 dialog
             }
             Prompt::Git(q) => q.1.clone(),

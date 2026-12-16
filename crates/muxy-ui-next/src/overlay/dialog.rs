@@ -9,7 +9,7 @@ use rune::{El, TextEdit, Transition, Tx, col, row, text};
 )]
 mod macos;
 
-use super::OverlayStack;
+use super::{OverlayStack, Popover};
 use crate::{
     Button, ButtonKind, State, Text, TextInput, checkbox,
     motion::{DIALOG_SCALE, Token},
@@ -129,10 +129,19 @@ pub enum DialogAnswer {
 
 type Reply<S> = Box<dyn FnOnce(&mut S, DialogAnswer, &mut Tx)>;
 
+#[derive(Default)]
+enum InputLayout {
+    #[default]
+    Field,
+    Editor(Option<rune::PointerPress>),
+    Password(Option<String>),
+}
+
 pub struct DialogState<S> {
     pending: Option<(Dialog, Reply<S>)>,
     #[cfg(target_os = "macos")]
     sheet: Option<macos::Sheet>,
+    layout: InputLayout,
     edit: TextEdit,
     checked: bool,
 }
@@ -143,6 +152,7 @@ impl<S> Default for DialogState<S> {
             pending: None,
             #[cfg(target_os = "macos")]
             sheet: None,
+            layout: InputLayout::default(),
             edit: TextEdit::new(""),
             checked: false,
         }
@@ -202,13 +212,26 @@ impl<S> DialogState<S> {
         reply: impl FnOnce(&mut S, DialogAnswer, &mut Tx) + 'static,
     ) -> Result<(), String> {
         self.available()?;
+        self.layout = InputLayout::default();
         self.checked = false;
         self.edit = TextEdit::new(dialog.input.as_ref().map_or("", |i| i.0.as_str()));
         self.pending = Some((dialog, Box::new(reply)));
         Ok(())
     }
 
-    pub fn secure_input(&mut self) {
+    pub fn editor(&mut self) {
+        self.edit.set_selection(0, self.edit.text.len());
+        self.layout = InputLayout::Editor(None);
+    }
+
+    pub fn position_editor(&mut self, point: Option<rune::PointerPress>) {
+        if let InputLayout::Editor(origin) = &mut self.layout {
+            *origin = point;
+        }
+    }
+
+    pub fn secure_input(&mut self, error: Option<String>) {
+        self.layout = InputLayout::Password(error);
         self.edit.set_secure(true);
     }
 
@@ -261,34 +284,67 @@ impl<S: 'static> OverlayStack<'_, S> {
                 reply(s, answer, tx);
             }
         };
-        let form = body.is_some() || request.input.is_some();
+        let input = request.input.as_ref().map(|(_, placeholder)| {
+            TextInput::new(format!("{key}-input"), &state.edit, move |s| {
+                &mut access(s).edit
+            })
+            .label(&request.title)
+            .placeholder(placeholder)
+            .on_cancel(move |s, tx| finish(s, None, tx))
+            .build(k)
+        });
+        let form = body.is_some() || input.is_some();
+        let actions = request.actions(k, key, form, empty_password, finish);
+        if let InputLayout::Editor(origin) = state.layout {
+            let frame = Popover::sections(k)
+                .child(Popover::header(k, &request.title))
+                .child(Popover::body(k).children(input))
+                .child(Popover::footer(k).child(actions.gap(m.space_6())))
+                .modal_tx(true, move |s, tx| finish(s, None, tx));
+            self.editor(key, &request.title, frame, origin);
+            return;
+        }
+        let secure = state.edit.is_secure();
         let gap = if form { m.space_14() } else { m.space_10() };
         let mut content = col().w_full().gap(gap).child(
             text(request.title.clone())
                 .role("heading")
                 .wrap()
-                .font(if form { k.ty.body } else { m.headline() })
+                .font(if form {
+                    Metrics::semibold(m.popover_text(m.headline()))
+                } else {
+                    m.headline()
+                })
                 .color(k.c.text_base),
         );
         if !request.message.is_empty() {
             content.push_child(
                 text(request.message.clone())
-                    .font(if form { k.ty.body } else { m.field() })
-                    .color(k.c.text_base)
+                    .font(if secure {
+                        m.popover_text(k.caption())
+                    } else if form {
+                        k.ty.body
+                    } else {
+                        m.field()
+                    })
+                    .color(if secure {
+                        k.c.text_muted
+                    } else {
+                        k.c.text_base
+                    })
                     .w_full()
                     .wrap()
                     .selectable(true),
             );
         }
-        if let Some((_, placeholder)) = &request.input {
+        content.extend_children(input);
+        if let InputLayout::Password(Some(error)) = &state.layout {
             content.push_child(
-                TextInput::new(format!("{key}-input"), &state.edit, move |s| {
-                    &mut access(s).edit
-                })
-                .label(&request.title)
-                .placeholder(placeholder)
-                .on_cancel(move |s, tx| finish(s, None, tx))
-                .build(k),
+                text(error)
+                    .role("alert")
+                    .font(m.popover_text(k.caption()))
+                    .color(k.c.danger.icon)
+                    .wrap(),
             );
         }
         content.extend_children(body);
@@ -303,12 +359,17 @@ impl<S: 'static> OverlayStack<'_, S> {
                 });
             content.push_child(check);
         }
-        let actions = request.actions(k, key, form, empty_password, finish);
         let mut dialog = rune_kit::Dialog::new(key, &request.title)
             .click_outside(false)
             .header(false)
             .on_close_tx(move |s, tx| finish(s, None, tx));
         if form {
+            let width = if secure { m.form_width() } else { width };
+            let actions = if secure {
+                actions.pt(m.space_6()).gap(m.space_6())
+            } else {
+                actions
+            };
             dialog = dialog.body_scrollable(true).child(content.child(actions));
             self.modal(dialog, Modal::Card(width));
         } else {
@@ -393,6 +454,30 @@ enum Modal {
 }
 
 impl<S: 'static> OverlayStack<'_, S> {
+    fn editor(&mut self, key: &str, name: &str, frame: El, origin: Option<rune::PointerPress>) {
+        let k = self.k;
+        let m = k.ext::<Metrics>();
+        let (w, h) = (self.cx.window_width(), self.cx.window_height());
+        let margin = m.space_8();
+        let x = origin.map_or(w / 2.0 - m.editor_offset(), |p| p.x);
+        let y = origin.map_or(h / 3.0, |p| p.y);
+        let x = x.clamp(margin, (w - m.editor_width() - margin).max(margin));
+        let y = y.clamp(margin, (h - m.editor_height() - margin).max(margin));
+        let surface = frame
+            .key(key)
+            .role("dialog")
+            .label(name)
+            .pin(Some(x), Some(y), None, None)
+            .w(m.editor_width().min((w - m.space_16()).max(0.0)))
+            .padding(m.space_4() + m.stroke())
+            .fill(k.c.bg_base)
+            .radius(k.radius.lg)
+            .border(m.stroke(), k.c.border_base)
+            .transition(Transition::opacity());
+        let surface = k.elevate(surface, &k.elevation.floating);
+        self.layer.push(Token::Standard.apply(surface, self.cx));
+    }
+
     pub fn picker_dialog(
         &mut self,
         key: &str,
