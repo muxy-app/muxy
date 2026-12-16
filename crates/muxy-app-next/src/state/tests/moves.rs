@@ -564,3 +564,37 @@ fn overlapping_floats_restore_the_front_window_and_dock_independently() {
     command(&mut h, Id::DockFloatingTerminal);
     assert_eq!(h.rt.state.model.floats.stack, [other]);
 }
+
+#[test]
+fn detached_history_visits_both_windows_and_saves_placement_separately() {
+    let (mut h, [a, b]) = fixture();
+    let pane = h.active();
+    h.tab(TabCmd::Select(a));
+    h.tab(TabCmd::Drop(Moving::Tab(b), Destination::Window(None)));
+    let id = h.state().pane_window(pane).expect("detached");
+    let bounds = muxy_app_core::WindowBounds {
+        x: -1024.,
+        y: 100.,
+        width: 865.,
+        height: 525.,
+    };
+    h.send(Msg::Window(Win::Tab(id), WindowCmd::Bounds(bounds)));
+    h.advance(Duration::from_millis(300));
+    assert_eq!(
+        h.saved().tab_window(id).expect("saved").2.bounds,
+        Some(bounds)
+    );
+    assert_ne!(h.saved().window().bounds, Some(bounds));
+    for (action, tab) in [(Id::NavigateBack, a), (Id::NavigateForward, b)] {
+        let win = h.desktop.model.foreground;
+        let command = crate::commands::all()
+            .find(|c| c.shortcut == Some(action))
+            .expect("navigation");
+        h.send(command.message(win));
+        assert_eq!(
+            h.desktop.model.location().expect("destination").tab,
+            Some(tab)
+        );
+    }
+    assert!(h.desktop.model.foreground == Win::Tab(id));
+}

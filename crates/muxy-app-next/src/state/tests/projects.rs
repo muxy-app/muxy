@@ -129,12 +129,18 @@ fn one_x_projects_join_the_running_app_and_keep_what_is_there() {
 }
 
 #[test]
-fn deleting_home_manually_leaves_no_projects() {
+fn deleted_home_stays_absent_until_a_new_home_tab_is_requested() {
     let (mut h, home) = home();
     h.remove(home);
     assert_eq!(h.saved().projects(), []);
     assert_eq!(h.state().current_project_id(), None);
     assert!(h.state().home_project(LOCAL).is_none());
+    h.tab(TabCmd::Home(LOCAL, None));
+    assert_eq!(
+        h.saved().home_project(LOCAL).expect("restored").id,
+        h.current().id
+    );
+    assert!(h.state().pane(h.active()).is_some());
 }
 
 #[test]
