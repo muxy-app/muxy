@@ -161,7 +161,11 @@ icons! {
 
 impl Icon {
     pub fn build(self, k: &Kit, size: Size, color: Color) -> El {
-        icon(self.svg(), size.icon(*k.ext::<Metrics>()))
+        self.sized(size.icon(*k.ext::<Metrics>()), color)
+    }
+
+    pub fn sized(self, points: f32, color: Color) -> El {
+        icon(self.svg(), points)
             .icon_stroke_scale(crate::theme::stroke_scale(self))
             .color(color)
             .a11y_hidden()

@@ -78,30 +78,22 @@ pub enum ButtonKind {
 
 impl ButtonKind {
     pub(crate) fn skin(self, k: &Kit, selected: bool) -> ButtonSkin {
-        let variant = match (self, selected) {
-            (Self::Danger, _) => ButtonVariant::Danger,
-            (Self::Ghost, _) | (_, true) => ButtonVariant::Ghost,
-            (Self::Primary, false) => ButtonVariant::Contrast,
-            (Self::Secondary, false) => ButtonVariant::Neutral,
-        };
-        let mut skin = ButtonSkin::for_variant(k, variant).sheen(None);
         let colors = k.ext::<Colors>();
-        let ink = match self {
-            Self::Danger => {
-                skin.fill = k.c.danger.bg;
-                colors.danger
-            }
-            _ if selected => {
-                skin.fill = colors.accent_soft;
-                colors.selected
-            }
-            Self::Primary => skin.ink,
-            _ => colors.button,
+        let c = k.c;
+        let (fill, edge, ink) = match self {
+            Self::Danger => (colors.surface, Some(c.border_base), colors.danger),
+            _ if selected => (colors.accent_soft, None, colors.selected),
+            Self::Primary => (c.bg_contrast, Some(c.bg_accent), c.text_contrast),
+            Self::Secondary => (colors.surface, Some(c.border_base), colors.button),
+            Self::Ghost => (TRANSPARENT, None, c.text_base),
         };
-        if selected {
-            skin = skin.ring(Some((k.ext::<Metrics>().stroke(), ink)));
-        }
-        skin.ink(ink).icon(ink)
+        ButtonSkin::for_variant(k, ButtonVariant::Ghost)
+            .fill(fill)
+            .ink(ink)
+            .icon(ink)
+            .ring(edge.map(|color| (k.ext::<Metrics>().stroke(), color)))
+            .hover(TRANSPARENT)
+            .pressed(TRANSPARENT)
     }
 }
 
@@ -177,32 +169,47 @@ impl Button {
             Size::Default => ControlSize::Regular,
             Size::Large => ControlSize::Large,
         };
-        let skin = self.kind.skin(k, self.selected == Some(true));
+        let selected = self.selected == Some(true);
+        let skin = self.kind.skin(k, selected);
+        let m = k.ext::<Metrics>();
+        let c = k.c;
+        let ghost = self.kind == ButtonKind::Ghost;
+        let hovered = matches!(self.state, State::Hover | State::Pressed);
+        let primary = self.kind == ButtonKind::Primary && !selected;
         let ink = self.ink.unwrap_or(skin.ink);
         let opacity = if self.state == State::Busy { 0.0 } else { 1.0 };
-        let glyph = |icon: Icon| icon.build(k, self.size, ink).opacity(opacity);
+        let content = |el: El| {
+            if primary && self.state == State::Rest {
+                el.group_opacity(1.0, 0.85)
+            } else if primary && hovered {
+                el.opacity(0.85)
+            } else {
+                el.opacity(opacity)
+            }
+        };
         let control = match self.content {
             Content::Icon(icon) => {
-                let button = rune_kit::IconButton::from_el(glyph(icon))
+                let glyph = if ghost && !selected && self.ink.is_none() {
+                    let color = if hovered { c.text_base } else { c.icon_muted };
+                    icon.build(k, self.size, color).group_color(c.text_base)
+                } else {
+                    icon.build(k, self.size, ink)
+                };
+                let button = rune_kit::IconButton::from_el(content(glyph))
                     .label(&self.name)
                     .skin(skin)
                     .control_size(size)
-                    .state(self.state.preview())
                     .build(k);
                 crate::Tooltip::new(self.name).build(button)
             }
             Content::Label(icon) => {
-                let label = Text::Button
-                    .truncated(k, self.name.as_str())
-                    .color(ink)
-                    .opacity(opacity);
+                let label = content(Text::Button.truncated(k, self.name.as_str()).color(ink));
                 let mut button = rune_kit::Button::new(self.name)
                     .skin(skin)
                     .control_size(size)
-                    .state(self.state.preview())
                     .label_with(move |_, _| label);
                 if let Some(icon) = icon {
-                    button = button.leading(glyph(icon));
+                    button = button.leading(content(icon.sized(k.caption().size, ink)));
                 }
                 button.build(k).gap(k.ext::<Metrics>().space_6()).shrink()
             }
@@ -211,10 +218,30 @@ impl Button {
             Some(on) => control.checked(on),
             None => control,
         };
-        let control = control
-            .no_focus_ring()
-            .hover_group()
-            .child(focus(k, k.ext::<Metrics>().space_2()));
+        let focus = match self.kind {
+            ButtonKind::Primary => c.text_base,
+            ButtonKind::Danger => c.danger.icon,
+            _ => c.bg_accent,
+        };
+        let edge = m.stroke();
+        let mut control = control.hover_group_pointer().focus_ring(edge, -edge, focus);
+        if self.state == State::Focus {
+            control = control.outline(edge, -edge, focus);
+        }
+        if !ghost && !selected {
+            let fill = if primary {
+                c.bg_contrast.alpha(0.85)
+            } else {
+                c.hover
+            };
+            control = if hovered {
+                control.fill(fill)
+            } else {
+                control.hover_fill(fill).press_fill(fill)
+            };
+        } else if ghost && !selected {
+            control = control.radius(0.0);
+        }
         self.state.finish(control, k, self.size, ink, TRANSPARENT)
     }
 }

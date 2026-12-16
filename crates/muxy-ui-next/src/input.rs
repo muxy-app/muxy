@@ -1,15 +1,19 @@
 use std::{fmt, rc::Rc};
 
-use rune::{El, Key, Spring, TextEdit, Tx, TxHandler, col, row};
+use rune::{El, Key, Spring, TextEdit, Tx, TxHandler, col};
 use rune_kit::Kit;
 
 use crate::{
-    Button, ButtonKind, Icon, Size, State, Text,
-    controls::overlay,
-    motion::QUICK,
-    spinner,
-    theme::{DISABLED_OPACITY, Metrics},
+    Button, ButtonKind, Icon, Size, State, Text, spinner,
+    theme::{Colors, DISABLED_OPACITY, Metrics},
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Frame {
+    Field,
+    Inline,
+    Settings,
+}
 
 type Access<S> = Rc<dyn Fn(&mut S) -> &mut TextEdit>;
 
@@ -21,7 +25,7 @@ pub struct TextInput<S> {
     change: Option<TxHandler>,
     icon: Option<Icon>,
     error: Option<String>,
-    focused: bool,
+    frame: Frame,
     has_value: bool,
     clear_label: Option<String>,
     state: State,
@@ -61,7 +65,7 @@ impl<S: 'static> TextInput<S> {
             change: None,
             icon: None,
             error: None,
-            focused: edit.focused,
+            frame: Frame::Field,
             has_value: !edit.text.is_empty(),
             clear_label: None,
             state: State::Rest,
@@ -89,6 +93,16 @@ impl<S: 'static> TextInput<S> {
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
         self
+    }
+
+    pub fn inline_search(mut self) -> Self {
+        self.frame = Frame::Inline;
+        self
+    }
+
+    pub fn settings_search(mut self) -> Self {
+        self.frame = Frame::Settings;
+        self.icon(Icon::Search)
     }
 
     pub fn clear_button(mut self, name: impl Into<String>) -> Self {
@@ -165,10 +179,29 @@ impl<S: 'static> TextInput<S> {
     fn render(mut self, k: &Kit, invalid: bool) -> El {
         let m = k.ext::<Metrics>();
         let c = k.c;
+        let mut kit = editor_kit(k, self.has_value);
+        let (height, padding, style) = match self.frame {
+            Frame::Field => (m.control_medium(), m.space_8(), Text::Field.style(k)),
+            Frame::Inline => (m.control_medium(), 0.0, Text::Body.style(k)),
+            Frame::Settings => {
+                let content = m.times(1.15);
+                let style =
+                    rune::TextStyle::new(content.scaled(13.0), 400.0).lh(content.scaled(18.0));
+                (m.control_large(), m.scaled(9.0), style)
+            }
+        };
+        if let Some(field) = &mut kit.metrics.field {
+            field.padding_x = padding;
+        }
         if let Some(icon) = self.icon {
+            let gap = if self.frame == Frame::Settings {
+                m.space_8()
+            } else {
+                m.space_6()
+            };
             self.input = self
                 .input
-                .leading(icon.build(k, Size::Default, c.icon_muted));
+                .leading(icon.build(k, Size::Default, c.icon_muted).mr(gap - 6.0));
         }
         if self.state == State::Busy {
             self.input = self.input.trailing(spinner(k, Size::Default, c.text_muted));
@@ -180,11 +213,17 @@ impl<S: 'static> TextInput<S> {
         let field = self
             .input
             .invalid(invalid)
-            .text_style(Text::Field.style(k))
-            .height(m.control())
+            .text_style(style)
+            .caret_color(c.bg_accent)
+            .height(height)
             .on_edit(move |s| access(s))
-            .build(&editor_kit(k, self.has_value));
-        let field = chrome(k, field, self.state, self.focused, invalid);
+            .build(&kit);
+        let field = if self.frame == Frame::Inline && self.icon.is_none() {
+            field.ml(-6.0)
+        } else {
+            field
+        };
+        let field = self.frame.chrome(k, field, self.state);
         let group = match self.error {
             Some(error) => rune_kit::Field::new().control(field).error(error).build(k),
             None => col().child(field),
@@ -202,53 +241,39 @@ impl<S: 'static> TextInput<S> {
 
 pub(crate) fn editor_kit(k: &Kit, has_value: bool) -> Kit {
     let mut kit = k.clone();
-    kit.c.text_faint = k.c.text_muted;
     kit.c.danger.fg = if has_value {
         k.c.text_base
     } else {
-        k.c.text_muted
+        k.c.text_faint
     };
     kit
 }
 
-pub(crate) fn chrome(k: &Kit, field: El, state: State, focused: bool, invalid: bool) -> El {
-    let c = k.c;
-    let m = k.ext::<Metrics>();
-    let edge = if invalid { c.danger.fg } else { c.border_base };
-    let field = field
-        .instant_changes()
-        .motion(Spring::NONE)
-        .radius(k.radius.md)
-        .border(m.stroke(), edge);
-    let field = k.surface_state(
-        field,
-        state.preview(),
-        if focused || state == State::Focus {
-            c.bg_base
-        } else {
-            c.layer_02
-        },
-        c.layer_01,
-        c.bg_base,
-        state == State::Rest && !focused,
-    );
-    match state {
-        State::Disabled => field.disabled(true).inert().layer_opacity(DISABLED_OPACITY),
-        State::Busy => field.disabled(true).inert(),
-        State::Focus => field.outline(m.focus_width(), m.space_2(), c.border_focus),
-        _ => row()
-            .key("field")
-            .w_full()
-            .child(field.hover_alone())
-            .child(
-                overlay()
-                    .radius(k.radius.md)
-                    .outline(m.focus_width(), m.space_2(), c.border_focus)
-                    .group_focus_within("field")
-                    .group_opacity(0.0, 1.0)
-                    .group_motion(QUICK, QUICK),
-            ),
+impl Frame {
+    fn chrome(self, k: &Kit, field: El, state: State) -> El {
+        let m = k.ext::<Metrics>();
+        let field = field.instant_changes().motion(Spring::NONE);
+        let field = match self {
+            Self::Inline => field,
+            Self::Settings => field
+                .radius(m.scaled(5.0))
+                .fill(k.c.bg_base)
+                .border(m.stroke(), k.c.border_base),
+            Self::Field => field
+                .radius(k.radius.sm)
+                .fill(k.ext::<Colors>().surface)
+                .border(m.stroke(), k.c.border_base),
+        };
+        match state {
+            State::Disabled => field.disabled(true).inert().layer_opacity(DISABLED_OPACITY),
+            State::Busy => field.disabled(true).inert(),
+            _ => field,
+        }
     }
+}
+
+pub(crate) fn framed(k: &Kit, field: El) -> El {
+    Frame::Field.chrome(k, field, State::Rest)
 }
 
 #[cfg(test)]

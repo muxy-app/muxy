@@ -70,8 +70,6 @@ impl NumberRange {
         access: impl Fn(&mut S) -> &mut NumberFieldState + 'static,
         commit: impl Fn(&mut S, f64, &mut Tx) + 'static,
     ) -> El {
-        let invalid = state.is_invalid();
-        let focused = state.is_focused();
         let reverted = state
             .value()
             .filter(|_| parse_commit_number(state.text()).is_none());
@@ -91,10 +89,11 @@ impl NumberRange {
             })
             .width(None)
             .plain()
-            .height(k.ext::<Metrics>().control())
-            .text_style(k.ty.body)
+            .height(k.ext::<Metrics>().control_medium())
+            .caret_color(k.c.bg_accent)
+            .text_style(k.ty.ui)
             .build(&crate::input::editor_kit(k, !state.text().is_empty()));
-        crate::input::chrome(k, field, State::Rest, focused, invalid).key(key)
+        crate::input::framed(k, field).key(key)
     }
 
     pub fn slider_field<S: 'static>(

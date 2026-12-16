@@ -155,35 +155,36 @@ impl Metrics {
             xl: self.scaled(10.0),
         };
         *k = k.with_text_scale(self.multiplier());
-        let button = |height, padding_x, icon| ButtonMetrics {
+        let button = |height| ButtonMetrics {
             height,
-            padding_x,
-            icon,
+            padding_x: self.space_10(),
+            icon: k.caption().size,
             radius: k.radius.sm,
         };
-        let small = button(self.control_small(), self.space_8(), self.icon_sm());
-        let regular = button(self.control_medium(), self.space_12(), self.icon_md());
-        let large = button(self.control_large(), self.space_16(), self.icon_lg());
-        k.metrics.button = Some(by_size(small, regular, large));
-        let icon = |b: ButtonMetrics| IconButtonMetrics {
-            size: b.height,
-            radius: b.radius,
-            icon: b.icon,
+        k.metrics.button = Some(by_size(
+            button(self.control_small()),
+            button(self.control_medium()),
+            button(self.control_large()),
+        ));
+        let icon = |size, icon| IconButtonMetrics {
+            size,
+            radius: k.radius.sm,
+            icon,
         };
-        let compact = IconButtonMetrics {
-            size: self.control_medium(),
-            ..icon(small)
-        };
-        k.metrics.icon_button = Some(by_size(compact, icon(regular), icon(large)));
+        k.metrics.icon_button = Some(by_size(
+            icon(self.control_medium(), self.icon_sm()),
+            icon(self.control_medium(), self.icon_md()),
+            icon(self.control_large(), self.icon_lg()),
+        ));
         k.metrics.focus_ring = Some(FocusRingMetrics {
             width: self.focus_width(),
             offset: self.space_2(),
         });
         k.metrics.field = Some(FieldMetrics {
-            height: self.control(),
+            height: self.control_medium(),
             large_height: self.control_large(),
             padding_x: self.space_8(),
-            radius: k.radius.md,
+            radius: k.radius.sm,
             focus_width: self.focus_width(),
             focus_offset: 0.0,
         });

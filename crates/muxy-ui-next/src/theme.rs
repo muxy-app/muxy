@@ -23,6 +23,7 @@ pub(crate) const DISABLED_OPACITY: f32 = 0.4;
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
     pub accent_soft: Color,
+    pub surface: Color,
     pub(crate) button: Color,
     pub(crate) selected: Color,
     pub(crate) danger: Color,
@@ -32,16 +33,18 @@ impl KitExt for Colors {
     fn derive(kit: &Kit) -> Self {
         let c = kit.c;
         let accent_soft = kit.alpha(c.bg_accent, 0.1);
+        let surface = c.text_faint.alpha(0.08);
         let ink = |text, fill| {
-            let pressed = [c.bg_base, c.layer_01, c.layer_02, c.layer_03]
-                .map(|surface| over(c.pressed, over(fill, surface)));
-            legible_on_all(text, &pressed, 4.6)
+            let backgrounds = [c.bg_base, c.layer_01, c.layer_02, c.layer_03];
+            let fills = [fill, c.hover].map(|f| backgrounds.map(|base| over(f, base)));
+            legible_on_all(text, fills.as_flattened(), 4.6)
         };
         Self {
             accent_soft,
-            button: ink(c.text_base, TRANSPARENT),
+            surface,
+            button: ink(c.text_base, surface),
             selected: ink(c.text_accent, accent_soft),
-            danger: ink(c.danger.fg, c.danger.bg),
+            danger: ink(c.danger.icon, surface),
         }
     }
 }
@@ -87,12 +90,13 @@ impl ColorScheme {
         c.text_faint = fg.alpha(0.4);
         c.icon_faint = c.text_faint;
         c.text_accent = legible_on_all(accent, &surfaces, 4.5);
-        c.bg_contrast = accent;
-        c.text_contrast = if contrast::ratio(Color::WHITE, accent) >= 4.5 {
-            Color::WHITE
-        } else {
+        let [r, g, b] = [accent.r, accent.g, accent.b].map(rune::theme::srgb_encode);
+        c.text_contrast = if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 {
             Color::BLACK
+        } else {
+            Color::WHITE
         };
+        c.bg_contrast = legible_on_all(accent, &[c.text_contrast], 4.6);
         c.icon_contrast = c.text_contrast;
         c.knob_on = c.text_contrast;
         let shade = if c.text_contrast == Color::BLACK {
