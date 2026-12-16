@@ -8,7 +8,7 @@ use muxy_protocol::SessionStatus;
 use muxy_ui_next::{
     Button, ButtonKind, ContentState, Divider, GRID_CELL, Icon, Kit, OverlayStack, Text, help_look,
     motion,
-    theme::{ColorScheme, Metrics, THEMES},
+    theme::{ColorScheme, Metrics},
     tr,
 };
 use rune::{Cx, El, col, grid, row};
@@ -25,11 +25,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let a = &d.model.settings.appearance;
     let m = Metrics::new(a.interface_size.multiplier());
     let dark = cx.system_dark();
-    let source = |name: &str| THEMES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s);
-    let scheme = source(a.theme(dark))
-        .or_else(|| source(if dark { "Muxy" } else { "Muxy Light" }))
-        .map(ColorScheme::parse)
-        .unwrap_or_default();
+    let scheme = ColorScheme::named(a.theme(dark), dark);
     let k = &scheme.kit(m);
     let mut root = motion::root(row(), cx, false)
         .key(crate::desktop::MAIN)

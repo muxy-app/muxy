@@ -25,7 +25,7 @@ muxy-core = { path = "../muxy-core" }
 muxy-desktop-core = { path = "../muxy-desktop-core" }
 muxy-protocol = { path = "../muxy-protocol" }
 muxy-ui-next = { path = "../muxy-ui-next" }
-rune.workspace = true
+rune = { workspace = true, features = ["png"] }
 serde_json.workspace = true
 url = "2"
 
@@ -36,7 +36,6 @@ windows = { version = "0.62", features = ["Win32_System_Console"] }
 muxy-desktop-core = { path = "../muxy-desktop-core", features = ["test-support"] }
 muxy-terminal = { path = "../muxy-terminal" }
 procwatch = { git = "https://github.com/anomalyco/rune", rev = "98c28c1e581ec1f5cc708b084b0a889e06a7c9e2" }
-rune = { workspace = true, features = ["png"] }
 tempfile = "3"
 
 [lints]

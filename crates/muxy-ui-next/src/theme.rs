@@ -1,6 +1,7 @@
 mod contrast;
 mod metrics;
 mod palette;
+pub mod terminal;
 
 pub use metrics::Metrics;
 pub(crate) use metrics::stroke_scale;

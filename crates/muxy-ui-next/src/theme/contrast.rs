@@ -4,7 +4,7 @@ use rune::{
 };
 use rune_kit::over;
 
-fn rgb8(c: Color) -> Color {
+pub(super) fn rgb8(c: Color) -> Color {
     let channel = |x| srgb_decode((srgb_encode(x) * 255.0).round() / 255.0);
     Color {
         r: channel(c.r),

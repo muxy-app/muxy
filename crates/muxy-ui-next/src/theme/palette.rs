@@ -30,6 +30,19 @@ impl CellColor {
 }
 
 impl ColorScheme {
+    pub fn named(name: &str, dark: bool) -> Self {
+        let source = |name: &str| {
+            super::THEMES
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, s)| *s)
+        };
+        source(name)
+            .or_else(|| source(if dark { "Muxy" } else { "Muxy Light" }))
+            .map(Self::parse)
+            .unwrap_or_default()
+    }
+
     pub fn parse(source: &str) -> Self {
         let mut theme = Self::default();
         for line in source.lines() {
