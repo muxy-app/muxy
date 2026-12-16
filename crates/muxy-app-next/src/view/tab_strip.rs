@@ -52,15 +52,6 @@ pub(super) fn build(
     let selected = group
         .map(TabGroup::selected)
         .or_else(|| s.main_tab().map(|t| t.id));
-    let mut list = row()
-        .key(format!("{key}-scroll"))
-        .role("tablist")
-        .label(tr!("Tabs"))
-        .h_full()
-        .min_w(0.0)
-        .shrink()
-        .scroll_x()
-        .scroll_x_wheel(true);
     let mut track = row().w(count * cell).h_full();
     let Some(ui) = s.windows.get(&Win::Main) else {
         return root;
@@ -98,7 +89,7 @@ pub(super) fn build(
         }
     }
     track.extend_children(lifted);
-    list.push_child(track);
+
     let anchor = group.and_then(|g| g.tabs().last()).copied();
     let mut help = Tooltip::new(tr!("New Tab"));
     if let Some(chord) = s.settings.keymap.chord(ShortcutId::NewTab) {
@@ -111,10 +102,23 @@ pub(super) fn build(
             let cmd = anchor.map_or(TabCmd::New, |t| TabCmd::Beside(t, TabSide::Right));
             act(d, cmd, tx);
         });
-    if available < m.tab_min() * count {
-        list = list.grow(1.0).flex_basis(0.0);
-    }
-    root = root.child(list);
+    let list = if available < m.tab_min() * count {
+        row()
+            .h_full()
+            .min_w(0.0)
+            .grow(1.0)
+            .flex_basis(0.0)
+            .scroll_x()
+            .scroll_x_wheel(true)
+            .child(track)
+    } else {
+        track
+    };
+    root = root.child(
+        list.key(format!("{key}-scroll"))
+            .role("tablist")
+            .label(tr!("Tabs")),
+    );
     root.child(help.build(plus).mx(m.space_4()))
 }
 
@@ -223,7 +227,7 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
         if !tab.pinned {
             cell = cell.child(close(k, id, title, ink, selected, compact, width));
         }
-        edges(cell, k, focused, width)
+        edges(cell, k, focused)
     })
 }
 
@@ -256,25 +260,18 @@ fn symbol(
     (icon, tint)
 }
 
-fn edges(mut cell: El, k: &Kit, focused: bool, width: f32) -> El {
+fn edges(cell: El, k: &Kit, focused: bool) -> El {
     let m = k.ext::<Metrics>();
-    cell = cell.child(
-        el().absolute(width - m.stroke(), 0.0)
-            .w(m.stroke())
-            .h_full()
-            .fill(k.c.border_muted)
-            .inert(),
-    );
-    if focused {
-        cell = cell.child(
-            el().absolute(0.0, m.control_large() - m.focus_width())
-                .w_full()
-                .h(m.focus_width())
-                .fill(k.c.bg_accent)
-                .inert(),
-        );
-    }
-    cell
+    let (stroke, underline) = (m.stroke(), m.focus_width());
+    let (divider, accent) = (k.c.border_muted, k.c.bg_accent);
+    cell.shape_with(move |[w, h], _| {
+        let edges = rune::Shape::default().rect([w - stroke, 0.0, stroke, h], divider);
+        if focused {
+            edges.rect([0.0, h - underline, w, underline], accent)
+        } else {
+            edges
+        }
+    })
 }
 
 fn close(
