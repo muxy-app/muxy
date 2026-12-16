@@ -328,13 +328,15 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
     while let Some(effect) = effects.pop() {
         if let Effect::Rows(id, damage) = effect {
             if let Some(pane) = d.model.pane_runtime.get(&id)
-                && let (Some(win), Some(grid)) = (pane.window, pane.grid())
+                && let (Some(win), Some(grid)) = (pane.window, pane.displayed())
                 && let Some(ui) = d.model.windows.get(&win)
             {
                 let paint = d.paint.entry((win, id)).or_insert_with(|| {
                     PanePaint::new(grid.size, ui.terminal.get(&d.model, id, None))
                 });
-                redraw |= !paint.patch(grid, &damage);
+                let page = (pane.scroll.view.is_some() || pane.exit.is_some())
+                    .then(|| (pane.start(grid), pane.height(), pane.scroll.offset));
+                redraw |= !paint.patch(grid, &damage, page);
                 redraw |= mounted.replace(win).is_some_and(|previous| previous != win);
             }
             continue;

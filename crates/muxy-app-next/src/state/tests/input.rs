@@ -7,7 +7,7 @@ use super::*;
 use crate::test_support::Headless;
 use KeyAction::{Press, Release, Repeat};
 
-fn focused() -> Headless {
+pub(super) fn focused() -> Headless {
     with_bindings("")
 }
 
@@ -63,13 +63,13 @@ fn event(key: Key, mods: Mods) -> KeyEvent {
     KeyEvent { key, mods }
 }
 
-fn shortcut(id: ShortcutId) -> Mods {
+pub(super) fn shortcut(id: ShortcutId) -> Mods {
     crate::commands::keymap::menu_shortcut(id.definition().keys[0])
         .expect("shortcut")
         .modifiers()
 }
 
-fn tap(h: &mut Headless, key: Key, mods: Mods) {
+pub(super) fn tap(h: &mut Headless, key: Key, mods: Mods) {
     h.key(event(key.clone(), mods));
     h.frame(Duration::ZERO);
     h.rt.key_up(event(key, mods));
@@ -279,7 +279,7 @@ fn focus_uses_live_server_modes_and_advertised_legacy_modes() {
     assert_eq!(cycle(&mut h, &mut term), b"\x1b[O\x1b[I");
 }
 
-fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
+pub(super) fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
     let model = &mut h.rt.state.model;
     model
         .pane_runtime
@@ -287,7 +287,7 @@ fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
         .expect("pane")
 }
 
-fn modes(h: &mut Headless, modes: InputModes) {
+pub(super) fn modes(h: &mut Headless, modes: InputModes) {
     let channel = ChannelId(1);
     let event = MetadataEvent::InputModes(modes);
     h.post(Msg::ingress(
@@ -475,7 +475,7 @@ fn drops_quote_for_the_foreground_shell_or_refuse_unsafe_paths() {
     );
 }
 
-fn encoded(h: &Headless, term: &mut Terminal) -> Vec<u8> {
+pub(super) fn encoded(h: &Headless, term: &mut Terminal) -> Vec<u8> {
     writes(h)
         .into_iter()
         .flat_map(|work| match work {
@@ -489,7 +489,7 @@ fn encoded(h: &Headless, term: &mut Terminal) -> Vec<u8> {
         .collect()
 }
 
-fn grid_origin(h: &Headless) -> (f32, f32) {
+pub(super) fn grid_origin(h: &Headless) -> (f32, f32) {
     let key = format!("grid-{}", active(&h.rt.state.model.state));
     let nodes = h.rt.elements();
     let grid = nodes

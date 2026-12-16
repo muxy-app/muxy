@@ -95,6 +95,15 @@ impl S {
                 session,
                 result,
             } if server.ready() => self.checked(epoch, check, session, result, out),
+            Update::History {
+                pane,
+                request,
+                result,
+            } if server.ready() => {
+                if self.state.pane_server(pane) == Some(id) {
+                    self.history(pane, request, result, out);
+                }
+            }
             Update::Attached { .. } | Update::AttachFailed { .. } => {
                 self.attachment_reply(epoch, update, out);
             }
@@ -157,16 +166,26 @@ impl S {
             }
             ClientEvent::Frame { channel, frame } if server.ready() => {
                 let known = channel.0 <= server.last_channel;
+                let follow = self.terminal.options.scroll_on_output;
                 if let Some((id, pane)) = self.channel(epoch, channel)
                     && let Some(Screen::Live(_, terminal)) = &mut pane.screen
                 {
                     pane.session_size = Some(frame.size);
-                    let damage = if frame.reset || frame.size != terminal.grid.size {
+                    let changed = !frame.rows.is_empty() || frame.cursor != terminal.grid.cursor;
+                    let reset = frame.reset || frame.size != terminal.grid.size;
+                    let following = pane.scroll.view.is_none();
+                    if reset || (!following && follow && changed) {
+                        pane.scroll = super::scroll::Scroll::default();
+                    }
+                    out.push(epoch.send(Work::Ack(channel, terminal.apply(&frame))));
+                    if pane.scroll.view.is_some() {
+                        return;
+                    }
+                    let damage = if reset || !following {
                         Damage::All
                     } else {
                         Damage::Rows(frame.rows.iter().map(|r| r.index).collect())
                     };
-                    out.push(epoch.send(Work::Ack(channel, terminal.apply(&frame))));
                     out.push(Effect::Rows(id, damage));
                 } else if known {
                     out.push(epoch.send(Work::Ack(channel, frame.seq)));

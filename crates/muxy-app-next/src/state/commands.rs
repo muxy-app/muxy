@@ -9,7 +9,7 @@ use super::{
 use crate::commands::Command;
 
 impl S {
-    pub(super) fn command(&self, win: Win, command: Command, out: &mut Effects) {
+    pub(super) fn command(&mut self, win: Win, command: Command, out: &mut Effects) {
         if self
             .windows
             .get(&win)
@@ -27,6 +27,20 @@ impl S {
                 }
                 Some(Id::ReloadConfiguration) if self.quitting == Quitting::Idle => {
                     out.push(Effect::Reload(None));
+                }
+                Some(dir @ (Id::PreviousPrompt | Id::NextPrompt)) => {
+                    if let Some(id) = self.active(win) {
+                        use super::scroll::Prompt;
+                        self.jump(
+                            id,
+                            if dir == Id::PreviousPrompt {
+                                Prompt::Previous
+                            } else {
+                                Prompt::Next
+                            },
+                            out,
+                        );
+                    }
                 }
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
@@ -75,6 +89,19 @@ impl S {
                 TerminalAction::ClearScreen => {
                     let input = muxy_protocol::TerminalInput::ClearScreen;
                     out.push(Msg::Session(win, SessionCmd::Input(pane, input)).dispatch());
+                }
+                TerminalAction::ScrollBottom => self.bottom(pane, out),
+                TerminalAction::ScrollTop => self.scroll_to(pane, f64::MAX, out),
+                TerminalAction::ScrollPageUp | TerminalAction::ScrollPageDown => {
+                    if let Some(p) = self.pane_runtime.get(&pane) {
+                        let page = f64::from(self.size(pane).rows);
+                        let delta = if action == TerminalAction::ScrollPageUp {
+                            page
+                        } else {
+                            -page
+                        };
+                        self.scroll_to(pane, p.scroll.wanted + delta, out);
+                    }
                 }
                 TerminalAction::IncreaseFontSize(_)
                 | TerminalAction::DecreaseFontSize(_)

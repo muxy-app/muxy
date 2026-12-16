@@ -281,11 +281,11 @@ fn scrolling_rebuilds_shades_only_when_the_pattern_shifts() {
         appearance.font.height = height;
         let mut pane = PanePaint::new(size, Rc::new(appearance));
         grid.rows = ["a", "b", "▒", "╬"].map(|s| vec![run(s, 1)]).into();
-        pane.patch(&grid, &Damage::All);
+        pane.patch(&grid, &Damage::All, None);
         let shade = pane.row(2);
         let joint = pane.row(3);
         grid.rows.rotate_left(shift);
-        pane.patch(&grid, &Damage::All);
+        pane.patch(&grid, &Damage::All, None);
         assert_eq!(Rc::ptr_eq(&shade, &pane.row(2 - shift)), reuse);
         assert!(Rc::ptr_eq(&joint, &pane.row(3 - shift)));
     }
@@ -327,7 +327,7 @@ fn balanced_padding_and_glyphs_land_on_device_pixels() {
             (style, rows, frame, bounds),
             |(style, rows, frame, bounds), _| {
                 frame
-                    .draw(rows, style, "grid".into())
+                    .draw(rows, style, "grid".into(), 0.0)
                     .absolute(bounds[0], bounds[1])
             },
             (400.0, 300.0),

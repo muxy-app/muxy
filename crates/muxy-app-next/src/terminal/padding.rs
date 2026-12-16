@@ -59,7 +59,7 @@ impl Frame {
         }
     }
 
-    pub(super) fn draw(self, rows: &Rows, style: &Appearance, key: String) -> El {
+    pub(super) fn draw(self, rows: &Rows, style: &Appearance, key: String, shift: f32) -> El {
         let (cw, ch) = (style.font.width, style.font.height);
         let grid = el()
             .absolute(self.x, self.y)
@@ -71,26 +71,35 @@ impl Frame {
         let mut pane = el().size(self.width, self.height);
         if self.color != PaddingColor::Background {
             pane = pane.child(
-                canvas(self.padding(rows, style))
+                canvas(self.padding(rows, style, shift))
                     .absolute(0.0, 0.0)
                     .w_full()
                     .h_full(),
             );
         }
-        pane.child(rows.draw(self.size.cols, cw, ch, Some(key), grid, None))
+        if shift == 0.0 {
+            pane.child(rows.draw(self.size.cols, cw, ch, Some(key), grid, None))
+        } else {
+            let visible = f32::from(self.size.rows) + 1.0;
+            let layer = el().absolute(0.0, shift * ch).w_full().h(visible * ch);
+            pane.child(grid.child(rows.draw(self.size.cols, cw, ch, Some(key), layer, None)))
+        }
     }
 
-    fn padding(self, rows: &Rows, style: &Appearance) -> Shape {
+    fn padding(self, rows: &Rows, style: &Appearance, shift: f32) -> Shape {
         let palette = &style.palette;
         let (cw, ch) = (style.font.width, style.font.height);
         let Size { cols, rows: height } = self.size;
         let right = self.x + cw * f32::from(cols);
         let bottom = self.y + ch * f32::from(height);
         let mut shape = Shape::default();
-        for (i, row) in (0..height).zip(&rows.0) {
-            let vertical = (i == 0 || i + 1 == height)
+        let count = height + u16::from(shift != 0.0);
+        for (i, row) in (0..count).zip(&rows.0) {
+            let vertical = (i == 0 || i + 1 == count)
                 && (self.color == PaddingColor::ExtendAlways || extend(&row.runs, cols, palette));
-            let (mut col, y) = (0u16, self.y + ch * f32::from(i));
+            let (mut col, y) = (0u16, self.y + ch * (f32::from(i) + shift));
+            let edge = y.max(self.y);
+            let extent = (y + ch).min(bottom) - edge;
             for run in &*row.runs {
                 let start = col;
                 col = col.saturating_add(run.width).min(cols);
@@ -108,10 +117,10 @@ impl Frame {
                     }
                 };
                 if start == 0 {
-                    fill([0.0, y, self.x, ch]);
+                    fill([0.0, edge, self.x, extent]);
                 }
                 if col == cols {
-                    fill([right, y, self.width - right, ch]);
+                    fill([right, edge, self.width - right, extent]);
                 }
                 if vertical {
                     let x = if start == 0 {
@@ -127,7 +136,7 @@ impl Frame {
                     if i == 0 {
                         fill([x, 0.0, end - x, self.y]);
                     }
-                    if i + 1 == height {
+                    if i + 1 == count {
                         fill([x, bottom, end - x, self.height - bottom]);
                     }
                 }

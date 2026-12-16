@@ -13,6 +13,7 @@ pub(crate) mod mouse;
 mod pane_runtime;
 mod projects;
 mod reconnect;
+mod scroll;
 mod servers;
 mod session_links;
 mod socket;

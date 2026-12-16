@@ -125,6 +125,7 @@ struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
     frame: Option<Frame>,
+    page: Option<f64>,
     #[cfg(test)]
     builds: usize,
 }
@@ -146,13 +147,20 @@ impl PanePaint {
                 appearance,
                 rows: Rows::default(),
                 frame: None,
+                page: None,
                 #[cfg(test)]
                 builds: 0,
             }),
         }
     }
 
-    pub(crate) fn patch(&mut self, grid: &RunGrid, damage: &Damage) -> bool {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub(crate) fn patch(
+        &mut self,
+        grid: &RunGrid,
+        damage: &Damage,
+        page: Option<(usize, usize, f64)>,
+    ) -> bool {
         let resized = self.size != grid.size;
         self.size = grid.size;
         let cache = self.cache.get_mut();
@@ -160,19 +168,35 @@ impl PanePaint {
             Damage::Rows(indices) if !resized => Some(indices.as_slice()),
             _ => None,
         };
-        let overlay_changed = self.cursor.update(grid, cache);
-        cache.rows.patch(
-            grid,
-            indices,
-            |_, _| true,
-            |index, runs| {
-                #[cfg(test)]
-                {
-                    cache.builds += 1;
-                }
-                cache.appearance.row(index, runs, false)
-            },
-        );
+        let overlay_changed = (page.is_none() && self.cursor.update(grid, cache))
+            || page.is_some() != cache.page.is_some();
+        let mut build = |index, runs: &[Run]| {
+            #[cfg(test)]
+            {
+                cache.builds += 1;
+            }
+            cache.appearance.row(index, runs, false)
+        };
+        if let Some((start, height, offset)) = page {
+            let previous = cache.page.replace(offset).unwrap_or_default().ceil() as usize;
+            let back = offset.ceil() as usize;
+            let old = &cache.rows.0;
+            cache.rows.0 = (0..height + usize::from(offset.fract() != 0.0))
+                .map(|i| {
+                    let runs = grid.content_row(start + i).unwrap_or_default();
+                    let source = (i + previous).checked_sub(back).and_then(|j| old.get(j));
+                    source
+                        .filter(|row| {
+                            row.runs.as_ref() == runs
+                                && (!row.alternating_shade || previous % 2 == back % 2)
+                        })
+                        .map_or_else(|| build(i, runs), Clone::clone)
+                })
+                .collect();
+        } else {
+            cache.page = None;
+            cache.rows.patch(grid, indices, |_, _| true, build);
+        }
         self.region.invalidate() && !resized && !overlay_changed
     }
 
@@ -205,7 +229,14 @@ impl PanePaint {
         self.region
             .view(format!("screen-{}", key.1), move |d: &Desktop, _| {
                 let cache = d.paint[&key].cache.borrow();
-                frame.draw(&cache.rows, &cache.appearance, format!("grid-{}", key.1))
+                #[allow(clippy::cast_possible_truncation)]
+                let shift = cache.page.map_or(0.0, |p| (p - p.ceil()) as f32);
+                frame.draw(
+                    &cache.rows,
+                    &cache.appearance,
+                    format!("grid-{}", key.1),
+                    shift,
+                )
             })
             .size(frame.width, frame.height)
             .absolute(0.0, 0.0)
@@ -247,7 +278,7 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
             .or_else(|| paint.cache.borrow().frame)
             .unwrap_or_else(|| Frame::fitting(paint.size, cell, env.scale, opts));
         host = host.child(paint.view((win, id), &appearance, frame));
-        if d.model.live_grid(id).is_some() {
+        if d.model.live_grid(id).is_some() && !d.model.scrolled(id) {
             let focus = (ui.focused_pane() == Some(id)).then_some(&d.model.cursor_opacity);
             host = host.child(paint.cursor.view(
                 &paint.cache.borrow(),

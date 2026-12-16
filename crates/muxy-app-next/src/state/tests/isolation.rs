@@ -13,7 +13,7 @@ fn settle(h: &mut Headless) -> Vec<Work> {
         .collect()
 }
 
-fn rendered_row(h: &Headless, pane: PaneId, index: usize) -> String {
+pub(super) fn rendered_row(h: &Headless, pane: PaneId, index: usize) -> String {
     let tree = h.rt.accessibility_tree();
     let key = format!("grid-{pane}");
     let (_, grid) = tree

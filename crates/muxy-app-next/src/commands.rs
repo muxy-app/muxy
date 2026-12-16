@@ -243,15 +243,16 @@ impl Command {
         let select = |id| Msg::Project(Win::Main, ProjectCmd::Select(id));
         let session = |cmd| Msg::Session(win, cmd);
         let cmd = match id {
-            I::ClearScreen => {
-                return Some(Msg::TerminalBinding(
-                    win,
-                    pane()?,
-                    TerminalAction::ClearScreen,
-                ));
-            }
-            I::IncreaseFontSize | I::DecreaseFontSize | I::ResetFontSize => {
+            I::ClearScreen
+            | I::ScrollToTop
+            | I::ScrollToBottom
+            | I::IncreaseFontSize
+            | I::DecreaseFontSize
+            | I::ResetFontSize => {
                 let action = match id {
+                    I::ClearScreen => TerminalAction::ClearScreen,
+                    I::ScrollToTop => TerminalAction::ScrollTop,
+                    I::ScrollToBottom => TerminalAction::ScrollBottom,
                     I::IncreaseFontSize => TerminalAction::IncreaseFontSize(1.0),
                     I::DecreaseFontSize => TerminalAction::DecreaseFontSize(1.0),
                     _ => TerminalAction::ResetFontSize,

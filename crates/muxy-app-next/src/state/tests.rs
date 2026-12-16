@@ -8,6 +8,7 @@ macro_rules! sent {
 
 mod commands;
 mod detach;
+mod history;
 mod input;
 mod isolation;
 mod projects;

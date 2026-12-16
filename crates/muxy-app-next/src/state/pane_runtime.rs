@@ -25,6 +25,8 @@ pub(super) struct PaneRuntime {
     pub server_input: bool,
     pub keyboard: Keyboard,
     pub mouse: super::mouse::Mouse,
+    pub scroll: super::scroll::Scroll,
+    pub reported: bool,
     pub modes: muxy_protocol::InputModes,
 }
 
@@ -33,12 +35,18 @@ pub(super) enum Screen {
     Snapshot(RunGrid),
 }
 
-impl PaneRuntime {
-    pub(super) fn grid(&self) -> Option<&RunGrid> {
-        Some(match self.screen.as_ref()? {
+impl Screen {
+    pub(super) fn grid(&self) -> &RunGrid {
+        match self {
             Screen::Live(_, terminal) => &terminal.grid,
             Screen::Snapshot(grid) => grid,
-        })
+        }
+    }
+}
+
+impl PaneRuntime {
+    pub(super) fn grid(&self) -> Option<&RunGrid> {
+        self.screen.as_ref().map(Screen::grid)
     }
 
     pub(super) fn live(&self) -> Option<(Epoch, ChannelId)> {
@@ -75,9 +83,15 @@ impl S {
         pane.keyboard = Keyboard::default();
         pane.mouse = super::mouse::Mouse::default();
         pane.modes = muxy_protocol::InputModes::default();
+        pane.reported = false;
+        pane.scroll.reattach(
+            pane.screen.as_ref().map(Screen::grid),
+            &screen,
+            self.terminal.options.scroll_on_output,
+        );
         pane.screen = Some(screen);
         pane.window = host(&self.state, id);
-        out.push(Effect::Rows(id, Damage::All));
+        self.resolve_scroll(id, out);
     }
 
     pub(super) fn size(&self, pane: PaneId) -> Size {
@@ -132,6 +146,9 @@ impl S {
             .get(&Win::Main)
             .and_then(super::WindowUi::focused_pane)
             .and_then(|id| {
+                if self.scrolled(id) {
+                    return None;
+                }
                 let grid = self.live_grid(id)?;
                 let c = grid.cursor;
                 let enabled = self.pane_runtime[&id]
@@ -176,6 +193,8 @@ impl S {
             if old.is_none_or(|f| f.cell != frame.cell) {
                 self.write(id, |c, _| Some(Work::CellSize(c, frame.cell)), out);
             }
+        } else if resized && matches!(r.exit, Some(Ok(_))) {
+            self.resolve_scroll(id, out);
         } else if resized {
             out.extend(self.request_attach(id, frame.size));
         }
@@ -196,6 +215,7 @@ impl S {
             && let Some(Screen::Live(_, t)) = &mut r.screen
         {
             r.session_size = Some(size);
+            r.scroll = super::scroll::Scroll::default();
             t.grid.resize(size);
             out.push(Effect::Rows(id, Damage::All));
             self.write(id, |c, _| Some(Work::Resize(c, size)), out);
@@ -276,6 +296,7 @@ impl S {
         event: MetadataEvent,
         out: &mut Effects,
     ) {
+        let reporting = self.terminal.options.mouse_reporting;
         let Some((id, pane)) = self.channel(epoch, channel) else {
             return;
         };
@@ -306,7 +327,15 @@ impl S {
                 if modes != pane.modes {
                     pane.mouse.modes_changed(modes.mouse_tracking);
                 }
+                let reset = pane.reported
+                    && reporting
+                    && !(pane.modes.mouse_tracking || pane.modes.alternate_scroll)
+                    && (modes.mouse_tracking || modes.alternate_scroll);
+                pane.reported = true;
                 pane.modes = modes;
+                if reset {
+                    self.bottom(id, out);
+                }
                 return;
             }
             MetadataEvent::Bell => {

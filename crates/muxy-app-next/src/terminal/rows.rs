@@ -10,7 +10,7 @@ pub(crate) struct Row {
     pub(crate) runs: Rc<[Run]>,
     pub(crate) text: Rc<GridRow>,
     fills: Option<Rc<GridRow>>,
-    alternating_shade: bool,
+    pub(super) alternating_shade: bool,
 }
 
 #[derive(Default)]
