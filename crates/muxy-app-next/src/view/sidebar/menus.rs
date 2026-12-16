@@ -11,6 +11,7 @@ use muxy_ui_next::{
     Menu,
     MenuEntry::{self, Heading, Item, Separator},
     MenuItem, MenuMark,
+    theme::Metrics,
 };
 
 pub(super) fn open(d: &mut Desktop, target: MenuTarget, point: Option<rune::PointerPress>) {
@@ -66,12 +67,17 @@ pub(super) fn attach(
     let mut actions = Actions(s, std::collections::HashMap::new());
     let entries = actions.entries(target);
     let actions = std::rc::Rc::new(std::cell::RefCell::new(actions.1));
-    stack.menu(
+    stack.menu_with_minimum(
         Menu {
             key: &key,
             name: &name,
-            context,
+            context: origin.is_some(),
             entries,
+        },
+        if target == MenuTarget::Servers {
+            Metrics::servers_width
+        } else {
+            Metrics::menu_width
         },
         trigger,
         &s.sidebar.menu,
@@ -189,9 +195,9 @@ impl Actions<'_> {
                 }
             }
             MenuTarget::Servers => {
-                items.push(Heading(tr!("Servers").into_owned()));
+                items.push(MenuEntry::Header(tr!("Servers").into_owned()));
                 if s.settings.servers.is_empty() {
-                    items.push(Heading(tr!("No remote servers yet.").into_owned()));
+                    items.push(MenuEntry::Hint(tr!("No remote servers yet.").into_owned()));
                 }
                 let mut last = None;
                 let servers = s.known_servers();
@@ -210,8 +216,8 @@ impl Actions<'_> {
                 items.push(Separator);
                 for (name, icon) in [
                     (tr!("Add Server…"), Icon::Plus),
-                    (tr!("Pair with Link…"), Icon::Globe),
-                    (tr!("Copy My Pair Link"), Icon::Network),
+                    (tr!("Pair with Link…"), Icon::Network),
+                    (tr!("Copy My Pair Link"), Icon::Overlap),
                     (tr!("Manage Servers…"), Icon::Settings),
                 ] {
                     let mut row = self.route(name);

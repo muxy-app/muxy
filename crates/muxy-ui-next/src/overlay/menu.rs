@@ -19,6 +19,8 @@ pub struct Menu<'a> {
 #[derive(Debug)]
 pub enum MenuEntry {
     Heading(String),
+    Header(String),
+    Hint(String),
     Separator,
     Item(MenuItem),
 }
@@ -244,6 +246,15 @@ fn rows<S: 'static>(
             result.push(Entry::Custom(el().h(m.space_1()).a11y_hidden()));
         }
         result.push(match entry {
+            MenuEntry::Header(title) => Entry::Custom(Popover::header(k, &title)),
+            MenuEntry::Hint(title) => Entry::Custom(
+                row().px(m.space_6()).pb(m.space_4()).child(
+                    Text::Body
+                        .truncated(k, title)
+                        .font(m.popover_text(k.ty.body))
+                        .color(k.c.text_muted),
+                ),
+            ),
             MenuEntry::Heading(title) => {
                 Entry::Custom(Popover::header(k, &title).pb(0.0).h(m.control_medium()))
             }
