@@ -62,6 +62,14 @@ pub(crate) enum Action {
 }
 
 impl S {
+    pub(crate) fn remote_label(&self, id: ServerId) -> std::borrow::Cow<'static, str> {
+        if self.servers.get(&id).is_some_and(|s| s.password_needed) {
+            muxy_ui_next::tr!("Password needed")
+        } else {
+            self.server_status(id).label()
+        }
+    }
+
     pub(crate) fn server_error(&self, id: ServerId) -> Option<&str> {
         self.servers.get(&id)?.error.as_deref()
     }

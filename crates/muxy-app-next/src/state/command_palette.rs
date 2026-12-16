@@ -338,7 +338,7 @@ fn servers(s: &S) -> Vec<PickerRow> {
     .collect();
     rows.extend(s.settings.servers.iter().map(|entry| {
         let mut row = PickerRow::new(format!("remote-{}", entry.id), &entry.name);
-        row.badge = s.server_status(entry.id).label().into_owned();
+        row.badge = s.remote_label(entry.id).into_owned();
         row.keywords = format!(
             "{} {}",
             entry.destination(),

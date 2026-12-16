@@ -9,7 +9,7 @@ use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_protocol::ProjectPatch;
 use muxy_ui_next::{
     Menu,
-    MenuEntry::{self, Item, Separator},
+    MenuEntry::{self, Heading, Item, Separator},
     MenuItem, MenuMark,
 };
 
@@ -96,10 +96,9 @@ impl Actions<'_> {
         use ProjectCmd::{CopyPath, Remove, RevealPath};
         let s = self.0;
         let current = |id| s.state.current_project_id() == Some(id);
-        let server = current_server(s);
         let shortcut = match &msg {
             Msg::Command(_, cmd) => cmd.shortcut,
-            Sidebar(A::Folder(id)) if server == *id => Some(Id::AddProject),
+            Sidebar(A::Folder(id)) if current_server(s) == *id => Some(Id::AddProject),
             Sidebar(A::Focus(id)) if id.is_none() || *id == s.current_parent() => {
                 Some(Id::ToggleProjectFocus)
             }
@@ -177,14 +176,22 @@ impl Actions<'_> {
                 }
             }
             MenuTarget::Servers => {
+                items.push(Heading(tr!("Servers").into_owned()));
                 if s.settings.servers.is_empty() {
-                    items.push(MenuEntry::Heading(
-                        tr!("No remote servers yet.").into_owned(),
-                    ));
+                    items.push(Heading(tr!("No remote servers yet.").into_owned()));
                 }
-                for id in s.known_servers().into_iter().skip(1) {
-                    let mut row = MenuItem::new(id.to_string(), super::server_name(s, id));
-                    row.submenu = self.server(id);
+                let mut last = None;
+                let servers = s.known_servers();
+                for e in servers.iter().filter_map(|&id| s.settings.server(id)) {
+                    let group = e.group.as_deref();
+                    if last != group {
+                        let name = group.map_or_else(|| tr!("Ungrouped"), Into::into);
+                        items.push(Heading(name.into_owned()));
+                        last = group;
+                    }
+                    let name = format!("{} · {}", e.name, s.remote_label(e.id));
+                    let mut row = MenuItem::new(e.id.to_string(), name);
+                    row.submenu = self.server(e.id);
                     items.push(Item(row));
                 }
                 items.push(Separator);
@@ -470,13 +477,10 @@ impl Actions<'_> {
                 .submenu
                 .push(self.check(tr!("Show Worktrees"), A::Worktrees(id), on));
             if on {
-                trees.submenu.extend([
-                    Separator,
-                    self.row(
-                        tr!("New Worktree…"),
-                        Msg::Worktree(Win::Main, id, Id::NewWorktree),
-                    ),
-                ]);
+                let new = Msg::Worktree(Win::Main, id, Id::NewWorktree);
+                trees
+                    .submenu
+                    .extend([Separator, self.row(tr!("New Worktree…"), new)]);
             }
             items.extend([Separator, Item(trees)]);
         }
