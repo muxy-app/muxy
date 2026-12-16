@@ -81,8 +81,8 @@ impl Panel {
                     frame
                         .absolute(x, y)
                         .size(w, h)
-                        .radius(k.radius.lg)
-                        .clip_rounded(k.radius.lg),
+                        .radius(k.radius.xl)
+                        .clip_rounded(k.radius.xl),
                     &k.elevation.floating,
                 ),
                 grip.pin(None, None, edge, edge)
@@ -261,8 +261,8 @@ impl FloatingPanel {
             .instant_changes()
             .fill(k.c.bg_base)
             .border(m.stroke(), k.c.border_strong)
-            .radius(k.radius.lg)
-            .clip_rounded(k.radius.lg)
+            .radius(k.radius.xl)
+            .clip_rounded(k.radius.xl)
             .child(body);
         let mut frame = k.elevate(frame, &k.elevation.floating);
         for a in -1..=1 {

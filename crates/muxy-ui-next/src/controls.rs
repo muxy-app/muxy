@@ -192,7 +192,7 @@ impl Button {
                 crate::Tooltip::new(self.name).build(button)
             }
             Content::Label(icon) => {
-                let label = Text::Label
+                let label = Text::Button
                     .truncated(k, self.name.as_str())
                     .color(ink)
                     .opacity(opacity);

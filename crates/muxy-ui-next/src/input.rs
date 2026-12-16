@@ -180,7 +180,7 @@ impl<S: 'static> TextInput<S> {
         let field = self
             .input
             .invalid(invalid)
-            .text_style(Text::Body.style(k))
+            .text_style(Text::Field.style(k))
             .height(m.control())
             .on_edit(move |s| access(s))
             .build(&editor_kit(k, self.has_value));

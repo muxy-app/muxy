@@ -67,7 +67,7 @@ impl MenuItem {
             .radius(k.radius.sm);
         if let Some(image) = &self.image {
             line.push_child(
-                el().size(m.icon_md(), m.icon_md())
+                el().size(m.icon_lg(), m.icon_lg())
                     .pixels_fit(image, rune::SurfaceFit::Fit)
                     .a11y_hidden(),
             );

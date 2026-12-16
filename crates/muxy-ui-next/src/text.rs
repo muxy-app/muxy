@@ -29,6 +29,8 @@ pub fn help_look(k: &Kit) -> HelpLook {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Text {
     Caption,
+    Button,
+    Field,
     Label,
     Body,
     Title,
@@ -41,6 +43,8 @@ impl Text {
     pub fn style(self, k: &Kit) -> TextStyle {
         match self {
             Self::Caption => k.caption(),
+            Self::Button => k.ty.small_medium.lh(k.ext::<Metrics>().space_16()),
+            Self::Field => k.ty.ui,
             Self::Label => k.ty.text_xsmall_medium,
             Self::Body => k.ty.body,
             Self::Title => k.ext::<Metrics>().title(),

@@ -46,7 +46,7 @@ impl Status {
     pub fn dot<S: 'static>(self, k: &Kit, cx: &Cx<S>) -> El {
         let (_, _, ink) = self.colors(k);
         let m = k.ext::<Metrics>();
-        let side = m.space_8();
+        let side = m.status_dot();
         let dot = el().size(side, side).radius(m.radius_full()).fill(ink);
         crossfade(cx, dot, ink).a11y_hidden()
     }

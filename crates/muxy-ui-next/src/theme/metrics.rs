@@ -68,6 +68,7 @@ impl Metrics {
         space_4 = space::S1;
         space_6 = 6.0;
         space_8 = space::S2;
+        space_10 = 10.0;
         space_12 = space::S3;
         space_16 = 16.0;
         space_20 = 20.0;
@@ -93,30 +94,41 @@ impl Metrics {
         dialog_width = 440.0;
         picker_width = 480.0;
         picker_top = 48.0;
+        picker_row = 28.0;
+        panel_header = 33.0;
+        title_bar_height = 32.0;
+        status_dot = 5.0;
         alert_inline_width = 230.0;
         alert_accessory_width = 380.0;
         alert_height = 240.0;
+        icon_xs = 10.0;
         icon_sm = 12.0;
-        icon_md = 16.0;
-        icon_lg = 20.0;
+        icon_md = 14.0;
+        icon_lg = 16.0;
+        icon_xxl = 28.0;
+        control_small = 20.0;
+        control_medium = 24.0;
         control_compact = 24.0;
         control = 28.0;
         control_large = 32.0;
         radius_full = 9999.0;
-        stroke = 1.0;
         focus_width = 2.0;
+    }
+
+    pub const fn stroke(self) -> f32 {
+        1.0
     }
 
     pub fn titlebar(self, scale: f32) -> rune::Titlebar {
         const INSET: f32 = 9.0;
-        let y = INSET + (self.control_large() - Self::new(1.0).control_large()) / 2.0;
-        rune::Titlebar::new(self.control_large())
+        let y = INSET + (self.title_bar_height() - Self::new(1.0).title_bar_height()) / 2.0;
+        rune::Titlebar::new(self.title_bar_height())
             .traffic_lights(INSET, (y * scale).round() / scale)
             .own_frame(true)
     }
 
     pub const fn picker_height(self) -> f32 {
-        self.control() * 8.0
+        self.picker_row() * 8.0
     }
 
     pub const fn title(self) -> TextStyle {
@@ -124,21 +136,22 @@ impl Metrics {
     }
 
     pub const fn heading(self) -> TextStyle {
-        TextStyle::new(self.scaled(18.0), type_::TITLE.weight).lh(self.space_24())
+        TextStyle::new(self.scaled(14.0), type_::TITLE.weight).lh(self.space_20())
     }
 
     pub const fn display(self) -> TextStyle {
-        TextStyle::new(self.scaled(24.0), type_::TITLE.weight).lh(self.space_32())
+        TextStyle::new(self.scaled(20.0), type_::TITLE.weight).lh(self.space_24())
     }
 
     pub(super) fn apply(self, k: &mut Kit) {
-        k.ty.body = k.ty.ui;
-        k.ty.body_medium = k.ty.ui_medium;
+        k.ty.body = k.ty.text_xsmall.lh(16.0);
+        k.ty.body_medium = k.ty.text_xsmall_medium.lh(16.0);
+        k.ty.ui = k.ty.ui.lh(18.0);
         k.radius = Radius {
             xs: self.scaled(4.0),
             sm: self.scaled(4.0),
             md: self.scaled(radius::SM),
-            lg: self.scaled(10.0),
+            lg: self.scaled(radius::MD),
             xl: self.scaled(10.0),
         };
         *k = k.with_text_scale(self.multiplier());
@@ -148,8 +161,8 @@ impl Metrics {
             icon,
             radius: k.radius.sm,
         };
-        let small = button(self.control_compact(), self.space_8(), self.icon_sm());
-        let regular = button(self.control(), self.space_12(), self.icon_md());
+        let small = button(self.control_small(), self.space_8(), self.icon_sm());
+        let regular = button(self.control_medium(), self.space_12(), self.icon_md());
         let large = button(self.control_large(), self.space_16(), self.icon_lg());
         k.metrics.button = Some(by_size(small, regular, large));
         let icon = |b: ButtonMetrics| IconButtonMetrics {
@@ -157,7 +170,11 @@ impl Metrics {
             radius: b.radius,
             icon: b.icon,
         };
-        k.metrics.icon_button = Some(by_size(icon(small), icon(regular), icon(large)));
+        let compact = IconButtonMetrics {
+            size: self.control_medium(),
+            ..icon(small)
+        };
+        k.metrics.icon_button = Some(by_size(compact, icon(regular), icon(large)));
         k.metrics.focus_ring = Some(FocusRingMetrics {
             width: self.focus_width(),
             offset: self.space_2(),
@@ -199,13 +216,13 @@ impl Metrics {
             mark: k.c.text_contrast,
             unchecked_fill: Some(k.c.layer_01),
             unchecked_border: Some(k.c.border_strong),
-            size: self.icon_md(),
+            size: self.icon_lg(),
             radius: k.radius.sm,
             border_width: self.stroke(),
         });
         let switch = SwitchMetrics {
-            track_width: self.control(),
-            track_height: self.icon_md(),
+            track_width: self.scaled(28.0),
+            track_height: self.icon_lg(),
             knob_width: self.icon_sm(),
             knob_height: self.icon_sm(),
             inset: self.space_2(),
@@ -228,13 +245,13 @@ impl Metrics {
             ..DialogMetrics::kit(k)
         });
         k.ring = None;
-        k.elevation = self.elevation(k.dark);
+        k.elevation = Self::elevation(k.dark);
     }
 
-    fn elevation(self, dark: bool) -> Elevation {
+    fn elevation(dark: bool) -> Elevation {
         let layer = |y, blur, opacity| Shadow {
-            y: self.scaled(y),
-            blur: self.scaled(blur),
+            y,
+            blur,
             color: Color::BLACK.alpha(opacity),
             ..Shadow::default()
         };
@@ -274,7 +291,6 @@ fn ui_scale_changes_text_and_geometry_together() -> Result<(), &'static str> {
         let k = scheme.kit(m);
         let tokens = k.ext::<Metrics>();
         let button = k.metrics.button.ok_or("no button metrics")?.regular;
-        let shadow = k.elevation.overlay.first().ok_or("no dialog elevation")?;
         Ok::<_, &'static str>([
             k.ty.body.size,
             k.ty.body.line_height,
@@ -284,11 +300,11 @@ fn ui_scale_changes_text_and_geometry_together() -> Result<(), &'static str> {
             button.padding_x,
             button.icon,
             k.radius.md,
-            shadow.y,
-            shadow.blur,
         ])
     };
     let scaled = dimensions(metrics.times(factor))?;
     assert_eq!(scaled, dimensions(metrics)?.map(|size| size * factor));
+    let elevation = |m| scheme.kit(m).elevation.overlay;
+    assert_eq!(elevation(metrics), elevation(metrics.times(factor)));
     Ok(())
 }

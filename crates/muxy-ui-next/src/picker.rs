@@ -86,7 +86,7 @@ impl PickerRow {
     ) -> PopupItem {
         let option = PopupItem::new(&self.id, &self.title)
             .disabled(!self.enabled())
-            .height(k.ext::<Metrics>().control());
+            .height(k.ext::<Metrics>().picker_row());
         if self.heading {
             return option.label_with(Text::Label.truncated(k, &self.title));
         }
@@ -390,7 +390,7 @@ impl fmt::Debug for Picker<'_> {
 impl Picker<'_> {
     fn height(&self, m: Metrics) -> f32 {
         self.max_rows
-            .map_or_else(|| m.picker_height(), |n| f32::from(n) * m.control())
+            .map_or_else(|| m.picker_height(), |n| f32::from(n) * m.picker_row())
     }
 
     fn field<S: 'static>(
@@ -406,7 +406,7 @@ impl Picker<'_> {
         let height = self.height(*m);
         let page = page_size(
             memo::layout_size_in(self.key, "viewport").map_or(height, |r| r[1]),
-            m.control(),
+            m.picker_row(),
         );
         let confirm = notify.clone();
         let mut body = TextInput::new(format!("{}-query", self.key), &state.edit, move |s| {
