@@ -320,11 +320,11 @@ impl Runner {
         None
     }
 
-    fn default_app(&self, model: &S, app: String) -> Msg {
+    fn openers(&self, model: &S, settings: Box<muxy_app_core::settings::OpenerSettings>) -> Msg {
         let mut next = model.settings.clone();
-        next.openers.project_target = Some(app.clone());
+        next.openers = *settings;
         match next.save_openers(&self.state_path.with_file_name("settings.toml")) {
-            Ok(()) => Msg::DefaultApp(app),
+            Ok(()) => Msg::Openers(Box::new(next.openers)),
             Err(e) => Msg::EditFailed(super::EditError::Change(
                 tr!("Could not save the default app: %@", e.to_string()).into_owned(),
             )),
@@ -360,11 +360,11 @@ impl Runner {
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
-            Effect::ReadIcons(job) => {
+            Effect::Background(job) => {
                 let Some(handle) = self.handle.clone() else {
                     return Some(job());
                 };
-                return opened(rune::task::spawn_background("project-icons", move || {
+                return opened(rune::task::spawn_background("desktop-job", move || {
                     crate::desktop::post(&handle, job());
                 }));
             }
@@ -396,7 +396,7 @@ impl Runner {
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
             Effect::ToggleFullScreen => tx.toggle_full_screen(),
-            Effect::DefaultApp(app) => return Some(self.default_app(model, app)),
+            Effect::Openers(settings) => return Some(self.openers(model, settings)),
             Effect::Launch(path, app) => return self.launch(path, app),
             Effect::OpenLoginItems => {
                 let url = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";

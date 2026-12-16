@@ -101,7 +101,7 @@ impl S {
             );
         }
         if !local.is_empty() {
-            out.push(Effect::ReadIcons(Box::new(move || {
+            out.push(Effect::Background(Box::new(move || {
                 let images = local
                     .into_iter()
                     .map(|(id, path, logo)| {

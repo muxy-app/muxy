@@ -297,14 +297,12 @@ impl S {
             && let Some(h) = &p.link
             && let Some((target, _)) = &h.target
         {
-            out.push(Effect::OpenLink(
-                Box::new(OpenRequest {
-                    target: target.clone(),
-                    context: h.candidate.context.clone(),
-                }),
-                at,
-            ));
+            let request = OpenRequest {
+                target: target.clone(),
+                context: h.candidate.context.clone(),
+            };
             p.stop_drag();
+            self.open_link(request, at, out);
             return true;
         }
         false

@@ -105,7 +105,9 @@ impl S {
             return;
         }
         if choice.is_some() && self.settings.openers.project_target.as_ref() != Some(app) {
-            out.push(Effect::DefaultApp(app.clone()));
+            let mut settings = self.settings.openers.clone();
+            settings.project_target = Some(app.clone());
+            out.push(Effect::Openers(Box::new(settings)));
         }
         out.push(Effect::Launch(p.directory.clone(), app.clone()));
     }

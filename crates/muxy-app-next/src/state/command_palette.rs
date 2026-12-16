@@ -1,3 +1,5 @@
+mod files;
+pub(super) use files::FileChoice;
 mod switchers;
 mod themes;
 
@@ -25,6 +27,7 @@ use crate::{
 enum Page {
     Sessions(ProjectId),
     Worktrees(ProjectId),
+    Files,
     Commands,
     Projects,
     Workspaces,
@@ -49,6 +52,7 @@ impl Page {
         match self {
             Self::Sessions(id) => s.session_rows(id),
             Self::Worktrees(id) => s.worktree_rows(id),
+            Self::Files => s.file_rows(win),
             Self::Commands => commands(s, win),
             Self::Projects => projects(s),
             Self::Workspaces => {
@@ -72,6 +76,7 @@ impl Page {
     fn choose(self, s: &S, win: Win, row: &PickerRow) -> Option<Choice> {
         let key = row.id.as_str();
         let msg = match self {
+            Self::Files => return Some(Choice::File(row.id.clone())),
             Self::Sessions(project) => s.pick_session(project, key)?,
             Self::Worktrees(parent) => {
                 let id = key.parse().ok()?;
@@ -135,6 +140,7 @@ impl Page {
 enum Choice {
     Push(Page),
     Run(Box<Msg>),
+    File(String),
     Theme(String),
 }
 
@@ -358,6 +364,7 @@ fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
 
 #[derive(Default)]
 pub(super) struct CommandPalette {
+    file: Option<Box<FileChoice>>,
     preview: Option<String>,
     page: Option<Page>,
     title: String,
@@ -408,6 +415,9 @@ impl WindowUi {
         };
         if self.palette.page == Some(Page::Themes) {
             picker.trailing = Some(Box::new(themes::swatches));
+        }
+        if let Some(file) = &self.palette.file {
+            picker.footer = Some(file.footer(k, win));
         }
         self.palette.configure(&mut picker, s, win, k);
         let body = picker.build(
@@ -553,6 +563,14 @@ impl S {
                             Effect::FocusField("command-palette-query".into()),
                             Effect::RedrawShared,
                         ]);
+                        return;
+                    }
+                    Some(Choice::File(id)) => {
+                        let file = self.windows.entry(win).or_default().palette.file.take();
+                        self.palette_event(win, None, out);
+                        if let Some(file) = file {
+                            self.route_file(*file, Some(id), out)
+                        }
                         return;
                     }
                     Some(Choice::Theme(theme)) => {

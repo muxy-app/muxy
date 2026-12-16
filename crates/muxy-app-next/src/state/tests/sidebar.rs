@@ -241,7 +241,7 @@ fn discovery_refreshes_on_activation_and_discards_late_and_overridden_icons() {
     let mut effects = vec![];
     h.desktop.model.icons.revision += 1;
     h.desktop.model.sync_icons(&mut effects);
-    let Some(super::super::Effect::ReadIcons(job)) = effects.pop() else {
+    let Some(super::super::Effect::Background(job)) = effects.pop() else {
         panic!("no refresh")
     };
     let late = job();

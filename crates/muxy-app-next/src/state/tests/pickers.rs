@@ -4,6 +4,8 @@ use crate::{commands, test_support::Headless};
 use muxy_core::shortcuts::ShortcutId as Id;
 use rune::{Env, Key, Mods};
 
+mod files;
+
 fn show(h: Harness) -> Headless {
     let mut h = h.into_headless((900.0, 600.0), Env::default());
     h.rt.window_focus(true);

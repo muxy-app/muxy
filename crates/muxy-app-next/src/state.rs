@@ -65,6 +65,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
+    extensions: muxy_app_core::extensions::Registry,
     pub(crate) gesture: Option<crate::view::move_drag::Gesture>,
     pub(crate) floats: floating::Floats,
     foreground: Win,
@@ -182,6 +183,11 @@ impl S {
             gesture: None,
             state: boot.state,
             settings: boot.settings,
+            extensions: runner
+                .state_path
+                .parent()
+                .map(muxy_app_core::extensions::Registry::load)
+                .unwrap_or_default(),
             foreground: Win::Main,
             floats: floating::Floats::default(),
             history: crate::navigation::Navigation::default(),
@@ -377,7 +383,10 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::ToggleRail => s.toggle_bar(None, out),
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(&app), out),
-        Msg::DefaultApp(app) => s.settings.openers.project_target = Some(app),
+        Msg::Openers(settings) => s.settings.openers = *settings,
+        Msg::File(choice) => s.route_file(*choice, None, out),
+        Msg::FileRule(previous, rule) => s.file_rule(previous.as_deref(), rule, out),
+        Msg::Remember(win) => s.remember_file(win, out),
         Msg::LaunchFailed(error) => {
             s.apps.retain(|a| a.is_file_manager() || a.path.exists());
             s.fail(tr!("Could not open project: %@", error), out);
