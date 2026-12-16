@@ -244,36 +244,25 @@ fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> E
             .radius(k.radius.md)
             .fill(surface)
     };
-    let agents = if a.agents_panel_visible {
-        tr!("Hide agents panel")
+    let (label, toggle) = if a.agents_panel_visible {
+        (tr!("Hide agents panel"), crate::state::agents::Action::Hide)
     } else {
-        tr!("Show agents panel")
+        (
+            tr!("Show agents panel"),
+            crate::state::agents::Action::Toggle,
+        )
     };
-    row()
-        .items_center()
-        .pt(m.space_4())
-        .px(m.space_6())
-        .gap(m.space_4())
-        .w_full()
-        .child(
-            menus::attach(s, stack, trigger, MenuTarget::Workspace)
-                .grow(1.0)
-                .flex_basis(0.0)
-                .min_w(0.0),
-        )
-        .child(menus::attach(
-            s,
-            stack,
-            control(Icon::ArrowUpDown, tr!("Sort Projects")),
-            MenuTarget::Sort,
-        ))
-        .child(
-            control(Icon::Grid, agents)
-                .key("agents-panel-toggle")
-                .on_press(|d: &mut Desktop, tx: &mut Tx| {
-                    super::titlebar::command(d, ShortcutId::ToggleAgentsPanel, tx);
-                }),
-        )
+    let workspace = menus::attach(s, stack, trigger, MenuTarget::Workspace);
+    let sort = control(Icon::ArrowUpDown, tr!("Sort Projects"));
+    let sort = menus::attach(s, stack, sort, MenuTarget::Sort);
+    let agents = control(Icon::Grid, label).key("agents-panel-toggle");
+    let agents = agents.on_press(super::agents::act(toggle));
+    let header = row().items_center().pt(m.space_4()).px(m.space_6());
+    let header = header.gap(m.space_4()).w_full();
+    header
+        .child(workspace.grow(1.0).flex_basis(0.).min_w(0.))
+        .child(sort)
+        .child(agents)
 }
 
 fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, width: f32) -> El {
@@ -305,6 +294,11 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
             let btn = super::titlebar::button(s, k, cmd, Icon::TerminalStack, tr!("Agents"));
             let btn = btn.key("agents-panel-button").radius(k.radius.xl);
             let btn = btn.mb(k.ext::<Metrics>().space_4());
+            let btn = if s.agents.popup {
+                btn.fill(k.c.hover)
+            } else {
+                btn
+            };
             panel.push_child(marked(btn, super::agents::urgent(s), k, cx));
         }
     }

@@ -305,7 +305,7 @@ fn symbol(
     } else {
         ink
     };
-    (icon, tint)
+    (icon, icon.brand(tint))
 }
 
 fn edges(cell: El, k: &Kit, focused: bool) -> El {

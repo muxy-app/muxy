@@ -6,15 +6,18 @@ use super::{
 };
 use Action::{Float, Pin, Sessions};
 use muxy_app_core::{
-    PaneId, Project,
+    PaneId, Project, ProjectId, ProjectStatus,
+    agent_sessions::{Catalog, Listing, PROVIDERS, Roots, Session, supported},
     settings::{
+        AgentSessionsPosition::{self as Position, Bottom},
         AgentsPanelDock::{Left, Right},
         AgentsPanelGrouping, Appearance,
     },
 };
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{AgentProvider, AgentState, AgentTab};
-use std::time::Duration;
+use muxy_ui_next::{MenuState, PickerFilter, PickerRow, PickerState, PickerTab, tr};
+use std::{path::PathBuf, time::Duration};
 
 #[derive(Default)]
 pub(crate) struct Agents {
@@ -189,13 +192,13 @@ impl S {
         }
         let pane = self.active(Win::Main)?;
         let session = self.state.pane_session(pane)?;
-        rows.iter()
-            .position(|r| !r.background && self.state.pane_session(r.pane) == Some(session))
-            .or_else(|| {
-                rows.iter().position(|r| {
-                    !r.background && self.state.pane_tab(r.pane) == self.state.pane_tab(pane)
-                })
-            })
+        let tab = self.state.pane_tab(pane);
+        let current =
+            |r: &Entry<'_>| !r.background && self.state.pane_session(r.pane) == Some(session);
+        rows.iter().position(current).or_else(|| {
+            rows.iter()
+                .position(|r| !r.background && self.state.pane_tab(r.pane) == tab)
+        })
     }
 
     fn open_agent(&mut self, key: String, out: &mut Effects) {
@@ -336,11 +339,10 @@ fn title<const N: usize>(titles: [Option<&str>; N], provider: AgentProvider) -> 
     titles.find(|s| !s.is_empty()).unwrap_or(provider.name())
 }
 fn launch(project: ProjectId, command: String, title: Option<String>, out: &mut Effects) {
-    let command = Some(command);
     let open = OpenTerminal {
         project,
         title,
-        command,
+        command: Some(command),
         directory: None,
     };
     out.push(Msg::Tab(Win::Main, TabCmd::Open(open)).dispatch());
@@ -353,13 +355,6 @@ fn counts(state: AgentState, done: bool) -> [usize; 4] {
         _ => [0, 0, 0, 1],
     }
 }
-use muxy_app_core::{
-    ProjectId, ProjectStatus,
-    agent_sessions::{Catalog, Listing, PROVIDERS, Roots, Session, supported},
-    settings::AgentSessionsPosition::{self as Position, Bottom},
-};
-use muxy_ui_next::{MenuState, PickerFilter, PickerRow, PickerState, PickerTab, tr};
-use std::path::PathBuf;
 
 pub(crate) const SEARCH: &str = "agent-session-query";
 type Scope = (ProjectId, PathBuf);

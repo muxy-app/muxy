@@ -81,7 +81,17 @@ fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> s
     assert_eq!(h.rt.state.model.agents.saved.listing.sessions.len(), 12);
     tap(&mut h, Key::Tab, Mods::NONE);
     assert!(h.rt.state.model.agents.saved.menu.is_open());
+    tap(&mut h, Key::Enter, Mods::NONE);
+    assert!(h.rt.state.model.agents.saved.picker.active().is_none());
+    tap(&mut h, Key::Enter, Mods::NONE);
+    assert!(h.rt.state.model.agents.saved.picker.active().is_some());
     tap(&mut h, Key::Escape, Mods::NONE);
+    h.rt.ime(rune::Ime::Commit("review".into()));
+    tap(&mut h, Key::Escape, Mods::NONE);
+    assert_eq!(h.rt.state.model.agents.saved.picker.query(), "");
+    tap(&mut h, Key::Escape, Mods::NONE);
+    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    h.click("agent-session-query");
     h.rt.ime(rune::Ime::Commit("review".into()));
     tap(&mut h, Key::Down, Mods::NONE);
     let history = &h.rt.state.model.agents.saved;
@@ -106,4 +116,26 @@ fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> s
         [] as [muxy_app_core::agent_sessions::Session; 0]
     );
     Ok(())
+}
+
+#[test]
+fn the_dock_replaces_live_agents_but_preserves_a_detached_panel() {
+    let mut h = input::focused();
+    tap(&mut h, Key::Command('a'), shortcut(ToggleAgentsPanel));
+    h.click("agents-panel-move");
+    h.frame(Duration::ZERO);
+    h.click("toggle-agent-sessions");
+    h.frame(Duration::ZERO);
+    let a = &h.rt.state.model.settings.appearance;
+    assert!(!a.agents_panel_visible && a.agent_sessions_visible);
+    h.click("bottom");
+    h.frame(Duration::ZERO);
+    h.click("pop-out");
+    tap(&mut h, Key::Command('a'), shortcut(ToggleAgentsPanel));
+    let a = &h.rt.state.model.settings.appearance;
+    assert!(a.agents_panel_visible && a.agent_sessions_detached && a.agent_sessions_visible);
+    h.click("redock");
+    h.frame(Duration::ZERO);
+    let a = &h.rt.state.model.settings.appearance;
+    assert!(!a.agents_panel_visible && !a.agent_sessions_detached && a.agent_sessions_visible);
 }

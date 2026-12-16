@@ -204,6 +204,13 @@ impl Icon {
         self.sized(points, color)
     }
 
+    pub fn brand(self, fallback: Color) -> Color {
+        if self == Icon::Claude {
+            crate::theme::claude()
+        } else {
+            fallback
+        }
+    }
     pub fn sized(self, points: f32, color: Color) -> El {
         icon(self.svg(), points)
             .icon_stroke_scale(crate::theme::stroke_scale(self))

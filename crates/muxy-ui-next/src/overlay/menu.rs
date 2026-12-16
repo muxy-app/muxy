@@ -96,14 +96,12 @@ impl Columns {
             if let Some(image) = &item.image {
                 slot = slot.pixels_fit(image, rune::SurfaceFit::Fit);
             } else if let Some(icon) = item.icon {
-                let color = if icon == Icon::Claude {
-                    crate::theme::claude()
-                } else if self.choice {
+                let color = if self.choice {
                     k.c.text_base
                 } else {
                     k.c.text_muted
                 };
-                slot.push_child(icon.sized(m.icon_md(), color));
+                slot.push_child(icon.sized(m.icon_md(), icon.brand(color)));
             }
             lead.push_child(slot);
         }

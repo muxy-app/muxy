@@ -5,19 +5,26 @@ use super::{
 pub(super) use crate::state::agents::left;
 use crate::state::agents::{
     Action::{
-        Detach, Dismiss, Float, Hide, Move, Open, Pin, Position, Providers, Refresh, Resume, Save,
-        Sessions,
+        self, Detach, Dismiss, Float, Hide, Move, Open, Pin, Position, Providers, Refresh, Resume,
+        Save, Sessions,
     },
-    Entry,
+    Entry, SEARCH,
 };
-use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock::Right, AgentsPanelIcon};
+use muxy_app_core::{
+    agent_sessions::{PROVIDERS, supported},
+    settings::{
+        AgentSessionsPosition, AgentsPanelDensity, AgentsPanelDock::Right, AgentsPanelIcon,
+        Appearance,
+    },
+};
 use muxy_ui_next::{
-    ListRow, PanelPlacement as Dock,
+    FloatingPanel, ListRow, Menu, MenuEntry, MenuItem, MenuMark, Panel, PanelPlacement as Dock,
+    Picker, PickerEvent as Event, PickerLayout,
     Status::{self, Accent, Neutral, Warning},
     scroll_area, theme,
 };
-use rune::{Cursor, Tx, el};
-use std::time::UNIX_EPOCH;
+use rune::{Cursor, Phase, Tx, el};
+use std::{borrow::Cow, time::UNIX_EPOCH};
 
 const COLORS: [Status; 4] = [Warning, Accent, Accent, Neutral];
 
@@ -53,21 +60,13 @@ fn small(k: &Kit, v: String) -> El {
 
 fn details(s: &S, k: &Kit, cx: &Cx<Desktop>, entry: &Entry<'_>, location: &str) -> (String, El) {
     let m = k.ext::<Metrics>();
-    let names = [
-        tr!("Needs input"),
-        tr!("Working"),
-        tr!("Completed"),
-        tr!("Idle"),
-    ];
+    let waiting = tr!("Needs input");
+    let names = [waiting, tr!("Working"), tr!("Completed"), tr!("Idle")];
     let mut tail = row().center_y().gap(m.space_4());
     let mut parts = vec![];
     if s.group_worktrees() {
-        for (j, &n) in entry
-            .counts
-            .iter()
-            .enumerate()
-            .filter(|(_, count)| **count > 0)
-        {
+        let counts = entry.counts.iter().enumerate();
+        for (j, &n) in counts.filter(|(_, count)| **count > 0) {
             parts.push(format!("{n} {}", names[j]));
             tail.push_child(COLORS[j].count(k, cx, n));
         }
@@ -87,10 +86,8 @@ fn details(s: &S, k: &Kit, cx: &Cx<Desktop>, entry: &Entry<'_>, location: &str) 
         if let Some(mark) = sidebar::project_mark(entry.badge, k, cx, side) {
             tail.push_child(mark.size(side, side));
         }
-        if let Some(time) = entry
-            .finished
-            .filter(|_| s.settings.appearance.agents_panel_idle_time)
-        {
+        let idle = s.settings.appearance.agents_panel_idle_time;
+        if let Some(time) = entry.finished.filter(|_| idle) {
             let now = UNIX_EPOCH.elapsed().unwrap_or_default().as_secs();
             tail.push_child(small(k, age(now.saturating_sub(time))));
         }
@@ -102,6 +99,8 @@ fn entries(s: &S, k: &Kit, cx: &Cx<Desktop>, rows: &[Entry<'_>]) -> (El, f32) {
     let settings = &s.settings.appearance;
     let m = k.ext::<Metrics>();
     let active = s.current_agent(rows);
+    let mut foreground = k.clone();
+    foreground.c.text_muted = k.c.text_base;
     let groups = s.group_worktrees();
     let headings = !groups && settings.agents_panel_grouped;
     let compact = settings.agents_panel_density == AgentsPanelDensity::Compact;
@@ -141,7 +140,8 @@ fn entries(s: &S, k: &Kit, cx: &Cx<Desktop>, rows: &[Entry<'_>]) -> (El, f32) {
         let (description, tail) = details(s, k, cx, entry, &location);
         let detail = (!compact && !groups).then_some(description.as_str());
         let project_icon = settings.agents_panel_icon == AgentsPanelIcon::Project;
-        let mut line = card.build_with(k, detail, |row| {
+        let colors = if entry.background { k } else { &foreground };
+        let mut line = card.build_with(colors, detail, |row| {
             let style = m.popover_text(k.caption());
             let row = row.trailing(tail).height(height).subtitle_style(style);
             if project_icon {
@@ -150,7 +150,8 @@ fn entries(s: &S, k: &Kit, cx: &Cx<Desktop>, rows: &[Entry<'_>]) -> (El, f32) {
             } else if groups {
                 row
             } else {
-                row.avatar(provider(entry.provider).sized(side, k.c.text_base))
+                let icon = provider(entry.provider);
+                row.avatar(icon.sized(side, icon.brand(k.c.text_base)))
             }
         });
         if settings.agents_panel_project_colors && settings.agents_panel_colors_apply() {
@@ -231,9 +232,12 @@ fn dock_left(mut panel: El, total: f32, a: &Appearance, k: &Kit, cx: &Cx<Desktop
             m.space_4()
         };
         let rail = m.sidebar_collapsed() * f32::from(!a.sidebar_auto_hide);
-        let popup = panel.pin(Some(rail + m.space_4()), None, None, Some(bottom));
-        let size = [m.servers_width(), total.min(m.proxy_width())];
-        let popup = popup.size(size[0], size[1]).hit().fill(k.c.layer_01);
+        let popup = panel.pin(Some(rail + m.space_8()), None, None, Some(bottom));
+        let height = total.min(m.proxy_width());
+        let popup = popup
+            .size(m.servers_width(), height)
+            .hit()
+            .fill(k.c.layer_01);
         let popup = popup
             .radius(k.radius.xl)
             .border(m.stroke(), k.c.border_base)
@@ -266,20 +270,15 @@ fn dock_left(mut panel: El, total: f32, a: &Appearance, k: &Kit, cx: &Cx<Desktop
     panel.child(grip)
 }
 
-use crate::state::agents::Action;
-use std::borrow::Cow;
-fn act(action: Action) -> impl Fn(&mut Desktop, &mut Tx) + Clone {
+pub(super) fn act(action: Action) -> impl Fn(&mut Desktop, &mut Tx) + Clone {
     move |d, tx| dispatch(d, Msg::Agent(action.clone()), tx)
 }
 fn button(k: &Kit, icon: Icon, name: Cow<'static, str>, key: &str, action: Action) -> El {
     let m = k.ext::<Metrics>();
-    Button::toolbar(k, icon, name, m.control_small(), m.icon_xs())
+    Button::toolbar(k, icon, name, m.control_small(), m.icon_sm())
         .key(key)
         .on_press(act(action))
 }
-use muxy_app_core::settings::{AgentSessionsPosition, Appearance};
-use muxy_ui_next::{FloatingPanel, Panel};
-use rune::Phase;
 
 fn resize(d: &mut Desktop, tx: &mut Tx, done: bool, change: impl FnOnce(&mut Appearance)) {
     let a = &mut d.model.settings.appearance;
@@ -376,6 +375,7 @@ pub(super) fn panels(
         }
         if detached {
             let floating = frame(s, cx, saved);
+            let body = body.fill(k.c.layer_01);
             let card = floating
                 .build(k, key, body, drag(floating, saved))
                 .on_focus_within_change(move |d: &mut Desktop, on, _| {
@@ -442,12 +442,6 @@ pub(super) fn panels(
     }
     (host, floats)
 }
-use crate::state::agents::SEARCH;
-use muxy_app_core::agent_sessions::{PROVIDERS, supported};
-use muxy_ui_next::{
-    Menu, MenuEntry, MenuItem, MenuMark, Picker, PickerEvent as Event, PickerLayout,
-};
-
 fn sessions(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
     fn access(d: &mut Desktop) -> &mut muxy_ui_next::PickerState {
         &mut d.model.agents.saved.picker
@@ -517,7 +511,18 @@ fn sessions(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
         }
         true
     });
-    col().h_full().child(bar).child(search)
+    let mut body = col().h_full().child(bar).child(search);
+    if h.listing.limited {
+        body.push_child(small(
+            k,
+            tr!("Some history exceeds the scan limit.").into_owned(),
+        ));
+    }
+    for (provider, _) in &h.listing.warnings {
+        let msg = tr!("Could not read some %@ sessions.", provider.name());
+        body.push_child(small(k, msg.into_owned()));
+    }
+    body
 }
 
 fn providers(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {

@@ -118,12 +118,9 @@ impl PickerRow {
             if let Some(detail) = &self.detail {
                 text.push_child(Text::Caption.truncated(k, detail).color(muted));
             }
-            let icon = self.icon.map(|i| i.sized(m.icon_sm(), c.text_base));
-            return line
-                .center_y()
-                .radius(k.radius.md)
-                .children(icon)
-                .child(text);
+            let glyph = |i: Icon| i.sized(m.icon_sm(), i.brand(c.text_base));
+            let line = line.center_y().radius(k.radius.md);
+            return line.children(self.icon.map(glyph)).child(text);
         }
         if self.heading {
             if !layout.popover {
@@ -625,13 +622,15 @@ impl PickerLayout {
 
     fn height(self, m: Metrics, item: &PickerRow) -> f32 {
         if item.heading {
-            if self.compact {
+            if self.panel_height.is_some() {
+                m.space_14()
+            } else if self.compact {
                 m.space_20()
             } else {
                 m.space_22()
             }
         } else if self.panel_height.is_some() {
-            m.list_detail() + m.space_4()
+            m.list_detail() + m.space_1()
         } else if self.compact || self.popover && item.detail.is_none() {
             m.control_medium()
         } else {
@@ -899,7 +898,7 @@ impl Picker<'_> {
         let mut tools = None;
         if layout.panel_height.is_some() {
             tools = tabs;
-            header = header.px(m.space_6()).gap(m.space_6());
+            header = header.px(m.space_9()).gap(m.space_8());
             header = header.border_sides([0., 0., m.stroke(), 0.], k.c.border_base);
         } else if layout.popover {
             header = header.pb(m.space_4()).children(tabs);
