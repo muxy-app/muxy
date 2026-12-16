@@ -5,6 +5,7 @@ use crate::theme::Metrics;
 
 pub fn help_look(k: &Kit) -> HelpLook {
     let m = k.ext::<Metrics>();
+    let (enter, exit, scale) = crate::motion::TOOLTIP_FADE;
     TooltipStyle::from_kit(k, TooltipAppearance::Compact)
         .font(k.caption())
         .max_width(m.notice_width())
@@ -22,7 +23,7 @@ pub fn help_look(k: &Kit) -> HelpLook {
         )
         .gap(m.space_4())
         .margin(m.space_8())
-        .fade(0.0, 0.0, 1.0)
+        .fade(enter, exit, scale)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

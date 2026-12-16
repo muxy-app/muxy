@@ -4,7 +4,7 @@ use rune_kit::{ButtonSkin, ButtonVariant, ControlSize, Kit};
 use crate::{
     Icon, Size, Text,
     motion::QUICK,
-    theme::{Colors, DISABLED_OPACITY, Metrics},
+    theme::{Colors, DISABLED_OPACITY, Metrics, TRANSPARENT},
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -208,15 +208,14 @@ impl Button {
             .no_focus_ring()
             .hover_group()
             .child(focus(k, k.ext::<Metrics>().space_2()));
-        self.state
-            .finish(control, k, self.size, ink, Color::TRANSPARENT)
+        self.state.finish(control, k, self.size, ink, TRANSPARENT)
     }
 }
 
 fn choice_kit(k: &Kit) -> Kit {
     let mut kit = k.clone();
     kit.motion.control = Spring::NONE;
-    kit.c.border_focus = Color::TRANSPARENT;
+    kit.c.border_focus = TRANSPARENT;
     kit
 }
 

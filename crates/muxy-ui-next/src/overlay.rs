@@ -63,7 +63,7 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         let start = self.layer.len();
         let mut kit = self.k.clone();
         kit.c.text_faint = kit.c.text_muted;
-        kit.c.border_focus = rune::Color::TRANSPARENT;
+        kit.c.border_focus = crate::theme::TRANSPARENT;
         let edge = if field.error.is_some() {
             kit.c.danger.fg
         } else {
