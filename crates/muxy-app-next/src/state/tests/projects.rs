@@ -3,7 +3,7 @@ use std::fs;
 use super::*;
 use crate::state::{Effect, messages::Picker, update};
 use ProjectCmd::{CreateFolder, Edit, OpenFolders, Recovery, Restore, Select};
-use muxy_protocol::{ErrorCode, ErrorReply, ProjectMutation};
+use muxy_protocol::ProjectMutation;
 
 const LOGO: &[u8] = include_bytes!("../../../../muxy-protocol/tests/fixtures/project-logo.png");
 
@@ -23,13 +23,6 @@ fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo() {
     assert!(h.desktop.model.windows[&Win::Main].logo.is_none());
 }
 
-fn refused(code: ErrorCode) -> Result<u64, ClientError> {
-    Err(ClientError::Server(ErrorReply {
-        code,
-        message: "rejected".into(),
-    }))
-}
-
 #[test]
 fn rejected_project_intent_advances_fifo_but_storage_failure_preserves_it() {
     let (state, ..) = two_projects();
@@ -45,13 +38,13 @@ fn rejected_project_intent_advances_fifo_but_storage_failure_preserves_it() {
             .collect::<Vec<_>>()
     };
     assert_eq!(edits(&mut h), pending[..1]);
-    h.mutation(LOCAL, refused(ErrorCode::PersistenceFailed));
+    h.mutation(LOCAL, Err(rejected(ErrorCode::PersistenceFailed)));
     assert_eq!(h.saved().project_intents(LOCAL), pending);
     h.fail_next_save();
     h.mutation(LOCAL, Ok(2));
     assert_eq!(h.state().project_intents(LOCAL), pending);
     assert_eq!(edits(&mut h), []);
-    h.mutation(LOCAL, refused(ErrorCode::BadPath));
+    h.mutation(LOCAL, Err(rejected(ErrorCode::BadPath)));
     assert_eq!(h.saved().project_intents(LOCAL), &pending[1..]);
     assert_eq!(edits(&mut h), pending[1..]);
     assert!(h.desktop.model.problems.error.is_some());
@@ -75,7 +68,7 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted() {
     assert_eq!(removed.len(), 1);
     h.project(Restore(0));
     let failed = h.current().id;
-    h.mutation(id, refused(ErrorCode::BadPath));
+    h.mutation(id, Err(rejected(ErrorCode::BadPath)));
     h.emit(id, Update::Catalog(Ok(page(2, 2))));
     assert!(h.state().project(failed).is_none());
     assert_eq!(h.saved().removed_projects(), removed);
@@ -144,13 +137,6 @@ fn deleting_home_manually_leaves_no_projects() {
     assert!(h.state().home_project(LOCAL).is_none());
 }
 
-fn discarded(h: &mut Harness, id: SessionId) -> bool {
-    let op = h.saved().close_operation(LOCAL, id);
-    h.take_work(LOCAL)
-        .iter()
-        .any(|(_, w)| matches!(w, Work::Discard(s,operation) if *s == id && Some(*operation) == op))
-}
-
 #[test]
 fn project_removal_requires_confirmation_and_persists_offline_cleanup() {
     let (mut state, a, b, pa, _) = two_projects();
@@ -163,11 +149,7 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup() {
     assert_eq!(h.current().id, b);
     assert!(h.saved().project(a).is_none());
     assert_eq!(h.saved().pending_discards(LOCAL), [session(71)]);
-    assert!(
-        !h.take_work(LOCAL)
-            .iter()
-            .any(|(_, w)| matches!(w, Work::Discard(..)))
-    );
+    assert!(!sent!(h, Work::Discard(..)));
     h.identify(vec![]);
     assert!(discarded(&mut h, session(71)));
 }
@@ -203,11 +185,7 @@ fn removal_save_failure_keeps_projects_and_never_discards() {
     assert_eq!(h.state(), &previous);
     assert_eq!(h.saved(), previous);
     assert!(h.desktop.model.problems.error.is_some());
-    assert!(
-        !h.take_work(LOCAL)
-            .iter()
-            .any(|(_, w)| matches!(w, Work::Discard(..) | Work::MutateProject(_)))
-    );
+    assert!(!sent!(h, Work::Discard(..) | Work::MutateProject(_)));
 }
 
 #[test]
@@ -227,11 +205,7 @@ fn command_o_opens_the_picker_and_existing_paths_select_the_project() {
     assert_eq!(h.saved().current_project_id(), Some(a));
     assert_eq!(h.state().projects().len(), 2);
     assert_eq!(h.current().tabs.len(), 1);
-    assert!(
-        !h.take_work(LOCAL)
-            .iter()
-            .any(|(_, w)| matches!(w, Work::Attach { .. }))
-    );
+    assert!(!sent!(h, Work::Attach { .. }));
 }
 
 #[cfg(unix)]
@@ -300,8 +274,8 @@ fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed() {
     let project = ProjectDescriptor::new(path.into(), []);
     let id = project.id;
     catalog.projects.push(project);
-    h.emit(LOCAL, Update::Connected(vec![]));
-    h.emit(LOCAL, Update::Catalog(Ok(catalog)));
+    h.local(Update::Connected(vec![]));
+    h.local(Update::Catalog(Ok(catalog)));
     assert_eq!(h.current().id, id);
     assert_eq!(h.current().tabs.len(), 1);
     assert_eq!(h.saved().project_intents(LOCAL), []);
@@ -313,20 +287,20 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects() {
     let path = state.projects()[0].directory.clone();
     let mut h = Harness::new(stub_boot(state));
     let failed = || Update::ConnectFailed("offline".into(), None);
-    h.emit(LOCAL, failed());
+    h.local(failed());
     h.project(OpenFolders(vec![path]));
     assert_eq!(h.current().id, a);
     assert_eq!(h.current().tabs.len(), 2);
     assert!(
         h.take_work(LOCAL)
             .iter()
-            .any(|(generation, w)| *generation == 2 && matches!(w, Work::Connect))
+            .any(|w| matches!(w, (2, Work::Connect)))
     );
     let new = directory();
     h.project(OpenFolders(vec![new.clone()]));
     assert_eq!(h.current().id, a);
     assert_eq!(h.desktop.model.pending_folders, std::slice::from_ref(&new));
-    h.emit(LOCAL, failed());
+    h.local(failed());
     assert_eq!(h.current().directory, new);
     assert_eq!(h.current().tabs.len(), 1);
     assert_eq!(h.saved().projects().len(), 3);
@@ -410,52 +384,32 @@ fn switching_projects_detaches_and_reattaches_in_the_owning_directory() {
         work.iter()
             .any(|(_, w)| matches!(w, Work::Detach(ChannelId(1))))
     );
-    assert!(work.iter().any(|(_, work)| match work {
-        Work::Attach {
-            pane,
-            session: Some(s),
-            directory,
-            ..
-        } => *pane == pb && *s == session(42) && *directory == h.current().directory,
-        _ => false,
-    }));
-    assert!(matches!(
-        h.desktop.model.pane_runtime[&pa].screen,
-        Some(Screen::Snapshot(_))
+    let path = &h.current().directory;
+    assert!(work.iter().any(
+        |(_, w)| matches!(w, Work::Attach { pane, session: Some(s), directory, .. }
+        if *pane == pb && *s == session(42) && directory == path)
     ));
+    assert!(matches!(h.runtime(pa).screen, Some(Screen::Snapshot(_))));
     let moved = ServerPath::from(directory());
+    let session = session(41);
     let metadata = muxy_protocol::SessionMetadata {
         title: "building".into(),
         process: None,
         directory: moved.clone(),
     };
-    h.event(
-        LOCAL,
-        ClientEvent::SessionMetadata {
-            session: session(41),
-            metadata,
-        },
-    );
+    h.event(LOCAL, ClientEvent::SessionMetadata { session, metadata });
     let progress = muxy_protocol::SessionProgress {
         progress: None,
         completed: 1,
     };
-    h.event(
-        LOCAL,
-        ClientEvent::Progress {
-            session: session(41),
-            progress,
-        },
-    );
-    assert!(h.desktop.model.pane_runtime[&pa].completed);
+    h.event(LOCAL, ClientEvent::Progress { session, progress });
+    assert!(h.runtime(pa).completed);
     h.advance(Duration::from_millis(200));
     assert_eq!(h.saved().pane(pa).expect("hidden").title, "building");
     assert_eq!(h.saved().prepare_creation(pa, &directory()), moved);
     h.project(Select(a));
     h.session(SessionCmd::Attach(pa, SIZE));
-    assert!(h.take_work(LOCAL).iter().any(
-        |(_, w)| matches!(w, Work::Attach { pane, session: Some(s), .. } if *pane == pa && *s == session(41))
-    ));
+    assert!(sent!(h, Work::Attach { pane, session: Some(s), .. } if pane == pa && s == session));
     assert_eq!(h.saved().projects().len(), 2);
 }
 
@@ -491,22 +445,14 @@ fn tab_close_confirmation_keeps_its_target_after_project_switch() {
     let mut h = Harness::new(stub_boot(state));
     h.identify(vec![info(a, 61)]);
     h.tab(TabCmd::Close(tab));
-    let check = h
-        .desktop
-        .model
-        .close_request
-        .as_ref()
-        .and_then(|r| r.check)
-        .expect("close check");
+    let (check, target) = h.close_check();
+    assert_eq!(target, session(61));
     h.project(Select(b));
-    h.emit(
-        LOCAL,
-        Update::CloseChecked {
-            check,
-            session: session(61),
-            result: Ok(None),
-        },
-    );
+    h.local(Update::CloseChecked {
+        check,
+        session: target,
+        result: Ok(None),
+    });
     assert_eq!(h.current().id, b);
     assert_eq!(h.current().tabs.len(), 1);
     assert_eq!(h.saved().project(a).expect("first").tabs, []);
@@ -522,13 +468,9 @@ fn end_all_includes_hidden_projects_and_keeps_empty_project_records() {
     let mut h = Harness::new(stub_boot(state));
     h.identify(vec![info(a, 81), info(b, 82)]);
     h.session(SessionCmd::EndAll);
-    assert!(
-        h.take_work(LOCAL)
-            .iter()
-            .any(|(_, w)| matches!(w, Work::EndAll(s) if *s == [session(81), session(82)]))
-    );
+    assert!(sent!(h, Work::EndAll(s) if s == [session(81), session(82)]));
     assert_eq!(h.saved().session_references(LOCAL).len(), 2);
-    h.emit(LOCAL, Update::EndedAll(Ok(())));
+    h.local(Update::EndedAll(Ok(())));
     for id in [a, b] {
         assert_eq!(h.saved().project(id).expect("kept").tabs, []);
     }

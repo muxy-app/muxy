@@ -6,10 +6,9 @@ fn a_restarted_server_lists_its_existing_sessions_once() {
     let (mut h, project) = home();
     h.identify(vec![]);
     h.event(LOCAL, ClientEvent::SessionsChanged { revision: 100 });
-    h.emit(LOCAL, listing(project, 100, vec![]));
+    h.local(listing(project, 100, vec![]));
     assert_eq!(h.listings(), 1);
-    h.event(LOCAL, ClientEvent::Disconnected);
-    h.send(Msg::Server(ServerCmd::Connect(LOCAL)));
+    h.reconnect();
     h.identify(vec![]);
     assert_eq!(h.listings(), 1);
     h.reply(
@@ -17,7 +16,7 @@ fn a_restarted_server_lists_its_existing_sessions_once() {
         1,
         Update::Event(ClientEvent::SessionsChanged { revision: 110 }),
     );
-    h.emit(LOCAL, listing(project, 5, vec![]));
+    h.local(listing(project, 5, vec![]));
     assert_eq!(h.listings(), 0);
 }
 
@@ -25,15 +24,12 @@ fn a_restarted_server_lists_its_existing_sessions_once() {
 fn requests_lost_when_the_server_stops_show_no_banner() {
     let mut h = Harness::new(stub_boot(empty()));
     h.identify(vec![]);
-    h.emit(
-        LOCAL,
-        Update::ReferencesSynced(Err(ClientError::Disconnected)),
-    );
-    h.emit(LOCAL, Update::Catalog(Err(ClientError::Disconnected)));
+    h.local(Update::ReferencesSynced(Err(ClientError::Disconnected)));
+    h.local(Update::Catalog(Err(ClientError::Disconnected)));
     h.event(LOCAL, ClientEvent::Disconnected);
     assert!(h.desktop.model.servers[&LOCAL].disconnected());
     assert_eq!(h.desktop.model.problems.error, None);
-    h.emit(LOCAL, Update::Catalog(Err(ClientError::Timeout)));
+    h.local(Update::Catalog(Err(ClientError::Timeout)));
     assert!(h.desktop.model.problems.error.is_some());
 }
 
@@ -47,46 +43,35 @@ fn kept(name: &str) -> UnreadableFile {
 fn replacement(h: &mut Harness, catalog: &CatalogPage) {
     let mut info = ServerInfo::current();
     info.unreadable = vec![kept("catalog.json"), kept("remote.json")];
-    h.emit(LOCAL, Update::ServerInfo(info, vec![]));
-    h.emit(LOCAL, Update::Connected(vec![]));
-    h.emit(LOCAL, Update::Catalog(Ok(catalog.clone())));
-    let notice = h
-        .desktop
-        .model
-        .problems
-        .notice
-        .take()
-        .and_then(|(_, body)| body);
+    h.local(Update::ServerInfo(info, vec![]));
+    h.local(Update::Connected(vec![]));
+    h.local(Update::Catalog(Ok(catalog.clone())));
+    let (_, notice) = h.desktop.model.problems.notice.take().expect("notice");
     assert!(notice.is_some_and(|body| body.ends_with("catalog.json.unreadable-1")));
 }
 
 #[test]
 fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice() {
     let mut h = Harness::new(stub_boot(empty()));
-    h.emit(LOCAL, Update::Connected(vec![]));
+    h.local(Update::Connected(vec![]));
     let mut known = page(1, 40);
     known
         .projects
         .push(ProjectDescriptor::new(known.home_directory.clone(), []));
-    h.emit(LOCAL, Update::Catalog(Ok(known.clone())));
+    h.local(Update::Catalog(Ok(known.clone())));
     assert!(h.state().project(known.projects[0].id).is_some());
     let mut fresh = page(2, 1);
     fresh
         .projects
         .push(ProjectDescriptor::new(fresh.home_directory.clone(), []));
     replacement(&mut h, &fresh);
-    let error = h
-        .desktop
-        .model
-        .problems
-        .error
-        .as_ref()
-        .expect("remote warning");
+    let problems = &h.desktop.model.problems;
+    let error = problems.error.as_ref().expect("remote warning");
     assert!(error.ends_with("remote.json.unreadable-1") && !error.contains("catalog.json"));
     assert!(h.saved().project(fresh.projects[0].id).is_some());
     assert!(h.state().project(known.projects[0].id).is_none());
-    h.emit(LOCAL, Update::Connected(vec![]));
-    h.emit(LOCAL, Update::Catalog(Ok(fresh)));
+    h.local(Update::Connected(vec![]));
+    h.local(Update::Catalog(Ok(fresh)));
     assert_eq!(h.desktop.model.problems.notice, None);
 }
 
@@ -129,9 +114,8 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers() {
     let (mut h, id, api) = remote_project();
 
     let edits = |h: &mut Harness| {
-        h.take_work(id)
-            .iter()
-            .filter(|(_, w)| matches!(w, Work::MutateProject(_)))
+        h.sent(id)
+            .filter(|w| matches!(w, Work::MutateProject(_)))
             .count()
     };
     h.event(id, ClientEvent::Disconnected);
@@ -159,20 +143,12 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers() {
 #[cfg(unix)]
 fn attached_pair() -> (Harness, ServerId, PaneId, PaneId) {
     let (mut h, id, api) = remote_project();
-    let local_pane = h
-        .desktop
-        .model
-        .state
-        .prepare_quick_terminal()
-        .expect("local");
+    let state = &mut h.desktop.model.state;
+    let local_pane = state.prepare_quick_terminal().expect("local");
     h.ack_all(LOCAL);
     h.project(ProjectCmd::Select(api));
-    h.desktop
-        .model
-        .state
-        .open_terminal_tab(api)
-        .expect("remote");
-    let remote_pane = h.state().window().active_pane.expect("remote");
+    h.tab(TabCmd::In(api));
+    let remote_pane = h.active();
     for (owner, pane) in [(LOCAL, local_pane), (id, remote_pane)] {
         h.session(SessionCmd::Attach(pane, SIZE));
         h.attached(owner, pane, session(1), true);
@@ -196,14 +172,8 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened() {
     let api = h.current().id;
     let home = h.state().home_project(LOCAL).expect("local").id;
     h.event(id, ClientEvent::Disconnected);
-    assert!(matches!(
-        h.desktop.model.pane_runtime[&b].screen,
-        Some(Screen::Snapshot(_))
-    ));
-    assert!(matches!(
-        h.desktop.model.pane_runtime[&a].screen,
-        Some(Screen::Live(..))
-    ));
+    assert!(matches!(h.runtime(b).screen, Some(Screen::Snapshot(_))));
+    assert!(matches!(h.runtime(a).screen, Some(Screen::Live(..))));
     assert!(h.desktop.model.servers[&id].disconnected());
     h.project(ProjectCmd::Select(home));
     h.project(ProjectCmd::Select(api));
@@ -214,7 +184,7 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened() {
 #[test]
 #[cfg(unix)]
 fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart() {
-    use muxy_protocol::{ExitReason, MetadataEvent, Modes, Run, ScreenFrame, Style};
+    use muxy_protocol::{MetadataEvent, Modes, ScreenFrame};
     let (mut h, id, a, b) = attached_pair();
     let channel = ChannelId(1);
     let frame = ScreenFrame {
@@ -226,28 +196,19 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart() {
         modes: Modes::default(),
         rows: vec![Row {
             index: 0,
-            runs: vec![Run {
-                text: "remote".into(),
-                width: 6,
-                style: Style::default(),
-            }],
+            runs: vec![run("remote")],
         }],
     };
     h.event(id, ClientEvent::Frame { channel, frame });
-    let row = |pane| match &h.desktop.model.pane_runtime[&pane].screen {
+    let row = |pane| match &h.runtime(pane).screen {
         Some(Screen::Live(_, terminal)) => terminal.grid.row_text(0),
         _ => String::new(),
     };
     assert_eq!(row(b), "remote");
     assert_eq!(row(a), "");
     let title = h.state().pane(a).expect("local").title.clone();
-    h.event(
-        id,
-        ClientEvent::Metadata {
-            channel,
-            event: MetadataEvent::Title("remote task".into()),
-        },
-    );
+    let event = MetadataEvent::Title("remote task".into());
+    h.event(id, ClientEvent::Metadata { channel, event });
     assert_eq!(h.state().pane(b).expect("remote").title, "remote task");
     assert_eq!(h.state().pane(a).expect("local").title, title);
     for pane in [a, b] {
@@ -267,23 +228,14 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart() {
             owner == id
         );
     }
-    h.event(
-        id,
-        ClientEvent::SessionEnded {
-            session: session(1),
-            reason: ExitReason::Ended,
-        },
-    );
+    let reason = ExitReason::Ended;
+    let session = session(1);
+    h.event(id, ClientEvent::SessionEnded { session, reason });
     assert_eq!(h.saved().pane_server(b), None);
-    assert_eq!(h.state().pane_session(a), Some((LOCAL, session(1))));
+    assert_eq!(h.state().pane_session(a), Some((LOCAL, session)));
     assert!(
-        h.take_work(id)
-            .iter()
-            .any(|(_, w)| matches!(w, Work::References(list) if list.is_empty()))
+        h.sent(id)
+            .any(|w| matches!(w, Work::References(list) if list.is_empty()))
     );
-    assert!(
-        !h.take_work(LOCAL)
-            .iter()
-            .any(|(_, w)| matches!(w, Work::References(_)))
-    );
+    assert!(!sent!(h, Work::References(_)));
 }
