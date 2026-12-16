@@ -45,13 +45,13 @@ authors = ["Saeed Vaziry"]
 publish = false
 
 [workspace.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "98c28c1e581ec1f5cc708b084b0a889e06a7c9e2", default-features = false, features = [
+rune = { git = "https://github.com/anomalyco/rune", rev = "0dedb5283e48ad569c500814c9ad8050afffd8c0", default-features = false, features = [
     "accessibility",
     "metal-backend",
     "native-file-dialog",
     "x11",
 ] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "98c28c1e581ec1f5cc708b084b0a889e06a7c9e2", default-features = false }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "0dedb5283e48ad569c500814c9ad8050afffd8c0", default-features = false }
 serde_json = "1.0"
 
 [workspace.lints.rust]
@@ -124,6 +124,6 @@ libghostty-vt-sys = { path = "vendor/libghostty-vt-sys" }
 core-text = { path = "vendor/core-text" }
 xim-ctext = { path = "vendor/xim-ctext" }
 gpui = { path = "vendor/gpui" }
-wgpu = { git = "https://github.com/anomalyco/rune", rev = "98c28c1e581ec1f5cc708b084b0a889e06a7c9e2" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "98c28c1e581ec1f5cc708b084b0a889e06a7c9e2" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "98c28c1e581ec1f5cc708b084b0a889e06a7c9e2" }
+wgpu = { git = "https://github.com/anomalyco/rune", rev = "0dedb5283e48ad569c500814c9ad8050afffd8c0" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "0dedb5283e48ad569c500814c9ad8050afffd8c0" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "0dedb5283e48ad569c500814c9ad8050afffd8c0" }

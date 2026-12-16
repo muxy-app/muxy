@@ -35,7 +35,7 @@ windows = { version = "0.62", features = ["Win32_System_Console"] }
 [dev-dependencies]
 muxy-desktop-core = { path = "../muxy-desktop-core", features = ["test-support"] }
 muxy-terminal = { path = "../muxy-terminal" }
-procwatch = { git = "https://github.com/anomalyco/rune", rev = "98c28c1e581ec1f5cc708b084b0a889e06a7c9e2" }
+procwatch = { git = "https://github.com/anomalyco/rune", rev = "0dedb5283e48ad569c500814c9ad8050afffd8c0" }
 tempfile = "3"
 
 [lints]
