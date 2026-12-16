@@ -9,6 +9,7 @@ pub(crate) enum MenuTarget {
     Add(ServerId),
     Sort,
     Hosts,
+    Servers,
     Extensions,
     Workspace,
 }

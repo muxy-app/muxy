@@ -215,11 +215,7 @@ impl S {
             return;
         };
         let prompt = &self.windows[&win].prompts[0].1;
-        let password = if let Prompt::Password(epoch) = prompt {
-            Some(*epoch)
-        } else {
-            None
-        };
+        let secure = matches!(prompt, Prompt::Password(_));
         let Some(dialog) = self.dialog(key, prompt) else {
             return;
         };
@@ -232,32 +228,29 @@ impl S {
         ui.presented_tab = Some(key);
         let parent = ui.parent.as_ref().filter(|_| dialog.input.is_none());
         if let Err(error) = ui.tab_dialog.present(dialog, parent, move |d, answer, tx| {
-            if d.model.windows.get(&win).and_then(|ui| ui.presented_tab) != Some(key) {
+            let front = d.model.windows.get(&win).and_then(|u| u.prompts.front());
+            let Some((_, prompt)) = front.filter(|(id, _)| *id == key) else {
                 return;
-            }
+            };
             let reply = match answer {
                 DialogAnswer::Chosen {
                     input: Some(name), ..
-                } => {
-                    if let Some(epoch) = password {
-                        if d.model.server(epoch).is_none() {
-                            Answer::Cancel
-                        } else if let Err(error) = d.runner.passwords.set(epoch.server, name) {
+                } => match prompt {
+                    Prompt::Password(e) if !d.model.epochs().any(|epoch| epoch == *e) => {
+                        Answer::Cancel
+                    }
+                    Prompt::Password(epoch) => match d.runner.passwords.set(epoch.server, name) {
+                        Ok(()) => Answer::Confirm,
+                        Err(error) => {
                             dispatch(d, Msg::EditFailed(EditError::Change(error.to_string())), tx);
                             Answer::Cancel
-                        } else {
-                            Answer::Confirm
                         }
-                    } else {
-                        Answer::Name(name)
-                    }
-                }
+                    },
+                    _ => Answer::Name(name),
+                },
                 DialogAnswer::Chosen { checked, .. } => {
                     if checked
-                        && d.model
-                            .close_request
-                            .as_ref()
-                            .is_some_and(|r| r.window == win && r.dialog == Some(key))
+                        && matches!(prompt, Prompt::Close)
                         && let Err(error) = d.model.settings.set_confirm_running_process(
                             false,
                             &d.runner.state_path.with_file_name("settings.toml"),
@@ -273,7 +266,7 @@ impl S {
         }) {
             out.push(Msg::Answer(win, key, Answer::Cancel).dispatch());
             self.fail(error, out);
-        } else if password.is_some() {
+        } else if secure {
             ui.tab_dialog.secure_input();
         }
     }
@@ -285,7 +278,12 @@ impl S {
     ) -> Option<muxy_ui_next::Dialog> {
         use muxy_ui_next::Dialog;
         let form = |label: std::borrow::Cow<'_, str>, title| {
-            let mut form = Dialog::form(label, tr!("Save"), tr!("Cancel"));
+            let primary = if matches!(prompt, Prompt::NewWorkspace(_)) {
+                tr!("Create")
+            } else {
+                tr!("Save")
+            };
+            let mut form = Dialog::form(label, primary, tr!("Cancel"));
             form.input = Some((title, String::new()));
             form
         };

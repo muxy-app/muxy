@@ -207,30 +207,14 @@ pub(super) fn commands(s: &S, win: Win) -> Vec<PickerRow> {
 }
 
 fn shortcut(s: &S, win: Win, command: Command, id: Id) -> Option<String> {
-    let keys = &s.settings.keymap;
-    if let Some(key) = keys.chord(id) {
+    if let Some(key) = s.settings.keymap.chord(id) {
         return Some(key.to_string());
     }
-    let pane = s.active(win)?;
-    if !matches!(
-        s.state.pane(pane)?.content,
-        muxy_app_core::PaneContent::Terminal { .. }
-    ) {
+    let pane = s.state.pane(s.active(win)?)?;
+    if !matches!(pane.content, muxy_app_core::PaneContent::Terminal { .. }) {
         return None;
     }
-    let bindings = &s.terminal.keybindings;
-    let action = command.terminal_action()?;
-    bindings
-        .chords_for_action(&action)
-        .find(|key| {
-            keys.action(key).is_none()
-                && !s
-                    .settings
-                    .commands
-                    .iter()
-                    .any(|c| keys.binding(&c.shortcut_id()) == Some(*key))
-        })
-        .map(ToString::to_string)
+    s.terminal_shortcut(id, command.terminal_action().as_ref())
 }
 
 fn category(id: Id) -> Cow<'static, str> {
@@ -367,21 +351,15 @@ fn servers(s: &S) -> Vec<PickerRow> {
 }
 
 fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
-    let connected = matches!(
-        s.server_status(id),
-        ServerStatus::Connected | ServerStatus::Connecting
-    );
+    let connect = if s.server_status(id) == ServerStatus::Disconnected {
+        PickerRow::new("connect", tr!("Connect"))
+    } else {
+        PickerRow::new("reconnect", tr!("Reconnect"))
+    };
     let mut rows = vec![
         PickerRow::new("new-tab", tr!("New Tab")),
         PickerRow::new("add-project", tr!("Add Project…")),
-        PickerRow::new(
-            if connected { "reconnect" } else { "connect" },
-            if connected {
-                tr!("Reconnect")
-            } else {
-                tr!("Connect")
-            },
-        ),
+        connect,
     ];
     if s.can_disconnect(id) {
         rows.push(PickerRow::new("disconnect", tr!("Disconnect")));

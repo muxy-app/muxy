@@ -277,7 +277,7 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         let mut build = || footer(s, k, cx, stack, status);
         let menu = matches!(
             s.sidebar.target,
-            Some(MenuTarget::Extensions | MenuTarget::Hosts)
+            Some(MenuTarget::Extensions | MenuTarget::Hosts | MenuTarget::Servers)
         ) && s.sidebar.menu.is_open();
         let footer = if menu {
             build()
@@ -376,9 +376,8 @@ fn footer(
         } else {
             (connecting > 0).then_some(Status::Warning)
         };
-        let button = super::titlebar::button(s, k, ShortcutId::ShowServers, Icon::Globe, name)
-            .key("remote-servers-section");
-        footer.push_child(marked(button, dot, k, cx));
+        let servers = marked(icon(k, Icon::Globe, name), dot, k, cx);
+        footer.push_child(menus::attach(s, stack, servers, MenuTarget::Servers));
     }
     footer.child(
         super::titlebar::button(

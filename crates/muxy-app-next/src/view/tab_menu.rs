@@ -70,79 +70,76 @@ pub(super) fn attach(
 }
 
 fn items(s: &S, project: &Project, tab: &Tab) -> Vec<MenuEntry> {
-    let window = MenuItem::new("detach", tr!("Move to New Window"));
+    use Id::{
+        CloseTabsToTheLeft, CloseTabsToTheRight, MoveTabToNewWindow, NewTabToTheLeft,
+        NewTabToTheRight,
+    };
+    use TabCloseScope::{Left, Other, Right};
+    let active = s.command_tab(Win::Main).is_some_and(|t| t.id == tab.id);
+    let item = |key, title: std::borrow::Cow<'_, str>, action| {
+        let mut row = MenuItem::new(key, title);
+        if active || action == Id::CloseTab {
+            row.shortcut = s.settings.keymap.chord(action).map(ToString::to_string);
+        }
+        row.disabled = match action {
+            Id::CloseOtherTabs => Some(Other),
+            CloseTabsToTheLeft => Some(Left),
+            CloseTabsToTheRight => Some(Right),
+            _ => None,
+        }
+        .is_some_and(|scope| project.closable_tabs(tab.id, scope).is_empty());
+        Item(row)
+    };
     let mut entries = vec![
-        Item(MenuItem::new("new-left", tr!("New Tab to the Left"))),
-        Item(MenuItem::new("new-right", tr!("New Tab to the Right"))),
+        item("new-left", tr!("New Tab to the Left"), NewTabToTheLeft),
+        item("new-right", tr!("New Tab to the Right"), NewTabToTheRight),
         Separator,
-        Item(window),
+        item("detach", tr!("Move to New Window"), MoveTabToNewWindow),
     ];
     entries.extend(destinations(s, project, "move"));
-    entries.extend([Separator, Item(MenuItem::new("rename", tr!("Rename Tab")))]);
+    entries.push(Separator);
+    entries.push(item("rename", tr!("Rename Tab"), Id::RenameTab));
     if tab.custom_title.is_some() {
-        entries.push(Item(MenuItem::new("reset", tr!("Reset Title"))));
+        entries.push(item("reset", tr!("Reset Title"), Id::ResetTabTitle));
     }
     let mut palette = MenuItem::new("color", tr!("Color"));
     let mut default = MenuItem::new("default", tr!("Default"));
     default.mark = Some(MenuMark::Check(tab.color.is_none()));
     palette.submenu.extend([Item(default), Separator]);
     for (name, hex) in PROJECT_COLORS {
-        let mut row = MenuItem::new(hex, translate(name));
-        row.mark = parse_hex(hex).map(MenuMark::Swatch);
-        if tab.color.as_ref().is_some_and(|c| c.as_str() == hex) {
-            row.icon = Some(Icon::Check);
-        }
-        palette.submenu.push(Item(row));
+        let row = MenuItem::new(hex, translate(name));
+        palette.submenu.push(swatch(
+            row,
+            hex,
+            tab.color.as_ref().is_some_and(|c| c.as_str() == hex),
+        ));
     }
+    let pin = if tab.pinned {
+        tr!("Unpin Tab")
+    } else {
+        tr!("Pin Tab")
+    };
     entries.extend([
         Item(palette),
         Separator,
-        Item(MenuItem::new(
-            "pin",
-            if tab.pinned {
-                tr!("Unpin Tab")
-            } else {
-                tr!("Pin Tab")
-            },
-        )),
+        item("pin", pin, Id::ToggleTabPin),
         Separator,
     ]);
     if !tab.pinned {
-        entries.push(Item(MenuItem::new("close", tr!("Close Tab"))));
+        entries.push(item("close", tr!("Close Tab"), Id::CloseTab));
     }
-    for (key, label, scope) in [
-        ("others", tr!("Close Other Tabs"), TabCloseScope::Other),
-        ("left", tr!("Close Tabs to the Left"), TabCloseScope::Left),
-        (
-            "right",
-            tr!("Close Tabs to the Right"),
-            TabCloseScope::Right,
-        ),
-    ] {
-        let mut item = MenuItem::new(key, label);
-        item.disabled = project.closable_tabs(tab.id, scope).is_empty();
-        entries.push(Item(item));
-    }
-    let active = s.command_tab(Win::Main).is_some_and(|t| t.id == tab.id);
-    for entry in &mut entries {
-        let Item(item) = entry else { continue };
-        let id = match item.id.as_str() {
-            "close" => Id::CloseTab,
-            _ if !active => continue,
-            "new-left" => Id::NewTabToTheLeft,
-            "new-right" => Id::NewTabToTheRight,
-            "detach" => Id::MoveTabToNewWindow,
-            "rename" => Id::RenameTab,
-            "reset" => Id::ResetTabTitle,
-            "pin" => Id::ToggleTabPin,
-            "others" => Id::CloseOtherTabs,
-            "left" => Id::CloseTabsToTheLeft,
-            "right" => Id::CloseTabsToTheRight,
-            _ => continue,
-        };
-        item.shortcut = s.settings.keymap.chord(id).map(ToString::to_string);
-    }
+    entries.extend([
+        item("others", tr!("Close Other Tabs"), Id::CloseOtherTabs),
+        item("left", tr!("Close Tabs to the Left"), CloseTabsToTheLeft),
+        item("right", tr!("Close Tabs to the Right"), CloseTabsToTheRight),
+    ]);
     entries
+}
+
+pub(super) fn swatch(mut item: MenuItem, hex: &str, selected: bool) -> MenuEntry {
+    item.mark = parse_hex(hex).map(MenuMark::Swatch);
+    item.icon = selected.then_some(Icon::Check);
+    Item(item)
 }
 
 pub(super) fn destinations(s: &S, project: &Project, key: &str) -> Option<MenuEntry> {

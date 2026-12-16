@@ -461,16 +461,11 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
     let Some((id, row)) = ui.pane_context else {
         return;
     };
-    let Some(tab) = model.command_tab(win) else {
-        return;
-    };
-    let Some(owner) = model.state.pane_project(id) else {
+    let Some((tab, owner)) = model.command_tab(win).zip(model.state.pane_project(id)) else {
         return;
     };
     let floating = tab.floating();
-    let proxy = model.state.pane(id).is_some_and(|p| p.proxy);
-    let setup = !proxy && model.proxy.is_none();
-    let entries = pane_items(model, owner, tab, id, setup, proxy);
+    let (entries, restart) = pane_items(model, owner, tab, id);
     let menu = Menu {
         key: "pane-menu",
         name: &tr!("Terminal"),
@@ -486,10 +481,9 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
             if d.model.active(win) == Some(id) {
                 tx.focus(format!("pane-{id}"), false);
                 if action == "proxy" {
-                    let msg = if setup {
-                        Msg::Route(tr!("Proxy").into_owned())
-                    } else {
-                        Msg::Session(win, SessionCmd::Restart(id, !proxy))
+                    let msg = match restart {
+                        Some(on) => Msg::Session(win, SessionCmd::Restart(id, on)),
+                        None => Msg::Route(tr!("Proxy").into_owned()),
                     };
                     dispatch(d, msg, tx);
                 } else if floating && action == Id::MoveTabToMainWindow.name() {
@@ -512,9 +506,7 @@ fn pane_items(
     owner: &muxy_app_core::Project,
     tab: &Tab,
     id: PaneId,
-    setup: bool,
-    proxy: bool,
-) -> Vec<muxy_ui_next::MenuEntry> {
+) -> (Vec<muxy_ui_next::MenuEntry>, Option<bool>) {
     use muxy_app_core::ProjectStatus;
     use muxy_core::shortcuts::ShortcutId as Id;
     use muxy_ui_next::{
@@ -529,6 +521,7 @@ fn pane_items(
         item.shortcut = model.pane_shortcut(action);
         Item(item)
     };
+    let can_equalize = !missing && split;
     let zoom = if tab.zoomed == Some(id) {
         tr!("Restore Pane")
     } else {
@@ -543,11 +536,7 @@ fn pane_items(
         item(Id::SplitRight, tr!("Split Right"), !missing),
         item(Id::SplitDown, tr!("Split Down"), !missing),
         item(Id::ToggleZoomPane, zoom, split || tab.zoomed.is_some()),
-        item(
-            Id::EqualizeSplits,
-            tr!("Equalize Splits"),
-            !missing && split,
-        ),
+        item(Id::EqualizeSplits, tr!("Equalize Splits"), can_equalize),
         Separator,
     ];
     let float = tab.window.as_ref().and_then(|w| w.floating());
@@ -589,6 +578,8 @@ fn pane_items(
     if !missing {
         entries.extend(super::tab_menu::destinations(model, owner, "projects"));
     }
+    let proxy = model.state.pane(id).is_some_and(|p| p.proxy);
+    let setup = !proxy && model.proxy.is_none();
     let mut restart = MenuItem::new(
         "proxy",
         if setup {
@@ -610,5 +601,5 @@ fn pane_items(
             !missing && (!tab.pinned || split),
         ),
     ]);
-    entries
+    (entries, (!setup).then_some(!proxy))
 }

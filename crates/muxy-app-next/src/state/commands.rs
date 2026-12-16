@@ -26,30 +26,37 @@ impl S {
             Id::Paste => Some(TerminalAction::Paste),
             Id::SelectAll => Some(TerminalAction::SelectAll),
             Id::MovePaneToNewTab
+            | Id::MoveTabToMainWindow
             | Id::ShowFloatingTerminalInAllProjects
             | Id::ShowFloatingTerminalInItsProject => return None,
             _ => None,
         };
+        self.terminal_shortcut(id, action.as_ref())
+    }
+
+    pub(super) fn terminal_shortcut(
+        &self,
+        id: Id,
+        action: Option<&TerminalAction>,
+    ) -> Option<String> {
         let keys = &self.settings.keymap;
         let bindings = &self.terminal.keybindings;
-        keys.chord(id)
-            .filter(|key| {
-                bindings
-                    .bindings
-                    .get(*key)
-                    .is_none_or(|v| Some(v) == action.as_ref())
-            })
-            .or_else(|| {
-                bindings.chords_for_action(action.as_ref()?).find(|key| {
-                    bindings.bindings.contains_key(*key)
-                        || (keys.action(key).is_none()
-                            && !self
-                                .settings
-                                .commands
-                                .iter()
-                                .any(|c| keys.binding(&c.shortcut_id()) == Some(*key)))
-                })
-            })
+        let custom = &self.settings.commands;
+        let explicit = &bindings.bindings;
+        if let Some(key) = keys.chord(id)
+            && explicit.get(key).is_none_or(|v| Some(v) == action)
+        {
+            return Some(key.to_string());
+        }
+        let taken = |key| {
+            keys.action(key).is_some()
+                || custom
+                    .iter()
+                    .any(|c| keys.binding(&c.shortcut_id()) == Some(key))
+        };
+        bindings
+            .chords_for_action(action?)
+            .find(|k| explicit.contains_key(*k) || !taken(k))
             .map(ToString::to_string)
     }
 

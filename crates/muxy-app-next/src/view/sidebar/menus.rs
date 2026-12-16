@@ -1,6 +1,6 @@
 use super::{
-    Action, Cursor, Desktop, El, Icon, MenuTarget, Msg, OverlayStack, ProjectCmd, ProjectOrder,
-    ProjectStatus, S, ServerId, ServerStatus, Win, dispatch, parse_hex, tr,
+    Action as A, Cursor, Desktop, El, Icon, MenuTarget, Msg, OverlayStack, ProjectCmd,
+    ProjectOrder, ProjectStatus, S, ServerId, ServerStatus, Win, dispatch, tr,
 };
 use crate::state::{messages::ServerCmd, tabs::TabCmd};
 use Msg::Sidebar;
@@ -37,6 +37,7 @@ pub(super) fn attach(
         MenuTarget::Project(id, child) => (format!("project-{id}-{child}"), tr!("Project")),
         MenuTarget::Extensions => ("sidebar-extensions".into(), tr!("Extensions")),
         MenuTarget::Workspace => ("workspace-filter".into(), tr!("Workspaces")),
+        MenuTarget::Servers => ("remote-servers-section".into(), tr!("Servers")),
         MenuTarget::Hosts => ("server-filter".into(), tr!("Servers")),
         MenuTarget::Sort => ("project-sort".into(), tr!("Sort Projects")),
         MenuTarget::Server(id) => (format!("server-{id}"), tr!("Server")),
@@ -76,7 +77,7 @@ pub(super) fn attach(
         |d| &mut d.model.sidebar.menu,
         move |d, key, tx| {
             if let Some(msg) = actions.borrow_mut().remove(key) {
-                if matches!(msg, Sidebar(Action::Server(_))) {
+                if matches!(msg, Sidebar(A::Server(_))) {
                     open(d, target, None);
                 }
                 dispatch(d, msg, tx);
@@ -88,44 +89,36 @@ pub(super) fn attach(
 struct Actions<'a>(&'a S, std::collections::HashMap<String, Msg>);
 
 impl Actions<'_> {
+    fn row(&mut self, label: impl Into<String>, msg: Msg) -> MenuEntry {
+        Item(self.item(label, msg))
+    }
     fn item(&mut self, label: impl Into<String>, msg: Msg) -> MenuItem {
+        use ProjectCmd::{CopyPath, Remove, RevealPath};
         let s = self.0;
-        let current = s.state.current_project_id();
+        let current = |id| s.state.current_project_id() == Some(id);
+        let server = current_server(s);
         let shortcut = match &msg {
             Msg::Command(_, cmd) => cmd.shortcut,
-            Sidebar(Action::Folder(server))
-                if s.state
-                    .current_project()
-                    .map_or_else(ServerId::local, |p| p.server_id)
-                    == *server =>
-            {
-                Some(Id::AddProject)
-            }
-            Sidebar(Action::Focus(id)) if id.is_none() || *id == s.current_parent() => {
+            Sidebar(A::Folder(id)) if server == *id => Some(Id::AddProject),
+            Sidebar(A::Focus(id)) if id.is_none() || *id == s.current_parent() => {
                 Some(Id::ToggleProjectFocus)
             }
-            Sidebar(Action::NewWorkspace(None)) => Some(Id::NewWorkspace),
-            Sidebar(Action::Sessions(_)) => Some(Id::ExistingTerminals),
-            Sidebar(Action::Worktrees(id)) if Some(*id) == s.current_parent() => {
+            Sidebar(A::NewWorkspace(None)) => Some(Id::NewWorkspace),
+            Sidebar(A::Sessions(_)) => Some(Id::ExistingTerminals),
+            Sidebar(A::Worktrees(id)) if Some(*id) == s.current_parent() => {
                 Some(Id::ToggleWorktrees)
             }
-            Sidebar(Action::Rename(id)) if Some(*id) == current => Some(Id::RenameProject),
-            Msg::Layouts(id) if Some(*id) == current => Some(Id::ApplyLayout),
-            Msg::Tab(_, TabCmd::In(id)) if Some(*id) == current => Some(Id::NewTab),
-            Msg::Project(_, ProjectCmd::RevealPath(id)) if Some(*id) == current => {
-                Some(Id::RevealProject)
-            }
-            Msg::Project(_, ProjectCmd::CopyPath(id)) if Some(*id) == current => {
-                Some(Id::CopyProjectPath)
-            }
-            Msg::Project(_, ProjectCmd::Remove(id)) if Some(*id) == current => {
-                Some(Id::RemoveProject)
-            }
+            Sidebar(A::Rename(id)) if current(*id) => Some(Id::RenameProject),
+            Msg::Layouts(id) if current(*id) => Some(Id::ApplyLayout),
+            Msg::Tab(_, TabCmd::In(id)) if current(*id) => Some(Id::NewTab),
+            Msg::Project(_, RevealPath(id)) if current(*id) => Some(Id::RevealProject),
+            Msg::Project(_, CopyPath(id)) if current(*id) => Some(Id::CopyProjectPath),
+            Msg::Project(_, Remove(id)) if current(*id) => Some(Id::RemoveProject),
             _ => None,
         };
         let key = match msg {
             Msg::Tab(_, TabCmd::In(_)) => "new-terminal".into(),
-            Sidebar(Action::Server(id)) => format!("host-{id}"),
+            Sidebar(A::Server(id)) => format!("host-{id}"),
             _ => shortcut.map_or_else(|| self.1.len().to_string(), |id| id.name().to_owned()),
         };
         self.1.insert(key.clone(), msg);
@@ -136,14 +129,14 @@ impl Actions<'_> {
         item
     }
 
-    fn check(&mut self, name: impl Into<String>, action: Action, on: bool) -> MenuEntry {
+    fn check(&mut self, name: impl Into<String>, action: A, on: bool) -> MenuEntry {
         let mut item = self.item(name, Sidebar(action));
         item.mark = Some(MenuMark::Check(on));
         Item(item)
     }
 
     fn add(&mut self, s: &S, id: ServerId) -> Vec<MenuEntry> {
-        let mut menu = vec![Item(self.item(tr!("Folder…"), Sidebar(Action::Folder(id))))];
+        let mut menu = vec![self.row(tr!("Folder…"), Sidebar(A::Folder(id)))];
         let mut removed = MenuItem::new("removed", tr!("Recently Removed"));
         for (i, p) in s.state.removed_projects().iter().enumerate() {
             if p.server_id == id
@@ -156,7 +149,7 @@ impl Actions<'_> {
             {
                 removed
                     .submenu
-                    .push(Item(self.item(&p.name, project(ProjectCmd::Restore(i)))));
+                    .push(self.row(&p.name, project(ProjectCmd::Restore(i))));
             }
         }
         if !removed.submenu.is_empty() {
@@ -179,8 +172,31 @@ impl Actions<'_> {
                     ),
                 ] {
                     if let Some(cmd) = crate::commands::all().find(|c| c.shortcut == Some(id)) {
-                        items.push(Item(self.item(name, cmd.message(Win::Main))));
+                        items.push(self.row(name, cmd.message(Win::Main)));
                     }
+                }
+            }
+            MenuTarget::Servers => {
+                if s.settings.servers.is_empty() {
+                    items.push(MenuEntry::Heading(
+                        tr!("No remote servers yet.").into_owned(),
+                    ));
+                }
+                for id in s.known_servers().into_iter().skip(1) {
+                    let mut row = MenuItem::new(id.to_string(), super::server_name(s, id));
+                    row.submenu = self.server(id);
+                    items.push(Item(row));
+                }
+                items.push(Separator);
+                for (name, icon) in [
+                    (tr!("Add Server…"), Icon::Plus),
+                    (tr!("Pair with Link…"), Icon::Globe),
+                    (tr!("Copy My Pair Link"), Icon::Network),
+                    (tr!("Manage Servers…"), Icon::Settings),
+                ] {
+                    let mut row = self.route(name);
+                    row.icon = Some(icon);
+                    items.push(Item(row));
                 }
             }
             MenuTarget::Hosts => {
@@ -188,14 +204,14 @@ impl Actions<'_> {
                     (HostFilter::All, tr!("All Servers"), Icon::Layers),
                     (HostFilter::Online, tr!("Online Servers"), Icon::Activity),
                 ] {
-                    let mut row = self.item(name, Sidebar(Action::Filter(id)));
+                    let mut row = self.item(name, Sidebar(A::Filter(id)));
                     row.mark = Some(MenuMark::Check(a.sidebar_hosts == id));
                     row.icon = Some(icon);
                     items.push(Item(row));
                 }
                 items.push(Separator);
                 for id in s.known_servers() {
-                    let mut row = self.item(super::server_name(s, id), Sidebar(Action::Server(id)));
+                    let mut row = self.item(super::server_name(s, id), Sidebar(A::Server(id)));
                     row.mark = Some(MenuMark::Checkbox(s.server_shown(id)));
                     row.icon = Some(Icon::Server);
                     items.push(Item(row));
@@ -209,11 +225,7 @@ impl Actions<'_> {
                     (tr!("Recently Active"), ProjectOrder::RecentlyActive),
                     (tr!("Date Added"), ProjectOrder::DateAdded),
                 ] {
-                    items.push(self.check(
-                        name,
-                        Action::Sort(order),
-                        a.sidebar_project_order == order,
-                    ));
+                    items.push(self.check(name, A::Sort(order), a.sidebar_project_order == order));
                 }
             }
             MenuTarget::Add(id) => return self.add(s, id),
@@ -232,12 +244,12 @@ impl Actions<'_> {
         let (active, update) = s.server_controls(id);
         let control = active && status == Connected;
         let local = id.is_local();
-        let mut add = self.item(tr!("Add Project…"), Sidebar(Action::Folder(id)));
+        let mut add = self.item(tr!("Add Project…"), Sidebar(A::Folder(id)));
         if !local {
             add.shortcut = None;
         }
         let mut rows = vec![
-            Item(self.item(tr!("New Tab"), Msg::Tab(Win::Main, TabCmd::Home(id, None)))),
+            self.row(tr!("New Tab"), Msg::Tab(Win::Main, TabCmd::Home(id, None))),
             Item(add),
             Separator,
         ];
@@ -256,11 +268,9 @@ impl Actions<'_> {
             } else {
                 (tr!("Reconnect"), ServerCmd::Reconnect(id))
             };
-            rows.push(Item(self.item(label, Msg::Server(cmd))));
+            rows.push(self.row(label, Msg::Server(cmd)));
             if s.can_disconnect(id) {
-                rows.push(Item(
-                    self.item(tr!("Disconnect"), Msg::Server(ServerCmd::Disconnect(id))),
-                ));
+                rows.push(self.row(tr!("Disconnect"), Msg::Server(ServerCmd::Disconnect(id))));
             }
             rows.push(Item(self.route(tr!("Edit…"))));
             let mut groups = MenuItem::new("groups", tr!("Move to Group"));
@@ -286,7 +296,7 @@ impl Actions<'_> {
             for (label, restart) in [(tr!("Restart Server…"), true), (tr!("Stop Server…"), false)]
             {
                 if !restart || !paired {
-                    let mut row = self.item(label, Sidebar(Action::ConfirmServer(id, restart)));
+                    let mut row = self.item(label, Sidebar(A::ConfirmServer(id, restart)));
                     row.disabled = !control;
                     rows.push(Item(row));
                 }
@@ -318,41 +328,30 @@ impl Actions<'_> {
         let mut items = Vec::new();
 
         let checked = |id| !a.sidebar_focus && s.state.window().workspace == id;
-        items.push(self.check(tr!("All Projects"), Action::Workspace(None), checked(None)));
+        items.push(self.check(tr!("All Projects"), A::Workspace(None), checked(None)));
         for w in s.state.workspaces() {
-            items.push(self.check(&w.name, Action::Workspace(Some(w.id)), checked(Some(w.id))));
+            items.push(self.check(&w.name, A::Workspace(Some(w.id)), checked(Some(w.id))));
         }
         if s.current_parent().is_some() {
             items.push(Separator);
             items.push(self.check(
                 tr!("Focus Current Project"),
-                Action::Focus(s.current_parent()),
+                A::Focus(s.current_parent()),
                 a.sidebar_focus,
             ));
         }
         if a.sidebar_focus {
             let mut add = MenuItem::new("add", tr!("Add Project"));
-            add.submenu = self.add(
-                s,
-                s.state
-                    .current_project()
-                    .map_or_else(ServerId::local, |p| p.server_id),
-            );
+            add.submenu = self.add(s, current_server(s));
             items.extend([Separator, Item(add)]);
         }
         items.extend([
             Separator,
-            Item(self.item(tr!("New Workspace…"), Sidebar(Action::NewWorkspace(None)))),
+            self.row(tr!("New Workspace…"), Sidebar(A::NewWorkspace(None))),
         ]);
         if let Some(w) = s.state.active_workspace() {
-            items.push(Item(self.item(
-                tr!("Rename Workspace…"),
-                Sidebar(Action::RenameWorkspace(w.id)),
-            )));
-            items.push(Item(self.item(
-                tr!("Delete Workspace…"),
-                Sidebar(Action::DeleteWorkspace(w.id)),
-            )));
+            items.push(self.row(tr!("Rename Workspace…"), Sidebar(A::RenameWorkspace(w.id))));
+            items.push(self.row(tr!("Delete Workspace…"), Sidebar(A::DeleteWorkspace(w.id))));
         }
         items
     }
@@ -366,28 +365,26 @@ impl Actions<'_> {
         let available = p.status() == ProjectStatus::Available;
         if available {
             items.extend([
-                Item(self.item(tr!("New Terminal Tab"), Msg::Tab(Win::Main, TabCmd::In(id)))),
-                Item(self.item(tr!("Existing Terminals…"), Sidebar(Action::Sessions(id)))),
-                Item(self.item(tr!("Apply Layout…"), Msg::Layouts(id))),
+                self.row(tr!("New Terminal Tab"), Msg::Tab(Win::Main, TabCmd::In(id))),
+                self.row(tr!("Existing Terminals…"), Sidebar(A::Sessions(id))),
+                self.row(tr!("Apply Layout…"), Msg::Layouts(id)),
             ]);
             if !child {
                 self.parent(s, p, &mut items);
             } else if !primary {
                 items.extend([
                     Separator,
-                    Item(self.item(tr!("Rename Worktree…"), Sidebar(Action::Rename(id)))),
+                    self.row(tr!("Rename Worktree…"), Sidebar(A::Rename(id))),
                 ]);
             }
             items.push(Separator);
             if p.server_id.is_local() {
-                items.push(Item(self.item(
+                items.push(self.row(
                     muxy_desktop_core::opener::reveal_label(),
                     project(ProjectCmd::RevealPath(id)),
-                )));
+                ));
             }
-            items.push(Item(
-                self.item(tr!("Copy Path"), project(ProjectCmd::CopyPath(id))),
-            ));
+            items.push(self.row(tr!("Copy Path"), project(ProjectCmd::CopyPath(id))));
         }
         if !primary && !s.state.server_requires_project(id) {
             if available {
@@ -422,69 +419,74 @@ impl Actions<'_> {
         };
         items.extend([
             Separator,
-            Item(self.item(name, Sidebar(Action::Focus(focus)))),
+            self.row(name, Sidebar(A::Focus(focus))),
             Separator,
-            Item(self.item(tr!("Rename…"), Sidebar(Action::Rename(id)))),
+            self.row(tr!("Rename…"), Sidebar(A::Rename(id))),
         ]);
         let mut icons = MenuItem::new("icons", tr!("Icon"));
         if muxy_ui_next::symbols::PROJECT_ICONS {
-            icons.submenu.push(Item(
-                self.item(tr!("Choose Icon…"), Sidebar(Action::Symbols(id))),
-            ));
+            icons
+                .submenu
+                .push(self.row(tr!("Choose Icon…"), Sidebar(A::Symbols(id))));
         }
-        icons.submenu.push(Item(
-            self.item(tr!("Set Logo…"), project(ProjectCmd::PickLogo(id))),
-        ));
+        icons
+            .submenu
+            .push(self.row(tr!("Set Logo…"), project(ProjectCmd::PickLogo(id))));
         if p.logo.is_some() {
-            icons.submenu.push(Item(self.item(
+            icons.submenu.push(self.row(
                 tr!("Remove Logo"),
                 project(ProjectCmd::Edit(id, ProjectPatch::Logo(None))),
-            )));
+            ));
         }
         let mut colors = MenuItem::new("colors", tr!("Color"));
         for (name, hex) in PROJECT_COLORS {
-            let mut item = self.item(
+            let item = self.item(
                 muxy_core::l10n::translate(name),
                 project(ProjectCmd::Edit(id, ProjectPatch::Color(hex.into()))),
             );
-            item.mark = parse_hex(hex).map(MenuMark::Swatch);
-            item.icon = (hex == p.color.as_str()).then_some(Icon::Check);
-            colors.submenu.push(Item(item));
+            colors.submenu.push(crate::view::tab_menu::swatch(
+                item,
+                hex,
+                hex == p.color.as_str(),
+            ));
         }
         let mut spaces = MenuItem::new("spaces", tr!("Workspaces"));
         for w in s.state.workspaces() {
-            spaces.submenu.push(self.check(
-                &w.name,
-                Action::Member(w.id, id),
-                w.projects.contains(&id),
-            ));
+            spaces
+                .submenu
+                .push(self.check(&w.name, A::Member(w.id, id), w.projects.contains(&id)));
         }
         if !spaces.submenu.is_empty() {
             spaces.submenu.push(Separator);
         }
-        spaces.submenu.push(Item(self.item(
-            tr!("New Workspace…"),
-            Sidebar(Action::NewWorkspace(Some(id))),
-        )));
+        spaces
+            .submenu
+            .push(self.row(tr!("New Workspace…"), Sidebar(A::NewWorkspace(Some(id)))));
         items.extend([Item(icons), Item(colors), Item(spaces)]);
         if s.tracks_worktrees(id) {
             let mut trees = MenuItem::new("worktrees", tr!("Worktrees"));
             let on = s.trees_visible(id);
             trees
                 .submenu
-                .push(self.check(tr!("Show Worktrees"), Action::Worktrees(id), on));
+                .push(self.check(tr!("Show Worktrees"), A::Worktrees(id), on));
             if on {
                 trees.submenu.extend([
                     Separator,
-                    Item(self.item(
+                    self.row(
                         tr!("New Worktree…"),
                         Msg::Worktree(Win::Main, id, Id::NewWorktree),
-                    )),
+                    ),
                 ]);
             }
             items.extend([Separator, Item(trees)]);
         }
     }
+}
+
+fn current_server(s: &S) -> ServerId {
+    s.state
+        .current_project()
+        .map_or_else(ServerId::local, |p| p.server_id)
 }
 
 fn project(cmd: ProjectCmd) -> Msg {
