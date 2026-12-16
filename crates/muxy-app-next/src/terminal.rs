@@ -204,6 +204,7 @@ impl Appearance {
 struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
+    header: Option<rune::Color>,
     pictures: Vec<Picture>,
     marks: Vec<Marks>,
     frame: Option<Frame>,
@@ -229,6 +230,7 @@ impl PanePaint {
             cache: RefCell::new(Cache {
                 appearance,
                 rows: Rows::default(),
+                header: None,
                 pictures: Vec::new(),
                 marks: Vec::new(),
                 frame: None,
@@ -334,7 +336,22 @@ impl PanePaint {
                 |i, r| build(i, r, &Marks::default()),
             );
         }
-        self.region.invalidate() && !resized && !overlay_changed
+        let header = cache
+            .rows
+            .header_background(self.size, &cache.appearance.palette);
+        let changed = std::mem::replace(&mut cache.header, header) != header;
+        self.region.invalidate() && !resized && !overlay_changed && !changed
+    }
+
+    pub(crate) fn header_colors(&self) -> [rune::Color; 2] {
+        let cache = self.cache.borrow();
+        let palette = &cache.appearance.palette;
+        let bg = cache.header.unwrap_or(palette.background);
+        let fg = muxy_ui_next::theme::terminal::readable_on(
+            bg,
+            [palette.foreground, palette.background],
+        );
+        [bg, fg]
     }
 
     pub(crate) fn shift(&self) -> f32 {
@@ -379,6 +396,7 @@ impl PanePaint {
             {
                 cache.builds += cache.rows.0.len();
             }
+            cache.header = cache.rows.header_background(self.size, &appearance.palette);
             self.region.invalidate();
         }
         if cache.frame.replace(frame) != Some(frame) {

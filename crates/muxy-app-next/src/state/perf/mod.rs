@@ -27,16 +27,8 @@ fn measure() -> Result<()> {
     if cfg!(debug_assertions) || !profile.join("perf-next").is_file() {
         return Err("use scripts/perf-next".into());
     }
-    let (mut bench, handle, mut channels, requests) = window(side)?;
     let key = name == "key";
-    if key {
-        let model = &bench.runtime().state.model;
-        let pane = model.active(super::Win::Main).ok_or("no active pane")?;
-        let focus = format!("pane-{pane}");
-        handle.update(move |_, tx| tx.focus(focus, false));
-        channels.retain(|c| Some(*c) == model.pane_runtime[&pane].live());
-        assert_eq!(channels.len(), 1);
-    }
+    let (mut bench, handle, channels, requests) = prepare(side, key)?;
     let stream = Stream::new(match name.as_str() {
         "idle" | "rebuild" => "emoji",
         "divider" => "htop",
@@ -127,6 +119,19 @@ fn measure() -> Result<()> {
     writeln!(out, "{}", rss()?)?;
     out.flush()?;
     Ok(())
+}
+
+fn prepare(side: u16, key: bool) -> Result<Window> {
+    let (bench, handle, mut channels, requests) = window(side)?;
+    if key {
+        let model = &bench.runtime().state.model;
+        let pane = model.active(super::Win::Main).ok_or("no active pane")?;
+        let focus = format!("pane-{pane}");
+        handle.update(move |_, tx| tx.focus(focus, false));
+        channels.retain(|c| Some(*c) == model.pane_runtime[&pane].live());
+        assert_eq!(channels.len(), 1);
+    }
+    Ok((bench, handle, channels, requests))
 }
 
 fn begin_drag(

@@ -384,7 +384,9 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
         s.forget_listings(epoch.server);
     }
     let previous = std::mem::replace(&mut s.state, candidate);
-    s.split_transition(&previous, out);
+    if !matches!(then, Then::Attach(..) | Then::Bound(..)) {
+        s.split_transition(&previous, out);
+    }
     match then {
         Then::SaveOnly => {}
         Then::Quit => out.push(Effect::Quit),

@@ -1,7 +1,7 @@
 use muxy_app_core::{Axis, Branch, Layout};
 use rune::{Cursor, Orientation, Phase, el};
 
-use super::*;
+use super::{Cx, Desktop, El, Kit, Metrics, Msg, TabCmd, Win, dispatch, tr};
 use crate::state::tabs::SplitOwner;
 
 pub(super) fn tree<L: Copy>(
@@ -80,16 +80,16 @@ impl Tree<'_> {
         }
     }
 
-    fn grip(&mut self, bounds: [f32; 4], i: usize, ratio: f32, space: f32) {
+    fn grip(&mut self, bounds: [f32; 4], axis: usize, ratio: f32, space: f32) {
         let [x, y, w, h] = bounds;
-        let m = self.k.ext::<Metrics>();
+        let metrics = self.k.ext::<Metrics>();
         let mut hit = bounds;
-        hit[i] -= (m.resize_handle_hit_area() - hit[i + 2]) * 0.5;
-        hit[i + 2] = m.resize_handle_hit_area();
+        hit[axis] -= (metrics.resize_handle_hit_area() - hit[axis + 2]) * 0.5;
+        hit[axis + 2] = metrics.resize_handle_hit_area();
         let owner = self.owner;
         let path = self.path.clone();
         let key = format!("divider-{}-{path:?}", owner.key());
-        let (orientation, cursor) = if i == 0 {
+        let (orientation, cursor) = if axis == 0 {
             (Orientation::Vertical, Cursor::ResizeEw)
         } else {
             (Orientation::Horizontal, Cursor::ResizeNs)
@@ -115,7 +115,7 @@ impl Tree<'_> {
                     Phase::Down => drag.set_data_xy([ratio, space]),
                     Phase::Move => {
                         let [start, extent] = drag.data_xy();
-                        let next = start + [drag.dx, drag.dy][i] / extent;
+                        let next = start + [drag.dx, drag.dy][axis] / extent;
                         let cmd = TabCmd::Divider(owner, path.clone(), next);
                         dispatch(d, Msg::Tab(Win::Main, cmd), tx);
                     }

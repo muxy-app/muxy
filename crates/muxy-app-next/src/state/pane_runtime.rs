@@ -186,6 +186,25 @@ impl S {
         }
     }
 
+    pub(crate) fn header_text(&self, pane: &muxy_app_core::Pane) -> (String, Option<String>) {
+        use muxy_app_core::title::{derive_for_header, directory_for_header};
+
+        let Some(p) = self.pane_runtime.get(&pane.id) else {
+            return (pane.title.clone(), None);
+        };
+        let Some(dir) = &p.directory else {
+            return (pane.title.clone(), None);
+        };
+        let title = if p.process.is_some() || !p.title.trim().is_empty() {
+            derive_for_header(&p.title, p.process.as_ref(), dir)
+        } else {
+            pane.title.clone()
+        };
+        let folder = directory_for_header(dir, self.state.pane_home(pane.id).as_deref())
+            .filter(|s| !title.ends_with(s));
+        (title, folder)
+    }
+
     pub(crate) fn frame(&self, id: PaneId) -> Option<Frame> {
         self.pane_runtime.get(&id)?.viewport
     }

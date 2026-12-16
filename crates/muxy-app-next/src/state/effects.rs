@@ -299,7 +299,7 @@ impl Runner {
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
             Effect::FocusField(key) => tx.focus(key, false),
             Effect::Copy(text) => tx.copy(text),
-            Effect::TerminalMenu(id, at, row) => terminal_menu(id, at, row, tx),
+            Effect::TerminalMenu(id, at, row) => terminal_menu(model, id, at, row, tx),
             Effect::Primary(id) => primary(id, None, tx),
             Effect::PastePrimary(id, epoch, channel) => primary(id, Some((epoch, channel)), tx),
             #[cfg(target_os = "macos")]
@@ -375,8 +375,7 @@ impl Runner {
                     snapshot.project, snapshot.active
                 ),
             ),
-            Effect::AnimateSplit => tx.animated(),
-            Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
+            Effect::AnimateSplit | Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }
         None
     }
@@ -421,12 +420,30 @@ fn primary(id: PaneId, paste: Option<(Epoch, muxy_protocol::ChannelId)>, tx: &mu
     }
 }
 
-fn terminal_menu(id: PaneId, [x, y]: [f32; 2], row: Option<isize>, tx: &mut Tx) {
+pub(crate) fn terminal_menu(
+    model: &S,
+    id: PaneId,
+    [x, y]: [f32; 2],
+    row: Option<isize>,
+    tx: &mut Tx,
+) {
     use muxy_core::shortcuts::ShortcutId as Id;
-    let items = [Id::Copy, Id::Paste, Id::SelectAll, Id::SelectCommandOutput]
-        .into_iter()
-        .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
-        .map(|c| rune::PopupItem::new(c.id(), c.title()));
+    let split = model.main_tab().is_some_and(|t| t.panes.len() > 1);
+    let closable = model.main_tab().is_some_and(|t| !t.pinned || split);
+    let items = [
+        Id::Copy,
+        Id::Paste,
+        Id::SelectAll,
+        Id::SelectCommandOutput,
+        Id::SplitRight,
+        Id::SplitDown,
+    ]
+    .into_iter()
+    .chain(split.then_some(Id::ToggleZoomPane))
+    .chain(split.then_some(Id::EqualizeSplits))
+    .chain(closable.then_some(Id::ClosePane))
+    .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
+    .map(|c| rune::PopupItem::new(c.id(), c.title()));
     tx.popup_menu(
         rune::PopupMenu::new().items(items),
         (x, y),
@@ -502,6 +519,10 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             && crate::desktop::primary(tx)
         {
             tx.focus(format!("pane-{id}"), false);
+        }
+        if matches!(effect, Effect::AnimateSplit) {
+            tx.animated();
+            continue;
         }
         if matches!(effect, Effect::Quit) {
             d.paint.clear();

@@ -155,6 +155,6 @@ fn close_discards_only_its_session_then_removes_the_empty_tab() {
     assert_eq!(h.saved().pending_discards(LOCAL), [session(43)]);
     assert!(!h.desktop.model.pane_runtime.contains_key(&right));
     h.session(Close(left));
-    assert!(h.current().tabs.is_empty());
+    assert_eq!(h.current().tabs.len(), 0);
     assert!(discarded(&mut h, session(42)));
 }

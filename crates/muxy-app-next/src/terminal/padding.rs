@@ -171,7 +171,6 @@ fn extend(runs: &[Run], cols: u16, palette: &Palette) -> bool {
 }
 
 impl Rows {
-    #[allow(dead_code, reason = "Pane headers use the dominant edge colour in P09")]
     pub(super) fn header_background(&self, size: Size, palette: &Palette) -> Option<Color> {
         let rows = &self.0[..self.0.len().min(usize::from(size.rows))];
         let mut counts = Vec::new();

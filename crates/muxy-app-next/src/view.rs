@@ -1,3 +1,4 @@
+mod pane_header;
 mod splits;
 mod status_bar;
 
@@ -276,32 +277,19 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                     .child(bar)
                     .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
             }
-            if terminal && d.model.settings.appearance.pane_headers {
-                let height = k.ext::<Metrics>().control_large();
-                let header = row().w_full().h(height).fill(k.c.bg_base);
-                host = col()
-                    .w_full()
-                    .h_full()
-                    .child(bell(header, k, d.model.bells.contains(&id)))
-                    .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
-            }
+            return pane_header::frame(d, k, cx, tab, pane, host, animated);
         }
-        let frame = col()
-            .key(format!("frame-{id}"))
-            .w_full()
-            .h_full()
-            .clip_rounded(0.0);
-        let frame = if animated {
-            motion::Token::Standard.apply(frame, cx).motion_snaps()
-        } else {
-            frame
-        };
-        frame.child(host.instant_changes())
+        host
     };
     let root = col()
         .role("tabpanel")
         .label(tab.title(d.model.state.window().active_pane))
         .clip_rounded(0.0);
+    let root = if d.model.terminal.options.background_opacity.is_none() {
+        root.fill(k.c.bg_base)
+    } else {
+        root
+    };
     let owner = SplitOwner::Tab(tab.id);
     if let Some(id) = tab.zoomed {
         let m = k.ext::<Metrics>();

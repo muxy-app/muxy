@@ -1,0 +1,204 @@
+use muxy_app_core::{Direction, Pane};
+use muxy_ui_next::{Size, theme::terminal::UNFOCUSED_DIM};
+use rune::{Color, Tx, el, memo, row_reverse};
+
+use super::{
+    Button, ButtonKind, Cx, Desktop, El, Icon, Kit, Metrics, Msg, PaneContent, PaneId, S, Tab,
+    TabCmd, Text, Win, col, dispatch, motion, row, terminal, tr,
+};
+use crate::state::{effects::terminal_menu, input::focus, messages::SessionCmd};
+
+pub(super) fn frame(
+    d: &Desktop,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    tab: &Tab,
+    pane: &Pane,
+    host: El,
+    animated: bool,
+) -> El {
+    let id = pane.id;
+    let active = d.model.active(Win::Main);
+    let focused = active == Some(id);
+    let zoomed = tab.zoomed == Some(id);
+    let terminal = matches!(pane.content, PaneContent::Terminal { .. });
+    let kind = match pane.content {
+        PaneContent::Terminal { .. } => tr!("Terminal"),
+        PaneContent::Settings => tr!("Settings"),
+        PaneContent::Servers => tr!("Servers"),
+        PaneContent::Browser(_) => tr!("Browser"),
+        PaneContent::Webview(_) => tr!("Extension"),
+    };
+    let name = if pane.title.is_empty() || pane.title == kind {
+        kind
+    } else {
+        tr!("%@: %@", kind.as_ref(), &pane.title)
+    };
+    let mut frame = col()
+        .key(format!("frame-{id}"))
+        .role("group")
+        .label(name)
+        .w_full()
+        .h_full()
+        .clip_rounded(0.0)
+        .hover_group_pointer();
+    if focused || zoomed {
+        let state = match (focused, zoomed) {
+            (true, true) => tr!("%@, %@", tr!("Focused").as_ref(), tr!("Zoomed").as_ref()),
+            (true, false) => tr!("Focused"),
+            _ => tr!("Zoomed"),
+        };
+        frame = frame.description(state);
+    }
+    if animated {
+        frame = motion::Token::Standard.apply(frame, cx).motion_snaps();
+    }
+    let colors = d.paint.get(&(Win::Main, id)).map_or(
+        [k.c.bg_base, k.c.text_base],
+        terminal::PanePaint::header_colors,
+    );
+    let mut body = col().w_full().h_full().instant_changes();
+    if terminal && d.model.settings.appearance.pane_headers {
+        body = body.child(header(&d.model, k, tab, pane, colors, focused));
+    }
+    body = body.child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
+    if !focused && active.is_some() {
+        body = body.child(
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(colors[0].alpha(UNFOCUSED_DIM))
+                .a11y_hidden(),
+        );
+    }
+    frame.child(body)
+}
+
+fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused: bool) -> El {
+    let id = pane.id;
+    let m = k.ext::<Metrics>();
+    let (title, folder) = s.header_text(pane);
+    let bell = s.bells.contains(&id);
+    let split = tab.panes.len() > 1;
+    let closable = !tab.pinned || split;
+    let zoomed = tab.zoomed == Some(id);
+    let bg = bg.alpha(s.terminal.options.background_opacity.unwrap_or(bg.a));
+    let version = (
+        &title,
+        &folder,
+        focused,
+        bell,
+        pane.proxy,
+        split,
+        closable,
+        zoomed,
+        [bg, ink, k.c.text_accent, k.c.text_muted],
+        m.multiplier().to_bits(),
+        muxy_core::l10n::language()
+            .as_ref()
+            .map(std::sync::Arc::as_ptr),
+    );
+    memo(format!("pane-header-{id}"), version, || {
+        let (icon, tint) = if bell {
+            (Icon::Bell, k.c.text_accent)
+        } else if pane.proxy {
+            (Icon::Network, k.c.text_accent)
+        } else {
+            (Icon::Terminal, ink)
+        };
+        let mut handle = row()
+            .key(format!("pane-handle-{id}"))
+            .items_center()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .clip_rounded(0.0)
+            .gap(m.space_6())
+            .child(icon.build(k, Size::Compact, tint))
+            .child(Text::Body.truncated(k, &title).color(ink).shrink())
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                focus(d, id, tx);
+            })
+            .focusable(false);
+        if let Some(folder) = &folder {
+            handle = handle.child(
+                Text::Label
+                    .truncated(k, folder)
+                    .color(ink.alpha(k.c.text_faint.a))
+                    .shrink_by(1000.0),
+            );
+        }
+        let mut actions = actions(k, tab, id, ink);
+        if !focused {
+            actions = actions.group_opacity(0.0, 1.0);
+        }
+        row()
+            .w_full()
+            .h(m.control_large())
+            .fill(bg)
+            .pl(m.space_12())
+            .pr(m.space_8())
+            .items_center()
+            .clip_rounded(0.0)
+            .child(handle)
+            .child(actions)
+            .on_secondary_press(move |d: &mut Desktop, p, tx| {
+                if focus(d, id, tx) {
+                    terminal_menu(&d.model, id, [p.x, p.y], None, tx);
+                }
+            })
+    })
+}
+
+fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
+    let m = k.ext::<Metrics>();
+    let split = tab.panes.len() > 1;
+    let closable = !tab.pinned || split;
+    let zoomed = tab.zoomed == Some(id);
+    let mut actions = row_reverse()
+        .gap(m.space_2())
+        .flex_wrap()
+        .shrink()
+        .h(m.control_compact())
+        .clip_rounded(0.0);
+    let button = |action: &'static str, label, icon, message: fn(PaneId) -> Msg| {
+        Button::icon_only(ButtonKind::Ghost, icon, label)
+            .ink(ink)
+            .size(Size::Compact)
+            .build(k)
+            .key(format!("pane-{action}-{id}"))
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                dispatch(d, message(id), tx);
+                if let Some(active) = d.model.active(Win::Main) {
+                    tx.focus(format!("pane-{active}"), false);
+                }
+            })
+    };
+    if closable {
+        actions = actions.child(button("close", tr!("Close Pane"), Icon::X, |id| {
+            Msg::Session(Win::Main, SessionCmd::Close(id))
+        }));
+    }
+    let zoom = |id| Msg::Tab(Win::Main, TabCmd::Zoom(id));
+    if zoomed {
+        actions = actions.child(button("restore", tr!("Restore Pane"), Icon::Restore, zoom));
+    } else if split {
+        actions = actions.child(button(
+            "maximize",
+            tr!("Maximize Pane"),
+            Icon::Maximize,
+            zoom,
+        ));
+    }
+    actions = actions
+        .child(button("split-down", tr!("Split Down"), Icon::Rows, |id| {
+            Msg::Tab(Win::Main, TabCmd::Split(id, Direction::Down))
+        }))
+        .child(button(
+            "split-right",
+            tr!("Split Right"),
+            Icon::Columns,
+            |id| Msg::Tab(Win::Main, TabCmd::Split(id, Direction::Right)),
+        ));
+    actions
+}

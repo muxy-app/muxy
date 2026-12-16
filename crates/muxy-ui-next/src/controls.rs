@@ -120,6 +120,7 @@ pub struct Button {
     size: Size,
     state: State,
     selected: Option<bool>,
+    ink: Option<Color>,
 }
 
 impl Button {
@@ -131,6 +132,7 @@ impl Button {
             size: Size::Default,
             state: State::Rest,
             selected: None,
+            ink: None,
         }
     }
 
@@ -146,6 +148,11 @@ impl Button {
             Content::Icon(_) => Content::Icon(icon),
             Content::Label(_) => Content::Label(Some(icon)),
         };
+        self
+    }
+
+    pub fn ink(mut self, ink: Color) -> Self {
+        self.ink = Some(ink);
         self
     }
 
@@ -171,7 +178,7 @@ impl Button {
             Size::Large => ControlSize::Large,
         };
         let skin = self.kind.skin(k, self.selected == Some(true));
-        let ink = skin.ink;
+        let ink = self.ink.unwrap_or(skin.ink);
         let opacity = if self.state == State::Busy { 0.0 } else { 1.0 };
         let glyph = |icon: Icon| icon.build(k, self.size, ink).opacity(opacity);
         let control = match self.content {
