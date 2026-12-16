@@ -281,10 +281,8 @@ fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_serve
     let (h, id, _, pane) = attached_pair();
     let roots = super::super::remote::Roots::new(&h.desktop.model, id);
     let path = "/home/dev/api/src/main.rs";
-    assert_eq!(
-        roots.locate(path.as_ref()),
-        Some((h.current().id, "src/main.rs".into()))
-    );
+    let expected = (h.current().id, "src/main.rs".into());
+    assert_eq!(roots.locate(path.as_ref()), Some(expected));
     assert!(roots.locate("/etc/hosts".as_ref()).is_none());
     let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
     h.rt.window_focus(true);
@@ -316,12 +314,8 @@ fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_serve
     let sent = || receiver.try_iter().map(|(_, work)| work);
     let work = sent().collect::<Vec<_>>();
     assert!(!work.iter().any(|w| matches!(w, Work::Input(..))));
-    assert_eq!(
-        work.iter()
-            .filter(|w| matches!(w, Work::ExtensionClient(_)))
-            .count(),
-        4
-    );
+    let job = |w: &&Work| matches!(w, Work::ExtensionClient(_));
+    assert_eq!(work.iter().filter(job).count(), 4);
     h.post(Msg::Uploaded(pane, owner, paths()));
     h.frame(Duration::ZERO);
     assert!(sent().any(|w| matches!(w, Work::Input(_, bytes) if bytes == b"'/remote/a b'")));

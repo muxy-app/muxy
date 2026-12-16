@@ -7,6 +7,7 @@ use rune::Color;
 pub(super) struct Palette {
     pub background: Color,
     pub foreground: Color,
+    pub cell_alpha: f32,
     cursor: CellColor,
     text: CellColor,
     selection: [CellColor; 2],
@@ -44,6 +45,10 @@ impl Palette {
         Self {
             foreground,
             background,
+            cell_alpha: options
+                .background_opacity
+                .filter(|_| options.background_opacity_cells)
+                .unwrap_or(1.0),
             cursor: cell(
                 options.cursor_color,
                 scheme.cursor_color,

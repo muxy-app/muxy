@@ -154,12 +154,8 @@ impl S {
         } else if pane.server_input {
             send_paste(id, content.text().as_bytes(), true, out);
         } else {
-            send_paste(
-                id,
-                &input::paste(content.text(), pane.paste_modes()),
-                false,
-                out,
-            );
+            let bytes = input::paste(content.text(), pane.paste_modes());
+            send_paste(id, &bytes, false, out);
         }
     }
 }

@@ -136,7 +136,8 @@ impl Appearance {
                 self.palette.style(run.style)
             };
             if active || run.style.inverse || run.style.bg != Ink::Default {
-                line.backgrounds.push((col, end, bg));
+                let alpha = if active { 1.0 } else { self.palette.cell_alpha };
+                line.backgrounds.push((col, end, bg.alpha(alpha)));
             }
             if !run.style.invisible {
                 let ink = self.palette.readable(run, fg, bg);
@@ -434,7 +435,10 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env, k: &muxy_ui_next
                 tx,
             );
         });
-    let mut host = host.fill(appearance.palette.background).child(measure);
+    let alpha = opts.background_opacity.unwrap_or(1.0);
+    let mut host = host
+        .fill(appearance.palette.background.alpha(alpha))
+        .child(measure);
     host = crate::state::mouse::bind(host, id, cell).role("group");
     if let Some(paint) = d.paint.get(&(win, id)) {
         let frame = d

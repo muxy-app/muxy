@@ -120,7 +120,8 @@ impl Frame {
                 }
                 let mut fill = |rect: [f32; 4]| {
                     if rect[2] > 0.0 && rect[3] > 0.0 {
-                        shape = std::mem::take(&mut shape).rect(rect, ink);
+                        shape =
+                            std::mem::take(&mut shape).rect(rect, ink.alpha(palette.cell_alpha));
                     }
                 };
                 if start == 0 {

@@ -57,12 +57,11 @@ mod provider {
             let first = rows.first().map(|r| r.name.clone());
             let items = rows.into_iter().map(|r| {
                 let mut item = PickerRow::new(&r.name, &r.name);
-                let icon = if r.is_directory {
+                item.icon = Some(if r.is_directory {
                     Icon::Folder
                 } else {
                     Icon::File
-                };
-                item.icon = Some(icon);
+                });
                 item.current = r.recent;
                 item
             });
@@ -75,11 +74,8 @@ mod provider {
                 } else {
                     tr!("Folder is empty")
                 };
-                self.picker.status = Some((
-                    ContentState::Empty(Icon::Folder),
-                    title.into(),
-                    String::new(),
-                ));
+                let empty = ContentState::Empty(Icon::Folder);
+                self.picker.status = Some((empty, title.into(), String::new()));
             }
         }
     }

@@ -67,6 +67,7 @@ pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<D
         );
     row()
         .key("project-status-bar")
+        .fill(k.c.bg_base)
         .role("group")
         .label(tr!("Status Bar"))
         .w_full()

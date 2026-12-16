@@ -30,8 +30,10 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let mut root = motion::root(row(), cx, false)
         .key(crate::desktop::MAIN)
         .w_full()
-        .h_full()
-        .fill(k.c.bg_base);
+        .h_full();
+    if d.model.main_tab().is_none() {
+        root = root.fill(k.c.bg_base);
+    }
     cx.help_look(help_look(k));
     cx.set_titlebar(m.titlebar(cx.env().scale));
     cx.caption_color(k.c.text_base);
@@ -56,6 +58,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .is_some_and(|tab| tab.panes.iter().any(|p| d.model.bells.contains(&p.id)));
     let header = row()
         .key("titlebar")
+        .fill(k.c.bg_base)
         .window_drag()
         .w_full()
         .h(m.control_large())
@@ -270,6 +273,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                     }
                 };
                 host = host
+                    .fill(k.c.bg_base)
                     .role("group")
                     .label(name)
                     .child(ContentState::Empty(icon).build(k, name, status, None));
@@ -290,7 +294,8 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                     .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
             }
             if terminal && d.model.settings.appearance.pane_headers {
-                let header = row().w_full().h(k.ext::<Metrics>().control_large());
+                let height = k.ext::<Metrics>().control_large();
+                let header = row().w_full().h(height).fill(k.c.bg_base);
                 host = col()
                     .w_full()
                     .h_full()
