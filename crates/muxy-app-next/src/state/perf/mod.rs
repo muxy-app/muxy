@@ -29,11 +29,7 @@ fn measure() -> Result<()> {
     }
     let key = name == "key";
     let (mut bench, handle, channels, requests) = prepare(side, key)?;
-    let stream = Stream::new(match name.as_str() {
-        "idle" | "rebuild" => "emoji",
-        "divider" => "htop",
-        other => other,
-    })?;
+    let stream = Stream::new(&name)?;
     let mut terminals = channels
         .iter()
         .map(|_| Terminal::new(SIZE, 0))
@@ -45,13 +41,6 @@ fn measure() -> Result<()> {
     let warmup = 60;
     let rss = || procwatch::memory_usage().resident.ok_or("missing RSS");
     for tick in 0..warmup + samples {
-        let drag = divider.as_ref().map(|(key, x, y, step)| {
-            let offset =
-                f32::from(u16::try_from(tick % 120).unwrap_or_default().abs_diff(60)) - 30.0;
-            let position = x + offset * step;
-            bench.runtime_mut().pointer_move(position, *y);
-            (key, position)
-        });
         match name.as_str() {
             "idle" if tick >= warmup => {}
             "rebuild" if tick >= warmup => handle.update(|_, _| {}),
@@ -74,6 +63,16 @@ fn measure() -> Result<()> {
         let before = bench.runtime().stats.rebuilds;
         rune::take_frame_phases();
         let cpu = rune::thread_cpu_ms();
+        let mut input_ms = 0.0;
+        let drag = divider.as_ref().map(|(key, x, y, step)| {
+            let offset =
+                f32::from(u16::try_from(tick % 120).unwrap_or_default().abs_diff(60)) - 30.0;
+            let position = x + offset * step;
+            let start = std::time::Instant::now();
+            bench.runtime_mut().pointer_move(position, *y);
+            input_ms = start.elapsed().as_secs_f64() * 1000.0;
+            (key, position)
+        });
         let f = bench.step_frame()?;
         let cpu = rune::thread_cpu_ms() - cpu;
         let phases = rune::take_frame_phases();
@@ -105,7 +104,7 @@ fn measure() -> Result<()> {
         writeln!(
             out,
             "{} {cpu} {} {} {} {} {} {rebuilds}",
-            f.update_ms + f.encode_ms,
+            input_ms + f.update_ms + f.encode_ms,
             phases[2],
             phases[3],
             phases[4],
@@ -194,13 +193,21 @@ fn window(side: u16) -> Result<Window> {
         .model
         .frame(first)
         .ok_or("missing viewport")?;
-    let adjust = |want: u16, have: u16, cell: u16| {
-        (f32::from(want) - f32::from(have)) * f32::from(cell) * f32::from(side)
+    let options = &bench.runtime().state.model.terminal.options;
+    let adjust = |want: u16, have: f32, cell: u16, padding: [f32; 2]| {
+        let target = (f32::from(want) + 0.5) * f32::from(cell) + padding.iter().sum::<f32>();
+        (target - have) * f32::from(side)
     };
     bench.resize(
         (
-            width + adjust(SIZE.cols, frame.size.cols, frame.cell.width),
-            height + adjust(SIZE.rows, frame.size.rows, frame.cell.height),
+            width + adjust(SIZE.cols, frame.width, frame.cell.width, options.padding_x),
+            height
+                + adjust(
+                    SIZE.rows,
+                    frame.height,
+                    frame.cell.height,
+                    options.padding_y,
+                ),
         ),
         1.0,
     )?;

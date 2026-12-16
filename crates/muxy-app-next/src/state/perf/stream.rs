@@ -27,8 +27,8 @@ impl Stream {
             "key" => Ok(Self::Yes(vec![b'x'])),
             "yes" => Ok(Self::Yes(b"y\r\n".repeat(1000))),
             "cat" => Ok(Self::Cat(cat_file()?)),
-            "htop" | "still" | "motion" => Ok(Self::Htop),
-            "emoji" => Ok(Self::Emoji),
+            "htop" | "still" | "motion" | "divider" => Ok(Self::Htop),
+            "emoji" | "idle" | "rebuild" => Ok(Self::Emoji),
             "memory" => Ok(Self::Memory),
             _ => Err(format!("unknown stream {name}").into()),
         }
