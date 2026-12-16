@@ -321,5 +321,12 @@ pub(super) fn forms(dir: &Path) -> Result<()> {
     rt.click("shell-trigger");
     rt.frame(0.0);
     rt.frame(0.35);
-    save(&gpu, &mut rt, w, h, &dir.join("Select.png"))
+    save(&gpu, &mut rt, w, h, &dir.join("Select.png"))?;
+    rt.key(Key::Escape.into());
+    rt.frame(0.35);
+    rt.click("font-value-trigger");
+    rt.frame(0.0);
+    rt.paste("mono");
+    rt.frame(0.35);
+    save(&gpu, &mut rt, w, h, &dir.join("Combobox.png"))
 }

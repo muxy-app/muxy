@@ -1,5 +1,5 @@
 use rune::{Env, Key, Runtime, col};
-use rune_kit::{Select, SelectOption, SelectState};
+use rune_kit::{Combobox, ComboboxOption, ComboboxState, Select, SelectOption, SelectState};
 
 use super::*;
 use crate::{DEFAULT_WINDOW_SIZE, OverlayStack, motion, theme::ColorScheme};
@@ -7,6 +7,7 @@ use crate::{DEFAULT_WINDOW_SIZE, OverlayStack, motion, theme::ColorScheme};
 #[derive(Default)]
 struct Form {
     select: SelectState,
+    combo: ComboboxState,
     value: String,
 }
 
@@ -28,6 +29,10 @@ fn runtime() -> Runtime<Form> {
                 .open_state(&s.select, |s: &mut Form| &mut s.select)
                 .on_choose(|s: &mut Form, id, _| s.value = id.into());
             let root = root.child(stack.select(Field::new("Server"), select));
+            let fonts = ["Mono", "Sans", "Mono Light"].map(|v| ComboboxOption::new(v, v));
+            let combo = Combobox::new("font", &s.combo, &fonts, |s: &mut Form| &mut s.combo)
+                .on_choose(|s, id, _| s.value = id.into());
+            let root = root.child(stack.combobox(Field::new("Font"), combo));
             stack.mount(root)
         },
         (w.into(), h.into()),
@@ -54,4 +59,15 @@ fn select_skips_disabled_and_returns_focus_after_cancel() {
     press(&mut rt, &[Key::Enter, Key::Down, Key::Enter]);
     assert_eq!(rt.state.value, "three");
     assert!(!rt.state.select.is_open());
+}
+
+#[test]
+fn combobox_confirms_the_filtered_row() {
+    let mut rt = runtime();
+    press(&mut rt, &[Key::Tab, Key::Tab, Key::Text(" ".into())]);
+    rt.paste("mono");
+    rt.frame(0.0);
+    press(&mut rt, &[Key::Down, Key::Enter]);
+    assert_eq!(rt.state.value, "Mono Light");
+    assert!(!rt.state.combo.is_open());
 }

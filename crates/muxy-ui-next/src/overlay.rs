@@ -91,6 +91,20 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         })
     }
 
+    pub fn combobox(&mut self, field: Field<'_>, combo: rune_kit::Combobox<S>) -> El {
+        self.dropdown(field, |k, layer| {
+            combo
+                .label(field.label)
+                .search_label(field.label)
+                .search_placeholder(crate::tr!("Search"))
+                .empty_message(crate::tr!("No results"))
+                .fill()
+                .match_trigger_width()
+                .max_height(k.ext::<Metrics>().picker_height())
+                .build(k, layer)
+        })
+    }
+
     pub fn popover(
         &mut self,
         key: &str,

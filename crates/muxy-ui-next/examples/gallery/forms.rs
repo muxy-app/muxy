@@ -2,13 +2,15 @@ use muxy_ui_next::{Field, OverlayStack, TextInput, theme::Metrics};
 use rune::{El, TextEdit, col};
 
 use super::Gallery;
-use rune_kit::{Select, SelectState};
+use rune_kit::{Combobox, ComboboxOption, ComboboxState, Select, SelectState};
 
 #[derive(Default)]
 pub(super) struct Samples {
     name: TextEdit,
     shell: String,
+    font: Option<String>,
     select: SelectState,
+    combo: ComboboxState,
 }
 
 pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
@@ -38,6 +40,14 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
         .current((!s.forms.shell.is_empty()).then_some(&s.forms.shell))
         .open_state(&s.forms.select, |s: &mut Gallery| &mut s.forms.select)
         .on_choose(|s: &mut Gallery, id, _| s.forms.shell = id.into());
+    let fonts =
+        ["Fira Code", "JetBrains Mono", "Menlo", "SF Mono"].map(|v| ComboboxOption::new(v, v));
+    let font = Combobox::new("font", &s.forms.combo, &fonts, |s: &mut Gallery| {
+        &mut s.forms.combo
+    })
+    .current(s.forms.font.as_deref())
+    .placeholder("System monospace")
+    .on_choose(|s, id, _| s.forms.font = Some(id.into()));
     let left = col()
         .grow(1.0)
         .gap(m.space_16())
@@ -45,7 +55,8 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     let right = col()
         .grow(1.0)
         .gap(m.space_16())
-        .child(stack.select(Field::new("Shell"), shell));
+        .child(stack.select(Field::new("Shell"), shell))
+        .child(stack.combobox(Field::new("Font"), font));
     rune::row()
         .w_full()
         .gap(m.space_32())
