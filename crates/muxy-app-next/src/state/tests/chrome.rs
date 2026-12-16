@@ -108,3 +108,47 @@ fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
     click(&mut h, "nav-forward");
     assert_eq!(h.rt.state.model.state.current_project_id(), Some(id));
 }
+
+#[test]
+fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
+    use muxy_app_core::extensions::{Extension, Registry};
+    let mut h = Harness::new(stub_boot(terminal().0));
+    let mut registry = Registry::empty(h.profile.path());
+    registry.extensions.insert(
+        "sample".into(),
+        Extension {
+            name: "sample".into(),
+            version: "1.0.0".into(),
+            directory: h.profile.path().into(),
+            manifest: serde_json::from_value(serde_json::json!({
+                "permissions": ["panels:write"],
+                "commands": [{"id":"toggle", "title":"Toggle"}],
+                "railItems":[{"id":"notes","icon":"folder","tooltip":"Notes","command":"toggle"}],
+                "statusBarItems":[{"id":"info","icon":"folder","side":"right","command":"toggle"}]
+            }))
+            .expect("manifest"),
+        },
+    );
+    registry.set_enabled("sample", true).expect("enabled");
+    h.desktop.model.items = crate::view::rail::items(&registry);
+    let mut h = show(h);
+    command(&mut h, Id::ToggleTopBarButtons);
+    click(&mut h, "toggle-rail");
+    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    assert!(
+        muxy_app_core::settings::Settings::load(&path)
+            .expect("settings")
+            .appearance
+            .rail_expanded
+    );
+    assert!(h.rt.find("rail:sample:notes").is_some());
+    click(&mut h, "toggle-rail");
+    assert!(h.rt.find("rail:sample:notes").is_none());
+    assert!(h.rt.find("status:sample:info").is_some());
+    h.rt.state.model.settings.appearance.rail_enabled = false;
+    command(&mut h, Id::ToggleStatusBar);
+    assert!(h.rt.find("toggle-rail").is_none());
+    assert!(h.rt.find("status:sample:info").is_none());
+    click(&mut h, "rail:sample:notes");
+    assert!(h.rt.state.model.windows[&Win::Main].route.is_open());
+}

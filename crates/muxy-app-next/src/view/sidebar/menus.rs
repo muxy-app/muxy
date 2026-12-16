@@ -24,6 +24,7 @@ pub(super) fn attach(
 ) -> El {
     let (key, name) = match target {
         MenuTarget::Project(id, child) => (format!("project-{id}-{child}"), tr!("Project")),
+        MenuTarget::Extensions => ("sidebar-extensions".into(), tr!("Extensions")),
         MenuTarget::Workspace => ("workspace-filter".into(), tr!("Workspaces")),
         MenuTarget::Sort => ("project-sort".into(), tr!("Sort Projects")),
         MenuTarget::Server(id) => (format!("server-{id}"), tr!("Server")),
@@ -117,6 +118,22 @@ impl Actions {
         let a = &s.settings.appearance;
         let mut items = Vec::new();
         match target {
+            MenuTarget::Extensions => {
+                for (id, name) in [
+                    (
+                        muxy_core::shortcuts::ShortcutId::CreateExtension,
+                        tr!("Create Extension…").into_owned(),
+                    ),
+                    (
+                        muxy_core::shortcuts::ShortcutId::ManageExtensions,
+                        super::updates(s, tr!("Manage Extensions")),
+                    ),
+                ] {
+                    if let Some(cmd) = crate::commands::all().find(|c| c.shortcut == Some(id)) {
+                        items.push(Item(self.item(name, cmd.message(Win::Main))));
+                    }
+                }
+            }
             MenuTarget::Sort => {
                 for (name, order) in [
                     (tr!("Manual Order"), ProjectOrder::Manual),

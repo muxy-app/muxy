@@ -1,0 +1,172 @@
+use super::{
+    Button, ButtonKind, Desktop, Divider, El, Icon, Kit, Metrics, Msg, S, Text, col, dispatch, row,
+    tr,
+};
+use muxy_app_core::extensions::{Extension, Icon as Source, Registry, Side};
+use muxy_ui_next::Size;
+use rune::{Cursor, Pixels, Tx, el};
+
+#[derive(PartialEq, Copy, Clone)]
+pub(crate) enum Bar {
+    Top,
+    Rail,
+    Status(Side),
+}
+
+pub(crate) struct Item {
+    bar: Bar,
+    key: String,
+    label: String,
+    command: String,
+    text: Option<String>,
+    icon: Icon,
+    image: Option<Pixels>,
+}
+
+fn image(ext: &Extension, icon: &Source) -> Option<Pixels> {
+    let Source::Svg(file) = icon else { return None };
+    let path = ext.resource(file).ok()?;
+    if path.metadata().ok()?.len() > 256 * 1024 {
+        return None;
+    }
+    let img = muxy_desktop_core::logo::load(&path).ok()?;
+    Some(Pixels::from_rgba(img.width(), img.height(), img.into_raw()))
+}
+
+pub(crate) fn items(registry: &Registry) -> Vec<Item> {
+    let mut items = Vec::new();
+    for ext in registry.active() {
+        let manifest = &ext.manifest;
+        let mut push = |bar, id: &str, tip: &Option<String>, command: &str, icon: &Source, text| {
+            let prefix = match bar {
+                Bar::Top => "top",
+                Bar::Rail => "rail",
+                Bar::Status(_) => "status",
+            };
+            items.push(Item {
+                bar,
+                key: format!("{prefix}:{}:{id}", ext.name),
+                label: tip.as_deref().unwrap_or(id).to_owned(),
+                command: format!("{} · {command}", ext.name),
+                text,
+                icon: match icon {
+                    Source::Symbol(name) => Icon::from_symbol(name),
+                    Source::Svg(_) => None,
+                }
+                .unwrap_or(Icon::Extensions),
+                image: image(ext, icon),
+            });
+        };
+        for (bar, list) in [
+            (Bar::Top, &manifest.topbar_items),
+            (Bar::Rail, &manifest.rail_items),
+        ] {
+            for i in list.iter().filter(|i| i.visible) {
+                push(bar, &i.id, &i.tooltip, &i.command, &i.icon, None);
+            }
+        }
+        for i in manifest.status_bar_items.iter().filter(|i| i.visible) {
+            push(
+                Bar::Status(i.side),
+                &i.id,
+                &i.tooltip,
+                &i.command,
+                &i.icon,
+                i.text.clone(),
+            );
+        }
+    }
+    items
+}
+
+fn has_rail(s: &S) -> bool {
+    s.settings.appearance.rail_enabled && s.items.iter().any(|i| i.bar == Bar::Rail)
+}
+
+pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
+    let m = k.ext::<Metrics>();
+    for i in s.items.iter().filter(|i| {
+        i.bar == place
+            || (place == Bar::Top && i.bar == Bar::Rail && !s.settings.appearance.rail_enabled)
+    }) {
+        let status = matches!(place, Bar::Status(_));
+        let (size, side) = if status {
+            (Size::Compact, m.icon_sm())
+        } else {
+            (Size::Default, m.icon_md())
+        };
+        let glyph = i.image.as_ref().map_or_else(
+            || i.icon.build(k, size, k.c.icon_muted),
+            |image| {
+                el().size(side, side)
+                    .pixels_fit(image, rune::SurfaceFit::Fit)
+                    .pixels_tint(k.c.icon_muted)
+            },
+        );
+        let route = i.command.clone();
+        let mut button = row()
+            .key(&i.key)
+            .center()
+            .label(&i.label)
+            .role("button")
+            .help(&i.label)
+            .tab_always(true)
+            .press_on_return()
+            .cursor(Cursor::Pointer)
+            .radius(k.radius.sm)
+            .hover_fill(k.c.hover)
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                dispatch(d, Msg::Route(route.clone()), tx)
+            })
+            .child(glyph);
+        if status {
+            button = button.h_full().gap(m.space_4()).px(m.space_4()).shrink();
+            if let Some(text) = &i.text {
+                button.push_child(Text::Label.truncated(k, text).shrink());
+            }
+        } else {
+            button = button.size(m.control(), m.control());
+        }
+        if place == Bar::Status(Side::Right) {
+            bar.push_child(Divider::vertical().build(k));
+        }
+        bar.push_child(button);
+        if place == Bar::Status(Side::Left) {
+            bar.push_child(Divider::vertical().build(k));
+        }
+    }
+    bar
+}
+
+pub(super) fn toggle(s: &S, k: &Kit) -> Option<El> {
+    has_rail(s).then(|| {
+        Button::icon_only(ButtonKind::Ghost, Icon::SidebarRight, tr!("Toggle Rail"))
+            .ink(k.c.icon_muted)
+            .build(k)
+            .key("toggle-rail")
+            .expanded(s.settings.appearance.rail_expanded)
+            .on_press(|d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::ToggleRail, tx))
+    })
+}
+
+pub(super) fn content(content: El, s: &S, k: &Kit) -> El {
+    if !s.settings.appearance.rail_expanded || !has_rail(s) {
+        return content;
+    }
+    let m = k.ext::<Metrics>();
+    let rail = col()
+        .key("rail")
+        .h_full()
+        .scroll(rune::ScrollSpec::default())
+        .items_center()
+        .padding(m.space_4())
+        .gap(m.space_4())
+        .fill(k.c.bg_base);
+    row()
+        .min_h(0.0)
+        .grow(1.0)
+        .flex_basis(0.0)
+        .child(content.min_w(0.0))
+        .child(Divider::vertical().build(k))
+        .child(append(rail, s, k, Bar::Rail))
+}

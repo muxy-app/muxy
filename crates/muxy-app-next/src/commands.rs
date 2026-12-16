@@ -30,6 +30,7 @@ pub(crate) fn backends() -> Capabilities {
         Feature::AppHiding,
         Capability::of(cfg!(target_os = "macos")),
     );
+    caps.set(Feature::SshRemotes, Capability::of(!cfg!(windows)));
     caps.set(Feature::BrowserPanes, Capability::of(!cfg!(windows)));
     caps
 }

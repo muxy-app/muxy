@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use super::rail::{Bar, append};
+use muxy_app_core::extensions::Side;
 use muxy_app_core::{Project, ProjectStatus, ServerId};
 use muxy_ui_next::{
     Button, ButtonKind, Divider, Icon, Kit, Menu, MenuEntry, MenuItem, OverlayStack, Size, Status,
@@ -75,9 +77,9 @@ pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<D
         .items_center()
         .px(m.space_8())
         .gap(m.space_8())
-        .child(left)
+        .child(append(left, s, k, Bar::Status(Side::Left)))
         .child(Divider::vertical().build(k))
-        .child(right)
+        .child(append(right, s, k, Bar::Status(Side::Right)))
 }
 
 fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {

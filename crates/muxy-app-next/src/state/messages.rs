@@ -19,6 +19,7 @@ pub(crate) struct Epoch {
 
 pub(crate) enum Msg {
     Start,
+    ToggleRail,
     Route(String),
     Launch(String),
     DefaultApp(String),

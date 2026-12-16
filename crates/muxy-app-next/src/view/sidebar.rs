@@ -176,14 +176,20 @@ fn server_name(s: &S, id: ServerId) -> Cow<'_, str> {
         .map_or_else(|| tr!("Local Server"), |entry| Cow::Borrowed(&entry.name))
 }
 
-fn command_button(k: &Kit, id: ShortcutId, glyph: Icon, name: impl Into<String>) -> El {
-    icon(k, glyph, name)
-        .key(id.name())
-        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-            if let Some(cmd) = crate::commands::all().find(|c| c.id() == id.name()) {
-                dispatch(d, cmd.message(Win::Main), tx);
-            }
-        })
+fn updates(s: &S, label: Cow<'_, str>) -> String {
+    match s.extension_updates {
+        0 => label.into_owned(),
+        1 => format!("{label} · {}", tr!("1 update available")),
+        n => format!("{label} · {}", tr!("%lld updates available", n)),
+    }
+}
+
+fn marked(mut button: El, dot: Option<Status>, k: &Kit, cx: &Cx<Desktop>) -> El {
+    let m = k.ext::<Metrics>();
+    if let Some(dot) = dot {
+        button.push_child(dot.dot(k, cx).absolute(m.space_20(), m.space_2()));
+    }
+    button
 }
 
 fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, width: f32) -> El {
@@ -236,7 +242,8 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
                     icon(k, Icon::ArrowUpDown, tr!("Sort Projects")),
                     MenuTarget::Sort,
                 ))
-                .child(command_button(
+                .child(super::titlebar::button(
+                    s,
                     k,
                     ShortcutId::ToggleAgentsPanel,
                     Icon::Activity,
@@ -246,57 +253,127 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         panel = panel.child(header);
     }
     panel = panel.child(projects(s, k, cx, stack));
+    if !wide
+        && a.agents_panel_visible
+        && !a.agents_panel_detached
+        && a.agents_panel_dock == muxy_app_core::settings::AgentsPanelDock::Left
+    {
+        let agents = super::titlebar::button(
+            s,
+            k,
+            ShortcutId::ToggleAgentsPanel,
+            Icon::Agents,
+            tr!("Agents"),
+        )
+        .key("agents-panel-button");
+        panel.push_child(marked(agents, s.agent_status(), k, cx));
+    }
     if a.sidebar_footer_visible {
-        let footer = if s.sidebar.filter {
-            footer(s, k, stack)
+        let mut offline = 0_usize;
+        let mut connecting = 0_usize;
+        let mut error = false;
+        for server in &s.settings.servers {
+            match s.server_status(server.id) {
+                ServerStatus::Disconnected => {
+                    offline += 1;
+                    error |= s.server_error(server.id).is_some();
+                }
+                ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
+                    connecting += 1
+                }
+                ServerStatus::Connected => {}
+            }
+        }
+        let status = (offline, connecting, error);
+        let mut build = || footer(s, k, cx, stack, status);
+        let menu = s.sidebar.target == Some(MenuTarget::Extensions) && s.sidebar.menu.is_open();
+        let footer = if s.sidebar.filter || menu {
+            build()
         } else {
             memo(
                 "sidebar-footer",
-                (appearance(s, k, cx), wide, s.settings.servers.is_empty()),
-                || footer(s, k, stack),
+                (
+                    appearance(s, k, cx),
+                    wide,
+                    s.settings.servers.is_empty(),
+                    status,
+                    s.extension_updates,
+                    s.settings.keymap.chord(ShortcutId::OpenSettings),
+                    s.capabilities
+                        .supports(muxy_core::capability::Feature::SshRemotes),
+                ),
+                build,
             )
         };
-        panel = panel.child(footer);
+        panel.push_child(footer);
     }
     panel
 }
 
-fn footer(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
+fn footer(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    stack: &mut OverlayStack<Desktop>,
+    (offline, connecting, error): (usize, usize, bool),
+) -> El {
     let m = k.ext::<Metrics>();
     let wide = s.settings.appearance.sidebar_expanded;
     let mut footer = if wide {
-        row().w_full().px(m.space_6())
+        row().w_full().px(m.space_6()).gap(m.space_2())
     } else {
-        col()
+        col().gap(m.space_12()).pb(m.space_6())
     }
-    .gap(m.space_4())
     .items_center();
     if !s.settings.servers.is_empty() {
-        footer = footer.child(filter(s, k, stack));
+        footer.push_child(filter(s, k, stack));
     }
     if wide {
-        footer = footer.child(el().grow(1.0));
+        footer.push_child(el().grow(1.0));
     }
-    footer = footer.child(command_button(
+    let extensions = Button::icon_only(
+        ButtonKind::Ghost,
+        Icon::Extensions,
+        updates(s, tr!("Extensions")),
+    )
+    .ink(k.c.icon_muted)
+    .build(k);
+    let extensions = marked(
+        extensions,
+        (s.extension_updates > 0).then_some(Status::Accent),
         k,
-        ShortcutId::ManageExtensions,
-        Icon::Puzzle,
-        tr!("Extensions"),
-    ));
-    if cfg!(unix) {
-        footer = footer.child(command_button(
+        cx,
+    );
+    footer.push_child(menus::attach(s, stack, extensions, MenuTarget::Extensions));
+    if s.capabilities
+        .supports(muxy_core::capability::Feature::SshRemotes)
+    {
+        let mut name = tr!("Servers").into_owned();
+        if offline > 0 {
+            name = format!("{name} · {}", tr!("%lld offline", offline));
+        }
+        if connecting > 0 {
+            name = format!("{name} · {}", tr!("%lld connecting", connecting));
+        }
+        let dot = if error {
+            Some(Status::Danger)
+        } else {
+            (connecting > 0).then_some(Status::Warning)
+        };
+        let button = super::titlebar::button(s, k, ShortcutId::ShowServers, Icon::Globe, name)
+            .key("remote-servers-section");
+        footer.push_child(marked(button, dot, k, cx));
+    }
+    footer.child(
+        super::titlebar::button(
+            s,
             k,
-            ShortcutId::ShowServers,
-            Icon::Globe,
-            tr!("Remote Servers"),
-        ));
-    }
-    footer.child(command_button(
-        k,
-        ShortcutId::OpenSettings,
-        Icon::Settings,
-        tr!("Settings"),
-    ))
+            ShortcutId::OpenSettings,
+            Icon::Settings,
+            tr!("Settings"),
+        )
+        .key("settings-button"),
+    )
 }
 
 fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {

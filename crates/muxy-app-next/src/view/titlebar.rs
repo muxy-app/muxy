@@ -93,8 +93,10 @@ pub(super) fn navigation(s: &S, k: &Kit, cx: &Cx<Desktop>, width: f32) -> El {
 pub(super) fn actions(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El {
     let a = &s.settings.appearance;
     let mut bar = row().items_center();
+    let extensions = |bar| super::rail::append(bar, s, k, super::rail::Bar::Top);
+    let toggle = super::rail::toggle(s, k);
     if !a.top_bar_buttons_visible {
-        return bar;
+        return extensions(bar).children(toggle);
     }
     if s.state
         .current_project()
@@ -142,7 +144,7 @@ pub(super) fn actions(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Deskt
             bar = bar.child(button(s, k, Id::ToggleZoomPane, icon, label).key("toggle-zoom-pane"));
         }
     }
-    bar = bar.child(
+    bar = extensions(bar).child(
         button(
             s,
             k,
@@ -154,10 +156,10 @@ pub(super) fn actions(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Deskt
     );
     if width == 0.0 && a.sidebar_footer_visible {
         bar = bar.child(
-            button(s, k, Id::OpenSettings, Icon::Settings, tr!("Settings")).key("settings-button"),
+            button(s, k, Id::OpenSettings, Icon::Settings, tr!("Settings")).key("open-settings"),
         );
     }
-    bar
+    bar.children(toggle)
 }
 
 fn glyph(app: &ProjectApp) -> Icon {

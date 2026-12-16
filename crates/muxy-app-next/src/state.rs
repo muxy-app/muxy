@@ -57,6 +57,8 @@ pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
     history: crate::navigation::Navigation,
+    pub(crate) items: Vec<crate::view::rail::Item>,
+    pub(crate) extension_updates: usize,
     pub(crate) apps: Vec<muxy_desktop_core::opener::ProjectApp>,
     pub(crate) app_icons: HashMap<String, rune::Pixels>,
     icons: project_icons::Icons,
@@ -165,6 +167,8 @@ impl S {
             state: boot.state,
             settings: boot.settings,
             history: crate::navigation::Navigation::default(),
+            items: Vec::new(),
+            extension_updates: 0,
             apps: Vec::new(),
             app_icons: HashMap::new(),
             icons: project_icons::Icons::default(),
@@ -330,6 +334,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             out.push(Effect::diagnostics_timer());
             s.start_servers(out);
         }
+        Msg::ToggleRail => s.toggle_bar(None, out),
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(app), out),
         Msg::DefaultApp(app) => s.settings.openers.project_target = Some(app),

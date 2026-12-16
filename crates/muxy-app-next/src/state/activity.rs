@@ -199,3 +199,23 @@ impl S {
             .unwrap_or_default()
     }
 }
+
+impl S {
+    pub(crate) fn agent_status(&self) -> Option<muxy_ui_next::Status> {
+        use muxy_protocol::AgentState;
+        use muxy_ui_next::Status;
+        let mut status = None;
+        for a in self
+            .servers
+            .values()
+            .flat_map(|s| &s.activity.snapshot.agents)
+        {
+            match a.state {
+                AgentState::Blocked => return Some(Status::Warning),
+                AgentState::Working => status = Some(Status::Accent),
+                _ => {}
+            }
+        }
+        status
+    }
+}

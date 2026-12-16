@@ -1,5 +1,6 @@
 mod activity;
 mod pane_header;
+pub(crate) mod rail;
 mod sidebar;
 mod splits;
 mod status_bar;
@@ -85,7 +86,11 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if let Some(space) = d.model.state.active_workspace() {
         content = content.role("region").label(space.name.clone());
     }
-    body = body.child(content.child(workspace(d, k, cx, &mut stack)));
+    body = body.child(rail::content(
+        content.child(workspace(d, k, cx, &mut stack)),
+        &d.model,
+        k,
+    ));
     d.model.path_popup(k, &mut stack);
     if a.status_bar_visible {
         body = body
