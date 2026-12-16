@@ -191,7 +191,7 @@ impl<S: 'static> TextInput<S> {
     }
 }
 
-fn chrome(k: &Kit, field: El, state: State, focused: bool, invalid: bool) -> El {
+pub(crate) fn chrome(k: &Kit, field: El, state: State, focused: bool, invalid: bool) -> El {
     let c = k.c;
     let m = k.ext::<Metrics>();
     let edge = if invalid { c.danger.fg } else { c.border_base };

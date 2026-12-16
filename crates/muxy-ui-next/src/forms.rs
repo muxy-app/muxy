@@ -1,5 +1,8 @@
 use rune::{El, Tx};
-use rune_kit::Kit;
+use rune_kit::{
+    Kit, NumberFieldState,
+    headless::number_field::{parse_commit_number, round_to_decimals},
+};
 
 use crate::{Size, State, theme::Metrics, tr};
 
@@ -55,6 +58,79 @@ pub struct NumberRange {
 }
 
 impl NumberRange {
+    pub fn number_field<S: 'static>(
+        self,
+        k: &Kit,
+        key: &str,
+        label: &str,
+        state: &NumberFieldState,
+        access: impl Fn(&mut S) -> &mut NumberFieldState + 'static,
+        commit: impl Fn(&mut S, f64, &mut Tx) + 'static,
+    ) -> El {
+        let rejected = state
+            .value()
+            .filter(|_| state.is_invalid() && parse_commit_number(state.text()).is_none());
+        let field = rune_kit::NumberField::new(state)
+            .range(self.min..=self.max)
+            .step(self.step)
+            .allow_empty(false)
+            .label(label)
+            .select_all_on_focus(true)
+            .on_edit(access)
+            .on_commit_tx(move |s, value, tx| {
+                if let Some(v) = value
+                    && value != rejected
+                {
+                    commit(s, v, tx);
+                }
+            })
+            .width(None)
+            .plain()
+            .height(k.ext::<Metrics>().control())
+            .text_style(k.ty.body)
+            .build(k);
+        crate::input::chrome(
+            k,
+            field,
+            State::Rest,
+            state.is_focused(),
+            state.is_invalid(),
+        )
+        .key(key)
+    }
+
+    pub fn slider_field<S: 'static>(
+        self,
+        k: &Kit,
+        key: &str,
+        label: &str,
+        state: &NumberFieldState,
+        access: impl Fn(&mut S) -> &mut NumberFieldState + Clone + 'static,
+        change: impl Fn(&mut S, f64, bool, &mut Tx) + Clone + 'static,
+    ) -> El {
+        let m = k.ext::<Metrics>();
+        let commit = change.clone();
+        let number = self.number_field(
+            k,
+            &format!("{key}-number"),
+            label,
+            state,
+            access.clone(),
+            move |s, v, tx| commit(s, v, true, tx),
+        );
+        let v = state.value().unwrap_or(self.min);
+        let slider = self.slider(k, key, label, v, move |s, v, done, tx| {
+            access(s).set_value(Some(v));
+            change(s, v, done, tx);
+        });
+        rune::row()
+            .w_full()
+            .center_y()
+            .gap(m.space_8())
+            .child(slider)
+            .child(number.w(m.number_width()))
+    }
+
     fn snap(self, raw: f64) -> f64 {
         if raw <= self.min {
             return self.min;
@@ -63,8 +139,7 @@ impl NumberRange {
             return self.max;
         }
         let ticks = ((raw - self.min) / self.step).round();
-        rune_kit::headless::number_field::round_to_decimals(self.min + ticks * self.step, 12)
-            .clamp(self.min, self.max)
+        round_to_decimals(self.min + ticks * self.step, 12).clamp(self.min, self.max)
     }
 
     #[allow(

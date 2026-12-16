@@ -73,6 +73,7 @@ impl Metrics {
         space_20 = 20.0;
         space_24 = space::S6;
         space_32 = 32.0;
+        number_width = 72.0;
         menu_width = 192.0;
         notice_width = 320.0;
         dialog_width = 440.0;

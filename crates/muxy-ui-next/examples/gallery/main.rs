@@ -55,7 +55,7 @@ impl Gallery {
             size,
             kit,
             samples: overlays::Samples::default(),
-            forms: forms::Samples::default(),
+            forms: forms::Samples::new(),
             picker: SelectState::default(),
             edits,
         })

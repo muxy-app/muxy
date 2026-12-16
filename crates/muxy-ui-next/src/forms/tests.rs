@@ -10,12 +10,16 @@ struct Form {
     combo: ComboboxState,
     value: String,
     steps: Vec<f64>,
+    number: NumberFieldState,
 }
 
 fn runtime() -> Runtime<Form> {
     let (w, h) = DEFAULT_WINDOW_SIZE;
     let mut rt = Runtime::new(
-        Form::default(),
+        Form {
+            number: NumberFieldState::new(Some(3.0)),
+            ..Form::default()
+        },
         |s, cx| {
             let k = ColorScheme::default().kit(Metrics::new(1.0));
             let root = motion::root(col(), cx, false).w_full().h_full();
@@ -39,12 +43,12 @@ fn runtime() -> Runtime<Form> {
                 max: 26.0,
                 step: 10.0,
             };
-            let v = s.steps.last().copied().unwrap_or(range.min);
-            stack.mount(root.child(range.slider(
+            stack.mount(root.child(range.slider_field(
                 &k,
                 "width",
                 "Width",
-                v,
+                &s.number,
+                |s: &mut Form| &mut s.number,
                 |s: &mut Form, v, done, _| {
                     if done {
                         s.steps.push(v);
@@ -100,8 +104,34 @@ fn slider_commits_steps_from_minimum_and_reaches_unaligned_maximum() -> Result<(
     rt.frame(0.0);
     rt.pointer_move(x + w * 0.7, y + h / 2.0);
     rt.frame(0.0);
+    assert_eq!(rt.state.number.value(), Some(23.0));
     rt.pointer_up(x + w * 0.7, y + h / 2.0);
     rt.frame(0.0);
-    assert_eq!(rt.state.steps, [13.0, 26.0, 3.0, 23.0], "{x} {y} {w} {h}");
+    assert_eq!(rt.state.steps, [13.0, 26.0, 3.0, 23.0]);
     Ok(())
+}
+
+#[test]
+fn number_field_clamps_steps_and_reverts_unparseable_input() {
+    let mut rt = runtime();
+    rt.focus_by_role("spinbutton", "Width");
+    rt.frame(0.0);
+    rt.paste("99");
+    press(&mut rt, &[Key::Enter]);
+    assert_eq!(rt.state.number.value(), Some(26.0));
+    press(&mut rt, &[Key::Down]);
+    assert_eq!(rt.state.number.value(), Some(16.0));
+    rt.paste("abc");
+    rt.frame(0.0);
+    assert!(rt.state.number.is_invalid());
+    press(&mut rt, &[Key::Enter]);
+    assert_eq!(rt.state.number.value(), Some(16.0));
+    assert!(!rt.state.number.is_invalid());
+    assert_eq!(rt.state.steps, [26.0, 16.0]);
+    rt.focus_by_role("slider", "Width");
+    rt.frame(0.0);
+    press(&mut rt, &[Key::Tab]);
+    rt.paste("-9");
+    press(&mut rt, &[Key::Enter]);
+    assert_eq!(rt.state.number.value(), Some(3.0));
 }

@@ -7,11 +7,20 @@ use rune_kit::{Combobox, ComboboxOption, ComboboxState, Select, SelectState};
 #[derive(Default)]
 pub(super) struct Samples {
     name: TextEdit,
-    size: Option<f64>,
+    size: rune_kit::NumberFieldState,
     shell: String,
     font: Option<String>,
     select: SelectState,
     combo: ComboboxState,
+}
+
+impl Samples {
+    pub(super) fn new() -> Self {
+        Self {
+            size: rune_kit::NumberFieldState::new(Some(14.0)),
+            ..Self::default()
+        }
+    }
 }
 
 pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
@@ -54,12 +63,13 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
         max: 32.0,
         step: 0.5,
     };
-    let size = range.slider(
+    let size = range.slider_field(
         k,
         "size",
         "Font size",
-        s.forms.size.unwrap_or(14.0),
-        |s: &mut Gallery, v, _, _| s.forms.size = Some(v),
+        &s.forms.size,
+        |s: &mut Gallery| &mut s.forms.size,
+        |_, _, _, _| {},
     );
     let left = col()
         .grow(1.0)
