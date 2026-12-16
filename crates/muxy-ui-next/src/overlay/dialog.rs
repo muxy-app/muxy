@@ -283,6 +283,13 @@ impl<S> DialogState<S> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Prompt,
+    Form,
+    Compact,
+}
+
 impl<S: 'static> OverlayStack<'_, S> {
     pub fn dialog(
         &mut self,
@@ -291,13 +298,25 @@ impl<S: 'static> OverlayStack<'_, S> {
         access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
         body: Option<El>,
     ) {
-        self.dialog_with_width(
-            key,
-            state,
-            access,
-            body,
-            self.k.ext::<Metrics>().dialog_width(),
-        );
+        let layout = if body.is_some() || state.request().is_some_and(|r| r.input.is_some()) {
+            Layout::Form
+        } else {
+            Layout::Prompt
+        };
+        self.dialog_layout(key, state, access, body, layout);
+    }
+
+    pub fn compact_dialog(
+        &mut self,
+        key: &str,
+        state: &DialogState<S>,
+        access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
+        build: impl FnOnce(f32, f32) -> El,
+    ) {
+        let m = self.k.ext::<Metrics>();
+        let width = m.card_width().min(self.cx.window_width() - m.space_16());
+        let body = build(width, self.cx.window_height());
+        self.dialog_layout(key, state, access, Some(body), Layout::Compact);
     }
 
     pub fn dialog_with_popups(
@@ -351,13 +370,13 @@ impl<S: 'static> OverlayStack<'_, S> {
         content.child(footer)
     }
 
-    pub fn dialog_with_width(
+    fn dialog_layout(
         &mut self,
         key: &str,
         state: &DialogState<S>,
         access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
         body: Option<El>,
-        width: f32,
+        layout: Layout,
     ) {
         let Some((request, _)) = &state.pending else {
             return;
@@ -386,15 +405,15 @@ impl<S: 'static> OverlayStack<'_, S> {
             .on_cancel(move |s, tx| finish(s, None, tx))
             .build(k)
         });
-        let form = body.is_some() || input.is_some();
-        let actions = request.actions(k, key, form, finish);
+
+        let actions = request.actions(k, key, layout, finish);
         let mut dialog = rune_kit::Dialog::new(key, &request.title)
             .click_outside(false)
             .header(false)
             .on_close_tx(move |s, tx| finish(s, None, tx));
         if let InputLayout::Prompt(expanded) = state.layout {
             let content = request
-                .content(k, true, false, m.space_12(), k.c.text_muted)
+                .content(k, Layout::Form, false, m.space_12(), k.c.text_muted)
                 .children(body);
             let prompt = self.prompt_body(key, content, actions, input, expanded, access);
             self.modal(
@@ -414,17 +433,27 @@ impl<S: 'static> OverlayStack<'_, S> {
             return;
         }
         let secure = state.edit.is_secure();
-        let gap = if form { m.space_14() } else { m.space_10() };
+        let gap = match layout {
+            Layout::Compact => m.space_12(),
+            Layout::Form => m.space_14(),
+            Layout::Prompt => m.space_10(),
+        };
         let ink = if secure {
             k.c.text_muted
         } else {
             k.c.text_base
         };
-        let mut content = request.content(k, form, secure, gap, ink);
+        let mut content = request.content(k, layout, secure, gap, ink);
         content.extend_children(input);
         state.append_controls(k, &mut content, body, request.checkbox.as_deref(), access);
-        if form {
-            let width = if secure { m.form_width() } else { width };
+        if layout != Layout::Prompt {
+            let width = if secure {
+                m.form_width()
+            } else if layout == Layout::Compact {
+                m.card_width()
+            } else {
+                m.dialog_width()
+            };
             let actions = if secure {
                 actions.pt(m.space_6()).gap(m.space_6())
             } else {
@@ -454,7 +483,7 @@ impl Dialog {
     fn content(
         &self,
         k: &rune_kit::Kit,
-        form: bool,
+        layout: Layout,
         secure: bool,
         gap: f32,
         ink: rune::Color,
@@ -464,10 +493,10 @@ impl Dialog {
             text(self.title.clone())
                 .role("heading")
                 .wrap()
-                .font(if form {
-                    Metrics::semibold(m.popover_text(m.headline()))
-                } else {
-                    m.headline()
+                .font(match layout {
+                    Layout::Form => Metrics::semibold(m.popover_text(m.headline())),
+                    Layout::Compact => Metrics::semibold(m.popover_text(k.ty.body)),
+                    Layout::Prompt => m.headline(),
                 })
                 .color(k.c.text_base),
         );
@@ -476,7 +505,7 @@ impl Dialog {
                 text(self.message.clone())
                     .font(if secure {
                         m.popover_text(k.caption())
-                    } else if form {
+                    } else if layout != Layout::Prompt {
                         k.ty.body
                     } else {
                         m.field()
@@ -494,10 +523,11 @@ impl Dialog {
         &self,
         k: &rune_kit::Kit,
         key: &str,
-        form: bool,
+        layout: Layout,
         finish: impl Fn(&mut S, Option<usize>, &mut Tx) + Copy + 'static,
     ) -> El {
         let m = k.ext::<Metrics>();
+        let form = layout != Layout::Prompt;
         let mut footer = if !form && self.buttons.len() > 3 {
             col()
         } else {
@@ -506,6 +536,9 @@ impl Dialog {
         .w_full()
         .justify_end()
         .gap(m.space_8());
+        if layout == Layout::Compact {
+            footer = footer.justify_between();
+        }
         for pos in 0..self.buttons.len() {
             let index = if form {
                 self.buttons.len() - pos - 1
@@ -518,16 +551,19 @@ impl Dialog {
             } else {
                 ButtonKind::Secondary
             };
-            let mut button = Button::new(kind, &action.label)
-                .state(if action.enabled {
-                    State::Rest
-                } else {
-                    State::Disabled
-                })
-                .build(k)
-                .key(format!("{key}-action-{index}"))
-                .tab_always(true)
-                .press_on_return();
+            let button = Button::new(kind, &action.label).state(if action.enabled {
+                State::Rest
+            } else {
+                State::Disabled
+            });
+            let mut button = if layout == Layout::Compact {
+                button.build_on_card(k)
+            } else {
+                button.build(k)
+            }
+            .key(format!("{key}-action-{index}"))
+            .tab_always(true)
+            .press_on_return();
             if action.enabled {
                 button = button.on_press(move |s: &mut S, tx: &mut Tx| finish(s, Some(index), tx));
                 if index == self.default {

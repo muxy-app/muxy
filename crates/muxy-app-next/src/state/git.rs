@@ -451,12 +451,11 @@ impl WindowUi {
     pub(crate) fn git_dialog(&self, s: &S, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
         let f = &self.git;
         if let Some(crop) = &self.logo {
-            stack.dialog_with_width(
+            stack.compact_dialog(
                 "logo",
                 &self.route,
                 move |d| &mut d.model.windows.entry(win).or_default().route,
-                Some(crop.body(k, win)),
-                k.ext::<Metrics>().tip_width(),
+                |width, height| crop.body(k, win, width, height),
             );
         } else if let Some((action, project)) = &f.provider {
             f.provider_menu(s, win, stack, *action, project.clone());

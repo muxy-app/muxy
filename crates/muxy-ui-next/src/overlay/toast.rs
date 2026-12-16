@@ -259,7 +259,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             .label(title)
             .description(message)
             .pin(None, None, Some(m.space_12()), Some(m.space_12() + base))
-            .w(m.tip_width().min(self.cx.window_width() - m.space_16()))
+            .w(m.card_width().min(self.cx.window_width() - m.space_16()))
             .fill(k.c.bg_base)
             .radius(k.radius.lg)
             .border(m.stroke(), k.c.border_base)

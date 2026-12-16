@@ -118,23 +118,41 @@ impl Crop {
         logo.write_to(&mut bytes, image::ImageFormat::Png)?;
         Ok(ProjectPatch::Logo(Some(bytes.into_inner().into())))
     }
-    fn preview(&self, size: f32, radius: f32) -> El {
+    fn preview(&self, k: &Kit, size: f32, border: bool) -> El {
+        let m = k.ext::<Metrics>();
+        let radius = size * k.radius.md / m.icon_xxl();
         let scale = size / self.side();
         let [x, y] = self.origin();
         let [w, h] = self.dimensions();
-        el().size(size, size).clip_rounded(radius).child(
-            el().pixels(&self.preview)
-                .size(w * scale, h * scale)
-                .absolute(-x * scale, -y * scale),
-        )
+        let mut tile = el()
+            .size(size, size)
+            .fill(k.c.bg_base)
+            .clip_rounded(radius)
+            .child(
+                el().pixels(&self.preview)
+                    .size(w * scale, h * scale)
+                    .absolute(-x * scale, -y * scale),
+            );
+        if border {
+            tile.push_child(
+                el().size(size, size)
+                    .radius(radius)
+                    .border(m.stroke(), k.c.border_base),
+            );
+        }
+        el().size(size, size).fill(k.c.layer_01).child(tile)
     }
-    pub(super) fn body(&self, k: &Kit, win: Win) -> El {
+    pub(super) fn body(&self, k: &Kit, win: Win, width: f32, height: f32) -> El {
         let m = k.ext::<Metrics>();
-        let size = m.logo_crop();
+        let size = m
+            .logo_crop()
+            .min(width - m.space_20() * 2.0)
+            .min(height - m.logo_controls())
+            .max(m.space_1());
         let scale = self.side() / size;
         let [width, height] = self.dimensions();
         let preview = self
-            .preview(size, k.radius.md)
+            .preview(k, size, true)
             .key("project-logo-crop")
             .cursor(rune::Cursor::Grab)
             .on_drag(move |d: &mut Desktop, p, _| {
@@ -161,7 +179,7 @@ impl Crop {
                 } else {
                     State::Disabled
                 })
-                .build(k)
+                .build_on_card(k)
                 .label(name)
                 .on_press(move |d: &mut Desktop, _: &mut Tx| {
                     if let Some(crop) = current(d, win) {
@@ -170,7 +188,7 @@ impl Crop {
                 })
         };
         let help = text(tr!("Drag to reposition, scroll to zoom"))
-            .font(m.caption())
+            .font(m.popover_text(m.caption()))
             .color(k.c.text_muted)
             .grow(1.0)
             .shrink()
@@ -179,7 +197,7 @@ impl Crop {
             .center_y()
             .w_full()
             .gap(m.space_8())
-            .child(self.preview(m.icon_xxl(), k.radius.md))
+            .child(self.preview(k, m.icon_xxl(), false))
             .child(help)
             .child(zoom("−", tr!("Zoom Out"), 1.0 / 1.2, self.zoom > 1.0))
             .child(zoom("+", tr!("Zoom In"), 1.2, self.zoom < 5.0));
