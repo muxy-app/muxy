@@ -14,8 +14,11 @@ pub fn drag_handle(k: &Kit) -> El {
         .cursor(Cursor::Grab)
 }
 
-pub fn row_actions(actions: El) -> El {
-    actions.group_opacity(0.0, 1.0).group_motion(QUICK, QUICK)
+fn row_actions(actions: El) -> El {
+    actions
+        .no_focus_follows()
+        .group_opacity(0.0, 1.0)
+        .group_motion(QUICK, QUICK)
 }
 
 pub struct ListRow<'a> {
@@ -75,6 +78,27 @@ impl std::fmt::Debug for ListRow<'_> {
             .field("selected", &self.selected)
             .finish_non_exhaustive()
     }
+}
+
+pub fn tree_row(k: &Kit, label: &str, actions: impl IntoIterator<Item = El>) -> rune_kit::TreeItem {
+    let m = k.ext::<Metrics>();
+    let mut actions = actions.into_iter().peekable();
+    let mut item = rune_kit::TreeItem::new(label);
+    if actions.peek().is_none() {
+        return item;
+    }
+    let edge = Some(0.0);
+    let mut bar = rune::row()
+        .pin(edge, edge, edge, edge)
+        .pr(m.space_8())
+        .center_y()
+        .justify_end()
+        .hover_group();
+    for action in actions {
+        item = item.trailing(rune::el().w(m.control_compact()).a11y_hidden());
+        bar.push_child(row_actions(action));
+    }
+    item.trailing(bar)
 }
 
 pub fn tree<S: 'static, T: 'static>(k: &Kit, s: &S, name: &str, tree: rune_kit::Tree<S, T>) -> El {
@@ -149,7 +173,7 @@ pub fn reorderable_list<'a, S: 'static>(
         })
         .description(crate::tr!("Move with Alt+Up or Alt+Down"))
         .on_key(move |s, ev, tx| {
-            if !ev.mods.alt || ev.mods.cmd || ev.mods.ctrl || ev.mods.shift {
+            if !ev.mods.alt || ev.mods.cmd || ev.mods.ctrl || ev.mods.shift || ev.mods.logo {
                 return false;
             }
             let to = match ev.key {
