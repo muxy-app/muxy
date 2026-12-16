@@ -64,6 +64,7 @@ impl Page {
                             format!("sf:{}", symbol.symbol),
                             muxy_core::l10n::translate(symbol.name),
                         );
+                        row.keywords = format!("{} {}", symbol.name, symbol.symbol);
                         row.current = selected == Some(row.id.as_str());
                         row
                     }))
@@ -299,6 +300,8 @@ pub(super) struct CommandPalette {
     page: Option<Page>,
     title: String,
     picker: PickerState,
+    #[cfg(target_os = "macos")]
+    origin: Option<rune::PointerPress>,
     parents: Vec<(Page, String, PickerState)>,
 }
 
@@ -326,6 +329,11 @@ impl CommandPalette {
 }
 
 impl WindowUi {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn position_symbols(&mut self, origin: Option<rune::PointerPress>) {
+        self.palette.origin = origin;
+    }
+
     pub(crate) fn palette_dialog(
         &self,
         s: &S,
@@ -354,16 +362,30 @@ impl WindowUi {
             ..Default::default()
         };
         #[cfg(target_os = "macos")]
-        if matches!(self.palette.page, Some(Page::Symbols(_))) {
-            picker.trailing = Some(Box::new(|k, r| {
-                let size = k.ext::<muxy_ui_next::theme::Metrics>().icon_md();
-                let image = muxy_ui_next::system_symbol(r.id.strip_prefix("sf:")?, size)?;
-                Some(
-                    rune::el()
-                        .size(size, size)
-                        .pixels_fit(&image, rune::SurfaceFit::Fit),
+        if let Some(Page::Symbols(id)) = self.palette.page {
+            let m = k.ext::<muxy_ui_next::theme::Metrics>();
+            let removable = s.state.project(id).is_some_and(|p| p.icon.is_some());
+            let body = picker
+                .symbol_grid(
+                    k,
+                    &self.palette.picker,
+                    removable,
+                    move |d: &mut Desktop| {
+                        &mut d.model.windows.entry(win).or_default().palette.picker
+                    },
+                    move |d, event, tx| dispatch(d, Msg::Palette(win, Some(event)), tx),
                 )
-            }));
+                .key_context("Picker")
+                .unset_key_context("TerminalPane")
+                .modal_tx(true, move |d, tx| dispatch(d, Msg::Palette(win, None), tx));
+            stack.positioned(
+                "project-symbol-picker",
+                &tr!("Icon"),
+                body,
+                self.palette.origin,
+                [m.symbol_width(), m.symbol_height()],
+            );
+            return;
         }
         if self.palette.page == Some(Page::Themes) {
             picker.trailing = Some(Box::new(themes::swatches));

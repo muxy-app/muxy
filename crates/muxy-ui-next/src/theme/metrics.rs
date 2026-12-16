@@ -103,6 +103,8 @@ impl Metrics {
         tab_menu_width = 230.0;
         menu_width = 180.0;
         servers_width = 300.0;
+        symbol_width = 300.0;
+        symbol_height = 376.0;
         choice_menu_width = 230.0;
         server_width = 360.0;
         proxy_width = 380.0;

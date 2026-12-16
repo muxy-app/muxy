@@ -656,9 +656,116 @@ impl PickerLayout {
 }
 
 impl Picker<'_> {
+    #[cfg(target_os = "macos")]
+    pub fn symbol_grid<S: 'static>(
+        &self,
+        k: &Kit,
+        state: &PickerState,
+        removable: bool,
+        access: impl Fn(&mut S) -> &mut PickerState + Copy + 'static,
+        notify: impl Fn(&mut S, PickerEvent, &mut Tx) + Copy + 'static,
+    ) -> El {
+        use crate::Popover;
+        let m = k.ext::<Metrics>();
+        let field = self.field(7, true, k, state, access, notify);
+        let mut grid = row().w_full().flex_wrap().gap(m.space_8());
+        let mut empty = true;
+        for &i in state.visible.iter() {
+            let item = &state.rows[i];
+            let Some(name) = item.id.strip_prefix("sf:") else {
+                continue;
+            };
+            empty = false;
+            let size = m.icon_lg();
+            let id = item.id.clone();
+            let active = item.current;
+            let color = if active { k.c.bg_accent } else { k.c.text_base };
+            let glyph = memo(&item.id, (size.to_bits(), color), || {
+                let mut glyph = rune::el().size(size, size);
+                if let Some(image) = crate::system_symbol(name, size) {
+                    glyph = glyph
+                        .pixels_fit(&image, rune::SurfaceFit::Fit)
+                        .pixels_tint(color);
+                }
+                glyph
+            });
+            let mut cell = row()
+                .key(&item.id)
+                .role("button")
+                .label(&item.title)
+                .help(&item.title)
+                .a11y_selected(active)
+                .size(m.control_large(), m.control_large())
+                .center()
+                .radius(k.radius.sm)
+                .hover_fill(k.c.hover)
+                .cursor(rune::Cursor::Pointer)
+                .child(glyph)
+                .on_press(move |s: &mut S, tx: &mut Tx| {
+                    if access(s).highlight(&id) {
+                        notify(s, PickerEvent::Clicked, tx);
+                    }
+                });
+            if active {
+                cell = cell.fill(k.ext::<Colors>().accent_soft);
+            }
+            grid.push_child(cell);
+        }
+        if empty {
+            grid.push_child(
+                Text::Body
+                    .truncated(k, tr!("No symbols found"))
+                    .color(k.c.text_muted),
+            );
+        }
+        let label = tr!("Remove Icon");
+        let remove = row()
+            .role("button")
+            .label(&*label)
+            .key("remove-project-icon")
+            .h(m.control_medium())
+            .px(m.space_6())
+            .gap(m.space_6())
+            .center_y()
+            .child(Icon::CircleX.sized(k.caption().size, k.c.icon_muted))
+            .child(Text::Body.truncated(k, label).color(if removable {
+                k.c.text_base
+            } else {
+                k.c.text_faint
+            }))
+            .disabled(!removable)
+            .hover_fill(k.c.hover)
+            .radius(k.radius.sm)
+            .on_press(move |s: &mut S, tx: &mut Tx| {
+                let picker = access(s);
+                picker.set_query("");
+                if removable && picker.highlight("default") {
+                    notify(s, PickerEvent::Clicked, tx);
+                }
+            });
+        let scroll = col()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .child(grid);
+        Popover::sections(k)
+            .h(m.symbol_height())
+            .child(Popover::header(k, &tr!("Icon")))
+            .child(
+                Popover::body(k)
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .child(field)
+                    .child(scroll),
+            )
+            .child(Popover::divider(k))
+            .child(remove)
+    }
+
     fn field<S: 'static>(
         &self,
         page: usize,
+        framed: bool,
         k: &Kit,
         state: &PickerState,
         access: impl Fn(&mut S) -> &mut PickerState + Copy + 'static,
@@ -667,46 +774,47 @@ impl Picker<'_> {
         let changed = notify.clone();
         let mapped = state.confirm_actions.is_some();
         let confirm = notify.clone();
-        let mut body = TextInput::new(format!("{}-query", self.key), &state.edit, move |s| {
+        let input = TextInput::new(format!("{}-query", self.key), &state.edit, move |s| {
             &mut access(s).edit
         })
         .label(self.name)
-        .placeholder(self.name)
-        .inline_search()
-        .suggestions(state.active().map(|r| combobox_option_key(self.key, &r.id)))
-        .on_change(move |s, tx| {
-            let picker = access(s);
-            if picker.filter != PickerFilter::External {
-                let id = picker.active().map(|r| r.id.clone());
-                picker.filter_rows(
-                    id.as_deref()
-                        .filter(|_| picker.filter != PickerFilter::Fuzzy),
-                );
-            }
-            changed(s, PickerEvent::QueryChanged, tx);
-        })
-        .build(k)
-        .on_key_preview(move |s, ev, tx| {
-            let picker = access(s);
-            if picker.edit.preedit().is_some() {
-                return false;
-            }
-            if matches!(
-                picker.status,
-                Some((ContentState::Loading | ContentState::Error, ..))
-            ) {
-                return ev.key == Key::Enter
-                    || (ev.key == Key::Tab && picker.tab != PickerTab::Focus);
-            }
-            if mapped && ev.key == Key::Enter {
-                return false;
-            }
-            let Some(event) = picker.key(ev, page) else {
-                return false;
-            };
-            notify(s, event, tx);
-            true
-        });
+        .placeholder(self.name);
+        let input = if framed { input } else { input.inline_search() };
+        let mut body = input
+            .suggestions(state.active().map(|r| combobox_option_key(self.key, &r.id)))
+            .on_change(move |s, tx| {
+                let picker = access(s);
+                if picker.filter != PickerFilter::External {
+                    let id = picker.active().map(|r| r.id.clone());
+                    picker.filter_rows(
+                        id.as_deref()
+                            .filter(|_| picker.filter != PickerFilter::Fuzzy),
+                    );
+                }
+                changed(s, PickerEvent::QueryChanged, tx);
+            })
+            .build(k)
+            .on_key_preview(move |s, ev, tx| {
+                let picker = access(s);
+                if picker.edit.preedit().is_some() {
+                    return false;
+                }
+                if matches!(
+                    picker.status,
+                    Some((ContentState::Loading | ContentState::Error, ..))
+                ) {
+                    return ev.key == Key::Enter
+                        || (ev.key == Key::Tab && picker.tab != PickerTab::Focus);
+                }
+                if mapped && ev.key == Key::Enter {
+                    return false;
+                }
+                let Some(event) = picker.key(ev, page) else {
+                    return false;
+                };
+                notify(s, event, tx);
+                true
+            });
         if let Some(actions) = state.confirm_actions {
             for (id, event) in actions
                 .into_iter()
@@ -761,6 +869,7 @@ impl Picker<'_> {
             .map_or(limit - layout.header(m) - m.space_8(), |r| r[1]);
         let field = self.field(
             page_size(height + gap, pitch),
+            false,
             k,
             state,
             access,

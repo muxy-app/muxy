@@ -301,7 +301,13 @@ impl<S: 'static> OverlayStack<'_, S> {
                 .child(Popover::body(k).children(input))
                 .child(Popover::footer(k).child(actions.gap(m.space_6())))
                 .modal_tx(true, move |s, tx| finish(s, None, tx));
-            self.editor(key, &request.title, frame, origin);
+            self.positioned(
+                key,
+                &request.title,
+                frame,
+                origin,
+                [m.editor_width(), m.editor_height()],
+            );
             return;
         }
         let secure = state.edit.is_secure();
@@ -461,21 +467,29 @@ enum Modal {
 }
 
 impl<S: 'static> OverlayStack<'_, S> {
-    fn editor(&mut self, key: &str, name: &str, frame: El, origin: Option<rune::PointerPress>) {
+    pub fn positioned(
+        &mut self,
+        key: &str,
+        name: &str,
+        frame: El,
+        origin: Option<rune::PointerPress>,
+        [panel_width, panel_height]: [f32; 2],
+    ) {
         let k = self.k;
         let m = k.ext::<Metrics>();
         let (width, height) = (self.cx.window_width(), self.cx.window_height());
         let margin = m.space_8();
         let x = origin.map_or(width / 2.0 - m.editor_offset(), |p| p.x);
         let y = origin.map_or(height / 3.0, |p| p.y);
-        let x = x.clamp(margin, (width - m.editor_width() - margin).max(margin));
-        let y = y.clamp(margin, (height - m.editor_height() - margin).max(margin));
+        let x = x.clamp(margin, (width - panel_width - margin).max(margin));
+        let y = y.clamp(margin, (height - panel_height - margin).max(margin));
         let surface = frame
             .key(key)
             .role("dialog")
             .label(name)
             .pin(Some(x), Some(y), None, None)
-            .w(m.editor_width().min((width - m.space_16()).max(0.0)))
+            .w(panel_width.min((width - m.space_16()).max(0.0)))
+            .max_h((height - m.space_16()).max(0.0))
             .padding(m.space_4() + m.stroke())
             .fill(k.c.bg_base)
             .radius(k.radius.lg)

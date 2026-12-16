@@ -99,7 +99,17 @@ pub(super) fn attach(
                     msg,
                     Sidebar(A::Rename(_) | A::RenameWorkspace(_) | A::NewWorkspace(_))
                 );
+                #[cfg(target_os = "macos")]
+                let symbols = matches!(msg, Sidebar(A::Symbols(_)));
                 dispatch(d, msg, tx);
+                #[cfg(target_os = "macos")]
+                if symbols {
+                    d.model
+                        .windows
+                        .entry(Win::Main)
+                        .or_default()
+                        .position_symbols(origin);
+                }
                 if edit {
                     d.model
                         .windows
