@@ -1,3 +1,14 @@
+#[cfg(target_os = "macos")]
+#[path = "../../muxy-ui/src/bitmap.rs"]
+#[allow(
+    unsafe_code,
+    dead_code,
+    reason = "Shared AppKit bitmap drawing, Rune needs only RGBA"
+)]
+mod bitmap;
+mod l10n {
+    pub(crate) use muxy_core::tr_key;
+}
 mod containers;
 mod controls;
 mod find_bar;
@@ -12,6 +23,8 @@ pub mod motion;
 mod overlay;
 mod picker;
 mod status;
+#[path = "../../muxy-ui/src/symbols.rs"]
+pub mod symbols;
 mod text;
 mod thumb;
 pub use thumb::ScrollThumb;
@@ -52,4 +65,35 @@ impl Size {
             Self::Large => m.icon_lg(),
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+pub fn system_symbol(name: &str, size: f32) -> Option<rune::Pixels> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSImage, NSImageSymbolConfiguration, NSImageSymbolScale};
+    use objc2_foundation::NSString;
+    let _main = MainThreadMarker::new()?;
+    let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+        &NSString::from_str(name),
+        None,
+    )?;
+    let config = NSImageSymbolConfiguration::configurationWithPointSize_weight_scale(
+        f64::from(size),
+        0.0,
+        NSImageSymbolScale::Medium,
+    );
+    let image = image.imageWithSymbolConfiguration(&config)?;
+    let natural = image.size();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let dimension = |v: f64| {
+        (0.0..=2048.0)
+            .contains(&v)
+            .then(|| (v * 2.0).round().max(1.0) as u32)
+    };
+    let (w, h) = (dimension(natural.width)?, dimension(natural.height)?);
+    Some(rune::Pixels::from_rgba(
+        w,
+        h,
+        bitmap::render_rgba(&image, w, h)?,
+    ))
 }

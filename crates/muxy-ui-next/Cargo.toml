@@ -25,9 +25,10 @@ workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColorSpace", "CGContext", "CGImage", "CGBitmapContext"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSString"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "block2", "objc2-core-foundation", "NSAlert", "NSApplication", "NSButton",
-    "NSButtonCell", "NSActionCell", "NSCell", "NSControl", "NSFont", "NSGraphics",
+    "NSButtonCell", "NSActionCell", "NSCell", "NSControl", "NSFont", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSBitmapImageRep", "objc2-core-graphics",
     "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSScrollView", "NSTextField", "NSView", "NSWindow",
 ] }
