@@ -1,5 +1,5 @@
 use muxy_ui_next::{
-    Button, ButtonKind, Icon, Menu,
+    Button, ButtonKind, Dialog, DialogAnswer, DialogState, Icon, Menu,
     MenuEntry::{Heading, Item, Separator},
     MenuItem, MenuMark, MenuState, OverlayStack, Placement, Popover, Status, Text, Toast,
     ToastRegion, motion,
@@ -12,6 +12,8 @@ use super::Gallery;
 #[derive(Default)]
 pub(super) struct Samples {
     popover: Option<Placement>,
+    dialog: DialogState<Gallery>,
+    name: String,
     menus: [MenuState; 2],
     hidden: bool,
     pub(super) notices: ToastRegion,
@@ -52,6 +54,7 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
         bar.push_child(stack.popover(key, trigger, popup, |s, _| s.samples.popover = None));
     }
     notices(s, stack, &mut bar);
+    dialogs(s, stack, &mut bar);
     let icon = Button::icon_only(ButtonKind::Ghost, Icon::PanelLeft, "Sidebar")
         .build(k)
         .key("Tooltip")
@@ -188,5 +191,83 @@ fn notices(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
                 tx,
             );
         },
+    );
+}
+
+fn dialogs(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
+    for name in ["Alert", "Confirm", "Danger", "Form"] {
+        bar.push_child(
+            Button::new(ButtonKind::Secondary, name)
+                .build(&s.kit)
+                .key(name)
+                .tab_always(true)
+                .press_on_return()
+                .on_press(move |s: &mut Gallery, tx: &mut rune::Tx| {
+                    let mut dialog = match name {
+                        "Alert" => Dialog::alert(
+                            "Server unavailable",
+                            "Check your connection and try again.",
+                            "OK",
+                        ),
+                        "Confirm" => Dialog::confirm(
+                            "Close tab?",
+                            "The session will keep running on the server.",
+                            "Close",
+                            "Cancel",
+                        ),
+                        "Danger" => Dialog::confirm(
+                            "Delete workspace?",
+                            "This permanently removes the workspace and its settings.",
+                            "Delete",
+                            "Cancel",
+                        )
+                        .danger(),
+                        _ => {
+                            let mut dialog = Dialog::form("Rename project", "Rename", "Cancel");
+                            dialog.input = Some((s.samples.name.clone(), "Project name".into()));
+                            dialog
+                        }
+                    };
+                    if name == "Confirm" {
+                        dialog.checkbox = Some("Don’t ask again".into());
+                    }
+                    if let Err(error) = s.samples.dialog.open(dialog, |s, answer, _| {
+                        if let DialogAnswer::Chosen {
+                            input: Some(name), ..
+                        } = answer
+                        {
+                            s.samples.name = name;
+                        }
+                    }) {
+                        s.samples.notices.show(
+                            "error",
+                            Toast {
+                                status: Status::Danger,
+                                title: "Unable to open dialog".into(),
+                                message: error,
+                                action: None,
+                                timeout: Some(motion::NOTICE_TIMEOUT),
+                            },
+                            tx,
+                        );
+                    }
+                }),
+        );
+    }
+    let body = s
+        .samples
+        .dialog
+        .request()
+        .filter(|r| r.input.is_some())
+        .map(|_| {
+            Text::Label
+                .truncated(&s.kit, "Only the display name changes.")
+                .color(s.kit.c.text_muted)
+        });
+    stack.dialog(
+        "gallery-dialog",
+        &s.samples.dialog,
+        |s| &mut s.samples.dialog,
+        body,
     );
 }

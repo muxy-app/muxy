@@ -3,6 +3,8 @@ use rune_kit::{Kit, Placement};
 
 use crate::{motion::Token, theme::Metrics};
 
+mod dialog;
+pub use dialog::{Dialog, DialogAnswer, DialogButton, DialogState};
 mod menu;
 mod toast;
 pub use menu::{Menu, MenuEntry, MenuItem, MenuMark, MenuState, in_window_popup_menus};

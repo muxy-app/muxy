@@ -2,7 +2,7 @@ use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col};
 use rune_kit::Placement;
 
 use super::{
-    Menu,
+    Dialog, DialogAnswer, DialogState, Menu,
     MenuEntry::{Heading, Item, Separator},
     MenuItem, MenuState, OverlayStack, Popover,
 };
@@ -17,6 +17,8 @@ struct Model {
     removed: bool,
     menu: MenuState,
     picked: String,
+    dialog: DialogState<Self>,
+    answers: Vec<DialogAnswer>,
 }
 
 fn view(s: &Model, cx: &mut Cx<Model>) -> El {
@@ -30,7 +32,18 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
             name: "Details",
             placement: Placement::Bottom,
             boundary: None,
-            body: button("More").key("more").on_press(|_: &mut Model| {}),
+            body: button("More")
+                .key("more")
+                .press_on_return()
+                .on_press(|s: &mut Model| {
+                    s.dialog
+                        .open(
+                            Dialog::confirm("Close?", "Edits will be lost.", "Close", "Cancel")
+                                .danger(),
+                            |s, answer, _| s.answers.push(answer),
+                        )
+                        .unwrap();
+                }),
         });
         row.push_child(stack.popover(
             "show",
@@ -67,6 +80,7 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
         |s| &mut s.menu,
         |s, id, _| s.picked = id.into(),
     ));
+    stack.dialog("close", &s.dialog, |s| &mut s.dialog, None);
     stack.mount(root.child(row))
 }
 
@@ -151,4 +165,53 @@ fn menu_wraps_skips_unavailable_commands_and_restores_each_level() {
     press(&mut rt, Key::Enter);
     assert_eq!(rt.state.picked, "a");
     focus(&rt, "actions");
+}
+
+#[test]
+fn dialog_traps_tab_and_escape_restores_the_underlying_popover() {
+    let mut rt = runtime();
+    rt.click("show");
+    rt.frame(0.0);
+    press(&mut rt, Key::Enter);
+    focus(&rt, "close-action-0");
+    press(&mut rt, Key::Tab);
+    focus(&rt, "close-action-1");
+    press(&mut rt, Key::Tab);
+    focus(&rt, "close-action-0");
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.answers, [DialogAnswer::Cancelled]);
+    focus(&rt, "more");
+    press(&mut rt, Key::Escape);
+    focus(&rt, "show");
+}
+
+#[test]
+fn escape_discards_form_edits_and_enter_submits_only_the_next_draft() {
+    let mut rt = runtime();
+    press(&mut rt, Key::Tab);
+    for (name, key) in [("discard", Key::Escape), ("keep", Key::Enter)] {
+        rt.update(|s, _| {
+            let mut dialog = Dialog::form("Name", "Save", "Cancel");
+            dialog.input = Some((String::new(), String::new()));
+            s.dialog
+                .open(dialog, |s, answer, _| s.answers.push(answer))
+                .unwrap();
+        });
+        rt.frame(0.0);
+        rt.paste(name);
+        rt.frame(0.0);
+        press(&mut rt, key);
+        focus(&rt, "show");
+    }
+    assert_eq!(
+        rt.state.answers,
+        [
+            DialogAnswer::Cancelled,
+            DialogAnswer::Chosen {
+                index: 0,
+                checked: false,
+                input: Some("keep".into()),
+            }
+        ]
+    );
 }

@@ -216,6 +216,10 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
         "Right-click",
         "Tooltip",
         "Toasts",
+        "Alert",
+        "Confirm",
+        "Danger",
+        "Form",
     ] {
         let state = Gallery::new("Muxy", 0)?;
         let mut rt = Runtime::new(

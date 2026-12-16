@@ -1,5 +1,6 @@
 use rune::{Anim, Curve, Cx, Easing, El, Spring, Transition, tok::motion::REDUCED_FADE};
 
+pub(crate) const DIALOG_SCALE: f32 = 0.97;
 pub const NOTICE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 pub(crate) const SUBMENU_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
 pub(crate) const QUICK: Curve = Curve::tween(0.120, Easing::EASE_OUT);

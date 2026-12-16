@@ -1,0 +1,270 @@
+use std::fmt;
+
+use rune::{El, TextEdit, Transition, Tx, col, row, text};
+
+use super::OverlayStack;
+use crate::{
+    Button, ButtonKind, State, Text, TextInput, checkbox,
+    motion::{DIALOG_SCALE, Token},
+    theme::Metrics,
+};
+
+#[derive(Debug)]
+pub struct DialogButton {
+    pub label: String,
+    pub kind: ButtonKind,
+    pub enabled: bool,
+}
+
+impl DialogButton {
+    pub fn new(kind: ButtonKind, label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            kind,
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Dialog {
+    pub title: String,
+    pub message: String,
+    pub buttons: Vec<DialogButton>,
+    pub default: usize,
+    pub cancel: Option<usize>,
+    pub checkbox: Option<String>,
+    pub input: Option<(String, String)>,
+}
+
+impl Dialog {
+    pub fn alert(
+        title: impl Into<String>,
+        message: impl Into<String>,
+        ok: impl Into<String>,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            message: message.into(),
+            buttons: vec![DialogButton::new(ButtonKind::Primary, ok)],
+            default: 0,
+            cancel: None,
+            checkbox: None,
+            input: None,
+        }
+    }
+
+    pub fn confirm(
+        title: impl Into<String>,
+        message: impl Into<String>,
+        primary: impl Into<String>,
+        secondary: impl Into<String>,
+    ) -> Self {
+        let mut dialog = Self::alert(title, message, primary);
+        dialog
+            .buttons
+            .push(DialogButton::new(ButtonKind::Secondary, secondary));
+        dialog.cancel = Some(1);
+        dialog
+    }
+
+    #[must_use]
+    pub fn danger(mut self) -> Self {
+        if let Some(action) = self.buttons.get_mut(self.default) {
+            action.kind = ButtonKind::Danger;
+        }
+        self
+    }
+
+    pub fn form(
+        title: impl Into<String>,
+        primary: impl Into<String>,
+        secondary: impl Into<String>,
+    ) -> Self {
+        Self::confirm(title, "", primary, secondary)
+    }
+
+    fn answer(&self, index: Option<usize>, checked: bool, input: Option<String>) -> DialogAnswer {
+        if let Some(index) = index
+            && Some(index) != self.cancel
+            && self.buttons.get(index).is_some_and(|b| b.enabled)
+        {
+            DialogAnswer::Chosen {
+                index,
+                checked,
+                input,
+            }
+        } else {
+            DialogAnswer::Cancelled
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum DialogAnswer {
+    Cancelled,
+    Chosen {
+        index: usize,
+        checked: bool,
+        input: Option<String>,
+    },
+}
+
+type Reply<S> = Box<dyn FnOnce(&mut S, DialogAnswer, &mut Tx)>;
+
+pub struct DialogState<S> {
+    pending: Option<(Dialog, Reply<S>)>,
+    edit: TextEdit,
+    checked: bool,
+}
+
+impl<S> Default for DialogState<S> {
+    fn default() -> Self {
+        Self {
+            pending: None,
+            edit: TextEdit::new(""),
+            checked: false,
+        }
+    }
+}
+
+impl<S> fmt::Debug for DialogState<S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DialogState")
+            .field("open", &self.pending.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<S> DialogState<S> {
+    pub fn is_open(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    pub fn open(
+        &mut self,
+        dialog: Dialog,
+        reply: impl FnOnce(&mut S, DialogAnswer, &mut Tx) + 'static,
+    ) -> Result<(), String> {
+        if self.is_open() {
+            return Err("A dialog is already open".into());
+        }
+        self.checked = false;
+        self.edit = TextEdit::new(dialog.input.as_ref().map_or("", |i| i.0.as_str()));
+        self.pending = Some((dialog, Box::new(reply)));
+        Ok(())
+    }
+
+    pub fn request(&self) -> Option<&Dialog> {
+        self.pending.as_ref().map(|p| &p.0)
+    }
+
+    pub fn request_mut(&mut self) -> Option<&mut Dialog> {
+        self.pending.as_mut().map(|p| &mut p.0)
+    }
+}
+
+impl<S: 'static> OverlayStack<'_, S> {
+    pub fn dialog(
+        &mut self,
+        key: &str,
+        state: &DialogState<S>,
+        access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
+        body: Option<El>,
+    ) {
+        let Some((request, _)) = &state.pending else {
+            return;
+        };
+        let k = self.k;
+        let m = k.ext::<Metrics>();
+        let finish = move |s: &mut S, index: Option<usize>, tx: &mut Tx| {
+            let state = access(s);
+            if let Some((dialog, reply)) = state.pending.take() {
+                let input = dialog.input.as_ref().map(|_| state.edit.text.clone());
+                state.edit = TextEdit::new("");
+                let answer = dialog.answer(index, state.checked, input);
+                reply(s, answer, tx);
+            }
+        };
+        let mut content = col().w_full().gap(m.space_12());
+        if !request.message.is_empty() {
+            content.push_child(
+                text(request.message.clone())
+                    .font(Text::Body.style(k))
+                    .color(k.c.text_muted)
+                    .w_full()
+                    .wrap()
+                    .selectable(true),
+            );
+        }
+        if let Some((_, placeholder)) = &request.input {
+            content.push_child(
+                TextInput::new(format!("{key}-input"), &state.edit, move |s| {
+                    &mut access(s).edit
+                })
+                .label(&request.title)
+                .placeholder(placeholder)
+                .on_cancel(move |s, tx| finish(s, None, tx))
+                .build(k),
+            );
+        }
+        let form = body.is_some();
+        content.extend_children(body);
+        if let Some(label) = &request.checkbox {
+            let check = checkbox(k, label, state.checked, State::Rest)
+                .tab_always(true)
+                .gap(m.space_8())
+                .child(Text::Body.truncated(k, label).a11y_hidden())
+                .on_press(move |s: &mut S| {
+                    let state = access(s);
+                    state.checked = !state.checked;
+                });
+            content.push_child(check);
+        }
+        let mut footer = row().w_full().justify_end().flex_wrap().gap(m.space_8());
+        for (index, action) in request.buttons.iter().enumerate().rev() {
+            let mut button = Button::new(action.kind, &action.label)
+                .state(if action.enabled {
+                    State::Rest
+                } else {
+                    State::Disabled
+                })
+                .build(k)
+                .key(format!("{key}-action-{index}"))
+                .tab_always(true)
+                .press_on_return();
+            if action.enabled {
+                button = button.on_press(move |s: &mut S, tx: &mut Tx| finish(s, Some(index), tx));
+                if index == request.default {
+                    button = button.default_button();
+                    if !form && request.input.is_none() {
+                        button = button.autofocus();
+                    }
+                }
+            }
+            footer.push_child(button);
+        }
+        let mut layers = Vec::new();
+        rune_kit::Dialog::new(key, &request.title)
+            .open(true)
+            .fit()
+            .width(m.dialog_width())
+            .layer_margin(m.space_16())
+            .close_button(false)
+            .click_outside(false)
+            .body_padded(true)
+            .body_scrollable(true)
+            .child(content)
+            .footer(footer)
+            .on_close_tx(move |s, tx| finish(s, None, tx))
+            .build(k, &mut layers);
+        for (i, el) in layers.into_iter().enumerate() {
+            let mut transition = Transition::opacity();
+            if i != 0 {
+                transition = transition.combined(Transition::scale(DIALOG_SCALE));
+            }
+            self.layer
+                .push(Token::Standard.apply(el.transition(transition), self.cx));
+        }
+    }
+}
