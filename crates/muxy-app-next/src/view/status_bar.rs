@@ -83,20 +83,23 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .gap(m.space_8())
         .shrink();
     if let Some((label, failed)) = &s.update_status {
-        let color = if *failed {
-            k.c.warning.fg
+        let tone = if *failed {
+            Status::Warning
         } else {
-            k.c.text_accent
+            Status::Accent
         };
-        right.push_child(route(
-            k,
-            "beta-update-status",
-            Icon::Refresh,
-            label,
-            label,
-            color,
-            true,
-        ));
+        let name = label.clone();
+        right.push_child(divider(k));
+        right.push_child(
+            chip(k, label)
+                .gap(m.space_6())
+                .key("beta-update-status")
+                .child(tone.dot(k, cx))
+                .child(Text::Button.truncated(k, label).color(k.c.text_muted))
+                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                    dispatch(d, Msg::Route(name.clone()), tx)
+                }),
+        );
     }
     if let Some(label) = s.exit_label() {
         right.push_child(
@@ -119,16 +122,15 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
                 .gap(m.space_5())
                 .key("proxy-status")
                 .expanded(s.proxy_form.is_some())
-                .child(Icon::Globe.build(
-                    k,
-                    Size::Compact,
+                .child(Icon::Network.glyph(
+                    m.icon_sm(),
                     if global {
                         k.c.bg_accent
                     } else {
                         k.c.text_muted
                     },
                 ))
-                .child(Text::Caption.truncated(k, &*proxy).color(if global {
+                .child(Text::Button.truncated(k, &*proxy).color(if global {
                     k.c.text_base
                 } else {
                     k.c.text_muted
@@ -145,9 +147,8 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .w_full()
         .h(m.control() - m.stroke())
         .items_center()
-        .pl(m.space_10())
-        .pr(m.space_8())
-        .gap(m.space_8())
+        .px(m.space_10())
+        .gap(m.space_20())
         .child(append(left, s, k, Bar::Status(Side::Left)))
         .child(append(right, s, k, Bar::Status(Side::Right)))
 }
@@ -178,9 +179,9 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
         .role("button")
         .help(label.as_ref())
         .label(label.clone())
-        .child(Icon::Folder.build(k, Size::Compact, k.c.icon_muted))
+        .child(Icon::Folder.glyph(k.ext::<Metrics>().icon_xs(), k.c.icon_muted))
         .child(
-            Text::Caption
+            Text::Button
                 .truncated(k, short)
                 .color(k.c.text_muted)
                 .shrink(),
@@ -273,8 +274,7 @@ fn chip(k: &Kit, name: &str) -> El {
         .tab_always(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .hover_fill(k.c.hover)
-        .radius(k.radius.sm)
+        .hover_group_pointer()
 }
 
 fn route(
@@ -287,14 +287,22 @@ fn route(
     enabled: bool,
 ) -> El {
     let name = name.to_owned();
+    let m = k.ext::<Metrics>();
+    let color = if enabled { color } else { k.c.text_faint };
     let mut chip = chip(k, &name)
-        .gap(k.ext::<Metrics>().space_5())
         .key(key)
-        .child(icon.build(k, Size::Compact, color));
+        .child(icon.glyph(m.icon_xs(), color));
+    if label.is_empty() {
+        chip = chip.px(m.space_2());
+    }
     if !label.is_empty() {
-        chip = chip
-            .shrink()
-            .child(Text::Caption.truncated(k, label).color(color).shrink());
+        chip = chip.shrink().child(
+            Text::Button
+                .truncated(k, label)
+                .color(color)
+                .group_color(if enabled { k.c.text_base } else { color })
+                .shrink(),
+        );
     }
     if !enabled {
         return chip.disabled(true).cursor(Cursor::Default);
@@ -325,7 +333,7 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
         .shrink()
         .child(color.dot(k, cx))
         .child(
-            Text::Caption
+            Text::Button
                 .truncated(k, &name)
                 .color(k.c.text_muted)
                 .shrink(),
@@ -484,11 +492,11 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
     };
     let enabled = s.git_progress().is_none();
     let color = if summary.conflicted > 0 {
-        k.c.danger.fg
+        k.c.danger.icon
     } else if summary.changed > 0 {
-        k.c.warning.fg
+        k.c.warning.icon
     } else {
-        k.c.text_accent
+        k.c.bg_accent
     };
     let can_run =
         enabled && summary.branch.is_some() && summary.conflicted == 0 && summary.changed > 0;
@@ -498,12 +506,18 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
     let muted = k.c.text_muted;
     let ai = |key, provider, name: Cow<'_, str>| {
         let choose = tr!("Choose Provider for %@", name.as_ref());
-        let action = route(k, key, Icon::Sparkles, &name, &name, muted, can_run);
+        let icon = if key == "ai-commit-status" {
+            Icon::ArrowUpCircle
+        } else {
+            Icon::GitPullRequest
+        };
+        let action = route(k, key, icon, &name, &name, muted, can_run);
         let arrow = item(provider, Icon::ChevronDown, "", &choose, k.c.icon_muted);
         row()
             .key(format!("{key}-trigger"))
             .h_full()
             .items_center()
+            .gap(k.ext::<Metrics>().space_4())
             .child(action)
             .child(arrow)
     };
@@ -517,9 +531,18 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
         left = left.child(divider(k)).child(item);
     }
     if let Some(label) = s.git_progress() {
-        let busy = muxy_ui_next::spinner(k, Size::Compact, k.c.text_accent);
-        let text = Text::Caption.truncated(k, label).key("git-progress");
-        return left.child(divider(k)).child(busy).child(text.shrink());
+        let busy = muxy_ui_next::spinner(k, Size::Compact, muted);
+        let text = Text::Button
+            .truncated(k, label)
+            .color(muted)
+            .key("git-progress");
+        return left.child(divider(k)).child(
+            row()
+                .items_center()
+                .gap(k.ext::<Metrics>().space_4())
+                .child(busy)
+                .child(text.shrink()),
+        );
     }
     let create = "ai-create-pr-status";
     let item = match &s.status.pr {
@@ -532,33 +555,53 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
             chip(k, &tr!("Retry Pull Request Status"))
                 .key("git-pr-unavailable")
                 .help(tip)
-                .child(Icon::GitBranch.build(k, Size::Compact, k.c.warning.fg))
+                .px(k.ext::<Metrics>().space_2())
+                .child(Icon::GitBranch.glyph(k.ext::<Metrics>().icon_xs(), k.c.text_faint))
                 .on_press(|d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::RetryPr, tx))
         }
-        Some(Ok(Some(pr))) => pull_request(k, pr),
+        Some(Ok(Some(pr))) => pull_request(k, pr, enabled),
     };
     left.child(divider(k)).child(item)
 }
 
-fn pull_request(k: &Kit, pr: &muxy_protocol::GitPullRequest) -> El {
+fn pull_request(k: &Kit, pr: &muxy_protocol::GitPullRequest, enabled: bool) -> El {
     let checks = &pr.checks;
     let (suffix, color) = if checks.failing > 0 {
-        (Some(tr!("%lld failing", checks.failing)), k.c.danger.fg)
+        (Some(tr!("%lld failing", checks.failing)), k.c.danger.icon)
     } else if checks.pending > 0 {
-        (Some(tr!("%lld running", checks.pending)), k.c.warning.fg)
+        (Some(tr!("%lld running", checks.pending)), k.c.warning.icon)
     } else {
         (
             (checks.passing > 0).then(|| tr!("%lld passed", checks.passing)),
-            k.c.text_accent,
+            k.c.bg_accent,
         )
     };
-    let mut name = tr!("PR #%lld", pr.number).into_owned();
-    if let Some(checks) = suffix {
-        name = format!("{name} · {checks}");
+    let label = tr!("PR #%lld", pr.number);
+    let name = suffix
+        .as_ref()
+        .map_or_else(|| label.to_string(), |checks| format!("{label} · {checks}"));
+    let color = if pr.state == "OPEN" {
+        color
+    } else {
+        k.c.text_muted
+    };
+    let mut item = route(
+        k,
+        "git-pr-status",
+        Icon::GitBranch,
+        &label,
+        &name,
+        color,
+        enabled,
+    );
+    if let Some(summary) = suffix {
+        let m = k.ext::<Metrics>();
+        item.push_child(
+            Text::Caption
+                .truncated(k, format!("· {summary}"))
+                .font(m.caption())
+                .color(color),
+        );
     }
-    if pr.state != "OPEN" {
-        name = format!("{name} · {}", pr.state);
-    }
-    let key = "git-pr-status";
-    route(k, key, Icon::GitBranch, &name, &name, color, true)
+    item
 }
