@@ -60,6 +60,7 @@ pub struct PickerRow {
     pub disabled: bool,
     pub current: bool,
     pub heading: bool,
+    pub external: bool,
 }
 
 impl PickerRow {
@@ -146,7 +147,7 @@ impl PickerFilter {
     }
 
     fn rank(self, item: &PickerRow, terms: &[String]) -> Option<Rank> {
-        if self == Self::External || terms.is_empty() {
+        if item.external || self == Self::External || terms.is_empty() {
             return Some(Rank::Exact);
         }
         let title = self.normalize(&item.title);
@@ -214,6 +215,7 @@ pub struct PickerState {
     active: Option<usize>,
     anchor: Option<usize>,
     selected: Rc<HashSet<String>>,
+    pub confirm_actions: Option<[&'static str; 2]>,
     pub multiple: bool,
     pub can_go_back: bool,
     pub tab: PickerTab,
@@ -400,6 +402,7 @@ impl Picker<'_> {
     ) -> El {
         let m = k.ext::<Metrics>();
         let changed = notify.clone();
+        let mapped = state.confirm_actions.is_some();
         let height = self.height(*m);
         let page = page_size(
             memo::layout_size_in(self.key, "viewport").map_or(height, |r| r[1]),
@@ -436,6 +439,9 @@ impl Picker<'_> {
                 return ev.key == Key::Enter
                     || (ev.key == Key::Tab && picker.tab != PickerTab::Focus);
             }
+            if mapped && ev.key == Key::Enter {
+                return false;
+            }
             let Some(event) = picker.key(ev, page) else {
                 return false;
             };
@@ -469,6 +475,7 @@ impl Picker<'_> {
             field
         };
         let highlighted = notify.clone();
+        let confirm = notify.clone();
         let content = if let Some((status, title, message)) = &state.status {
             status.build(k, title, message, None)
         } else if state.visible.is_empty() {
@@ -543,6 +550,27 @@ impl Picker<'_> {
             .child(content);
         if let Some(footer) = self.footer {
             body = body.child(Divider::horizontal().build(k)).child(footer);
+        }
+        if let Some(actions) = state.confirm_actions {
+            for (id, event) in actions
+                .into_iter()
+                .zip([PickerEvent::Confirm, PickerEvent::SecondaryConfirm])
+            {
+                let confirm = confirm.clone();
+                body = body.on_action_id(id, move |s: &mut S, tx| {
+                    let picker = access(s);
+                    if picker.edit.preedit().is_some() {
+                        return false;
+                    }
+                    if !matches!(
+                        picker.status,
+                        Some((ContentState::Loading | ContentState::Error, ..))
+                    ) {
+                        confirm(s, event, tx)
+                    }
+                    true
+                });
+            }
         }
         body.key_context("Picker").unset_key_context("TerminalPane")
     }
