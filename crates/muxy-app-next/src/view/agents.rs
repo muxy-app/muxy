@@ -151,8 +151,8 @@ fn entries(s: &S, k: &Kit, cx: &Cx<Desktop>, rows: &[Entry<'_>]) -> (El, f32) {
                 row
             } else {
                 let icon = provider(entry.provider);
-                let size = if compact { m.icon_xs() } else { m.icon_md() };
-                let glyph = icon.sized(size, icon.brand(k.c.text_base));
+                let extent = if compact { m.icon_xs() } else { m.icon_md() };
+                let glyph = icon.sized(extent, icon.brand(k.c.text_base));
                 row.avatar(if detail.is_some() {
                     glyph.mt(m.space_14())
                 } else {

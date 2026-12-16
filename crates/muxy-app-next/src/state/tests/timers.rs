@@ -161,7 +161,7 @@ fn periodic_tips_wait_for_focus_and_menus_then_pause_for_hover_and_rotate() {
     h.frame(TIP_DURATION / 2);
     h.frame(Duration::from_secs(1));
     assert!(h.rt.find("tip-toast").is_none());
-    h.frame(TIP_INTERVAL - TIP_DURATION * 3 - Duration::from_secs(2));
+    h.frame(TIP_INTERVAL.saturating_sub(TIP_DURATION * 3 + Duration::from_secs(2)));
     h.frame(Duration::from_secs(1));
     assert_ne!(h.rt.state.model.tips.index, first);
     h.click("tip-got-it");

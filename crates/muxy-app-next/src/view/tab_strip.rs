@@ -65,10 +65,6 @@ pub(super) fn build(
         let id = tab.id;
         let drag = ui.tab_drag.filter(|(t, _)| *t == id);
         let left = drag.map_or(home, |(_, x)| x);
-        let hint = numbered.as_ref().and_then(|tabs| {
-            (tabs.get(i) == Some(&id)).then_some(())?;
-            s.hint(*ShortcutId::TABS.get(i)?)
-        });
         let slot = row().w(cell).h_full().absolute(left, 0.0).child(cell_view(
             s,
             k,
@@ -76,7 +72,7 @@ pub(super) fn build(
             tab,
             cell,
             Some(id) == selected,
-            hint.as_deref(),
+            numbered.as_deref(),
         ));
         let slot = Zone::Tab(id).watch(super::tab_menu::attach(s, project, tab, slot, stack));
         if drag.is_some() {
@@ -204,8 +200,13 @@ fn cell_view(
     tab: &Tab,
     width: f32,
     selected: bool,
-    hint: Option<&str>,
+    numbered: Option<&[TabId]>,
 ) -> El {
+    let hint = numbered.and_then(|tabs| {
+        let i = tabs.iter().position(|id| *id == tab.id)?;
+        s.hint(*ShortcutId::TABS.get(i)?)
+    });
+    let hint = hint.as_deref();
     let m = k.ext::<Metrics>();
     let id = tab.id;
     let shown = s.state.shown_pane(tab);

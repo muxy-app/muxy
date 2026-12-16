@@ -63,6 +63,7 @@ pub(crate) const TIPS: &[&str] = &[
     ),
 ];
 
+#[derive(Clone, Copy)]
 pub(crate) enum Action {
     Hover(bool),
     Dismiss,

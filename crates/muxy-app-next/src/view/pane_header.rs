@@ -165,6 +165,22 @@ fn header_row(bg: Color, backdrop: Color) -> El {
     )
 }
 
+fn action_keys(s: &S) -> [Option<&str>; 5] {
+    [
+        ShortcutId::ClosePane,
+        ShortcutId::ToggleZoomPane,
+        ShortcutId::FloatPane,
+        ShortcutId::SplitDown,
+        ShortcutId::SplitRight,
+    ]
+    .map(|id| {
+        s.settings
+            .keymap
+            .chord(id)
+            .map(muxy_app_core::settings::KeyChord::as_str)
+    })
+}
+
 fn header(
     s: &S,
     k: &Kit,
@@ -196,22 +212,7 @@ fn header(
         .map(|p| (p, s.badge(std::slice::from_ref(pane))));
     let (top, left, right) = edges(s, tab, id, cx, *m);
     let version = (
-        (
-            agent,
-            [
-                ShortcutId::ClosePane,
-                ShortcutId::ToggleZoomPane,
-                ShortcutId::FloatPane,
-                ShortcutId::SplitDown,
-                ShortcutId::SplitRight,
-            ]
-            .map(|id| {
-                s.settings
-                    .keymap
-                    .chord(id)
-                    .map(muxy_app_core::settings::KeyChord::as_str)
-            }),
-        ),
+        (agent, action_keys(s)),
         &title,
         &folder,
         (focused, show),
