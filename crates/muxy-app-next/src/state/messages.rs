@@ -1,13 +1,14 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
-use muxy_app_core::settings::ServerEntry;
+use muxy_app_core::settings::{ServerEntry, Settings};
 use muxy_app_core::{AppState, PaneId, ProjectId, ServerId, WindowBounds};
 use muxy_client::ClientEvent;
 use muxy_desktop_core::boot::{Update, Work};
 use muxy_protocol::SessionId;
 
 use super::timers::TimerKey;
-use super::window::Win;
+use super::window::{DialogId, Win};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Epoch {
@@ -26,6 +27,10 @@ pub(crate) enum Msg {
         reason = "Session picker actions are wired by the workspace"
     )]
     Session(Win, SessionCmd),
+    Project(Win, ProjectCmd),
+    #[allow(dead_code, reason = "Answered by the workspace prompts")]
+    Answer(Win, DialogId, Answer),
+    Picked(Win, Picker, Result<Option<PathBuf>, String>),
     Window(Win, WindowCmd),
     Timer(TimerKey),
     WorkerReady(Epoch, Result<(), String>),
@@ -53,6 +58,9 @@ pub(crate) enum WindowCmd {
 pub(super) enum Effect {
     StartWorker(Epoch, ServerEntry),
     Send(Epoch, Box<Work>),
+    Dispatch(Box<Msg>),
+    Pick(Win, Picker, Option<PathBuf>),
+    CreateFolder(Win, PathBuf),
     Save(Box<AppState>, Then),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
@@ -63,6 +71,9 @@ pub(crate) enum Then {
     SaveOnly,
     Catalog(Epoch, muxy_app_core::LocalCatalog, Option<ServerId>),
     Changed,
+    Project(Option<ServerId>),
+    Removed(ServerId),
+    Import(Box<Settings>, Box<Settings>),
     Mutation(Epoch),
     Cleanup(ServerId),
     Cleaned(ServerId),
@@ -102,4 +113,36 @@ impl Epoch {
 pub(crate) enum SessionCmd {
     Open(ProjectId, SessionId),
     Refresh(ProjectId),
+}
+
+#[allow(dead_code, reason = "The workspace dispatches project actions")]
+pub(crate) enum ProjectCmd {
+    Select(ProjectId),
+    OpenFolders(Vec<PathBuf>),
+    OpenFolder(PathBuf),
+    Add(ServerId, PathBuf),
+    CreateFolder(PathBuf),
+    Edit(ProjectId, muxy_protocol::ProjectPatch),
+    Move(ProjectId, ProjectId),
+    Remove(ProjectId),
+    Recovery,
+    Restore(usize),
+    Import(Box<muxy_desktop_core::backup::LegacyProjects>),
+    Refresh,
+    PickFolder,
+    PickLogo(ProjectId),
+}
+
+#[allow(dead_code, reason = "Answered by the workspace prompts")]
+#[derive(Clone, Copy)]
+pub(crate) enum Answer {
+    Confirm,
+    Cancel,
+    Restore(usize),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Picker {
+    Folder,
+    Logo(ProjectId),
 }

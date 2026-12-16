@@ -13,7 +13,7 @@ use muxy_desktop_core::{diagnostics, proxy};
 use muxy_protocol::DeviceCredential;
 use rune::{AppHandle, Tx};
 
-use super::messages::{Effect, Epoch, Msg};
+use super::messages::{Effect, Epoch, Msg, Picker, Then};
 use super::timers::{Clock, TimerKey, Timers};
 use crate::desktop::{Bridge, Desktop};
 
@@ -159,7 +159,51 @@ impl Runner {
                     return Some(Msg::SendFailed(epoch, Box::new(work)));
                 }
             }
-            Effect::Save(candidate, then) => {
+            Effect::Dispatch(msg) => return Some(*msg),
+            Effect::Pick(win, picker, directory) => {
+                let options = rune::FileDialogOptions {
+                    directory,
+                    ..Default::default()
+                };
+                let on_answer =
+                    move |d: &mut Desktop, result: rune::FileDialogResult, tx: &mut Tx| {
+                        let result = result.map_err(|error| error.to_string());
+                        dispatch(d, Msg::Picked(win, picker, result), tx);
+                    };
+                match picker {
+                    Picker::Folder => tx.open_folder(options, on_answer),
+                    Picker::Logo(_) => tx.open_file(options, on_answer),
+                }
+            }
+            Effect::CreateFolder(win, path) => {
+                let create = move || {
+                    let result =
+                        std::fs::create_dir_all(&path)
+                            .map(|()| Some(path))
+                            .map_err(|error| {
+                                tr!("Could not create folder: %@", error.to_string()).to_string()
+                            });
+                    Msg::Picked(win, Picker::Folder, result)
+                };
+                if let Some(handle) = self.handle.clone() {
+                    std::thread::spawn(move || {
+                        let msg = create();
+                        handle.update(move |d, tx| crate::desktop::dispatch(d, msg, tx));
+                    });
+                } else {
+                    return Some(create());
+                }
+            }
+            Effect::Save(candidate, mut then) => {
+                if let Then::Import(current, legacy) = &mut then
+                    && let Err(error) = super::projects::keep_preferences(
+                        &self.state_path.with_file_name("settings.toml"),
+                        current,
+                        legacy,
+                    )
+                {
+                    return Some(Msg::Stored(candidate, then, Err(error)));
+                }
                 self.timer(TimerKey::Save, None, tx);
                 #[cfg(test)]
                 if std::mem::take(&mut self.fail_next_save) {

@@ -21,6 +21,9 @@ impl S {
                 self.disconnect(id, effects);
                 self.server_problem(id, error, effects);
                 self.schedule_retry(id, reason, effects);
+                if id.is_local() {
+                    self.resume_folders(effects);
+                }
             }
             Update::ServerStopped { restart, result } => {
                 server.stopping = false;

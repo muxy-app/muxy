@@ -12,7 +12,7 @@ pub(crate) enum Win {
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) struct DialogId(u64);
+pub(crate) struct DialogId(pub(super) u64);
 
 #[expect(
     dead_code,
@@ -33,6 +33,9 @@ pub(super) struct CloseRequest {
 
 #[derive(Default)]
 pub(super) struct WindowUi {
+    pub next_dialog: u64,
+    pub prompt: Option<(DialogId, super::projects::Prompt)>,
+    pub logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
     active: bool,
     focus: Focus,
 }
@@ -54,6 +57,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, effects: &mut Vec<Effe
         WindowCmd::Activate(active) => {
             s.windows.entry(win).or_default().active = active;
             if active {
+                s.project_command(win, super::messages::ProjectCmd::Refresh, effects);
                 s.reconnect_waiting(effects);
             }
             return Changed::Focus;

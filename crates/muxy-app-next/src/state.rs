@@ -3,6 +3,7 @@ mod catalog;
 pub(crate) mod effects;
 mod events;
 pub(crate) mod messages;
+mod projects;
 mod reconnect;
 mod servers;
 pub(crate) mod timers;
@@ -40,10 +41,6 @@ pub(crate) struct S {
     pending: HashMap<PaneId, Pending>,
     pane_runtime: HashMap<PaneId, PaneRuntime>,
     existing_sessions: HashMap<ProjectId, Listing>,
-    #[expect(
-        dead_code,
-        reason = "Queued launch folders resume after local identification"
-    )]
     pending_folders: Vec<PathBuf>,
     #[expect(
         dead_code,
@@ -171,6 +168,7 @@ impl S {
     }
 
     fn sync_visible(&mut self, effects: &mut Vec<Effect>) {
+        self.settle_selection();
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
         self.sync_references(effects);
@@ -211,6 +209,12 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             s.start_servers(effects);
             return Changed::Focus;
         }
+        Msg::Project(win, cmd) => {
+            s.project_command(win, cmd, effects);
+            return Changed::Focus;
+        }
+        Msg::Answer(win, key, answer) => s.answer(win, key, answer, effects),
+        Msg::Picked(win, picker, result) => s.picked(win, picker, result, effects),
         Msg::Session(_, cmd) => s.session_command(cmd, effects),
         Msg::Server(cmd) => s.server_command(cmd, effects),
         Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, effects),
@@ -245,11 +249,15 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             let previous = std::mem::replace(&mut s.state, *candidate);
             match then {
                 Then::SaveOnly => return Changed::None,
-                Then::Changed => {
-                    for id in s.servers.keys().copied().collect::<Vec<_>>() {
-                        s.replay(id, effects);
-                    }
-                    s.sync_visible(effects);
+                Then::Changed => s.sync_visible(effects),
+                Then::Project(connect) => s.project_saved(&previous, connect, effects),
+                Then::Removed(id) => {
+                    s.project_saved(&previous, None, effects);
+                    s.discard_pending(id, effects);
+                }
+                Then::Import(current, _) => {
+                    s.settings = *current;
+                    s.project_saved(&previous, None, effects);
                 }
                 Then::Catalog(epoch, outcome, alias) => {
                     s.catalog_saved(
@@ -261,6 +269,12 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
                     );
                 }
                 Then::Mutation(epoch) => {
+                    if previous.removed_projects() != s.state.removed_projects() {
+                        for ui in s.windows.values_mut() {
+                            ui.prompt
+                                .take_if(|(_, p)| matches!(p, projects::Prompt::Recovery));
+                        }
+                    }
                     if s.state.project_intents(epoch.server).is_empty() {
                         s.refresh_catalog(epoch, effects);
                     } else {

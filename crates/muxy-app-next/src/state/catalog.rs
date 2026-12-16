@@ -211,14 +211,18 @@ impl S {
                 && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
             {
                 self.transact(
-                    Then::Changed,
+                    Then::Project(Some(id)),
                     |state| state.open_home_tab(id).map(drop),
                     effects,
                 );
+                self.resume_folders(effects);
                 return;
             }
         }
         self.sync_visible(effects);
+        if id.is_local() {
+            self.resume_folders(effects);
+        }
     }
 
     fn apply_restore(&mut self, epoch: Epoch, sessions: &[SessionInfo], effects: &mut Vec<Effect>) {
