@@ -28,6 +28,7 @@ pub(super) struct Server {
     pub error: Option<String>,
     pub stopping: bool,
     pub password_needed: bool,
+    pub failure: Option<muxy_client::RemoteReason>,
     pub available_version: Option<String>,
     pub retry: Retry,
     pub restarting: Option<u64>,
@@ -163,12 +164,29 @@ impl S {
     }
 
     pub(super) fn server_command(&mut self, cmd: ServerCmd, out: &mut Effects) {
-        use ServerCmd::{Connect, Remove, Restart, Stop};
+        use ServerCmd::{Connect, Disconnect, Reconnect, Remove, Restart, Stop};
         match cmd {
-            Connect(id) if self.servers.get(&id).is_some_and(|s| s.password_needed) => {
-                self.placeholder(tr!("SSH Password").into_owned(), out);
+            Disconnect(id) if self.can_disconnect(id) => {
+                self.cancel_remote(id);
+                self.retire(id, out);
             }
-            Connect(id) => self.connect(id, Work::Connect, out),
+            Connect(id) | Reconnect(id) => {
+                if matches!(cmd, Reconnect(_)) && self.can_disconnect(id) {
+                    self.retire(id, out);
+                }
+                if let Some(server) = self
+                    .servers
+                    .get(&id)
+                    .filter(|s| s.password_needed && s.disconnected())
+                {
+                    self.ask(
+                        super::Win::Main,
+                        super::projects::Prompt::Password(server.epoch(id)),
+                    );
+                } else {
+                    self.connect(id, Work::Connect, out);
+                }
+            }
             Stop(id) | Restart(id) => {
                 if let Some(server) = self.servers.get_mut(&id)
                     && server.ready()
@@ -189,7 +207,7 @@ impl S {
                     self.sync_visible(out);
                 }
             }
-            Remove(_) => {}
+            Remove(_) | Disconnect(_) => {}
         }
     }
 
@@ -213,6 +231,7 @@ impl S {
             return;
         };
         server.connection = ConnectionState::Ready;
+        server.failure = None;
         server.cancel_retry(id, out);
         server.retry = Retry::default();
         server.references = None;

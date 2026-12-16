@@ -209,6 +209,10 @@ impl<S> DialogState<S> {
         Ok(())
     }
 
+    pub fn secure_input(&mut self) {
+        self.edit.set_secure(true);
+    }
+
     pub fn request(&self) -> Option<&Dialog> {
         self.pending.as_ref().map(|p| &p.0)
     }
@@ -231,6 +235,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         };
         let k = self.k;
         let m = k.ext::<Metrics>();
+        let empty_password = state.edit.is_secure() && state.edit.text.is_empty();
         let finish = move |s: &mut S, index: Option<usize>, tx: &mut Tx| {
             let state = access(s);
             if let Some((dialog, reply)) = state.pending.take() {
@@ -277,8 +282,9 @@ impl<S: 'static> OverlayStack<'_, S> {
         }
         let mut footer = row().w_full().justify_end().flex_wrap().gap(m.space_8());
         for (index, action) in request.buttons.iter().enumerate().rev() {
+            let enabled = action.enabled && !(empty_password && index == request.default);
             let mut button = Button::new(action.kind, &action.label)
-                .state(if action.enabled {
+                .state(if enabled {
                     State::Rest
                 } else {
                     State::Disabled
@@ -287,7 +293,7 @@ impl<S: 'static> OverlayStack<'_, S> {
                 .key(format!("{key}-action-{index}"))
                 .tab_always(true)
                 .press_on_return();
-            if action.enabled {
+            if enabled {
                 button = button.on_press(move |s: &mut S, tx: &mut Tx| finish(s, Some(index), tx));
                 if index == request.default {
                     button = button.default_button();

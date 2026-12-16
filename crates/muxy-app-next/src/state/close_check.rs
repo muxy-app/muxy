@@ -192,6 +192,10 @@ impl S {
             Prompt::RenameWorkspace(id) | Prompt::DeleteWorkspace(id) => {
                 self.state.workspace(*id).is_some()
             }
+            Prompt::Password(epoch) => self
+                .servers
+                .get(&epoch.server)
+                .is_some_and(|s| s.generation == epoch.generation && s.password_needed),
             Prompt::Server(id, _) => self.servers.contains_key(id),
             _ => true,
         });
@@ -210,7 +214,13 @@ impl S {
         let Some(&(key, _)) = front else {
             return;
         };
-        let Some(dialog) = self.dialog(key, &self.windows[&win].prompts[0].1) else {
+        let prompt = &self.windows[&win].prompts[0].1;
+        let password = if let Prompt::Password(epoch) = prompt {
+            Some(*epoch)
+        } else {
+            None
+        };
+        let Some(dialog) = self.dialog(key, prompt) else {
             return;
         };
         let Some(ui) = self.windows.get_mut(&win) else {
@@ -228,7 +238,20 @@ impl S {
             let reply = match answer {
                 DialogAnswer::Chosen {
                     input: Some(name), ..
-                } => Answer::Name(name),
+                } => {
+                    if let Some(epoch) = password {
+                        if d.model.server(epoch).is_none() {
+                            Answer::Cancel
+                        } else if let Err(error) = d.runner.passwords.set(epoch.server, name) {
+                            dispatch(d, Msg::EditFailed(EditError::Change(error.to_string())), tx);
+                            Answer::Cancel
+                        } else {
+                            Answer::Confirm
+                        }
+                    } else {
+                        Answer::Name(name)
+                    }
+                }
                 DialogAnswer::Chosen { checked, .. } => {
                     if checked
                         && d.model
@@ -250,6 +273,8 @@ impl S {
         }) {
             out.push(Msg::Answer(win, key, Answer::Cancel).dispatch());
             self.fail(error, out);
+        } else if password.is_some() {
+            ui.tab_dialog.secure_input();
         }
     }
 
@@ -265,6 +290,22 @@ impl S {
             form
         };
         Some(match prompt {
+            Prompt::Password(epoch) => {
+                let entry = self.settings.server(epoch.server)?;
+                let mut dialog = Dialog::form(
+                    tr!("Password for %@", &entry.name),
+                    tr!("Connect"),
+                    tr!("Cancel"),
+                );
+                dialog.input = Some((String::new(), tr!("Password").into_owned()));
+                dialog.message =
+                    tr!("%@ · Muxy keeps it in memory until it quits.", &entry.ssh).into_owned();
+                if let Some(error) = self.server_error(epoch.server) {
+                    dialog.message.push('\n');
+                    dialog.message.push_str(error);
+                }
+                dialog
+            }
             Prompt::Background => Dialog::confirm(
                 tr!("Allow Muxy to Run in the Background?"),
                 tr!(

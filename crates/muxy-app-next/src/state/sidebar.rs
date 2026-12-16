@@ -217,7 +217,7 @@ impl S {
                 let show = !self.server_shown(id);
                 self.choose_host(id, show);
                 if show {
-                    self.connect(id, Work::Connect, out);
+                    self.server_command(super::messages::ServerCmd::Connect(id), out);
                 }
             }
             Action::Focus(id) => {

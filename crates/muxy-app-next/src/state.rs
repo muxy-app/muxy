@@ -355,13 +355,14 @@ fn changes_focus(msg: &Msg) -> bool {
         Msg::Start
             | Msg::Route(_)
             | Msg::Sidebar(_)
+            | Msg::Server(_)
             | Msg::Project(..)
             | Msg::Answer(..)
             | Msg::Folders(..)
             | Msg::File(_)
             | Msg::Worktree(..)
             | Msg::Boot(..)
-            | Msg::Tab(_, tabs::TabCmd::Rename(_))
+            | Msg::Tab(_, tabs::TabCmd::Rename(_) | tabs::TabCmd::Home(..))
     )
 }
 

@@ -339,6 +339,10 @@ impl S {
         )
     }
 
+    pub(crate) fn server_failure(&self, id: ServerId) -> Option<muxy_client::RemoteReason> {
+        self.servers.get(&id)?.failure
+    }
+
     pub(crate) fn server_version(&self, id: ServerId) -> Option<&str> {
         Some(&self.servers.get(&id)?.info.as_ref()?.build.version)
     }

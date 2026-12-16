@@ -156,6 +156,8 @@ impl Page {
                     "new-tab" => Msg::Tab(Win::Main, TabCmd::Home(id, None)),
                     "add-project" => Msg::Sidebar(Action::Folder(id)),
                     "connect" => Msg::Server(ServerCmd::Connect(id)),
+                    "reconnect" => Msg::Server(ServerCmd::Reconnect(id)),
+                    "disconnect" => Msg::Server(ServerCmd::Disconnect(id)),
                     _ => Msg::Route(row.title.clone()),
                 }
             }
@@ -373,7 +375,7 @@ fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
         PickerRow::new("new-tab", tr!("New Tab")),
         PickerRow::new("add-project", tr!("Add Project…")),
         PickerRow::new(
-            "connect",
+            if connected { "reconnect" } else { "connect" },
             if connected {
                 tr!("Reconnect")
             } else {
@@ -381,7 +383,7 @@ fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
             },
         ),
     ];
-    if connected {
+    if s.can_disconnect(id) {
         rows.push(PickerRow::new("disconnect", tr!("Disconnect")));
     }
     rows.push(PickerRow::new("edit", tr!("Edit…")));

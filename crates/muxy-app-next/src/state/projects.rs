@@ -13,6 +13,7 @@ use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
     Background,
+    Password(super::Epoch),
     NewWorkspace(Option<ProjectId>),
     RenameWorkspace(WorkspaceId),
     DeleteWorkspace(WorkspaceId),
@@ -235,12 +236,11 @@ impl S {
 
     pub(super) fn ask(&mut self, win: Win, prompt: Prompt) -> DialogId {
         let ui = self.windows.entry(win).or_default();
-        if let Prompt::Server(id, restart) = &prompt
-            && let Some((key, _)) = ui
-                .prompts
-                .iter()
-                .find(|(_, p)| matches!(p,Prompt::Server(owner,mode) if owner==id && mode==restart))
-        {
+        if let Some((key, _)) = ui.prompts.iter().find(|(_, p)| match (p, &prompt) {
+            (Prompt::Server(a, x), Prompt::Server(b, y)) => a == b && x == y,
+            (Prompt::Password(a), Prompt::Password(b)) => a == b,
+            _ => false,
+        }) {
             return *key;
         }
         ui.next_dialog += 1;
@@ -257,6 +257,16 @@ impl S {
             return;
         };
         match (prompt, answer) {
+            (Prompt::Password(epoch), answer) => {
+                if matches!(answer, Answer::Confirm)
+                    && let Some(server) = self.server(epoch)
+                {
+                    server.password_needed = false;
+                    self.connect(epoch.server, Work::Connect, out);
+                } else {
+                    self.cancel_remote(epoch.server);
+                }
+            }
             (Prompt::Background, Answer::Confirm) => out.push(Effect::OpenLoginItems),
             (Prompt::Layout(change), Answer::Confirm) => self.apply_layout(*change, out),
             (Prompt::Close, answer) => {

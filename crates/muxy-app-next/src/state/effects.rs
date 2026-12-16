@@ -27,7 +27,7 @@ pub(crate) struct Runner {
     pub(crate) state_path: PathBuf,
     listener: Option<super::socket::Listener>,
     workers: Workers,
-    passwords: Passwords,
+    pub(super) passwords: Passwords,
     proxy: Option<ProxyCommand>,
     senders: BTreeMap<ServerId, Worker>,
     pub(crate) handle: Option<AppHandle<Desktop>>,

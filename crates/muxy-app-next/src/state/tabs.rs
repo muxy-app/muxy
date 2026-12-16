@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
+use super::messages::ServerCmd;
 use muxy_app_core::{
     AppError, AppState, Axis, Branch, Direction, PaneId, ProjectId, ServerId, TabCloseScope, TabId,
     TabSide, settings::NewPaneDirectory,
 };
-use muxy_desktop_core::boot::Work;
 
 use super::{Effect, Effects, Msg, Quitting, RemoteIntent, S, Then, Win, active::tab_project};
 use TabCmd::{
@@ -110,10 +110,14 @@ impl S {
                     )));
                 }
             }
-            Home(id, None) if !id.is_local() && self.state.server_home_directory(id).is_none() => {
+            Home(id, None)
+                if !id.is_local()
+                    && (self.state.server_home_directory(id).is_none()
+                        || self.servers.get(&id).is_some_and(|s| s.password_needed)) =>
+            {
                 if self.settings.server(id).is_some() {
                     self.pending_remote = Some(RemoteIntent::HomeTab(id));
-                    self.connect(id, Work::Connect, out);
+                    self.server_command(ServerCmd::Connect(id), out);
                 }
             }
             Home(id, path) => {

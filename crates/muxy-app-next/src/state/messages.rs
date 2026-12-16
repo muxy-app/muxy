@@ -211,6 +211,8 @@ pub(super) enum Changed {
 #[derive(Clone, Copy)]
 pub(crate) enum ServerCmd {
     Connect(ServerId),
+    Reconnect(ServerId),
+    Disconnect(ServerId),
     Stop(ServerId),
     Restart(ServerId),
     Remove(ServerId),

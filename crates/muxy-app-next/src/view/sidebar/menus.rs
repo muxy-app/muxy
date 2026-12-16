@@ -172,12 +172,9 @@ impl Actions<'_> {
         match target {
             MenuTarget::Extensions => {
                 for (id, name) in [
+                    (Id::CreateExtension, tr!("Create Extension…").into_owned()),
                     (
-                        muxy_core::shortcuts::ShortcutId::CreateExtension,
-                        tr!("Create Extension…").into_owned(),
-                    ),
-                    (
-                        muxy_core::shortcuts::ShortcutId::ManageExtensions,
+                        Id::ManageExtensions,
                         super::updates(s, tr!("Manage Extensions")),
                     ),
                 ] {
@@ -221,34 +218,99 @@ impl Actions<'_> {
             }
             MenuTarget::Add(id) => return self.add(s, id),
             MenuTarget::Workspace => return self.workspaces(s),
-            MenuTarget::Server(id) => {
-                items.push(Item(
-                    self.item(tr!("New Tab"), Msg::Tab(Win::Main, TabCmd::Home(id, None))),
-                ));
-                items.extend(self.add(s, id));
-                items.push(Separator);
-                if s.server_status(id) == ServerStatus::Connected {
-                    if s.settings.server(id).is_none_or(|e| e.paired.is_none()) {
-                        items.push(Item(self.item(
-                            tr!("Restart Server…"),
-                            Sidebar(Action::ConfirmServer(id, true)),
-                        )));
-                    }
-                    items.push(Item(self.item(
-                        tr!("Stop Server…"),
-                        Sidebar(Action::ConfirmServer(id, false)),
-                    )));
-                } else {
-                    let mut connect =
-                        self.item(tr!("Connect"), Msg::Server(ServerCmd::Connect(id)));
-                    connect.disabled = s.server_status(id) != ServerStatus::Disconnected
-                        || s.settings.server(id).is_some_and(|e| e.password_login);
-                    items.push(Item(connect));
-                }
-            }
+            MenuTarget::Server(id) => return self.server(id),
             MenuTarget::Project(id, child) => return self.project(s, id, child),
         }
         items
+    }
+
+    fn server(&mut self, id: ServerId) -> Vec<MenuEntry> {
+        use ServerStatus::{Connected, Connecting, Disconnected};
+        use muxy_client::RemoteReason::{Incompatible, NotInstalled};
+        let s = self.0;
+        let status = s.server_status(id);
+        let (active, update) = s.server_controls(id);
+        let control = active && status == Connected;
+        let local = id.is_local();
+        let mut add = self.item(tr!("Add Project…"), Sidebar(Action::Folder(id)));
+        if !local {
+            add.shortcut = None;
+        }
+        let mut rows = vec![
+            Item(self.item(tr!("New Tab"), Msg::Tab(Win::Main, TabCmd::Home(id, None)))),
+            Item(add),
+            Separator,
+        ];
+        let offline = status == Disconnected;
+        if local && matches!(status, Disconnected | Connecting) {
+            let mut item = self.item(tr!("Connect"), Msg::Server(ServerCmd::Connect(id)));
+            item.disabled = !offline || !active;
+            rows.push(Item(item));
+            return rows;
+        }
+        let entry = s.settings.server(id);
+        let paired = entry.is_some_and(|e| e.paired.is_some());
+        if let Some(entry) = entry {
+            let (label, cmd) = if offline {
+                (tr!("Connect"), ServerCmd::Connect(id))
+            } else {
+                (tr!("Reconnect"), ServerCmd::Reconnect(id))
+            };
+            rows.push(Item(self.item(label, Msg::Server(cmd))));
+            if s.can_disconnect(id) {
+                rows.push(Item(
+                    self.item(tr!("Disconnect"), Msg::Server(ServerCmd::Disconnect(id))),
+                ));
+            }
+            rows.push(Item(self.route(tr!("Edit…"))));
+            let mut groups = MenuItem::new("groups", tr!("Move to Group"));
+            for name in s.settings.server_groups() {
+                let mut row = self.route(name.into());
+                row.mark = Some(MenuMark::Check(entry.group.as_deref() == Some(name)));
+                groups.submenu.push(Item(row));
+            }
+            if !groups.submenu.is_empty() {
+                groups.submenu.push(Separator);
+            }
+            let mut none = self.route(tr!("No Group"));
+            none.mark = Some(MenuMark::Check(entry.group.is_none()));
+            groups
+                .submenu
+                .extend([Item(none), Item(self.route(tr!("New Group…")))]);
+            rows.push(Item(groups));
+            if control {
+                rows.push(Separator);
+            }
+        }
+        if local || control {
+            for (label, restart) in [(tr!("Restart Server…"), true), (tr!("Stop Server…"), false)]
+            {
+                if !restart || !paired {
+                    let mut row = self.item(label, Sidebar(Action::ConfirmServer(id, restart)));
+                    row.disabled = !control;
+                    rows.push(Item(row));
+                }
+            }
+        }
+        if !local {
+            let released = !cfg!(debug_assertions) && env!("CARGO_PKG_VERSION") != "2.0.0-beta-0";
+            let failure = s.server_failure(id);
+            if released && failure == Some(NotInstalled) {
+                rows.push(Item(self.route(tr!("Install Muxy…"))));
+            }
+            if update && !paired {
+                rows.push(Item(self.route(tr!("Update Muxy…"))));
+            }
+            if released && failure == Some(Incompatible) {
+                rows.push(Item(self.route(tr!("Copy Update Command"))));
+            }
+            rows.extend([Separator, Item(self.route(tr!("Remove…")))]);
+        }
+        rows
+    }
+
+    fn route(&mut self, name: std::borrow::Cow<'_, str>) -> MenuItem {
+        self.item(name.clone(), Msg::Route(name.into_owned()))
     }
 
     fn workspaces(&mut self, s: &S) -> Vec<MenuEntry> {

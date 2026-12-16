@@ -10,7 +10,6 @@ use std::{
 
 use muxy_core::{l10n::translate, shortcuts::ShortcutSettings};
 use muxy_desktop_core::{
-    boot::Work,
     opener::browse_label,
     picker::{
         path_service::{self, DirectoryItem, TypedPathState},
@@ -291,7 +290,7 @@ impl S {
                 } else {
                     RemoteIntent::AddProject(id)
                 });
-                self.connect(id, Work::Connect, out);
+                self.server_command(super::ServerCmd::Connect(id), out);
                 return;
             };
             let home = home.display().to_string();

@@ -28,6 +28,20 @@ impl Server {
 }
 
 impl S {
+    pub(crate) fn can_disconnect(&self, id: ServerId) -> bool {
+        !id.is_local()
+            && self.servers.get(&id).is_some_and(|s| {
+                !s.stopping && (!s.disconnected() || s.retry.waiting_generation.is_some())
+            })
+    }
+
+    pub(super) fn cancel_remote(&mut self, id: ServerId) {
+        use super::RemoteIntent::{AddProject, HomeTab, NewTab};
+        self.pending_remote.take_if(|intent| match intent {
+            AddProject(owner) | HomeTab(owner) | NewTab(owner) => *owner == id,
+        });
+    }
+
     pub(super) fn connect_failed(
         &mut self,
         id: ServerId,
@@ -35,16 +49,16 @@ impl S {
         reason: Option<RemoteReason>,
         effects: &mut Vec<Effect>,
     ) {
-        use super::RemoteIntent::{AddProject, HomeTab, NewTab};
+        if let Some(server) = self.servers.get_mut(&id) {
+            server.failure = reason;
+        }
         if reason == Some(RemoteReason::AuthenticationFailed) {
             if let Some(server) = self.servers.get_mut(&id) {
                 server.password_needed = self.settings.server(id).is_some_and(|s| s.password_login);
             }
             effects.push(Effect::ForgetPassword(id));
         }
-        self.pending_remote.take_if(|intent| match intent {
-            AddProject(owner) | HomeTab(owner) | NewTab(owner) => *owner == id,
-        });
+        self.cancel_remote(id);
         self.disconnect(id, effects);
         self.server_problem(id, error, effects);
         self.schedule_retry(id, reason, effects);

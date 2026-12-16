@@ -38,3 +38,43 @@ fn remotes_stopped_by_the_user_or_needing_a_password_wait_for_connect() {
     h.advance(Duration::from_secs(600));
     assert_eq!(connects(&mut h), [] as [u64; 0]);
 }
+
+#[test]
+fn password_connect_redacts_input_and_cancels_the_pending_tab() {
+    let id = ServerId::new();
+    let mut remote = entry(id);
+    remote.password_login = true;
+    let mut h = Harness::new(remote_boot(terminal().0, vec![remote]))
+        .into_headless((900., 600.), rune::Env::default());
+    h.rt.window_focus(true);
+    h.post(Msg::Tab(Win::Main, TabCmd::Home(id, None)));
+    h.frame(Duration::from_millis(350));
+    h.key(rune::Key::Enter.into());
+    h.frame(Duration::ZERO);
+    assert!(h.rt.state.model.windows[&Win::Main].modal());
+    h.key(rune::Key::Escape.into());
+    h.frame(Duration::from_millis(350));
+    assert!(h.rt.state.model.pending_remote.is_none());
+    assert!(h.rt.state.model.servers[&id].password_needed);
+    h.post(Msg::Server(ServerCmd::Connect(id)));
+    h.frame(Duration::from_millis(350));
+    h.rt.paste("temporary-secret");
+    h.frame(Duration::ZERO);
+    assert!(
+        !h.rt
+            .accessibility_tree()
+            .nodes
+            .iter()
+            .any(|(_, n)| n.value().is_some_and(|v| v.contains("temporary-secret")))
+    );
+    h.key(rune::Key::Enter.into());
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.servers[&id].password_needed);
+    assert_eq!(
+        h.requests.borrow()[&id]
+            .try_iter()
+            .filter(|(_, w)| matches!(w, Work::Connect))
+            .count(),
+        1
+    );
+}
