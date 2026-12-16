@@ -83,8 +83,8 @@ fn details(s: &S, k: &Kit, cx: &Cx<Desktop>, entry: &Entry<'_>, location: &str) 
         }
         parts.push(names[entry.status()].to_string());
         let side = m.icon_sm();
-        if let Some(mark) = sidebar::project_mark(entry.badge, k, cx, side) {
-            tail.push_child(mark.size(side, side));
+        if let Some(mark) = entry.badge.mark(k, cx, side, m.space_7()) {
+            tail.push_child(row().size(side, side).center().child(mark));
         }
         let idle = s.settings.appearance.agents_panel_idle_time;
         if let Some(time) = entry.finished.filter(|_| idle) {
@@ -143,7 +143,11 @@ fn entries(s: &S, k: &Kit, cx: &Cx<Desktop>, rows: &[Entry<'_>]) -> (El, f32) {
         let colors = if entry.background { k } else { &foreground };
         let mut line = card.build_with(colors, detail, |row| {
             let style = m.popover_text(k.caption());
-            let row = row.trailing(tail).height(height).subtitle_style(style);
+            let row = row
+                .trailing(tail)
+                .height(height)
+                .title_style(m.popover_text(k.ty.body))
+                .subtitle_style(style);
             if project_icon {
                 let image = s.project_image(root.id);
                 row.avatar(sidebar::project_tile(root, k, side, image))
@@ -193,9 +197,10 @@ pub(super) fn live(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
     let header = row().h(m.control_large()).pl(m.space_8());
     let header = header.gap(m.space_4()).center_y().child(title);
     let status = small(k, summary(&rows)).grow(1.0).min_w(0.0).shrink();
-    let mut header = header.child(status);
+    let header = header.child(status);
+    let mut buttons = row().center_y();
     let mut add = |icon, name, key, action| {
-        header.push_child(button(k, icon, name, key, action));
+        buttons.push_child(button(k, icon, name, key, action));
     };
     let move_key = "agents-panel-move";
     let dock = if right {
@@ -211,6 +216,7 @@ pub(super) fn live(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
         add(Icon::Maximize, tr!("Detach"), "agents-panel-dock", Detach);
     }
     add(Icon::X, tr!("Hide"), "agents-panel-hide", Hide);
+    let mut header = header.child(buttons);
     if a.agents_panel_detached {
         header = handle(header, s, cx, false);
     }
@@ -238,13 +244,15 @@ fn dock_left(mut panel: El, total: f32, a: &Appearance, k: &Kit, cx: &Cx<Desktop
         let bottom = if a.status_bar_visible {
             m.list_detail()
         } else {
-            m.space_4()
+            m.space_8()
         };
         let rail = m.sidebar_collapsed() * f32::from(!a.sidebar_auto_hide);
         let popup = panel.pin(Some(rail + m.space_8()), None, None, Some(bottom));
-        let height = total.min(m.proxy_width());
+        let height = (total + m.stroke()).min(m.proxy_width());
         let popup = popup
             .size(m.servers_width(), height)
+            .px(m.space_6() + m.stroke())
+            .py(m.stroke())
             .hit()
             .fill(k.c.layer_01);
         let popup = popup

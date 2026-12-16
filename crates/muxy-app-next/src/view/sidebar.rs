@@ -299,7 +299,14 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
             } else {
                 btn
             };
-            panel.push_child(marked(btn, super::agents::urgent(s), k, cx));
+            let m = k.ext::<Metrics>();
+            let inset = Some(m.space_5());
+            let dot = super::agents::urgent(s).map(|status| {
+                status
+                    .dot_sized(k, cx, m.space_7())
+                    .pin(None, inset, inset, None)
+            });
+            panel.push_child(btn.children(dot));
         }
     }
     if a.sidebar_footer_visible {
@@ -882,13 +889,9 @@ fn details(
     )
 }
 
-pub(super) fn project_mark(badge: Badge, k: &Kit, cx: &Cx<Desktop>, side: f32) -> Option<El> {
+fn project_mark(badge: Badge, k: &Kit, cx: &Cx<Desktop>, side: f32) -> Option<El> {
     let m = k.ext::<Metrics>();
-    let mark = match badge {
-        Badge::Waiting => Status::Warning.dot_sized(k, cx, m.space_8()),
-        Badge::Done => Status::Accent.dot_sized(k, cx, m.space_8()),
-        _ => badge.progress(k, side)?,
-    };
+    let mark = badge.mark(k, cx, side, m.space_8())?;
     Some(row().size(m.space_18(), m.space_18()).center().child(mark))
 }
 

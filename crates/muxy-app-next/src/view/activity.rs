@@ -43,6 +43,14 @@ pub(super) fn decorate(icon: El, badge: Badge, k: &Kit, cx: &Cx<Desktop>) -> El 
 }
 
 impl Badge {
+    pub(super) fn mark(self, k: &Kit, cx: &Cx<Desktop>, side: f32, dot: f32) -> Option<El> {
+        match self {
+            Self::Waiting => Some(Status::Warning.dot_sized(k, cx, dot)),
+            Self::Done => Some(Status::Accent.dot_sized(k, cx, dot)),
+            _ => self.progress(k, side),
+        }
+    }
+
     pub(crate) fn description(self) -> Option<std::borrow::Cow<'static, str>> {
         use muxy_ui_next::tr;
         Some(match self {
