@@ -267,7 +267,7 @@ impl S {
             apps: Vec::new(),
             app_icons: HashMap::new(),
             icons: project_icons::Icons::default(),
-            agents: agents::Agents::default(),
+            agents: agents::Agents::new(),
             sidebar: sidebar::Sidebar::default(),
             capabilities: crate::commands::backends(),
             terminal: boot.terminal,
@@ -335,6 +335,7 @@ impl S {
             self.history.record(location);
         }
         self.sync_status(out);
+        self.sync_agents(out);
         self.sync_icons(out);
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
@@ -484,6 +485,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     let focus = changes_focus(&msg);
     match msg {
         Msg::Start => start(s, out),
+        Msg::History(result) => s.publish_history(*result, out),
         Msg::Agent(action) => s.agent(action, out),
         Msg::Scanned(epoch, root, prune) => s.scanned(epoch, root, prune, out),
         Msg::RetryPr => s.retry_pr(out),
@@ -562,25 +564,27 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
         Msg::EditFailed(error) => edit_failed(s, error, out),
         Msg::Stored(next, then, Ok(())) => return stored(s, *next, then, out),
-        Msg::Stored(_, then, Err(error)) => {
-            match then {
-                Then::Shown(incoming, _) => {
-                    out.push(Effect::Reply(incoming, Err("could not save tabs".into())));
-                }
-                Then::Quit => s.cancel_quit(out),
-                Then::Bound(epoch, pane, a) => {
-                    if s.state.startup_command(pane).is_some() {
-                        out.push(Effect::save());
-                    }
-                    s.bound(epoch, pane, *a, None, out);
-                }
-                Then::Catalog(e, ..) if e.server.is_local() => s.refresh_unidentified(out),
-                _ => {}
-            }
-            s.fail(tr!("Could not save tabs: %@", error), out);
-        }
+        Msg::Stored(_, then, Err(error)) => store_failed(s, then, &error, out),
     }
     if focus { Changed::Focus } else { Changed::None }
+}
+
+fn store_failed(s: &mut S, then: Then, error: &str, out: &mut Effects) {
+    match then {
+        Then::Shown(incoming, _) => {
+            out.push(Effect::Reply(incoming, Err("could not save tabs".into())));
+        }
+        Then::Quit => s.cancel_quit(out),
+        Then::Bound(epoch, pane, a) => {
+            if s.state.startup_command(pane).is_some() {
+                out.push(Effect::save());
+            }
+            s.bound(epoch, pane, *a, None, out);
+        }
+        Then::Catalog(e, ..) if e.server.is_local() => s.refresh_unidentified(out),
+        _ => {}
+    }
+    s.fail(tr!("Could not save tabs: %@", error), out);
 }
 
 fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Changed {

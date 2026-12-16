@@ -4,7 +4,7 @@ use muxy_ui_next::Status;
 use super::{Cx, Desktop, El, Icon, Kit, Metrics, row};
 use crate::state::activity::Badge;
 
-pub(super) fn provider(p: AgentProvider) -> Icon {
+pub(crate) fn provider(p: AgentProvider) -> Icon {
     match p {
         AgentProvider::Claude => Icon::Claude,
         AgentProvider::Codex => Icon::Codex,

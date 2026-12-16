@@ -143,9 +143,9 @@ impl S {
                     self.toggle_bar(Some(id), out);
                 }
                 Some(Id::ToggleAgentsPanel) => self.agent(super::agents::Action::Toggle, out),
+                Some(Id::ToggleAgentSessions) => self.agent(super::agents::Action::Sessions, out),
                 Some(
-                    Id::ToggleAgentSessions
-                    | Id::OpenSettings
+                    Id::OpenSettings
                     | Id::ManageExtensions
                     | Id::CreateExtension
                     | Id::CheckForUpdates,

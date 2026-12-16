@@ -1,3 +1,4 @@
+pub(crate) use {activity::provider, agents::age};
 mod activity;
 mod agents;
 mod floating;
@@ -92,11 +93,9 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if let Some(space) = d.model.state.active_workspace() {
         content = content.role("region").label(space.name.clone());
     }
-    body = body.child(rail::content(
-        content.child(workspace(d, k, cx, &mut stack)),
-        &d.model,
-        k,
-    ));
+    let workspace = rail::content(content.child(workspace(d, k, cx, &mut stack)), &d.model, k);
+    let (workspace, panels) = agents::panels(workspace, &d.model, k, cx, width, &mut stack);
+    body = body.child(workspace);
     d.model.layout_popup(k, &mut stack);
     d.model.path_popup(k, &mut stack);
     if a.status_bar_visible {
@@ -117,15 +116,12 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         |_, _, _| {},
         |d, _, tx| dispatch(d, Msg::DismissProblem, tx),
     );
-    let mut root = crate::commands::keymap::workspace(root, &d.model, Win::Main)
+    let root = crate::commands::keymap::workspace(root, &d.model, Win::Main)
         .child(body)
         .children(panel);
-    if d.model.agents.popup && a.agents_panel_visible && !a.sidebar_expanded {
-        root.push_child(agents::live(&d.model, k, cx));
-    }
     stack
         .mount(move_drag::overlay(
-            floating::mount(root, d, k, cx),
+            floating::mount(root, d, k, cx).children(panels),
             &d.model,
             k,
             cx,

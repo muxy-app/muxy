@@ -208,28 +208,6 @@ fn marked(mut button: El, dot: Option<Status>, k: &Kit, cx: &Cx<Desktop>) -> El 
     button
 }
 
-fn agents_button(s: &S, k: &Kit, cx: &Cx<Desktop>) -> Option<El> {
-    let a = &s.settings.appearance;
-    if !a.sidebar_expanded
-        && a.agents_panel_visible
-        && !a.agents_panel_detached
-        && a.agents_panel_dock == muxy_app_core::settings::AgentsPanelDock::Left
-    {
-        let agents = super::titlebar::button(
-            s,
-            k,
-            ShortcutId::ToggleAgentsPanel,
-            Icon::TerminalStack,
-            tr!("Agents"),
-        )
-        .key("agents-panel-button")
-        .radius(k.radius.xl)
-        .mb(k.ext::<Metrics>().space_4());
-        return Some(marked(agents, super::agents::urgent(s), k, cx));
-    }
-    None
-}
-
 fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> El {
     let a = &s.settings.appearance;
     let m = k.ext::<Metrics>();
@@ -319,14 +297,16 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         panel = panel.child(header);
     }
     panel = panel.child(projects(s, k, cx, stack));
-    if let Some(agents) = agents_button(s, k, cx) {
-        panel.push_child(agents);
-    } else if wide
-        && a.agents_panel_visible
-        && !a.agents_panel_detached
-        && a.agents_panel_dock == muxy_app_core::settings::AgentsPanelDock::Left
-    {
-        panel.push_child(super::agents::live(s, k, cx));
+    if a.agents_panel_visible && super::agents::left(a) {
+        if wide {
+            panel.push_child(super::agents::live(s, k, cx));
+        } else {
+            let cmd = ShortcutId::ToggleAgentsPanel;
+            let btn = super::titlebar::button(s, k, cmd, Icon::TerminalStack, tr!("Agents"));
+            let btn = btn.key("agents-panel-button").radius(k.radius.xl);
+            let btn = btn.mb(k.ext::<Metrics>().space_4());
+            panel.push_child(marked(btn, super::agents::urgent(s), k, cx));
+        }
     }
     if a.sidebar_footer_visible {
         let status = remote_status(s);

@@ -1,12 +1,20 @@
-use super::*;
-use crate::state::agents::{Action::*, Entry, left};
-use muxy_app_core::settings::{
-    AgentsPanelDensity, AgentsPanelDock::Right, AgentsPanelGrouping, AgentsPanelIcon,
+use super::{
+    Button, Cx, Desktop, El, Icon, Kit, Metrics, Msg, OverlayStack, S, Text, col, dispatch,
+    provider, row, sidebar, tr,
 };
+pub(super) use crate::state::agents::left;
+use crate::state::agents::{
+    Action::{
+        Detach, Dismiss, Float, Hide, Move, Open, Pin, Position, Providers, Refresh, Resume, Save,
+        Sessions,
+    },
+    Entry,
+};
+use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock::Right, AgentsPanelIcon};
 use muxy_ui_next::{
-    Status::{self, *},
-    scroll_area,
-    theme::{self, Colors},
+    ListRow, PanelPlacement as Dock,
+    Status::{self, Accent, Neutral, Warning},
+    scroll_area, theme,
 };
 use rune::{Cursor, Tx, el};
 use std::time::UNIX_EPOCH;
@@ -14,15 +22,11 @@ use std::time::UNIX_EPOCH;
 const COLORS: [Status; 4] = [Warning, Accent, Accent, Neutral];
 
 pub(super) fn urgent(s: &S) -> Option<Status> {
-    s.agent_rows()
-        .iter()
-        .map(Entry::status)
-        .min()
-        .filter(|&i| i < 3)
-        .map(|i| COLORS[i])
+    let index = s.agent_rows().iter().map(Entry::status).min()?;
+    (index < 3).then_some(COLORS[index])
 }
 
-pub(super) fn age(n: u64) -> String {
+pub(crate) fn age(n: u64) -> String {
     match n {
         0..60 => tr!("Just now"),
         60..3600 => tr!("%lldm ago", n / 60),
@@ -35,234 +39,174 @@ pub(super) fn age(n: u64) -> String {
 fn summary(rows: &[Entry<'_>]) -> String {
     let count = |i: usize| rows.iter().map(|r| r.counts[i]).sum::<usize>();
     let (b, w) = (count(0), count(1));
-    [
-        (b > 0).then(|| tr!("%lld need input", b)),
-        (w > 0).then(|| tr!("%lld working", w)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" · ")
+    let blocked = (b > 0).then(|| tr!("%lld need input", b));
+    let working = (w > 0).then(|| tr!("%lld working", w));
+    let parts = blocked.into_iter().chain(working);
+    parts.collect::<Vec<_>>().join(" · ")
+}
+
+fn small(k: &Kit, v: String) -> El {
+    let style = k.ext::<Metrics>().popover_text(k.caption());
+    let text = Text::Caption.truncated(k, v);
+    text.font(style).color(k.c.text_faint)
+}
+
+fn details(s: &S, k: &Kit, cx: &Cx<Desktop>, entry: &Entry<'_>, location: &str) -> (String, El) {
+    let m = k.ext::<Metrics>();
+    let names = [
+        tr!("Needs input"),
+        tr!("Working"),
+        tr!("Completed"),
+        tr!("Idle"),
+    ];
+    let mut tail = row().center_y().gap(m.space_4());
+    let mut parts = vec![];
+    if s.group_worktrees() {
+        for (j, &n) in entry
+            .counts
+            .iter()
+            .enumerate()
+            .filter(|(_, count)| **count > 0)
+        {
+            parts.push(format!("{n} {}", names[j]));
+            tail.push_child(COLORS[j].count(k, cx, n));
+        }
+    } else {
+        if !s.settings.appearance.agents_panel_grouped {
+            parts.push(location.to_owned());
+        }
+        let name = entry.provider.name();
+        if entry.title != name {
+            parts.push(name.into());
+        }
+        if entry.background {
+            parts.push(tr!("Background tab").into_owned());
+        }
+        parts.push(names[entry.status()].to_string());
+        let side = m.icon_sm();
+        if let Some(mark) = sidebar::project_mark(entry.badge, k, cx, side) {
+            tail.push_child(mark.size(side, side));
+        }
+        if let Some(time) = entry
+            .finished
+            .filter(|_| s.settings.appearance.agents_panel_idle_time)
+        {
+            let now = UNIX_EPOCH.elapsed().unwrap_or_default().as_secs();
+            tail.push_child(small(k, age(now.saturating_sub(time))));
+        }
+    }
+    let description = parts.join(" · ");
+    (description, tail)
+}
+fn entries(s: &S, k: &Kit, cx: &Cx<Desktop>, rows: &[Entry<'_>]) -> (El, f32) {
+    let settings = &s.settings.appearance;
+    let m = k.ext::<Metrics>();
+    let active = s.current_agent(rows);
+    let groups = s.group_worktrees();
+    let headings = !groups && settings.agents_panel_grouped;
+    let compact = settings.agents_panel_density == AgentsPanelDensity::Compact;
+    let (height, side) = if compact {
+        (m.control_medium(), m.icon_sm())
+    } else {
+        (m.list_detail(), m.icon_lg())
+    };
+    let list = col().role("list").focus_group();
+    let mut list = list.gap(m.space_2()).pb(m.space_4());
+    let mut previous = None;
+    let mut total = m.space_2();
+    for (index, entry) in rows.iter().enumerate() {
+        let project = entry.project;
+        let parent = project.parent_id.and_then(|id| s.state.project(id));
+        let root = parent.unwrap_or(project);
+        let location = parent.map_or_else(
+            || project.name.clone(),
+            |p| format!("{} › {}", p.name, project.name),
+        );
+        if headings && previous != Some(project.id) {
+            let heading = row().h(m.control_medium()).pl(m.space_8()).center_y();
+            let name = small(k, location.clone()).color(k.c.text_muted);
+            list.push_child(heading.child(name));
+            total += m.control_medium() + m.space_2();
+        }
+        previous = Some(project.id);
+        let label = if groups { &location } else { entry.title };
+        let selected = active == Some(index);
+        let id = entry.key.as_str();
+        let card = ListRow {
+            id,
+            label,
+            selected,
+            actions: None,
+        };
+        let (description, tail) = details(s, k, cx, entry, &location);
+        let detail = (!compact && !groups).then_some(description.as_str());
+        let project_icon = settings.agents_panel_icon == AgentsPanelIcon::Project;
+        let mut line = card.build_with(k, detail, |row| {
+            let style = m.popover_text(k.caption());
+            let row = row.trailing(tail).height(height).subtitle_style(style);
+            if project_icon {
+                let image = s.project_image(root.id);
+                row.avatar(sidebar::project_tile(root, k, side, image))
+            } else if groups {
+                row
+            } else {
+                row.avatar(provider(entry.provider).sized(side, k.c.text_base))
+            }
+        });
+        if settings.agents_panel_project_colors && settings.agents_panel_colors_apply() {
+            let color = theme::parse_hex(root.color.as_str()).unwrap_or(k.c.bg_accent);
+            let y = Some(m.space_4());
+            let stripe = el().pin(Some(m.space_2()), y, None, y).w(m.space_3());
+            line.push_child(stripe.fill(color).radius(m.radius_full()));
+        }
+        let choose = act(Open(id.to_owned()));
+        list.push_child(line.description(description).on_press(choose));
+        total += height + m.space_2();
+    }
+    if rows.is_empty() {
+        total = m.space_13() + m.space_16();
+        let empty = small(k, tr!("No agents running").into_owned());
+        list.push_child(empty.mx(m.space_8()).my(m.space_6()));
+    }
+    (list, total)
 }
 
 pub(super) fn live(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
     let a = &s.settings.appearance;
     let m = k.ext::<Metrics>();
     let rows = s.agent_rows();
-    let active = s.current_agent(&rows);
-    let groups = a.agents_panel_grouping == AgentsPanelGrouping::Worktrees;
-    let headings = !groups && a.agents_panel_grouped;
-    let compact = a.agents_panel_density == AgentsPanelDensity::Compact;
-    let (height, side) = if compact {
-        (m.control_medium(), m.icon_sm())
-    } else {
-        (m.list_detail(), m.icon_lg())
-    };
-    let small = |value: String| {
-        Text::Caption
-            .truncated(k, value)
-            .font(m.popover_text(k.caption()))
-            .color(k.c.text_faint)
-    };
-    let mut list = col()
-        .role("tree")
-        .focus_group()
-        .gap(m.space_2())
-        .pb(m.space_4());
-    let mut total = m.space_2();
-    let mut previous = None;
-    for (i, r) in rows.iter().enumerate() {
-        let p = r.project;
-        let root = p.parent_id.and_then(|id| s.state.project(id)).unwrap_or(p);
-        let location = if p.id == root.id {
-            p.name.clone()
-        } else {
-            format!("{} › {}", root.name, p.name)
-        };
-        if headings && previous != Some(p.id) {
-            list.push_child(
-                row()
-                    .h(m.control_medium())
-                    .pl(m.space_8())
-                    .center_y()
-                    .child(small(location.clone()).color(k.c.text_muted)),
-            );
-            total += m.control_medium() + m.space_2();
-        }
-        previous = Some(p.id);
-        let title = if groups { &location } else { r.title };
-        let key = r.key.clone();
-        let mut line = row()
-            .key(&key)
-            .role("treeitem")
-            .label(title)
-            .a11y_selected(active == Some(i))
-            .w_full()
-            .h(height)
-            .gap(m.space_6())
-            .center_y()
-            .pl(m.space_8())
-            .pr(m.space_4())
-            .radius(k.radius.md)
-            .hover_fill(k.c.hover)
-            .focusable(true)
-            .focus_highlight(k.c.hover)
-            .press_on_return()
-            .cursor(Cursor::Pointer)
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                dispatch(d, Msg::Agent(Open(key.clone())), tx)
-            });
-        if active == Some(i) {
-            line = line.fill(k.ext::<Colors>().surface)
-        }
-        if a.agents_panel_icon == AgentsPanelIcon::Project {
-            line.push_child(sidebar::project_tile(
-                root,
-                k,
-                side,
-                s.project_image(root.id),
-            ));
-        } else if !groups {
-            line.push_child(activity::provider(r.provider).sized(side, k.c.text_base));
-        }
-        if a.agents_panel_project_colors && a.agents_panel_colors_apply() {
-            let color = theme::parse_hex(root.color.as_str()).unwrap_or(k.c.bg_accent);
-            line.push_child(
-                el().pin(
-                    Some(m.space_2()),
-                    Some(m.space_4()),
-                    None,
-                    Some(m.space_4()),
-                )
-                .w(m.space_3())
-                .fill(color)
-                .radius(m.radius_full()),
-            );
-        }
-        let text = Text::Body
-            .truncated(k, title)
-            .font(m.popover_text(k.ty.body))
-            .color(if r.background {
-                k.c.text_muted
-            } else {
-                k.c.text_base
-            });
-        let mut label = col().grow(1.0).min_w(0.0).child(text);
-        let mut tail = row().center_y().gap(m.space_4());
-        let names = [
-            tr!("Needs input"),
-            tr!("Working"),
-            tr!("Completed"),
-            tr!("Idle"),
-        ];
-        if groups {
-            let mut description = Vec::new();
-            for (j, &n) in r.counts.iter().enumerate().filter(|(_, n)| **n > 0) {
-                description.push(format!("{n} {}", names[j]));
-                tail.push_child(COLORS[j].count(k, cx, n));
-            }
-            line = line.description(description.join(", "));
-        } else {
-            let provider = r.provider.name();
-            let bg = tr!("Background tab");
-            let details = [
-                (!headings).then_some(location.as_str()),
-                (title != provider).then_some(provider),
-                r.background.then_some(bg.as_ref()),
-                Some(names[r.status()].as_ref()),
-            ]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
-            line = line.description(&details);
-            if !compact {
-                label.push_child(small(details));
-            }
-            if let Some(mark) = sidebar::project_mark(r.badge, k, cx, m.icon_sm()) {
-                tail.push_child(mark.size(m.icon_sm(), m.icon_sm()));
-            }
-            if a.agents_panel_idle_time
-                && let Some(n) = r.finished
-            {
-                tail.push_child(small(age(UNIX_EPOCH
-                    .elapsed()
-                    .unwrap_or_default()
-                    .as_secs()
-                    .saturating_sub(n))));
-            }
-        }
-        list.push_child(line.child(label).child(tail));
-        total += height + m.space_2();
-    }
-    if rows.is_empty() {
-        total = m.space_13() + m.space_16();
-        list.push_child(
-            small(tr!("No agents running").into_owned())
-                .mx(m.space_8())
-                .my(m.space_6()),
-        );
-    }
+    let (list, total) = entries(s, k, cx, &rows);
     let right = a.agents_panel_dock == Right;
-    let mut header = row()
-        .h(m.control_large())
-        .pl(m.space_8())
-        .gap(m.space_4())
-        .center_y()
-        .child(
-            Text::Caption
-                .truncated(k, tr!("Agents"))
-                .font(Metrics::semibold(m.caption()))
-                .color(k.c.text_muted),
-        )
-        .child(small(summary(&rows)).grow(1.0).min_w(0.0).shrink());
-    let mut controls = row();
-    for (icon, name, key, action) in [
-        (
-            if right {
-                Icon::PanelLeft
-            } else {
-                Icon::PanelRight
-            },
-            if right {
-                tr!("Move to Left Sidebar")
-            } else {
-                tr!("Move to Right")
-            },
-            "move",
-            Move,
-        ),
-        if a.agents_panel_detached {
-            (
-                if right {
-                    Icon::PanelRight
-                } else {
-                    Icon::PanelLeft
-                },
-                tr!("Reattach"),
-                "dock",
-                Detach,
-            )
-        } else {
-            (Icon::Maximize, tr!("Detach"), "dock", Detach)
-        },
-        (Icon::X, tr!("Hide"), "hide", Hide),
-    ] {
-        controls.push_child(
-            Button::toolbar(k, icon, name, m.control_small(), m.icon_xs())
-                .key(format!("agents-panel-{key}"))
-                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    dispatch(d, Msg::Agent(action.clone()), tx)
-                }),
-        );
+    let text = Text::Caption.truncated(k, tr!("Agents"));
+    let font = Metrics::semibold(m.caption());
+    let title = text.font(font).color(k.c.text_muted);
+    let header = row().h(m.control_large()).pl(m.space_8());
+    let header = header.gap(m.space_4()).center_y().child(title);
+    let status = small(k, summary(&rows)).grow(1.0).min_w(0.0).shrink();
+    let mut header = header.child(status);
+    let mut add = |icon, name, key, action| {
+        header.push_child(button(k, icon, name, key, action));
+    };
+    let move_key = "agents-panel-move";
+    let dock = if right {
+        add(Icon::PanelLeft, tr!("Move to Left Sidebar"), move_key, Move);
+        Icon::PanelRight
+    } else {
+        add(Icon::PanelRight, tr!("Move to Right"), move_key, Move);
+        Icon::PanelLeft
+    };
+    if a.agents_panel_detached {
+        add(dock, tr!("Reattach"), "agents-panel-dock", Detach);
+    } else {
+        add(Icon::Maximize, tr!("Detach"), "agents-panel-dock", Detach);
     }
-    header.push_child(controls);
-    let mut panel = col()
-        .key("agents-panel")
-        .px(m.space_6())
-        .role("group")
-        .label(tr!("Agents"))
-        .w_full()
+    add(Icon::X, tr!("Hide"), "agents-panel-hide", Hide);
+    if a.agents_panel_detached {
+        header = handle(header, s, cx, false);
+    }
+    let panel = col().key("agents-panel").px(m.space_6()).w_full();
+    let panel = panel.role("group").label(tr!("Agents"));
+    let panel = panel
         .on_focus_within_change(|d: &mut Desktop, v, _| d.model.agents.focused = v)
         .on_key(|d: &mut Desktop, ev, tx| {
             if ev.key != rune::Key::Escape {
@@ -276,44 +220,349 @@ pub(super) fn live(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
     if !left(a) {
         return panel.h_full();
     }
-    total += m.control_large() + m.stroke();
+    dock_left(panel, total + m.control_large() + m.stroke(), a, k, cx)
+}
+fn dock_left(mut panel: El, total: f32, a: &Appearance, k: &Kit, cx: &Cx<Desktop>) -> El {
+    let m = k.ext::<Metrics>();
     if !a.sidebar_expanded {
         let bottom = if a.status_bar_visible {
             m.list_detail()
         } else {
             m.space_4()
         };
-        let x = if a.sidebar_auto_hide {
-            0.0
-        } else {
-            m.sidebar_collapsed()
-        } + m.space_4();
-        let popup = panel
-            .pin(Some(x), None, None, Some(bottom))
-            .w(m.servers_width())
-            .h(total.min(m.proxy_width()))
-            .hit()
-            .fill(k.c.layer_01)
+        let rail = m.sidebar_collapsed() * f32::from(!a.sidebar_auto_hide);
+        let popup = panel.pin(Some(rail + m.space_4()), None, None, Some(bottom));
+        let size = [m.servers_width(), total.min(m.proxy_width())];
+        let popup = popup.size(size[0], size[1]).hit().fill(k.c.layer_01);
+        let popup = popup
             .radius(k.radius.xl)
             .border(m.stroke(), k.c.border_base)
             .on_any_press(|d: &mut Desktop, _, p, tx| {
                 if p.x < 0.0 || p.y < 0.0 || p.x > p.w || p.y > p.h {
-                    dispatch(d, Msg::Agent(Dismiss), tx)
+                    dispatch(d, Msg::Agent(Dismiss), tx);
                 }
             });
         return k.elevate(popup, &k.elevation.overlay);
     }
-    let max = (cx.window_height() * 0.7).max(m.agents_min());
-    let h = a
-        .agents_panel_docked_height
-        .filter(|h| h.is_finite())
-        .map_or(total.min(m.agents_max()), |h| {
-            m.scaled(h).clamp(m.agents_min(), max)
+    let min = m.agents_min();
+    let max = (cx.window_height() * 0.7).max(min);
+    let saved = a.agents_panel_docked_height.filter(|h| h.is_finite());
+    let auto = total.min(m.agents_max());
+    let height = saved.map_or(auto, |v| m.scaled(v).clamp(min, max));
+    let rule = [m.stroke(), 0., 0., 0.];
+    panel = panel.h(height).pt(m.stroke()).mb(m.space_6());
+    panel = panel.border_sides(rule, theme::dock_separator(k.dark));
+    let scale = m.multiplier();
+    let grip = el().absolute(0., -m.space_3()).w_full().h(m.space_6());
+    let grip = grip.cursor(Cursor::ResizeNs).on_drag(move |d, p, tx| {
+        if p.phase == Phase::Down {
+            p.data = height;
+        }
+        let h = Some((p.data - p.dy).clamp(min, max) / scale);
+        resize(d, tx, p.phase == Phase::Up, |a| {
+            a.agents_panel_docked_height = h;
         });
-    panel = panel
-        .h(h)
-        .pt(m.stroke())
-        .mb(m.space_6())
-        .border_sides([m.stroke(), 0.0, 0.0, 0.0], theme::dock_separator(k.dark));
-    panel
+    });
+    panel.child(grip)
+}
+
+use crate::state::agents::Action;
+use std::borrow::Cow;
+fn act(action: Action) -> impl Fn(&mut Desktop, &mut Tx) + Clone {
+    move |d, tx| dispatch(d, Msg::Agent(action.clone()), tx)
+}
+fn button(k: &Kit, icon: Icon, name: Cow<'static, str>, key: &str, action: Action) -> El {
+    let m = k.ext::<Metrics>();
+    Button::toolbar(k, icon, name, m.control_small(), m.icon_xs())
+        .key(key)
+        .on_press(act(action))
+}
+use muxy_app_core::settings::{AgentSessionsPosition, Appearance};
+use muxy_ui_next::{FloatingPanel, Panel};
+use rune::Phase;
+
+fn resize(d: &mut Desktop, tx: &mut Tx, done: bool, change: impl FnOnce(&mut Appearance)) {
+    let a = &mut d.model.settings.appearance;
+    let drag = &mut d.model.agents.drag;
+    drag.get_or_insert_with(|| Box::new(a.clone()));
+    change(a);
+    tx.instant();
+    if done {
+        dispatch(d, Msg::Agent(Save), tx);
+    }
+}
+
+fn frame(s: &S, cx: &Cx<Desktop>, saved: bool) -> FloatingPanel {
+    let a = &s.settings.appearance;
+    let scale = a.interface_size.multiplier();
+    let (frame, default, minimum) = if saved {
+        let f = Metrics::SESSIONS_FRAME;
+        (a.agent_sessions_frame, f, Metrics::SESSIONS_MIN)
+    } else {
+        let f = Metrics::AGENTS_FRAME;
+        (a.agents_panel_frame, f, Metrics::AGENTS_MIN)
+    };
+    let frame = frame
+        .filter(|r| r.iter().all(|v| v.is_finite()))
+        .unwrap_or(default);
+    FloatingPanel {
+        frame,
+        area: [cx.window_width() / scale, cx.window_height() / scale],
+        minimum,
+    }
+    .bounded()
+}
+
+fn drag(
+    panel: FloatingPanel,
+    saved: bool,
+) -> impl Fn(&mut Desktop, &mut rune::Drag, [i8; 2], &mut Tx) + Copy {
+    move |d, p, e, tx| {
+        let scale = d.model.settings.appearance.interface_size.multiplier();
+        let f = panel.drag(p, e, scale);
+        d.model.agents.front_saved = saved;
+        resize(d, tx, p.phase == Phase::Up, |a| {
+            if saved {
+                a.agent_sessions_frame = Some(f);
+            } else {
+                a.agents_panel_frame = Some(f);
+            }
+        });
+    }
+}
+
+fn handle(header: El, s: &S, cx: &Cx<Desktop>, saved: bool) -> El {
+    let drag = drag(frame(s, cx, saved), saved);
+    header
+        .cursor(Cursor::Grab)
+        .on_drag(move |d, p, tx| drag(d, p, [0, 0], tx))
+}
+
+pub(super) fn panels(
+    content: El,
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    width: f32,
+    stack: &mut OverlayStack<Desktop>,
+) -> (El, Vec<El>) {
+    let prefs = &s.settings.appearance;
+    let m = *k.ext::<Metrics>();
+    let scale = m.multiplier();
+    let mut floats = vec![];
+    let bottom = prefs.agent_sessions_visible
+        && !prefs.agent_sessions_detached
+        && prefs.agent_sessions_position == AgentSessionsPosition::Bottom;
+    let host = if bottom { col() } else { row() };
+    let host = host.grow(1.0).flex_basis(0.0).min_h(0.);
+    let mut host = host.child(content.min_w(0.));
+    let front = s.agents.front_saved;
+    for saved in [!front, front] {
+        let (body, key, title, panel_w, detached);
+        if saved {
+            if !prefs.agent_sessions_visible {
+                continue;
+            }
+            body = sessions(s, k, cx, stack);
+            (key, title) = ("saved-panel", tr!("Agent Sessions"));
+            (panel_w, detached) = (prefs.agent_sessions_width, prefs.agent_sessions_detached);
+        } else {
+            if !prefs.agents_panel_visible || left(prefs) {
+                continue;
+            }
+            body = live(s, k, cx);
+            (key, title) = ("live-panel", tr!("Agents"));
+            (panel_w, detached) = (prefs.agents_panel_right_width, prefs.agents_panel_detached);
+        }
+        if detached {
+            let floating = frame(s, cx, saved);
+            let card = floating
+                .build(k, key, body, drag(floating, saved))
+                .on_focus_within_change(move |d: &mut Desktop, on, _| {
+                    if on {
+                        d.model.agents.front_saved = saved;
+                    }
+                });
+            floats.push(card);
+            continue;
+        }
+
+        let panel_w = panel_w.map_or(m.panel_width(), |v| v * scale);
+        let height = prefs.agent_sessions_height;
+        let panel_h = height.map_or(m.panel_height(), |v| v * scale);
+        let min = if saved {
+            m.panel_min_width()
+        } else {
+            m.panel_height()
+        };
+        let max = [
+            (cx.window_width() - width - m.panel_margin()).min(m.panel_max_width()),
+            (cx.window_height() - m.floating_min_height()).min(m.panel_max_height()),
+        ];
+
+        let placement = if bottom { Dock::Bottom } else { Dock::Right };
+        let layout = Panel {
+            placement,
+            size: [panel_w, panel_h],
+            min: [min, m.panel_min_height()],
+            max,
+        };
+        let panel = layout
+            .wrap(
+                k,
+                &title,
+                body,
+                move |d: &mut Desktop, [panel_w, panel_h], done, tx| {
+                    resize(d, tx, done, |prefs| {
+                        if bottom {
+                            prefs.agent_sessions_height = Some(panel_h / scale);
+                        } else if saved {
+                            prefs.agent_sessions_width = Some(panel_w / scale);
+                        } else {
+                            prefs.agents_panel_right_width = Some(panel_w / scale);
+                        }
+                    });
+                },
+            )
+            .key(key);
+        host = if saved && !prefs.agent_sessions_pinned {
+            host.child(panel.pin(None, None, Some(0.0), Some(0.0)).on_any_press(
+                |d: &mut Desktop, _, p, tx| {
+                    if p.y >= 0.0 && (p.x < 0.0 || p.y > p.h || p.x > p.w) {
+                        dispatch(d, Msg::Agent(Sessions), tx);
+                    }
+                },
+            ))
+        } else {
+            host.child(panel)
+        };
+    }
+    if s.agents.popup && prefs.agents_panel_visible && !prefs.sidebar_expanded && left(prefs) {
+        floats.push(live(s, k, cx));
+    }
+    (host, floats)
+}
+use crate::state::agents::SEARCH;
+use muxy_app_core::agent_sessions::{PROVIDERS, supported};
+use muxy_ui_next::{
+    Menu, MenuEntry, MenuItem, MenuMark, Picker, PickerEvent as Event, PickerLayout,
+};
+
+fn sessions(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
+    fn access(d: &mut Desktop) -> &mut muxy_ui_next::PickerState {
+        &mut d.model.agents.saved.picker
+    }
+    let h = &s.agents.saved;
+    let a = &s.settings.appearance;
+    let mut bar = Panel::header(k, &tr!("Agent Sessions"), Some(Icon::History));
+    let mut add = |icon, name, key, act| {
+        bar.push_child(button(k, icon, name, key, act));
+    };
+    add(Icon::Refresh, tr!("Refresh sessions"), "refresh", Refresh);
+    if a.agent_sessions_detached {
+        add(Icon::PanelRight, tr!("Dock Panel"), "redock", Float);
+    } else {
+        if a.agent_sessions_position == AgentSessionsPosition::Bottom {
+            add(Icon::PanelRight, tr!("Move to Right"), "right", Position);
+        } else {
+            add(Icon::PanelBottom, tr!("Move to Bottom"), "bottom", Position);
+        }
+        if a.agent_sessions_pinned {
+            add(Icon::PinOff, tr!("Float Panel"), "float", Pin);
+        } else {
+            add(Icon::Pin, tr!("Dock Panel"), "pin", Pin);
+        }
+        add(Icon::Maximize, tr!("Pop Out Panel"), "pop-out", Float);
+    }
+    add(Icon::X, tr!("Close"), "sessions-close", Sessions);
+    if a.agent_sessions_detached {
+        bar = handle(bar, s, cx, true);
+    }
+    let selection = &a.agent_sessions_providers;
+    let tools = providers(s, k, stack);
+    let empty = if h.scope.is_none() {
+        tr!("Select a local project to browse its saved agent sessions.")
+    } else if h.scanning {
+        tr!("Loading session history…")
+    } else if h.listing.sessions.is_empty() {
+        tr!("No agent sessions in this project")
+    } else if selection.is_empty() {
+        tr!("No providers selected")
+    } else {
+        tr!("No matching sessions")
+    };
+    let picker = Picker {
+        key: "agent-session",
+        name: &tr!("Search sessions…"),
+        empty: Some(empty),
+        ..Default::default()
+    };
+    let layout = PickerLayout {
+        panel_height: Some(cx.window_height()),
+        ..Default::default()
+    };
+    let notify = |d: &mut Desktop, event, tx: &mut Tx| match event {
+        Event::Confirm | Event::Clicked => act(Resume)(d, tx),
+        Event::Complete => d.model.agents.saved.menu.open(None),
+        _ => {}
+    };
+    let search = picker.build_with(layout, Some(tools), k, &h.picker, access, notify);
+    let search = search.on_action_id("popover.dismiss", |d: &mut Desktop, tx| {
+        let picker = &mut d.model.agents.saved.picker;
+        if picker.query().is_empty() {
+            dispatch(d, Msg::Agent(Dismiss), tx);
+        } else {
+            picker.set_query("");
+            tx.focus(SEARCH, false);
+        }
+        true
+    });
+    col().h_full().child(bar).child(search)
+}
+
+fn providers(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
+    let history = &s.agents.saved;
+    let selection = &s.settings.appearance.agent_sessions_providers;
+    let m = k.ext::<Metrics>();
+    let name = tr!("Include providers");
+    let mut entries = vec![MenuEntry::Header(name.to_string())];
+    let mut unavailable = MenuItem::new("unsupported", tr!("Unavailable providers"));
+    for p in PROVIDERS {
+        let mut item = MenuItem::new(p.name(), p.name());
+        item.icon = Some(provider(p));
+        if supported(p) {
+            item.mark = Some(MenuMark::Check(selection.contains(&p)));
+            let count = |v: &&muxy_app_core::agent_sessions::Session| {
+                v.provider == p && v.matches(history.picker.query())
+            };
+            let n = history.listing.sessions.iter().filter(count).count();
+            item.shortcut = Some(n.to_string());
+            entries.push(MenuEntry::Item(item));
+        } else {
+            item.disabled = true;
+            unavailable.submenu.push(MenuEntry::Item(item));
+        }
+    }
+    entries.extend([
+        MenuEntry::Separator,
+        MenuEntry::Item(unavailable),
+        MenuEntry::Item(MenuItem::new("clear", tr!("Clear"))),
+        MenuEntry::Item(MenuItem::new("all", tr!("Select all"))),
+    ]);
+    let menu = Menu {
+        key: "providers",
+        context: false,
+        name: &name,
+        entries,
+    };
+    let filter = tr!("Filter providers");
+    let trigger = Button::toolbar(k, Icon::Filter, filter, m.control_small(), m.icon_xs());
+    stack.menu_with_minimum(
+        menu,
+        Metrics::panel_min_width,
+        trigger,
+        &history.menu,
+        |d| &mut d.model.agents.saved.menu,
+        |d, id, tx| dispatch(d, Msg::Agent(Providers(id.into())), tx),
+    )
 }

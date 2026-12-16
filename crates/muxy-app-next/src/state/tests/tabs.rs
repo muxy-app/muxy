@@ -68,6 +68,7 @@ fn waiting_overrides_progress_and_only_focused_events_are_acknowledged() {
     });
     h.local(Update::Activity(Ok(snapshot)));
     assert_eq!(badge(&h), Badge::Done);
+    assert_eq!(h.desktop.model.agent_rows()[0].badge, Badge::Done);
     assert_eq!(h.active(), right);
     assert!(!sent!(h, Work::AcknowledgeActivity(_)));
     h.tab(TabCmd::Focus(h.current().tabs[0].panes[0].id));
@@ -77,6 +78,7 @@ fn waiting_overrides_progress_and_only_focused_events_are_acknowledged() {
         result: Ok(()),
     });
     assert_eq!(badge(&h), Badge::None);
+    assert_eq!(h.desktop.model.agent_rows()[0].finished, Some(0));
 }
 
 #[test]

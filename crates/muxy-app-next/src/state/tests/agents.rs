@@ -63,3 +63,47 @@ fn agent_keys_follow_urgency_and_switch_the_correct_terminal() {
     toggle(&mut h);
     assert!(!h.rt.state.model.settings.appearance.agents_panel_visible);
 }
+
+#[test]
+fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> std::io::Result<()> {
+    use muxy_app_core::agent_sessions::{Catalog, Roots};
+    let mut h = input::focused();
+    let home = tempfile::tempdir()?;
+    let logs = home.path().join(".claude/projects/demo");
+    std::fs::create_dir_all(&logs)?;
+    let directory = &h.rt.state.model.state.current_project().unwrap().directory;
+    for id in 0..12 {
+        let json = serde_json::json!({"type":"user","sessionId":format!("s-{id}"),"cwd":directory,"message":{"content":"review notes"}});
+        std::fs::write(logs.join(format!("{id}.jsonl")), json.to_string())?;
+    }
+    h.rt.state.model.agents.saved.roots = Some(Roots::from_home(home.path()));
+    tap(&mut h, Key::Command('s'), shortcut(ToggleAgentSessions));
+    assert_eq!(h.rt.state.model.agents.saved.listing.sessions.len(), 12);
+    tap(&mut h, Key::Tab, Mods::NONE);
+    assert!(h.rt.state.model.agents.saved.menu.is_open());
+    tap(&mut h, Key::Escape, Mods::NONE);
+    h.rt.ime(rune::Ime::Commit("review".into()));
+    tap(&mut h, Key::Down, Mods::NONE);
+    let history = &h.rt.state.model.agents.saved;
+    assert_eq!(history.picker.query(), "review");
+    let scope = history.scope.clone().unwrap();
+    let mut listing = history.listing.clone();
+    let command = listing.sessions[1].resume_command();
+    listing.sessions.reverse();
+    let result = || {
+        let scan = (scope.clone(), Catalog::default(), listing.clone());
+        Msg::History(Box::new(scan))
+    };
+    h.post(result());
+    tap(&mut h, Key::Enter, Mods::NONE);
+    let state = &h.rt.state.model.state;
+    assert_eq!(state.startup_command(active(state)), command.as_deref());
+    h.click("sessions-close");
+    h.post(result());
+    h.frame(Duration::ZERO);
+    assert_eq!(
+        h.rt.state.model.agents.saved.listing.sessions,
+        [] as [muxy_app_core::agent_sessions::Session; 0]
+    );
+    Ok(())
+}

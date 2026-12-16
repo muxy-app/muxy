@@ -5,7 +5,12 @@ use muxy_app_core::{
     activity::{ActivityIndicator, effective_progress, indicator},
 };
 use muxy_desktop_core::boot::Work;
-use muxy_protocol::{ActivitySnapshot, AgentProvider, ProgressState, SessionId, TerminalProgress};
+use muxy_protocol::{
+    ActivityKind::Completed,
+    ActivitySnapshot, AgentProvider,
+    AgentState::{Blocked, Working},
+    ProgressState, SessionId, TerminalProgress,
+};
 
 use super::{Effects, S, Server};
 
@@ -65,14 +70,9 @@ impl Server {
     pub(super) fn forget_activity(&mut self, session: SessionId) {
         self.agents.remove(&session);
         self.activity.finished.remove(&session);
-        self.activity
-            .snapshot
-            .agents
-            .retain(|a| a.session != session);
-        self.activity
-            .snapshot
-            .events
-            .retain(|e| e.session != session);
+        let snapshot = &mut self.activity.snapshot;
+        snapshot.agents.retain(|a| a.session != session);
+        snapshot.events.retain(|e| e.session != session);
         if self.activity.reading {
             self.activity.ended_during_read.insert(session);
         }
@@ -91,33 +91,24 @@ impl S {
         };
         server.activity.reading = false;
         let Ok(mut snapshot) = result else { return };
-        snapshot
-            .agents
-            .retain(|a| !server.activity.ended_during_read.contains(&a.session));
+        let ended = &mut server.activity.ended_during_read;
+        snapshot.agents.retain(|a| !ended.contains(&a.session));
+        let finished = &mut server.activity.finished;
+        for e in snapshot.events.iter().filter(|e| e.kind == Completed) {
+            let time = finished.entry(e.session).or_default();
+            *time = (*time).max(e.timestamp);
+        }
         snapshot
             .events
-            .retain(|e| !e.read && !server.activity.ended_during_read.contains(&e.session));
-        server.activity.ended_during_read.clear();
-        let finished = &mut server.activity.finished;
-        finished.extend(
-            snapshot
-                .events
-                .iter()
-                .filter(|e| e.kind == muxy_protocol::ActivityKind::Completed)
-                .map(|e| (e.session, e.timestamp)),
-        );
-        finished.retain(|id, _| {
-            snapshot.agents.iter().any(|a| {
-                a.session == *id
-                    && !matches!(
-                        a.state,
-                        muxy_protocol::AgentState::Blocked | muxy_protocol::AgentState::Working
-                    )
-            })
-        });
+            .retain(|e| !e.read && !ended.contains(&e.session));
+        ended.clear();
         server.agents = snapshot.agents.iter().map(|a| a.session).collect();
-        for session in &server.agents {
-            for pane in self.state.session_panes(id, *session) {
+        finished.retain(|id, _| server.agents.contains(id));
+        for a in &snapshot.agents {
+            if matches!(a.state, Working | Blocked) {
+                finished.remove(&a.session);
+            }
+            for pane in self.state.session_panes(id, a.session) {
                 if let Some(runtime) = self.pane_runtime.get_mut(&pane) {
                     runtime.completed = false;
                 }
@@ -135,19 +126,17 @@ impl S {
         let Some((id, session)) = self.state.pane_session(pane) else {
             return;
         };
-        let Some(server) = self
-            .servers
-            .get_mut(&id)
-            .filter(|s| s.ready() && !s.activity.ack_failed)
-        else {
+        let Some(server) = self.servers.get_mut(&id) else {
             return;
         };
-        let ids: Vec<_> = server
-            .activity
-            .snapshot
-            .events
+        if !server.ready() || server.activity.ack_failed {
+            return;
+        }
+        let activity = &mut server.activity;
+        let events = &activity.snapshot.events;
+        let ids: Vec<_> = events
             .iter()
-            .filter(|e| e.session == session && server.activity.acknowledging.insert(e.id))
+            .filter(|e| e.session == session && activity.acknowledging.insert(e.id))
             .map(|e| e.id)
             .collect();
         if !ids.is_empty() {
@@ -157,14 +146,8 @@ impl S {
 
     pub(crate) fn provider(&self, pane: &Pane) -> Option<AgentProvider> {
         let (id, session) = self.state.pane_session(pane.id)?;
-        self.servers
-            .get(&id)?
-            .activity
-            .snapshot
-            .agents
-            .iter()
-            .find(|a| a.session == session)
-            .map(|a| a.provider)
+        let agents = &self.servers.get(&id)?.activity.snapshot.agents;
+        Some(agents.iter().find(|a| a.session == session)?.provider)
     }
 
     pub(crate) fn badge(&self, panes: &[Pane]) -> Badge {

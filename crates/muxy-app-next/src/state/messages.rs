@@ -21,6 +21,7 @@ pub(crate) enum Msg {
     Start,
     ToggleRail,
     Agent(super::agents::Action),
+    History(Box<super::agents::Scan>),
     Folders(
         Win,
         std::sync::Arc<std::sync::atomic::AtomicBool>,
