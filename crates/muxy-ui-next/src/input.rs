@@ -1,6 +1,6 @@
 use std::{fmt, rc::Rc};
 
-use rune::{El, Key, LiveRegion, Spring, TextEdit, Tx, TxHandler, col};
+use rune::{El, Key, LiveRegion, Spring, TextEdit, Tx, TxHandler, col, row};
 use rune_kit::Kit;
 
 use crate::{
@@ -21,6 +21,7 @@ pub struct TextInput<S> {
     change: Option<TxHandler>,
     icon: Option<Icon>,
     error: Option<String>,
+    focused: bool,
     has_value: bool,
     clear_label: Option<String>,
     state: State,
@@ -60,6 +61,7 @@ impl<S: 'static> TextInput<S> {
             change: None,
             icon: None,
             error: None,
+            focused: edit.focused,
             has_value: !edit.text.is_empty(),
             clear_label: None,
             state: State::Rest,
@@ -159,12 +161,12 @@ impl<S: 'static> TextInput<S> {
             .input
             .text_style(Text::Body.style(k))
             .height(m.control())
-            .disabled(self.state == State::Disabled)
             .on_edit(move |s| access(s))
             .build(&kit);
-        let field = chrome(k, field, self.state, self.error.is_some());
+        let field = chrome(k, field, self.state, self.focused, self.error.is_some());
         let mut group = col()
             .key(self.key)
+            .busy(self.state == State::Busy)
             .w_full()
             .shrink()
             .gap(m.space_4())
@@ -181,7 +183,7 @@ impl<S: 'static> TextInput<S> {
     }
 }
 
-fn chrome(k: &Kit, field: El, state: State, invalid: bool) -> El {
+fn chrome(k: &Kit, field: El, state: State, focused: bool, invalid: bool) -> El {
     let c = k.c;
     let m = k.ext::<Metrics>();
     let edge = if invalid { c.danger.fg } else { c.border_base };
@@ -193,23 +195,31 @@ fn chrome(k: &Kit, field: El, state: State, invalid: bool) -> El {
     let field = k.surface_state(
         field,
         state.preview(),
-        c.layer_02,
+        if focused || state == State::Focus {
+            c.bg_base
+        } else {
+            c.layer_02
+        },
         c.layer_01,
         c.bg_base,
-        state == State::Rest,
+        state == State::Rest && !focused,
     );
     match state {
         State::Disabled => field.disabled(true).inert().layer_opacity(DISABLED_OPACITY),
-        State::Busy => field.busy(true).disabled(true).inert(),
+        State::Busy => field.disabled(true).inert(),
         State::Focus => field.outline(m.focus_width(), m.space_2(), c.border_focus),
-        _ => field.key("field").child(
-            overlay()
-                .radius(k.radius.md)
-                .outline(m.focus_width(), m.space_2(), c.border_focus)
-                .group_focus_within("field")
-                .group_opacity(0.0, 1.0)
-                .group_motion(QUICK, QUICK),
-        ),
+        _ => row()
+            .key("field")
+            .w_full()
+            .child(field.hover_alone())
+            .child(
+                overlay()
+                    .radius(k.radius.md)
+                    .outline(m.focus_width(), m.space_2(), c.border_focus)
+                    .group_focus_within("field")
+                    .group_opacity(0.0, 1.0)
+                    .group_motion(QUICK, QUICK),
+            ),
     }
 }
 
