@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn parses_every_bundled_terminal_palette() {
-        assert!(!THEMES.is_empty());
+        assert_ne!(THEMES, []);
         for &(name, source) in THEMES {
             let scheme = ColorScheme::parse(source);
             assert!(

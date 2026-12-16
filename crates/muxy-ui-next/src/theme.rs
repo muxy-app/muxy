@@ -1,5 +1,89 @@
+mod contrast;
 mod palette;
 
 pub use palette::{CellColor, ColorScheme, parse_hex};
+use rune::Color;
+use rune_kit::{Kit, KitExt, PaletteFocus, PaletteSeed, StateColors, legible_on_all, over};
 
 pub const THEMES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/themes.rs"));
+
+#[derive(Debug, Clone, Copy)]
+pub struct Colors {
+    pub accent_soft: Color,
+}
+
+impl KitExt for Colors {
+    fn derive(kit: &Kit) -> Self {
+        Self {
+            accent_soft: kit.alpha(kit.c.bg_accent, 0.1),
+        }
+    }
+}
+
+impl ColorScheme {
+    pub fn kit(&self) -> Kit {
+        let bg = self.background.unwrap_or_else(|| Color::srgb(0x19_17_1f));
+        let fg = self.foreground.unwrap_or_else(|| Color::srgb(0xc9_c2_d9));
+        let accent = self
+            .palette_color(4)
+            .unwrap_or_else(|| Color::srgb(0xc3_70_d3));
+        let seed = PaletteSeed { bg, fg, accent };
+        let mut kit = Kit::from_palette_focus(seed, PaletteFocus::Accent);
+        let c = &mut kit.c;
+        let raised = over(fg.alpha(0.08), bg);
+        let sunken = over(Color::BLACK.alpha(if kit.dark { 0.1 } else { 0.03 }), bg);
+        let sidebar = over(Color::BLACK.alpha(if kit.dark { 0.25 } else { 0.04 }), bg);
+        c.layer_01 = raised;
+        c.layer_02 = sunken;
+        c.layer_03 = sidebar;
+        c.layer_04 = sidebar;
+        c.bg_deep = sunken;
+        c.bg_button_neutral = raised;
+        c.surface_base = bg;
+        c.surface_weak = sunken;
+        c.surface_raised = raised;
+        c.surface_raised_base = raised;
+        c.surface_disabled = sunken;
+        c.hover = fg.alpha(0.06);
+        c.surface_hover = c.hover;
+        c.surface_raised_hover = c.hover;
+        c.border_base = over(fg.alpha(0.12), bg);
+        c.border_muted = c.border_base;
+        c.border_strong = over(c.border_strong, bg);
+
+        let surfaces = [bg, raised, sunken, sidebar];
+        c.text_base = legible_on_all(fg, &surfaces, 4.5);
+        c.text_strong = c.text_base;
+        c.std_text = c.text_base;
+        c.text_muted = contrast::muted(c.text_base, &surfaces);
+        c.text_weak = c.text_muted;
+        c.icon_muted = c.text_muted;
+        c.text_faint = fg.alpha(0.4);
+        c.icon_faint = c.text_faint;
+        c.text_accent = legible_on_all(accent, &surfaces, 4.5);
+        c.bg_contrast = accent;
+        c.text_contrast = if contrast::ratio(Color::WHITE, accent) >= 4.5 {
+            Color::WHITE
+        } else {
+            Color::BLACK
+        };
+        c.icon_contrast = c.text_contrast;
+        c.knob_on = c.text_contrast;
+
+        let state = |index, fallback| {
+            let icon = self.palette_color(index).unwrap_or(fallback);
+            let tint = over(icon.alpha(0.1), bg);
+            StateColors {
+                bg: tint,
+                fg: legible_on_all(icon, &[bg, raised, sunken, sidebar, tint], 4.5),
+                border: over(icon.alpha(0.35), bg),
+                icon,
+            }
+        };
+        c.success = state(2, Color::srgb(0x22_c5_5e));
+        c.warning = state(3, Color::srgb(0xe0_af_68));
+        c.danger = state(1, Color::srgb(0xec_48_99));
+        c.info = state(6, accent);
+        kit
+    }
+}
