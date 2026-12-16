@@ -218,7 +218,7 @@ impl S {
     }
 }
 
-fn open_tab(
+pub(super) fn open_tab(
     state: &mut AppState,
     project: ProjectId,
     session: SessionId,

@@ -280,6 +280,7 @@ impl S {
                 runtime.exit = None;
             }
         }
+        self.forget_link(id);
         self.state.forget_remote_statuses(id);
         self.forget_requests(id);
         self.forget_listings(id);

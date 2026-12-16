@@ -27,7 +27,9 @@ pub(crate) struct Runner {
     pub(crate) handle: Option<AppHandle<Desktop>>,
     pub(crate) timers: Timers,
     pub(crate) clock: Clock,
-    pub(crate) bridge: Option<Bridge>,
+    pub(crate) bridge: Option<Bridge<crate::desktop::WorkerUpdate>>,
+    #[cfg(any(target_os = "linux", windows))]
+    pub(crate) launches: Option<Bridge<Vec<String>>>,
     #[cfg(test)]
     pub(crate) fail_next_save: bool,
 }
@@ -64,6 +66,8 @@ impl Runner {
             timers: Timers::default(),
             clock,
             bridge: None,
+            #[cfg(any(target_os = "linux", windows))]
+            launches: None,
             #[cfg(test)]
             fail_next_save: false,
         }
@@ -180,6 +184,11 @@ impl Runner {
             Effect::Copy(text) => tx.copy(text),
             #[cfg(target_os = "macos")]
             Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
+            Effect::Raise => {
+                if let Some(handle) = &self.handle {
+                    handle.open();
+                }
+            }
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
             Effect::ToggleFullScreen => tx.toggle_full_screen(),

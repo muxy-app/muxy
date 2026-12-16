@@ -12,6 +12,7 @@ mod pane_runtime;
 mod projects;
 mod reconnect;
 mod servers;
+mod session_links;
 pub(crate) mod tabs;
 pub(crate) mod timers;
 pub(crate) mod window;
@@ -50,6 +51,7 @@ pub(crate) struct S {
     pending: HashMap<PaneId, Pending>,
     pane_runtime: HashMap<PaneId, PaneRuntime>,
     existing_sessions: HashMap<ProjectId, Listing>,
+    link: Option<session_links::Link>,
     pending_folders: Vec<PathBuf>,
     pending_remote: Option<RemoteIntent>,
     pub(crate) windows: HashMap<Win, WindowUi>,
@@ -146,6 +148,7 @@ impl S {
             pending: HashMap::new(),
             pane_runtime: HashMap::new(),
             existing_sessions: HashMap::new(),
+            link: None,
             pending_folders: Vec::new(),
             pending_remote: None,
             windows: HashMap::from([(Win::Main, WindowUi::default())]),
@@ -245,6 +248,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             out.push(Effect::diagnostics_timer());
             s.start_servers(out);
         }
+        Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Command(win, command) => s.command(win, command, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
         Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),

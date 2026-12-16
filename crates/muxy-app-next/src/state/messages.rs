@@ -18,6 +18,10 @@ pub(crate) struct Epoch {
 
 pub(crate) enum Msg {
     Start,
+    Open(
+        Option<muxy_app_core::session_link::SessionLink>,
+        Vec<PathBuf>,
+    ),
     Command(Win, crate::commands::Command),
     CustomCommand(Win, String),
     TerminalBinding(Win, PaneId, muxy_app_core::settings::TerminalAction),
@@ -91,6 +95,7 @@ pub(super) enum Effect {
     OpenLoginItems,
     #[cfg(target_os = "macos")]
     Visibility(muxy_core::shortcuts::ShortcutId),
+    Raise,
     Minimize,
     Zoom,
     ToggleFullScreen,
@@ -153,7 +158,6 @@ impl Epoch {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Opening {
-    #[allow(dead_code, reason = "The session picker selects listed sessions")]
     Selected,
     Background,
 }

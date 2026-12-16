@@ -274,6 +274,7 @@ impl S {
             let cmd = super::tabs::TabCmd::Home(id, None);
             out.push(super::Msg::Tab(super::Win::Main, cmd).dispatch());
         }
+        self.resume_link(out);
         if id.is_local() {
             self.resume_folders(out);
         }

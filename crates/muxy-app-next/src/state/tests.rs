@@ -13,6 +13,7 @@ mod projects;
 #[cfg(unix)]
 mod remote_parity;
 mod servers;
+mod session_links;
 mod session_ownership;
 mod timers;
 mod window;

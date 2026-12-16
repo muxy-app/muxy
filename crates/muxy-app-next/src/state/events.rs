@@ -56,6 +56,7 @@ impl S {
             Update::Discarded { session, result } => {
                 self.cleanup_result(id, Cleanup::Discard(session), result, out);
             }
+            Update::SessionLocated { session, result } => self.located(epoch, session, result, out),
             Update::SessionMoved {
                 session,
                 result: Ok(()),

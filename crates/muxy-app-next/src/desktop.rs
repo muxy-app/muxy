@@ -21,7 +21,8 @@ pub(crate) fn primary(tx: &Tx) -> bool {
     tx.window_key().is_none_or(|key| key == MAIN)
 }
 
-pub(crate) type Updates = async_channel::Receiver<(ServerId, u64, Update)>;
+pub(crate) type WorkerUpdate = (ServerId, u64, Update);
+pub(crate) type Updates = async_channel::Receiver<WorkerUpdate>;
 
 pub(crate) struct Desktop {
     pub(crate) model: S,
@@ -79,9 +80,9 @@ impl PanePaint {
     }
 }
 
-pub(crate) struct Bridge {
-    updates: Updates,
-    thread: JoinHandle<()>,
+pub(crate) struct Bridge<T> {
+    updates: async_channel::Receiver<T>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Desktop {
@@ -95,7 +96,11 @@ impl Desktop {
         if let Some(handle) = handle {
             desktop.runner.handle = Some(handle.clone());
             handle.update(|d, tx| dispatch(d, Msg::Start, tx));
-            desktop.runner.bridge = Some(Bridge::start(updates, handle));
+            desktop.runner.bridge = Some(Bridge::start(
+                updates,
+                handle,
+                |(server, generation, update)| Msg::ingress(server, generation, update),
+            ));
         } else {
             dispatch(&mut desktop, Msg::Start, &mut Tx::default());
         }
@@ -115,29 +120,39 @@ impl Desktop {
     }
 }
 
-impl Bridge {
-    fn start(updates: Updates, handle: AppHandle<Desktop>) -> Self {
+impl<T: Send + 'static> Bridge<T> {
+    pub(crate) fn start(
+        updates: async_channel::Receiver<T>,
+        handle: AppHandle<Desktop>,
+        convert: fn(T) -> Msg,
+    ) -> Self {
         let receiver = updates.clone();
         let thread = thread::spawn(move || {
-            while let Ok((server, generation, update)) = receiver.recv_blocking() {
-                post(&handle, Msg::ingress(server, generation, update));
+            while let Ok(update) = receiver.recv_blocking() {
+                post(&handle, convert(update));
             }
         });
-        Self { updates, thread }
+        Self {
+            updates,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl<T> Drop for Bridge<T> {
+    fn drop(&mut self) {
+        self.updates.close();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
 }
 
 impl Drop for Desktop {
     fn drop(&mut self) {
-        let bridge = self.runner.bridge.take();
-        if let Some(bridge) = &bridge {
-            bridge.updates.close();
-        }
+        drop(self.runner.bridge.take());
         for epoch in self.model.epochs() {
             self.runner.stop(epoch);
-        }
-        if let Some(bridge) = bridge {
-            let _ = bridge.thread.join();
         }
     }
 }

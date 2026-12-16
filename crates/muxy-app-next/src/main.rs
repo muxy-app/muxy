@@ -5,6 +5,7 @@ mod commands;
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
 mod console;
 mod desktop;
+mod launch;
 mod state;
 #[cfg(any(test, feature = "tooling"))]
 mod test_support;
@@ -121,7 +122,7 @@ fn app(
             rune::QuitResponse::Defer
         })
         .on_quit(desktop::on_quit);
-    let app = commands::menu::install(app, &settings.keymap);
+    let app = launch::install(commands::menu::install(app, &settings.keymap));
     #[cfg(target_os = "linux")]
     let app = app.app_id(muxy_core::release::Channel::current().bundle_identifier());
     match position {
@@ -139,6 +140,30 @@ fn run() -> Result<(), String> {
             .init(move || Desktop::new(boot, Clock::Manual(Duration::ZERO), None))
             .try_run();
     }
+    #[cfg(target_os = "macos")]
+    if !headless && !launch::claim()? {
+        return Ok(());
+    }
+    #[cfg(target_os = "linux")]
+    let _lease = muxy_core::executable::current_path()
+        .and_then(|path| muxy_client::local::bundle::acquire_runtime(&path))
+        .map_err(|e| e.to_string())?;
+    #[cfg(any(target_os = "linux", windows))]
+    let (opened, urls) = async_channel::unbounded();
+    #[cfg(any(target_os = "linux", windows))]
+    let _instance = if headless {
+        None
+    } else {
+        let arguments = std::env::args_os().skip(1);
+        #[cfg(windows)]
+        let arguments = arguments.filter(|arg| arg != "-Embedding");
+        let instance =
+            muxy_desktop_core::instance::claim(arguments, &opened).map_err(|e| e.to_string())?;
+        if instance.is_none() {
+            return Ok(());
+        }
+        instance
+    };
     let boot = Boot::load().map_err(|error| error.to_string())?;
     rune::try_run_windows_with(rune::RunOptions::default(), move |displays| {
         let app = app(
@@ -154,7 +179,31 @@ fn run() -> Result<(), String> {
             } else {
                 Clock::Running(Instant::now())
             };
-            Desktop::new(boot, clock, Some(handle))
+            let d = Desktop::new(boot, clock, Some(handle.clone()));
+            if headless {
+                return d;
+            }
+            #[cfg(windows)]
+            drop(handle.register_url_scheme(muxy_core::release::Channel::current().url_scheme()));
+            #[cfg(any(target_os = "linux", windows))]
+            let d = {
+                let mut d = d;
+                d.runner.launches = Some(desktop::Bridge::start(urls, handle, |urls| {
+                    launch::opened(&urls)
+                }));
+                d
+            };
+            #[cfg(target_os = "macos")]
+            {
+                let args: Vec<_> = std::env::args_os()
+                    .skip(1)
+                    .map(std::path::PathBuf::from)
+                    .collect();
+                if !args.is_empty() {
+                    desktop::post(&handle, Msg::Open(None, args));
+                }
+            }
+            d
         });
         [WindowSpec::from_app(desktop::MAIN, app)]
     })
