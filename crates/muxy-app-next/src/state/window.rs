@@ -1,4 +1,7 @@
-use muxy_app_core::{PaneId, ProjectStatus};
+use muxy_app_core::settings::CloseBehavior;
+use muxy_app_core::{PaneId, ProjectStatus, ServerId, TabId};
+use muxy_desktop_core::boot::CloseCheckId;
+use muxy_protocol::SessionId;
 
 use super::S;
 use super::messages::{Changed, Effect, WindowCmd};
@@ -6,6 +9,26 @@ use super::messages::{Changed, Effect, WindowCmd};
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub(crate) enum Win {
     Main,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) struct DialogId(u64);
+
+#[expect(
+    dead_code,
+    reason = "The close reducer fills in frozen targets and the confirmation policy"
+)]
+pub(super) struct CloseRequest {
+    pub window: Win,
+    pub tabs: Vec<TabId>,
+    pub panes: Vec<PaneId>,
+    pub whole_tab: bool,
+    pub ending: Vec<(PaneId, ServerId, SessionId)>,
+    pub checking: usize,
+    pub check: Option<CloseCheckId>,
+    pub dialog: Option<DialogId>,
+    pub behavior: CloseBehavior,
+    pub restart: Option<bool>,
 }
 
 #[derive(Default)]
@@ -56,7 +79,12 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Vec<Effect>)
             && !s.state.visible_tabs(p.id).is_empty()
     });
     ui.focus.current = match window.active_pane {
-        Some(id) if ui.active && visible => Target::Terminal(id),
+        Some(id) if ui.active && visible => {
+            if let Some(pane) = s.pane_runtime.get_mut(&id) {
+                pane.completed = false;
+            }
+            Target::Terminal(id)
+        }
         _ => Target::Root,
     };
 }

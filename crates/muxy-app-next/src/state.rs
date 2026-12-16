@@ -3,37 +3,103 @@ pub(crate) mod messages;
 pub(crate) mod timers;
 pub(crate) mod window;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
 
 use muxy_app_core::settings::{Settings, TerminalSettings};
-use muxy_app_core::{AppState, ServerId};
+use muxy_app_core::{AppState, PaneId, ProjectId, ServerId};
 use muxy_client::ClientError;
 use muxy_core::tr;
 use muxy_desktop_core::boot::{Boot, Work};
-use muxy_protocol::{CatalogPage, Feature, ServerInfo, SessionInfo, UnreadableFile};
+use muxy_protocol::{
+    CatalogPage, Feature, ProjectSession, ServerInfo, SessionId, SessionInfo, UnreadableFile,
+};
 
 use crate::desktop::Updates;
 use effects::Runner;
 use messages::{Changed, Effect, Epoch, Msg, Snapshot, Then};
 use timers::{Clock, TimerKey};
-use window::{Win, WindowUi, sync_pane_focus};
+use window::{CloseRequest, Win, WindowUi, sync_pane_focus};
 
+#[expect(
+    dead_code,
+    reason = "The restore, folder and close reducers consume the remaining launch state"
+)]
 pub(crate) struct S {
     pub(crate) state: AppState,
     settings: Settings,
-    #[expect(
-        dead_code,
-        reason = "Terminal settings and launch data survive until restore and onboarding"
-    )]
     terminal: TerminalSettings,
-    #[expect(dead_code, reason = "Home creation follows session restore")]
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
     _stopped_in_background: bool,
     _show_onboarding: bool,
     servers: BTreeMap<ServerId, Server>,
+    pending: HashMap<PaneId, Pending>,
+    pane_runtime: HashMap<PaneId, PaneRuntime>,
+    existing_sessions: HashMap<ProjectId, Listing>,
+    pending_folders: Vec<PathBuf>,
+    pending_remote: Option<RemoteIntent>,
     windows: HashMap<Win, WindowUi>,
+    close_request: Option<CloseRequest>,
+    flushing: HashSet<ServerId>,
+    quitting: Quitting,
     pub(crate) problems: Problems,
+}
+
+#[expect(
+    dead_code,
+    reason = "Folder routing and Home share one pending remote destination"
+)]
+enum RemoteIntent {
+    AddProject(ServerId),
+    NewTab(ServerId),
+    HomeTab(ServerId),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[expect(
+    dead_code,
+    reason = "Quit continuations are installed with the close reducer"
+)]
+enum Quitting {
+    Idle,
+    Preserve,
+    EndAll,
+    Update,
+}
+
+#[expect(
+    dead_code,
+    reason = "Attach and detach replies need the request kind and detached flag"
+)]
+struct Pending {
+    owner: Epoch,
+    kind: Request,
+    detached: bool,
+}
+
+#[expect(dead_code, reason = "Created by attach and restore")]
+enum Request {
+    Attach,
+    EndReason(SessionId),
+    Saved(SessionId),
+}
+
+#[derive(Default)]
+struct PaneRuntime {
+    completed: bool,
+}
+
+#[derive(Default)]
+#[expect(
+    dead_code,
+    reason = "Project session listings are populated by adoption"
+)]
+struct Listing {
+    pending: bool,
+    revision: Option<u64>,
+    entries: Vec<ProjectSession>,
+    error: Option<String>,
 }
 
 #[derive(Default)]
@@ -59,6 +125,9 @@ struct Server {
     features: Vec<Feature>,
     error: Option<String>,
     catalog: Catalog,
+    sessions_revision: u64,
+    last_channel: u32,
+    references: Option<Vec<SessionId>>,
 }
 
 #[derive(Default)]
@@ -86,7 +155,15 @@ impl S {
             _stopped_in_background: boot.stopped_in_background,
             _show_onboarding: boot.show_onboarding,
             servers: BTreeMap::from([(ServerId::local(), local)]),
+            pending: HashMap::new(),
+            pane_runtime: HashMap::new(),
+            existing_sessions: HashMap::new(),
+            pending_folders: Vec::new(),
+            pending_remote: None,
             windows: HashMap::from([(Win::Main, WindowUi::default())]),
+            close_request: None,
+            flushing: HashSet::new(),
+            quitting: Quitting::Idle,
             problems: Problems {
                 configuration: boot.import_message,
                 ..Problems::default()

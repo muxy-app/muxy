@@ -7,7 +7,7 @@ use muxy_desktop_core::boot::{Update, Work};
 
 use super::timers::TimerKey;
 use super::window::Win;
-use super::{Catalog, ConnectionState, S};
+use super::{Catalog, ConnectionState, Quitting, S};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Epoch {
@@ -98,10 +98,11 @@ impl S {
             return;
         }
         server.worker_available = true;
-        if let Some(work) = self
-            .settings
-            .server(epoch.server)
-            .and_then(background_connection)
+        if self.quitting == Quitting::Idle
+            && let Some(work) = self
+                .settings
+                .server(epoch.server)
+                .and_then(background_connection)
             && let Some(generation) = server.generation.checked_add(1)
         {
             server.connection = ConnectionState::Connecting;
@@ -126,9 +127,13 @@ impl S {
             Update::Connected(sessions) => {
                 server.connection = ConnectionState::Ready;
                 server.error = None;
+                server.references = None;
+                server.sessions_revision = 0;
+                server.last_channel = 0;
                 server.catalog.pending = false;
                 server.catalog.identified = false;
                 server.catalog.restore = Some(sessions);
+                self.forget_listings(epoch.server);
                 if epoch.server.is_local() {
                     self.problems.error = None;
                     self.refresh_catalog(epoch, effects);
@@ -175,13 +180,32 @@ impl S {
         };
         server.connection = ConnectionState::Disconnected;
         server.catalog = Catalog::default();
+        server.references = None;
+        server.sessions_revision = 0;
         server.info = None;
         server.features.clear();
         server.error.clone_from(&error);
+        self.pending
+            .retain(|_, pending| pending.owner.server != epoch.server);
+        self.flushing.remove(&epoch.server);
+        self.forget_listings(epoch.server);
+        self.close_request.take_if(|request| {
+            if request.ending.iter().any(|&(_, id, _)| id == epoch.server) {
+                request.check = None;
+                request.dialog.is_none()
+            } else {
+                false
+            }
+        });
         if epoch.server.is_local()
             && let Some(message) = error
         {
             self.fail(message, effects);
         }
+    }
+
+    fn forget_listings(&mut self, server: ServerId) {
+        self.existing_sessions
+            .retain(|&id, _| self.state.project_server(id) != Some(server));
     }
 }
