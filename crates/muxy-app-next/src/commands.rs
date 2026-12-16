@@ -1,5 +1,6 @@
 mod available;
 pub(crate) mod keymap;
+pub(crate) mod menu;
 #[cfg(test)]
 mod tests;
 
@@ -41,7 +42,7 @@ pub(crate) enum Palette {
 }
 
 #[derive(Clone, Copy)]
-#[allow(dead_code, reason = "Menu and palette metadata for P06-3 and P10")]
+#[allow(dead_code, reason = "Palette metadata for P10")]
 pub(crate) struct Command {
     pub(crate) shortcut: Option<Id>,
     key: &'static str,
@@ -208,7 +209,6 @@ impl Command {
         self.shortcut.map_or("open_about", Id::name)
     }
 
-    #[allow(dead_code, reason = "Translated on demand by the menu and palette")]
     pub(crate) fn title(self) -> Cow<'static, str> {
         let name = Channel::current().app_name();
         let argument = match self.shortcut {
@@ -227,7 +227,6 @@ impl Command {
         Msg::Command(win, self)
     }
 
-    #[allow(dead_code, reason = "Native menu equivalents for P06-3")]
     pub(crate) fn menu_shortcut(
         self,
         keys: &muxy_app_core::settings::Keymap,

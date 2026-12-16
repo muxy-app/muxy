@@ -5,6 +5,8 @@ mod icon;
 mod input;
 mod keybinding;
 mod lists;
+#[cfg(target_os = "macos")]
+pub mod menu_bar;
 pub mod motion;
 mod overlay;
 mod picker;

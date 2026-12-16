@@ -99,6 +99,7 @@ fn app(
             rune::QuitResponse::Defer
         })
         .on_quit(desktop::on_quit);
+    let app = commands::menu::install(app, &settings.keymap);
     #[cfg(target_os = "linux")]
     let app = app.app_id(muxy_core::release::Channel::current().bundle_identifier());
     match position {

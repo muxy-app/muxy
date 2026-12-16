@@ -178,6 +178,8 @@ impl Runner {
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
             Effect::Copy(text) => tx.copy(text),
+            #[cfg(target_os = "macos")]
+            Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
             Effect::ToggleFullScreen => tx.toggle_full_screen(),

@@ -89,6 +89,8 @@ pub(super) enum Effect {
     Copy(String),
     Reveal(PathBuf),
     OpenLoginItems,
+    #[cfg(target_os = "macos")]
+    Visibility(muxy_core::shortcuts::ShortcutId),
     Minimize,
     Zoom,
     ToggleFullScreen,

@@ -21,6 +21,10 @@ impl S {
             command.shortcut == Some(Id::NewTab) && self.state.current_project().is_none();
         if new_home || command.available(self, win) {
             match command.shortcut {
+                #[cfg(target_os = "macos")]
+                Some(id @ (Id::HideApp | Id::HideOthers | Id::ShowAll)) => {
+                    out.push(Effect::Visibility(id));
+                }
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
                 Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),
