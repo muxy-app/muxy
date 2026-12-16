@@ -16,7 +16,8 @@ use rune::{AppHandle, Tx};
 use super::messages::{Effect, Epoch, Msg, Picker, Then};
 use super::timers::{Clock, TimerKey, Timers};
 use super::window::Win;
-use crate::desktop::{Bridge, Desktop, PanePaint};
+use crate::desktop::{Bridge, Desktop};
+use crate::terminal::PanePaint;
 
 pub(crate) struct Runner {
     pub(crate) state_path: PathBuf,
@@ -324,13 +325,13 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
         if let Effect::Rows(id, damage) = effect {
             if let Some(pane) = d.model.pane_runtime.get(&id)
                 && let (Some(win), Some(grid)) = (pane.window, pane.grid())
-                && d.model.windows.contains_key(&win)
+                && let Some(ui) = d.model.windows.get(&win)
             {
                 let paint = d
                     .paint
                     .entry((win, id))
-                    .or_insert_with(|| PanePaint::new(grid.size));
-                redraw |= !paint.patch(grid, damage);
+                    .or_insert_with(|| PanePaint::new(grid.size, ui.terminal.get(&d.model, None)));
+                redraw |= !paint.patch(grid, &damage);
                 redraw |= mounted.replace(win).is_some_and(|previous| previous != win);
             }
             continue;

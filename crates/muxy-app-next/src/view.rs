@@ -6,20 +6,20 @@ use muxy_app_core::{
 };
 use muxy_protocol::SessionStatus;
 use muxy_ui_next::{
-    Button, ButtonKind, ContentState, Divider, GRID_CELL, Icon, Kit, OverlayStack, Text, help_look,
-    motion,
+    Button, ButtonKind, ContentState, Divider, Icon, Kit, OverlayStack, Text, help_look, motion,
     theme::{ColorScheme, Metrics},
     tr,
 };
-use rune::{Cx, El, col, grid, row};
+use rune::{Cx, El, col, row};
 
-use crate::desktop::{Desktop, PanePaint, dispatch};
+use crate::desktop::{Desktop, dispatch};
 use crate::state::{
     S,
     messages::{Msg, ProjectCmd},
     tabs::TabCmd,
     window::{ServerStatus, Win},
 };
+use crate::terminal;
 
 pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let a = &d.model.settings.appearance;
@@ -87,7 +87,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if let Some(space) = d.model.state.active_workspace() {
         content = content.role("region").label(space.name.clone());
     }
-    body = body.child(content.child(workspace(d, k)));
+    body = body.child(content.child(workspace(d, k, cx.env())));
     let mut stack = OverlayStack::new(k, cx);
     if a.status_bar_visible {
         body = body
@@ -121,7 +121,7 @@ fn sidebar_width(a: &Appearance, m: Metrics) -> f32 {
     }
 }
 
-fn workspace(d: &Desktop, k: &Kit) -> El {
+fn workspace(d: &Desktop, k: &Kit, env: rune::Env) -> El {
     let s = &d.model;
     let Some(project) = s.state.current_project() else {
         let buttons = row()
@@ -163,11 +163,11 @@ fn workspace(d: &Desktop, k: &Kit) -> El {
                 .tabs
                 .iter()
                 .find(|t| Some(t.id) == selected)
-                .map_or_else(col, |tab| tab_view(d, k, tab))
+                .map_or_else(col, |tab| tab_view(d, k, tab, env))
         });
     }
     if let Some(tab) = s.main_tab() {
-        return tab_view(d, k, tab);
+        return tab_view(d, k, tab, env);
     }
     let button = Button::new(ButtonKind::Primary, tr!("New Tab"))
         .build(k)
@@ -213,35 +213,33 @@ fn split<L: Copy>(k: &Kit, layout: &Layout<L>, leaf: &impl Fn(L) -> El) -> El {
     }
 }
 
-fn tab_view(d: &Desktop, k: &Kit, tab: &Tab) -> El {
+fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
     let pane = |id| {
-        let key = (Win::Main, id);
         let mut host = col()
             .key(format!("pane-{id}"))
             .w_full()
             .h_full()
             .center()
             .clip_rounded(0.0);
-        let pane = tab.panes.iter().find(|p| p.id == id);
-        if let Some(pane) = pane {
+        if let Some(pane) = tab.panes.iter().find(|p| p.id == id) {
             host = match pane.content {
-                PaneContent::Terminal { .. } => crate::commands::keymap::terminal(
-                    host,
-                    id,
-                    Win::Main,
-                    &d.model.terminal.keybindings,
-                ),
+                PaneContent::Terminal { .. } => {
+                    let host = crate::commands::keymap::terminal(
+                        host,
+                        id,
+                        Win::Main,
+                        &d.model.terminal.keybindings,
+                    );
+                    let host = terminal::pane(d, id, host, env);
+                    if d.paint.contains_key(&(Win::Main, id)) {
+                        return host;
+                    }
+                    host
+                }
                 PaneContent::Browser(_) => host.key_context("Browser"),
                 PaneContent::Settings => host.key_context("SettingsTab"),
                 _ => host,
             };
-        }
-        if d.model.has_viewport(id)
-            && let Some(paint) = d.paint.get(&key)
-        {
-            return host.child(paint.view(key, k.c.text_base));
-        }
-        if let Some(pane) = pane {
             let name = &pane.title;
             let (icon, status) = match pane.content {
                 PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),
@@ -278,22 +276,5 @@ fn session_status(s: &S, id: PaneId) -> std::borrow::Cow<'static, str> {
             _ => tr!("Starting…"),
         },
         other => other.label(),
-    }
-}
-
-impl PanePaint {
-    fn view(&self, key: (Win, PaneId), ink: rune::Color) -> El {
-        let (cw, ch) = GRID_CELL;
-        let w = f32::from(self.size.cols) * cw;
-        let h = f32::from(self.size.rows) * ch;
-        self.region
-            .view(format!("screen-{}", key.1), move |d: &Desktop, _| {
-                let pane = &d.paint[&key];
-                grid(pane.size.cols, cw, ch, pane.rows.clone())
-                    .key(format!("grid-{}", key.1))
-                    .size(w, h)
-                    .color(ink)
-            })
-            .size(w, h)
     }
 }

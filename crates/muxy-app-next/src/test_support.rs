@@ -206,7 +206,7 @@ mod harness {
         }
 
         pub(crate) fn row_builds(&self, window: Win, pane: PaneId) -> usize {
-            self.rt.state.paint[&(window, pane)].builds
+            self.rt.state.paint[&(window, pane)].builds()
         }
     }
 

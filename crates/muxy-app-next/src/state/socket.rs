@@ -158,6 +158,9 @@ impl S {
                 settings.servers = std::mem::take(&mut self.settings.servers);
                 self.settings = settings;
                 self.terminal = terminal;
+                for ui in self.windows.values_mut() {
+                    ui.terminal = crate::terminal::WindowStyle::default();
+                }
                 self.problems.configuration = None;
                 out.push(Effect::RefreshBindings);
                 Ok(json!({"reloaded": true}))

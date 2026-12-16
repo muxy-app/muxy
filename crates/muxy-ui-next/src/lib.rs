@@ -30,7 +30,7 @@ pub use picker::{Picker, PickerEvent, PickerFilter, PickerRow, PickerState, Pick
 pub use rune_kit::{Divider, Kit, Placement};
 pub use status::{ContentState, Status};
 pub use text::{Text, Tooltip, help_look};
-pub use theme::{DEFAULT_WINDOW_SIZE, GRID_CELL, GRID_TEXT};
+pub use theme::DEFAULT_WINDOW_SIZE;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {

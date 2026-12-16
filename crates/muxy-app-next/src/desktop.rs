@@ -1,19 +1,18 @@
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use muxy_app_core::{PaneId, ServerId, WindowBounds};
-use muxy_client::{ClientEvent, RunGrid};
+use muxy_client::ClientEvent;
 use muxy_desktop_core::boot::{Boot, Update};
-use muxy_protocol::Size;
-use rune::{AppHandle, GridRow, RetainedRegion, Tx, WindowPlacement};
+use rune::{AppHandle, Tx, WindowPlacement};
 
 use crate::state::S;
 use crate::state::effects::{self, Runner};
-use crate::state::messages::{Damage, Msg, WindowCmd};
+use crate::state::messages::{Msg, WindowCmd};
 use crate::state::timers::Clock;
 use crate::state::window::Win;
+use crate::terminal::PanePaint;
 
 pub(crate) const MAIN: &str = "main";
 
@@ -28,56 +27,6 @@ pub(crate) struct Desktop {
     pub(crate) model: S,
     pub(crate) runner: Runner,
     pub(crate) paint: HashMap<(Win, PaneId), PanePaint>,
-}
-
-pub(crate) struct PanePaint {
-    pub(crate) region: RetainedRegion,
-    pub(crate) rows: Vec<Rc<GridRow>>,
-    pub(crate) size: Size,
-    #[cfg(test)]
-    pub(crate) builds: usize,
-}
-
-impl PanePaint {
-    pub(crate) fn new(size: Size) -> Self {
-        Self {
-            region: RetainedRegion::new(),
-            rows: Vec::new(),
-            size,
-            #[cfg(test)]
-            builds: 0,
-        }
-    }
-
-    pub(crate) fn patch(&mut self, grid: &RunGrid, damage: Damage) -> bool {
-        let resized = self.size != grid.size;
-        self.size = grid.size;
-        let height = usize::from(grid.size.rows);
-        let mut build = |index| {
-            #[cfg(test)]
-            {
-                self.builds += 1;
-            }
-            Rc::new(GridRow::new(
-                grid.row_text(index),
-                vec![],
-                muxy_ui_next::GRID_TEXT,
-            ))
-        };
-        if !resized
-            && self.rows.len() == height
-            && let Damage::Rows(indices) = damage
-        {
-            for index in indices.into_iter().map(usize::from) {
-                if let Some(row) = self.rows.get_mut(index) {
-                    *row = build(index);
-                }
-            }
-        } else {
-            self.rows = (0..height).map(&mut build).collect();
-        }
-        self.region.invalidate() && !resized
-    }
 }
 
 pub(crate) struct Bridge<T> {

@@ -7,6 +7,7 @@ mod console;
 mod desktop;
 mod launch;
 mod state;
+mod terminal;
 #[cfg(any(test, feature = "tooling"))]
 mod test_support;
 mod view;

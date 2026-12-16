@@ -35,6 +35,7 @@ pub(super) struct CloseRequest {
 
 #[derive(Default)]
 pub(crate) struct WindowUi {
+    pub(crate) terminal: crate::terminal::WindowStyle,
     pub(crate) background: DialogState<Desktop>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],
     pub(super) next_dialog: u64,
