@@ -70,6 +70,7 @@ impl Font {
         let style = terminal::text(settings.font_size)
             .family(base)
             .intern_features(&features);
+        let _synchronous_metrics = text::with_families("system-ui", "ui-monospace");
         let advance = text::advance("M", style);
         let width = font.cell_width.apply(advance, scale);
         let natural = text::primary_extents(style)

@@ -230,27 +230,39 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                         Win::Main,
                         &d.model.terminal.keybindings,
                     );
-                    let host = terminal::pane(d, id, host, env);
-                    if d.paint.contains_key(&(Win::Main, id)) {
-                        return host;
-                    }
-                    host
+                    terminal::pane(d, id, host, env)
                 }
                 PaneContent::Browser(_) => host.key_context("Browser"),
                 PaneContent::Settings => host.key_context("SettingsTab"),
                 _ => host,
             };
-            let name = &pane.title;
-            let (icon, status) = match pane.content {
-                PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),
-                PaneContent::Settings => (Icon::Settings, tr!("Settings")),
-                PaneContent::Servers => (Icon::AppWindow, tr!("Servers")),
-                PaneContent::Webview(_) | PaneContent::Browser(_) => (Icon::Globe, tr!("Browser")),
-            };
-            host = host
-                .role("group")
-                .label(name)
-                .child(ContentState::Empty(icon).build(k, name, status, None));
+            let terminal = matches!(pane.content, PaneContent::Terminal { .. });
+            if !terminal || !d.paint.contains_key(&(Win::Main, id)) {
+                let name = &pane.title;
+                let (icon, status) = match pane.content {
+                    PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),
+                    PaneContent::Settings => (Icon::Settings, tr!("Settings")),
+                    PaneContent::Servers => (Icon::AppWindow, tr!("Servers")),
+                    PaneContent::Webview(_) | PaneContent::Browser(_) => {
+                        (Icon::Globe, tr!("Browser"))
+                    }
+                };
+                host = host
+                    .role("group")
+                    .label(name)
+                    .child(ContentState::Empty(icon).build(k, name, status, None));
+            }
+            if terminal && d.model.settings.appearance.pane_headers {
+                let header = row()
+                    .key(format!("pane-header-{id}"))
+                    .w_full()
+                    .h(k.ext::<Metrics>().control_large());
+                host = col()
+                    .w_full()
+                    .h_full()
+                    .child(header)
+                    .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
+            }
         }
         host
     };

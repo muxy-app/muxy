@@ -26,6 +26,38 @@ fn rendered_row(h: &Headless, pane: PaneId, index: usize) -> String {
     run.value().expect("text").trim_end().to_owned()
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn first_viewport_uses_the_configured_font_before_async_fallbacks_arrive() {
+    let (state, pane) = terminal();
+    let mut h = ready(state, &[42]);
+    h.desktop.model.terminal.font_families = vec!["Menlo".into()];
+    h.desktop.model.terminal.font_size = 11.0;
+    let mut h = h.into_headless((1120.0, 660.0), rune::Env::new(true, 2.0));
+    h.rt.split_state_and_text_mut()
+        .1
+        .set_async_fallback_waker(Some(std::sync::Arc::new(|| {})));
+    let expected = Size {
+        cols: 164,
+        rows: 43,
+    };
+    let first = settle(&mut h).into_iter().find_map(|work| match work {
+        Work::Attach { pane: id, size, .. } if id == pane => Some(size),
+        _ => None,
+    });
+    assert_eq!(first, Some(expected));
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        attached(pane, session(42), 1, false),
+    ));
+    let resizes = settle(&mut h).into_iter().filter_map(|work| match work {
+        Work::Resize(ChannelId(1), size) => Some(size),
+        _ => None,
+    });
+    assert!(resizes.eq([expected]));
+}
+
 #[test]
 fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
     let (h, a, b) = attached_split();
