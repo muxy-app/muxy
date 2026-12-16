@@ -18,6 +18,7 @@ pub(crate) struct Epoch {
 
 pub(crate) enum Msg {
     Start,
+    Command(Win, crate::commands::Command),
     Boot(Epoch, Box<Update>),
     Client(Epoch, ClientEvent),
     #[allow(dead_code, reason = "Server controls are wired by the server page")]
@@ -86,6 +87,9 @@ pub(super) enum Effect {
     Copy(String),
     Reveal(PathBuf),
     OpenLoginItems,
+    Minimize,
+    Zoom,
+    ToggleFullScreen,
     Save(Edit),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),

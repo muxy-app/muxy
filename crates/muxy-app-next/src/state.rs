@@ -38,6 +38,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
+    pub(crate) capabilities: muxy_core::capability::Capabilities,
     _terminal: TerminalSettings,
     proxy: Option<ProxySettings>,
     fresh_launch: bool,
@@ -133,6 +134,7 @@ impl S {
         let model = Self {
             state: boot.state,
             settings: boot.settings,
+            capabilities: crate::commands::backends(),
             _terminal: boot.terminal,
             proxy,
             fresh_launch: boot.fresh,
@@ -241,6 +243,17 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             out.push(Effect::save());
             out.push(Effect::diagnostics_timer());
             s.start_servers(out);
+        }
+        Msg::Command(win, command) => {
+            use muxy_core::shortcuts::ShortcutId as Id;
+            if command.available(s, win) || command.shortcut == Some(Id::NewTab) {
+                match command.shortcut {
+                    Some(Id::Minimize) => out.push(Effect::Minimize),
+                    Some(Id::Zoom) => out.push(Effect::Zoom),
+                    Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),
+                    _ => out.extend(command.resolve(s, win).map(Msg::dispatch)),
+                }
+            }
         }
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),
         Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),

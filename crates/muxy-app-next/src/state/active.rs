@@ -3,7 +3,7 @@ use muxy_app_core::{AppState, FloatScope, PaneId, Project, ProjectStatus, TabId}
 use super::{S, Win};
 
 impl S {
-    pub(super) fn active(&self, win: Win) -> Option<PaneId> {
+    pub(crate) fn active(&self, win: Win) -> Option<PaneId> {
         match win {
             Win::Main => {
                 let p = self.state.current_project()?;

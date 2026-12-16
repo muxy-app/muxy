@@ -1,3 +1,4 @@
+mod commands;
 mod desktop;
 mod state;
 #[cfg(any(test, feature = "tooling"))]

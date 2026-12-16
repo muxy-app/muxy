@@ -178,17 +178,14 @@ impl Runner {
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
             Effect::Copy(text) => tx.copy(text),
+            Effect::Minimize => tx.minimize(),
+            Effect::Zoom => tx.toggle_maximized(),
+            Effect::ToggleFullScreen => tx.toggle_full_screen(),
             Effect::OpenLoginItems => {
                 let url = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
-                if let Err(error) = tx.open_url(url) {
-                    return Some(Msg::EditFailed(super::EditError::Change(error.to_string())));
-                }
+                return opened(tx.open_url(url));
             }
-            Effect::Reveal(path) => {
-                if let Err(error) = tx.reveal_path(path) {
-                    return Some(Msg::EditFailed(super::EditError::Change(error.to_string())));
-                }
-            }
+            Effect::Reveal(path) => return opened(tx.reveal_path(path)),
             Effect::Dispatch(msg) => return Some(*msg),
             Effect::Pick(win, picker, directory) => {
                 let options = rune::FileDialogOptions {
@@ -261,6 +258,12 @@ impl Runner {
         }
         None
     }
+}
+
+fn opened(result: Result<(), impl ToString>) -> Option<Msg> {
+    result
+        .err()
+        .map(|error| Msg::EditFailed(super::EditError::Change(error.to_string())))
 }
 
 pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {

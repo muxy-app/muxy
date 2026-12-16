@@ -106,6 +106,12 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             None,
         );
     }
+    for command in crate::commands::all() {
+        root = root.on_action_id(command.id(), move |d: &mut Desktop, tx| {
+            dispatch(d, command.message(Win::Main), tx);
+            true
+        });
+    }
     stack.mount(root.child(body))
 }
 
