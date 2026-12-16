@@ -264,10 +264,38 @@ pub fn segmented<S: 'static>(
     state: State,
     on_pick: impl Fn(&mut S, usize, &mut rune::Tx) + Clone + 'static,
 ) -> El {
-    let mut group = rune_kit::SegmentedControl::new(labels, selected)
+    let group = rune_kit::SegmentedControl::new(labels, selected)
         .label(name)
         .fit()
         .on_pick(on_pick);
+    segments(k, group, labels, state)
+}
+
+pub fn tabs<S: 'static>(
+    k: &Kit,
+    name: &str,
+    panel_key: &str,
+    labels: &[impl AsRef<str>],
+    selected: usize,
+    on_pick: impl Fn(&mut S, usize, &mut rune::Tx) + Clone + 'static,
+) -> El {
+    let mut group = rune_kit::SegmentedControl::new(labels, Some(selected))
+        .as_tabs()
+        .label(name)
+        .fit()
+        .on_pick(on_pick);
+    for i in 0..labels.len() {
+        group = group.controls(i, panel_key);
+    }
+    segments(k, group, labels, State::Rest)
+}
+
+fn segments(
+    k: &Kit,
+    mut group: rune_kit::SegmentedControl,
+    labels: &[impl AsRef<str>],
+    state: State,
+) -> El {
     let width = k.ext::<Metrics>().focus_width();
     for (i, label) in labels.iter().enumerate() {
         let highlight = match (i, state) {

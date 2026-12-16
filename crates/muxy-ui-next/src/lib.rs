@@ -12,7 +12,7 @@ mod text;
 pub mod theme;
 
 pub use containers::{Panel, PanelPlacement, card, page, scroll_area, scrollbar, section};
-pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, toggle};
+pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, tabs, toggle};
 pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};
 pub use icon::Icon;
 pub use input::TextInput;
