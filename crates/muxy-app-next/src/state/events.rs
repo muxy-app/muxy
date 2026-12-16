@@ -95,8 +95,19 @@ impl S {
                 session,
                 result,
             } if server.ready() => self.checked(epoch, check, session, result, out),
-            Update::Activity(Ok(activity)) if server.ready() => {
-                server.agents = activity.agents.into_iter().map(|a| a.session).collect();
+            Update::Activity(result) if server.ready() => {
+                server.reading_activity = false;
+                if let Ok(snapshot) = result {
+                    self.activity_received(id, snapshot, out);
+                }
+            }
+            Update::ActivityAcknowledged { ids, result } if server.ready() => {
+                if result.is_ok() {
+                    server.activity.events.retain(|e| !ids.contains(&e.id));
+                } else {
+                    server.activity_ack_failed = true;
+                }
+                server.acknowledging.retain(|n| !ids.contains(n));
             }
             Update::ImageFrames { .. } if server.ready() => self.image_reply(epoch, update, out),
             Update::History { pane, .. } | Update::Search { pane, .. } if server.ready() => {
@@ -144,10 +155,9 @@ impl S {
                 }
                 out.push(Effect::RedrawShared);
             }
-            ClientEvent::ActivityChanged { .. } if server.ready() => {
-                if self.terminal.options.output_scroll_animation {
-                    out.push(epoch.send(Work::ReadActivity));
-                }
+            ClientEvent::ActivityChanged { revision } if server.ready() => {
+                server.activity_revision = revision;
+                server.read_activity(id, out);
             }
             ClientEvent::Progress { session, progress } => {
                 let refs = server.references.as_deref().unwrap_or_default();
@@ -158,7 +168,7 @@ impl S {
                     .progress
                     .insert(session, progress)
                     .unwrap_or_default();
-                if progress.completed > old.completed {
+                if progress.completed > old.completed && !server.agents.contains(&session) {
                     for pane in self.state.session_panes(id, session) {
                         if Some(pane) != self.state.window().active_pane {
                             self.pane_runtime.entry(pane).or_default().completed = true;
@@ -173,6 +183,7 @@ impl S {
             }
             ClientEvent::SessionEnded { session, reason } => {
                 server.progress.remove(&session);
+                server.forget_activity(session);
                 if reason != ExitReason::ServerStopped {
                     self.ended(id, session, out);
                 }

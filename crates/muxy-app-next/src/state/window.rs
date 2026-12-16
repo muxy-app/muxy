@@ -140,6 +140,9 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
                 s.focus_input(win, id, true, out);
             }
         }
+        if let Some(pane) = current {
+            s.acknowledge_activity(pane, out);
+        }
     }
 }
 

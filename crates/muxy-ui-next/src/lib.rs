@@ -31,7 +31,7 @@ pub use overlay::{
     MenuMark, MenuState, OverlayStack, Popover, Toast, ToastRegion, in_window_popup_menus,
 };
 pub use picker::{Picker, PickerEvent, PickerFilter, PickerRow, PickerState, PickerTab};
-pub use rune_kit::{Divider, Kit, Placement};
+pub use rune_kit::{Divider, Kit, Placement, ProgressCircle};
 pub use status::{ContentState, Status};
 pub use text::{Text, Tooltip, help_look};
 pub use theme::DEFAULT_WINDOW_SIZE;

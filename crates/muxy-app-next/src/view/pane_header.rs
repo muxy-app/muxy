@@ -60,12 +60,20 @@ pub(super) fn frame(
     );
     let mut body = col().w_full().h_full().instant_changes();
     if terminal && d.model.settings.appearance.pane_headers {
-        body = body.child(header(&d.model, k, tab, pane, colors, focused));
+        body = body.child(header(&d.model, k, cx, tab, pane, colors, focused));
     }
     frame.child(body.child(host.flex_basis(0.0).grow(1.0).min_h(0.0)))
 }
 
-fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused: bool) -> El {
+fn header(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    tab: &Tab,
+    pane: &Pane,
+    [bg, ink]: [Color; 2],
+    focused: bool,
+) -> El {
     let id = pane.id;
     let m = k.ext::<Metrics>();
     let (title, folder) = s.header_text(pane);
@@ -79,7 +87,11 @@ fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused
     } else {
         ink.alpha(UNFOCUSED_OPACITY)
     };
+    let agent = s
+        .provider(pane)
+        .map(|p| (p, s.badge(std::slice::from_ref(pane))));
     let version = (
+        agent,
         &title,
         &folder,
         focused,
@@ -110,7 +122,13 @@ fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused
             .h_full()
             .clip_rounded(0.0)
             .gap(m.space_6())
-            .child(icon.build(k, Size::Compact, tint))
+            .child(agent.map_or_else(
+                || icon.build(k, Size::Compact, tint),
+                |(provider, badge)| {
+                    let icon = super::activity::provider(provider).build(k, Size::Compact, ink);
+                    super::activity::decorate(icon, badge, k, cx)
+                },
+            ))
             .child(Text::Body.truncated(k, &title).color(ink).shrink())
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 focus(d, id, tx);

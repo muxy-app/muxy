@@ -23,6 +23,7 @@ mod session_links;
 mod session_ownership;
 mod session_show;
 mod splits;
+mod tabs;
 mod timers;
 mod window;
 

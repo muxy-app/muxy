@@ -1,3 +1,4 @@
+mod activity;
 mod pane_header;
 mod splits;
 mod status_bar;
