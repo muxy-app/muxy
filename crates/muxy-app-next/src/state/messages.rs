@@ -42,6 +42,7 @@ pub(crate) enum Msg {
         Vec<PathBuf>,
     ),
     Worktree(Win, ProjectId, muxy_core::shortcuts::ShortcutId),
+    Modal(Win, Option<muxy_ui_next::PickerEvent>),
     Palette(Win, Option<muxy_ui_next::PickerEvent>),
     Command(Win, crate::commands::Command),
     Resolved(

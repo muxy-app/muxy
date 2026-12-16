@@ -66,6 +66,8 @@ pub(crate) struct WindowUi {
     pub(crate) tab_menu: muxy_ui_next::MenuState,
     pub(crate) pane_menu: muxy_ui_next::MenuState,
     pub(crate) pane_context: Option<(PaneId, Option<isize>)>,
+    pub(super) native: Option<Box<super::native_modal::NativeModal>>,
+    pub(super) modal_picker: muxy_ui_next::PickerState,
     pub(crate) tab_dialog: DialogState<Desktop>,
     pub(super) presented_tab: Option<DialogId>,
     pub(crate) route: DialogState<Desktop>,
@@ -207,7 +209,7 @@ impl WindowUi {
         self.modal() || self.composer == Some(Composer::Floating)
     }
     pub(super) fn hides_overlay_webviews(&self) -> bool {
-        self.route.is_open() || !self.prompts.is_empty()
+        self.native.is_some() || self.route.is_open() || !self.prompts.is_empty()
     }
     pub(super) fn hides_spinners(&self) -> bool {
         self.palette.is_open()

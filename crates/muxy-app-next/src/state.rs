@@ -24,6 +24,7 @@ pub(crate) mod links;
 pub(crate) mod messages;
 pub(crate) mod mouse;
 pub(crate) mod moves;
+mod native_modal;
 mod pane_runtime;
 mod paths;
 mod project_icons;
@@ -327,6 +328,11 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
         TimerKey::Icons(server) => s.retry_icons(server, out),
         TimerKey::Folders(win) => s.folder_search(win, out),
         TimerKey::FolderLoading(win) => s.folder_loading(win, out),
+        TimerKey::Modal(win) => {
+            if let Some(ui) = s.windows.get_mut(&win) {
+                ui.flush_query();
+            }
+        }
         TimerKey::Peek => s.peek_elapsed(out),
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
@@ -353,6 +359,7 @@ fn changes_focus(msg: &Msg) -> bool {
     matches!(
         msg,
         Msg::Start
+            | Msg::Modal(..)
             | Msg::Route(_)
             | Msg::Sidebar(_)
             | Msg::Server(_)
@@ -412,6 +419,11 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Worktree(win, id, action) => s.worktree_action(win, id, action, out),
+        Msg::Modal(win, event) => {
+            if let Some(ui) = s.windows.get_mut(&win) {
+                ui.modal_event(win, event, out);
+            }
+        }
         Msg::Palette(win, event) => s.palette_event(win, event, out),
         Msg::Command(win, command) => return s.command(win, command, out),
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
