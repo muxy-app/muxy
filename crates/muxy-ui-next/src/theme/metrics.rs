@@ -3,9 +3,9 @@ use rune::{
     tok::{radius, space, type_},
 };
 use rune_kit::{
-    BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, DialogMetrics, Elevation, FieldMetrics,
-    FocusRingMetrics, IconButtonMetrics, Kit, KitExt, MenuMetrics, PopoverMetrics, PopupRowMetrics,
-    Radius, SegmentedMetrics, SwitchLook, SwitchMetrics,
+    ButtonMetrics, BySize, DialogMetrics, Elevation, FieldMetrics, FocusRingMetrics,
+    IconButtonMetrics, Kit, KitExt, MenuMetrics, PopoverMetrics, PopupRowMetrics, Radius,
+    SegmentedMetrics,
 };
 
 use crate::Icon;
@@ -66,13 +66,16 @@ impl Metrics {
     sizes! {
         space_1 = 1.0;
         space_2 = 2.0;
+        space_3 = 3.0;
         space_4 = space::S1;
         space_5 = 5.0;
         space_6 = 6.0;
+        space_7 = 7.0;
         space_8 = space::S2;
         space_9 = 9.0;
         space_10 = 10.0;
         space_12 = space::S3;
+        space_14 = 14.0;
         space_16 = 16.0;
         space_20 = 20.0;
         space_22 = 22.0;
@@ -92,10 +95,18 @@ impl Metrics {
         sidebar_max = 480.0;
         scrollbar_width = 7.0;
         resize_handle_hit_area = 10.0;
+        slider_width = 220.0;
+        switch_width = 28.0;
         number_width = 72.0;
         menu_check_border = 1.5;
         menu_width = 180.0;
         notice_width = 320.0;
+        prompt_width = 520.0;
+        prompt_height = 480.0;
+        toast_top = 40.0;
+        toast_text = 360.0;
+        toast_problem = 420.0;
+        toast_scroll = 120.0;
         dialog_width = 440.0;
         picker_width = 480.0;
         picker_top = 48.0;
@@ -106,12 +117,16 @@ impl Metrics {
         picker_height = 360.0;
         picker_popover_width = 340.0;
         picker_compact_height = 260.0;
+        settings_scroll_top = 76.0;
+        list_detail = 36.0;
+        tree_row = 28.0;
+        page_header = 56.0;
         panel_header = 33.0;
         title_bar_height = 32.0;
         status_dot = 5.0;
-        alert_inline_width = 230.0;
         alert_accessory_width = 380.0;
         alert_height = 240.0;
+        alert_inline_width = 230.0;
         icon_xs = 10.0;
         icon_sm = 12.0;
         icon_md = 14.0;
@@ -140,6 +155,15 @@ impl Metrics {
 
     pub(crate) const fn field(self) -> TextStyle {
         TextStyle::new(self.scaled(13.0), 400.0).lh(self.scaled(18.0))
+    }
+
+    pub(crate) const fn help(self) -> TextStyle {
+        let font = self.field();
+        font.lh(font.size * 1.55)
+    }
+
+    pub(crate) const fn headline(self) -> TextStyle {
+        TextStyle::new(self.scaled(14.0), 400.0).lh(self.space_20())
     }
 
     pub(crate) const fn caption(self) -> TextStyle {
@@ -191,12 +215,6 @@ impl Metrics {
             focus_offset: 0.0,
         });
         k.metrics.divider_thickness = Some(self.stroke());
-        k.metrics.badge = Some(BadgeMetrics {
-            height: self.space_20(),
-            padding_x: self.space_6(),
-            radius: self.radius_full(),
-            border_width: self.stroke(),
-        });
         k.metrics.popover = Some(PopoverMetrics {
             border_color: Some(k.c.border_base),
             ..PopoverMetrics::kit(k)
@@ -209,34 +227,11 @@ impl Metrics {
             ..MenuMetrics::kit(k)
         });
         k.metrics.segmented = Some(SegmentedMetrics {
-            height: self.control(),
-            padding_x: self.space_12(),
-            radius: k.radius.sm,
+            height: self.control_medium(),
+            padding_x: self.space_8(),
+            radius: k.radius.sm + self.space_2(),
             inset: self.space_2(),
-            ..SegmentedMetrics::kit(k)
-        });
-        k.metrics.checkbox = Some(CheckboxColors {
-            fill: k.c.bg_accent,
-            border: k.c.bg_accent,
-            mark: k.c.text_contrast,
-            unchecked_fill: Some(k.c.layer_01),
-            unchecked_border: Some(k.c.border_strong),
-            size: self.icon_lg(),
-            radius: k.radius.sm,
-            border_width: self.stroke(),
-        });
-        let switch = SwitchMetrics {
-            track_width: self.scaled(28.0),
-            track_height: self.icon_lg(),
-            knob_width: self.icon_sm(),
-            knob_height: self.icon_sm(),
-            inset: self.space_2(),
-        };
-        k.metrics.switch = Some(by_size(switch, switch, switch));
-        k.metrics.switch_look = Some(SwitchLook {
-            track_border: self.stroke(),
-            track_border_off: k.c.border_strong,
-            ..SwitchLook::flat(k)
+            gap: self.space_1(),
         });
         k.metrics.popup_row = Some(PopupRowMetrics {
             height: self.control_compact(),
@@ -245,8 +240,9 @@ impl Metrics {
         });
         k.metrics.dialog = Some(DialogMetrics {
             radius: k.radius.lg,
-            padding: self.space_16(),
-            title: Some(self.title()),
+            padding: self.space_20(),
+            fill: Some(k.c.bg_base),
+            title: Some(self.headline()),
             ..DialogMetrics::kit(k)
         });
         k.ring = None;

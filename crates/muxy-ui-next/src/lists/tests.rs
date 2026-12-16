@@ -9,7 +9,7 @@ fn runtime<S: 'static>(state: S, view: fn(&S, &mut Cx<S>) -> El) -> Runtime<S> {
     let mut rt = Runtime::new(
         state,
         view,
-        (m.notice_width(), m.control_large() * 4.0),
+        (m.notice_width(), m.control_medium() * 4.0),
         Env::default(),
     );
     rt.set_full_keyboard_access(false);
@@ -54,7 +54,7 @@ fn ten_thousand_rows_only_build_the_visible_window_even_after_a_jump() {
     use std::{cell::RefCell, collections::BTreeSet};
     let mut rt = runtime(RefCell::new(BTreeSet::<usize>::new()), |_, cx| {
         let k = kit();
-        let h = k.ext::<Metrics>().control_large();
+        let h = k.ext::<Metrics>().control_medium();
         let list = virtual_list(
             &k,
             "log",

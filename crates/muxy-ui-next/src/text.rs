@@ -10,7 +10,7 @@ pub fn help_look(k: &Kit) -> HelpLook {
         .font(k.caption())
         .max_width(m.notice_width())
         .padding(m.space_8(), m.space_4())
-        .radius(k.radius.md)
+        .radius(m.space_5())
         .border(m.stroke(), k.c.border_base)
         .help_look()
         .gap(m.space_4())

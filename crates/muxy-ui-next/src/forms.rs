@@ -1,4 +1,4 @@
-use rune::{Chord, ChordKey, El, PhysicalInput, PhysicalKeyCode, Tx};
+use rune::{Chord, ChordKey, El, PhysicalInput, PhysicalKeyCode, Tx, col, row, text};
 use rune_kit::{
     Kit, NumberFieldState, ShortcutRecorderState,
     headless::{
@@ -7,7 +7,7 @@ use rune_kit::{
     },
 };
 
-use crate::{Button, ButtonKind, Icon, Size, State, theme::Metrics, tr};
+use crate::{Button, ButtonKind, Size, State, theme::Metrics, tr};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Field<'a> {
@@ -24,6 +24,56 @@ impl<'a> Field<'a> {
             label,
             ..Self::default()
         }
+    }
+
+    pub fn row(self, k: &Kit, control: El, stacked: bool) -> El {
+        self.list_row(k, control, stacked, None)
+    }
+
+    pub fn list_row(self, k: &Kit, mut control: El, stacked: bool, items: Option<El>) -> El {
+        let m = k.ext::<Metrics>();
+        let mut copy = col().min_w(0.0).shrink().gap(m.space_5());
+        let mut label = self.label.to_owned();
+        if self.required {
+            control = control
+                .required(true)
+                .append_control_description(tr!("Required"));
+            label.push_str(" *");
+        }
+        copy.push_child(text(label).wrap().font(m.headline()).color(k.c.text_base));
+        if let Some(help) = self.help {
+            copy.push_child(text(help).wrap().font(m.help()).color(k.c.text_muted));
+            control = control.append_control_description(help);
+        }
+        let error = self.error.filter(|e| !e.trim().is_empty());
+        if let Some(message) = error {
+            control = control.invalid(true).append_control_description(message);
+        }
+        let control = self
+            .state
+            .finish(control, k, Size::Default, k.c.text_base, k.c.bg_base);
+        let header = if stacked {
+            col().gap(m.space_12()).child(copy)
+        } else {
+            row().center_y().gap(m.space_24()).child(copy.grow(1.0))
+        };
+        let mut field = col()
+            .w_full()
+            .py(m.space_22())
+            .gap(m.space_12())
+            .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base)
+            .child(header.child(control))
+            .children(items);
+        if let Some(message) = error {
+            field = field.pb(m.space_16()).child(
+                text(message)
+                    .wrap()
+                    .font(k.caption())
+                    .color(k.c.danger.fg)
+                    .role("alert"),
+            );
+        }
+        field
     }
 
     pub fn build(self, k: &Kit, mut control: El) -> El {
@@ -115,7 +165,7 @@ impl NumberRange {
             access(s).set_value(Some(v));
             change(s, v, done, tx);
         });
-        rune::row()
+        row()
             .w_full()
             .center_y()
             .gap(m.space_8())
@@ -146,14 +196,23 @@ impl NumberRange {
         value: f64,
         change: impl Fn(&mut S, f64, bool, &mut Tx) + 'static,
     ) -> El {
+        let mut kit = k.clone();
+        kit.c.layer_03 = k.c.border_base;
+        kit.c.knob = k.c.text_contrast;
+        kit.c.hover = kit.c.knob;
+        kit.c.pressed = kit.c.knob;
+        kit.c.border_base = crate::theme::TRANSPARENT;
+        kit.elevation.knob.clear();
         rune_kit::Slider::new(key, value as f32)
             .range(self.min as f32..=self.max as f32)
             .keyboard_step(self.step as f32)
             .label(label)
             .hide_label()
-            .fill()
+            .control_size(rune_kit::ControlSize::Mini)
+            .width(k.ext::<Metrics>().slider_width())
             .on_change_tx(move |s, v, done, tx| change(s, self.snap(v.into()), done, tx))
-            .build(k)
+            .build(&kit)
+            .shrink()
             .instant_changes()
             .motion(rune::Spring::NONE)
             .tab_always(true)
@@ -226,14 +285,10 @@ impl ShortcutRecorder {
             tr!("Not assigned")
         };
         let chord = chord.filter(|_| !self.recording());
-        let content = chord.map_or_else(
-            || crate::Text::Label.truncated(k, &*prompt),
-            |v| crate::keybinding(k, v),
-        );
-        let button = rune_kit::Button::new(field.label)
-            .skin(ButtonKind::Secondary.skin(k, self.recording()))
-            .label_with(move |_, _| content)
+        let content = chord.map_or_else(|| prompt.to_string(), crate::keybinding::shortcut);
+        let button = Button::new(ButtonKind::Secondary, content)
             .build(k)
+            .label(field.label)
             .key(key)
             .a11y_value(chord.unwrap_or(&prompt))
             .tab_always(true)
@@ -285,14 +340,9 @@ impl PathPicker {
         options: rune::FileDialogOptions,
         answer: impl Fn(&mut S, rune::FileDialogFilesResult, &mut Tx) + Clone + 'static,
     ) -> El {
-        let icon = match self {
-            Self::Folder => Icon::Folder,
-            _ => Icon::File,
-        };
         let prompt = tr!("Browse…");
         let text = if value.is_empty() { &*prompt } else { value };
         let button = Button::new(ButtonKind::Secondary, text)
-            .icon(icon)
             .build(k)
             .key(key)
             .label(field.label)

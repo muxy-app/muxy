@@ -87,7 +87,6 @@ impl Dialog {
 
     #[must_use]
     pub fn danger(mut self) -> Self {
-        self.style = DialogStyle::Critical;
         if let Some(action) = self.buttons.get_mut(self.default) {
             action.kind = ButtonKind::Danger;
         }
@@ -230,6 +229,23 @@ impl<S: 'static> OverlayStack<'_, S> {
         access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
         body: Option<El>,
     ) {
+        self.dialog_with_width(
+            key,
+            state,
+            access,
+            body,
+            self.k.ext::<Metrics>().dialog_width(),
+        );
+    }
+
+    pub fn dialog_with_width(
+        &mut self,
+        key: &str,
+        state: &DialogState<S>,
+        access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
+        body: Option<El>,
+        width: f32,
+    ) {
         let Some((request, _)) = &state.pending else {
             return;
         };
@@ -245,12 +261,20 @@ impl<S: 'static> OverlayStack<'_, S> {
                 reply(s, answer, tx);
             }
         };
-        let mut content = col().w_full().gap(m.space_12());
+        let form = body.is_some() || request.input.is_some();
+        let gap = if form { m.space_14() } else { m.space_10() };
+        let mut content = col().w_full().gap(gap).child(
+            text(request.title.clone())
+                .role("heading")
+                .wrap()
+                .font(if form { k.ty.body } else { m.headline() })
+                .color(k.c.text_base),
+        );
         if !request.message.is_empty() {
             content.push_child(
                 text(request.message.clone())
-                    .font(Text::Body.style(k))
-                    .color(k.c.text_muted)
+                    .font(if form { k.ty.body } else { m.field() })
+                    .color(k.c.text_base)
                     .w_full()
                     .wrap()
                     .selectable(true),
@@ -267,7 +291,6 @@ impl<S: 'static> OverlayStack<'_, S> {
                 .build(k),
             );
         }
-        let form = body.is_some();
         content.extend_children(body);
         if let Some(label) = &request.checkbox {
             let check = checkbox(k, label, state.checked, State::Rest)
@@ -280,10 +303,64 @@ impl<S: 'static> OverlayStack<'_, S> {
                 });
             content.push_child(check);
         }
-        let mut footer = row().w_full().justify_end().flex_wrap().gap(m.space_8());
-        for (index, action) in request.buttons.iter().enumerate().rev() {
-            let enabled = action.enabled && !(empty_password && index == request.default);
-            let mut button = Button::new(action.kind, &action.label)
+        let actions = request.actions(k, key, form, empty_password, finish);
+        let mut dialog = rune_kit::Dialog::new(key, &request.title)
+            .click_outside(false)
+            .header(false)
+            .on_close_tx(move |s, tx| finish(s, None, tx));
+        if form {
+            dialog = dialog.body_scrollable(true).child(content.child(actions));
+            self.modal(dialog, Modal::Card(width));
+        } else {
+            let body = content
+                .shrink()
+                .min_h(0.0)
+                .max_h(m.prompt_height())
+                .scroll(rune::ScrollSpec::default());
+            let prompt = col()
+                .w_full()
+                .shrink()
+                .min_h(0.0)
+                .gap(m.space_20())
+                .child(body)
+                .child(actions);
+            self.modal(dialog.child(prompt), Modal::Prompt);
+        }
+    }
+}
+
+impl Dialog {
+    fn actions<S: 'static>(
+        &self,
+        k: &rune_kit::Kit,
+        key: &str,
+        form: bool,
+        empty_password: bool,
+        finish: impl Fn(&mut S, Option<usize>, &mut Tx) + Copy + 'static,
+    ) -> El {
+        let m = k.ext::<Metrics>();
+        let mut footer = if !form && self.buttons.len() > 3 {
+            col()
+        } else {
+            row().flex_wrap()
+        }
+        .w_full()
+        .justify_end()
+        .gap(m.space_8());
+        for pos in 0..self.buttons.len() {
+            let index = if form {
+                self.buttons.len() - pos - 1
+            } else {
+                pos
+            };
+            let action = &self.buttons[index];
+            let enabled = action.enabled && !(empty_password && index == self.default);
+            let kind = if form || action.kind == ButtonKind::Danger {
+                action.kind
+            } else {
+                ButtonKind::Secondary
+            };
+            let mut button = Button::new(kind, &action.label)
                 .state(if enabled {
                     State::Rest
                 } else {
@@ -295,24 +372,27 @@ impl<S: 'static> OverlayStack<'_, S> {
                 .press_on_return();
             if enabled {
                 button = button.on_press(move |s: &mut S, tx: &mut Tx| finish(s, Some(index), tx));
-                if index == request.default {
+                if index == self.default {
                     button = button.default_button();
-                    if !form && request.input.is_none() {
+                    if !form {
                         button = button.autofocus();
                     }
                 }
             }
             footer.push_child(button);
         }
-        let dialog = rune_kit::Dialog::new(key, &request.title)
-            .click_outside(false)
-            .body_scrollable(true)
-            .child(content)
-            .footer(footer)
-            .on_close_tx(move |s, tx| finish(s, None, tx));
-        self.modal(dialog, m.dialog_width(), None);
+        footer
     }
+}
 
+#[derive(Clone, Copy)]
+enum Modal {
+    Card(f32),
+    Prompt,
+    Picker,
+}
+
+impl<S: 'static> OverlayStack<'_, S> {
     pub fn picker_dialog(
         &mut self,
         key: &str,
@@ -326,27 +406,37 @@ impl<S: 'static> OverlayStack<'_, S> {
             .preserve_focus_on_body_press(true)
             .child(body)
             .on_close_tx(dismiss);
-        let m = self.k.ext::<Metrics>();
-        let top = if self.cx.window_width() < m.picker_width() {
-            m.space_16()
-        } else {
-            m.picker_top()
-        };
-        let height = (self.cx.window_height() - top - m.space_16())
-            .max(0.0)
-            .min(m.picker_height());
-        self.modal(dialog, m.picker_width(), Some((top, height)));
+        self.modal(dialog, Modal::Picker);
     }
 
-    fn modal(&mut self, dialog: rune_kit::Dialog, width: f32, placement: Option<(f32, f32)>) {
+    fn modal(&mut self, dialog: rune_kit::Dialog, kind: Modal) {
         let m = self.k.ext::<Metrics>();
         let mut kit = self.k.clone();
+        let (width, placement) = match kind {
+            Modal::Prompt => {
+                kit.elevation.overlay.clear();
+                (m.prompt_width(), None)
+            }
+            Modal::Card(width) => (width, Some((m.picker_top(), m.space_32()))),
+            Modal::Picker => {
+                let top = if self.cx.window_width() < m.picker_width() {
+                    m.space_16()
+                } else {
+                    m.picker_top()
+                };
+                let bottom = (self.cx.window_height() - top - m.picker_height()).max(m.space_16());
+                (m.picker_width(), Some((top, bottom)))
+            }
+        };
         if placement.is_some()
             && let Some(dm) = &mut kit.metrics.dialog
         {
-            dm.fill = Some(kit.c.bg_base);
             dm.border_width = m.stroke();
-            dm.padding = m.stroke();
+            dm.padding = if matches!(kind, Modal::Picker) {
+                m.stroke()
+            } else {
+                m.space_20() + m.stroke()
+            };
         }
         let mut layers = Vec::new();
         dialog
@@ -360,11 +450,8 @@ impl<S: 'static> OverlayStack<'_, S> {
         for (i, mut el) in layers.into_iter().enumerate() {
             let mut transition = Transition::opacity();
             if i != 0 {
-                if let Some((top, height)) = placement {
-                    el = el
-                        .justify_start()
-                        .pt(top)
-                        .pb((self.cx.window_height() - top - height).max(0.0));
+                if let Some((top, bottom)) = placement {
+                    el = el.justify_start().pt(top).pb(bottom);
                 }
                 transition = transition.combined(Transition::scale(DIALOG_SCALE));
             }

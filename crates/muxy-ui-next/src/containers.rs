@@ -1,16 +1,34 @@
+use crate::{
+    Text,
+    theme::{Colors, LIST_THUMB, Metrics},
+};
 use rune::{Cursor, El, Key, Phase, Tx, col, el};
-use rune_kit::{Divider, Kit, ScrollBar, ScrollBarStyle, shell::Toolbar};
+use rune_kit::{Kit, ScrollBar, ScrollBarStyle};
 
-use crate::{Text, theme::Metrics};
-
-fn header(k: &Kit, title: &str, style: Text, actions: El) -> El {
-    let heading = style.truncated(k, title).role("heading");
-    Toolbar::new()
+fn header(k: &Kit, title: &str, actions: El) -> El {
+    let m = k.ext::<Metrics>();
+    rune::row()
+        .role("toolbar")
         .label(title)
-        .leading(heading.shrink().min_w(0.0))
-        .trailing(actions)
-        .build(k)
         .no_window_drag()
+        .w_full()
+        .h(m.panel_header())
+        .pl(m.space_8())
+        .pr(m.space_4())
+        .pb(m.stroke())
+        .center_y()
+        .gap(m.space_4())
+        .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base)
+        .child(
+            Text::Body
+                .truncated(k, title)
+                .font(Metrics::semibold(k.ty.body))
+                .role("heading")
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(actions)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,34 +69,38 @@ impl Panel {
             .hit()
             .clip_soft(0.0)
             .instant_changes()
-            .fill(k.c.layer_01)
-            .border(m.stroke(), k.c.border_muted)
-            .child(header(k, title, Text::Title, actions))
-            .child(Divider::horizontal().build(k))
+            .fill(k.c.bg_base)
+            .child(header(k, title, actions))
             .child(body);
         let edge = Some(0.0);
-        let grip = el()
-            .key("resize")
-            .hover(k.c.border_strong)
-            .press(k.c.border_focus);
+        let grip = el().key("resize");
         let (frame, grip) = match self.placement {
             Right => (
-                frame.w(w).h_full(),
+                frame
+                    .w(w + m.stroke())
+                    .h_full()
+                    .pl(m.stroke())
+                    .border_sides([0.0, 0.0, 0.0, m.stroke()], k.c.border_base),
                 grip.pin(edge, edge, None, edge)
                     .orientation(rune::Orientation::Vertical)
-                    .w(m.space_6())
+                    .w(m.resize_handle_hit_area())
                     .cursor(Cursor::ResizeEw),
             ),
             Bottom => (
-                frame.w_full().h(h),
+                frame
+                    .w_full()
+                    .h(h + m.stroke())
+                    .pt(m.stroke())
+                    .border_sides([m.stroke(), 0.0, 0.0, 0.0], k.c.border_base),
                 grip.pin(edge, edge, edge, None)
                     .orientation(rune::Orientation::Horizontal)
-                    .h(m.space_6())
+                    .h(m.resize_handle_hit_area())
                     .cursor(Cursor::ResizeNs),
             ),
             Floating { x, y } => (
                 k.elevate(
                     frame
+                        .border(m.stroke(), k.c.border_base)
                         .absolute(x, y)
                         .size(w, h)
                         .radius(k.radius.xl)
@@ -133,36 +155,85 @@ impl Panel {
 }
 
 pub fn card(k: &Kit, name: &str, body: El) -> El {
-    rune_kit::Card::new()
-        .accent(k.c.border_strong)
-        .child(body)
-        .build(k)
+    let m = k.ext::<Metrics>();
+    col()
+        .role("group")
         .label(name)
-        .fill(k.c.layer_01)
-        .border(k.ext::<Metrics>().stroke(), k.c.border_muted)
+        .padding(m.space_12())
+        .gap(m.space_8())
+        .fill(k.ext::<Colors>().surface)
+        .radius(k.radius.lg)
+        .border(m.stroke(), k.c.border_base)
+        .hover_border(k.c.bg_accent)
+        .focus_visible_within_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
+        .child(body)
 }
 
 pub fn section(k: &Kit, title: &str, body: El) -> El {
+    let m = k.ext::<Metrics>();
+    let heading = Text::Mono
+        .truncated(k, title)
+        .font(rune::TextStyle {
+            size: k.ty.body.size,
+            ..k.ty.mono
+        })
+        .role("heading")
+        .color(k.c.text_muted)
+        .pt(m.space_20())
+        .pb(m.space_12())
+        .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base);
     col()
         .role("group")
         .label(title)
         .w_full()
-        .gap(k.ext::<Metrics>().space_16())
-        .child(Text::Heading.truncated(k, title).role("heading"))
+        .child(heading)
         .child(body)
 }
 
 pub fn page(k: &Kit, title: &str, actions: El, body: El) -> El {
+    page_with_layout(k, title, actions, body, false)
+}
+
+pub fn page_with_layout(k: &Kit, title: &str, actions: El, body: El, compact: bool) -> El {
+    let m = k.ext::<Metrics>();
+    let tag = Text::Heading
+        .truncated(k, title)
+        .role("heading")
+        .font(m.headline())
+        .py(m.space_4())
+        .px(m.space_7())
+        .radius(k.radius.sm)
+        .color(k.c.text_accent)
+        .fill(k.ext::<Colors>().accent_soft);
+    let bar = rune::row()
+        .role("toolbar")
+        .label(title)
+        .h(m.page_header())
+        .gap(m.space_12())
+        .center_y()
+        .child(tag.shrink())
+        .child(el().grow(1.0))
+        .child(actions);
     col()
         .role("region")
         .label(title)
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
-        .fill(k.c.bg_base)
-        .child(header(k, title, Text::Heading, actions))
-        .child(Divider::horizontal().build(k))
+        .px(if compact { m.space_20() } else { m.space_32() })
+        .child(bar)
         .child(body)
+}
+
+pub fn settings_scrollbar(k: &Kit) -> ScrollBarStyle {
+    let m = k.ext::<Metrics>();
+    let ink = k.c.text_faint.alpha(LIST_THUMB);
+    ScrollBarStyle::menu_scroll(ink, ink)
+        .always_visible()
+        .webkit_parts(m.space_10(), m.space_2(), m.space_8())
+        .track_offset(m.settings_scroll_top() - m.space_8(), m.space_3())
+        .min_thumb(m.space_24())
+        .thumb_press(ink)
 }
 
 pub fn scrollbar(k: &Kit) -> ScrollBarStyle {
@@ -260,7 +331,7 @@ impl FloatingPanel {
             .hit()
             .instant_changes()
             .fill(k.c.bg_base)
-            .border(m.stroke(), k.c.border_strong)
+            .border(m.stroke(), k.c.border_base)
             .radius(k.radius.xl)
             .clip_rounded(k.radius.xl)
             .child(body);
@@ -275,7 +346,7 @@ impl FloatingPanel {
                     _ => Cursor::ResizeNesw,
                 };
                 let hit = if a * b == 0 {
-                    m.space_4()
+                    m.space_6()
                 } else {
                     m.space_12()
                 };
@@ -288,6 +359,7 @@ impl FloatingPanel {
                 let (y, height) = edge(panel_h, b);
                 frame.push_child(
                     el().key(format!("{key}-{a}-{b}"))
+                        .border(m.stroke(), k.c.border_base)
                         .absolute(x, y)
                         .size(width, height)
                         .cursor(cursor)

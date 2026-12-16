@@ -4,15 +4,18 @@ use std::{
 };
 
 use block2::RcBlock;
-use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
+use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSControlStateValueOn, NSFont,
-    NSModalResponse, NSModalResponseAbort, NSScrollView, NSTextField, NSView, NSWindow,
+    NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSControlStateValueOn, NSModalResponse,
+    NSModalResponseAbort, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use rune::{WindowHandle, raw_window_handle::RawWindowHandle};
 
 use super::{ButtonKind, Dialog, DialogAnswer, DialogStyle, Metrics};
+
+#[path = "../../../../muxy-ui/src/dialog/message.rs"]
+mod message;
 
 struct Active {
     alert: Retained<NSAlert>,
@@ -50,52 +53,19 @@ fn content(
 ) -> Option<Retained<NSTextField>> {
     let m = Metrics::new(1.0);
     let width = f64::from(m.alert_accessory_width());
-    let limit = f64::from(m.alert_height());
-    let limit = parent
-        .screen()
-        .map_or(limit, |s| limit.min(s.visibleFrame().size.height / 3.0));
     let input = dialog.input.as_ref().map(|(value, placeholder)| {
         let field = NSTextField::textFieldWithString(&NSString::from_str(value), mt);
         field.setPlaceholderString(Some(&NSString::from_str(placeholder)));
         field.setFrame(rect(width, m.control_compact().into()));
         field
     });
-    let message = NSString::from_str(&dialog.message);
-    let text = NSTextField::wrappingLabelWithString(&message, mt);
-    text.setFont(Some(&NSFont::systemFontOfSize(
-        NSFont::smallSystemFontSize(),
-    )));
-    let height = |w| {
-        text.cell().map_or(limit, |cell| {
-            cell.cellSizeForBounds(rect(w, f64::MAX)).height.ceil()
-        })
-    };
-    if height(m.alert_inline_width().into()) <= limit {
-        alert.setInformativeText(&message);
-        if let Some(field) = &input {
-            alert.setAccessoryView(Some(field));
-        }
-    } else {
-        let below = input.as_ref().map_or(0.0, |field| {
-            field.frame().size.height + f64::from(m.space_8())
-        });
-        let h = height(width).min(limit);
-        let container = NSView::initWithFrame(NSView::alloc(mt), rect(width, h + below));
-        let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mt), rect(width, h));
-        scroll.setFrameOrigin(NSPoint::new(0.0, below));
-        scroll.setHasVerticalScroller(true);
-        scroll.setAutohidesScrollers(true);
-        scroll.setDrawsBackground(false);
-        let w = scroll.contentSize().width;
-        text.setFrame(rect(w, height(w)));
-        text.setSelectable(true);
-        scroll.setDocumentView(Some(&text));
-        container.addSubview(&scroll);
-        if let Some(field) = &input {
-            container.addSubview(field);
-        }
-        alert.setAccessoryView(Some(&container));
-    }
+    message::show(
+        alert,
+        parent,
+        &dialog.message,
+        input.as_ref().map(|field| -> &NSView { field }),
+        mt,
+    );
     if let Some(field) = &input {
         alert.window().setInitialFirstResponder(Some(field));
     }

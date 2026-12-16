@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use rune::{Edge, Transition, Tx, row};
+use rune::{El, ScrollSpec, Transition, Tx, col, row, text};
 use rune_kit::{ToastEvent, ToastStack};
 
 use super::OverlayStack;
-use crate::{Button, ButtonKind, Size, Status, motion::Token, theme::Metrics, tr};
+use crate::{Button, ButtonKind, Icon, Kit, Size, Status, motion::Token, theme::Metrics, tr};
 
 #[derive(Debug)]
 pub struct Toast {
@@ -68,6 +68,65 @@ impl ToastRegion {
     }
 }
 
+impl Toast {
+    fn surface(&self, k: &Kit) -> El {
+        let c = k.c;
+        let m = k.ext::<Metrics>();
+        let problem = matches!(self.status, Status::Warning | Status::Danger);
+        let (icon, ink) = match self.status {
+            Status::Warning => (Icon::TriangleAlert, c.warning.icon),
+            Status::Danger => (Icon::OctagonX, c.danger.icon),
+            _ => (Icon::Check, c.success.icon),
+        };
+        let mut copy = col().shrink().gap(m.space_2()).max_w(m.toast_text()).child(
+            text(&self.title)
+                .font(k.ty.body_medium)
+                .color(c.text_base)
+                .wrap_anywhere()
+                .max_lines(if problem { 3 } else { 1 }),
+        );
+        if !self.message.is_empty() {
+            let body = text(&self.message)
+                .font(k.caption())
+                .color(c.text_muted)
+                .wrap_anywhere();
+            copy.push_child(if problem {
+                col()
+                    .label(&self.title)
+                    .max_h(m.toast_scroll())
+                    .scroll(ScrollSpec::default())
+                    .child(body)
+            } else {
+                body.max_lines(2)
+            });
+        }
+        let card = row()
+            .role(if self.status == Status::Danger {
+                "alert"
+            } else {
+                "status"
+            })
+            .label(&self.title)
+            .center_y()
+            .max_w_full()
+            .px(m.space_14() + m.stroke())
+            .py(m.space_8() + m.stroke())
+            .gap(m.space_6())
+            .fill(c.bg_base)
+            .child(icon.sized(m.icon_sm(), ink))
+            .child(copy)
+            .transition(Transition::offset(0.0, -m.space_12()).combined(Transition::opacity()));
+        if problem {
+            card.radius(k.radius.lg)
+                .max_w(m.toast_problem())
+                .border(m.stroke(), ink)
+        } else {
+            card.radius(m.radius_full())
+                .border(m.stroke(), c.border_base)
+        }
+    }
+}
+
 impl<S: 'static> OverlayStack<'_, S> {
     pub fn toasts(
         &mut self,
@@ -77,57 +136,49 @@ impl<S: 'static> OverlayStack<'_, S> {
     ) {
         let k = self.k;
         let m = k.ext::<Metrics>();
+        if notices.0.entries().is_empty() {
+            return;
+        }
         let inset = Some(m.space_16());
         let mut region = rune_kit::ToastRegion::new()
-            .pin(None, None, inset, inset)
-            .gap(m.space_8());
+            .pin(inset, Some(m.toast_top()), inset, None)
+            .gap(m.space_6());
         for entry in notices.0.entries() {
             let toast = &entry.options;
-            let key = entry.key.clone();
-            let button = |kind, label: &str| {
-                Button::new(kind, label)
-                    .size(Size::Compact)
-                    .build(k)
-                    .tab_always(true)
-                    .press_on_return()
-            };
-            let mut footer = row().justify_end().gap(m.space_8()).flex_wrap().child(
-                button(ButtonKind::Ghost, &tr!("Dismiss"))
-                    .on_press(move |s: &mut S, tx: &mut Tx| access(s).dismiss(&key, tx)),
-            );
+            let mut surface = toast.surface(k).key(format!("notice-{}", entry.id));
             if let Some(label) = &toast.action {
                 let key = entry.key.clone();
                 let action = action.clone();
-                footer.push_child(button(ButtonKind::Secondary, label).on_press(
-                    move |s: &mut S, tx: &mut Tx| {
-                        access(s).dismiss(&key, tx);
-                        action(s, &key, tx);
-                    },
-                ));
+                surface.push_child(
+                    Button::new(ButtonKind::Secondary, label)
+                        .size(Size::Compact)
+                        .build(k)
+                        .tab_always(true)
+                        .press_on_return()
+                        .on_press(move |s: &mut S, tx: &mut Tx| {
+                            access(s).dismiss(&key, tx);
+                            action(s, &key, tx);
+                        }),
+                );
             }
-            let role = if toast.status == Status::Danger {
-                "alert"
-            } else {
-                "status"
-            };
-            let surface = rune_kit::Toast::new(format!("notice-{}", entry.id), &toast.title)
-                .width(m.notice_width())
-                .wrap_title(true)
-                .role(role)
-                .lead(toast.status.dot(k, self.cx))
-                .description(&toast.message)
-                .child(footer)
-                .build(k)
-                .padding(m.space_12())
-                .gap(m.space_8())
-                .radius(k.radius.lg)
-                .border(m.stroke(), k.c.border_base)
-                .transition(Transition::move_edge(Edge::Bottom));
+            if matches!(toast.status, Status::Warning | Status::Danger) || toast.timeout.is_none() {
+                let key = entry.key.clone();
+                surface.push_child(
+                    Button::icon_only(ButtonKind::Ghost, Icon::X, tr!("Dismiss"))
+                        .size(Size::Compact)
+                        .build(k)
+                        .size(m.control_small(), m.control_small())
+                        .tab_always(true)
+                        .press_on_return()
+                        .on_press(move |s: &mut S, tx: &mut Tx| access(s).dismiss(&key, tx)),
+                );
+            }
             region = region.toast(Token::Standard.apply(surface, self.cx));
         }
         self.layer.push(
             region
                 .build(k)
+                .items_center()
                 .on_hover_change(move |s: &mut S, inside, tx| {
                     access(s).hold(inside || tx.focus_within("toast-region"), tx);
                 })

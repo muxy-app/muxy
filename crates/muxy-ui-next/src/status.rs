@@ -1,7 +1,12 @@
 use rune::{Anim, Color, Cx, El, col, el, row};
-use rune_kit::{Badge, Kit};
+use rune_kit::Kit;
 
-use crate::{Icon, Size, Text, motion::Token, spinner, theme::Metrics};
+use crate::{
+    Icon, Size, Text,
+    motion::Token,
+    spinner,
+    theme::{Colors, Metrics},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -17,8 +22,14 @@ impl Status {
     fn colors(self, k: &Kit) -> (Color, Color, Color) {
         let c = k.c;
         let role = match self {
-            Self::Neutral => return (c.layer_01, c.text_muted, c.icon_muted),
-            Self::Accent => return (c.bg_contrast, c.text_contrast, c.bg_accent),
+            Self::Neutral => return (c.hover, c.text_muted, c.icon_muted),
+            Self::Accent => {
+                return (
+                    k.ext::<Colors>().accent_soft,
+                    k.ext::<Colors>().selected,
+                    c.bg_accent,
+                );
+            }
             Self::Success => c.success,
             Self::Warning => c.warning,
             Self::Danger => c.danger,
@@ -28,16 +39,36 @@ impl Status {
     }
 
     pub fn count<S: 'static>(self, k: &Kit, cx: &Cx<S>, count: usize) -> El {
-        self.badge(k, cx, count.to_string())
+        if count == 0 {
+            return el().a11y_hidden();
+        }
+        let m = k.ext::<Metrics>();
+        let ink = match self {
+            Self::Neutral => k.c.text_faint,
+            Self::Success | Self::Accent => k.c.text_accent,
+            _ => self.colors(k).1,
+        };
+        let dot = el()
+            .size(m.space_7(), m.space_7())
+            .radius(m.radius_full())
+            .fill(ink);
+        row()
+            .gap(m.space_2())
+            .center_y()
+            .child(crossfade(cx, dot, ink).a11y_hidden())
+            .child(Text::Caption.truncated(k, count.to_string()).color(ink))
     }
 
     pub fn badge<S: 'static>(self, k: &Kit, cx: &Cx<S>, value: impl Into<String>) -> El {
         let (bg, fg, _) = self.colors(k);
         let label = value.into();
-        let badge = Badge::new("")
-            .colors(bg, fg, None)
-            .leading(Text::Label.truncated(k, &label).color(fg))
-            .build(k)
+        let m = k.ext::<Metrics>();
+        let badge = row()
+            .px(m.space_6())
+            .py(m.space_2())
+            .radius(k.radius.sm)
+            .fill(bg)
+            .child(Text::Caption.truncated(k, &label).color(fg).shrink())
             .label(label)
             .shrink();
         crossfade(cx, badge, bg)

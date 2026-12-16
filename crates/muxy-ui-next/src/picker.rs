@@ -503,7 +503,12 @@ impl PickerLayout {
         let thumb = ink.alpha(ink.a * PICKER_THUMB);
         let bar = ScrollBarStyle::menu_scroll(thumb, thumb)
             .always_visible()
-            .track_inset(if self.popover { m.space_4() } else { 0.0 })
+            .webkit_parts(
+                m.space_8(),
+                m.space_2(),
+                if self.popover { m.space_4() } else { 0.0 },
+            )
+            .track_offset(0.0, if self.popover { -m.space_6() } else { 0.0 })
             .min_thumb(m.space_24())
             .width(m.space_4())
             .hover_width(m.space_5())

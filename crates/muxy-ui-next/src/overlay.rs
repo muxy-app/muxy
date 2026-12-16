@@ -130,27 +130,44 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         let m = self.k.ext::<Metrics>();
         let start = self.layer.len();
         let mut kit = self.k.clone();
-        kit.c.text_faint = kit.c.text_muted;
         kit.c.border_focus = crate::theme::TRANSPARENT;
+        kit.ty.ui_compact = kit.caption();
+        kit.glyph.chevron_down = crate::Icon::ChevronsUpDown.svg();
+        kit.glyph.chevron_up = kit.glyph.chevron_down;
+        kit.metrics.select = Some(rune_kit::SelectMetrics {
+            chevron: m.icon_xs(),
+            chevron_box: m.icon_xs(),
+        });
+        let trigger = build(&kit, &mut self.layer);
         let edge = if field.error.is_some() {
             kit.c.danger.fg
+        } else if self.layer.len() > start || field.state == crate::State::Focus {
+            kit.c.bg_accent
         } else {
             kit.c.border_base
         };
-        let trigger = build(&kit, &mut self.layer)
+        let trigger = trigger
+            .radius(kit.radius.sm)
+            .fill(kit.ext::<crate::theme::Colors>().surface)
+            .hover(kit.c.hover)
             .child(
                 crate::controls::overlay()
-                    .radius(kit.radius.md)
+                    .radius(kit.radius.sm)
                     .border(m.stroke(), edge),
             )
-            .radius(kit.radius.md)
-            .focus_visible_within_ring(m.focus_width(), m.space_2(), self.k.c.border_focus);
+            .focus_visible_within_ring(m.stroke(), -m.stroke(), kit.c.bg_accent);
         if matches!(field.state, crate::State::Busy | crate::State::Disabled) {
             self.layer.truncate(start);
         } else if self.layer.len() > start
             && let Some(surface) = self.layer.pop()
         {
-            self.floating(surface, Side::Bottom);
+            self.floating(
+                surface
+                    .fill(kit.c.bg_base)
+                    .radius(kit.radius.lg)
+                    .border(m.stroke(), kit.c.border_base),
+                Side::Bottom,
+            );
         }
         field.build(self.k, trigger)
     }
@@ -160,12 +177,15 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
             select
                 .label(field.label)
                 .appearance(rune_kit::SelectAppearance::Field)
+                .control_size(rune_kit::ControlSize::Regular)
                 .fill()
                 .match_trigger_width()
                 .placement(Placement::BottomStart)
                 .invalid(field.error.is_some())
                 .state(field.state.preview())
                 .build(k, layer)
+                .px(k.ext::<Metrics>().space_8())
+                .gap(k.ext::<Metrics>().space_6())
                 .tab_always(true)
                 .press_on_return()
         })
@@ -173,15 +193,18 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
 
     pub fn combobox(&mut self, field: Field<'_>, combo: rune_kit::Combobox<S>) -> El {
         self.dropdown(field, |k, layer| {
+            let mut trigger = k.clone();
+            trigger.c.bg_base = crate::theme::TRANSPARENT;
+            trigger.radius.md = k.radius.sm;
             combo
                 .label(field.label)
                 .search_label(field.label)
                 .search_placeholder(crate::tr!("Search"))
                 .empty_message(crate::tr!("No results"))
                 .fill()
-                .match_trigger_width()
+                .menu_width(k.ext::<Metrics>().picker_popover_width())
                 .max_height(k.ext::<Metrics>().picker_height())
-                .build(k, layer)
+                .build(&trigger, layer)
                 .focus_group()
                 .tab_always(true)
         })

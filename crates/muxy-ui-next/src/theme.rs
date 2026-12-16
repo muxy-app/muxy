@@ -18,6 +18,9 @@ pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
     over(color.alpha(if selected { 0.18 } else { 0.04 }), base)
 }
 
+pub(crate) const LIST_THUMB: f32 = 0.18;
+pub(crate) const TERMINAL_THUMB: f32 = 0.4;
+pub(crate) const PROGRESS_TRACK: f32 = 0.25;
 pub(crate) const HOVER_OPACITY: f32 = 0.85;
 pub(crate) const PICKER_LABEL_SHARE: f32 = 0.6;
 pub(crate) const PICKER_TRAILING_SHARE: f32 = 0.4;

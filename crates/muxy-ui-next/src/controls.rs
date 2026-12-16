@@ -1,5 +1,5 @@
-use rune::{Color, El, Spring, row};
-use rune_kit::{ButtonSkin, ButtonVariant, ControlSize, Kit};
+use rune::{Color, El, Spring, el, row};
+use rune_kit::{ButtonSkin, ButtonVariant, ControlSize, Kit, SegmentedLook, headless};
 
 use crate::{
     Icon, Size, Text,
@@ -61,11 +61,92 @@ fn focus(k: &Kit, offset: f32) -> El {
         .group_motion(QUICK, QUICK)
 }
 
+#[must_use]
+pub struct ProgressCircle {
+    inner: rune_kit::ProgressCircle,
+    ink: Option<Color>,
+    track: Option<Color>,
+}
+
+impl std::fmt::Debug for ProgressCircle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProgressCircle")
+            .field("ink", &self.ink)
+            .field("track", &self.track)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ProgressCircle {
+    pub fn new(value: f32) -> Self {
+        Self {
+            inner: rune_kit::ProgressCircle::new(value.max(0.001)),
+            ink: None,
+            track: None,
+        }
+    }
+
+    pub fn size(mut self, side: f32) -> Self {
+        self.inner = self.inner.size(side).thickness((side / 8.0).max(1.0));
+        self
+    }
+
+    pub fn thickness(mut self, width: f32) -> Self {
+        self.inner = self.inner.thickness(width);
+        self
+    }
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.ink = Some(color);
+        self
+    }
+
+    pub fn track_color(mut self, color: Color) -> Self {
+        self.track = Some(color);
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.inner = self.inner.label(label);
+        self
+    }
+
+    pub fn value_text(mut self, value: impl Into<String>) -> Self {
+        self.inner = self.inner.value_text(value);
+        self
+    }
+
+    pub fn build(self, k: &Kit) -> El {
+        let ink = self.ink.unwrap_or(k.c.bg_accent);
+        let track = self
+            .track
+            .unwrap_or_else(|| ink.alpha(ink.a * crate::theme::PROGRESS_TRACK));
+        self.inner.color(ink).track_color(track).build(k)
+    }
+}
+
 pub fn spinner(k: &Kit, size: Size, color: Color) -> El {
-    rune_kit::Spinner::new()
-        .size(size.icon(*k.ext::<Metrics>()))
-        .color(color)
+    let m = *k.ext::<Metrics>();
+    let diameter = if size == Size::Compact {
+        m.icon_xs()
+    } else {
+        size.icon(m)
+    };
+    let ink = if color == k.c.text_accent {
+        k.c.bg_accent
+    } else {
+        color
+    };
+    let ring = ProgressCircle::new(0.28)
+        .size(diameter)
+        .color(ink)
         .build(k)
+        .looping(rune::LoopSpec::rotation(0.9))
+        .a11y_hidden();
+    el().role("progressbar")
+        .label(rune::labels::label(rune::Label::Loading))
+        .size(diameter, diameter)
+        .child(ring)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,38 +335,73 @@ fn choice_kit(k: &Kit) -> Kit {
 }
 
 fn choice(k: &Kit, control: El, state: State) -> El {
-    let m = k.ext::<Metrics>();
-    let control = control
-        .h(m.control_compact())
-        .px(m.space_4())
-        .radius(k.radius.sm)
-        .hover_group()
-        .child(focus(k, 0.0));
-    let visual = state.preview();
-    let control = k.overlay_state(control, visual, state == State::Hover, state == State::Rest);
+    let stroke = k.ext::<Metrics>().stroke();
     let control = if state == State::Focus {
-        control.outline(m.focus_width(), 0.0, k.c.border_focus)
+        control.outline(stroke, -stroke, k.c.bg_accent)
     } else {
-        control
+        control.focus_visible_within_ring(stroke, -stroke, k.c.bg_accent)
     };
-    state.finish(control, k, Size::Default, k.c.text_base, k.c.layer_01)
+    state.finish(control, k, Size::Default, k.c.text_base, k.c.bg_base)
 }
 
 pub fn toggle(k: &Kit, name: impl Into<String>, checked: bool, state: State) -> El {
-    let control = rune_kit::Switch::new(checked)
+    let m = k.ext::<Metrics>();
+    let knob = el()
+        .size(m.icon_sm(), m.icon_sm())
+        .radius(m.radius_full())
+        .fill(if checked {
+            k.c.text_contrast
+        } else {
+            k.c.text_muted
+        });
+    let track = row()
+        .size(m.switch_width(), m.icon_lg())
+        .px(m.space_2())
+        .center_y()
+        .radius(m.radius_full());
+    let track = if checked {
+        track.justify_end().fill(k.c.bg_accent)
+    } else {
+        track
+            .fill(k.ext::<Colors>().surface)
+            .border(m.stroke(), k.c.border_base)
+    };
+    let control = headless::Switch::new(checked, track.child(knob))
         .label(name)
-        .hide_label()
-        .flat()
-        .build(&choice_kit(k));
+        .build();
     choice(k, control, state)
 }
 
 pub fn checkbox(k: &Kit, name: impl Into<String>, checked: bool, state: State) -> El {
-    let control = rune_kit::Checkbox::new(checked)
-        .label(name)
-        .hide_label()
-        .icon(Icon::Check.svg())
-        .build(&choice_kit(k));
+    checkbox_state(k, name, Some(checked), state)
+}
+
+pub fn checkbox_state(k: &Kit, name: impl Into<String>, checked: Option<bool>, state: State) -> El {
+    let m = k.ext::<Metrics>();
+    let slot = el()
+        .size(m.icon_lg(), m.icon_lg())
+        .radius(k.radius.sm)
+        .center();
+    let mark = match checked {
+        Some(false) => slot
+            .fill(k.ext::<Colors>().surface)
+            .border(m.stroke(), k.c.border_strong),
+        Some(true) => slot
+            .fill(k.c.bg_accent)
+            .child(Icon::Check.sized(m.icon_sm(), k.c.text_contrast)),
+        None => slot.fill(k.c.bg_accent).child(
+            el().size(m.space_8(), m.space_2())
+                .radius(m.radius_full())
+                .fill(k.c.text_contrast),
+        ),
+    };
+    let control = headless::Checkbox::new(
+        checked == Some(true),
+        row().center_y().radius(k.radius.sm).child(mark),
+    )
+    .indeterminate(checked.is_none())
+    .label(name)
+    .build();
     choice(k, control, state)
 }
 
@@ -301,7 +417,7 @@ pub fn segmented<S: 'static>(
         .label(name)
         .fit()
         .on_pick(on_pick);
-    segments(k, group, labels, state)
+    segments(k, group, labels, state, false)
 }
 
 pub fn tabs<S: 'static>(
@@ -320,7 +436,13 @@ pub fn tabs<S: 'static>(
     for i in 0..labels.len() {
         group = group.controls(i, panel_key);
     }
-    segments(k, group, labels, State::Rest)
+    let m = k.ext::<Metrics>();
+    row()
+        .pt(m.space_8())
+        .px(m.space_10())
+        .pb(m.space_4())
+        .shrink()
+        .child(segments(k, group, labels, State::Rest, true))
 }
 
 fn segments(
@@ -328,8 +450,35 @@ fn segments(
     mut group: rune_kit::SegmentedControl,
     labels: &[impl AsRef<str>],
     state: State,
+    tabs: bool,
 ) -> El {
-    let width = k.ext::<Metrics>().focus_width();
+    let mut kit = choice_kit(k);
+    let m = k.ext::<Metrics>();
+    let width = m.stroke();
+    if tabs && let Some(metrics) = &mut kit.metrics.segmented {
+        metrics.inset = 0.0;
+        metrics.padding_x = m.space_10();
+        metrics.radius = k.radius.sm;
+    }
+    kit.ty.ui = if tabs { k.ty.body_medium } else { k.caption() };
+    let palette = k.ext::<Colors>();
+    let look = SegmentedLook {
+        track_fill: if tabs { TRANSPARENT } else { palette.surface },
+        track_border_width: width,
+        indicator_fill: if tabs {
+            palette.accent_soft
+        } else {
+            k.c.bg_accent
+        },
+        indicator_border_width: 0.0,
+        active_ink: if tabs {
+            palette.selected
+        } else {
+            k.c.text_contrast
+        },
+        inactive_ink: if tabs { k.c.text_muted } else { k.c.text_base },
+        ..SegmentedLook::kit(k)
+    };
     for (i, label) in labels.iter().enumerate() {
         let highlight = match (i, state) {
             (0, State::Pressed) => overlay().radius(k.radius.sm).fill(k.c.pressed),
@@ -346,7 +495,7 @@ fn segments(
         group = group.segment_state(0, rune_kit::State::Hover);
     }
     state.finish(
-        group.build(&choice_kit(k)).shrink(),
+        group.look(look).build(&kit).radius(k.radius.sm).shrink(),
         k,
         Size::Default,
         k.c.text_base,

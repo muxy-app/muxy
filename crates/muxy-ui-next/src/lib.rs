@@ -31,9 +31,13 @@ pub use thumb::ScrollThumb;
 pub mod theme;
 
 pub use containers::{
-    FloatingPanel, Panel, PanelPlacement, card, page, scroll_area, scrollbar, section,
+    FloatingPanel, Panel, PanelPlacement, card, page, page_with_layout, scroll_area, scrollbar,
+    section, settings_scrollbar,
 };
-pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, tabs, toggle};
+pub use controls::{
+    Button, ButtonKind, ProgressCircle, State, checkbox, checkbox_state, segmented, spinner, tabs,
+    toggle,
+};
 pub use find_bar::{FindBar, FindEvent, FindOptions};
 pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};
 pub use icon::Icon;
@@ -48,7 +52,7 @@ pub use overlay::{
 pub use picker::{
     Picker, PickerEvent, PickerFilter, PickerLayout, PickerRow, PickerState, PickerTab,
 };
-pub use rune_kit::{Divider, Kit, Placement, ProgressCircle};
+pub use rune_kit::{Divider, Kit, Placement};
 pub use status::{ContentState, Status};
 pub use text::{Text, Tooltip, help_look};
 pub use theme::DEFAULT_WINDOW_SIZE;
