@@ -4,14 +4,8 @@ use muxy_app_core::settings::CloseBehavior::Detach;
 #[test]
 fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane() {
     for whole in [true, false] {
-        let (s, left, right) = split();
-        let mut h = ready(s, &[42, 43]);
+        let (mut h, left, right) = attached_split();
         h.desktop.model.settings.window.close_behavior = Detach;
-        for (pane, channel, id) in [(left, 1, 42), (right, 2, 43)] {
-            h.session(SessionCmd::Attach(pane, SIZE));
-            h.local(attached(pane, session(id), channel, false));
-        }
-        h.take_work(LOCAL);
         if whole {
             h.tab(TabCmd::Close(h.current().tabs[0].id));
         } else {

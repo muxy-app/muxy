@@ -55,15 +55,16 @@ pub(crate) use harness::*;
 mod harness {
     use std::time::Duration;
 
-    use muxy_app_core::store;
+    use muxy_app_core::{PaneId, store};
     use muxy_desktop_core::boot::Update;
-    use rune::Tx;
+    use rune::{AppHandle, Env, Runtime, Tx};
     use tempfile::TempDir;
 
     use super::*;
-    use crate::desktop::{Desktop, dispatch};
+    use crate::desktop::{Desktop, dispatch, post};
     use crate::state::messages::Msg;
     use crate::state::timers::Clock;
+    use crate::state::window::Win;
 
     pub(crate) struct FakeBoot {
         pub(crate) boot: Boot,
@@ -125,6 +126,55 @@ mod harness {
 
         pub(crate) fn reload(&self) -> Result<AppState, AppError> {
             store::load(&self.desktop.runner.state_path)
+        }
+
+        pub(crate) fn into_headless(self, size: (f32, f32), env: Env) -> Headless {
+            let elapsed = self.desktop.runner.clock.now();
+            let app = crate::app(size).with_state(self.desktop);
+            let handle = app.handle();
+            let mut rt = app.headless_runtime(size, env);
+            if !elapsed.is_zero() {
+                rt.frame(elapsed.as_secs_f64());
+            }
+            Headless {
+                rt,
+                handle,
+                requests: self.requests,
+                _profile: self.profile,
+            }
+        }
+    }
+
+    pub(crate) struct Headless {
+        pub(crate) rt: Runtime<Desktop>,
+        handle: AppHandle<Desktop>,
+        pub(crate) requests: Requests,
+        _profile: TempDir,
+    }
+
+    impl Headless {
+        pub(crate) fn post(&self, msg: Msg) {
+            post(&self.handle, msg);
+        }
+
+        pub(crate) fn frame(&mut self, by: Duration) -> bool {
+            self.rt.frame(by.as_secs_f64())
+        }
+
+        pub(crate) fn row_builds(&self, window: Win, pane: PaneId) -> usize {
+            self.rt.state.paint[&(window, pane)].builds
+        }
+    }
+
+    #[allow(dead_code, reason = "Headless input for interactive views")]
+    impl Headless {
+        #[track_caller]
+        pub(crate) fn click(&mut self, key: &str) {
+            self.rt.click(key);
+        }
+
+        pub(crate) fn key(&mut self, event: rune::KeyEvent) {
+            self.rt.key(event);
         }
     }
 }

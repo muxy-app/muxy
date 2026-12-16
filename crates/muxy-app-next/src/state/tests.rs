@@ -7,6 +7,7 @@ macro_rules! sent {
 }
 
 mod detach;
+mod isolation;
 mod projects;
 #[cfg(unix)]
 mod remote_parity;
@@ -209,6 +210,21 @@ fn run(text: &str) -> muxy_protocol::Run {
         text: text.into(),
         width: u16::try_from(text.len()).expect("width"),
         style: muxy_protocol::Style::default(),
+    }
+}
+
+fn row_frame(seq: u64, index: u16, text: &str) -> muxy_protocol::ScreenFrame {
+    muxy_protocol::ScreenFrame {
+        size: SIZE,
+        graphics: None,
+        seq,
+        reset: false,
+        cursor: screen().cursor,
+        modes: muxy_protocol::Modes::default(),
+        rows: vec![Row {
+            index,
+            runs: vec![run(text)],
+        }],
     }
 }
 
@@ -560,6 +576,17 @@ fn split() -> (AppState, PaneId, PaneId) {
     let right = s.split_pane(p, Right).expect("split");
     bind(&mut s, right, 43);
     (s, p, right)
+}
+
+fn attached_split() -> (Harness, PaneId, PaneId) {
+    let (s, left, right) = split();
+    let mut h = ready(s, &[42, 43]);
+    for (pane, channel, id) in [(left, 1, 42), (right, 2, 43)] {
+        h.session(SessionCmd::Attach(pane, SIZE));
+        h.local(attached(pane, session(id), channel, false));
+    }
+    h.take_work(LOCAL);
+    (h, left, right)
 }
 
 #[test]

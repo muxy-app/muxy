@@ -184,21 +184,10 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened() {
 #[test]
 #[cfg(unix)]
 fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart() {
-    use muxy_protocol::{MetadataEvent, Modes, ScreenFrame};
+    use muxy_protocol::MetadataEvent;
     let (mut h, id, a, b) = attached_pair();
     let channel = ChannelId(1);
-    let frame = ScreenFrame {
-        size: SIZE,
-        graphics: None,
-        seq: 7,
-        reset: false,
-        cursor: screen().cursor,
-        modes: Modes::default(),
-        rows: vec![Row {
-            index: 0,
-            runs: vec![run("remote")],
-        }],
-    };
+    let frame = row_frame(7, 0, "remote");
     h.event(id, ClientEvent::Frame { channel, frame });
     let row = |pane| match &h.runtime(pane).screen {
         Some(Screen::Live(_, terminal)) => terminal.grid.row_text(0),

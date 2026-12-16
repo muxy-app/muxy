@@ -30,13 +30,11 @@ fn main() -> Result<ExitCode, String> {
     run().map(|()| ExitCode::SUCCESS)
 }
 
-fn run() -> Result<(), String> {
+fn app(size: (f32, f32)) -> App<Desktop> {
     let title = muxy_core::release::Channel::current().app_name();
-    let (width, height) = DEFAULT_WINDOW_SIZE;
-    let size = (width.into(), height.into());
     let mut spec = AppSpec::without_init(title, size, view::view);
     spec.poll = Some(desktop::poll);
-    let app = App::new(spec)
+    App::new(spec)
         .keyboard_dispatch(KeyboardDispatch::Immediate)
         .on_focus(desktop::on_focus)
         .on_placement(desktop::on_placement)
@@ -44,7 +42,12 @@ fn run() -> Result<(), String> {
             desktop::dispatch(d, Msg::Session(Win::Main, SessionCmd::Quit), tx);
             rune::QuitResponse::Defer
         })
-        .on_quit(desktop::on_quit);
+        .on_quit(desktop::on_quit)
+}
+
+fn run() -> Result<(), String> {
+    let (width, height) = DEFAULT_WINDOW_SIZE;
+    let app = app((width.into(), height.into()));
     let handle = app.handle();
     let headless = rune::is_headless();
     #[cfg(feature = "tooling")]
