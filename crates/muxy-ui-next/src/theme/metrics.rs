@@ -3,7 +3,7 @@ use rune::{
     tok::{radius, space, type_},
 };
 use rune_kit::{
-    ButtonMetrics, BySize, CheckboxColors, DialogMetrics, Elevation, FieldMetrics,
+    BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, DialogMetrics, Elevation, FieldMetrics,
     FocusRingMetrics, IconButtonMetrics, KeybindMetrics, Kit, KitExt, PopupRowMetrics, Radius,
     SegmentedMetrics, SwitchLook, SwitchMetrics,
 };
@@ -136,6 +136,12 @@ impl Metrics {
             focus_offset: 0.0,
         });
         k.metrics.divider_thickness = Some(self.stroke());
+        k.metrics.badge = Some(BadgeMetrics {
+            height: self.space_20(),
+            padding_x: self.space_6(),
+            radius: self.radius_full(),
+            border_width: self.stroke(),
+        });
         k.metrics.keybind = Some(KeybindMetrics {
             height: self.space_20(),
             padding_x: self.space_4(),

@@ -3,6 +3,7 @@ mod icon;
 mod input;
 mod keybinding;
 pub mod motion;
+mod status;
 mod text;
 pub mod theme;
 
@@ -12,6 +13,7 @@ pub use input::TextInput;
 pub use keybinding::keybinding;
 pub use muxy_core::tr;
 pub use rune_kit::Divider;
+pub use status::{ContentState, Status};
 pub use text::{Text, help_look};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
