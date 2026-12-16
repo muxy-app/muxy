@@ -26,6 +26,11 @@ muxy-desktop-core = { path = "../muxy-desktop-core" }
 muxy-protocol = { path = "../muxy-protocol" }
 muxy-ui-next = { path = "../muxy-ui-next" }
 rune.workspace = true
+serde_json.workspace = true
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_System_Console", "Win32_System_Registry"] }
 
 [dev-dependencies]
 muxy-desktop-core = { path = "../muxy-desktop-core", features = ["test-support"] }

@@ -273,7 +273,6 @@ function Invoke-Info {
     'session: windows'
     "shell: $((Get-Command pwsh.exe -ErrorAction SilentlyContinue).Source)"
     foreach ($binary in $AppBinary, 'muxy', 'muxy-server') {
-        if ($binary -eq 'muxy-next') { "${binary}: --build-info unavailable"; continue }
         # Capturing the output makes PowerShell wait for the GUI-subsystem app.
         "${binary}: $(& (Join-Path $Bin "$binary.exe") --build-info 2>&1 | Out-String)".Trim()
     }

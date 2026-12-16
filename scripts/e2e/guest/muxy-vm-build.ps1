@@ -36,10 +36,6 @@ $features = if ($package -eq 'muxy-app-next') { '--features muxy-app-next/toolin
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $builds = foreach ($binary in $app, 'muxy', 'muxy-server') {
-    if ($binary -eq 'muxy-next') {
-        if (-not (Test-Path "$env:CARGO_TARGET_DIR\debug\$binary.exe" -PathType Leaf)) { throw "$binary.exe missing" }
-        continue
-    }
     # Capturing the output makes PowerShell wait for the GUI-subsystem app.
     $info = (& (Join-Path $env:CARGO_TARGET_DIR "debug\$binary.exe") --build-info | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $info) { [Console]::Error.WriteLine("$binary --build-info failed"); exit 1 }

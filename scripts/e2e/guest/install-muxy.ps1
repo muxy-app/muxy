@@ -45,7 +45,6 @@ foreach ($link in (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Muxy.lnk
 }
 
 foreach ($binary in $app, 'muxy', 'muxy-server') {
-    if ($binary -eq 'muxy-next') { "${binary}: --build-info unavailable"; continue }
     "${binary}: $((& (Join-Path $install "$binary.exe") --build-info | Out-String).Trim())"
 }
 "Installed in $install"

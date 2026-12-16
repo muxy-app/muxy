@@ -4859,7 +4859,10 @@ dependencies = [
  "muxy-ui-next",
  "procwatch",
  "rune",
+ "serde_json",
  "tempfile",
+ "url",
+ "windows 0.62.2",
 ]
 
 [[package]]

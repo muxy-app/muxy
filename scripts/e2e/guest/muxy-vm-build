@@ -39,9 +39,5 @@ targets=(-p "$package" --bin "$app" -p muxy-cli --bin muxy -p muxy-server --bin 
 if [ "$package" = muxy-app-next ]; then targets+=(--features muxy-app-next/tooling); fi
 cargo build --locked "${targets[@]}"
 for binary in "$app" muxy muxy-server; do
-  if [ "$binary" = muxy-next ]; then
-    test -x "$CARGO_TARGET_DIR/debug/$binary"
-    continue
-  fi
   "$CARGO_TARGET_DIR/debug/$binary" --build-info
 done

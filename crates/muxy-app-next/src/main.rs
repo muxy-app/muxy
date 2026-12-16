@@ -1,4 +1,9 @@
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod commands;
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "Attaching to the console of the caller")]
+mod console;
 mod desktop;
 mod state;
 #[cfg(any(test, feature = "tooling"))]
@@ -25,12 +30,29 @@ use state::{
 
 fn main() -> Result<ExitCode, String> {
     let mut args = std::env::args_os().skip(1);
-    if let Some(socket) = std::env::var_os(askpass::SOCKET) {
-        let prompt = args.next().unwrap_or_default();
-        return Ok(askpass::run(&socket, &prompt.to_string_lossy()));
+    let first = args.next().unwrap_or_default();
+    if first == "--build-info" {
+        #[cfg(windows)]
+        console::attach();
+        return Ok(
+            match serde_json::to_writer(
+                std::io::stdout().lock(),
+                &muxy_protocol::BuildInfo::current(),
+            ) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(_) => ExitCode::FAILURE,
+            },
+        );
     }
-    if args.next().is_some_and(|arg| arg == proxy::TUNNEL) {
+    if first == proxy::TUNNEL {
         return Ok(proxy::run_tunnel(args));
+    }
+    #[cfg(target_os = "macos")]
+    if first == muxy_client::local::host::FLAG {
+        return Ok(muxy_client::local::host::run(args));
+    }
+    if let Some(socket) = std::env::var_os(askpass::SOCKET) {
+        return Ok(askpass::run(&socket, &first.to_string_lossy()));
     }
     run().map(|()| ExitCode::SUCCESS)
 }

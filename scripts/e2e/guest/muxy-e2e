@@ -1290,11 +1290,7 @@ cmd_info() {
   echo "shell: $SHELL"
   local binary
   for binary in "$APP_BINARY" muxy muxy-server; do
-    if [ "$binary" = muxy-next ]; then
-      echo "$binary: --build-info unavailable"
-    else
-      echo "$binary: $("$BIN/$binary" --build-info 2>&1)"
-    fi
+    echo "$binary: $("$BIN/$binary" --build-info 2>&1)"
   done
 }
 
