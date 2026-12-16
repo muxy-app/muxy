@@ -1,5 +1,8 @@
 use muxy_ui_next::{
-    Button, ButtonKind, OverlayStack, Placement, Popover, Text, motion, theme::Metrics,
+    Button, ButtonKind, Icon, Menu,
+    MenuEntry::{Heading, Item, Separator},
+    MenuItem, MenuMark, MenuState, OverlayStack, Placement, Popover, Text, motion,
+    theme::Metrics,
 };
 use rune::{Cx, El, col, row};
 
@@ -8,12 +11,73 @@ use super::Gallery;
 #[derive(Default)]
 pub(super) struct Samples {
     popover: Option<Placement>,
+    menus: [MenuState; 2],
+    hidden: bool,
+    pub(super) popup: Option<rune::PopupMenuRequest>,
 }
 
 pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     let k = &s.kit;
     let m = k.ext::<Metrics>();
     let mut bar = row().w_full().center_y().gap(m.space_8()).flex_wrap();
+    for (i, key) in ["Menu", "Right-click"].into_iter().enumerate() {
+        let menu = Menu {
+            key,
+            name: "Project actions",
+            context: i == 1,
+            entries: vec![
+                Heading("Project".into()),
+                Item(MenuItem {
+                    icon: Some(Icon::Plus),
+                    shortcut: Some("cmd-t".into()),
+                    ..MenuItem::new("tab", "New tab")
+                }),
+                Item(MenuItem {
+                    icon: Some(Icon::FolderOpen),
+                    submenu: vec![
+                        Item(MenuItem {
+                            mark: Some(MenuMark::Check(true)),
+                            ..MenuItem::new("muxy", "Muxy")
+                        }),
+                        Item(MenuItem::new("docs", "Documentation")),
+                    ],
+                    ..MenuItem::new("recent", "Recent projects")
+                }),
+                Item(MenuItem {
+                    disabled: true,
+                    icon: Some(Icon::Archive),
+                    ..MenuItem::new("archive", "Archive")
+                }),
+                Separator,
+                Item(MenuItem {
+                    mark: Some(MenuMark::Checkbox(!s.samples.hidden)),
+                    ..MenuItem::new("sidebar", "Show sidebar")
+                }),
+                Item(MenuItem {
+                    mark: Some(MenuMark::Swatch(k.c.bg_accent)),
+                    ..MenuItem::new("color", "Project color")
+                }),
+            ],
+        };
+        bar.push_child(
+            stack.menu(
+                menu,
+                Button::new(ButtonKind::Secondary, key)
+                    .build(k)
+                    .focusable(true),
+                &s.samples.menus[i],
+                move |s| &mut s.samples.menus[i],
+                |s, id, _| {
+                    if id == "sidebar" {
+                        s.samples.hidden = !s.samples.hidden;
+                    }
+                },
+            ),
+        );
+    }
+    if let Some(request) = &s.samples.popup {
+        stack.popup_menu(request, |s| s.samples.popup = None);
+    }
     for (key, side) in [
         ("Below", Placement::BottomStart),
         ("Above", Placement::Top),

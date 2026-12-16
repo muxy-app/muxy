@@ -3,6 +3,9 @@ use rune_kit::{Kit, Placement};
 
 use crate::{motion::Token, theme::Metrics};
 
+mod menu;
+pub use menu::{Menu, MenuEntry, MenuItem, MenuMark, MenuState, in_window_popup_menus};
+
 #[cfg(test)]
 mod tests;
 
@@ -45,8 +48,8 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
             Side::Left => (-d, 0.0),
             Side::Right => (d, 0.0),
         };
-        let slide = Transition::offset(x, y).combined(Transition::opacity());
-        let surface = surface.anchored_margin(m.space_8()).transition(slide);
+        let transition = Transition::offset(x, y).combined(Transition::opacity());
+        let surface = surface.anchored_margin(m.space_8()).transition(transition);
         self.layer.push(Token::Standard.apply(surface, self.cx));
     }
 
@@ -60,6 +63,7 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         let trigger = trigger
             .key(key)
             .press_on_return()
+            .tab_always(true)
             .expanded(open.is_some())
             .has_popup(rune::HasPopup::Dialog);
         let Some(p) = open else { return trigger };

@@ -1,7 +1,11 @@
 use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col};
 use rune_kit::Placement;
 
-use super::{OverlayStack, Popover};
+use super::{
+    Menu,
+    MenuEntry::{Heading, Item, Separator},
+    MenuItem, MenuState, OverlayStack, Popover,
+};
 use crate::{
     Button, ButtonKind, DEFAULT_WINDOW_SIZE, motion,
     theme::{ColorScheme, Metrics},
@@ -11,6 +15,8 @@ use crate::{
 struct Model {
     open: bool,
     removed: bool,
+    menu: MenuState,
+    picked: String,
 }
 
 fn view(s: &Model, cx: &mut Cx<Model>) -> El {
@@ -33,6 +39,34 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
             |s, _| s.open = false,
         ));
     }
+    let menu = Menu {
+        key: "actions",
+        name: "Actions",
+        context: false,
+        entries: vec![
+            Heading("Projects".into()),
+            Item(MenuItem::new("new", "New")),
+            Item(MenuItem {
+                disabled: true,
+                ..MenuItem::new("locked", "Locked")
+            }),
+            Separator,
+            Item(MenuItem {
+                submenu: vec![
+                    Item(MenuItem::new("a", "One")),
+                    Item(MenuItem::new("b", "Two")),
+                ],
+                ..MenuItem::new("recent", "Recent")
+            }),
+        ],
+    };
+    row.push_child(stack.menu(
+        menu,
+        button("Actions"),
+        &s.menu,
+        |s| &mut s.menu,
+        |s, id, _| s.picked = id.into(),
+    ));
     stack.mount(root.child(row))
 }
 
@@ -47,7 +81,7 @@ fn runtime() -> Runtime<Model> {
 fn press(rt: &mut Runtime<Model>, key: Key) {
     rt.key(KeyEvent {
         key,
-        mods: Default::default(),
+        mods: rune::Mods::default(),
     });
     rt.frame(0.0);
 }
@@ -86,4 +120,35 @@ fn popover_restores_focus_and_closes_with_its_anchor() {
     rt.update(|s, _| s.removed = true);
     rt.frame(0.0);
     assert!(!rt.state.open);
+}
+
+#[test]
+fn menu_wraps_skips_unavailable_commands_and_restores_each_level() {
+    let mut rt = runtime();
+    rt.set_tab_visits_controls(false);
+    rt.click("actions");
+    rt.frame(0.0);
+    focus(&rt, "new");
+    press(&mut rt, Key::Up);
+    focus(&rt, "recent");
+    press(&mut rt, Key::Down);
+    focus(&rt, "new");
+    press(&mut rt, Key::Down);
+    focus(&rt, "recent");
+    for key in [Key::Left, Key::Escape] {
+        press(&mut rt, Key::Right);
+        focus(&rt, "a");
+        press(&mut rt, Key::Up);
+        focus(&rt, "b");
+        press(&mut rt, key);
+        focus(&rt, "recent");
+    }
+    press(&mut rt, Key::Escape);
+    focus(&rt, "actions");
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Up);
+    press(&mut rt, Key::Right);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.picked, "a");
+    focus(&rt, "actions");
 }

@@ -13,7 +13,9 @@ pub use icon::Icon;
 pub use input::TextInput;
 pub use keybinding::keybinding;
 pub use muxy_core::tr;
-pub use overlay::{OverlayStack, Popover};
+pub use overlay::{
+    Menu, MenuEntry, MenuItem, MenuMark, MenuState, OverlayStack, Popover, in_window_popup_menus,
+};
 pub use rune_kit::{Divider, Placement};
 pub use status::{ContentState, Status};
 pub use text::{Text, help_look};

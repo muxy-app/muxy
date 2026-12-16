@@ -73,6 +73,7 @@ impl Metrics {
         space_20 = 20.0;
         space_24 = space::S6;
         space_32 = 32.0;
+        menu_width = 192.0;
         icon_sm = 12.0;
         icon_md = 16.0;
         icon_lg = 20.0;

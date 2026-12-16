@@ -207,8 +207,8 @@ fn strips(dir: &Path, gpu: &Gpu) -> Result<()> {
 pub(super) fn overlays(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
-    let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 / 2);
-    for key in ["Below", "Above", "Left"] {
+    let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 * 3 / 4);
+    for key in ["Below", "Above", "Left", "Menu", "Right-click"] {
         let state = Gallery::new("Muxy", 0)?;
         let mut rt = Runtime::new(
             state,
@@ -217,7 +217,23 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
             Env::default(),
         );
         rt.frame(0.0);
-        rt.click(key);
+        if key == "Right-click" {
+            let (x, y) = rt.find(key).ok_or("Missing context trigger")?;
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+        } else {
+            rt.click(key);
+        }
+        if key == "Menu" {
+            rt.frame(0.0);
+            for key in [Key::Home, Key::Down, Key::Right] {
+                rt.key(KeyEvent {
+                    key,
+                    mods: Mods::default(),
+                });
+                rt.frame(0.0);
+            }
+        }
         rt.frame(0.0);
         rt.frame(0.35);
         save(&gpu, &mut rt, w, h, &dir.join(format!("{key}.png")))?;
