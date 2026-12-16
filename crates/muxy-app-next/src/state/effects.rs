@@ -175,22 +175,6 @@ impl Runner {
         None
     }
 
-    fn refresh_bindings(&self, model: &super::S, tx: &mut Tx) -> Option<Msg> {
-        tx.set_keymap(crate::commands::keymap::build(
-            &model.settings,
-            &model.terminal.keybindings,
-        ));
-        #[cfg(target_os = "macos")]
-        if let Some(handle) = &self.handle
-            && !rune::is_headless()
-            && let Err(error) =
-                crate::commands::menu::refresh(handle, &model.settings.keymap, &model.capabilities)
-        {
-            return Some(Msg::EditFailed(super::EditError::Change(error.to_string())));
-        }
-        None
-    }
-
     fn raise(&mut self) {
         #[cfg(test)]
         {
@@ -249,7 +233,22 @@ impl Runner {
                 let loaded = super::socket::load(&self.state_path);
                 return Some(Msg::Reloaded(incoming, loaded));
             }
-            Effect::RefreshBindings => return self.refresh_bindings(model, tx),
+            Effect::RefreshBindings => {
+                tx.set_keymap(crate::commands::keymap::build(
+                    &model.settings,
+                    &model.terminal.keybindings,
+                ));
+                #[cfg(target_os = "macos")]
+                if let Some(handle) = &self.handle
+                    && !rune::is_headless()
+                {
+                    return opened(crate::commands::menu::refresh(
+                        handle,
+                        &model.settings.keymap,
+                        &model.capabilities,
+                    ));
+                }
+            }
             Effect::Raise => self.raise(),
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
