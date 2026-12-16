@@ -166,7 +166,7 @@ pub(super) fn build(
     (width, Some(Token::Standard.apply(dock, cx)))
 }
 
-fn server_name(s: &S, id: ServerId) -> Cow<'_, str> {
+pub(super) fn server_name(s: &S, id: ServerId) -> Cow<'_, str> {
     s.settings
         .server(id)
         .map_or_else(|| tr!("Local Server"), |entry| Cow::Borrowed(&entry.name))

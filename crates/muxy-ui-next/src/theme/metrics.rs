@@ -100,6 +100,7 @@ impl Metrics {
         number_width = 72.0;
         menu_check_border = 1.5;
         menu_width = 180.0;
+        server_width = 360.0;
         notice_width = 320.0;
         prompt_width = 520.0;
         prompt_height = 480.0;
@@ -151,6 +152,10 @@ impl Metrics {
         rune::Titlebar::new(self.title_bar_height())
             .traffic_lights(INSET, (y * scale).round() / scale)
             .own_frame(true)
+    }
+
+    pub const fn popover_text(self, font: TextStyle) -> TextStyle {
+        font.lh(font.size * 1.2)
     }
 
     pub(crate) const fn field(self) -> TextStyle {

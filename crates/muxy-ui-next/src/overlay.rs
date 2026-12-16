@@ -36,13 +36,21 @@ impl<'a> Popover<'a> {
             .gap(k.ext::<Metrics>().space_1())
     }
 
+    pub fn above_status(k: &Kit, window_height: f32) -> El {
+        let m = k.ext::<Metrics>();
+        let inset = m.space_4() + m.stroke();
+        Self::sections(k)
+            .max_h((window_height - m.control() - m.space_16() - inset * 2.0).max(0.0))
+            .scroll(rune::ScrollSpec::default())
+    }
+
     pub fn header(k: &Kit, title: &str) -> El {
         let m = k.ext::<Metrics>();
         let label = crate::Text::Caption
             .truncated(k, title)
             .role("heading")
             .color(k.c.text_muted)
-            .font(Metrics::semibold(k.caption()))
+            .font(Metrics::semibold(m.popover_text(k.caption())))
             .grow(1.0)
             .shrink();
         row()

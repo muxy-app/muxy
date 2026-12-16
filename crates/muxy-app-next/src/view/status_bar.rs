@@ -9,7 +9,7 @@ use muxy_ui_next::{
     Text, theme::Metrics, tr,
 };
 use muxy_ui_next::{Placement, Popover, State};
-use rune::{Color, Cursor, Cx, El, Tx, col, row};
+use rune::{Color, Cursor, Cx, El, Tx, row};
 
 use crate::desktop::{Desktop, dispatch};
 use crate::state::{
@@ -318,20 +318,88 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
         .on_press(move |d: &mut Desktop| {
             d.model.windows.entry(Win::Main).or_default().server_popup = (!open).then_some(id);
         });
+    let title = tr!("Server");
     let popup = open.then(|| Popover {
-        name: &name,
+        name: &title,
         placement: Placement::TopEnd,
-        width: Some(k.ext::<Metrics>().dialog_width()),
+        width: Some(k.ext::<Metrics>().server_width()),
         boundary: None,
-        body: server_body(s, k, id, status, &name),
+        body: server_body(s, k, id, status, cx.window_height()),
     });
     stack.popover("project-connection-status", trigger, popup, |d, _| {
         d.model.windows.entry(Win::Main).or_default().server_popup = None;
     })
 }
 
-fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, name: &str) -> El {
+fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) -> El {
     let m = k.ext::<Metrics>();
+    let title = tr!("Server");
+    let close = Button::new(ButtonKind::Secondary, tr!("Close"))
+        .build(k)
+        .key("close-server")
+        .on_press(|d: &mut Desktop| {
+            d.model.windows.entry(Win::Main).or_default().server_popup = None
+        });
+    let line = |value: &str, color| {
+        rune::text(value)
+            .wrap_anywhere()
+            .font(m.popover_text(k.ty.body))
+            .color(color)
+    };
+    let ink = match status {
+        ServerStatus::Connected => k.c.bg_accent,
+        ServerStatus::Disconnected => k.c.danger.icon,
+        _ => k.c.warning.icon,
+    };
+    let name = super::sidebar::server_name(s, id);
+    let mut body = Popover::body(k).child(
+        row()
+            .gap(m.space_12())
+            .child(line(&name, k.c.text_base).grow(1.0).shrink())
+            .child(line(&status.label(), ink)),
+    );
+    let (active, update) = s.server_controls(id);
+    if let Some(v) = s.server_version(id) {
+        body.push_child(line(&tr!("Muxy %@", v), k.c.text_muted));
+        if update && let Some(remote) = s.settings.server(id) {
+            let note = if remote.paired.is_some() {
+                tr!(
+                    "Muxy %@ there is older than this app. Update Muxy on that computer.",
+                    v
+                )
+            } else {
+                tr!("Muxy %@ there is older than this app.", v)
+            };
+            body.push_child(line(&note, k.c.warning.icon));
+        }
+    }
+    if let Some(e) = s.server_error(id) {
+        body.push_child(line(e, k.c.danger.icon));
+    }
+    let note = if let Some(entry) = s.settings.server(id) {
+        tr!(
+            "Restarting or stopping this server ends all terminal sessions on %@, including sessions in other projects and clients.",
+            &entry.name
+        )
+    } else {
+        tr!(
+            "Restarting or stopping this server ends all terminal sessions on this computer, including sessions in other projects and clients."
+        )
+    };
+    Popover::above_status(k, height)
+        .child(Popover::header(k, &title).child(close))
+        .child(body.child(line(&note, k.c.text_muted)))
+        .child(server_actions(s, k, id, status, active, update))
+}
+
+fn server_actions(
+    s: &S,
+    k: &Kit,
+    id: ServerId,
+    status: ServerStatus,
+    active: bool,
+    update: bool,
+) -> El {
     let action = |key: &str, title: Cow<'static, str>, enabled, cmd: fn(ServerId) -> Msg| {
         Button::new(ButtonKind::Secondary, title)
             .state(if enabled {
@@ -346,63 +414,22 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, name: &str) -
                 dispatch(d, cmd(id), tx);
             })
     };
-    let mut body = col().gap(m.space_8()).padding(m.space_8()).child(
-        row()
-            .items_center()
-            .gap(m.space_6())
-            .child(Text::Title.truncated(k, name).grow(1.0).shrink())
-            .child(
-                Button::icon_only(ButtonKind::Ghost, Icon::X, tr!("Close"))
-                    .build(k)
-                    .key("close-server")
-                    .on_press(|d: &mut Desktop| {
-                        d.model.windows.entry(Win::Main).or_default().server_popup = None;
-                    }),
-            ),
-    );
-    if let Some(v) = s.server_version(id) {
-        body.push_child(
-            Text::Label
-                .truncated(k, tr!("Muxy %@", v))
-                .color(k.c.text_muted),
-        );
-    }
-    if let Some(e) = s.server_error(id) {
-        body.push_child(
-            rune::text(e)
-                .wrap()
-                .w_full()
-                .font(Text::Body.style(k))
-                .color(k.c.danger.fg),
-        );
-    }
-    let (active, update) = s.server_controls(id);
+    let mut buttons = Popover::footer(k);
     if matches!(
         status,
         ServerStatus::Disconnected | ServerStatus::Connecting
     ) {
-        return body.child(action(
+        return buttons.child(action(
             "connect-server",
             tr!("Connect"),
             active && status == ServerStatus::Disconnected,
             |i| Msg::Server(ServerCmd::Connect(i)),
         ));
     }
-    let note = if let Some(entry) = s.settings.server(id) {
-        tr!(
-            "Restarting or stopping this server ends all terminal sessions on %@, including sessions in other projects and clients.",
-            &entry.name
-        )
-    } else {
-        tr!(
-            "Restarting or stopping this server ends all terminal sessions on this computer, including sessions in other projects and clients."
-        )
-    };
     let ready = active && status == ServerStatus::Connected;
-    let mut buttons = row().gap(m.space_6());
     if s.settings.server(id).is_none_or(|e| e.paired.is_none()) {
         if update {
-            body.push_child(action(
+            buttons.push_child(action(
                 "update-project-server",
                 tr!("Update Muxy…"),
                 ready,
@@ -416,19 +443,12 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, name: &str) -
             |i| Msg::Sidebar(Action::ConfirmServer(i, true)),
         ));
     }
-    body.child(
-        rune::text(note.as_ref())
-            .wrap()
-            .w_full()
-            .font(Text::Body.style(k))
-            .color(k.c.text_muted),
-    )
-    .child(buttons.child(action(
+    buttons.child(action(
         "stop-project-server",
         tr!("Stop server…"),
         ready,
         |i| Msg::Sidebar(Action::ConfirmServer(i, false)),
-    )))
+    ))
 }
 
 fn git(mut left: El, s: &S, k: &Kit) -> El {
