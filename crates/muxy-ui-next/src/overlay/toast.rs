@@ -30,6 +30,14 @@ impl ToastRegion {
         self.schedule(tx);
     }
 
+    pub fn get(&self, key: &str) -> Option<&Toast> {
+        self.0
+            .entries()
+            .iter()
+            .find(|e| e.key == key)
+            .map(|e| &e.options)
+    }
+
     pub fn dismiss(&mut self, key: &str, tx: &mut Tx) {
         if let Some(entry) = self.0.entries().iter().find(|e| e.key == key) {
             self.0.step(ToastEvent::Dismissed {
@@ -133,6 +141,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         notices: &ToastRegion,
         access: impl Fn(&mut S) -> &mut ToastRegion + Copy + 'static,
         action: impl Fn(&mut S, &str, &mut Tx) + Clone + 'static,
+        dismiss: impl Fn(&mut S, &str, &mut Tx) + Clone + 'static,
     ) {
         let k = self.k;
         let m = k.ext::<Metrics>();
@@ -163,6 +172,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             }
             if matches!(toast.status, Status::Warning | Status::Danger) || toast.timeout.is_none() {
                 let key = entry.key.clone();
+                let dismiss = dismiss.clone();
                 surface.push_child(
                     Button::icon_only(ButtonKind::Ghost, Icon::X, tr!("Dismiss"))
                         .size(Size::Compact)
@@ -170,7 +180,10 @@ impl<S: 'static> OverlayStack<'_, S> {
                         .size(m.control_small(), m.control_small())
                         .tab_always(true)
                         .press_on_return()
-                        .on_press(move |s: &mut S, tx: &mut Tx| access(s).dismiss(&key, tx)),
+                        .on_press(move |s: &mut S, tx: &mut Tx| {
+                            access(s).dismiss(&key, tx);
+                            dismiss(s, &key, tx);
+                        }),
                 );
             }
             region = region.toast(Token::Standard.apply(surface, self.cx));

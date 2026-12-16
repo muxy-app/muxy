@@ -163,7 +163,57 @@ struct Listing {
 pub(crate) struct Problems {
     pub(crate) error: Option<String>,
     notice: Option<(String, Option<String>)>,
+    pub(crate) toasts: muxy_ui_next::ToastRegion,
     pub(crate) configuration: Option<String>,
+}
+
+impl Problems {
+    pub(crate) fn poll(&mut self, now: f64, tx: &mut rune::Tx) -> bool {
+        use muxy_ui_next::{Status, Toast, motion::NOTICE_TIMEOUT};
+        let mut changed = self.toasts.poll(now, tx);
+        let problem = self
+            .error
+            .as_deref()
+            .map(|t| (Status::Danger, t))
+            .or_else(|| self.configuration.as_deref().map(|t| (Status::Warning, t)));
+        let visible = self
+            .toasts
+            .get("problem")
+            .map(|t| (t.status, t.title.as_str()));
+        if problem != visible {
+            if let Some((status, title)) = problem {
+                self.toasts.show(
+                    "problem",
+                    Toast {
+                        status,
+                        title: title.into(),
+                        message: String::new(),
+                        action: None,
+                        timeout: None,
+                    },
+                    tx,
+                );
+            } else {
+                self.toasts.dismiss("problem", tx);
+            }
+            changed = true;
+        }
+        if let Some((title, body)) = self.notice.take() {
+            self.toasts.show(
+                "notice",
+                Toast {
+                    status: Status::Success,
+                    title,
+                    message: body.unwrap_or_default(),
+                    action: None,
+                    timeout: Some(NOTICE_TIMEOUT),
+                },
+                tx,
+            );
+            changed = true;
+        }
+        changed
+    }
 }
 
 #[derive(Default)]
@@ -454,7 +504,11 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),
         Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),
         Msg::Answer(win, key, answer) => s.answer(win, key, answer, out),
-        Msg::DismissProblem => s.problems.error = None,
+        Msg::DismissProblem => {
+            if s.problems.error.take().is_none() {
+                s.problems.configuration = None;
+            }
+        }
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, out),
         Msg::Session(win, cmd) => s.session_command(win, cmd, out),
         Msg::Server(cmd) => s.server_command(cmd, out),

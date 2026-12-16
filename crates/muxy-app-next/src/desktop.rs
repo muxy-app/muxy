@@ -157,7 +157,8 @@ pub(crate) fn poll(d: &mut Desktop, seconds: f64, tx: &mut Tx) -> bool {
     if matches!(clock, Clock::Manual(_)) {
         clock.advance(Duration::from_secs_f64(seconds).saturating_sub(clock.now()));
     }
-    d.drain_timers(tx)
+    let timers = d.drain_timers(tx);
+    d.model.problems.poll(seconds, tx) || timers
 }
 
 pub(crate) fn on_placement(d: &mut Desktop, placement: WindowPlacement, tx: &mut Tx) -> bool {

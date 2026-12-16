@@ -75,18 +75,6 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .child(titlebar::actions(&d.model, k, cx, width, &mut stack));
     root = root.child(header).child(Divider::horizontal().build(k));
     let mut body = col().grow(1.0).min_w(0.0).flex_basis(0.0).ml(width);
-    let problems = &d.model.problems;
-    for message in [&problems.configuration, &problems.error]
-        .into_iter()
-        .flatten()
-    {
-        body = body.child(
-            Text::Body
-                .truncated(k, message)
-                .color(k.c.danger.fg)
-                .px(m.space_8()),
-        );
-    }
     let mut content = col()
         .key("workspace-content")
         .w_full()
@@ -114,6 +102,12 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if let Some(ui) = d.model.windows.get(&Win::Main) {
         dialogs(&d.model, ui, Win::Main, k, &mut stack);
     }
+    stack.toasts(
+        &d.model.problems.toasts,
+        |d| &mut d.model.problems.toasts,
+        |_, _, _| {},
+        |d, _, tx| dispatch(d, Msg::DismissProblem, tx),
+    );
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack
         .mount(move_drag::overlay(

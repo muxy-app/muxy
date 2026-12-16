@@ -201,6 +201,7 @@ fn notices(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
                 tx,
             );
         },
+        |_, _, _| {},
     );
 }
 

@@ -214,6 +214,8 @@ impl S {
                     && let Some(text) = p.selected_text()
                 {
                     out.push(Effect::Copy(text));
+                    self.problems.notice =
+                        Some((muxy_core::tr!("Copied to clipboard").into_owned(), None));
                 }
             }
         }
