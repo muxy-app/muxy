@@ -306,37 +306,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         }
         let secure = state.edit.is_secure();
         let gap = if form { m.space_14() } else { m.space_10() };
-        let mut content = col().w_full().gap(gap).child(
-            text(request.title.clone())
-                .role("heading")
-                .wrap()
-                .font(if form {
-                    Metrics::semibold(m.popover_text(m.headline()))
-                } else {
-                    m.headline()
-                })
-                .color(k.c.text_base),
-        );
-        if !request.message.is_empty() {
-            content.push_child(
-                text(request.message.clone())
-                    .font(if secure {
-                        m.popover_text(k.caption())
-                    } else if form {
-                        k.ty.body
-                    } else {
-                        m.field()
-                    })
-                    .color(if secure {
-                        k.c.text_muted
-                    } else {
-                        k.c.text_base
-                    })
-                    .w_full()
-                    .wrap()
-                    .selectable(true),
-            );
-        }
+        let mut content = request.content(k, form, secure, gap);
         content.extend_children(input);
         if let InputLayout::Password(Some(error)) = &state.layout {
             content.push_child(
@@ -391,6 +361,42 @@ impl<S: 'static> OverlayStack<'_, S> {
 }
 
 impl Dialog {
+    fn content(&self, k: &rune_kit::Kit, form: bool, secure: bool, gap: f32) -> El {
+        let m = k.ext::<Metrics>();
+        let mut content = col().w_full().gap(gap).child(
+            text(self.title.clone())
+                .role("heading")
+                .wrap()
+                .font(if form {
+                    Metrics::semibold(m.popover_text(m.headline()))
+                } else {
+                    m.headline()
+                })
+                .color(k.c.text_base),
+        );
+        if !self.message.is_empty() {
+            content.push_child(
+                text(self.message.clone())
+                    .font(if secure {
+                        m.popover_text(k.caption())
+                    } else if form {
+                        k.ty.body
+                    } else {
+                        m.field()
+                    })
+                    .color(if secure {
+                        k.c.text_muted
+                    } else {
+                        k.c.text_base
+                    })
+                    .w_full()
+                    .wrap()
+                    .selectable(true),
+            );
+        }
+        content
+    }
+
     fn actions<S: 'static>(
         &self,
         k: &rune_kit::Kit,
@@ -458,18 +464,18 @@ impl<S: 'static> OverlayStack<'_, S> {
     fn editor(&mut self, key: &str, name: &str, frame: El, origin: Option<rune::PointerPress>) {
         let k = self.k;
         let m = k.ext::<Metrics>();
-        let (w, h) = (self.cx.window_width(), self.cx.window_height());
+        let (width, height) = (self.cx.window_width(), self.cx.window_height());
         let margin = m.space_8();
-        let x = origin.map_or(w / 2.0 - m.editor_offset(), |p| p.x);
-        let y = origin.map_or(h / 3.0, |p| p.y);
-        let x = x.clamp(margin, (w - m.editor_width() - margin).max(margin));
-        let y = y.clamp(margin, (h - m.editor_height() - margin).max(margin));
+        let x = origin.map_or(width / 2.0 - m.editor_offset(), |p| p.x);
+        let y = origin.map_or(height / 3.0, |p| p.y);
+        let x = x.clamp(margin, (width - m.editor_width() - margin).max(margin));
+        let y = y.clamp(margin, (height - m.editor_height() - margin).max(margin));
         let surface = frame
             .key(key)
             .role("dialog")
             .label(name)
             .pin(Some(x), Some(y), None, None)
-            .w(m.editor_width().min((w - m.space_16()).max(0.0)))
+            .w(m.editor_width().min((width - m.space_16()).max(0.0)))
             .padding(m.space_4() + m.stroke())
             .fill(k.c.bg_base)
             .radius(k.radius.lg)

@@ -171,6 +171,12 @@ pub(crate) struct Problems {
 }
 
 impl Problems {
+    fn dismiss(&mut self) {
+        if self.error.take().is_none() {
+            self.configuration = None;
+        }
+    }
+
     pub(crate) fn poll(&mut self, now: f64, tx: &mut rune::Tx) -> bool {
         use muxy_ui_next::{Status, Toast, motion::NOTICE_TIMEOUT};
         let mut changed = self.toasts.poll(now, tx);
@@ -511,11 +517,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),
         Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),
         Msg::Answer(win, key, answer) => s.answer(win, key, answer, out),
-        Msg::DismissProblem => {
-            if s.problems.error.take().is_none() {
-                s.problems.configuration = None;
-            }
-        }
+        Msg::DismissProblem => s.problems.dismiss(),
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, out),
         Msg::Session(win, cmd) => s.session_command(win, cmd, out),
         Msg::Server(cmd) => s.server_command(cmd, out),

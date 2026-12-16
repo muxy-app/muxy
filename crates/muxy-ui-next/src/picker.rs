@@ -79,6 +79,17 @@ impl PickerRow {
         !self.heading && !self.disabled
     }
 
+    fn hint(&self) -> String {
+        let mut hint = self.shortcut.as_deref().map(shortcut).unwrap_or_default();
+        if let Some(detail) = &self.trailing {
+            if !hint.is_empty() {
+                hint.push_str("  ");
+            }
+            hint.push_str(detail);
+        }
+        hint
+    }
+
     fn option(
         &self,
         k: &Kit,
@@ -167,13 +178,7 @@ impl PickerRow {
                     ),
             );
         }
-        let mut hint = self.shortcut.as_deref().map(shortcut).unwrap_or_default();
-        if let Some(detail) = &self.trailing {
-            if !hint.is_empty() {
-                hint.push_str("  ");
-            }
-            hint.push_str(detail);
-        }
+        let hint = self.hint();
         if !hint.is_empty() {
             line.push_child(
                 Text::Caption

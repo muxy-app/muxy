@@ -12,7 +12,7 @@ impl<T: Copy + 'static> FontPicker<T> {
     pub(crate) fn new(slot: T, active: &str) -> Self {
         let mut names: Vec<_> = rune::text::installed_families()
             .iter()
-            .map(|font| font.name())
+            .map(rune::text::InstalledFamily::name)
             .filter(|name| !name.starts_with('.'))
             .collect();
         names.sort_unstable_by_key(|name| name.to_lowercase());

@@ -178,6 +178,15 @@ impl S {
         }
     }
 
+    fn password_error(&self, epoch: Epoch) -> Option<String> {
+        self.server_error(epoch.server)
+            .filter(|_| {
+                self.server_failure(epoch.server)
+                    == Some(muxy_client::RemoteReason::AuthenticationFailed)
+            })
+            .map(str::to_owned)
+    }
+
     fn present_dialog(&mut self, win: Win, out: &mut Effects) {
         use super::{EditError, Effect, Msg, messages::Answer};
         use crate::desktop::dispatch;
@@ -215,16 +224,9 @@ impl S {
             return;
         };
         let prompt = &self.windows[&win].prompts[0].1;
-        let password = if let Prompt::Password(epoch) = prompt {
-            let failed = self.server_failure(epoch.server)
-                == Some(muxy_client::RemoteReason::AuthenticationFailed);
-            Some(
-                self.server_error(epoch.server)
-                    .filter(|_| failed)
-                    .map(str::to_owned),
-            )
-        } else {
-            None
+        let password = match prompt {
+            Prompt::Password(epoch) => Some(self.password_error(*epoch)),
+            _ => None,
         };
         let Some(dialog) = self.dialog(key, prompt) else {
             return;
