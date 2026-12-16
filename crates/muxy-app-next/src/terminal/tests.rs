@@ -281,11 +281,11 @@ fn scrolling_rebuilds_shades_only_when_the_pattern_shifts() {
         appearance.font.height = height;
         let mut pane = PanePaint::new(size, Rc::new(appearance));
         grid.rows = ["a", "b", "▒", "╬"].map(|s| vec![run(s, 1)]).into();
-        pane.patch(&grid, &Damage::All, None);
+        pane.patch(&grid, &Damage::All, None, None);
         let shade = pane.row(2);
         let joint = pane.row(3);
         grid.rows.rotate_left(shift);
-        pane.patch(&grid, &Damage::All, None);
+        pane.patch(&grid, &Damage::All, None, None);
         assert_eq!(Rc::ptr_eq(&shade, &pane.row(2 - shift)), reuse);
         assert!(Rc::ptr_eq(&joint, &pane.row(3 - shift)));
     }

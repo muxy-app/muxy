@@ -4,6 +4,7 @@ mod font;
 mod padding;
 mod rows;
 mod shapes;
+mod slide;
 #[cfg(test)]
 mod tests;
 
@@ -126,6 +127,7 @@ struct Cache {
     rows: Rows,
     frame: Option<Frame>,
     page: Option<f64>,
+    slide: slide::Slide,
     #[cfg(test)]
     builds: usize,
 }
@@ -148,6 +150,7 @@ impl PanePaint {
                 rows: Rows::default(),
                 frame: None,
                 page: None,
+                slide: slide::Slide::default(),
                 #[cfg(test)]
                 builds: 0,
             }),
@@ -160,6 +163,7 @@ impl PanePaint {
         grid: &RunGrid,
         damage: &Damage,
         page: Option<(usize, usize, f64)>,
+        animate: Option<f64>,
     ) -> bool {
         let resized = self.size != grid.size;
         self.size = grid.size;
@@ -168,6 +172,14 @@ impl PanePaint {
             Damage::Rows(indices) if !resized => Some(indices.as_slice()),
             _ => None,
         };
+        if animate.is_some() || cache.slide.shift > 0.0 {
+            cache.slide.update(
+                &cache.rows,
+                grid,
+                damage,
+                animate.filter(|_| page.is_none()),
+            );
+        }
         let overlay_changed = (page.is_none() && self.cursor.update(grid, cache))
             || page.is_some() != cache.page.is_some();
         let build = &mut |index, runs: &[Run]| {
@@ -198,6 +210,10 @@ impl PanePaint {
             cache.rows.patch(grid, indices, |_, _| true, build);
         }
         self.region.invalidate() && !resized && !overlay_changed
+    }
+
+    pub(crate) fn sliding(&self) -> bool {
+        self.cache.borrow().slide.shift > 0.0
     }
 
     #[cfg(test)]
@@ -236,12 +252,15 @@ impl PanePaint {
             .view(format!("screen-{}", key.1), move |d: &Desktop, _| {
                 let cache = d.paint[&key].cache.borrow();
                 #[allow(clippy::cast_possible_truncation)]
-                let shift = cache.page.map_or(0.0, |p| (p - p.ceil()) as f32);
+                let shift = cache
+                    .page
+                    .map_or(cache.slide.shift, |p| (p - p.ceil()) as f32);
+                let sliding = (shift > 0.0).then(|| cache.slide.rows(&cache.rows));
                 let mut pane = frame.draw(
-                    &cache.rows,
+                    sliding.as_ref().unwrap_or(&cache.rows),
                     &cache.appearance,
                     format!("grid-{}", key.1),
-                    shift,
+                    shift - shift.ceil(),
                 );
                 if let Some(thumb) = d.model.scrollbar(key.1, colors) {
                     pane = pane.child(thumb);

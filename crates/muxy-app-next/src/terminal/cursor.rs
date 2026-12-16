@@ -34,17 +34,17 @@ impl Overlay {
         }
     }
 
-    fn place(&self, c: Cursor, font: &Font) {
+    fn place(&self, c: Cursor, font: &Font, shift: f32) {
         self.offset.set([
             f32::from(c.col) * font.width,
-            f32::from(c.row) * font.height,
+            (f32::from(c.row) + shift) * font.height,
         ]);
     }
 
     pub(super) fn update(&mut self, grid: &RunGrid, cache: &Cache) -> bool {
         let mut c = grid.cursor;
         c.visible &= c.col < grid.size.cols && c.row < grid.size.rows;
-        self.place(c, &cache.appearance.font);
+        self.place(c, &cache.appearance.font, cache.slide.shift);
         let Some(old) = self.cursor.replace(c) else {
             return true;
         };
@@ -71,7 +71,7 @@ impl Overlay {
         let a = &cache.appearance;
         let (w, h) = (a.font.width, a.font.height);
         let scale = f32::from_bits(a.scale);
-        self.place(c, &a.font);
+        self.place(c, &a.font, cache.slide.shift);
         let mut layer = el()
             .absolute(frame.x, frame.y)
             .size(w, h)

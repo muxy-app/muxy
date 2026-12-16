@@ -337,7 +337,20 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                 });
                 let page = (pane.scroll.view.is_some() || pane.exit.is_some())
                     .then(|| (pane.start(grid), pane.height(), pane.scroll.offset));
-                redraw |= !paint.patch(grid, &damage, page);
+                let animate = d.model.terminal.options.output_scroll_animation
+                    && pane.live().is_some()
+                    && !pane.reports_wheel(true)
+                    && d.model
+                        .state
+                        .pane_session(id)
+                        .is_some_and(|(owner, session)| {
+                            !d.model.servers[&owner].agents.contains(&session)
+                        });
+                redraw |= !paint.patch(grid, &damage, page, animate.then_some(d.model.frame_time));
+                if animate && paint.sliding() {
+                    d.runner
+                        .timer(TimerKey::Slide(id), Some(Duration::ZERO), tx);
+                }
                 redraw |= mounted.replace(win).is_some_and(|previous| previous != win);
             }
             continue;

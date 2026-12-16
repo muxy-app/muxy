@@ -61,6 +61,47 @@ fn request(h: &mut Harness, before: u64) -> HistoryRequest {
     r
 }
 
+fn respond(h: &mut Harness, request: HistoryRequest, result: Result<HistoryPage, ClientError>) {
+    h.local(Update::History {
+        pane: h.active(),
+        request,
+        result,
+    });
+}
+
+#[test]
+fn saved_history_waits_for_a_viewport_and_adopts_the_pending_read() {
+    let (state, id) = terminal();
+    let mut h = ready(state, &[42]);
+    h.desktop.model.pane_runtime.entry(id).or_default().retained = true;
+    h.project(ProjectCmd::Refresh);
+    assert!(sent!(h, Work::ReadSaved { pane, .. } if pane == id));
+    h.local(Update::Saved {
+        pane: id,
+        result: Ok(screen()),
+    });
+    assert!(!sent!(h, Work::History { .. }));
+    h.session(viewport(id));
+    let recent = h
+        .sent(LOCAL)
+        .find_map(|work| match work {
+            Work::History {
+                channel: None,
+                session: s,
+                request,
+                ..
+            } if s == session(42) => Some(request),
+            _ => None,
+        })
+        .expect("saved history");
+    h.send(Msg::TerminalBinding(Win::Main, id, ScrollPageUp));
+    assert!(!sent!(h, Work::History { .. }));
+    respond(&mut h, recent, Ok(page(700, 200, 42)));
+    assert_eq!(h.runtime(id).scroll.offset, f64::from(SIZE.rows));
+    h.send(Msg::TerminalBinding(Win::Main, id, ScrollBottom));
+    assert!(h.runtime(id).grid().expect("saved").history_fresh);
+}
+
 #[test]
 fn top_pages_in_order_and_bottom_cancels_the_outstanding_read() {
     let (mut h, id) = setup();
@@ -69,19 +110,11 @@ fn top_pages_in_order_and_bottom_cancels_the_outstanding_read() {
     h.send(Msg::TerminalBinding(Win::Main, id, ScrollPageUp));
     let first = request(&mut h, 42);
     assert_eq!(h.runtime(id).scroll.offset, 200.0);
-    h.local(Update::History {
-        pane: id,
-        request: first,
-        result: Ok(page(200, 500, 7)),
-    });
+    respond(&mut h, first, Ok(page(200, 500, 7)));
     let next = request(&mut h, 7);
     assert_ne!(first.token, next.token);
     h.send(Msg::TerminalBinding(Win::Main, id, ScrollBottom));
-    h.local(Update::History {
-        pane: id,
-        request: next,
-        result: Ok(page(0, 200, 0)),
-    });
+    respond(&mut h, next, Ok(page(0, 200, 0)));
     assert!(h.runtime(id).scroll.view.is_none());
 }
 
@@ -97,19 +130,11 @@ fn reattach_retries_the_missed_page_and_prepend_preserves_the_visible_rows() {
     h.attached(LOCAL, id, session(42), false);
     let pending = request(&mut h, 42);
     assert_ne!(old.token, pending.token);
-    h.local(Update::History {
-        pane: id,
-        request: old,
-        result: Ok(page(0, 200, 0)),
-    });
+    respond(&mut h, old, Ok(page(0, 200, 0)));
     assert_eq!(h.runtime(id).scroll.pending, Some(pending));
     let pane = h.desktop.model.pane_runtime.get_mut(&id).expect("pane");
     pane.scroll.wanted = 200.0;
-    h.local(Update::History {
-        pane: id,
-        request: pending,
-        result: Ok(page(200, 500, 7)),
-    });
+    respond(&mut h, pending, Ok(page(200, 500, 7)));
     let p = h.runtime(id);
     let grid = p.displayed().expect("history");
     assert_eq!(
@@ -123,21 +148,13 @@ fn reattach_retries_the_missed_page_and_prepend_preserves_the_visible_rows() {
 fn stale_cursor_restarts_once_and_clear_drops_pending_history() {
     let (mut h, id) = setup();
     let stale = |h: &mut Harness, request| {
-        h.local(Update::History {
-            pane: id,
-            request,
-            result: Err(rejected(ErrorCode::StaleHistoryCursor)),
-        });
+        respond(h, request, Err(rejected(ErrorCode::StaleHistoryCursor)));
     };
     h.send(Msg::TerminalBinding(Win::Main, id, ScrollTop));
     let first = request(&mut h, 42);
     stale(&mut h, first);
     let refresh = request(&mut h, 0);
-    h.local(Update::History {
-        pane: id,
-        request: refresh,
-        result: Ok(page(700, 200, 99)),
-    });
+    respond(&mut h, refresh, Ok(page(700, 200, 99)));
     let next = request(&mut h, 99);
     stale(&mut h, next);
     assert!(h.runtime(id).scroll.pending.is_none());
@@ -152,11 +169,7 @@ fn stale_cursor_restarts_once_and_clear_drops_pending_history() {
             frame,
         },
     );
-    h.local(Update::History {
-        pane: id,
-        request: pending,
-        result: Ok(page(200, 500, 7)),
-    });
+    respond(&mut h, pending, Ok(page(200, 500, 7)));
     assert!(h.runtime(id).scroll.view.is_none());
     assert!(h.runtime(id).grid().expect("live").history.is_empty());
 }
@@ -176,11 +189,7 @@ fn same_count_invalidates_recent_rows_and_failed_or_empty_reads_unfreeze() {
     for result in [Err(rejected(ErrorCode::HistoryUnavailable)), Ok(empty)] {
         h.send(Msg::TerminalBinding(Win::Main, id, ScrollPageUp));
         let r = request(&mut h, 0);
-        h.local(Update::History {
-            pane: id,
-            request: r,
-            result,
-        });
+        respond(&mut h, r, result);
         assert!(h.runtime(id).scroll.view.is_none());
     }
     h.send(Msg::TerminalBinding(Win::Main, id, ScrollPageUp));
@@ -189,11 +198,7 @@ fn same_count_invalidates_recent_rows_and_failed_or_empty_reads_unfreeze() {
     let mut saved = screen();
     saved.rows[0].runs = vec![run("replacement")];
     fresh.screen = Some(saved);
-    h.local(Update::History {
-        pane: id,
-        request: r,
-        result: Ok(fresh),
-    });
+    respond(&mut h, r, Ok(fresh));
     assert_eq!(
         h.runtime(id).displayed().expect("snapshot").row_text(0),
         "replacement"
@@ -232,13 +237,8 @@ fn prompt_navigation_crosses_pages_and_output_excludes_the_prompt() {
 
 #[test]
 fn page_keys_jump_immediately_and_output_only_follows_when_enabled() {
-    let mut h = input::focused();
-    let id = active(&h.rt.state.model.state);
-    let Some(Screen::Live(_, t)) = &mut input::runtime(&mut h).screen else {
-        unreachable!()
-    };
-    let size = t.grid.size;
-    t.grid.replace_history(page(0, 200, 0));
+    let (mut h, id, ..) = with_history(0);
+    let size = h.rt.state.model.size(id);
     let mods = if cfg!(target_os = "macos") {
         Mods::CMD
     } else {
@@ -256,7 +256,7 @@ fn page_keys_jump_immediately_and_output_only_follows_when_enabled() {
         assert_eq!(input::runtime(&mut h).scroll.offset, expected);
     }
     let before = isolation::rendered_row(&h, id, 0);
-    assert_eq!(before, (200 - size.rows).to_string());
+    assert_eq!(before, (900 - size.rows).to_string());
     for follow in [false, true] {
         h.rt.state.model.terminal.options.scroll_on_output = follow;
         let mut frame = row_frame(u64::from(follow) + 1, 0, "new output");
@@ -459,6 +459,41 @@ fn thumb_drag_captures_outside_the_pane_and_pages_beyond_loaded_rows() {
 }
 
 #[test]
+fn scrollbar_leaves_pointer_input_alone_without_history_or_a_connection() {
+    let (mut h, id, ..) = with_history(0);
+    let frame = h.rt.state.model.frame(id).expect("frame");
+    let edge = [frame.width - 4.0, 30.0];
+    let captures = |h: &mut crate::test_support::Headless| {
+        h.rt.state.model.scrollbar_input(
+            id,
+            super::super::mouse::Pointer::Hover,
+            edge,
+            &mut Vec::new(),
+        )
+    };
+    assert!(captures(&mut h));
+    input::modes(
+        &mut h,
+        muxy_protocol::InputModes {
+            mouse_tracking: true,
+            ..Default::default()
+        },
+    );
+    assert!(!captures(&mut h));
+    input::modes(&mut h, muxy_protocol::InputModes::default());
+    input::runtime(&mut h).freeze();
+    assert!(!captures(&mut h));
+    let mut empty = input::focused();
+    let pane = active(&empty.rt.state.model.state);
+    assert!(!empty.rt.state.model.scrollbar_input(
+        pane,
+        super::super::mouse::Pointer::Hover,
+        edge,
+        &mut Vec::new()
+    ));
+}
+
+#[test]
 fn alternate_scroll_bypasses_the_thumb_and_shift_reads_history_locally() {
     let (mut h, id, left, top, ch) = with_history(0);
     let f = h.rt.state.model.frame(id).expect("frame");
@@ -480,4 +515,76 @@ fn alternate_scroll_bypasses_the_thumb_and_shift_reads_history_locally() {
     h.frame(Duration::ZERO);
     assert!(!h.rt.state.model.scrolled(id));
     assert_eq!(input::encoded(&h, &mut term), b"\x1bOA\x1bOA\x1bOA");
+}
+
+#[test]
+fn live_animation_preserves_outgoing_order_caps_lag_and_drops_stale_rows() {
+    let mut h = input::focused();
+    let id = active(&h.rt.state.model.state);
+    let size = h.rt.state.model.size(id);
+    let show =
+        |h: &mut crate::test_support::Headless, first: u16, total: Option<u64>, prompt: bool| {
+            let post = |event| h.post(Msg::ingress(LOCAL, 1, Update::Event(event)));
+            let channel = ChannelId(1);
+            if let Some(total_rows) = total {
+                post(ClientEvent::Metadata {
+                    channel,
+                    event: MetadataEvent::History { total_rows },
+                });
+            }
+            let mut frame = row_frame(u64::from(first), 0, "");
+            frame.size = size;
+            frame.rows = page(first, size.rows, 0).rows;
+            if first == 0 {
+                for row in &mut frame.rows[1..] {
+                    row.runs.clear();
+                }
+            }
+            if prompt {
+                frame.rows[4].runs = vec![run("redrawn prompt")];
+            }
+            post(ClientEvent::Frame { channel, frame });
+            h.frame(Duration::ZERO);
+            isolation::rendered_row(h, id, 0)
+        };
+    assert_eq!(show(&mut h, 1, None, false), "1");
+    assert_eq!(show(&mut h, 2, Some(1), false), "2");
+    h.rt.state.model.terminal.options.output_scroll_animation = true;
+    assert_eq!(show(&mut h, 0, None, false), "0");
+    assert_eq!(show(&mut h, 0, Some(1), false), "0");
+    assert!(!h.rt.state.paint[&(Win::Main, id)].sliding());
+    assert_eq!(show(&mut h, 3, None, false), "3");
+    assert_eq!(show(&mut h, 5, Some(3), true), "3");
+    assert_eq!(isolation::rendered_row(&h, id, 1), "4");
+    assert_eq!(show(&mut h, 8, Some(3), false), "4");
+    assert_eq!(isolation::rendered_row(&h, id, 3), "7");
+    assert_eq!(show(&mut h, 100, Some(4), false), "100");
+    assert_eq!(show(&mut h, 101, Some(5), false), "100");
+    h.frame(Duration::from_millis(150));
+    assert_eq!(isolation::rendered_row(&h, id, 0), "101");
+    assert_eq!(show(&mut h, 102, Some(0), false), "102");
+    assert_eq!(show(&mut h, 103, Some(500), false), "103");
+    h.rt.state
+        .model
+        .servers
+        .get_mut(&LOCAL)
+        .expect("local")
+        .agents
+        .insert(session(42));
+    assert_eq!(show(&mut h, 104, Some(501), false), "104");
+    h.rt.state
+        .model
+        .servers
+        .get_mut(&LOCAL)
+        .expect("local")
+        .agents
+        .clear();
+    input::modes(
+        &mut h,
+        muxy_protocol::InputModes {
+            mouse_tracking: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(show(&mut h, 105, Some(502), false), "105");
 }

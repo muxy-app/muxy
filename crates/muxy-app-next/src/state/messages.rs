@@ -119,6 +119,7 @@ pub(super) enum Effect {
 pub(crate) enum Damage {
     All,
     Rows(Vec<u16>),
+    Growth(u64),
 }
 
 pub(crate) enum Then {

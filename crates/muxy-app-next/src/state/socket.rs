@@ -186,6 +186,15 @@ impl S {
                         .zoom
                         .filter(|z| z.to_bits() != terminal.font_size.to_bits());
                 }
+                if terminal.options.output_scroll_animation
+                    && !self.terminal.options.output_scroll_animation
+                {
+                    out.extend(
+                        self.epochs()
+                            .filter(|e| self.servers[&e.server].ready())
+                            .map(|e| e.send(muxy_desktop_core::boot::Work::ReadActivity)),
+                    );
+                }
                 self.terminal = terminal;
                 if let Some(dark) = self.system_dark
                     && previous != Some(crate::terminal::server_colors(self, dark))

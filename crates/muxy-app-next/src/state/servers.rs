@@ -37,6 +37,7 @@ pub(super) struct Server {
     pub shown: Option<BTreeSet<SessionId>>,
     pub names_asked: BTreeMap<SessionId, Option<String>>,
     pub discarding: HashSet<SessionId>,
+    pub agents: HashSet<SessionId>,
     pub progress: HashMap<SessionId, SessionProgress>,
 }
 
@@ -215,7 +216,11 @@ impl S {
         server.catalog.pending = false;
         server.catalog.identified = false;
         server.catalog.restore = Some(sessions);
+        server.agents.clear();
         let failure = server.error.take();
+        if self.terminal.options.output_scroll_animation {
+            out.push(epoch.send(Work::ReadActivity));
+        }
         if let Some(dark) = self.system_dark {
             out.push(epoch.send(Work::Colors(crate::terminal::server_colors(self, dark))));
         }

@@ -226,6 +226,7 @@ impl S {
         let r = self.pane_runtime.entry(pane).or_default();
         if let Some(frame) = r.viewport {
             if frame.size != a.terminal.grid.size {
+                r.scroll = super::scroll::Scroll::default();
                 out.push(epoch.send(Work::Resize(channel, frame.size)));
                 a.terminal.grid.resize(frame.size);
             }

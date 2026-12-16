@@ -246,6 +246,7 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
         TimerKey::Retry(id) => s.retry_now(id, out),
+        TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
         TimerKey::Glide(id) => s.glide(id, out),
         TimerKey::Settle(id) => s.settle(id, out),
         TimerKey::Thumb(id) => s.hide_bar(id, out),

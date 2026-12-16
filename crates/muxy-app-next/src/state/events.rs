@@ -95,6 +95,9 @@ impl S {
                 session,
                 result,
             } if server.ready() => self.checked(epoch, check, session, result, out),
+            Update::Activity(Ok(activity)) if server.ready() => {
+                server.agents = activity.agents.into_iter().map(|a| a.session).collect();
+            }
             Update::History {
                 pane,
                 request,
@@ -141,6 +144,11 @@ impl S {
                     out.push(Effect::save_soon());
                 }
                 out.push(Effect::RedrawShared);
+            }
+            ClientEvent::ActivityChanged { .. } if server.ready() => {
+                if self.terminal.options.output_scroll_animation {
+                    out.push(epoch.send(Work::ReadActivity));
+                }
             }
             ClientEvent::Progress { session, progress } => {
                 let refs = server.references.as_deref().unwrap_or_default();
@@ -233,11 +241,19 @@ impl S {
                 pane.scroll = super::scroll::Scroll::default();
             }
             out.push(epoch.send(Work::Ack(channel, terminal.apply(frame))));
+            let growth = pane
+                .history_before
+                .take()
+                .and_then(|n| terminal.grid.history_total.checked_sub(n));
             if pane.scroll.view.is_some() {
                 return;
             }
             let damage = if reset || !following {
                 Damage::All
+            } else if let Some(rows) = growth
+                && self.terminal.options.output_scroll_animation
+            {
+                Damage::Growth(rows)
             } else {
                 Damage::Rows(frame.rows.iter().map(|r| r.index).collect())
             };

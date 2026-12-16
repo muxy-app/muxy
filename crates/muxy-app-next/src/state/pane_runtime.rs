@@ -25,6 +25,7 @@ pub(super) struct PaneRuntime {
     pub server_input: bool,
     pub keyboard: Keyboard,
     pub mouse: super::mouse::Mouse,
+    pub history_before: Option<u64>,
     pub bar: super::scrollbar::Bar,
     pub glide: Option<super::scrollbar::Glide>,
     pub scroll: super::scroll::Scroll,
@@ -84,6 +85,7 @@ impl S {
         pane.keyboard = Keyboard::default();
         pane.mouse = super::mouse::Mouse::default();
         pane.modes = None;
+        pane.history_before = None;
         pane.glide = None;
         pane.bar = super::scrollbar::Bar::default();
         pane.scroll.reattach(
@@ -217,6 +219,7 @@ impl S {
             && let Some(Screen::Live(_, t)) = &mut r.screen
         {
             r.session_size = Some(size);
+            r.history_before = None;
             r.glide = None;
             r.scroll = super::scroll::Scroll::default();
             t.grid.resize(size);
@@ -321,6 +324,8 @@ impl S {
             }
             MetadataEvent::Links { seq, rows } => return terminal.grid.links.replace(seq, rows),
             MetadataEvent::History { total_rows } => {
+                pane.history_before
+                    .get_or_insert(terminal.grid.history_total);
                 terminal.grid.history_total = total_rows;
                 terminal.grid.history_fresh = false;
                 return;

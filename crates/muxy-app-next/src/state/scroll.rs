@@ -253,7 +253,7 @@ impl S {
 
     pub(super) fn resolve_scroll(&mut self, id: PaneId, out: &mut Effects) {
         out.push(Effect::Rows(id, Damage::All));
-        let Some(pane) = self.pane_runtime.get_mut(&id) else {
+        let Some(pane) = self.pane_runtime.get_mut(&id).filter(|p| p.scrollable()) else {
             return;
         };
         let before =
