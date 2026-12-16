@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PARTS = {
     "lint": [
         [sys.executable, "scripts/check-desktop-core-deps.py"],
+        [sys.executable, "scripts/check-style-literals.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
         ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"],
     ],

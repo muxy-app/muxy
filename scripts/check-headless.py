@@ -54,6 +54,7 @@ def main():
         print("\n".join(selected))
         return
     run(sys.executable, "scripts/check-desktop-core-deps.py")
+    run(sys.executable, "scripts/check-style-literals.py")
     host = subprocess.check_output(["rustc", "-vV"], text=True)
     expected_arch = {"x86_64-unknown-linux-gnu": "x86_64", "aarch64-unknown-linux-gnu": "aarch64"}.get(args.target)
     if platform.system() != "Linux" or platform.machine() != expected_arch or f"host: {args.target}\n" not in host:

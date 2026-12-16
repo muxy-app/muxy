@@ -51,7 +51,7 @@ class DesktopLinuxTests(unittest.TestCase):
                 self.doCleanups()
 
     def test_any_failed_check_stops_the_run(self):
-        for failed_step in range(6):
+        for failed_step in range(len(CHECK.PARTS["lint"]) + len(CHECK.PARTS["test"])):
             with self.subTest(failed_step=failed_step):
                 run = self.environment()
                 run.side_effect = [None] * failed_step + [subprocess.CalledProcessError(1, "check")]
@@ -65,6 +65,7 @@ class DesktopLinuxTests(unittest.TestCase):
         CHECK.main()
         self.assertEqual([call.args[0] for call in run.call_args_list], [
             [sys.executable, "scripts/check-desktop-core-deps.py"],
+            [sys.executable, "scripts/check-style-literals.py"],
             [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
             ["cargo", "fmt", "--all", "--check"],
             ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"],
