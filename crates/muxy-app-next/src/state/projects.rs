@@ -270,27 +270,6 @@ impl S {
             Ok(None) => {}
         }
     }
-
-    pub(super) fn settle_selection(&mut self) {
-        let shown = |id: ServerId| id.is_local() || self.settings.server(id).is_some();
-        if self
-            .state
-            .current_project()
-            .is_some_and(|p| shown(p.server_id))
-        {
-            return;
-        }
-        if let Some(p) = self
-            .state
-            .projects()
-            .iter()
-            .find(|p| shown(p.server_id) && p.status() == ProjectStatus::Available)
-        {
-            let _ = self.state.select_project(p.id);
-        } else {
-            self.state.clear_project_selection();
-        }
-    }
 }
 
 pub(super) fn keep_preferences(

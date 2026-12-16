@@ -1,13 +1,9 @@
 use muxy_app_core::{
-    Direction, FloatScope, PaneContent, ProjectId, ProjectStatus, ServerId, Tab, TabCloseScope,
-    TabId,
-    settings::{HostFilter, ProjectOrder},
+    Direction, FloatScope, PaneContent, ProjectId, ProjectStatus, Tab, TabCloseScope, TabId,
 };
 use muxy_core::capability::Feature;
-use muxy_desktop_core::picker::path_service::natural_compare;
 
 use super::{Command, Id, S, Win, cycle, index};
-use crate::state::window::ServerStatus;
 
 impl Command {
     pub(crate) fn visible(self, s: &S) -> bool {
@@ -170,56 +166,6 @@ impl S {
             .map(|t| t.id)
     }
 
-    pub(super) fn navigation_projects(&self) -> Vec<ProjectId> {
-        let a = &self.settings.appearance;
-        let entries = &self.settings.servers;
-        let mut remotes: Vec<_> = entries.iter().collect();
-        remotes.sort_by_cached_key(|e| {
-            e.group
-                .as_ref()
-                .and_then(|_| entries.iter().position(|other| other.group == e.group))
-                .unwrap_or(usize::MAX)
-        });
-        let servers = std::iter::once(ServerId::local()).chain(remotes.iter().map(|e| e.id));
-        let mut ids = Vec::new();
-        for server in servers.filter(|&id| {
-            entries.is_empty()
-                || match a.sidebar_hosts {
-                    HostFilter::All => true,
-                    HostFilter::Online => self.server_status(id) != ServerStatus::Disconnected,
-                    HostFilter::Chosen => a.server_expanded(id),
-                }
-        }) {
-            let mut projects: Vec<_> = self
-                .state
-                .projects()
-                .iter()
-                .filter(|p| {
-                    p.server_id == server
-                        && p.parent_id.is_none()
-                        && self.state.is_listed(p)
-                        && p.status() == ProjectStatus::Available
-                })
-                .collect();
-            match a.sidebar_project_order {
-                ProjectOrder::Manual => {}
-                ProjectOrder::Name => projects.sort_by(|l, r| natural_compare(&l.name, &r.name)),
-                ProjectOrder::NameDescending => {
-                    projects.sort_by(|l, r| natural_compare(&r.name, &l.name));
-                }
-                ProjectOrder::RecentlyActive => projects.sort_by_cached_key(|p| {
-                    a.project_recent
-                        .iter()
-                        .position(|id| *id == p.id)
-                        .unwrap_or(usize::MAX)
-                }),
-                ProjectOrder::DateAdded => projects.sort_by_key(|p| p.created_at),
-            }
-            ids.extend(projects.iter().map(|p| p.id));
-        }
-        ids
-    }
-
     pub(super) fn cycle_target(&self, forward: bool) -> Option<ProjectId> {
         let p = self.state.current_project()?;
         let parent = cycle(
@@ -227,20 +173,6 @@ impl S {
             p.parent_id.unwrap_or(p.id),
             forward,
         )?;
-        let a = &self.settings.appearance;
-        if !a.hidden_worktrees.contains(&parent)
-            && !self.state.server_requires_project(parent)
-            && let Some(id) = std::iter::once(p.id)
-                .chain(a.worktree_recent.iter().copied())
-                .find(|id| {
-                    self.state.project(*id).is_some_and(|v| {
-                        v.parent_id.unwrap_or(v.id) == parent
-                            && v.status() == ProjectStatus::Available
-                    })
-                })
-        {
-            return Some(id);
-        }
-        Some(parent)
+        Some(self.preferred_worktree(parent))
     }
 }

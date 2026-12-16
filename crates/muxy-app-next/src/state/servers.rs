@@ -303,6 +303,14 @@ impl S {
         self.state.forget_remote_statuses(id);
         self.forget_requests(id);
         self.forget_listings(id);
+        if !self.server_shown(id)
+            && self
+                .state
+                .current_project()
+                .is_some_and(|p| p.server_id == id)
+        {
+            self.sync_visible(out);
+        }
         if identifying {
             self.refresh_unidentified(out);
         }

@@ -24,6 +24,7 @@ mod scrollbar;
 pub(crate) mod selection;
 mod servers;
 mod session_links;
+pub(crate) mod sidebar;
 mod socket;
 pub(crate) mod tabs;
 pub(crate) mod timers;
@@ -52,6 +53,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
+    pub(crate) sidebar: sidebar::Sidebar,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) terminal: TerminalSettings,
     frame_time: f64,
@@ -155,6 +157,7 @@ impl S {
         let model = Self {
             state: boot.state,
             settings: boot.settings,
+            sidebar: sidebar::Sidebar::default(),
             capabilities: crate::commands::backends(),
             terminal: boot.terminal,
             frame_time: 0.0,
@@ -195,7 +198,7 @@ impl S {
         {
             ui.prompts.retain(|(key, _)| Some(*key) != r.dialog);
         }
-        self.settle_selection();
+        self.settle_selection(out);
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
         self.sync_references(out);
@@ -283,6 +286,7 @@ fn changes_focus(msg: &Msg) -> bool {
     matches!(
         msg,
         Msg::Start
+            | Msg::Sidebar(_)
             | Msg::Project(..)
             | Msg::Answer(..)
             | Msg::Boot(..)
@@ -321,6 +325,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Find(id, event) => s.find(id, event, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
         Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),
+        Msg::Sidebar(cmd) => s.sidebar_action(cmd, out),
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),
         Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),
         Msg::Answer(win, key, answer) => s.answer(win, key, answer, out),

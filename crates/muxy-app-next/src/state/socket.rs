@@ -181,6 +181,7 @@ impl S {
                     .system_dark
                     .map(|dark| crate::terminal::server_colors(self, dark));
                 self.settings = settings;
+                self.sync_visible(out);
                 for pane in self.pane_runtime.values_mut() {
                     pane.zoom = pane
                         .zoom

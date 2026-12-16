@@ -266,6 +266,20 @@ impl Command {
             I::SelectCommandOutput => {
                 return Some(session(SessionCmd::SelectOutput(pane()?, None)));
             }
+            I::ToggleProjectFocus => {
+                return Some(Msg::Sidebar(crate::state::sidebar::Action::Focus(
+                    if s.settings.appearance.sidebar_focus {
+                        None
+                    } else {
+                        Some(s.current_parent()?)
+                    },
+                )));
+            }
+            I::ToggleWorktrees => {
+                return Some(Msg::Sidebar(crate::state::sidebar::Action::Worktrees(
+                    s.current_parent()?,
+                )));
+            }
             I::NewTab => TabCmd::New,
             I::NewHomeTab => TabCmd::Home(ServerId::local(), None),
             I::CloseTab => TabCmd::Close(tab()?),
@@ -311,7 +325,9 @@ impl Command {
                 return Some(Msg::Project(win, ProjectCmd::Remove(project()?)));
             }
             _ if let Some(i) = index(id, &I::PROJECTS) => {
-                return Some(select(*s.navigation_projects().get(i)?));
+                return Some(select(
+                    s.preferred_worktree(*s.navigation_projects().get(i)?),
+                ));
             }
             _ if let Some(i) = index(id, &I::TABS) => TabCmd::Select(*s.navigation_tabs().get(i)?),
             _ => return None,

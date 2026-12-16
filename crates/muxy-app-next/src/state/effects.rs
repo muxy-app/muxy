@@ -364,6 +364,15 @@ impl Runner {
                     return Some(create());
                 }
             }
+            Effect::Appearance(previous) => {
+                return opened(
+                    model
+                        .settings
+                        .appearance
+                        .save_changes(&previous, &self.state_path.with_file_name("settings.toml"))
+                        .map(drop),
+                );
+            }
             Effect::Save(edit) => return Some(self.save(edit, model, tx)),
             Effect::Timer(TimerKey::Diagnostics, _) if !diagnostics::enabled() => {}
             Effect::Timer(key, delay) => self.timer(key, delay, tx),

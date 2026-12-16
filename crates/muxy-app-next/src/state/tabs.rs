@@ -100,7 +100,13 @@ impl S {
                 if let Some(id) = source.or(self.state.current_project_id()) {
                     out.push(dispatch(In(id)));
                 } else if win == Win::Main {
-                    out.push(dispatch(Home(ServerId::local(), None)));
+                    out.push(dispatch(Home(
+                        self.known_servers()
+                            .into_iter()
+                            .find(|&id| self.server_shown(id))
+                            .unwrap_or_else(ServerId::local),
+                        None,
+                    )));
                 }
             }
             Home(id, None) if !id.is_local() && self.state.server_home_directory(id).is_none() => {

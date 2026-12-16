@@ -51,6 +51,7 @@ pub(crate) enum Msg {
     DismissProblem,
     Session(Win, SessionCmd),
     Project(Win, ProjectCmd),
+    Sidebar(super::sidebar::Action),
     #[allow(dead_code, reason = "Answered by the workspace prompts")]
     Answer(Win, DialogId, Answer),
     Picked(Win, Picker, Result<Option<PathBuf>, String>),
@@ -134,6 +135,7 @@ pub(super) enum Effect {
     Zoom,
     ToggleFullScreen,
     Save(Edit),
+    Appearance(Box<muxy_app_core::settings::Appearance>),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
     Quit,
