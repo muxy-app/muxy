@@ -2,7 +2,7 @@ use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_core::tr;
 use muxy_protocol::Feature;
 use muxy_ui_next::{
-    Button, ButtonKind, Kit, OverlayStack, Placement, Popover, State, TextInput, segmented,
+    Button, ButtonKind, Kit, OverlayStack, Placement, Popover, State, TextInput, segmented_row,
     theme::Metrics, toggle,
 };
 use rune::{El, TextEdit, Tx, row, text};
@@ -108,12 +108,11 @@ impl Form {
     fn fields(&self, k: &Kit) -> El {
         let m = k.ext::<Metrics>();
         let kind = tr!("Type");
-        let choices = segmented(
+        let choices = segmented_row(
             k,
             &*kind,
             &["HTTP", "SOCKS5"],
-            Some(usize::from(self.kind == ProxyKind::Socks5)),
-            State::Rest,
+            usize::from(self.kind == ProxyKind::Socks5),
             |d: &mut Desktop, i, _| {
                 let f = current(d);
                 f.kind = if i == 0 {
@@ -149,16 +148,7 @@ impl Form {
             });
         Popover::body(k)
             .gap(m.space_12())
-            .child(Popover::field(
-                k,
-                &kind,
-                row()
-                    .w_full()
-                    .radius(k.radius.sm)
-                    .fill(k.c.layer_01)
-                    .border(m.stroke(), k.c.border_base)
-                    .child(choices),
-            ))
+            .child(Popover::field(k, &kind, choices))
             .child(
                 pair()
                     .child(flex(input(0, "proxy-host", &tr!("Host"), "127.0.0.1")))

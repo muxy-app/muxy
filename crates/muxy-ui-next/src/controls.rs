@@ -405,6 +405,53 @@ pub fn checkbox_state(k: &Kit, name: impl Into<String>, checked: Option<bool>, s
     choice(k, control, state)
 }
 
+pub fn segmented_row<S: 'static>(
+    k: &Kit,
+    name: impl Into<String>,
+    labels: &[&str],
+    selected: usize,
+    on_pick: impl Fn(&mut S, usize, &mut rune::Tx) + Clone + 'static,
+) -> El {
+    let m = k.ext::<Metrics>();
+    let mut kit = choice_kit(k);
+    kit.ty.ui = k.caption();
+    kit.segments_fit_labels = true;
+    let Some(metrics) = kit.metrics.segmented else {
+        return segmented(k, name, labels, Some(selected), State::Rest, on_pick);
+    };
+    let mut width = metrics.inset + metrics.inset;
+    for (i, label) in labels.iter().enumerate() {
+        if i > 0 {
+            width += metrics.gap;
+        }
+        width += rune::text::measure(label, &[], kit.ty.ui, None).0.ceil()
+            + metrics.padding_x
+            + metrics.padding_x;
+    }
+    let look = SegmentedLook {
+        track_fill: TRANSPARENT,
+        track_border_width: 0.0,
+        indicator_fill: k.c.bg_accent,
+        indicator_border_width: 0.0,
+        active_ink: k.c.text_contrast,
+        inactive_ink: k.c.text_base,
+        ..SegmentedLook::kit(k)
+    };
+    let control = rune_kit::SegmentedControl::new(labels, Some(selected))
+        .label(name)
+        .width(Some(width))
+        .look(look)
+        .on_pick(on_pick)
+        .build(&kit);
+    row()
+        .w_full()
+        .radius(k.radius.sm)
+        .fill(k.ext::<Colors>().surface)
+        .border(m.stroke(), k.c.border_base)
+        .child(control.shrink())
+        .focus_visible_within_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
+}
+
 pub fn segmented<S: 'static>(
     k: &Kit,
     name: impl Into<String>,
