@@ -393,3 +393,53 @@ fn live_palette_copies_only_output_and_ends_every_session()
     assert_eq!(rt.state.model.state.session_references(LOCAL), []);
     Ok(())
 }
+
+#[test]
+fn side_buttons_and_palette_share_empty_project_float_and_agent_history() {
+    use muxy_protocol::{ActivitySnapshot, AgentActivity, AgentProvider, AgentState};
+    use rune::PointerButton::{Back, Forward};
+    let (mut s, there, here, agent, pane) = two_projects();
+    bind(&mut s, agent, 42);
+    s.open_terminal_tab(there).expect("other tab");
+    let empty = s.add_project(LOCAL, directory()).expect("empty");
+    s.select_project(here).expect("select");
+    acknowledge(&mut s);
+    let mut h = Harness::new(stub_boot(s));
+    h.identify(vec![info(there, 42)]);
+    h.local(Update::Activity(Ok(ActivitySnapshot {
+        agents: vec![AgentActivity {
+            session: session(42),
+            project: there,
+            provider: AgentProvider::Codex,
+            state: AgentState::Blocked,
+            title: None,
+        }],
+        ..Default::default()
+    })));
+    let key = h.desktop.model.agent_rows()[0].key.clone();
+    let mut h = h.into_headless((900., 600.), Env::default());
+    h.rt.window_focus(true);
+    h.frame(Duration::ZERO);
+    let press = |h: &mut Headless, button| {
+        h.rt.button_down(450., 300., button);
+        h.rt.button_up(450., 300., button);
+        h.frame(Duration::ZERO);
+    };
+    h.post(Msg::Agent(crate::state::agents::Action::Open(key)));
+    h.frame(Duration::ZERO);
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(agent));
+    press(&mut h, Back);
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
+    run(&mut h, "navigate history forward");
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(agent));
+    chrome::command(&mut h, Id::FloatPane);
+    let float = h.rt.state.model.state.pane_window(agent).expect("float");
+    h.post(Msg::Project(Win::Main, ProjectCmd::Select(empty)));
+    h.frame(Duration::ZERO);
+    assert_eq!(h.rt.state.model.active(Win::Main), None);
+    press(&mut h, Back);
+    assert_eq!(h.rt.state.model.surface(Win::Main), Win::Tab(float));
+    tap(&mut h, Key::Text("x".into()), Mods::NONE);
+    press(&mut h, Forward);
+    assert_eq!(h.rt.state.model.state.current_project_id(), Some(empty));
+}

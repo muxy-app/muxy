@@ -147,7 +147,11 @@ pub(crate) fn workspace(root: El, s: &S, win: Win) -> El {
             true
         });
     }
-    root
+    root.on_any_press(|_: &mut Desktop, button, _, tx| match button {
+        rune::PointerButton::Back => tx.dispatch_action(Id::NavigateBack.name()),
+        rune::PointerButton::Forward => tx.dispatch_action(Id::NavigateForward.name()),
+        _ => {}
+    })
 }
 
 fn default_chord(event: &KeyEvent) -> Option<KeyChord> {
