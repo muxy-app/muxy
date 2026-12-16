@@ -78,6 +78,25 @@ pub(super) fn frame(
     )
 }
 
+fn padding(tab: &Tab, id: PaneId, cx: &Cx<Desktop>, m: Metrics) -> (f32, f32) {
+    let (mut left, mut right) = (m.space_12(), m.space_8());
+    if tab.detached() {
+        let inset = cx.chrome_insets();
+        if tab.zoomed == Some(id) {
+            return (left + inset.leading, right + inset.trailing);
+        }
+        if let Some((_, [x, 0.0, w, _])) = tab.layout.rects().into_iter().find(|(p, _)| *p == id) {
+            if x == 0.0 {
+                left += inset.leading;
+            }
+            if x + w >= 1.0 - f32::EPSILON {
+                right += inset.trailing;
+            }
+        }
+    }
+    (left, right)
+}
+
 fn header(
     s: &S,
     k: &Kit,
@@ -103,6 +122,7 @@ fn header(
     let agent = s
         .provider(pane)
         .map(|p| (p, s.badge(std::slice::from_ref(pane))));
+    let (left, right) = padding(tab, id, cx, *m);
     let version = (
         agent,
         &title,
@@ -114,7 +134,7 @@ fn header(
         closable,
         zoomed,
         [bg, ink, k.c.text_accent, k.c.text_muted],
-        m.multiplier().to_bits(),
+        [m.multiplier(), left, right].map(f32::to_bits),
         muxy_core::l10n::language()
             .as_ref()
             .map(std::sync::Arc::as_ptr),
@@ -163,8 +183,8 @@ fn header(
             .w_full()
             .h(m.control_large())
             .fill(bg)
-            .pl(m.space_12())
-            .pr(m.space_8())
+            .pl(left)
+            .pr(right)
             .items_center()
             .clip_rounded(0.0)
             .child(handle)

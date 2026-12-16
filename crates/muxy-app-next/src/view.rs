@@ -42,11 +42,11 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         root = root.fill(k.c.bg_base);
     }
     cx.help_look(help_look(k));
+    cx.set_titlebar(m.titlebar(cx.env().scale));
+    cx.caption_color(k.c.text_base);
     if let Win::Tab(id) = Win::key(cx.window_key()) {
         return tab_window::view(d, cx, k, id, root);
     }
-    cx.set_titlebar(m.titlebar(cx.env().scale));
-    cx.caption_color(k.c.text_base);
     let insets = cx.chrome_insets();
     let mut stack = OverlayStack::new(k, cx);
     let (width, panel) = sidebar::build(&d.model, k, cx, &mut stack);

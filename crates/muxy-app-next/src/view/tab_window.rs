@@ -23,6 +23,7 @@ pub(crate) fn spec(
         launch.size,
         super::view,
     )
+    .titlebar(super::Metrics::new(settings.appearance.interface_size.multiplier()).titlebar(1.0))
     .on_focus(desktop::on_focus)
     .on_placement(desktop::on_placement)
     .on_ime(crate::state::input::ime)
