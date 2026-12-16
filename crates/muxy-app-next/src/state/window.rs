@@ -140,3 +140,28 @@ impl WindowUi {
         self.hides_webviews() || self.composer == Some(Composer::Closing)
     }
 }
+
+impl S {
+    pub(crate) fn main_tab(&self) -> Option<&muxy_app_core::Tab> {
+        let project = self.state.current_project()?;
+        let id = self.state.window().selected_tab.get(&project.id)?;
+        project.tabs.iter().find(|tab| {
+            tab.id == *id
+                && !tab.detached()
+                && project.status() != muxy_app_core::ProjectStatus::Missing
+        })
+    }
+
+    pub(super) fn window_title(&self) -> String {
+        let project = self.state.current_project().map_or("", |p| p.name.trim());
+        let tab = self
+            .main_tab()
+            .map_or("", |t| t.title(self.state.window().active_pane).trim());
+        match (tab, project) {
+            ("", "") => muxy_core::release::Channel::current().app_name().to_owned(),
+            (tab, "") => tab.to_owned(),
+            ("", project) => project.to_owned(),
+            (tab, project) => format!("{tab} — {project}"),
+        }
+    }
+}

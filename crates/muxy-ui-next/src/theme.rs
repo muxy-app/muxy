@@ -9,6 +9,7 @@ use rune::Color;
 use rune_kit::{Kit, KitExt, PaletteFocus, PaletteSeed, StateColors, legible_on_all, over};
 
 pub const THEMES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/themes.rs"));
+pub const MIN_WINDOW_SIZE: (f32, f32) = (640.0, 400.0);
 pub const DEFAULT_WINDOW_SIZE: (u16, u16) = (1200, 800);
 pub const GRID_CELL: (f32, f32) = (9.0, 18.0);
 pub const GRID_TEXT: rune::TextStyle = rune::TextStyle::new(14.0, 400.0).mono();

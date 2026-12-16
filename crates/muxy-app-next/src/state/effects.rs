@@ -133,7 +133,7 @@ impl Runner {
     fn timer(&mut self, key: TimerKey, delay: Option<Duration>, tx: &mut Tx) {
         let now = self.clock.now();
         self.timers.set(key, delay.map(|delay| now + delay));
-        if tx.window_key().is_none() {
+        if crate::desktop::primary(tx) {
             self.timers.arm(now, tx);
         } else if let Some(handle) = &self.handle {
             handle.wake();
@@ -281,6 +281,9 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
         }
     }
     if redraw {
+        if crate::desktop::primary(tx) {
+            tx.set_title(d.model.window_title());
+        }
         d.paint.retain(|&(win, id), _| {
             d.model.windows.contains_key(&win)
                 && d.model
@@ -288,7 +291,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                     .get(&id)
                     .is_some_and(|p| p.window == Some(win))
         });
-    } else if mounted == Some(Win::Main) && tx.window_key().is_none() {
+    } else if mounted == Some(Win::Main) && crate::desktop::primary(tx) {
         tx.local_only();
     }
     redraw

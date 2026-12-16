@@ -37,7 +37,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 
 pub(crate) struct S {
     pub(crate) state: AppState,
-    settings: Settings,
+    pub(crate) settings: Settings,
     _terminal: TerminalSettings,
     proxy: Option<ProxySettings>,
     fresh_launch: bool,

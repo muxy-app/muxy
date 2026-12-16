@@ -15,6 +15,12 @@ use crate::state::messages::{Damage, Msg, WindowCmd};
 use crate::state::timers::Clock;
 use crate::state::window::Win;
 
+pub(crate) const MAIN: &str = "main";
+
+pub(crate) fn primary(tx: &Tx) -> bool {
+    tx.window_key().is_none_or(|key| key == MAIN)
+}
+
 pub(crate) type Updates = async_channel::Receiver<(ServerId, u64, Update)>;
 
 pub(crate) struct Desktop {
@@ -149,7 +155,7 @@ pub(crate) fn post(handle: &AppHandle<Desktop>, msg: Msg) {
 }
 
 pub(crate) fn poll(d: &mut Desktop, seconds: f64, tx: &mut Tx) -> bool {
-    if tx.window_key().is_some() {
+    if !primary(tx) {
         return false;
     }
     let clock = &mut d.runner.clock;
@@ -163,11 +169,13 @@ pub(crate) fn on_placement(d: &mut Desktop, placement: WindowPlacement, tx: &mut
     if placement.minimized || placement.full_screen || placement.maximized {
         return false;
     }
+    let (x, y) = placement.logical_position();
+    let (width, height) = placement.logical_content_size();
     let bounds = WindowBounds {
-        x: f64::from(placement.position.0) / placement.scale,
-        y: f64::from(placement.position.1) / placement.scale,
-        width: f64::from(placement.content_size.0) / placement.scale,
-        height: f64::from(placement.content_size.1) / placement.scale,
+        x,
+        y,
+        width: f64::from(width),
+        height: f64::from(height),
     };
     effects::dispatch(d, Msg::Window(Win::Main, WindowCmd::Bounds(bounds)), tx)
 }

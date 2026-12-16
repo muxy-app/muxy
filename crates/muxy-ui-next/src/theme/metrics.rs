@@ -92,6 +92,14 @@ impl Metrics {
         focus_width = 2.0;
     }
 
+    pub fn titlebar(self, scale: f32) -> rune::Titlebar {
+        const INSET: f32 = 9.0;
+        let y = INSET + (self.control_large() - Self::new(1.0).control_large()) / 2.0;
+        rune::Titlebar::new(self.control_large())
+            .traffic_lights(INSET, (y * scale).round() / scale)
+            .own_frame(true)
+    }
+
     pub const fn picker_height(self) -> f32 {
         self.control() * 8.0
     }

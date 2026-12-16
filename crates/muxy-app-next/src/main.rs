@@ -8,10 +8,11 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use desktop::Desktop;
+use muxy_app_core::{AppState, WindowBounds, settings::Settings};
 use muxy_desktop_core::boot::Boot;
 use muxy_desktop_core::{askpass, proxy};
-use muxy_ui_next::DEFAULT_WINDOW_SIZE;
-use rune::{App, AppSpec, KeyboardDispatch};
+use muxy_ui_next::theme::{MIN_WINDOW_SIZE, Metrics};
+use rune::{App, AppSpec, Display, KeyboardDispatch, WindowOptions, WindowSpec};
 use state::{
     messages::{Msg, SessionCmd},
     timers::Clock,
@@ -30,11 +31,56 @@ fn main() -> Result<ExitCode, String> {
     run().map(|()| ExitCode::SUCCESS)
 }
 
-fn app(size: (f32, f32)) -> App<Desktop> {
+struct Launch {
+    size: (f32, f32),
+    position: Option<(f64, f64)>,
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "Rune uses f32 logical sizes"
+)]
+fn launch(bounds: Option<WindowBounds>, default: [f32; 2], limit: Option<&Display>) -> Launch {
+    let [mut width, mut height] = default;
+    let mut position = None;
+    if let Some(b) = bounds
+        && [b.x, b.y, b.width, b.height]
+            .into_iter()
+            .all(|v| v.abs() <= f64::from(f32::MAX))
+        && b.width > 0.0
+        && b.height > 0.0
+    {
+        width = b.width as f32;
+        height = b.height as f32;
+        position = Some((b.x, b.y));
+    } else if let Some(display) = limit {
+        let cap = |pixels| (f64::from(pixels) * 0.9 / display.scale) as f32;
+        width = width.min(cap(display.size.0));
+        height = height.min(cap(display.size.1));
+    }
+    Launch {
+        size: (width.max(MIN_WINDOW_SIZE.0), height.max(MIN_WINDOW_SIZE.1)),
+        position,
+    }
+}
+
+fn app(state: &AppState, settings: &Settings, displays: &[Display]) -> App<Desktop> {
+    let limit = displays
+        .iter()
+        .find(|display| cfg!(windows) && display.primary);
+    let Launch { size, position } =
+        launch(state.window().bounds, settings.window.default_size, limit);
+    let metrics = Metrics::new(settings.appearance.interface_size.multiplier());
     let title = muxy_core::release::Channel::current().app_name();
     let mut spec = AppSpec::without_init(title, size, view::view);
     spec.poll = Some(desktop::poll);
-    App::new(spec)
+    let app = App::new(spec)
+        .window_options(
+            WindowOptions::default()
+                .transparent(!cfg!(windows))
+                .min_size(MIN_WINDOW_SIZE),
+        )
+        .titlebar(metrics.titlebar(1.0))
         .keyboard_dispatch(KeyboardDispatch::Immediate)
         .on_focus(desktop::on_focus)
         .on_placement(desktop::on_placement)
@@ -42,29 +88,36 @@ fn app(size: (f32, f32)) -> App<Desktop> {
             desktop::dispatch(d, Msg::Session(Win::Main, SessionCmd::Quit), tx);
             rune::QuitResponse::Defer
         })
-        .on_quit(desktop::on_quit)
+        .on_quit(desktop::on_quit);
+    #[cfg(target_os = "linux")]
+    let app = app.app_id(muxy_core::release::Channel::current().bundle_identifier());
+    match position {
+        Some(origin) => app.logical_position(origin),
+        None => app.centered(),
+    }
 }
 
 fn run() -> Result<(), String> {
-    let (width, height) = DEFAULT_WINDOW_SIZE;
-    let app = app((width.into(), height.into()));
-    let handle = app.handle();
     let headless = rune::is_headless();
     #[cfg(feature = "tooling")]
     if headless && std::env::var_os("MUXY_DIR").is_none() {
         let boot = test_support::empty_boot().map_err(|error| error.to_string())?;
-        return app
+        return app(&boot.state, &boot.settings, &[])
             .init(move || Desktop::new(boot, Clock::Manual(Duration::ZERO), None))
             .try_run();
     }
     let boot = Boot::load().map_err(|error| error.to_string())?;
-    app.init(move || {
-        let clock = if headless {
-            Clock::Manual(Duration::ZERO)
-        } else {
-            Clock::Running(Instant::now())
-        };
-        Desktop::new(boot, clock, Some(handle))
+    rune::try_run_windows_with(rune::RunOptions::default(), move |displays| {
+        let app = app(&boot.state, &boot.settings, displays);
+        let handle = app.handle();
+        let app = app.init(move || {
+            let clock = if headless {
+                Clock::Manual(Duration::ZERO)
+            } else {
+                Clock::Running(Instant::now())
+            };
+            Desktop::new(boot, clock, Some(handle))
+        });
+        [WindowSpec::from_app(desktop::MAIN, app)]
     })
-    .try_run()
 }

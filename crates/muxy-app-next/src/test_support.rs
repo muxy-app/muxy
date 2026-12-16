@@ -130,7 +130,8 @@ mod harness {
 
         pub(crate) fn into_headless(self, size: (f32, f32), env: Env) -> Headless {
             let elapsed = self.desktop.runner.clock.now();
-            let app = crate::app(size).with_state(self.desktop);
+            let model = &self.desktop.model;
+            let app = crate::app(&model.state, &model.settings, &[]).with_state(self.desktop);
             let handle = app.handle();
             let mut rt = app.headless_runtime(size, env);
             if !elapsed.is_zero() {
