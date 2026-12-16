@@ -263,6 +263,19 @@ impl Command {
             I::SelectCommandOutput => {
                 return Some(session(SessionCmd::SelectOutput(pane()?, None)));
             }
+            I::NewWorkspace => {
+                return Some(Msg::Sidebar(crate::state::sidebar::Action::NewWorkspace(
+                    None,
+                )));
+            }
+            I::RenameProject => {
+                return Some(Msg::Sidebar(crate::state::sidebar::Action::Rename(
+                    project()?,
+                )));
+            }
+            I::RemoveProject if s.state.current_project()?.parent_id.is_some() => {
+                return Some(Msg::Worktree(win, project()?, id));
+            }
             I::ToggleSidebar => return Some(Msg::Sidebar(crate::state::sidebar::Action::Toggle)),
             I::ToggleProjectFocus => {
                 return Some(Msg::Sidebar(crate::state::sidebar::Action::Focus(

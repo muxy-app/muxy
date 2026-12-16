@@ -28,6 +28,7 @@ use crate::{
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Sessions(ProjectId),
+    Symbols(ProjectId),
     Worktrees(ProjectId),
     Folders,
     Files,
@@ -54,6 +55,19 @@ impl Page {
     fn rows(self, s: &S, win: Win) -> Vec<PickerRow> {
         match self {
             Self::Sessions(id) => s.session_rows(id),
+            Self::Symbols(id) => {
+                let selected = s.state.project(id).and_then(|p| p.icon.as_deref());
+                std::iter::once(PickerRow::new("default", tr!("Default")))
+                    .chain(muxy_ui_next::symbols::SYMBOLS.iter().map(|symbol| {
+                        let mut row = PickerRow::new(
+                            format!("sf:{}", symbol.symbol),
+                            muxy_core::l10n::translate(symbol.name),
+                        );
+                        row.current = selected == Some(row.id.as_str());
+                        row
+                    }))
+                    .collect()
+            }
             Self::Worktrees(id) => s.worktree_rows(id),
             Self::Folders => s.folder_rows(win),
             Self::Files => s.file_rows(win),
@@ -83,6 +97,13 @@ impl Page {
             Self::Folders => return None,
             Self::Files => return Some(Choice::File(row.id.clone())),
             Self::Sessions(project) => s.pick_session(project, key)?,
+            Self::Symbols(id) => Msg::Project(
+                win,
+                ProjectCmd::Edit(
+                    id,
+                    muxy_protocol::ProjectPatch::Icon((key != "default").then(|| key.into())),
+                ),
+            ),
             Self::Worktrees(parent) => {
                 let id = key.parse().ok()?;
                 let p = s.state.project(id)?;
@@ -420,6 +441,18 @@ impl WindowUi {
             name,
             ..Default::default()
         };
+        #[cfg(target_os = "macos")]
+        if matches!(self.palette.page, Some(Page::Symbols(_))) {
+            picker.trailing = Some(Box::new(|k, r| {
+                let size = k.ext::<muxy_ui_next::theme::Metrics>().icon_md();
+                let image = muxy_ui_next::system_symbol(r.id.strip_prefix("sf:")?, size)?;
+                Some(
+                    rune::el()
+                        .size(size, size)
+                        .pixels_fit(&image, rune::SurfaceFit::Fit),
+                )
+            }));
+        }
         if self.palette.page == Some(Page::Themes) {
             picker.trailing = Some(Box::new(themes::swatches));
         }
@@ -497,7 +530,21 @@ impl S {
         {
             return false;
         }
-        let current = ui.palette.page;
+        self.show_page(win, page, command.title(), out);
+        true
+    }
+
+    pub(super) fn project_choices(&mut self, id: ProjectId, symbols: bool, out: &mut Effects) {
+        let page = if symbols {
+            Page::Symbols(id)
+        } else {
+            Page::Sessions(id)
+        };
+        self.show_page(Win::Main, page, tr!("Search symbols…"), out);
+    }
+
+    fn show_page(&mut self, win: Win, page: Page, title: Cow<'_, str>, out: &mut Effects) {
+        let current = self.windows.entry(win).or_default().palette.page;
         self.preview_theme(win, None, out);
         let close = current == Some(page)
             || (page == Page::Commands && current.is_some_and(|p| p != Page::Themes));
@@ -513,7 +560,7 @@ impl S {
                     tr!("Filter terminals or owners…")
                 }
                 Page::Worktrees(_) => tr!("Search worktrees…"),
-                _ => command.title(),
+                _ => title,
             };
             palette.show(page, title.into_owned(), page.rows(self, win));
             if let Page::Worktrees(_) = page
@@ -525,7 +572,6 @@ impl S {
         }
         self.windows.entry(win).or_default().palette = palette;
         out.push(Effect::RedrawShared);
-        true
     }
 
     pub(super) fn refresh_palettes(&mut self) {

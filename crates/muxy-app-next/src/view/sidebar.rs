@@ -11,11 +11,11 @@ use crate::state::{
 };
 use muxy_app_core::{
     Project, ProjectId,
-    settings::{HostFilter, ProjectOrder, SidebarCollapsedStyle},
+    settings::{ProjectOrder, SidebarCollapsedStyle},
 };
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui_next::{
-    Placement, Popover, Size, Status,
+    Size, Status,
     motion::Token,
     scroll_area,
     theme::{Colors, parse_hex},
@@ -115,11 +115,7 @@ pub(super) fn build(
         }
         if peek == Peek::Pinned {
             layer = layer.on_any_press(|d: &mut Desktop, _, p, tx| {
-                if p.y >= 0.0
-                    && (p.x > p.w || p.y > p.h)
-                    && !d.model.sidebar.menu.is_open()
-                    && !d.model.sidebar.filter
-                {
+                if p.y >= 0.0 && (p.x > p.w || p.y > p.h) && !d.model.sidebar.menu.is_open() {
                     act(d, Action::Dismiss, tx);
                 }
             });
@@ -279,8 +275,11 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
     if a.sidebar_footer_visible {
         let status = remote_status(s);
         let mut build = || footer(s, k, cx, stack, status);
-        let menu = s.sidebar.target == Some(MenuTarget::Extensions) && s.sidebar.menu.is_open();
-        let footer = if s.sidebar.filter || menu {
+        let menu = matches!(
+            s.sidebar.target,
+            Some(MenuTarget::Extensions | MenuTarget::Hosts)
+        ) && s.sidebar.menu.is_open();
+        let footer = if menu {
             build()
         } else {
             memo(
@@ -338,7 +337,12 @@ fn footer(
     }
     .items_center();
     if !s.settings.servers.is_empty() {
-        footer.push_child(filter(s, k, stack));
+        footer.push_child(menus::attach(
+            s,
+            stack,
+            icon(k, Icon::Filter, tr!("Servers")),
+            MenuTarget::Hosts,
+        ));
     }
     if wide {
         footer.push_child(el().grow(1.0));
@@ -521,49 +525,6 @@ fn add_project(k: &Kit, wide: bool) -> El {
             .radius(k.radius.md)
             .mx(m.space_4())
     }
-}
-
-fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
-    let m = *k.ext::<Metrics>();
-    let current = s.settings.appearance.sidebar_hosts;
-    let name = tr!("Servers");
-    let popup = s.sidebar.filter.then(|| {
-        let mut body = col().gap(m.space_2()).w_full();
-        let option = |name: Cow<'_, str>, checked, cmd| {
-            let mut item = Button::new(ButtonKind::Ghost, name);
-            if checked {
-                item = item.icon(Icon::Check);
-            }
-            item.build(k)
-                .w_full()
-                .on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, cmd, tx))
-        };
-        for (f, n) in [
-            (HostFilter::All, tr!("All Servers")),
-            (HostFilter::Online, tr!("Online Servers")),
-        ] {
-            body = body.child(option(n, current == f, Action::Filter(f)));
-        }
-        body = body.child(super::Divider::horizontal().build(k));
-        for id in s.known_servers() {
-            body = body.child(
-                option(server_name(s, id), s.server_shown(id), Action::Server(id))
-                    .key(format!("host-{id}")),
-            );
-        }
-        Popover {
-            name: &name,
-            placement: Placement::TopStart,
-            width: Some(m.menu_width()),
-            boundary: None,
-            body,
-        }
-    });
-    let trigger = icon(k, Icon::Filter, name.as_ref())
-        .on_press(|d: &mut Desktop| d.model.sidebar.filter = !d.model.sidebar.filter);
-    stack.popover("server-filter", trigger, popup, |d, _| {
-        d.model.sidebar.filter = false;
-    })
 }
 
 fn project(

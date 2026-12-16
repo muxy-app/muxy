@@ -75,6 +75,17 @@ impl S {
                 Some(Id::ReloadConfiguration) if self.quitting == Quitting::Idle => {
                     out.push(Effect::Reload(None));
                 }
+                Some(Id::NewBrowserTab) => {
+                    if let Some(id) = self.state.current_project_id() {
+                        let b = &self.settings.browser;
+                        let profile =
+                            (!b.default_profile.is_empty()).then(|| b.default_profile.clone());
+                        let pane = muxy_app_core::browser::BrowserPane::new(b.home_url(), profile);
+                        super::transact(out, super::Then::Changed, move |s| {
+                            s.open_browser(id, pane, true).map(drop)
+                        });
+                    }
+                }
                 Some(Id::ApplyLayout) => {
                     if let Some(id) = self.state.current_project_id() {
                         self.open_layouts(id, out);
@@ -126,7 +137,6 @@ impl S {
                     | Id::ManageExtensions
                     | Id::CreateExtension
                     | Id::NewWorktree
-                    | Id::NewBrowserTab
                     | Id::CheckForUpdates,
                 ) => out.push(Msg::Route(command.title().into_owned()).dispatch()),
                 Some(Id::Minimize) => out.push(Effect::Minimize),

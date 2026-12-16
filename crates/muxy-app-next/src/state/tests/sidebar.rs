@@ -178,7 +178,7 @@ fn filter_holds_peek_and_supports_multiple_changes_without_dismissing() {
     wait(&mut h, 350);
     h.click("server-filter");
     wait(&mut h, 350);
-    assert!(h.rt.state.model.sidebar.filter);
+    assert!(h.rt.state.model.sidebar.menu.is_open());
     h.rt.pointer_move(700.0, 100.0);
     wait(&mut h, 500);
     assert!(open(&h));
@@ -189,7 +189,7 @@ fn filter_holds_peek_and_supports_multiple_changes_without_dismissing() {
     }
     assert!(h.rt.state.model.state.current_project().is_none());
     input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
-    assert!(!h.rt.state.model.sidebar.filter);
+    assert!(!h.rt.state.model.sidebar.menu.is_open());
     h.rt.pointer_leave();
     wait(&mut h, 500);
     assert!(!open(&h));

@@ -10,6 +10,7 @@ use muxy_client::{ProxyCommand, RemoteEndpoint, SshTarget};
 use muxy_core::tr;
 use muxy_desktop_core::askpass::Passwords;
 use muxy_desktop_core::boot::{Target, Work, Worker, Workers};
+use muxy_desktop_core::diagnostics::event;
 use muxy_desktop_core::{diagnostics, proxy};
 use muxy_protocol::DeviceCredential;
 use rune::{AppHandle, Tx};
@@ -432,17 +433,14 @@ impl Runner {
             Effect::Save(edit) => return Some(self.save(edit, model, tx)),
             Effect::Timer(TimerKey::Diagnostics, _) if !diagnostics::enabled() => {}
             Effect::Timer(key, delay) => self.timer(key, delay, tx),
-            Effect::Trace(snapshot) => diagnostics::event(
+            Effect::Trace(s) => event(
                 "model.state",
-                format_args!(
-                    "project={:?} active={:?}",
-                    snapshot.project, snapshot.active
-                ),
+                format_args!("project={:?} active={:?}", s.project, s.active),
             ),
             Effect::AnimateLayout => tx.animated(),
             Effect::Activate(win) => win.activate(tx),
             Effect::OpenWindow(id) => {
-                crate::view::tab_window::open(model, id, self.handle.clone(), tx)
+                crate::view::tab_window::open(model, id, self.handle.clone(), tx);
             }
             Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }

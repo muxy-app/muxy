@@ -29,15 +29,14 @@ impl Command {
         let present = project.is_some_and(|p| p.status() != ProjectStatus::Missing);
         let available = project.is_some_and(|p| p.status() == ProjectStatus::Available);
         let tab = s.command_tab(win);
+        let split = present && tab.is_some_and(|t| t.panes.len() >= 2);
         let listed = present && tab.is_some_and(|t| !t.detached());
         let floating = tab.and_then(|t| t.window.as_ref()?.floating());
         let pane = s.active(win);
         let content = || pane.and_then(|p| s.state.pane(p)).map(|p| &p.content);
-        let terminal = || matches!(content(), Some(PaneContent::Terminal { .. }));
-        let can_close = |(t, p): (&Tab, &muxy_app_core::Project), scope| {
-            !p.closable_tabs(t.id, scope).is_empty()
-        };
-        let close = |scope| listed && tab.zip(project).is_some_and(|pair| can_close(pair, scope));
+        let terminal = matches!(content(), Some(PaneContent::Terminal { .. }));
+        let closable = tab.zip(project).filter(|_| listed);
+        let close = |scope| closable.is_some_and(|(t, p)| !p.closable_tabs(t.id, scope).is_empty());
         let resize = |edge| present && pane.is_some_and(|p| s.state.can_resize_pane(p, edge, 0.05));
         match id {
             I::NewTab | I::ExistingTerminals => present,
@@ -51,10 +50,8 @@ impl Command {
             | I::FocusPaneUp
             | I::FocusPaneDown
             | I::FocusNextPane
-            | I::FocusPreviousPane => present && tab.is_some_and(|t| t.panes.len() >= 2),
-            I::MovePaneToNewTab => {
-                present && tab.is_some_and(|t| t.detached() || t.panes.len() >= 2)
-            }
+            | I::FocusPreviousPane => split,
+            I::MovePaneToNewTab => split || present && tab.is_some_and(Tab::detached),
             I::NextProject | I::PreviousProject => s.navigation_projects().len() >= 2,
             I::NextTab | I::PreviousTab => s.navigation_tabs().len() >= 2,
             I::NewWorktree | I::SwitchWorktree | I::ToggleWorktrees => {
@@ -76,11 +73,9 @@ impl Command {
             | I::ScrollToTop
             | I::ResetFontSize
             | I::Copy
-            | I::Paste => terminal(),
-            I::MovePaneToNewWindow => {
-                present && tab.is_some_and(|t| !t.detached() || t.floating() || t.panes.len() >= 2)
-            }
-            I::FloatPane => present && terminal() && floating.is_none(),
+            | I::Paste => terminal,
+            I::MovePaneToNewWindow => listed || split || present && floating.is_some(),
+            I::FloatPane => present && terminal && floating.is_none(),
             I::DockFloatingTerminal => floating.is_some(),
             I::ShowFloatingTerminalInAllProjects => {
                 floating.is_some_and(|f| f.scope == FloatScope::Project)
@@ -131,7 +126,7 @@ impl S {
             .and_then(|p| self.state.project(p.parent_id.unwrap_or(p.id)))
             .is_some_and(|p| {
                 p.status() == ProjectStatus::Available
-                    && !self.state.server_requires_project(p.id)
+                    && self.tracks_worktrees(p.id)
                     && (include_hidden
                         || !self.settings.appearance.hidden_worktrees.contains(&p.id))
             })

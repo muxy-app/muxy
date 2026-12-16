@@ -181,11 +181,20 @@ impl S {
     fn present_dialog(&mut self, win: Win, out: &mut Effects) {
         use super::{EditError, Effect, Msg, messages::Answer};
         use crate::desktop::dispatch;
-        use muxy_ui_next::{Dialog, DialogAnswer};
+        use muxy_ui_next::DialogAnswer;
         let Some(ui) = self.windows.get_mut(&win) else {
             return;
         };
-        ui.prompts.retain(|(_,p)| !matches!(p,Prompt::Remove(id) | Prompt::ProjectName(id) if self.state.project(*id).is_none()));
+        ui.prompts.retain(|(_, p)| match p {
+            Prompt::Remove(id) | Prompt::ProjectName(id) | Prompt::NewWorkspace(Some(id)) => {
+                self.state.project(*id).is_some()
+            }
+            Prompt::RenameWorkspace(id) | Prompt::DeleteWorkspace(id) => {
+                self.state.workspace(*id).is_some()
+            }
+            Prompt::Server(id, _) => self.servers.contains_key(id),
+            _ => true,
+        });
         let front = ui.prompts.front();
         if ui.presented_tab == front.map(|(key, _)| *key)
             || (cfg!(target_os = "macos")
@@ -198,76 +207,18 @@ impl S {
         if ui.presented_tab.take().is_some() {
             ui.tab_dialog = muxy_ui_next::DialogState::default();
         }
-        let Some(&(key, ref prompt)) = front else {
+        let Some(&(key, _)) = front else {
             return;
         };
-        let dialog = match prompt {
-            Prompt::Background => Dialog::confirm(
-                tr!("Allow Muxy to Run in the Background?"),
-                tr!(
-                    "macOS ended your terminals when Muxy quit, because Muxy isn't allowed to run in the background. To keep them running, allow Muxy to run in the background in Login Items settings."
-                ),
-                tr!("Open Login Items"),
-                tr!("Not Now"),
-            ),
-            Prompt::Layout(change) => Dialog::confirm(
-                tr!("Apply Layout?"),
-                change.message.clone(),
-                tr!("Apply Layout"),
-                tr!("Cancel"),
-            )
-            .danger(),
-            Prompt::Remove(id) => {
-                let Some(p) = self.state.project(*id) else {
-                    return;
-                };
-                if p.parent_id.is_some() && p.status() != ProjectStatus::Available {
-                    Dialog::confirm(tr!("Remove Worktree?"),tr!("Remove “%@” from every client? Its folder is already gone. All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
-                } else {
-                    Dialog::confirm(tr!("Remove Project?"),tr!("Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
-                }
-            }
-            Prompt::Server(id, restart) => {
-                server_dialog(self.settings.server(*id).map(|e| e.name.as_str()), *restart)
-            }
-            Prompt::Create(path) | Prompt::CreatePicked(path, _) => Dialog::confirm(
-                tr!("Create Project Folder?"),
-                tr!(
-                    "Muxy will create \"%@\" and add it as a project.",
-                    path.display().to_string()
-                ),
-                tr!("Create & Add"),
-                tr!("Cancel"),
-            ),
-            Prompt::ProjectName(_) | Prompt::Rename(..) => {
-                let (label, title) = match prompt {
-                    Prompt::ProjectName(id) => (
-                        tr!("Rename Project"),
-                        self.state
-                            .project(*id)
-                            .map(|p| p.name.clone())
-                            .unwrap_or_default(),
-                    ),
-                    Prompt::Rename(_, title) => (tr!("Rename Tab"), title.clone()),
-                    _ => return,
-                };
-                let mut form = Dialog::form(label, tr!("Save"), tr!("Cancel"));
-                form.input = Some((title, String::new()));
-                out.push(Effect::FocusField("tab-dialog-input".into()));
-                form
-            }
-            Prompt::Close => {
-                let Some(r) = self
-                    .close_request
-                    .as_ref()
-                    .filter(|r| r.dialog == Some(key))
-                else {
-                    return;
-                };
-                r.confirmation()
-            }
-            Prompt::Recovery => return,
+        let Some(dialog) = self.dialog(key, &self.windows[&win].prompts[0].1) else {
+            return;
         };
+        let Some(ui) = self.windows.get_mut(&win) else {
+            return;
+        };
+        if dialog.input.is_some() {
+            out.push(Effect::FocusField("tab-dialog-input".into()));
+        }
         ui.presented_tab = Some(key);
         let parent = ui.parent.as_ref().filter(|_| dialog.input.is_none());
         if let Err(error) = ui.tab_dialog.present(dialog, parent, move |d, answer, tx| {
@@ -300,6 +251,91 @@ impl S {
             out.push(Msg::Answer(win, key, Answer::Cancel).dispatch());
             self.fail(error, out);
         }
+    }
+
+    fn dialog(
+        &self,
+        key: super::window::DialogId,
+        prompt: &Prompt,
+    ) -> Option<muxy_ui_next::Dialog> {
+        use muxy_ui_next::Dialog;
+        let form = |label: std::borrow::Cow<'_, str>, title| {
+            let mut form = Dialog::form(label, tr!("Save"), tr!("Cancel"));
+            form.input = Some((title, String::new()));
+            form
+        };
+        Some(match prompt {
+            Prompt::Background => Dialog::confirm(
+                tr!("Allow Muxy to Run in the Background?"),
+                tr!(
+                    "macOS ended your terminals when Muxy quit, because Muxy isn't allowed to run in the background. To keep them running, allow Muxy to run in the background in Login Items settings."
+                ),
+                tr!("Open Login Items"),
+                tr!("Not Now"),
+            ),
+            Prompt::Layout(change) => Dialog::confirm(
+                tr!("Apply Layout?"),
+                change.message.clone(),
+                tr!("Apply Layout"),
+                tr!("Cancel"),
+            )
+            .danger(),
+            Prompt::Remove(id) => {
+                let p = self.state.project(*id)?;
+                if p.parent_id.is_some() && p.status() != ProjectStatus::Available {
+                    Dialog::confirm(tr!("Remove Worktree?"),tr!("Remove “%@” from every client? Its folder is already gone. All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
+                } else {
+                    Dialog::confirm(tr!("Remove Project?"),tr!("Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
+                }
+            }
+            Prompt::Server(id, restart) => {
+                server_dialog(self.settings.server(*id).map(|e| e.name.as_str()), *restart)
+            }
+            Prompt::Create(path) | Prompt::CreatePicked(path, _) => Dialog::confirm(
+                tr!("Create Project Folder?"),
+                tr!(
+                    "Muxy will create \"%@\" and add it as a project.",
+                    path.display().to_string()
+                ),
+                tr!("Create & Add"),
+                tr!("Cancel"),
+            ),
+            Prompt::ProjectName(id) => {
+                let p = self.state.project(*id)?;
+                form(
+                    if p.parent_id.is_some() {
+                        tr!("Rename Worktree")
+                    } else {
+                        tr!("Rename Project")
+                    },
+                    p.name.clone(),
+                )
+            }
+            Prompt::Rename(_, title) => form(tr!("Rename Tab"), title.clone()),
+            Prompt::NewWorkspace(_) => form(tr!("New Workspace"), String::new()),
+            Prompt::RenameWorkspace(id) | Prompt::DeleteWorkspace(id) => {
+                let w = self.state.workspace(*id)?;
+                if matches!(prompt, Prompt::DeleteWorkspace(_)) {
+                    Dialog::confirm(
+                        tr!("Delete Workspace?"),
+                        tr!("Delete “%@”? Its projects will not be removed.", &w.name),
+                        tr!("Delete"),
+                        tr!("Cancel"),
+                    )
+                    .danger()
+                } else {
+                    form(tr!("Rename Workspace"), w.name.clone())
+                }
+            }
+            Prompt::Close => {
+                let r = self
+                    .close_request
+                    .as_ref()
+                    .filter(|r| r.dialog == Some(key))?;
+                r.confirmation()
+            }
+            Prompt::Recovery => return None,
+        })
     }
 }
 

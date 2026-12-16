@@ -526,10 +526,10 @@ fn terminal_menu_routes_clipboard_to_the_clicked_split_and_respects_mouse_report
     let mut h = window(h);
     let board = rune::clipboard::memory();
     h.rt.use_clipboard(&board);
-    let (x, y) = h.rt.find(&format!("grid-{left}")).expect("split");
+    let point = h.rt.find(&format!("grid-{left}")).expect("split");
     let open = |h: &mut Headless| {
-        h.rt.secondary_down(x, y);
-        h.rt.secondary_up(x, y);
+        h.rt.secondary_down(point.0, point.1);
+        h.rt.secondary_up(point.0, point.1);
         h.frame(Duration::from_millis(350));
         h.rt.state.model.windows[&Win::Main].pane_menu.is_open()
     };

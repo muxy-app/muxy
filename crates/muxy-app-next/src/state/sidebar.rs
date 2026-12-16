@@ -1,4 +1,4 @@
-use super::sidebar_peek::Peek;
+use super::{projects::Prompt, sidebar_peek::Peek};
 use muxy_app_core::settings::SidebarCollapsedStyle;
 use std::collections::HashSet;
 
@@ -8,6 +8,7 @@ pub(crate) enum MenuTarget {
     Server(ServerId),
     Add(ServerId),
     Sort,
+    Hosts,
     Extensions,
     Workspace,
 }
@@ -27,7 +28,6 @@ pub(crate) struct Sidebar {
     pub peek: Peek,
     pub menu: muxy_ui_next::MenuState,
     pub target: Option<MenuTarget>,
-    pub filter: bool,
     pub dragging: bool,
     pub drop_target: Option<ProjectId>,
     pub resize: Option<f32>,
@@ -43,6 +43,11 @@ pub(crate) enum Action {
     Folder(ServerId),
     ConfirmServer(ServerId, bool),
     Rename(ProjectId),
+    Sessions(ProjectId),
+    Symbols(ProjectId),
+    NewWorkspace(Option<ProjectId>),
+    RenameWorkspace(WorkspaceId),
+    DeleteWorkspace(WorkspaceId),
     Toggle,
     Resize(f32),
     Filter(HostFilter),
@@ -168,22 +173,24 @@ impl S {
         if self.quitting != Quitting::Idle {
             return;
         }
-        if let Action::Hover(edge, inside) = action {
-            return self.peek_hover(edge, inside, out);
-        }
         let previous = self.settings.appearance.clone();
         let select = |id| Msg::Project(Win::Main, ProjectCmd::Select(id)).dispatch();
+        let mut ask = |prompt| {
+            self.ask(Win::Main, prompt);
+        };
         match action {
-            Action::Hover(..) => return,
+            Action::Hover(edge, inside) => return self.peek_hover(edge, inside, out),
             Action::Folder(id) => {
                 self.open_folders(Win::Main, id, false, out);
             }
-            Action::Rename(id) => {
-                self.ask(Win::Main, super::projects::Prompt::ProjectName(id));
+            Action::Sessions(id) | Action::Symbols(id) => {
+                self.project_choices(id, matches!(action, Action::Symbols(_)), out);
             }
-            Action::ConfirmServer(id, restart) => {
-                self.ask(Win::Main, super::projects::Prompt::Server(id, restart));
-            }
+            Action::Rename(id) => ask(Prompt::ProjectName(id)),
+            Action::ConfirmServer(id, restart) => ask(Prompt::Server(id, restart)),
+            Action::NewWorkspace(project) => ask(Prompt::NewWorkspace(project)),
+            Action::RenameWorkspace(id) => ask(Prompt::RenameWorkspace(id)),
+            Action::DeleteWorkspace(id) => ask(Prompt::DeleteWorkspace(id)),
             Action::Dismiss => self.set_peek(Peek::Hidden, out),
             Action::Resize(width) => self.settings.appearance.sidebar_expanded_width = Some(width),
             Action::Toggle => {
@@ -204,7 +211,6 @@ impl S {
                     out.push(Effect::AnimateLayout);
                 }
                 self.sidebar.menu.close();
-                self.sidebar.filter = false;
             }
             Action::Filter(filter) => self.settings.appearance.sidebar_hosts = filter,
             Action::Server(id) => {

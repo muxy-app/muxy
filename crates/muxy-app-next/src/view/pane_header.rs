@@ -452,13 +452,9 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
 }
 
 pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>) {
-    use muxy_app_core::{ProjectStatus, TabPlace};
+    use muxy_app_core::TabPlace;
     use muxy_core::shortcuts::ShortcutId as Id;
-    use muxy_ui_next::{
-        Menu,
-        MenuEntry::{Item, Separator},
-        MenuItem,
-    };
+    use muxy_ui_next::Menu;
     let Some(ui) = model.windows.get(&win).filter(|ui| ui.pane_menu.is_open()) else {
         return;
     };
@@ -470,6 +466,60 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
     };
     let Some(owner) = model.state.pane_project(id) else {
         return;
+    };
+    let floating = tab.floating();
+    let proxy = model.state.pane(id).is_some_and(|p| p.proxy);
+    let setup = !proxy && model.proxy.is_none();
+    let entries = pane_items(model, owner, tab, id, setup, proxy);
+    let menu = Menu {
+        key: "pane-menu",
+        name: &tr!("Terminal"),
+        context: true,
+        entries,
+    };
+    stack.menu(
+        menu,
+        rune::el(),
+        &ui.pane_menu,
+        move |d| &mut d.model.windows.entry(win).or_default().pane_menu,
+        move |d, action, tx| {
+            if d.model.active(win) == Some(id) {
+                tx.focus(format!("pane-{id}"), false);
+                if action == "proxy" {
+                    let msg = if setup {
+                        Msg::Route(tr!("Proxy").into_owned())
+                    } else {
+                        Msg::Session(win, SessionCmd::Restart(id, !proxy))
+                    };
+                    dispatch(d, msg, tx);
+                } else if floating && action == Id::MoveTabToMainWindow.name() {
+                    tx.dispatch_action(Id::DockFloatingTerminal.name());
+                } else if action == Id::SelectCommandOutput.name() {
+                    let cmd = SessionCmd::SelectOutput(id, row);
+                    dispatch(d, Msg::Session(win, cmd), tx);
+                } else if let Ok(p) = action.parse() {
+                    dispatch(d, Msg::Tab(win, Moving::Pane(id).to(TabPlace::end(p))), tx);
+                } else {
+                    tx.dispatch_action(action);
+                }
+            }
+        },
+    );
+}
+
+fn pane_items(
+    model: &S,
+    owner: &muxy_app_core::Project,
+    tab: &Tab,
+    id: PaneId,
+    setup: bool,
+    proxy: bool,
+) -> Vec<muxy_ui_next::MenuEntry> {
+    use muxy_app_core::ProjectStatus;
+    use muxy_core::shortcuts::ShortcutId as Id;
+    use muxy_ui_next::{
+        MenuEntry::{Item, Separator},
+        MenuItem,
     };
     let split = tab.panes.len() > 1;
     let missing = owner.status() == ProjectStatus::Missing;
@@ -539,8 +589,6 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
     if !missing {
         entries.extend(super::tab_menu::destinations(model, owner, "projects"));
     }
-    let proxy = model.state.pane(id).is_some_and(|p| p.proxy);
-    let setup = !proxy && model.proxy.is_none();
     let mut restart = MenuItem::new(
         "proxy",
         if setup {
@@ -562,39 +610,5 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
             !missing && (!tab.pinned || split),
         ),
     ]);
-    let floating = float.is_some();
-    let menu = Menu {
-        key: "pane-menu",
-        name: &tr!("Terminal"),
-        context: true,
-        entries,
-    };
-    stack.menu(
-        menu,
-        rune::el(),
-        &ui.pane_menu,
-        move |d| &mut d.model.windows.entry(win).or_default().pane_menu,
-        move |d, action, tx| {
-            if d.model.active(win) == Some(id) {
-                tx.focus(format!("pane-{id}"), false);
-                if action == "proxy" {
-                    let msg = if setup {
-                        Msg::Route(tr!("Proxy").into_owned())
-                    } else {
-                        Msg::Session(win, SessionCmd::Restart(id, !proxy))
-                    };
-                    dispatch(d, msg, tx);
-                } else if floating && action == Id::MoveTabToMainWindow.name() {
-                    tx.dispatch_action(Id::DockFloatingTerminal.name());
-                } else if action == Id::SelectCommandOutput.name() {
-                    let cmd = SessionCmd::SelectOutput(id, row);
-                    dispatch(d, Msg::Session(win, cmd), tx);
-                } else if let Ok(p) = action.parse() {
-                    dispatch(d, Msg::Tab(win, Moving::Pane(id).to(TabPlace::end(p))), tx);
-                } else {
-                    tx.dispatch_action(action);
-                }
-            }
-        },
-    );
+    entries
 }

@@ -184,6 +184,7 @@ pub(crate) struct Status {
     request: u64,
     pub(crate) revision: u64,
     pub(crate) has_layouts: bool,
+    non_repository: Option<ProjectId>,
     pub(crate) summary: Option<GitSummary>,
     pub(crate) pr: Option<Result<Option<Box<GitPullRequest>>, ()>>,
     pub(crate) progress: Option<String>,
@@ -246,6 +247,7 @@ impl Status {
                 if self.summary.as_ref().map(|s| &s.branch) != summary.as_ref().map(|s| &s.branch) {
                     self.pr = None;
                 }
+                self.non_repository = self.owner.filter(|_| summary.is_none()).map(|o| o.1);
                 self.summary = summary;
                 if self.summary.is_some() && !self.dirty {
                     out.push(epoch.send(Work::Git(GitRequest {
@@ -314,6 +316,16 @@ impl S {
             })));
             out.push(Effect::RedrawShared);
         }
+    }
+
+    pub(crate) fn tracks_worktrees(&self, id: ProjectId) -> bool {
+        !self.state.server_requires_project(id)
+            && (self.status.non_repository != Some(id)
+                || self
+                    .state
+                    .projects()
+                    .iter()
+                    .any(|p| p.parent_id == Some(id)))
     }
 
     pub(crate) fn server_controls(&self, id: ServerId) -> (bool, bool) {

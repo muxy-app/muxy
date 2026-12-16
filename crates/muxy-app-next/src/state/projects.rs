@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use muxy_app_core::{AppState, ProjectId, ProjectStatus, ServerId, backup, settings::Settings};
+use muxy_app_core::{
+    AppState, ProjectId, ProjectStatus, ServerId, WorkspaceId, backup, settings::Settings,
+};
 use muxy_core::{files::canonicalize, paths::path_eq, tr};
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::ProjectPatch;
@@ -11,6 +13,9 @@ use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
     Background,
+    NewWorkspace(Option<ProjectId>),
+    RenameWorkspace(WorkspaceId),
+    DeleteWorkspace(WorkspaceId),
     Layout(Box<super::layouts::Replacement>),
     Rename(muxy_app_core::TabId, String),
     Close,
@@ -264,6 +269,27 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
+            (Prompt::NewWorkspace(project), Answer::Name(name)) => {
+                super::transact(out, Then::Changed, move |s| {
+                    let id = s.create_workspace(name.trim())?;
+                    if let Some(project) = project {
+                        s.set_workspace_member(id, project, true)
+                    } else {
+                        s.select_workspace(Some(id))
+                    }
+                });
+                if project.is_none() {
+                    self.sidebar_action(super::sidebar::Action::Focus(None), out);
+                }
+            }
+            (Prompt::RenameWorkspace(id), Answer::Name(name)) => {
+                super::transact(out, Then::Changed, move |s| {
+                    s.rename_workspace(id, name.trim())
+                });
+            }
+            (Prompt::DeleteWorkspace(id), Answer::Confirm) => {
+                super::transact(out, Then::Changed, move |s| s.delete_workspace(id));
+            }
             (Prompt::ProjectName(id), Answer::Name(name)) => {
                 self.project_command(win, ProjectCmd::Edit(id, ProjectPatch::Name(name)), out);
             }

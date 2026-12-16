@@ -254,12 +254,13 @@ impl S {
         action: Id,
         out: &mut Effects,
     ) {
-        let Some(Page::Worktrees(parent)) = self.windows.get(&win).and_then(|ui| ui.palette.page)
-        else {
-            return;
-        };
         let Some(p) = self.state.project(id) else {
             return;
+        };
+        let parent = match self.windows.get(&win).and_then(|ui| ui.palette.page) {
+            Some(Page::Worktrees(parent)) => parent,
+            None => p.parent_id.unwrap_or(id),
+            _ => return,
         };
         if self.worktree_pending(id, parent).is_some() {
             return;

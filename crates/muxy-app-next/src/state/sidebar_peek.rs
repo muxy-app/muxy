@@ -55,7 +55,6 @@ impl S {
             || ui.tab_menu.is_open()
             || self.gesture.is_some()
             || self.sidebar.menu.is_open()
-            || self.sidebar.filter
             || self.sidebar.dragging;
         let next = match self.sidebar.peek {
             Peek::Arming if !held && ui.active && self.settings.appearance.sidebar_auto_hide => {

@@ -3,7 +3,9 @@ use super::{
     ProjectStatus, S, ServerId, ServerStatus, Win, dispatch, parse_hex, tr,
 };
 use crate::state::{messages::ServerCmd, tabs::TabCmd};
-use muxy_app_core::PROJECT_COLORS;
+use Msg::Sidebar;
+use muxy_app_core::{PROJECT_COLORS, settings::HostFilter};
+use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_protocol::ProjectPatch;
 use muxy_ui_next::{
     Menu,
@@ -12,6 +14,15 @@ use muxy_ui_next::{
 };
 
 pub(super) fn open(d: &mut Desktop, target: MenuTarget, point: Option<rune::PointerPress>) {
+    let state = &d.model.state;
+    if let MenuTarget::Project(id, child) = target
+        && state.project(id).is_none_or(|p| {
+            p.status() != ProjectStatus::Available
+                && (state.server_requires_project(id) || child && p.parent_id.is_none())
+        })
+    {
+        return;
+    }
     d.model.sidebar.target = Some(target);
     d.model.sidebar.menu.open(point);
 }
@@ -26,6 +37,7 @@ pub(super) fn attach(
         MenuTarget::Project(id, child) => (format!("project-{id}-{child}"), tr!("Project")),
         MenuTarget::Extensions => ("sidebar-extensions".into(), tr!("Extensions")),
         MenuTarget::Workspace => ("workspace-filter".into(), tr!("Workspaces")),
+        MenuTarget::Hosts => ("server-filter".into(), tr!("Servers")),
         MenuTarget::Sort => ("project-sort".into(), tr!("Sort Projects")),
         MenuTarget::Server(id) => (format!("server-{id}"), tr!("Server")),
         MenuTarget::Add(id) => (format!("add-project-{id}"), tr!("Add Project")),
@@ -49,9 +61,9 @@ pub(super) fn attach(
                 .on_press(move |d: &mut Desktop| open(d, target, None))
         };
     }
-    let mut actions = Actions::default();
-    let entries = actions.entries(s, target);
-    let actions = std::rc::Rc::new(std::cell::RefCell::new(actions.0));
+    let mut actions = Actions(s, std::collections::HashMap::new());
+    let entries = actions.entries(target);
+    let actions = std::rc::Rc::new(std::cell::RefCell::new(actions.1));
     stack.menu(
         Menu {
             key: &key,
@@ -64,36 +76,74 @@ pub(super) fn attach(
         |d| &mut d.model.sidebar.menu,
         move |d, key, tx| {
             if let Some(msg) = actions.borrow_mut().remove(key) {
+                if matches!(msg, Sidebar(Action::Server(_))) {
+                    open(d, target, None);
+                }
                 dispatch(d, msg, tx);
             }
         },
     )
 }
 
-#[derive(Default)]
-struct Actions(std::collections::HashMap<String, Msg>);
+struct Actions<'a>(&'a S, std::collections::HashMap<String, Msg>);
 
-impl Actions {
+impl Actions<'_> {
     fn item(&mut self, label: impl Into<String>, msg: Msg) -> MenuItem {
-        let key = if matches!(msg, Msg::Tab(_, TabCmd::In(_))) {
-            "new-terminal".into()
-        } else {
-            self.0.len().to_string()
+        let s = self.0;
+        let current = s.state.current_project_id();
+        let shortcut = match &msg {
+            Msg::Command(_, cmd) => cmd.shortcut,
+            Sidebar(Action::Folder(server))
+                if s.state
+                    .current_project()
+                    .map_or_else(ServerId::local, |p| p.server_id)
+                    == *server =>
+            {
+                Some(Id::AddProject)
+            }
+            Sidebar(Action::Focus(id)) if id.is_none() || *id == s.current_parent() => {
+                Some(Id::ToggleProjectFocus)
+            }
+            Sidebar(Action::NewWorkspace(None)) => Some(Id::NewWorkspace),
+            Sidebar(Action::Sessions(_)) => Some(Id::ExistingTerminals),
+            Sidebar(Action::Worktrees(id)) if Some(*id) == s.current_parent() => {
+                Some(Id::ToggleWorktrees)
+            }
+            Sidebar(Action::Rename(id)) if Some(*id) == current => Some(Id::RenameProject),
+            Msg::Layouts(id) if Some(*id) == current => Some(Id::ApplyLayout),
+            Msg::Tab(_, TabCmd::In(id)) if Some(*id) == current => Some(Id::NewTab),
+            Msg::Project(_, ProjectCmd::RevealPath(id)) if Some(*id) == current => {
+                Some(Id::RevealProject)
+            }
+            Msg::Project(_, ProjectCmd::CopyPath(id)) if Some(*id) == current => {
+                Some(Id::CopyProjectPath)
+            }
+            Msg::Project(_, ProjectCmd::Remove(id)) if Some(*id) == current => {
+                Some(Id::RemoveProject)
+            }
+            _ => None,
         };
-        self.0.insert(key.clone(), msg);
-        MenuItem::new(key, label)
+        let key = match msg {
+            Msg::Tab(_, TabCmd::In(_)) => "new-terminal".into(),
+            Sidebar(Action::Server(id)) => format!("host-{id}"),
+            _ => shortcut.map_or_else(|| self.1.len().to_string(), |id| id.name().to_owned()),
+        };
+        self.1.insert(key.clone(), msg);
+        let mut item = MenuItem::new(key, label);
+        item.shortcut = shortcut
+            .and_then(|id| s.settings.keymap.chord(id))
+            .map(ToString::to_string);
+        item
     }
 
     fn check(&mut self, name: impl Into<String>, action: Action, on: bool) -> MenuEntry {
-        let mut item = self.item(name, Msg::Sidebar(action));
+        let mut item = self.item(name, Sidebar(action));
         item.mark = Some(MenuMark::Check(on));
         Item(item)
     }
 
     fn add(&mut self, s: &S, id: ServerId) -> Vec<MenuEntry> {
-        let mut menu = vec![Item(
-            self.item(tr!("Folder…"), Msg::Sidebar(Action::Folder(id))),
-        )];
+        let mut menu = vec![Item(self.item(tr!("Folder…"), Sidebar(Action::Folder(id))))];
         let mut removed = MenuItem::new("removed", tr!("Recently Removed"));
         for (i, p) in s.state.removed_projects().iter().enumerate() {
             if p.server_id == id
@@ -110,12 +160,13 @@ impl Actions {
             }
         }
         if !removed.submenu.is_empty() {
-            menu.push(Item(removed));
+            menu.extend([Separator, Item(removed)]);
         }
         menu
     }
 
-    fn entries(&mut self, s: &S, target: MenuTarget) -> Vec<MenuEntry> {
+    fn entries(&mut self, target: MenuTarget) -> Vec<MenuEntry> {
+        let s = self.0;
         let a = &s.settings.appearance;
         let mut items = Vec::new();
         match target {
@@ -135,6 +186,24 @@ impl Actions {
                     }
                 }
             }
+            MenuTarget::Hosts => {
+                for (id, name, icon) in [
+                    (HostFilter::All, tr!("All Servers"), Icon::Layers),
+                    (HostFilter::Online, tr!("Online Servers"), Icon::Activity),
+                ] {
+                    let mut row = self.item(name, Sidebar(Action::Filter(id)));
+                    row.mark = Some(MenuMark::Check(a.sidebar_hosts == id));
+                    row.icon = Some(icon);
+                    items.push(Item(row));
+                }
+                items.push(Separator);
+                for id in s.known_servers() {
+                    let mut row = self.item(super::server_name(s, id), Sidebar(Action::Server(id)));
+                    row.mark = Some(MenuMark::Checkbox(s.server_shown(id)));
+                    row.icon = Some(Icon::Server);
+                    items.push(Item(row));
+                }
+            }
             MenuTarget::Sort => {
                 for (name, order) in [
                     (tr!("Manual Order"), ProjectOrder::Manual),
@@ -151,29 +220,7 @@ impl Actions {
                 }
             }
             MenuTarget::Add(id) => return self.add(s, id),
-            MenuTarget::Workspace => {
-                let checked = |id| !a.sidebar_focus && s.state.window().workspace == id;
-                items.push(self.check(tr!("All Projects"), Action::Workspace(None), checked(None)));
-                for w in s.state.workspaces() {
-                    items.push(self.check(
-                        &w.name,
-                        Action::Workspace(Some(w.id)),
-                        checked(Some(w.id)),
-                    ));
-                }
-                if let Some(p) = s.state.current_project() {
-                    items.push(self.check(
-                        tr!("Focus Current Project"),
-                        Action::Focus(s.current_parent()),
-                        a.sidebar_focus,
-                    ));
-                    if a.sidebar_focus {
-                        let mut add = MenuItem::new("add", tr!("Add Project"));
-                        add.submenu = self.add(s, p.server_id);
-                        items.push(Item(add));
-                    }
-                }
-            }
+            MenuTarget::Workspace => return self.workspaces(s),
             MenuTarget::Server(id) => {
                 items.push(Item(
                     self.item(tr!("New Tab"), Msg::Tab(Win::Main, TabCmd::Home(id, None))),
@@ -184,12 +231,12 @@ impl Actions {
                     if s.settings.server(id).is_none_or(|e| e.paired.is_none()) {
                         items.push(Item(self.item(
                             tr!("Restart Server…"),
-                            Msg::Sidebar(Action::ConfirmServer(id, true)),
+                            Sidebar(Action::ConfirmServer(id, true)),
                         )));
                     }
                     items.push(Item(self.item(
                         tr!("Stop Server…"),
-                        Msg::Sidebar(Action::ConfirmServer(id, false)),
+                        Sidebar(Action::ConfirmServer(id, false)),
                     )));
                 } else {
                     let mut connect =
@@ -204,64 +251,70 @@ impl Actions {
         items
     }
 
-    fn project(&mut self, s: &S, id: super::ProjectId, child: bool) -> Vec<MenuEntry> {
+    fn workspaces(&mut self, s: &S) -> Vec<MenuEntry> {
         let a = &s.settings.appearance;
+        let mut items = Vec::new();
+
+        let checked = |id| !a.sidebar_focus && s.state.window().workspace == id;
+        items.push(self.check(tr!("All Projects"), Action::Workspace(None), checked(None)));
+        for w in s.state.workspaces() {
+            items.push(self.check(&w.name, Action::Workspace(Some(w.id)), checked(Some(w.id))));
+        }
+        if s.current_parent().is_some() {
+            items.push(Separator);
+            items.push(self.check(
+                tr!("Focus Current Project"),
+                Action::Focus(s.current_parent()),
+                a.sidebar_focus,
+            ));
+        }
+        if a.sidebar_focus {
+            let mut add = MenuItem::new("add", tr!("Add Project"));
+            add.submenu = self.add(
+                s,
+                s.state
+                    .current_project()
+                    .map_or_else(ServerId::local, |p| p.server_id),
+            );
+            items.extend([Separator, Item(add)]);
+        }
+        items.extend([
+            Separator,
+            Item(self.item(tr!("New Workspace…"), Sidebar(Action::NewWorkspace(None)))),
+        ]);
+        if let Some(w) = s.state.active_workspace() {
+            items.push(Item(self.item(
+                tr!("Rename Workspace…"),
+                Sidebar(Action::RenameWorkspace(w.id)),
+            )));
+            items.push(Item(self.item(
+                tr!("Delete Workspace…"),
+                Sidebar(Action::DeleteWorkspace(w.id)),
+            )));
+        }
+        items
+    }
+
+    fn project(&mut self, s: &S, id: super::ProjectId, child: bool) -> Vec<MenuEntry> {
         let mut items = Vec::new();
         let Some(p) = s.state.project(id) else {
             return items;
         };
-        if p.status() == ProjectStatus::Available {
-            items.push(Item(self.item(
-                tr!("New Terminal Tab"),
-                Msg::Tab(Win::Main, TabCmd::In(id)),
-            )));
-            items.push(Item(self.item(tr!("Apply Layout…"), Msg::Layouts(id))));
+        let primary = child && p.parent_id.is_none();
+        let available = p.status() == ProjectStatus::Available;
+        if available {
+            items.extend([
+                Item(self.item(tr!("New Terminal Tab"), Msg::Tab(Win::Main, TabCmd::In(id)))),
+                Item(self.item(tr!("Existing Terminals…"), Sidebar(Action::Sessions(id)))),
+                Item(self.item(tr!("Apply Layout…"), Msg::Layouts(id))),
+            ]);
             if !child {
-                let (name, focus) = if a.sidebar_focus {
-                    (tr!("Show All Projects"), None)
-                } else {
-                    (tr!("Focus Project"), Some(id))
-                };
-                items.push(Item(self.item(name, Msg::Sidebar(Action::Focus(focus)))));
-                items.push(Separator);
-                items.push(Item(
-                    self.item(tr!("Rename…"), Msg::Sidebar(Action::Rename(id))),
-                ));
-                let mut colors = MenuItem::new("colors", tr!("Color"));
-                for (name, hex) in PROJECT_COLORS {
-                    let mut item = self.item(
-                        muxy_core::l10n::translate(name),
-                        project(ProjectCmd::Edit(id, ProjectPatch::Color(hex.into()))),
-                    );
-                    item.mark = parse_hex(hex).map(MenuMark::Swatch);
-                    item.icon = (hex == p.color.as_str()).then_some(Icon::Check);
-                    colors.submenu.push(Item(item));
-                }
-                items.push(Item(colors));
-                if p.logo.is_some() {
-                    items.push(Item(self.item(
-                        tr!("Remove Logo"),
-                        project(ProjectCmd::Edit(id, ProjectPatch::Logo(None))),
-                    )));
-                }
-                if !s.state.workspaces().is_empty() {
-                    let mut spaces = MenuItem::new("spaces", tr!("Workspaces"));
-                    for w in s.state.workspaces() {
-                        spaces.submenu.push(self.check(
-                            &w.name,
-                            Action::Member(w.id, id),
-                            w.projects.contains(&id),
-                        ));
-                    }
-                    items.push(Item(spaces));
-                }
-                if !s.state.server_requires_project(id) {
-                    items.push(self.check(
-                        tr!("Show Worktrees"),
-                        Action::Worktrees(id),
-                        s.trees_visible(id),
-                    ));
-                }
+                self.parent(s, p, &mut items);
+            } else if !primary {
+                items.extend([
+                    Separator,
+                    Item(self.item(tr!("Rename Worktree…"), Sidebar(Action::Rename(id)))),
+                ]);
             }
             items.push(Separator);
             if p.server_id.is_local() {
@@ -274,14 +327,104 @@ impl Actions {
                 self.item(tr!("Copy Path"), project(ProjectCmd::CopyPath(id))),
             ));
         }
-        if !child && !s.state.server_requires_project(id) {
-            items.push(Item(
-                self.item(tr!("Remove Project…"), project(ProjectCmd::Remove(id))),
-            ));
+        if !primary && !s.state.server_requires_project(id) {
+            if available {
+                items.push(Separator);
+            }
+            let remove = if !child {
+                self.item(tr!("Remove Project…"), project(ProjectCmd::Remove(id)))
+            } else if available {
+                self.item(
+                    tr!("Remove Worktree and Files…"),
+                    Msg::Worktree(Win::Main, id, Id::RemoveProject),
+                )
+            } else {
+                self.item(tr!("Remove Worktree…"), project(ProjectCmd::Remove(id)))
+            };
+            items.push(Item(remove));
         }
         items
     }
+
+    fn parent(&mut self, s: &S, p: &muxy_app_core::Project, items: &mut Vec<MenuEntry>) {
+        let id = p.id;
+        let (name, focus) = if s.settings.appearance.sidebar_focus {
+            (
+                s.state
+                    .active_workspace()
+                    .map_or_else(|| tr!("Show All Projects"), |w| tr!("Show “%@”", &w.name)),
+                None,
+            )
+        } else {
+            (tr!("Focus Project"), Some(id))
+        };
+        items.extend([
+            Separator,
+            Item(self.item(name, Sidebar(Action::Focus(focus)))),
+            Separator,
+            Item(self.item(tr!("Rename…"), Sidebar(Action::Rename(id)))),
+        ]);
+        let mut icons = MenuItem::new("icons", tr!("Icon"));
+        if muxy_ui_next::symbols::PROJECT_ICONS {
+            icons.submenu.push(Item(
+                self.item(tr!("Choose Icon…"), Sidebar(Action::Symbols(id))),
+            ));
+        }
+        icons.submenu.push(Item(
+            self.item(tr!("Set Logo…"), project(ProjectCmd::PickLogo(id))),
+        ));
+        if p.logo.is_some() {
+            icons.submenu.push(Item(self.item(
+                tr!("Remove Logo"),
+                project(ProjectCmd::Edit(id, ProjectPatch::Logo(None))),
+            )));
+        }
+        let mut colors = MenuItem::new("colors", tr!("Color"));
+        for (name, hex) in PROJECT_COLORS {
+            let mut item = self.item(
+                muxy_core::l10n::translate(name),
+                project(ProjectCmd::Edit(id, ProjectPatch::Color(hex.into()))),
+            );
+            item.mark = parse_hex(hex).map(MenuMark::Swatch);
+            item.icon = (hex == p.color.as_str()).then_some(Icon::Check);
+            colors.submenu.push(Item(item));
+        }
+        let mut spaces = MenuItem::new("spaces", tr!("Workspaces"));
+        for w in s.state.workspaces() {
+            spaces.submenu.push(self.check(
+                &w.name,
+                Action::Member(w.id, id),
+                w.projects.contains(&id),
+            ));
+        }
+        if !spaces.submenu.is_empty() {
+            spaces.submenu.push(Separator);
+        }
+        spaces.submenu.push(Item(self.item(
+            tr!("New Workspace…"),
+            Sidebar(Action::NewWorkspace(Some(id))),
+        )));
+        items.extend([Item(icons), Item(colors), Item(spaces)]);
+        if s.tracks_worktrees(id) {
+            let mut trees = MenuItem::new("worktrees", tr!("Worktrees"));
+            let on = s.trees_visible(id);
+            trees
+                .submenu
+                .push(self.check(tr!("Show Worktrees"), Action::Worktrees(id), on));
+            if on {
+                trees.submenu.extend([
+                    Separator,
+                    Item(self.item(
+                        tr!("New Worktree…"),
+                        Msg::Worktree(Win::Main, id, Id::NewWorktree),
+                    )),
+                ]);
+            }
+            items.extend([Separator, Item(trees)]);
+        }
+    }
 }
+
 fn project(cmd: ProjectCmd) -> Msg {
     Msg::Project(Win::Main, cmd)
 }
