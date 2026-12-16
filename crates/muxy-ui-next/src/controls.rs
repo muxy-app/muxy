@@ -241,7 +241,7 @@ impl Button {
             )
             .children(shortcut.map(|key| {
                 Text::Button
-                    .truncated(k, crate::keybinding::shortcut(key))
+                    .truncated(k, key)
                     .font(m.popover_text(k.ty.small_medium))
                     .color(hint)
             }))
