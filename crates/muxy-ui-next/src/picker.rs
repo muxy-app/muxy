@@ -683,7 +683,10 @@ impl Picker<'_> {
             let glyph = memo(&item.id, (size.to_bits(), color), || {
                 let mut glyph = rune::el().size(size, size);
                 if let Some(image) = crate::system_symbol(name, size) {
+                    let (width, height) = image.size();
+                    let points = |n| f32::from(u16::try_from(n).unwrap_or_default()) / 2.0;
                     glyph = glyph
+                        .size(points(width), points(height))
                         .pixels_fit(&image, rune::SurfaceFit::Fit)
                         .pixels_tint(color);
                 }
