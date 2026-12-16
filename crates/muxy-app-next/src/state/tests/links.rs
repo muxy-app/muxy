@@ -130,7 +130,10 @@ fn rejected_osc8_keeps_selection_and_program_reporting() {
     let mut h = focused();
     selection::show(&mut h, 1, &["alpha"]);
     let (x, y) = grid_origin(&h);
-    for reporting in [false, true] {
+    for (reporting, uri) in [
+        (false, "javascript:alert(1)"),
+        (true, "file://remote/etc/hosts"),
+    ] {
         input::modes(
             &mut h,
             muxy_protocol::InputModes {
@@ -141,17 +144,7 @@ fn rejected_osc8_keeps_selection_and_program_reporting() {
         let Some(Screen::Live(_, t)) = &mut runtime(&mut h).screen else {
             unreachable!()
         };
-        t.grid.links.replace(
-            1,
-            vec![link(
-                0,
-                if reporting {
-                    "file://remote/etc/hosts"
-                } else {
-                    "javascript:alert(1)"
-                },
-            )],
-        );
+        t.grid.links.replace(1, vec![link(0, uri)]);
         h.rt.physical_input(PhysicalInput::Modifiers(Mods::CMD));
         for _ in 0..2 {
             h.rt.pointer_down(x + 2.0, y + 2.0);

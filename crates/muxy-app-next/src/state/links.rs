@@ -14,7 +14,7 @@ use muxy_protocol::Run;
 use rune::Mods;
 
 use super::{Effect, Effects, Msg, S, messages::Damage};
-use crate::desktop::{Desktop, dispatch};
+use crate::desktop::{Desktop, post};
 
 pub(crate) type Span = (isize, Range<u16>);
 type Choice = (String, Vec<Span>);
@@ -64,6 +64,9 @@ impl Line {
         let mut value = word
             .trim_start_matches(['(', '[', '<', '"', '\''])
             .trim_end_matches(['.', ',', ';', '!', '"', '\'', '>']);
+        if value.len() > muxy_protocol::MAX_LINK_URI {
+            return None;
+        }
         while let Some(close @ (')' | ']' | '}')) = value.chars().next_back() {
             let open = match close {
                 ')' => '(',
@@ -76,7 +79,7 @@ impl Line {
             value = &value[..value.len() - 1];
         }
         let range = self.text.substr_range(value)?;
-        if !range.contains(&byte) || value.len() > muxy_protocol::MAX_LINK_URI {
+        if !range.contains(&byte) {
             return None;
         }
         let mut spans: Vec<Span> = vec![];
@@ -176,16 +179,14 @@ pub(super) fn candidates(grid: &RunGrid, point: Point) -> Option<Vec<Choice>> {
         }
         line.widen(point)
     };
-    let mut tight = expand(true).into_iter();
-    let mut spaced = expand(false).into_iter();
-    while result.len() < 129 {
-        let pair = [spaced.next(), tight.next()];
-        if pair == [None, None] {
-            break;
-        }
-        for item in pair.into_iter().flatten() {
+    let mut sources = [false, true].map(|tight| expand(tight).into_iter());
+    while sources.iter().any(|s| s.len() > 0) {
+        for item in sources.iter_mut().filter_map(Iterator::next) {
             if !result.contains(&item) {
                 result.push(item);
+                if result.len() == 129 {
+                    return Some(result);
+                }
             }
         }
     }
@@ -315,7 +316,7 @@ pub(super) fn resolve(handle: Option<rune::AppHandle<Desktop>>, c: Arc<Candidate
         if Arc::strong_count(&c) > 1
             && let Some(found) = c.resolve()
         {
-            handle.update(move |d, tx| dispatch(d, Msg::Resolved(c, found), tx));
+            post(&handle, Msg::Resolved(c, found));
         }
     });
     None

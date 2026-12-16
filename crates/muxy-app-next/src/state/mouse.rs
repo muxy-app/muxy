@@ -164,12 +164,11 @@ impl S {
             }
             _ => (None, 0.0, false),
         };
-        if let Some(p) = self.pane_runtime.get_mut(&id) {
-            if !matches!(kind, Pointer::Drag(Phase::Up, ..)) {
-                p.mouse.hover = position;
-            }
+        if !matches!(kind, Pointer::Drag(Phase::Up, ..))
+            && let Some(p) = self.pane_runtime.get_mut(&id)
+        {
+            p.mouse.hover = position;
             if (position.is_some() || p.link.is_some())
-                && !matches!(kind, Pointer::Drag(Phase::Up, ..))
                 && self.link(id, position, slide, mods, click, out)
             {
                 return;
