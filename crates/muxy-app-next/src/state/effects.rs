@@ -366,9 +366,8 @@ impl Runner {
             Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
             Effect::Reply(incoming, reply) => incoming.reply(reply),
             Effect::ReloadTerminal => return reload_terminal(&self.state_path, model),
-            Effect::Reload(incoming) => {
-                let loaded = super::socket::load(&self.state_path);
-                return Some(Msg::Reloaded(incoming, loaded));
+            Effect::Reload(call) => {
+                return Some(Msg::Reloaded(call, super::socket::load(&self.state_path)));
             }
             Effect::RefreshBindings => {
                 tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
@@ -427,16 +426,7 @@ impl Runner {
                 ),
             ),
             Effect::AnimateLayout => tx.animated(),
-            Effect::OpenWindow(id) => {
-                if let Some((_, tab, w)) = model.state.tab_window(id) {
-                    tx.open_shared_window(crate::view::tab_window::spec(
-                        &model.state,
-                        tab,
-                        w,
-                        &model.settings,
-                    ));
-                }
-            }
+            Effect::OpenWindow(id) => crate::view::tab_window::open(model, id, tx),
             Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }
         None
@@ -447,7 +437,7 @@ fn primary(id: PaneId, paste: Option<(Epoch, muxy_protocol::ChannelId)>, tx: &mu
     if let Some(channel) = paste {
         let deliver = move |d: &mut Desktop, tx: &mut Tx, text| {
             let live = d.model.pane_runtime.get(&id).and_then(PaneRuntime::live);
-            if live == Some(channel) && d.model.active(Win::Main) == Some(id) {
+            if live == Some(channel) && d.model.active(Win::key(tx.window_key())) == Some(id) {
                 super::input::paste(d, &rune::ClipboardContent::new(text), tx);
             }
         };

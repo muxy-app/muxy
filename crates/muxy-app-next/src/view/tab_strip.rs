@@ -1,3 +1,5 @@
+use super::move_drag::{self, Zone};
+use crate::state::moves::Moving;
 use muxy_app_core::{TabGroup, TabId, TabSide};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui_next::{
@@ -70,7 +72,7 @@ pub(super) fn build(
             cell,
             Some(id) == selected,
         ));
-        let slot = super::tab_menu::attach(s, project, tab, slot, stack);
+        let slot = Zone::Tab(id).watch(super::tab_menu::attach(s, project, tab, slot, stack));
         if drag.is_some() {
             track.push_child(
                 el().absolute(home, 0.0)
@@ -79,7 +81,7 @@ pub(super) fn build(
                     .fill(k.c.hover)
                     .inert(),
             );
-            lifted = Some(Token::Instant.apply(slot, cx));
+            lifted = Some(Token::Instant.apply(move_drag::fade(s, Moving::Tab(id), slot), cx));
         } else if ui.settle_tab == Some(id) {
             track.push_child(Token::Emphasized.apply(slot, cx));
         } else if ui.animate_tabs {
@@ -119,7 +121,7 @@ pub(super) fn build(
             .role("tablist")
             .label(tr!("Tabs")),
     );
-    root.child(help.build(plus).mx(m.space_4()))
+    Zone::Strip(group.map(TabGroup::id)).watch(root.child(help.build(plus).mx(m.space_4())))
 }
 
 pub(super) fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
@@ -132,6 +134,18 @@ pub(super) fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
     {
         tx.focus(format!("pane-{pane}"), false);
     }
+}
+
+fn select(d: &mut Desktop, id: TabId, tx: &mut Tx) {
+    let previous = d
+        .model
+        .state
+        .current_project()
+        .and_then(|p| p.groups()?.group_of(id))
+        .map(TabGroup::selected)
+        .or_else(|| d.model.main_tab().map(|t| t.id));
+    d.model.windows.entry(Win::Main).or_default().previous_tab = previous.filter(|t| *t != id);
+    act(d, TabCmd::Select(id), tx);
 }
 
 fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: bool) -> El {
@@ -191,9 +205,14 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
             .cursor(Cursor::Pointer)
             .clip_rounded(0.0)
             .focusable(false)
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Select(id), tx))
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                select(d, id, tx);
+            })
             .press_on_down()
-            .on_drag(move |d: &mut Desktop, drag, tx| reorder(d, id, drag, tx))
+            .on_drag(move |d: &mut Desktop, drag, tx| {
+                reorder(d, id, drag, tx);
+                move_drag::track(d, Moving::Tab(id), drag, tx);
+            })
             .on_middle_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx));
         if let Some(color) = color.and_then(parse_hex) {
             cell = cell.fill(tinted_surface(k.c.bg_base, color, selected));
@@ -301,7 +320,7 @@ fn close(
     close
 }
 
-fn position(index: usize, width: f32) -> f32 {
+pub(super) fn position(index: usize, width: f32) -> f32 {
     f32::from(u16::try_from(index).unwrap_or(u16::MAX)) * width
 }
 
@@ -332,9 +351,17 @@ fn reorder(d: &mut Desktop, id: TabId, drag: &mut Drag, tx: &mut Tx) {
                 return;
             }
             let left = drag.data + drag.dx;
-            ui.tab_drag = Some((id, left.clamp(0.0, position(tabs.len() - 1, width))));
+            let strip = (0.0..drag.h).contains(&(drag.start_y + drag.dy));
+            ui.tab_drag = Some((
+                id,
+                if strip {
+                    left.clamp(0.0, position(tabs.len() - 1, width))
+                } else {
+                    position(i, width)
+                },
+            ));
             let x = left + drag.start_x;
-            if (0.0..drag.h).contains(&(drag.start_y + drag.dy))
+            if strip
                 && let Some((_, &to)) = tabs.iter().enumerate().find(|(j, _)| {
                     let offset = x - position(*j, width);
                     (0.0..width).contains(&offset)

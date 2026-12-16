@@ -25,10 +25,7 @@ impl Command {
             return false;
         }
         let Some(id) = self.shortcut else { return true };
-        let project = match win {
-            Win::Tab(id) => s.state.tab_window(id).map(|w| w.0),
-            _ => s.state.current_project(),
-        };
+        let project = s.command_project(win);
         let present = project.is_some_and(|p| p.status() != ProjectStatus::Missing);
         let available = project.is_some_and(|p| p.status() == ProjectStatus::Available);
         let tab = s.command_tab(win);
@@ -37,16 +34,13 @@ impl Command {
         let pane = s.active(win);
         let content = || pane.and_then(|p| s.state.pane(p)).map(|p| &p.content);
         let terminal = || matches!(content(), Some(PaneContent::Terminal { .. }));
-        let close = |scope| {
-            listed
-                && tab
-                    .zip(project)
-                    .is_some_and(|(t, p)| !p.closable_tabs(t.id, scope).is_empty())
+        let can_close = |(t, p): (&Tab, &muxy_app_core::Project), scope| {
+            !p.closable_tabs(t.id, scope).is_empty()
         };
+        let close = |scope| listed && tab.zip(project).is_some_and(|pair| can_close(pair, scope));
         let resize = |edge| present && pane.is_some_and(|p| s.state.can_resize_pane(p, edge, 0.05));
         match id {
             I::NewTab | I::ExistingTerminals => present,
-            I::MoveTabToNewWindow => listed,
             I::CloseTab | I::RenameTab => tab.is_some(),
             I::SplitRight | I::SplitDown | I::ClosePane | I::ToggleZoomPane => {
                 present && pane.is_some()
@@ -99,7 +93,9 @@ impl Command {
             I::OpenProjectInDefaultApp => s.project_app().is_some(),
             I::SwitchWorkspace => !s.state.workspaces().is_empty(),
             I::ResetTabTitle => tab.is_some_and(|t| t.custom_title.is_some()),
-            I::ToggleTabPin | I::NewTabToTheLeft | I::NewTabToTheRight => listed,
+            I::MoveTabToNewWindow | I::ToggleTabPin | I::NewTabToTheLeft | I::NewTabToTheRight => {
+                listed
+            }
             I::CloseOtherTabs => close(TabCloseScope::Other),
             I::CloseTabsToTheLeft => close(TabCloseScope::Left),
             I::CloseTabsToTheRight => close(TabCloseScope::Right),
@@ -142,6 +138,13 @@ impl S {
 
     pub(crate) fn browser_enabled(&self) -> bool {
         self.settings.browser.enabled && self.capabilities.supports(Feature::BrowserPanes)
+    }
+
+    fn command_project(&self, win: Win) -> Option<&muxy_app_core::Project> {
+        match win {
+            Win::Tab(id) => self.state.tab_window(id).map(|w| w.0),
+            _ => self.state.current_project(),
+        }
     }
 
     pub(crate) fn command_tab(&self, win: Win) -> Option<&Tab> {

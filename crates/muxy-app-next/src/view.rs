@@ -1,4 +1,5 @@
 mod activity;
+pub(crate) mod move_drag;
 mod pane_header;
 pub(crate) mod rail;
 mod sidebar;
@@ -102,21 +103,11 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             .child(status_bar::build(&d.model, k, cx, &mut stack));
     }
     if let Some(ui) = d.model.windows.get(&Win::Main) {
-        if let Some(request) = &ui.popup {
-            stack.popup_menu(request, |d| {
-                d.model.windows.entry(Win::Main).or_default().popup = None;
-            });
-        }
+        dialogs(ui, Win::Main, &mut stack);
         stack.dialog(
             "placeholder",
             &ui.route,
             |d| &mut d.model.windows.entry(Win::Main).or_default().route,
-            None,
-        );
-        stack.dialog(
-            "tab-dialog",
-            &ui.tab_dialog,
-            |d| &mut d.model.windows.entry(Win::Main).or_default().tab_dialog,
             None,
         );
         stack.dialog(
@@ -128,8 +119,27 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack
-        .mount(root.child(body).children(panel))
+        .mount(move_drag::overlay(
+            root.child(body).children(panel),
+            &d.model,
+            k,
+            cx,
+        ))
         .on_paste_content(crate::state::input::paste)
+}
+
+fn dialogs(ui: &crate::state::window::WindowUi, win: Win, stack: &mut OverlayStack<Desktop>) {
+    if let Some(request) = &ui.popup {
+        stack.popup_menu(request, move |d: &mut Desktop| {
+            d.model.windows.entry(win).or_default().popup = None;
+        });
+    }
+    stack.dialog(
+        "tab-dialog",
+        &ui.tab_dialog,
+        move |d| &mut d.model.windows.entry(win).or_default().tab_dialog,
+        None,
+    );
 }
 
 fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
@@ -209,11 +219,11 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
 
 fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
     let win = Win::key(cx.window_key());
-    let animated = d
-        .model
-        .windows
-        .get(&win)
-        .is_some_and(|ui| ui.animate_split == Some(tab.id));
+    let ui = d.model.windows.get(&win);
+    let animated = ui.is_some_and(|ui| ui.animate_split == Some(tab.id));
+    let settling = ui
+        .and_then(|ui| ui.settle_pane)
+        .is_some_and(|p| tab.layout.contains(p));
     let pane = |id| {
         let mut host = col()
             .key(format!("pane-{id}"))
@@ -272,11 +282,12 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
         }
         host
     };
-    let root = col()
+    let root = move_drag::Zone::Body(tab.id)
+        .watch(col())
         .role("tabpanel")
         .label(tab.title(d.model.state.shown_pane(tab)))
         .clip_rounded(0.0);
-    let root = if animated && d.model.terminal.options.background_opacity.is_none() {
+    let root = if (animated || settling) && d.model.terminal.options.background_opacity.is_none() {
         root.fill(k.c.bg_base)
     } else {
         root

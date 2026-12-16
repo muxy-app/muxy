@@ -30,6 +30,12 @@ pub(super) fn attach(
         MenuTarget::Server(id) => (format!("server-{id}"), tr!("Server")),
         MenuTarget::Add(id) => (format!("add-project-{id}"), tr!("Add Project")),
     };
+    let trigger = match target {
+        MenuTarget::Project(id, child) => {
+            crate::view::move_drag::Zone::Project(id, child).watch(trigger)
+        }
+        _ => trigger,
+    };
     let context = matches!(target, MenuTarget::Project(..));
     let trigger = trigger.key(&key).tab_always(true).press_on_return();
     if s.sidebar.target != Some(target) || !s.sidebar.menu.is_open() {

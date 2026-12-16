@@ -1,3 +1,5 @@
+use super::move_drag;
+use crate::state::moves::Moving;
 use muxy_app_core::{Direction, Pane};
 use muxy_ui_next::{Size, theme::terminal::UNFOCUSED_OPACITY};
 use rune::{Color, Tx, memo, row_reverse};
@@ -50,7 +52,13 @@ pub(super) fn frame(
         };
         frame = frame.description(state);
     }
-    if animated {
+    if d.model
+        .windows
+        .get(&win)
+        .is_some_and(|ui| ui.settle_pane == Some(id))
+    {
+        frame = motion::Token::Emphasized.apply(frame, cx).motion_snaps();
+    } else if animated {
         frame = motion::Token::Standard
             .apply(frame.clip_rounded(0.0), cx)
             .motion_snaps();
@@ -63,7 +71,11 @@ pub(super) fn frame(
     if terminal && d.model.settings.appearance.pane_headers {
         body = body.child(header(&d.model, k, cx, tab, pane, colors, focused));
     }
-    frame.child(body.child(host.flex_basis(0.0).grow(1.0).min_h(0.0)))
+    move_drag::fade(
+        &d.model,
+        Moving::Pane(id),
+        frame.child(body.child(host.flex_basis(0.0).grow(1.0).min_h(0.0))),
+    )
 }
 
 fn header(
@@ -118,7 +130,7 @@ fn header(
         let mut handle = row()
             .key(format!("header-handle-{id}"))
             .items_center()
-            .grow(1.0)
+            .shrink()
             .min_w(0.0)
             .h_full()
             .clip_rounded(0.0)
@@ -131,8 +143,8 @@ fn header(
                 },
             ))
             .child(Text::Body.truncated(k, &title).color(ink).shrink())
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                focus(d, id, tx);
+            .on_drag(move |d: &mut Desktop, p, tx| {
+                move_drag::track(d, Moving::Pane(id), p, tx);
             })
             .focusable(false);
         if let Some(folder) = &folder {
@@ -156,6 +168,16 @@ fn header(
             .items_center()
             .clip_rounded(0.0)
             .child(handle)
+            .child(
+                row()
+                    .grow(1.0)
+                    .h_full()
+                    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                        focus(d, id, tx);
+                    })
+                    .press_on_down()
+                    .focusable(false),
+            )
             .child(actions)
             .on_secondary_press(move |d: &mut Desktop, p, tx| {
                 if focus(d, id, tx) {

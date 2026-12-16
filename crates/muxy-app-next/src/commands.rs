@@ -238,7 +238,6 @@ impl Command {
     pub(crate) fn resolve(self, s: &S, win: Win) -> Option<Msg> {
         use Id as I;
         let id = self.shortcut?;
-        use crate::state::moves::{Destination, Moving};
         let tab = || s.command_tab(win).map(|t| t.id);
         let pane = || s.active(win);
         let project = || s.state.current_project_id();
@@ -318,17 +317,6 @@ impl Command {
             I::CloseTabsToTheRight => TabCmd::CloseAround(tab()?, TabCloseScope::Right),
             I::NewTabToTheLeft => TabCmd::Beside(tab()?, TabSide::Left),
             I::NewTabToTheRight => TabCmd::Beside(tab()?, TabSide::Right),
-            I::MoveTabToNewWindow => TabCmd::Drop(Moving::Tab(tab()?), Destination::Window(None)),
-            I::MovePaneToNewWindow => {
-                TabCmd::Drop(Moving::Pane(pane()?), Destination::Window(None))
-            }
-            I::MoveTabToMainWindow => s.return_tab(win)?,
-            I::MovePaneToNewTab => Moving::Pane(pane()?).to(muxy_app_core::TabPlace::end(
-                s.state.pane_project(pane()?)?.id,
-            )),
-            I::MoveTabLeft | I::MoveTabRight => {
-                TabCmd::Move(tab()?, s.move_target(id == I::MoveTabRight)?)
-            }
             I::AddProject => return Some(Msg::Project(win, ProjectCmd::PickFolder)),
             I::CopyProjectPath => return Some(Msg::Project(win, ProjectCmd::CopyPath(project()?))),
             I::RevealProject => return Some(Msg::Project(win, ProjectCmd::RevealPath(project()?))),
@@ -341,9 +329,30 @@ impl Command {
                 ));
             }
             _ if let Some(i) = index(id, &I::TABS) => TabCmd::Select(*s.navigation_tabs().get(i)?),
-            _ => return None,
+            _ => s.move_command(win, id)?,
         };
         Some(Msg::Tab(win, cmd))
+    }
+}
+
+impl S {
+    fn move_command(&self, win: Win, id: Id) -> Option<TabCmd> {
+        use crate::state::moves::{Destination, Moving};
+        use Id as I;
+        let tab = self.command_tab(win)?.id;
+        let pane = self.active(win)?;
+        Some(match id {
+            I::MoveTabToNewWindow => TabCmd::Drop(Moving::Tab(tab), Destination::Window(None)),
+            I::MovePaneToNewWindow => TabCmd::Drop(Moving::Pane(pane), Destination::Window(None)),
+            I::MoveTabToMainWindow => self.return_tab(win)?,
+            I::MovePaneToNewTab => Moving::Pane(pane).to(muxy_app_core::TabPlace::end(
+                self.state.pane_project(pane)?.id,
+            )),
+            I::MoveTabLeft | I::MoveTabRight => {
+                TabCmd::Move(tab, self.move_target(id == I::MoveTabRight)?)
+            }
+            _ => return None,
+        })
     }
 }
 

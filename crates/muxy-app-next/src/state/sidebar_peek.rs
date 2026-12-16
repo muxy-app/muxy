@@ -53,7 +53,7 @@ impl S {
         let held = ui.modal()
             || ui.popup.is_some()
             || ui.tab_menu.is_open()
-            || ui.tab_drag.is_some()
+            || self.gesture.is_some()
             || self.sidebar.menu.is_open()
             || self.sidebar.filter
             || self.sidebar.dragging;

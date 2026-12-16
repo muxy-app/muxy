@@ -57,6 +57,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
+    pub(crate) gesture: Option<crate::view::move_drag::Gesture>,
     history: crate::navigation::Navigation,
     pub(crate) items: Vec<crate::view::rail::Item>,
     pub(crate) extension_updates: usize,
@@ -167,6 +168,7 @@ impl S {
         let path = boot.state_path;
         let runner = Runner::new(path, boot.work, boot.workers, clock, proxy.as_ref());
         let mut model = Self {
+            gesture: None,
             state: boot.state,
             settings: boot.settings,
             history: crate::navigation::Navigation::default(),
@@ -392,7 +394,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
                 server.worker_available = false;
                 if let Work::MoveSession(session, _) = *work {
                     let origin = server.moving.remove(&session);
-                    s.undo_move(epoch, session, origin, out);
+                    S::undo_move(epoch, session, origin, out);
                 }
                 if let Some((pane, command)) = startup
                     && s.state.set_startup_command(pane, &command).is_ok()

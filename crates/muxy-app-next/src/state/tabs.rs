@@ -62,7 +62,6 @@ pub(crate) enum TabCmd {
     Drop(super::moves::Moving, super::moves::Destination),
 }
 
-#[allow(dead_code, reason = "Tab strip drop destinations")]
 pub(crate) enum TabDrop {
     Split(TabId, Direction),
     Into(TabId, Option<TabId>),
@@ -228,6 +227,7 @@ impl S {
             out.push(Effect::AnimateLayout);
         }
         if let Some(ui) = self.windows.get_mut(&Win::Main) {
+            ui.settle_pane = None;
             ui.animate_split = animate;
             ui.animate_tabs = tabs_changed;
             if tabs_changed {

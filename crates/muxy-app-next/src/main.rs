@@ -208,6 +208,12 @@ fn run() -> Result<(), String> {
     let boot = Boot::load().map_err(|error| error.to_string())?;
     rune::try_run_windows_with(rune::RunOptions::default(), move |displays| {
         let app = app(&boot.state, &boot.settings, &boot.terminal, displays);
+        #[cfg(target_os = "macos")]
+        let (app, ghost) = {
+            let mut app = app;
+            let ghost = view::move_drag::ghost(&mut app, &boot.settings.appearance);
+            (app, ghost)
+        };
         let handle = app.handle();
         let app = app.init(move || {
             let clock = if headless {
@@ -216,6 +222,10 @@ fn run() -> Result<(), String> {
                 Clock::Running(Instant::now())
             };
             let mut d = Desktop::new(boot, clock, Some(handle.clone()));
+            #[cfg(target_os = "macos")]
+            {
+                d.ghost = Some(ghost);
+            }
             if headless {
                 return d;
             }

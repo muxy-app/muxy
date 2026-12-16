@@ -165,7 +165,7 @@ impl S {
         }
         let origin = server.moving.remove(&session);
         if let Err(error) = result {
-            self.undo_move(epoch, session, origin, out);
+            Self::undo_move(epoch, session, origin, out);
             self.server_problem(
                 id,
                 tr!(
@@ -182,7 +182,6 @@ impl S {
     }
 
     pub(super) fn undo_move(
-        &self,
         epoch: Epoch,
         session: SessionId,
         origin: Option<(ProjectId, bool)>,

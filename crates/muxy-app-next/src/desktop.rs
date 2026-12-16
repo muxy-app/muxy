@@ -24,6 +24,8 @@ pub(crate) type WorkerUpdate = (ServerId, u64, Update);
 pub(crate) type Updates = async_channel::Receiver<WorkerUpdate>;
 
 pub(crate) struct Desktop {
+    #[cfg(target_os = "macos")]
+    pub(crate) ghost: Option<crate::view::move_drag::Ghost>,
     pub(crate) model: S,
     pub(crate) runner: Runner,
     pub(crate) paint: HashMap<(Win, PaneId), PanePaint>,
@@ -38,6 +40,8 @@ impl Desktop {
     pub(crate) fn new(boot: Boot, clock: Clock, handle: Option<AppHandle<Self>>) -> Self {
         let (model, runner, updates) = S::new(boot, clock);
         let mut desktop = Self {
+            #[cfg(target_os = "macos")]
+            ghost: None,
             model,
             runner,
             paint: HashMap::new(),

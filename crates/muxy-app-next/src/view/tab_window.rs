@@ -4,6 +4,12 @@ use rune::{CloseResponse, SharedWindowSpec, Tx};
 use super::{Cx, Desktop, El, Kit, Msg, OverlayStack, Tab, TabCmd, Win, dispatch};
 use crate::desktop;
 
+pub(crate) fn open(model: &super::S, id: TabWindowId, tx: &mut Tx) {
+    if let Some((_, tab, w)) = model.state.tab_window(id) {
+        tx.open_shared_window(spec(&model.state, tab, w, &model.settings));
+    }
+}
+
 pub(crate) fn spec(
     state: &AppState,
     tab: &Tab,
@@ -59,17 +65,7 @@ pub(super) fn view(d: &Desktop, cx: &Cx<Desktop>, k: &Kit, id: TabWindowId, root
         return root;
     };
     let mut stack = OverlayStack::new(k, cx);
-    if let Some(request) = &ui.popup {
-        stack.popup_menu(request, move |d: &mut Desktop| {
-            d.model.windows.entry(win).or_default().popup = None
-        });
-    }
-    stack.dialog(
-        "tab-dialog",
-        &ui.tab_dialog,
-        move |d| &mut d.model.windows.entry(win).or_default().tab_dialog,
-        None,
-    );
+    super::dialogs(ui, win, &mut stack);
     let root = crate::commands::keymap::workspace(root, &d.model, win)
         .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
             tx.set_keymap(crate::commands::keymap::build(
@@ -82,6 +78,6 @@ pub(super) fn view(d: &Desktop, cx: &Cx<Desktop>, k: &Kit, id: TabWindowId, root
         })
         .child(super::tab_view(d, k, tab, cx));
     stack
-        .mount(root)
+        .mount(super::move_drag::overlay(root, &d.model, k, cx))
         .on_paste_content(crate::state::input::paste)
 }

@@ -42,6 +42,10 @@ pub(super) struct CloseRequest {
 
 #[derive(Default)]
 pub(crate) struct WindowUi {
+    pub(crate) screen: [f32; 4],
+    pub(crate) zones: std::collections::HashMap<crate::view::move_drag::Zone, [f32; 4]>,
+    pub(crate) previous_tab: Option<TabId>,
+    pub(crate) settle_pane: Option<PaneId>,
     pub(super) shown_tab: Option<TabId>,
     pub(crate) tab_drag: Option<(TabId, f32)>,
     pub(crate) settle_tab: Option<TabId>,
@@ -190,7 +194,7 @@ impl WindowUi {
         })
     }
 
-    pub(super) fn modal(&self) -> bool {
+    pub(crate) fn modal(&self) -> bool {
         self.overlay.is_some() || self.hides_overlay_webviews()
     }
 

@@ -75,6 +75,37 @@ pub(crate) enum Pointer {
     Wheel(f32, bool, rune::GesturePhase),
 }
 
+fn swipe(d: &mut Desktop, p: &rune::WheelEvent, tx: &mut Tx) -> bool {
+    if d.model.terminal.options.swipe_switches_tabs
+        && p.ticks.is_none()
+        && p.ticks_x.is_none()
+        && p.unrouted_dy.is_none()
+    {
+        let tracker = &mut d.model.windows.entry(Win::Main).or_default().swipe;
+        if let Some(next) = tracker.feed(p) {
+            effects::dispatch(d, Msg::Tab(Win::Main, super::tabs::TabCmd::Cycle(next)), tx);
+            return true;
+        }
+        if tracker.fired {
+            return true;
+        }
+    }
+    false
+}
+
+fn mouse_button(button: PointerButton) -> Option<MouseButton> {
+    match button {
+        PointerButton::Primary => Some(MouseButton::Left),
+        PointerButton::Secondary => Some(MouseButton::Right),
+        PointerButton::Middle => Some(MouseButton::Middle),
+        _ => None,
+    }
+}
+
+fn move_gesture(press: Mods) -> bool {
+    press.logo || cfg!(target_os = "macos") && press.cmd
+}
+
 pub(crate) fn bind(host: El, win: Win, id: PaneId, [cw, ch]: [f32; 2]) -> El {
     let send = move |d: &mut Desktop, tx: &mut Tx, kind, x, y, mods| {
         let down = matches!(kind, Pointer::Drag(Phase::Down, ..));
@@ -114,49 +145,49 @@ pub(crate) fn bind(host: El, win: Win, id: PaneId, [cw, ch]: [f32; 2]) -> El {
             }
         })
         .on_drag(move |d, p, tx| {
-            let button = match tx.button() {
-                PointerButton::Primary => MouseButton::Left,
-                PointerButton::Secondary => MouseButton::Right,
-                PointerButton::Middle => MouseButton::Middle,
-                _ => return,
+            let Some(button) = mouse_button(tx.button()) else {
+                return;
             };
+            let moving = button == MouseButton::Left && move_gesture(p.press_mods());
+            if moving
+                && (crate::view::move_drag::track(d, super::moves::Moving::Pane(id), p, tx)
+                    || p.phase != Phase::Up)
+            {
+                return;
+            }
             let mods = if p.phase == Phase::Down {
                 p.press_mods()
             } else {
                 tx.mods()
             };
+            let gesture = Gesture {
+                clicks: p.clicks,
+                slide: shift(d),
+                cancelled: p.cancelled(),
+                window: p.window_point(),
+            };
+            if moving {
+                send(
+                    d,
+                    tx,
+                    Pointer::Drag(Phase::Down, button, gesture),
+                    p.start_x,
+                    p.start_y,
+                    p.press_mods(),
+                );
+            }
             send(
                 d,
                 tx,
-                Pointer::Drag(
-                    p.phase,
-                    button,
-                    Gesture {
-                        clicks: p.clicks,
-                        slide: shift(d),
-                        cancelled: p.cancelled(),
-                        window: p.window_point(),
-                    },
-                ),
+                Pointer::Drag(p.phase, button, gesture),
                 p.x,
                 p.y,
                 mods,
             );
         })
         .on_wheel(move |d: &mut Desktop, p, tx| {
-            if d.model.terminal.options.swipe_switches_tabs
-                && p.ticks.is_none()
-                && p.ticks_x.is_none()
-                && p.unrouted_dy.is_none()
-            {
-                let tracker = &mut d.model.windows.entry(Win::Main).or_default().swipe;
-                if let Some(next) = tracker.feed(&p) {
-                    effects::dispatch(d, Msg::Tab(Win::Main, super::tabs::TabCmd::Cycle(next)), tx);
-                    return true;
-                }
-                if tracker.fired {
-                    return true;
-                }
+            if win == Win::Main && swipe(d, &p, tx) {
+                return true;
             }
             let options = &d.model.terminal.options;
             let pixels = p.unrouted_dy.unwrap_or(p.dy);
