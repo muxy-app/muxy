@@ -1,8 +1,16 @@
-use muxy_app_core::ProjectStatus;
+use muxy_app_core::{ProjectId, ProjectStatus, ServerId};
 use muxy_core::{shortcuts::ShortcutId as Id, tr};
-use muxy_desktop_core::opener::{self, ProjectApp};
+use muxy_desktop_core::{
+    boot::Update,
+    opener::{self, ProjectApp},
+};
+use muxy_protocol::{
+    ExitReason, GitAction, GitPullRequest, GitPullRequestAction, GitReply, GitRequest, GitSummary,
+};
 
-use super::{Effect, Effects, Msg, S, Then, Win, messages::WindowCmd, transact};
+use super::{
+    Effect, Effects, Epoch, Msg, Reply, S, Then, Win, Work, messages::WindowCmd, transact,
+};
 use crate::navigation::{Location, Step};
 
 impl S {
@@ -51,11 +59,11 @@ impl S {
         opener::default_project_app(&self.apps, self.settings.openers.project_target.as_deref())
     }
 
-    pub(super) fn launch(&self, choice: Option<String>, out: &mut Effects) {
+    pub(super) fn launch(&self, choice: Option<&String>, out: &mut Effects) {
         let (Some(p), Some(default)) = (self.state.current_project(), self.project_app()) else {
             return;
         };
-        let app = choice.as_ref().unwrap_or(&default.id);
+        let app = choice.unwrap_or(&default.id);
         if !self.apps.iter().any(|a| a.id == *app) {
             return;
         }
@@ -92,6 +100,9 @@ impl S {
             None => &mut a.rail_expanded,
         };
         *shown = !*shown;
+        if id == Some(Id::ToggleStatusBar) {
+            self.windows.entry(Win::Main).or_default().server_popup = None;
+        }
         out.extend([Effect::Appearance(old), Effect::RedrawShared]);
     }
 
@@ -112,5 +123,172 @@ impl S {
             .iter()
             .filter(|e| !e.attached && !refs.contains(&e.info.id))
             .count()
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Status {
+    owner: Option<(Epoch, ProjectId)>,
+    request: u64,
+    pub(crate) has_layouts: bool,
+    pub(crate) summary: Option<GitSummary>,
+    pub(crate) pr: Option<Result<Option<Box<GitPullRequest>>, ()>>,
+    pub(crate) progress: Option<String>,
+    loading: bool,
+    dirty: bool,
+}
+
+const PR: GitAction = GitAction::PullRequest(GitPullRequestAction::Info);
+
+impl Status {
+    pub(super) fn update(&mut self, epoch: Epoch, update: Update, out: &mut Effects) {
+        match update {
+            Update::Git { request, result } => {
+                self.git(epoch, request, result, out);
+            }
+            Update::ProjectLayouts {
+                project,
+                request,
+                result,
+            } if self.owner == Some((epoch, project)) && request == self.request => {
+                let any = result.is_ok_and(|list| !list.is_empty());
+                if self.has_layouts != any {
+                    self.has_layouts = any;
+                    out.push(Effect::RedrawShared);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn refresh(&mut self, epoch: Epoch, project: ProjectId, out: &mut Effects) {
+        if self.owner != Some((epoch, project)) {
+            return;
+        }
+        if self.loading {
+            self.dirty = true;
+            return;
+        }
+        self.loading = true;
+        out.push(epoch.send(Work::Git(GitRequest {
+            project,
+            action: GitAction::Summary,
+        })));
+    }
+
+    fn git(
+        &mut self,
+        epoch: Epoch,
+        request: GitRequest,
+        result: Reply<GitReply>,
+        out: &mut Effects,
+    ) {
+        let project = request.project;
+        if self.owner != Some((epoch, project)) {
+            return;
+        }
+        match (request.action, result) {
+            (GitAction::Summary, Ok(GitReply::Summary(summary))) => {
+                if self.summary.as_ref().map(|s| &s.branch) != summary.as_ref().map(|s| &s.branch) {
+                    self.pr = None;
+                }
+                self.summary = summary;
+                if self.summary.is_some() && !self.dirty {
+                    out.push(epoch.send(Work::Git(GitRequest {
+                        project,
+                        action: PR,
+                    })));
+                    out.push(Effect::RedrawShared);
+                    return;
+                }
+            }
+            (GitAction::Summary, _) => self.summary = None,
+            (PR, Ok(GitReply::PullRequest(pr))) => self.pr = Some(Ok(pr)),
+            (PR, _) => self.pr = Some(Err(())),
+            _ => return,
+        }
+        self.loading = false;
+        if std::mem::take(&mut self.dirty) {
+            self.refresh(epoch, project, out);
+        }
+        out.push(Effect::RedrawShared);
+    }
+}
+
+impl S {
+    pub(super) fn sync_status(&mut self, out: &mut Effects) {
+        let owner = self.state.current_project().and_then(|p| {
+            let server = self.servers.get(&p.server_id)?;
+            (server.ready()
+                && server.catalog.restore.is_none()
+                && self.state.project_intents(p.server_id).is_empty()
+                && p.status() == ProjectStatus::Available)
+                .then(|| (server.epoch(p.server_id), p.id))
+        });
+        if self.status.owner == owner {
+            return;
+        }
+        self.windows.entry(Win::Main).or_default().server_popup = None;
+        let request = self.status.request.wrapping_add(1);
+        self.status = Status {
+            owner,
+            request,
+            ..Status::default()
+        };
+        if let Some((epoch, project)) = owner {
+            out.push(epoch.send(Work::ProjectLayouts { project, request }));
+            out.push(epoch.send(Work::Git(GitRequest {
+                project,
+                action: GitAction::Watch,
+            })));
+            self.status.refresh(epoch, project, out);
+        }
+    }
+
+    pub(super) fn retry_pr(&mut self, out: &mut Effects) {
+        if let Some((epoch, project)) = self.status.owner
+            && matches!(self.status.pr, Some(Err(())))
+            && !self.status.loading
+        {
+            self.status.pr = None;
+            self.status.loading = true;
+            out.push(epoch.send(Work::Git(GitRequest {
+                project,
+                action: PR,
+            })));
+            out.push(Effect::RedrawShared);
+        }
+    }
+
+    pub(crate) fn server_controls(&self, id: ServerId) -> (bool, bool) {
+        let Some(server) = self.servers.get(&id) else {
+            return (false, false);
+        };
+        (
+            self.quitting == super::Quitting::Idle
+                && (server.worker_available || server.password_needed),
+            server.available_version.is_some(),
+        )
+    }
+
+    pub(crate) fn server_version(&self, id: ServerId) -> Option<&str> {
+        Some(&self.servers.get(&id)?.info.as_ref()?.build.version)
+    }
+
+    pub(crate) fn exit_label(&self) -> Option<String> {
+        let p = self.pane_runtime.get(&self.active(Win::Main)?)?;
+        p.retained.then(|| {
+            match p.exit.as_ref() {
+                Some(Err(())) => tr!("Session exited · Saved output unavailable"),
+                Some(Ok(Some(ExitReason::Exited(code)))) => {
+                    tr!("Session exited · Exit code %lld", *code)
+                }
+                Some(Ok(Some(ExitReason::Signaled(sig)))) => {
+                    tr!("Session exited · Signal %lld", *sig)
+                }
+                _ => tr!("Session exited"),
+            }
+            .into_owned()
+        })
     }
 }

@@ -300,6 +300,30 @@ impl Runner {
         None
     }
 
+    fn default_app(&self, model: &S, app: String) -> Msg {
+        let mut next = model.settings.clone();
+        next.openers.project_target = Some(app.clone());
+        match next.save_openers(&self.state_path.with_file_name("settings.toml")) {
+            Ok(()) => Msg::DefaultApp(app),
+            Err(e) => Msg::EditFailed(super::EditError::Change(
+                tr!("Could not save the default app: %@", e.to_string()).into_owned(),
+            )),
+        }
+    }
+    fn launch(&mut self, path: PathBuf, app: String) -> Option<Msg> {
+        if cfg!(test) || rune::is_headless() {
+            #[cfg(test)]
+            self.project_launches.push((path, app));
+            return None;
+        }
+        let handle = self.handle.clone()?;
+        opened(rune::task::spawn_background("open-project", move || {
+            if let Err(e) = muxy_desktop_core::opener::open_project(&path, &app) {
+                crate::desktop::post(&handle, Msg::LaunchFailed(e.to_string()));
+            }
+        }))
+    }
+
     fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
@@ -354,31 +378,8 @@ impl Runner {
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
             Effect::ToggleFullScreen => tx.toggle_full_screen(),
-            Effect::DefaultApp(app) => {
-                let mut next = model.settings.clone();
-                next.openers.project_target = Some(app.clone());
-                return Some(
-                    match next.save_openers(&self.state_path.with_file_name("settings.toml")) {
-                        Ok(()) => Msg::DefaultApp(app),
-                        Err(e) => Msg::EditFailed(super::EditError::Change(
-                            tr!("Could not save the default app: %@", e.to_string()).into_owned(),
-                        )),
-                    },
-                );
-            }
-            Effect::Launch(path, app) => {
-                if cfg!(test) || rune::is_headless() {
-                    #[cfg(test)]
-                    self.project_launches.push((path, app));
-                    return None;
-                }
-                let handle = self.handle.clone()?;
-                return opened(rune::task::spawn_background("open-project", move || {
-                    if let Err(e) = muxy_desktop_core::opener::open_project(&path, &app) {
-                        crate::desktop::post(&handle, Msg::LaunchFailed(e.to_string()));
-                    }
-                }));
-            }
+            Effect::DefaultApp(app) => return Some(self.default_app(model, app)),
+            Effect::Launch(path, app) => return self.launch(path, app),
             Effect::OpenLoginItems => {
                 let url = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
                 return opened(tx.open_url(url));

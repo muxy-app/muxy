@@ -48,8 +48,12 @@ pub(super) fn navigation(s: &S, k: &Kit, cx: &Cx<Desktop>, width: f32) -> El {
         a.top_bar_buttons_visible,
         width.to_bits(),
         [false, true].map(|f| s.history_step(f).is_some()),
-        [Id::ToggleSidebar, Id::NavigateBack, Id::NavigateForward]
-            .map(|id| s.settings.keymap.chord(id).map(|c| c.as_str())),
+        [Id::ToggleSidebar, Id::NavigateBack, Id::NavigateForward].map(|id| {
+            s.settings
+                .keymap
+                .chord(id)
+                .map(muxy_app_core::settings::KeyChord::as_str)
+        }),
     );
     memo("titlebar-navigation", version, || {
         let inset = cx.chrome_insets().leading + m.space_6();
@@ -106,6 +110,18 @@ pub(super) fn actions(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Deskt
             && let Some(app) = s.project_app()
         {
             bar = bar.child(launcher(s, k, app, stack));
+        }
+        if s.status.has_layouts {
+            bar = bar.child(
+                button(
+                    s,
+                    k,
+                    Id::ApplyLayout,
+                    Icon::LayoutSplit,
+                    tr!("Apply Layout…"),
+                )
+                .key("project-layouts-button"),
+            );
         }
         let count = s.existing_count();
         if count > 0 {

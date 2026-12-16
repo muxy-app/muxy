@@ -20,6 +20,7 @@ pub(crate) struct Epoch {
 pub(crate) enum Msg {
     Start,
     ToggleRail,
+    RetryPr,
     Route(String),
     Launch(String),
     DefaultApp(String),
@@ -50,7 +51,6 @@ pub(crate) enum Msg {
     TerminalBinding(Win, PaneId, muxy_app_core::settings::TerminalAction),
     Boot(Epoch, Box<Update>),
     Client(Epoch, ClientEvent),
-    #[allow(dead_code, reason = "Server controls are wired by the server page")]
     Server(ServerCmd),
     Tab(Win, super::tabs::TabCmd),
     #[allow(dead_code, reason = "Dismissed by problem banners")]

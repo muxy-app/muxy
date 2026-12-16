@@ -49,6 +49,7 @@ pub(crate) struct WindowUi {
     pub(crate) apps: muxy_ui_next::MenuState,
     pub(crate) background: DialogState<Desktop>,
     pub(crate) popup: Option<rune::PopupMenuRequest>,
+    pub(crate) server_popup: Option<ServerId>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],
     pub(super) next_dialog: u64,
     pub(super) prompts: VecDeque<(DialogId, super::projects::Prompt)>,

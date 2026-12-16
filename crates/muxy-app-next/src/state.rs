@@ -69,7 +69,9 @@ pub(crate) struct S {
     system_dark: Option<bool>,
     blink: Option<(PaneId, muxy_protocol::Cursor)>,
     pub(crate) cursor_opacity: rune::Live<f32>,
-    proxy: Option<ProxySettings>,
+    pub(crate) proxy: Option<ProxySettings>,
+    pub(crate) status: chrome::Status,
+    pub(crate) update_status: Option<(String, bool)>,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
     stopped_in_background: bool,
@@ -180,6 +182,8 @@ impl S {
             blink: None,
             cursor_opacity: rune::Live::new(1.0),
             proxy,
+            status: chrome::Status::default(),
+            update_status: None,
             fresh_launch: boot.fresh,
             _composer: boot.composer,
             stopped_in_background: boot.stopped_in_background,
@@ -217,6 +221,7 @@ impl S {
         if let Some(location) = self.location() {
             self.history.record(location);
         }
+        self.sync_status(out);
         self.sync_icons(out);
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
@@ -316,27 +321,30 @@ fn changes_focus(msg: &Msg) -> bool {
     )
 }
 
+fn start(s: &mut S, out: &mut Effects) {
+    if std::mem::take(&mut s.stopped_in_background)
+        && let Err(error) = s
+            .windows
+            .entry(Win::Main)
+            .or_default()
+            .explain_background_stop()
+    {
+        s.fail(error, out);
+    }
+    s.sync_visible(out);
+    out.push(Effect::save());
+    out.push(Effect::diagnostics_timer());
+    s.start_servers(out);
+}
+
 fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     let focus = changes_focus(&msg);
     match msg {
-        Msg::Start => {
-            if std::mem::take(&mut s.stopped_in_background)
-                && let Err(error) = s
-                    .windows
-                    .entry(Win::Main)
-                    .or_default()
-                    .explain_background_stop()
-            {
-                s.fail(error, out);
-            }
-            s.sync_visible(out);
-            out.push(Effect::save());
-            out.push(Effect::diagnostics_timer());
-            s.start_servers(out);
-        }
+        Msg::Start => start(s, out),
+        Msg::RetryPr => s.retry_pr(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
         Msg::Route(name) => s.placeholder(name, out),
-        Msg::Launch(app) => s.launch(Some(app), out),
+        Msg::Launch(app) => s.launch(Some(&app), out),
         Msg::DefaultApp(app) => s.settings.openers.project_target = Some(app),
         Msg::LaunchFailed(error) => {
             s.apps.retain(|a| a.is_file_manager() || a.path.exists());

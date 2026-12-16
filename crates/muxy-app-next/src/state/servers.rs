@@ -28,6 +28,7 @@ pub(super) struct Server {
     pub error: Option<String>,
     pub stopping: bool,
     pub password_needed: bool,
+    pub available_version: Option<String>,
     pub retry: Retry,
     pub restarting: Option<u64>,
     pub catalog: Catalog,
@@ -162,6 +163,9 @@ impl S {
     pub(super) fn server_command(&mut self, cmd: ServerCmd, out: &mut Effects) {
         use ServerCmd::{Connect, Remove, Restart, Stop};
         match cmd {
+            Connect(id) if self.servers.get(&id).is_some_and(|s| s.password_needed) => {
+                self.placeholder(tr!("SSH Password").into_owned(), out);
+            }
             Connect(id) => self.connect(id, Work::Connect, out),
             Stop(id) | Restart(id) => {
                 if let Some(server) = self.servers.get_mut(&id)
@@ -225,6 +229,7 @@ impl S {
             out.push(epoch.send(Work::Colors(crate::terminal::server_colors(self, dark))));
         }
         self.forget_listings(id);
+        self.sync_status(out);
         if id.is_local() || self.problems.error == failure {
             self.problems.error = None;
         }
@@ -291,6 +296,7 @@ impl S {
         server.references = None;
         server.sessions_revision = 0;
         server.info = None;
+        server.available_version = None;
         server.features.clear();
         for (&pane, runtime) in &mut self.pane_runtime {
             if self.state.pane_server(pane) == Some(id) {

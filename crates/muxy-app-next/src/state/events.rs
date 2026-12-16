@@ -40,6 +40,9 @@ impl S {
                     }
                 }
             }
+            Update::Git { .. } | Update::ProjectLayouts { .. } if server.ready() => {
+                self.status.update(epoch, update, out);
+            }
             Update::Catalog(result) => self.catalog(epoch, result, out),
             Update::RestoreSessions(result) if id.is_local() => {
                 self.restore_sessions(epoch, result, out);
@@ -132,6 +135,9 @@ impl S {
             return;
         };
         match event {
+            ClientEvent::GitChanged { project } if server.ready() => {
+                self.status.refresh(epoch, project, out);
+            }
             ClientEvent::Metadata { channel, event } => {
                 self.metadata(epoch, channel, event, out);
             }

@@ -192,6 +192,26 @@ fn marked(mut button: El, dot: Option<Status>, k: &Kit, cx: &Cx<Desktop>) -> El 
     button
 }
 
+fn agents_button(s: &S, k: &Kit, cx: &Cx<Desktop>) -> Option<El> {
+    let a = &s.settings.appearance;
+    if !a.sidebar_expanded
+        && a.agents_panel_visible
+        && !a.agents_panel_detached
+        && a.agents_panel_dock == muxy_app_core::settings::AgentsPanelDock::Left
+    {
+        let agents = super::titlebar::button(
+            s,
+            k,
+            ShortcutId::ToggleAgentsPanel,
+            Icon::Agents,
+            tr!("Agents"),
+        )
+        .key("agents-panel-button");
+        return Some(marked(agents, s.agent_status(), k, cx));
+    }
+    None
+}
+
 fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, width: f32) -> El {
     let m = *k.ext::<Metrics>();
     let a = &s.settings.appearance;
@@ -253,38 +273,11 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         panel = panel.child(header);
     }
     panel = panel.child(projects(s, k, cx, stack));
-    if !wide
-        && a.agents_panel_visible
-        && !a.agents_panel_detached
-        && a.agents_panel_dock == muxy_app_core::settings::AgentsPanelDock::Left
-    {
-        let agents = super::titlebar::button(
-            s,
-            k,
-            ShortcutId::ToggleAgentsPanel,
-            Icon::Agents,
-            tr!("Agents"),
-        )
-        .key("agents-panel-button");
-        panel.push_child(marked(agents, s.agent_status(), k, cx));
+    if let Some(agents) = agents_button(s, k, cx) {
+        panel.push_child(agents);
     }
     if a.sidebar_footer_visible {
-        let mut offline = 0_usize;
-        let mut connecting = 0_usize;
-        let mut error = false;
-        for server in &s.settings.servers {
-            match s.server_status(server.id) {
-                ServerStatus::Disconnected => {
-                    offline += 1;
-                    error |= s.server_error(server.id).is_some();
-                }
-                ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
-                    connecting += 1
-                }
-                ServerStatus::Connected => {}
-            }
-        }
-        let status = (offline, connecting, error);
+        let status = remote_status(s);
         let mut build = || footer(s, k, cx, stack, status);
         let menu = s.sidebar.target == Some(MenuTarget::Extensions) && s.sidebar.menu.is_open();
         let footer = if s.sidebar.filter || menu {
@@ -308,6 +301,25 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         panel.push_child(footer);
     }
     panel
+}
+
+fn remote_status(s: &S) -> (usize, usize, bool) {
+    let mut offline = 0_usize;
+    let mut connecting = 0_usize;
+    let mut error = false;
+    for server in &s.settings.servers {
+        match s.server_status(server.id) {
+            ServerStatus::Disconnected => {
+                offline += 1;
+                error |= s.server_error(server.id).is_some();
+            }
+            ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
+                connecting += 1;
+            }
+            ServerStatus::Connected => {}
+        }
+    }
+    (offline, connecting, error)
 }
 
 fn footer(

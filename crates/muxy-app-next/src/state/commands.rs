@@ -61,11 +61,11 @@ impl S {
                     }
                 }
                 Some(id @ (Id::NavigateBack | Id::NavigateForward)) => {
-                    self.go(id == Id::NavigateForward, out)
+                    self.go(id == Id::NavigateForward, out);
                 }
                 Some(Id::OpenProjectInDefaultApp) => self.launch(None, out),
                 Some(id @ (Id::ToggleTopBarButtons | Id::ToggleStatusBar)) => {
-                    self.toggle_bar(Some(id), out)
+                    self.toggle_bar(Some(id), out);
                 }
                 Some(
                     Id::ToggleAgentsPanel

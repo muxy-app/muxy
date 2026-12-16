@@ -90,7 +90,7 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
             || (place == Bar::Top && i.bar == Bar::Rail && !s.settings.appearance.rail_enabled)
     }) {
         let status = matches!(place, Bar::Status(_));
-        let (size, side) = if status {
+        let (size, pixels) = if status {
             (Size::Compact, m.icon_sm())
         } else {
             (Size::Default, m.icon_md())
@@ -98,7 +98,7 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
         let glyph = i.image.as_ref().map_or_else(
             || i.icon.build(k, size, k.c.icon_muted),
             |image| {
-                el().size(side, side)
+                el().size(pixels, pixels)
                     .pixels_fit(image, rune::SurfaceFit::Fit)
                     .pixels_tint(k.c.icon_muted)
             },
@@ -116,7 +116,7 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
             .radius(k.radius.sm)
             .hover_fill(k.c.hover)
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                dispatch(d, Msg::Route(route.clone()), tx)
+                dispatch(d, Msg::Route(route.clone()), tx);
             })
             .child(glyph);
         if status {
@@ -128,11 +128,11 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
             button = button.size(m.control(), m.control());
         }
         if place == Bar::Status(Side::Right) {
-            bar.push_child(Divider::vertical().build(k));
+            bar.push_child(Divider::vertical().build(k).h(m.icon_sm()));
         }
         bar.push_child(button);
         if place == Bar::Status(Side::Left) {
-            bar.push_child(Divider::vertical().build(k));
+            bar.push_child(Divider::vertical().build(k).h(m.icon_sm()));
         }
     }
     bar

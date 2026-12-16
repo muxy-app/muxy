@@ -90,15 +90,15 @@ fn a_failed_preference_write_still_launches_and_missing_editors_are_forgotten() 
 #[test]
 fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
     let remote = ServerId::new();
-    let (page, id) = remote_catalog();
+    let (catalog, id) = remote_catalog();
     let (mut state, pane) = terminal();
-    state.apply_catalog(remote, &page).expect("remote");
+    state.apply_catalog(remote, &catalog).expect("remote");
     let mut h = show(Harness::new(remote_boot(state, vec![entry(remote)])));
     h.post(Msg::Project(Win::Main, ProjectCmd::Select(id)));
     h.frame(Duration::ZERO);
     h.post(Msg::Launch("Code".into()));
     command(&mut h, Id::OpenProjectInDefaultApp);
-    assert!(h.rt.state.runner.project_launches.is_empty());
+    assert_eq!(h.rt.state.runner.project_launches.len(), 0);
     assert!(h.rt.find("open-in-ide-menu").is_none());
     h.rt.state.runner.fail_next_save = true;
     click(&mut h, "nav-back");
@@ -151,4 +151,83 @@ fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
     assert!(h.rt.find("status:sample:info").is_none());
     click(&mut h, "rail:sample:notes");
     assert!(h.rt.state.model.windows[&Win::Main].route.is_open());
+}
+
+#[test]
+fn status_exposes_the_active_folder_branch_changes_and_checks_and_rejects_late_replies() {
+    use muxy_protocol::{
+        GitAction, GitChecks, GitPullRequest, GitPullRequestAction, GitReply, GitRequest,
+        GitSummary,
+    };
+    let mut h = ready(terminal().0, &[42]);
+    let project = h.current().id;
+    let summary = |project, branch: &str| Update::Git {
+        request: GitRequest {
+            project,
+            action: GitAction::Summary,
+        },
+        result: Ok(GitReply::Summary(Some(GitSummary {
+            branch: Some(branch.into()),
+            changed: 3,
+            ..GitSummary::default()
+        }))),
+    };
+    h.local(summary(project, "work"));
+    h.local(Update::Git {
+        request: GitRequest {
+            project,
+            action: GitAction::PullRequest(GitPullRequestAction::Info),
+        },
+        result: Ok(GitReply::PullRequest(Some(Box::new(GitPullRequest {
+            number: 12,
+            state: "OPEN".into(),
+            checks: GitChecks {
+                failing: 1,
+                ..GitChecks::default()
+            },
+            url: String::new(),
+            title: String::new(),
+            author: String::new(),
+            head_branch: "work".into(),
+            head_oid: String::new(),
+            base_branch: "main".into(),
+            draft: false,
+            updated_at: None,
+            mergeable: None,
+            merge_state: String::new(),
+            cross_repository: false,
+        })))),
+    });
+    h.local(summary(ProjectId::new(), "other"));
+    let mut h = show(h);
+    let tree = h.rt.accessibility_tree();
+    for (key, value) in [
+        ("status-path", "~"),
+        ("git-branch-status", "work"),
+        ("git-changes-status", "3 Changes"),
+        ("git-pr-status", "#12 · 1 failing"),
+    ] {
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, n)| n.author_id() == Some(key)
+                    && n.label().is_some_and(|s| s.contains(value))),
+            "{key} should include {value}"
+        );
+    }
+    click(&mut h, "git-pr-status");
+    assert!(h.rt.state.model.windows[&Win::Main].route.is_open());
+}
+
+#[test]
+fn server_stop_requires_confirmation_for_the_selected_server() {
+    let mut h = show(ready(terminal().0, &[42]));
+    click(&mut h, "project-connection-status");
+    click(&mut h, "stop-project-server");
+    let s = &h.rt.state.model;
+    assert!(!s.servers[&LOCAL].stopping);
+    assert!(matches!(
+        s.windows[&Win::Main].prompts.front(),
+        Some((_, super::super::projects::Prompt::Server(LOCAL, false)))
+    ));
 }
