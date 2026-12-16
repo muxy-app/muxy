@@ -708,3 +708,47 @@ fn close_during_creation_removes_tab_before_discard_acknowledgement() {
     assert!(h.saved().pane(p).is_none());
     assert_eq!(h.saved().pending_discards(LOCAL), []);
 }
+
+#[test]
+fn failed_binding_save_keeps_the_session_for_reattachment() {
+    for command in [None, Some("pwd")] {
+        let (mut h, project) = home();
+        h.identify(vec![]);
+        h.tab(TabCmd::Open(super::tabs::OpenTerminal {
+            project,
+            command: command.map(str::to_owned),
+            title: None,
+            directory: None,
+        }));
+        let pane = h.active();
+        h.session(Viewport(pane, SIZE));
+        assert!(sent!(h, Work::Attach { session: None, .. }));
+        h.fail_next_save();
+        h.attached(LOCAL, pane, session(42), true);
+        assert!(h.desktop.model.problems.error.is_some());
+        assert_eq!(h.state().pane_session(pane), Some((LOCAL, session(42))));
+        assert!(h.runtime(pane).live().is_some());
+        assert_eq!(h.saved().startup_command(pane), command);
+        assert_eq!(h.saved().pane_session(pane).is_some(), command.is_some());
+        let work = h.take_work(LOCAL);
+        assert!(
+            work.iter()
+                .any(|(_, w)| matches!(w, Work::References(ids) if *ids == [session(42)]))
+        );
+        assert!(
+            !work
+                .iter()
+                .any(|(_, w)| matches!(w, Work::Input(..) | Work::Detach(_) | Work::Discard(..)))
+        );
+        h.reconnect();
+        h.identify(vec![info(project, 42)]);
+        assert!(sent!(h, Work::Attach { session: Some(id), .. } if id == session(42)));
+        h.attached(LOCAL, pane, session(42), false);
+        assert_eq!(h.saved().pane_session(pane), Some((LOCAL, session(42))));
+        assert_eq!(h.saved().startup_command(pane), None);
+        assert_eq!(
+            sent!(h, Work::Input(_, bytes) if bytes == b"pwd\r"),
+            command.is_some()
+        );
+    }
+}

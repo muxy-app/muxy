@@ -285,8 +285,11 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Stored(_, then, Err(error)) => {
             match then {
                 Then::Quit => s.cancel_quit(out),
-                Then::Bound(epoch, _, a) => {
-                    out.push(epoch.send(Work::Detach(a.terminal.channel())));
+                Then::Bound(epoch, pane, a) => {
+                    if s.state.startup_command(pane).is_some() {
+                        out.push(Effect::save());
+                    }
+                    s.bound(epoch, pane, *a, None, out);
                 }
                 Then::Catalog(e, ..) if e.server.is_local() => s.refresh_unidentified(out),
                 _ => {}

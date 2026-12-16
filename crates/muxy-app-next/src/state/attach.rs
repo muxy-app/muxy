@@ -122,7 +122,10 @@ impl S {
             server.references = None;
             self.sync_references(out);
         }
-        if self.state.pane_server(pane) != Some(id) || detached != Some(false) {
+        if self.state.pane_server(pane) != Some(id)
+            || detached != Some(false)
+            || (session.is_some() && self.state.set_pane_session(pane, session).is_err())
+        {
             if let Ok(a) = result {
                 out.push(epoch.send(Work::Detach(a.terminal.channel())));
             }
@@ -138,16 +141,16 @@ impl S {
             }
             return;
         }
+        if session.is_some() {
+            self.state.forget_starting_proxy(pane);
+        }
         match result {
             Ok(a) => super::transact(out, Then::Bound(epoch, pane, Box::new(a)), move |s| {
-                s.forget_starting_proxy(pane);
                 s.take_startup_command(pane);
-                s.set_pane_session(pane, session)
+                Ok(())
             }),
             Err(error) => {
                 if session.is_some() {
-                    self.state.forget_starting_proxy(pane);
-                    let _ = self.state.set_pane_session(pane, session);
                     out.push(Effect::save());
                 }
                 if matches!(&error, ClientError::Server(e) if e.code == ErrorCode::BadPath)
