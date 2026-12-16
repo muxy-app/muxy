@@ -143,3 +143,13 @@ pub fn card(k: &Kit, name: &str, body: El) -> El {
         .fill(k.c.layer_01)
         .border(k.ext::<Metrics>().stroke(), k.c.border_muted)
 }
+
+pub fn section(k: &Kit, title: &str, body: El) -> El {
+    col()
+        .role("group")
+        .label(title)
+        .w_full()
+        .gap(k.ext::<Metrics>().space_16())
+        .child(Text::Heading.truncated(k, title).role("heading"))
+        .child(body)
+}
