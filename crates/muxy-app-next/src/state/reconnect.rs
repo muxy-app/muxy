@@ -1,0 +1,77 @@
+use muxy_app_core::ServerId;
+use muxy_client::{Backoff, RemoteReason};
+use muxy_desktop_core::boot::Work;
+
+use super::{Effect, Quitting, S, Server, TimerKey};
+
+#[derive(Default)]
+pub(super) struct Retry {
+    pub attempts: u32,
+    pub held: bool,
+    waiting_generation: Option<u64>,
+}
+
+impl Server {
+    pub(super) fn cancel_retry(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+        if self.retry.waiting_generation.take().is_some() {
+            effects.push(Effect::Timer(TimerKey::Retry(id), None));
+        }
+    }
+
+    fn can_retry(&self) -> bool {
+        self.disconnected()
+            && self.worker_available
+            && !self.retry.held
+            && !self.stopping
+            && !self.password_needed
+    }
+}
+
+impl S {
+    pub(super) fn schedule_retry(
+        &mut self,
+        id: ServerId,
+        reason: Option<RemoteReason>,
+        effects: &mut Vec<Effect>,
+    ) {
+        let server = self.servers.get_mut(&id);
+        let Some(server) = server else { return };
+        server.cancel_retry(id, effects);
+        if id.is_local()
+            || self.quitting != Quitting::Idle
+            || !server.can_retry()
+            || reason.is_some_and(|r| !r.recoverable())
+        {
+            return;
+        }
+        let retry = &mut server.retry;
+        let delay = Backoff::Background.delay(retry.attempts);
+        retry.attempts = retry.attempts.saturating_add(1);
+        retry.waiting_generation = Some(server.generation);
+        effects.push(Effect::Timer(TimerKey::Retry(id), Some(delay)));
+    }
+
+    pub(super) fn retry_now(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+        let Some(server) = self.servers.get_mut(&id) else {
+            return;
+        };
+        let current = server.retry.waiting_generation == Some(server.generation);
+        server.cancel_retry(id, effects);
+        if current && server.can_retry() {
+            let work = self.background_connection(id).unwrap_or(Work::Connect);
+            self.connect(id, work, effects);
+        }
+    }
+
+    pub(super) fn reconnect_waiting(&mut self, effects: &mut Vec<Effect>) {
+        let waiting: Vec<_> = self
+            .servers
+            .iter()
+            .filter(|(_, s)| s.retry.waiting_generation.is_some())
+            .map(|(&id, _)| id)
+            .collect();
+        for server in waiting {
+            self.retry_now(server, effects);
+        }
+    }
+}

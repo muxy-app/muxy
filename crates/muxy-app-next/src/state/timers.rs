@@ -9,6 +9,7 @@ const WAKE: WakeKey = WakeKey::new(1);
 pub(crate) enum TimerKey {
     Save,
     Diagnostics,
+    Retry(muxy_app_core::ServerId),
 }
 
 pub(crate) enum Clock {

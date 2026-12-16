@@ -1,5 +1,8 @@
 pub(crate) mod effects;
+mod events;
 pub(crate) mod messages;
+mod reconnect;
+mod servers;
 pub(crate) mod timers;
 pub(crate) mod window;
 
@@ -11,13 +14,12 @@ use muxy_app_core::{AppState, PaneId, ProjectId, ServerId};
 use muxy_client::ClientError;
 use muxy_core::tr;
 use muxy_desktop_core::boot::{Boot, Work};
-use muxy_protocol::{
-    CatalogPage, Feature, ProjectSession, ServerInfo, SessionId, SessionInfo, UnreadableFile,
-};
+use muxy_protocol::{CatalogPage, ProjectSession, SessionId, SessionInfo, UnreadableFile};
 
 use crate::desktop::Updates;
 use effects::Runner;
 use messages::{Changed, Effect, Epoch, Msg, Snapshot, Then};
+use servers::Server;
 use timers::{Clock, TimerKey};
 use window::{CloseRequest, Win, WindowUi, sync_pane_focus};
 
@@ -108,28 +110,6 @@ pub(crate) struct Problems {
     pub(crate) configuration: Option<String>,
 }
 
-#[derive(Debug, Default, PartialEq)]
-enum ConnectionState {
-    Connecting,
-    Ready,
-    #[default]
-    Disconnected,
-}
-
-#[derive(Default)]
-struct Server {
-    generation: u64,
-    connection: ConnectionState,
-    worker_available: bool,
-    info: Option<ServerInfo>,
-    features: Vec<Feature>,
-    error: Option<String>,
-    catalog: Catalog,
-    sessions_revision: u64,
-    last_channel: u32,
-    references: Option<Vec<SessionId>>,
-}
-
 #[derive(Default)]
 struct Catalog {
     pending: bool,
@@ -140,12 +120,7 @@ struct Catalog {
 
 impl S {
     pub(crate) fn new(boot: Boot, clock: Clock) -> (Self, Runner, Updates) {
-        let local = Server {
-            generation: 1,
-            connection: ConnectionState::Connecting,
-            worker_available: true,
-            ..Server::default()
-        };
+        let local = Server::local();
         let model = Self {
             state: boot.state,
             settings: boot.settings,
@@ -173,23 +148,10 @@ impl S {
         (model, runner, boot.updates)
     }
 
-    pub(crate) fn epochs(&self) -> impl Iterator<Item = Epoch> {
-        self.servers.iter().map(|(&server, runtime)| Epoch {
-            server,
-            generation: runtime.generation,
-        })
-    }
-
-    fn server(&mut self, epoch: Epoch) -> Option<&mut Server> {
-        self.servers
-            .get_mut(&epoch.server)
-            .filter(|server| server.generation == epoch.generation)
-    }
-
     fn refresh_catalog(&mut self, epoch: Epoch, effects: &mut Vec<Effect>) {
         if epoch.server.is_local()
             && let Some(server) = self.server(epoch)
-            && server.connection == ConnectionState::Ready
+            && server.ready()
             && !server.catalog.pending
         {
             server.catalog.pending = true;
@@ -278,24 +240,19 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
         Msg::Start => {
             effects.push(s.save());
             effects.push(Effect::diagnostics_timer());
-            for entry in &s.settings.servers {
-                let server = entry.id;
-                s.servers.insert(server, Server::default());
-                let epoch = Epoch {
-                    server,
-                    generation: 0,
-                };
-                effects.push(Effect::StartWorker(epoch, entry.clone()));
-            }
+            s.start_servers(effects);
             return Changed::Focus;
         }
+        Msg::Server(cmd) => s.server_command(cmd, effects),
+        Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, effects),
         Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, effects),
         Msg::SendFailed(epoch, _work) => {
             if let Some(server) = s.server(epoch) {
                 server.worker_available = false;
-                s.disconnect(
-                    epoch,
-                    Some(tr!("The server connection worker stopped").to_string()),
+                s.disconnect(epoch.server, effects);
+                s.server_problem(
+                    epoch.server,
+                    tr!("The server connection worker stopped").to_string(),
                     effects,
                 );
             }
@@ -329,6 +286,4 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
 }
 
 #[cfg(test)]
-mod tests {
-    mod timers;
-}
+mod tests;

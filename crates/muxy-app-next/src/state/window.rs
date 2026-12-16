@@ -53,6 +53,9 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, effects: &mut Vec<Effe
     match cmd {
         WindowCmd::Activate(active) => {
             s.windows.entry(win).or_default().active = active;
+            if active {
+                s.reconnect_waiting(effects);
+            }
             return Changed::Focus;
         }
         WindowCmd::Bounds(bounds) => {
