@@ -281,11 +281,11 @@ fn scrolling_rebuilds_shades_only_when_the_pattern_shifts() {
         appearance.font.height = height;
         let mut pane = PanePaint::new(size, Rc::new(appearance));
         grid.rows = ["a", "b", "▒", "╬"].map(|s| vec![run(s, 1)]).into();
-        pane.patch(&grid, &Damage::All, None, None, None);
+        pane.patch(&grid, &Damage::All, None, None, Highlights::default());
         let shade = pane.row(2);
         let joint = pane.row(3);
         grid.rows.rotate_left(shift);
-        pane.patch(&grid, &Damage::All, None, None, None);
+        pane.patch(&grid, &Damage::All, None, None, Highlights::default());
         assert_eq!(Rc::ptr_eq(&shade, &pane.row(2 - shift)), reuse);
         assert!(Rc::ptr_eq(&joint, &pane.row(3 - shift)));
     }
@@ -432,7 +432,19 @@ fn selected_text_meets_contrast_on_its_actual_fill() {
     settings.options.selection_background = Some(TerminalColor::Rgb(0xc3_70_d3));
     settings.options.selection_foreground = Some(TerminalColor::Rgb(0xb0_60_c0));
     let a = Appearance::new(&settings, &ColorScheme::named("Muxy", true), Env::default());
-    let rt = render(&a, a.highlight(0, &[run("ls", 2)], false, 0..2).text);
+    let rt = render(
+        &a,
+        a.highlight(
+            0,
+            &[run("ls", 2)],
+            false,
+            &Marks {
+                selected: 0..2,
+                ..Marks::default()
+            },
+        )
+        .text,
+    );
     let mut luminance = rt.instances().iter().map(|i| {
         let [r, g, b, _] = i.fill.map(rune::theme::srgb_decode);
         0.2126 * r + 0.7152 * g + 0.0722 * b

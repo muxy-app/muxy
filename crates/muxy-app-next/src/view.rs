@@ -273,6 +273,21 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                     .label(name)
                     .child(ContentState::Empty(icon).build(k, name, status, None));
             }
+            if terminal && let Some(bar) = d.model.find_bar(id, k) {
+                host = col()
+                    .key_context("TerminalFindOpen")
+                    .w_full()
+                    .h_full()
+                    .on_action_id(
+                        muxy_core::shortcuts::ShortcutId::TerminalCloseFind.name(),
+                        move |d: &mut Desktop, tx| {
+                            dispatch(d, Msg::Find(id, muxy_ui_next::FindEvent::Close), tx);
+                            true
+                        },
+                    )
+                    .child(bar)
+                    .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
+            }
             if terminal && d.model.settings.appearance.pane_headers {
                 let header = row().w_full().h(k.ext::<Metrics>().control_large());
                 host = col()

@@ -28,6 +28,19 @@ impl S {
                 Some(Id::ReloadConfiguration) if self.quitting == Quitting::Idle => {
                     out.push(Effect::Reload(None));
                 }
+                Some(action @ (Id::Find | Id::FindNext | Id::FindPrevious)) => {
+                    if let Some(id) = self.active(win) {
+                        if action == Id::Find {
+                            self.open_find(id, out);
+                        } else {
+                            self.find(
+                                id,
+                                muxy_ui_next::FindEvent::Step(action == Id::FindPrevious),
+                                out,
+                            );
+                        }
+                    }
+                }
                 Some(dir @ (Id::PreviousPrompt | Id::NextPrompt)) => {
                     if let Some(id) = self.active(win) {
                         use super::scroll::Prompt;

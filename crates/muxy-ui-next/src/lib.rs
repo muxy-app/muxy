@@ -1,5 +1,6 @@
 mod containers;
 mod controls;
+mod find_bar;
 mod forms;
 mod icon;
 mod input;
@@ -18,6 +19,7 @@ pub mod theme;
 
 pub use containers::{Panel, PanelPlacement, card, page, scroll_area, scrollbar, section};
 pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, tabs, toggle};
+pub use find_bar::{FindBar, FindEvent, FindOptions};
 pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};
 pub use icon::Icon;
 pub use input::TextInput;

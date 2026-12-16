@@ -98,11 +98,9 @@ impl S {
             Update::Activity(Ok(activity)) if server.ready() => {
                 server.agents = activity.agents.into_iter().map(|a| a.session).collect();
             }
-            Update::History {
-                pane,
-                request,
-                result,
-            } if server.ready() => self.history(epoch.server, pane, request, result, out),
+            Update::History { pane, .. } | Update::Search { pane, .. } if server.ready() => {
+                self.page_reply(id, pane, update, out);
+            }
             Update::Attached { .. } | Update::AttachFailed { .. } => {
                 self.attachment_reply(epoch, update, out);
             }
@@ -248,6 +246,7 @@ impl S {
             if pane.scroll.view.is_some() {
                 return;
             }
+            pane.schedule_find(id, out);
             pane.validate_selection();
             let damage = if reset || !following {
                 Damage::All

@@ -4,7 +4,7 @@ use crate::test_support::Headless;
 use muxy_core::shortcuts::ShortcutId as Id;
 use rune::{Key, Mods, PhysicalInput};
 
-fn show(h: &mut Headless, seq: u64, lines: &[&str]) {
+pub(super) fn show(h: &mut Headless, seq: u64, lines: &[&str]) {
     let mut frame = row_frame(seq, 0, "");
     frame.size = runtime(h).viewport.expect("frame").size;
     frame.rows = (0..)

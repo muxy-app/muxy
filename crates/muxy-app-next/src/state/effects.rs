@@ -238,6 +238,7 @@ impl Runner {
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
+            Effect::FocusFind(id) => tx.focus(format!("find-{id}"), false),
             Effect::Copy(text) => tx.copy(text),
             Effect::TerminalMenu(id, at, row) => terminal_menu(id, at, row, tx),
             Effect::Primary(id) => primary(id, None, tx),
@@ -408,7 +409,10 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                     &damage,
                     page,
                     animate.then_some(d.model.frame_time),
-                    pane.selection,
+                    crate::terminal::Highlights {
+                        selection: pane.selection,
+                        find: pane.find.as_deref(),
+                    },
                 );
                 if animate && paint.sliding() {
                     d.runner

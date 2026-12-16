@@ -7,6 +7,7 @@ mod close_check;
 mod commands;
 pub(crate) mod effects;
 mod events;
+pub(crate) mod find;
 pub(crate) mod input;
 pub(crate) mod messages;
 pub(crate) mod mouse;
@@ -248,6 +249,7 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
+        TimerKey::Find(id) => s.refresh_find(id, out),
         TimerKey::Glide(id) => s.glide(id, out),
         TimerKey::Selection(id) => s.scroll_selection(id, out),
         TimerKey::Settle(id) => s.settle(id, out),
@@ -290,6 +292,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Command(win, command) => s.command(win, command, out),
+        Msg::Find(id, event) => s.find(id, event, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
         Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),

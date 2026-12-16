@@ -31,6 +31,7 @@ pub(super) struct PaneRuntime {
     pub selection: Option<muxy_app_core::selection::Selection>,
     pub selection_rows: Vec<Option<muxy_app_core::selection::SelectedRow>>,
     pub drag: Option<super::selection::Drag>,
+    pub find: Option<Box<super::find::Find>>,
     pub scroll: super::scroll::Scroll,
     pub modes: Option<muxy_protocol::InputModes>,
 }
@@ -100,6 +101,10 @@ impl S {
         );
         pane.screen = Some(screen);
         pane.window = host(&self.state, id);
+        if let Some(f) = &mut pane.find {
+            f.reset();
+        }
+        pane.schedule_find(id, out);
         self.resolve_scroll(id, out);
     }
 

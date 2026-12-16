@@ -84,6 +84,18 @@ pub(crate) struct Appearance {
     palette: Palette,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Highlights<'a> {
+    pub selection: Option<Selection>,
+    pub find: Option<&'a crate::state::find::Find>,
+}
+
+#[derive(Default, PartialEq, Clone)]
+struct Marks {
+    selected: Range<u16>,
+    matches: Vec<(muxy_protocol::SearchMatch, bool)>,
+}
+
 impl Appearance {
     fn new(settings: &TerminalSettings, scheme: &ColorScheme, env: Env) -> Self {
         Self {
@@ -103,10 +115,11 @@ impl Appearance {
     }
 
     fn row(&self, index: usize, runs: &[Run], split: bool) -> Row {
-        self.highlight(index, runs, split, 0..0)
+        self.highlight(index, runs, split, &Marks::default())
     }
 
-    fn highlight(&self, index: usize, runs: &[Run], split: bool, selected: Range<u16>) -> Row {
+    fn highlight(&self, index: usize, runs: &[Run], split: bool, marks: &Marks) -> Row {
+        let selected = &marks.selected;
         let cells = self.cells();
         let mut line = Line::default();
         let draw = |line: &mut Line, col: u16, run: &Run, active: bool| {
@@ -164,6 +177,16 @@ impl Appearance {
                 self.palette.selected(muxy_protocol::Style::default())[1],
             ));
         }
+        for &(m, current) in &marks.matches {
+            let ink = self
+                .palette
+                .resolve(Ink::Indexed(3), self.palette.background);
+            line.backgrounds.push((
+                m.start,
+                m.end,
+                ink.alpha(muxy_ui_next::theme::terminal::SEARCH[usize::from(current)]),
+            ));
+        }
         line.finish(runs, self.font.style, split)
     }
 }
@@ -171,7 +194,7 @@ impl Appearance {
 struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
-    selected: Vec<Range<u16>>,
+    selected: Vec<Marks>,
     frame: Option<Frame>,
     page: Option<f64>,
     slide: slide::Slide,
@@ -212,8 +235,9 @@ impl PanePaint {
         damage: &Damage,
         page: Option<(usize, usize, f64)>,
         animate: Option<f64>,
-        selection: Option<Selection>,
+        highlights: Highlights<'_>,
     ) -> bool {
+        let Highlights { selection, find } = highlights;
         let resized = self.size != grid.size;
         self.size = grid.size;
         let cache = self.cache.get_mut();
@@ -231,18 +255,18 @@ impl PanePaint {
         }
         let overlay_changed = (page.is_none() && self.cursor.update(grid, cache))
             || page.is_some() != cache.page.is_some();
-        let build = &mut |index, runs: &[Run], selected: Range<u16>| {
+        let build = &mut |index, runs: &[Run], selected: &Marks| {
             #[cfg(test)]
             {
                 cache.builds += 1;
             }
-            if selected.is_empty() {
+            if *selected == Marks::default() {
                 cache.appearance.row(index, runs, false)
             } else {
                 cache.appearance.highlight(index, runs, false, selected)
             }
         };
-        if page.is_some() || selection.is_some() || !cache.selected.is_empty() {
+        if page.is_some() || selection.is_some() || find.is_some() || !cache.selected.is_empty() {
             let (start, height, offset) =
                 page.unwrap_or((grid.history.len(), grid.rows.len(), 0.0));
             let previous = cache.page.unwrap_or_default().ceil() as usize;
@@ -260,26 +284,33 @@ impl PanePaint {
                             Some(s.columns(row, crate::state::selection::borrowed(grid)))
                         })
                         .unwrap_or_default();
-                    if selection.is_some() {
+                    let selected = Marks {
+                        selected,
+                        matches: find.map_or_else(Vec::new, |f| f.highlights(grid, start + i)),
+                    };
+                    if selection.is_some() || find.is_some() {
                         cache.selected.push(selected.clone());
                     }
                     let source = (i + previous)
                         .checked_sub(back)
-                        .filter(|&j| old_selection.get(j).cloned().unwrap_or_default() == selected)
+                        .filter(|&j| old_selection.get(j).unwrap_or(&Marks::default()) == &selected)
                         .and_then(|j| old.get(j));
                     source
                         .filter(|row| {
                             row.runs.as_ref() == runs
                                 && (!row.alternating_shade || previous % 2 == back % 2)
                         })
-                        .map_or_else(|| build(i, runs, selected), Clone::clone)
+                        .map_or_else(|| build(i, runs, &selected), Clone::clone)
                 })
                 .collect();
         } else {
             cache.page = None;
-            cache
-                .rows
-                .patch(grid, indices, |_, _| true, |i, r| build(i, r, 0..0));
+            cache.rows.patch(
+                grid,
+                indices,
+                |_, _| true,
+                |i, r| build(i, r, &Marks::default()),
+            );
         }
         self.region.invalidate() && !resized && !overlay_changed
     }
@@ -318,7 +349,7 @@ impl PanePaint {
                     i,
                     &row.runs,
                     false,
-                    selected.get(i).cloned().unwrap_or_default(),
+                    selected.get(i).unwrap_or(&Marks::default()),
                 );
             }
             #[cfg(test)]
