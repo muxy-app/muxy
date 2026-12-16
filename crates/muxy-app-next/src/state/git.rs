@@ -178,7 +178,7 @@ impl S {
             .filter(|p| p.id == id)
             .and_then(|p| p.parent_id)
         {
-            out.push(Msg::Project(Win::Main, ProjectCmd::Select(parent)).dispatch());
+            out.push(Msg::Project(Main, ProjectCmd::Select(parent)).dispatch());
         }
     }
 
@@ -188,7 +188,7 @@ impl S {
             .take_if(|(e, id, _)| *e == epoch && self.state.project(*id).is_some())
             && self.state.current_project_id() == from
         {
-            out.push(Msg::Project(Win::Main, ProjectCmd::Select(id)).dispatch());
+            out.push(Msg::Project(Main, ProjectCmd::Select(id)).dispatch());
         }
     }
 }
@@ -215,6 +215,10 @@ pub(super) struct Form {
     commands: Vec<WorktreeHook>,
     setup: bool,
     error: String,
+    provider: Option<(Action, String)>,
+    installed: Vec<Provider>,
+    choices: CommitChoices,
+    staged: bool,
     picker: PickerState,
     list: Option<(Epoch, ProjectId, bool)>,
     files: Vec<muxy_protocol::GitFile>,
@@ -344,10 +348,8 @@ impl Form {
         if !self.commands.is_empty() {
             let run = tr!("Run these commands after creating the worktree");
             body.push_child(
-                checkbox(k, &*run, self.setup, State::Rest)
-                    .gap(m.space_8())
+                check(k, &run, self.setup, false)
                     .key("git-setup")
-                    .child(Text::Body.truncated(k, run))
                     .on_press(move |d: &mut Desktop| form(d, win).setup ^= true),
             );
         }
@@ -380,6 +382,13 @@ impl WindowUi {
             let pick = move |d: &mut Desktop, accept: bool, tx: &mut Tx| {
                 let f = form(d, win);
                 f.picking = false;
+                if let Some((action, project)) = f.provider.take() {
+                    if accept && let Some(r) = f.picker.active() {
+                        let key = r.id.clone();
+                        provider_choice(d, tx, action, project, key);
+                    }
+                    return;
+                }
                 if let Some((epoch, id, branches)) = f.list.take() {
                     if accept
                         && branches
@@ -396,7 +405,9 @@ impl WindowUi {
                 tx.focus(if f.existing { "git-0" } else { "git-1" }, false);
                 validate(d, win, tx);
             };
-            let name = if f.picker.multiple {
+            let name = if f.provider.is_some() {
+                tr!("AI Provider")
+            } else if f.picker.multiple {
                 tr!("Search changes…")
             } else {
                 tr!("Search branches…")
@@ -423,7 +434,10 @@ impl WindowUi {
                 pick(d, false, tx)
             });
         } else {
-            let body = f.worktree.map(|id| f.body(s, win, k, id));
+            let body = f
+                .worktree
+                .map(|id| f.body(s, win, k, id))
+                .or_else(|| f.commit_body(k));
             stack.dialog(
                 "placeholder",
                 &self.route,
@@ -535,6 +549,15 @@ impl Msg {
             match key {
                 "git-branch-status" => s.git(id, A::Branches, Next::List, out),
                 "git-changes-status" => s.git(id, A::Changes, Next::List, out),
+                _ if key.starts_with("ai-") => {
+                    let action = if key.starts_with("ai-commit") {
+                        Action::Commit
+                    } else {
+                        Action::CreatePullRequest
+                    };
+                    let select = key.ends_with("provider");
+                    s.ai(id, action, select, Provider::installed(), out);
+                }
                 _ => s.placeholder(name, out),
             }
         })
@@ -543,7 +566,7 @@ impl Msg {
 
 impl S {
     fn git_list(&mut self, epoch: Epoch, id: ProjectId, list: R, out: &mut Effects) {
-        let ui = self.windows.entry(Win::Main).or_default();
+        let ui = self.windows.entry(Main).or_default();
         if ui.route.is_open() {
             return;
         }
@@ -615,7 +638,7 @@ fn run(epoch: Epoch, id: ProjectId, action: A) -> Msg {
         };
         let q = Dialog::confirm(title, question, tr!("Confirm"), tr!("Cancel")).danger();
         let request = Confirmation(epoch, q, id, action, Next::Refresh);
-        s.ask(Win::Main, Prompt::Git(Box::new(request)));
+        s.ask(Main, Prompt::Git(Box::new(request)));
     })
 }
 
@@ -624,7 +647,7 @@ impl Form {
         let button = move |k: &Kit, label: std::borrow::Cow<'_, str>, op: A| {
             let b = Button::new(ButtonKind::Ghost, label).size(muxy_ui_next::Size::Compact);
             b.build(k).on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                *form(d, Win::Main) = Form::default();
+                *form(d, Main) = Form::default();
                 dispatch(d, run(epoch, id, op.clone()), tx);
             })
         };
@@ -633,19 +656,13 @@ impl Form {
         if branches {
             let new = Button::new(ButtonKind::Ghost, tr!("New Branch…")).build(k);
             footer.push_child(new.on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                *form(d, Win::Main) = Form::default();
+                *form(d, Main) = Form::default();
                 let mut q = Dialog::form(tr!("New Branch"), tr!("Create"), tr!("Cancel"));
                 q.input = Some((String::new(), tr!("Branch name").into()));
-                let ui = d.model.windows.entry(Win::Main).or_default();
-                let _ = ui.route.open(q, move |d, a, tx| {
-                    if let DialogAnswer::Chosen {
-                        input: Some(name), ..
-                    } = a
-                    {
-                        dispatch(d, run(epoch, id, A::CreateBranch(name.trim().into())), tx);
-                    }
+                prompt(d, tx, q, move |d, name, tx| {
+                    let action = A::CreateBranch(name.trim().into());
+                    dispatch(d, run(epoch, id, action), tx);
                 });
-                tx.focus("placeholder-input", false);
             }));
             picker.trailing = Some(Box::new(move |k, r| {
                 (!r.current && r.detail.is_none())
@@ -700,5 +717,247 @@ impl Form {
             }));
         }
         picker.footer = Some(footer);
+    }
+}
+
+use Win::Main;
+use muxy_app_core::settings::{CommitChoices, Settings};
+use muxy_desktop_core::{
+    ai::{self, Provider},
+    repository_actions::{self as repo, Action},
+};
+
+fn check(k: &Kit, label: &str, value: bool, disabled: bool) -> El {
+    let state = if disabled {
+        State::Disabled
+    } else {
+        State::Rest
+    };
+    checkbox(k, label, value, state)
+        .gap(k.ext::<Metrics>().space_8())
+        .child(Text::Body.truncated(k, label))
+}
+impl Form {
+    fn commit_body(&self, k: &Kit) -> Option<El> {
+        if self.installed.is_empty() {
+            return None;
+        }
+        let labels: Vec<_> = self.installed.iter().map(|p| p.name).collect();
+        let change = |d: &mut Desktop, i, _: &mut Tx| form(d, Main).mode = i;
+        let title = tr!("AI Provider");
+        let providers = segmented(k, title, &labels, Some(self.mode), State::Rest, change);
+        let enabled = self.effective().include_unstaged;
+        let include = check(k, &tr!("Include unstaged changes"), enabled, !self.staged);
+        let push = check(k, &tr!("Push after committing"), self.choices.push, false);
+        let mut body = col().gap(k.ext::<Metrics>().space_8()).child(providers);
+        body.push_child(
+            include.on_press(|d: &mut Desktop| form(d, Main).choices.include_unstaged ^= true),
+        );
+        body.push_child(push.on_press(|d: &mut Desktop| form(d, Main).choices.push ^= true));
+        Some(body)
+    }
+    fn effective(&self) -> CommitChoices {
+        let mut choices = self.choices;
+        choices.include_unstaged |= !self.staged;
+        choices
+    }
+}
+fn save_ai(
+    d: &mut Desktop,
+    tx: &mut Tx,
+    entry: Option<(&str, &str, &str)>,
+    choices: CommitChoices,
+) {
+    let path = d.runner.state_path.with_file_name("settings.toml");
+    let result = if let Some((table, key, v)) = entry {
+        let value = (!v.trim().is_empty()).then_some(v);
+        Settings::save_ai_entry(&path, table, key, value)
+    } else {
+        Settings::save_commit_choices(&path, choices)
+    };
+    match result {
+        Ok(ai) => d.model.settings.ai = ai,
+        Err(e) => dispatch(
+            d,
+            Msg::EditFailed(super::EditError::Change(e.to_string())),
+            tx,
+        ),
+    }
+}
+fn provider_choice(d: &mut Desktop, tx: &mut Tx, action: Action, project: String, key: String) {
+    let save = |d: &mut Desktop, tx: &mut Tx, t: &str, k: &str, v: &str| {
+        save_ai(d, tx, Some((t, k, v)), CommitChoices::default())
+    };
+    if key != "prompt" {
+        return save(d, tx, "providers", action.key(), &key);
+    }
+    let entries = &d.model.settings.ai.project_pr_prompts;
+    let existing = entries.get(&project).cloned().unwrap_or_default();
+    let mut q = Dialog::form(tr!("Project PR Prompt"), tr!("Save"), tr!("Cancel"));
+    let hint = tr!("Leave empty to use the default prompt");
+    q.input = Some((existing, hint.into()));
+    prompt(d, tx, q, move |d, v, tx| {
+        save(d, tx, "project_pr_prompts", &project, &v);
+    });
+}
+fn prompt(
+    d: &mut Desktop,
+    tx: &mut Tx,
+    q: Dialog,
+    answer: impl FnOnce(&mut Desktop, String, &mut Tx) + 'static,
+) {
+    let ui = d.model.windows.entry(Main).or_default();
+    let _ = ui.route.open(q, move |d, a, tx| {
+        if let DialogAnswer::Chosen { input: Some(v), .. } = a {
+            answer(d, v, tx);
+        }
+    });
+    tx.focus("placeholder-input", false);
+}
+impl S {
+    pub(super) fn ai(
+        &mut self,
+        id: ProjectId,
+        action: Action,
+        select: bool,
+        installed: Vec<Provider>,
+        out: &mut Effects,
+    ) {
+        let Some((epoch, p)) = self.project_target(id) else {
+            return;
+        };
+        let project = p.parent_id.unwrap_or(id).to_string();
+        let directory = p.directory.clone();
+        let ai = &self.settings.ai;
+        let configured = ai.providers.get(action.key()).map(String::as_str);
+        let commit = action == Action::Commit;
+        let ui = self.windows.entry(Main).or_default();
+        if ui.route.is_open() || self.status.progress.is_some() {
+            return;
+        }
+        let f = &mut ui.git;
+        if select {
+            let mut rows = vec![PickerRow::new("", tr!("Auto"))];
+            rows[0].current = configured.is_none();
+            for p in ai::PROVIDERS {
+                let mut row = PickerRow::new(p.id, p.name);
+                row.disabled = !installed.contains(p);
+                row.current = Some(p.id) == configured;
+                row.detail = row.disabled.then(|| tr!("Not installed").into());
+                rows.push(row);
+            }
+            if !commit {
+                rows.push(PickerRow::new("prompt", tr!("Edit Project Prompt…")));
+            }
+            f.provider = Some((action, project));
+            f.picker = PickerState::new(PickerFilter::Substring, rows);
+            f.picking = true;
+            return out.push(Effect::FocusField("git-picker-query".into()));
+        }
+        let Some(provider) = ai::selected(&installed, configured) else {
+            return self.fail(
+                tr!("Install a supported AI provider CLI or choose one in Settings → AI."),
+                out,
+            );
+        };
+        let Some(summary) = self.status.summary.clone() else {
+            return;
+        };
+        let Some(branch) = summary.branch.clone() else {
+            return;
+        };
+        let head = summary.head.clone();
+        let prompt = ai
+            .project_pr_prompts
+            .get(&project)
+            .filter(|_| !commit)
+            .or_else(|| ai.prompts.get(action.key()))
+            .filter(|v| !v.trim().is_empty())
+            .map_or(action.default_prompt(), String::as_str)
+            .to_owned();
+        let (title, message, label) = if commit {
+            f.mode = installed
+                .iter()
+                .position(|p| *p == provider)
+                .unwrap_or_default();
+            f.installed = installed;
+            f.staged = summary.staged > 0;
+            f.choices = ai.commit;
+            (
+                tr!("Commit to “%@”?", &branch),
+                tr!("Muxy will ask the AI provider for a commit message, then commit."),
+                tr!("Commit"),
+            )
+        } else {
+            (
+                tr!("Create a pull request from “%@”?", &branch),
+                tr!(
+                    "Muxy will stage all changes, ask %@ for a branch name, title, and summary, then create the branch, commit, push, and open the pull request on GitHub.",
+                    provider.name
+                ),
+                tr!("Create PR"),
+            )
+        };
+        let mut q = Dialog::confirm(title, message, label.clone(), tr!("Cancel"));
+        q.input = Some((String::new(), tr!("Additional instructions").into()));
+        let _ = ui.route.open(q, move |d, a, tx| {
+            let f = std::mem::take(form(d, Main));
+            let DialogAnswer::Chosen {
+                input: Some(extra), ..
+            } = a
+            else {
+                return;
+            };
+            let choice = f.installed.get(f.mode).copied().unwrap_or(provider);
+            if choice != provider {
+                provider_choice(d, tx, action, project, choice.id.into());
+            }
+            if commit && f.choices != d.model.settings.ai.commit {
+                save_ai(d, tx, None, f.choices);
+            }
+            let choices = f.effective();
+            let job = move |client: Result<muxy_client::Client, String>| {
+                let result = client.and_then(|c| {
+                    let plan = repo::prepare(&c, id, action, choices, &branch, head.as_deref())?;
+                    let extra: String = extra.chars().take(2000).collect();
+                    let instructions = format!("{prompt}\n\n{}", extra.trim());
+                    let input = repo::prompt(&plan, instructions.trim());
+                    let text = choice.generate(&input, &directory, &ai::Cancellation::default())?;
+                    let draft = repo::parse_draft(&plan, &text)?;
+                    repo::apply(&c, &plan, &draft, |_| {})
+                        .map_err(|e| format!("{} {}", e.title, e.detail))
+                });
+                Some(change(move |s, out| {
+                    s.status.progress = None;
+                    s.status.refresh(epoch, id, out);
+                    let notice = match result {
+                        Ok(repo::Outcome::Committed { hash, .. }) => {
+                            tr!("Committed %@", hash).into_owned()
+                        }
+                        Ok(repo::Outcome::PullRequest(url)) => url,
+                        Err(e) => return s.fail(e, out),
+                    };
+                    s.problems.notice = Some((notice, None));
+                }))
+            };
+            let msg = change(move |s, out| {
+                let valid = s.status.summary.as_ref().is_some_and(|g| {
+                    g.branch == summary.branch
+                        && g.head == summary.head
+                        && g.changed > 0
+                        && g.conflicted == 0
+                });
+                if !valid
+                    || s.state.current_project_id() != Some(id)
+                    || s.project_target(id).is_none_or(|t| t.0 != epoch)
+                {
+                    return s.fail(tr!("Repository changed. Try again."), out);
+                }
+                s.status.progress = Some(label.into_owned());
+                out.push(Effect::Files(epoch, Box::new(job)));
+            });
+            dispatch(d, msg, tx);
+        });
+        out.push(Effect::FocusField("placeholder-input".into()));
     }
 }
