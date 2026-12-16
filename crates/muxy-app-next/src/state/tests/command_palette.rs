@@ -190,6 +190,9 @@ fn palette_uses_the_active_tab_and_project_and_respects_pins() {
         h.rt.state.model.settings.appearance.top_bar_buttons_visible,
         buttons
     );
+    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let saved = muxy_app_core::settings::Settings::load(&path).expect("top bar choice");
+    assert_ne!(saved.appearance.top_bar_buttons_visible, buttons);
 }
 
 #[test]
