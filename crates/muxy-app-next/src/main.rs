@@ -9,7 +9,10 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use desktop::Desktop;
-use muxy_app_core::{AppState, WindowBounds, settings::Settings};
+use muxy_app_core::{
+    AppState, WindowBounds,
+    settings::{Settings, TerminalBindings},
+};
 use muxy_desktop_core::boot::Boot;
 use muxy_desktop_core::{askpass, proxy};
 use muxy_ui_next::theme::{MIN_WINDOW_SIZE, Metrics};
@@ -65,7 +68,12 @@ fn launch(bounds: Option<WindowBounds>, default: [f32; 2], limit: Option<&Displa
     }
 }
 
-fn app(state: &AppState, settings: &Settings, displays: &[Display]) -> App<Desktop> {
+fn app(
+    state: &AppState,
+    settings: &Settings,
+    bindings: &TerminalBindings,
+    displays: &[Display],
+) -> App<Desktop> {
     let limit = displays
         .iter()
         .find(|display| cfg!(windows) && display.primary);
@@ -82,6 +90,7 @@ fn app(state: &AppState, settings: &Settings, displays: &[Display]) -> App<Deskt
                 .min_size(MIN_WINDOW_SIZE),
         )
         .titlebar(metrics.titlebar(1.0))
+        .keymap(commands::keymap::build(settings, bindings))
         .keyboard_dispatch(KeyboardDispatch::Immediate)
         .on_focus(desktop::on_focus)
         .on_placement(desktop::on_placement)
@@ -103,13 +112,18 @@ fn run() -> Result<(), String> {
     #[cfg(feature = "tooling")]
     if headless && std::env::var_os("MUXY_DIR").is_none() {
         let boot = test_support::tooling_boot().map_err(|error| error.to_string())?;
-        return app(&boot.state, &boot.settings, &[])
+        return app(&boot.state, &boot.settings, &boot.terminal.keybindings, &[])
             .init(move || Desktop::new(boot, Clock::Manual(Duration::ZERO), None))
             .try_run();
     }
     let boot = Boot::load().map_err(|error| error.to_string())?;
     rune::try_run_windows_with(rune::RunOptions::default(), move |displays| {
-        let app = app(&boot.state, &boot.settings, displays);
+        let app = app(
+            &boot.state,
+            &boot.settings,
+            &boot.terminal.keybindings,
+            displays,
+        );
         let handle = app.handle();
         let app = app.init(move || {
             let clock = if headless {

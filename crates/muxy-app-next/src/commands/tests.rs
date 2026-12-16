@@ -94,22 +94,35 @@ fn palette_tracks_project_terminal_and_split_availability() {
     ] {
         assert_eq!(listed(&h, id), Some(true));
     }
-    for (has_project, has_split) in [(false, false), (true, false), (true, true)] {
-        for id in [I::ExistingTerminals, I::ToggleProjectFocus]
-            .into_iter()
-            .chain(terminal)
-        {
-            assert_eq!(listed(&h, id), Some(has_project), "{id:?}");
+    for id in [I::ExistingTerminals, I::ToggleProjectFocus] {
+        assert_eq!(listed(&h, id), Some(false), "{id:?}");
+    }
+    h.send(command(I::NewHomeTab).message(Win::Main));
+    for id in [I::ExistingTerminals, I::ToggleProjectFocus] {
+        assert_eq!(listed(&h, id), Some(true), "{id:?}");
+    }
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .add_project(
+            ServerId::local(),
+            muxy_desktop_core::test_support::directory(),
+        )
+        .expect("project");
+    let mut h = Harness::new(stub_boot(state));
+    assert_eq!(listed(&h, I::ExistingTerminals), Some(true));
+    for (has_terminal, has_split) in [(false, false), (true, false), (true, true)] {
+        for id in terminal {
+            assert_eq!(listed(&h, id), Some(has_terminal), "{id:?}");
         }
         for id in focus {
             assert_eq!(listed(&h, id), Some(has_split), "{id:?}");
         }
         if !has_split {
             h.send(
-                command(if has_project {
+                command(if has_terminal {
                     I::SplitRight
                 } else {
-                    I::NewHomeTab
+                    I::NewTab
                 })
                 .message(Win::Main),
             );

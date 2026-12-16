@@ -191,6 +191,8 @@ impl<S: 'static> TextInput<S> {
         };
         group
             .key(self.key)
+            .key_context("TextInput")
+            .unset_key_context("TerminalPane")
             .busy(self.state == State::Busy)
             .w_full()
             .shrink()

@@ -1,4 +1,5 @@
 mod available;
+pub(crate) mod keymap;
 #[cfg(test)]
 mod tests;
 
@@ -224,6 +225,14 @@ impl Command {
 
     pub(crate) fn message(self, win: Win) -> Msg {
         Msg::Command(win, self)
+    }
+
+    #[allow(dead_code, reason = "Native menu equivalents for P06-3")]
+    pub(crate) fn menu_shortcut(
+        self,
+        keys: &muxy_app_core::settings::Keymap,
+    ) -> Option<rune::Shortcut> {
+        keymap::menu_shortcut(keys.chord(self.shortcut?)?.as_str())
     }
 
     pub(crate) fn resolve(self, s: &S, win: Win) -> Option<Msg> {

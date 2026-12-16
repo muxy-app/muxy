@@ -1,0 +1,68 @@
+use muxy_app_core::{PaneId, ProjectStatus, settings::TerminalAction};
+use muxy_core::shortcuts::ShortcutId as Id;
+
+use super::{
+    Effect, Effects, Msg, Quitting, S, Win,
+    messages::SessionCmd,
+    tabs::{OpenTerminal, TabCmd},
+};
+use crate::commands::Command;
+
+impl S {
+    pub(super) fn command(&self, win: Win, command: Command, out: &mut Effects) {
+        if self
+            .windows
+            .get(&win)
+            .is_none_or(super::WindowUi::hides_overlay_webviews)
+        {
+            return;
+        }
+        let new_home =
+            command.shortcut == Some(Id::NewTab) && self.state.current_project().is_none();
+        if new_home || command.available(self, win) {
+            match command.shortcut {
+                Some(Id::Minimize) => out.push(Effect::Minimize),
+                Some(Id::Zoom) => out.push(Effect::Zoom),
+                Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),
+                _ => out.extend(command.resolve(self, win).map(Msg::dispatch)),
+            }
+        }
+    }
+
+    pub(super) fn custom_command(&self, win: Win, id: &str, out: &mut Effects) {
+        if self.quitting == Quitting::Idle
+            && self.close_request.is_none()
+            && self.windows.get(&win).is_some_and(|ui| !ui.modal())
+            && let Some(p) = self
+                .state
+                .current_project()
+                .filter(|p| p.status() == ProjectStatus::Available)
+            && let Some(command) = self.settings.commands.iter().find(|c| c.id == id)
+            && command.validate().is_ok()
+        {
+            let open = OpenTerminal {
+                project: p.id,
+                title: Some(command.name.trim().into()),
+                directory: None,
+                command: Some(command.command.clone()),
+            };
+            out.push(Msg::Tab(win, TabCmd::Open(open)).dispatch());
+        }
+    }
+
+    pub(super) fn binding(
+        &self,
+        win: Win,
+        pane: PaneId,
+        action: TerminalAction,
+        out: &mut Effects,
+    ) {
+        if self.quitting == Quitting::Idle
+            && self.active(win) == Some(pane)
+            && self.windows.get(&win).is_some_and(|ui| !ui.modal())
+            && let TerminalAction::Text(bytes) = action
+        {
+            out.push(Msg::Session(win, SessionCmd::Bytes(pane, bytes)).dispatch());
+        }
+    }
+}

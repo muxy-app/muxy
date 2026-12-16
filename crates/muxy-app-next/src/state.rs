@@ -4,6 +4,7 @@ mod attach;
 mod catalog;
 mod close;
 mod close_check;
+mod commands;
 pub(crate) mod effects;
 mod events;
 pub(crate) mod messages;
@@ -39,7 +40,7 @@ pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
-    _terminal: TerminalSettings,
+    pub(crate) terminal: TerminalSettings,
     proxy: Option<ProxySettings>,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
@@ -135,7 +136,7 @@ impl S {
             state: boot.state,
             settings: boot.settings,
             capabilities: crate::commands::backends(),
-            _terminal: boot.terminal,
+            terminal: boot.terminal,
             proxy,
             fresh_launch: boot.fresh,
             _composer: boot.composer,
@@ -244,17 +245,9 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             out.push(Effect::diagnostics_timer());
             s.start_servers(out);
         }
-        Msg::Command(win, command) => {
-            use muxy_core::shortcuts::ShortcutId as Id;
-            if command.available(s, win) || command.shortcut == Some(Id::NewTab) {
-                match command.shortcut {
-                    Some(Id::Minimize) => out.push(Effect::Minimize),
-                    Some(Id::Zoom) => out.push(Effect::Zoom),
-                    Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),
-                    _ => out.extend(command.resolve(s, win).map(Msg::dispatch)),
-                }
-            }
-        }
+        Msg::Command(win, command) => s.command(win, command, out),
+        Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
+        Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),
         Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),
         Msg::Answer(win, key, answer) => s.answer(win, key, answer, out),

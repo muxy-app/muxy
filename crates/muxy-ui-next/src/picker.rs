@@ -510,7 +510,7 @@ impl Picker<'_> {
         if let Some(footer) = self.footer {
             body = body.child(Divider::horizontal().build(k)).child(footer);
         }
-        body
+        body.key_context("Picker").unset_key_context("TerminalPane")
     }
 }
 

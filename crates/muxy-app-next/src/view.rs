@@ -106,12 +106,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             None,
         );
     }
-    for command in crate::commands::all() {
-        root = root.on_action_id(command.id(), move |d: &mut Desktop, tx| {
-            dispatch(d, command.message(Win::Main), tx);
-            true
-        });
-    }
+    let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack.mount(root.child(body))
 }
 
@@ -231,12 +226,26 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab) -> El {
             .h_full()
             .center()
             .clip_rounded(0.0);
+        let pane = tab.panes.iter().find(|p| p.id == id);
+        if let Some(pane) = pane {
+            host = match pane.content {
+                PaneContent::Terminal { .. } => crate::commands::keymap::terminal(
+                    host,
+                    id,
+                    Win::Main,
+                    &d.model.terminal.keybindings,
+                ),
+                PaneContent::Browser(_) => host.key_context("Browser"),
+                PaneContent::Settings => host.key_context("SettingsTab"),
+                _ => host,
+            };
+        }
         if d.model.has_viewport(id)
             && let Some(paint) = d.paint.get(&key)
         {
             return host.child(paint.view(key, k.c.text_base));
         }
-        if let Some(pane) = tab.panes.iter().find(|p| p.id == id) {
+        if let Some(pane) = pane {
             let name = &pane.title;
             let (icon, status) = match pane.content {
                 PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),

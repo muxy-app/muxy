@@ -19,6 +19,8 @@ pub(crate) struct Epoch {
 pub(crate) enum Msg {
     Start,
     Command(Win, crate::commands::Command),
+    CustomCommand(Win, String),
+    TerminalBinding(Win, PaneId, muxy_app_core::settings::TerminalAction),
     Boot(Epoch, Box<Update>),
     Client(Epoch, ClientEvent),
     #[allow(dead_code, reason = "Server controls are wired by the server page")]
