@@ -483,7 +483,6 @@ fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations() 
 
 #[test]
 fn tab_close_confirmation_keeps_its_target_after_project_switch() {
-    use muxy_desktop_core::boot::CloseCheckId;
     let (mut state, a, b, pa, _) = two_projects();
     acknowledge(&mut state);
     bind(&mut state, pa, 61);
@@ -491,19 +490,14 @@ fn tab_close_confirmation_keeps_its_target_after_project_switch() {
     let tab = state.pane_tab(pa).expect("tab");
     let mut h = Harness::new(stub_boot(state));
     h.identify(vec![info(a, 61)]);
-    let check = CloseCheckId::new();
-    h.desktop.model.close_request = Some(CloseRequest {
-        window: Win::Main,
-        tabs: vec![tab],
-        panes: vec![pa],
-        whole_tab: true,
-        ending: vec![(pa, LOCAL, session(61))],
-        checking: 0,
-        check: Some(check),
-        dialog: None,
-        behavior: muxy_app_core::settings::CloseBehavior::CloseSession,
-        restart: None,
-    });
+    h.tab(TabCmd::Close(tab));
+    let check = h
+        .desktop
+        .model
+        .close_request
+        .as_ref()
+        .and_then(|r| r.check)
+        .expect("close check");
     h.project(Select(b));
     h.emit(
         LOCAL,

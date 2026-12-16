@@ -129,34 +129,8 @@ impl S {
             Update::CloseChecked {
                 check,
                 session,
-                result: Ok(None),
-            } => {
-                if let Some(request) = &self.close_request
-                    && request.check == Some(check)
-                    && let [(pane, owner, target)] = request.ending.as_slice()
-                    && (*owner, *target) == (id, session)
-                    && self.state.pane_session(*pane) == Some((id, session))
-                    && let Some(placed) = self.state.placed_pane(*pane)
-                    && let (Some(project), Some(tab)) = (placed.project, placed.tab)
-                    && !tab.pinned
-                    && tab.panes.len() == 1
-                    && request.tabs == [tab.id]
-                {
-                    let (project, tab) = (project.id, tab.id);
-                    self.close_request = None;
-                    self.transact(
-                        Then::Removed(id),
-                        |state| {
-                            state.close_tab(project, tab)?;
-                            if !state.session_references(id).contains(&session) {
-                                state.queue_discard(id, session);
-                            }
-                            Ok(())
-                        },
-                        effects,
-                    );
-                }
-            }
+                result,
+            } => self.checked(epoch, check, session, result, effects),
             _ => {}
         }
     }

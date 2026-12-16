@@ -22,7 +22,7 @@ use muxy_protocol::{
 
 use super::messages::{Answer, Msg, ProjectCmd, ServerCmd, SessionCmd, WindowCmd};
 use super::window::{DialogId, Win};
-use super::{CloseRequest, Screen};
+use super::{Screen, tabs::TabCmd};
 use crate::test_support::{Harness, remote_boot, stub_boot};
 
 fn entry(id: ServerId) -> ServerEntry {
@@ -217,6 +217,9 @@ fn screen() -> SavedScreen {
 }
 
 impl Harness {
+    fn tab(&mut self, cmd: TabCmd) {
+        self.send(Msg::Tab(Win::Main, cmd));
+    }
     fn session(&mut self, cmd: SessionCmd) {
         self.send(Msg::Session(Win::Main, cmd));
     }

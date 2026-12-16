@@ -63,7 +63,7 @@ impl S {
 
     pub(super) fn session_command(
         &mut self,
-        _win: super::Win,
+        win: super::Win,
         cmd: SessionCmd,
         effects: &mut Vec<Effect>,
     ) {
@@ -78,6 +78,15 @@ impl S {
                 |c, server| server.then_some(Work::TerminalInput(c, input)),
                 effects,
             ),
+            SessionCmd::Close(pane) => {
+                if let Some(tab) = self.state.pane_tab(pane) {
+                    self.begin_close(win, vec![tab], Some(pane), None, effects);
+                }
+            }
+            SessionCmd::Detach(pane) => self.terminal_close(win, pane, None, effects),
+            SessionCmd::Restart(pane, proxy) => {
+                self.terminal_close(win, pane, Some(proxy), effects);
+            }
             SessionCmd::EndAll => {
                 let id = ServerId::local();
                 if self.quitting == Quitting::Idle && self.servers[&id].ready() {

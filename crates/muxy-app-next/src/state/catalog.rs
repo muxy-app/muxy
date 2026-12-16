@@ -278,6 +278,16 @@ impl S {
         } else {
             self.sync_visible(effects);
         }
+        if matches!(self.pending_remote,Some(super::RemoteIntent::HomeTab(owner)) if owner==id)
+            && self.state.server_home_directory(id).is_some()
+        {
+            self.pending_remote = None;
+            let cmd = super::tabs::TabCmd::Home(id, None);
+            effects.push(Effect::Dispatch(Box::new(super::Msg::Tab(
+                super::Win::Main,
+                cmd,
+            ))));
+        }
         if id.is_local() {
             self.resume_folders(effects);
         }

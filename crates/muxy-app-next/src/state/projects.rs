@@ -10,6 +10,7 @@ use super::window::DialogId;
 use super::{Effect, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
+    Close,
     Create(PathBuf),
     Remove(ProjectId),
     Recovery,
@@ -196,7 +197,7 @@ impl S {
         self.sync_visible(effects);
     }
 
-    fn ask(&mut self, win: Win, prompt: Prompt) {
+    pub(super) fn ask(&mut self, win: Win, prompt: Prompt) {
         let ui = self.windows.entry(win).or_default();
         if ui.prompt.is_none() {
             ui.next_dialog += 1;
@@ -224,6 +225,15 @@ impl S {
             return;
         }
         match (prompt, answer) {
+            (Prompt::Close, answer) => {
+                if let Some(r) = self
+                    .close_request
+                    .take_if(|r| r.window == win && r.dialog == Some(key))
+                    && matches!(answer, Answer::Confirm)
+                {
+                    self.confirmed(r, effects);
+                }
+            }
             (Prompt::Create(path), Answer::Confirm) => {
                 effects.push(Effect::CreateFolder(win, path));
             }

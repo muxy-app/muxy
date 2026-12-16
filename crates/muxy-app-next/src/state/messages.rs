@@ -22,6 +22,9 @@ pub(crate) enum Msg {
     Client(Epoch, ClientEvent),
     #[allow(dead_code, reason = "Server controls are wired by the server page")]
     Server(ServerCmd),
+    Tab(Win, super::tabs::TabCmd),
+    #[allow(dead_code, reason = "Dismissed by problem banners")]
+    DismissProblem,
     Session(Win, SessionCmd),
     Project(Win, ProjectCmd),
     #[allow(dead_code, reason = "Answered by the workspace prompts")]
@@ -76,6 +79,7 @@ pub(super) enum Damage {
 }
 
 pub(crate) enum Then {
+    Detached(Vec<PaneId>),
     Start(PaneId, Size),
     Bound(Epoch, PaneId, Box<muxy_client::Attachment>),
     SaveOnly,
@@ -134,6 +138,9 @@ pub(crate) enum SessionCmd {
     Viewport(PaneId, Size),
     Input(PaneId, TerminalInput),
     Bytes(PaneId, Vec<u8>),
+    Detach(PaneId),
+    Close(PaneId),
+    Restart(PaneId, bool),
     EndAll,
     Refresh(ProjectId),
 }

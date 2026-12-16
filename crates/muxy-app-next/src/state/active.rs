@@ -39,3 +39,17 @@ impl S {
             .collect()
     }
 }
+
+impl S {
+    pub(super) fn tab_project(&self, tab: muxy_app_core::TabId) -> Option<&muxy_app_core::Project> {
+        self.state
+            .projects()
+            .iter()
+            .find(|p| p.tabs.iter().any(|t| t.id == tab))
+    }
+
+    pub(super) fn directory(&self, id: PaneId) -> Option<std::path::PathBuf> {
+        let directory = self.pane_runtime.get(&id)?.directory.as_ref()?.as_path();
+        directory.is_absolute().then(|| directory.to_path_buf())
+    }
+}

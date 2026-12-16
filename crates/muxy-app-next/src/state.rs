@@ -2,6 +2,8 @@ mod active;
 mod adoption;
 mod attach;
 mod catalog;
+mod close;
+mod close_check;
 pub(crate) mod effects;
 mod events;
 pub(crate) mod messages;
@@ -9,6 +11,7 @@ mod pane_runtime;
 mod projects;
 mod reconnect;
 mod servers;
+pub(crate) mod tabs;
 pub(crate) mod timers;
 pub(crate) mod window;
 
@@ -181,12 +184,19 @@ impl S {
     }
 
     fn sync_visible(&mut self, effects: &mut Vec<Effect>) {
+        if let Some(r) = self
+            .close_request
+            .take_if(|r| r.panes.iter().any(|&p| self.state.pane_tab(p).is_none()))
+            && let Some(ui) = self.windows.get_mut(&r.window)
+        {
+            ui.prompt.take_if(|(key, _)| Some(*key) == r.dialog);
+        }
         self.settle_selection();
-        self.sync_screens(effects);
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
         self.sync_references(effects);
         self.refresh_sessions(effects);
+        self.sync_screens(effects);
         effects.push(Effect::RedrawShared);
     }
 
@@ -227,7 +237,12 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             s.project_command(win, cmd, effects);
             return Changed::Focus;
         }
-        Msg::Answer(win, key, answer) => s.answer(win, key, answer, effects),
+        Msg::Tab(win, cmd) => s.tab_command(win, cmd, effects),
+        Msg::Answer(win, key, answer) => {
+            s.answer(win, key, answer, effects);
+            return Changed::Focus;
+        }
+        Msg::DismissProblem => s.problems.error = None,
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, effects),
         Msg::Session(win, cmd) => s.session_command(win, cmd, effects),
         Msg::StartupFailed(epoch, pane, command) => {
@@ -338,10 +353,19 @@ fn stored(s: &mut S, candidate: AppState, then: Then, effects: &mut Vec<Effect>)
             previous.startup_command(pane),
             effects,
         ),
+        Then::Detached(panes) => {
+            for pane in panes {
+                if let Some(p) = s.pending.get_mut(&pane) {
+                    p.detached = true;
+                }
+            }
+            s.sync_visible(effects);
+        }
         Then::Start(pane, size) => {
             s.sync_visible(effects);
             if let Some(id) = s.state.pane_server(pane) {
                 s.connect(id, muxy_desktop_core::boot::Work::Connect, effects);
+                s.discard_pending(id, effects);
                 effects.push(Effect::attach(pane, size));
             }
         }

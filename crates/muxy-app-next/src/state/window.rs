@@ -17,10 +17,6 @@ pub(crate) enum Win {
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) struct DialogId(pub(super) u64);
 
-#[expect(
-    dead_code,
-    reason = "The close reducer fills in frozen targets and the confirmation policy"
-)]
 pub(super) struct CloseRequest {
     pub window: Win,
     pub tabs: Vec<TabId>,
