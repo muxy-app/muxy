@@ -1,5 +1,5 @@
 use rune::{Cursor, El, Key, Phase, Tx, col, el};
-use rune_kit::{Divider, Kit, shell::Toolbar};
+use rune_kit::{Divider, Kit, ScrollBar, ScrollBarStyle, shell::Toolbar};
 
 use crate::{Text, theme::Metrics};
 
@@ -165,4 +165,36 @@ pub fn page(k: &Kit, title: &str, actions: El, body: El) -> El {
         .child(header(k, title, Text::Heading, actions))
         .child(Divider::horizontal().build(k))
         .child(body)
+}
+
+pub fn scrollbar(k: &Kit) -> ScrollBarStyle {
+    use crate::motion::{QUICK, SCROLL_REVEAL};
+    let m = k.ext::<Metrics>();
+    ScrollBarStyle::scroll_view(k)
+        .scroll_only()
+        .thumb_only()
+        .thumb(k.c.text_faint)
+        .thumb_hover(k.c.text_muted)
+        .width(m.scrollbar_width())
+        .hover_width(m.scrollbar_width())
+        .min_thumb(m.space_24())
+        .track_inset(m.space_8())
+        .hold(SCROLL_REVEAL)
+        .fade(QUICK, QUICK)
+}
+
+pub fn scroll_area(k: &Kit, key: &str, name: &str, body: El) -> El {
+    let width = k.ext::<Metrics>().focus_width();
+    col()
+        .key(key)
+        .role("region")
+        .label(name)
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(rune::ScrollSpec::default())
+        .focusable(true)
+        .tab_always(true)
+        .focus_ring(width, -width, k.c.border_focus)
+        .child(body)
+        .scroll_bar_styled(scrollbar(k))
 }
