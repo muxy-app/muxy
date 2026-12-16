@@ -249,6 +249,18 @@ fn resize_zoom_and_live_font_changes_reach_the_owning_channels() {
                 .any(|w| matches!(w, Work::CellSize(c, cell) if *c == ch && *cell == f.cell))
         );
     }
+    let original = layout(&h, left).cell;
+    h.rt.set_viewport((1120.0, 660.0), 2.0);
+    let work = settle(&mut h);
+    for (pane, ch) in [(left, ChannelId(1)), (right, ChannelId(2))] {
+        let cell = layout(&h, pane).cell;
+        assert!(cell.width.abs_diff(original.width * 2) <= 1);
+        assert!(cell.height.abs_diff(original.height * 2) <= 1);
+        assert!(
+            work.iter()
+                .any(|w| matches!(w, Work::CellSize(c, size) if *c == ch && *size == cell))
+        );
+    }
 }
 
 #[test]

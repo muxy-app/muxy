@@ -222,8 +222,8 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
     let opts = &d.model.terminal.options;
     let dark = env.system_dark;
     let key = format!(
-        "viewport-{id}-{dark}-{cell:?}-{:?}-{:?}-{}-{:?}",
-        opts.padding_x, opts.padding_y, opts.padding_balance, opts.padding_color
+        "viewport-{id}-{dark}-{}-{cell:?}-{:?}-{:?}-{}-{:?}",
+        env.scale, opts.padding_x, opts.padding_y, opts.padding_balance, opts.padding_color
     );
     let measure = el()
         .key(key)
