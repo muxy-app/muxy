@@ -11,7 +11,7 @@ pub fn keybinding(k: &Kit, chord: &str) -> El {
         .gap(k.ext::<Metrics>().space_2())
 }
 
-fn key_caps(chord: &str, mac: bool) -> Vec<String> {
+pub(crate) fn key_caps(chord: &str, mac: bool) -> Vec<String> {
     let mut held = [false; 5];
     let mut key = chord;
     while key != "-"

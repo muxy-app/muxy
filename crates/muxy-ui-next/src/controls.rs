@@ -175,12 +175,15 @@ impl Button {
         let opacity = if self.state == State::Busy { 0.0 } else { 1.0 };
         let glyph = |icon: Icon| icon.build(k, self.size, ink).opacity(opacity);
         let control = match self.content {
-            Content::Icon(icon) => rune_kit::IconButton::from_el(glyph(icon))
-                .help(self.name)
-                .skin(skin)
-                .control_size(size)
-                .state(self.state.preview())
-                .build(k),
+            Content::Icon(icon) => {
+                let button = rune_kit::IconButton::from_el(glyph(icon))
+                    .label(&self.name)
+                    .skin(skin)
+                    .control_size(size)
+                    .state(self.state.preview())
+                    .build(k);
+                crate::Tooltip::new(self.name).build(button)
+            }
             Content::Label(icon) => {
                 let label = Text::Label
                     .truncated(k, self.name.as_str())

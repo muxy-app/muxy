@@ -18,7 +18,7 @@ pub use overlay::{
 };
 pub use rune_kit::{Divider, Placement};
 pub use status::{ContentState, Status};
-pub use text::{Text, help_look};
+pub use text::{Text, Tooltip, help_look};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {

@@ -7,10 +7,19 @@ pub fn help_look(k: &Kit) -> HelpLook {
     let m = k.ext::<Metrics>();
     TooltipStyle::from_kit(k, TooltipAppearance::Compact)
         .font(k.caption())
+        .max_width(m.notice_width())
         .padding(m.space_8(), m.space_4())
         .radius(k.radius.md)
         .border(m.stroke(), k.c.border_base)
         .help_look()
+        .keycaps(k.c.layer_02, k.c.text_muted, k.caption(), false)
+        .keycap_shape(
+            m.space_20(),
+            m.space_4(),
+            k.radius.sm,
+            m.space_2(),
+            m.space_6(),
+        )
         .gap(m.space_4())
         .margin(m.space_8())
         .fade(0.0, 0.0, 1.0)
@@ -42,10 +51,51 @@ impl Text {
 
     pub fn truncated(self, k: &Kit, value: impl Into<String>) -> El {
         let value = value.into();
-        text(value.as_str())
+        let label = text(value.as_str())
             .font(self.style(k))
             .color(k.c.text_base)
-            .truncate()
-            .help_when_truncated(value)
+            .truncate();
+        Tooltip::new(value).when_truncated().build(label)
+    }
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct Tooltip {
+    text: String,
+    truncated: bool,
+    keys: Vec<String>,
+}
+
+impl Tooltip {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            truncated: false,
+            keys: Vec::new(),
+        }
+    }
+
+    pub fn when_truncated(mut self) -> Self {
+        self.truncated = true;
+        self
+    }
+
+    pub fn shortcut(mut self, chord: &str) -> Self {
+        self.keys = crate::keybinding::key_caps(chord, cfg!(target_os = "macos"));
+        self
+    }
+
+    pub fn build(self, trigger: El) -> El {
+        let target = if self.truncated {
+            trigger.help_when_truncated(self.text)
+        } else {
+            trigger.help(self.text)
+        };
+        if self.keys.is_empty() {
+            target
+        } else {
+            target.help_keys(self.keys)
+        }
     }
 }

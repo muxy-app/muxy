@@ -208,7 +208,7 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
     let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 * 3 / 4);
-    for key in ["Below", "Above", "Left", "Menu", "Right-click"] {
+    for key in ["Below", "Above", "Left", "Menu", "Right-click", "Tooltip"] {
         let state = Gallery::new("Muxy", 0)?;
         let mut rt = Runtime::new(
             state,
@@ -217,7 +217,9 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
             Env::default(),
         );
         rt.frame(0.0);
-        if key == "Right-click" {
+        if key == "Tooltip" {
+            rt.update(|_, tx| tx.focus("Tooltip", true));
+        } else if key == "Right-click" {
             let (x, y) = rt.find(key).ok_or("Missing context trigger")?;
             rt.secondary_down(x, y);
             rt.secondary_up(x, y);

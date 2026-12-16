@@ -106,11 +106,21 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
         });
         bar.push_child(stack.popover(key, trigger, popup, |s, _| s.samples.popover = None));
     }
-    bar
+    let icon = Button::icon_only(ButtonKind::Ghost, Icon::PanelLeft, "Sidebar")
+        .build(k)
+        .key("Tooltip")
+        .tab_always(true)
+        .on_press(|s: &mut Gallery| s.samples.hidden = !s.samples.hidden);
+    bar.child(
+        muxy_ui_next::Tooltip::new("Toggle sidebar")
+            .shortcut("cmd-b")
+            .build(icon),
+    )
 }
 
 pub(super) fn preview(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
     let k = &s.kit;
+    cx.help_look(muxy_ui_next::help_look(k));
     let root = motion::root(col(), cx, false)
         .key("samples")
         .w_full()
