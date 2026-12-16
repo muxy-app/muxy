@@ -97,7 +97,7 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
                 .child(tone.dot(k, cx))
                 .child(Text::Button.truncated(k, label).color(k.c.text_muted))
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    dispatch(d, Msg::Route(name.clone()), tx)
+                    dispatch(d, Msg::Route(name.clone()), tx);
                 }),
         );
     }

@@ -92,25 +92,9 @@ pub(super) fn build(
     }
     track.extend_children(lifted);
 
-    let anchor = group.and_then(|g| g.tabs().last()).copied();
-    let mut help = Tooltip::new(tr!("New Tab"));
-    if let Some(chord) = s.settings.keymap.chord(ShortcutId::NewTab) {
-        help = help.shortcut(chord.as_str());
-    }
-    let plus = Button::toolbar(
-        k,
-        Icon::Plus,
-        tr!("New Tab"),
-        m.control_medium(),
-        m.icon_md(),
-    )
-    .key(format!("{key}-new"))
-    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-        let cmd = anchor.map_or(TabCmd::New, |t| TabCmd::Beside(t, TabSide::Right));
-        act(d, cmd, tx);
-    });
+    let plus = new_tab(s, k, group, &key);
     let overflow = available < m.tab_min() * count;
-    let mut plus = Some(help.build(plus).mx(m.space_4()));
+    let mut plus = Some(plus);
     if group.is_some() && overflow {
         track = row()
             .h_full()
@@ -138,6 +122,28 @@ pub(super) fn build(
     Zone::Strip(group.map(TabGroup::id)).watch(root.children(plus))
 }
 
+fn new_tab(s: &S, k: &Kit, group: Option<&TabGroup>, key: &str) -> El {
+    let m = k.ext::<Metrics>();
+    let anchor = group.and_then(|g| g.tabs().last()).copied();
+    let mut help = Tooltip::new(tr!("New Tab"));
+    if let Some(chord) = s.settings.keymap.chord(ShortcutId::NewTab) {
+        help = help.shortcut(chord.as_str());
+    }
+    let plus = Button::toolbar(
+        k,
+        Icon::Plus,
+        tr!("New Tab"),
+        m.control_medium(),
+        m.icon_md(),
+    )
+    .key(format!("{key}-new"))
+    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+        let cmd = anchor.map_or(TabCmd::New, |t| TabCmd::Beside(t, TabSide::Right));
+        act(d, cmd, tx);
+    });
+    help.build(plus).mx(m.space_4())
+}
+
 pub(super) fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
     dispatch(d, Msg::Tab(Win::Main, cmd), tx);
     if let Some(pane) = d
@@ -160,6 +166,29 @@ fn select(d: &mut Desktop, id: TabId, tx: &mut Tx) {
         .or_else(|| d.model.main_tab().map(|t| t.id));
     d.model.windows.entry(Win::Main).or_default().previous_tab = previous.filter(|t| *t != id);
     act(d, TabCmd::Select(id), tx);
+}
+
+fn interactive_cell(id: TabId, title: &str, width: f32, selected: bool) -> El {
+    row()
+        .role("tab")
+        .label(title)
+        .a11y_selected(selected)
+        .w(width)
+        .h_full()
+        .items_center()
+        .hover_group_pointer()
+        .cursor(Cursor::Pointer)
+        .clip_rounded(0.0)
+        .focusable(false)
+        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+            select(d, id, tx);
+        })
+        .press_on_down()
+        .on_drag(move |d: &mut Desktop, drag, tx| {
+            reorder(d, id, drag, tx);
+            move_drag::track(d, Moving::Tab(id), drag, tx);
+        })
+        .on_middle_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx))
 }
 
 fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: bool) -> El {
@@ -208,26 +237,7 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
         if compact && !tab.pinned {
             glyph = glyph.group_opacity(1.0, 0.0);
         }
-        let mut cell = row()
-            .role("tab")
-            .label(title)
-            .a11y_selected(selected)
-            .w(width)
-            .h_full()
-            .items_center()
-            .hover_group_pointer()
-            .cursor(Cursor::Pointer)
-            .clip_rounded(0.0)
-            .focusable(false)
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                select(d, id, tx);
-            })
-            .press_on_down()
-            .on_drag(move |d: &mut Desktop, drag, tx| {
-                reorder(d, id, drag, tx);
-                move_drag::track(d, Moving::Tab(id), drag, tx);
-            })
-            .on_middle_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx));
+        let mut cell = interactive_cell(id, title, width, selected);
         if let Some(color) = color.and_then(parse_hex) {
             cell = cell.fill(tinted_surface(k.c.bg_base, color, selected));
         } else if selected {
