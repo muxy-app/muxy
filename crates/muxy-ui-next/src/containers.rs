@@ -4,15 +4,10 @@ use rune_kit::{Divider, Kit, ScrollBar, ScrollBarStyle, shell::Toolbar};
 use crate::{Text, theme::Metrics};
 
 fn header(k: &Kit, title: &str, style: Text, actions: El) -> El {
+    let heading = style.truncated(k, title).role("heading");
     Toolbar::new()
         .label(title)
-        .leading(
-            style
-                .truncated(k, title)
-                .role("heading")
-                .shrink()
-                .min_w(0.0),
-        )
+        .leading(heading.shrink().min_w(0.0))
         .trailing(actions)
         .build(k)
         .no_window_drag()
@@ -83,7 +78,11 @@ impl Panel {
             ),
             Floating { x, y } => (
                 k.elevate(
-                    frame.absolute(x, y).size(w, h).radius(k.radius.lg),
+                    frame
+                        .absolute(x, y)
+                        .size(w, h)
+                        .radius(k.radius.lg)
+                        .clip_rounded(k.radius.lg),
                     &k.elevation.floating,
                 ),
                 grip.pin(None, None, edge, edge)
@@ -102,6 +101,7 @@ impl Panel {
         let drag = resize.clone();
         let grip = grip
             .role("separator")
+            .focusable(true)
             .label(crate::tr!("Resize %@", title))
             .tab_always(true)
             .focus_ring(m.focus_width(), -m.focus_width(), k.c.border_focus)
@@ -119,12 +119,10 @@ impl Panel {
             })
             .on_key(move |s, ev, tx| {
                 let (dx, dy) = match ev.key {
-                    Key::Left | Key::Right if self.placement != Bottom => {
-                        (if ev.key == Key::Left { -step } else { step }, 0.0)
-                    }
-                    Key::Up | Key::Down if self.placement != Right => {
-                        (0.0, if ev.key == Key::Up { -step } else { step })
-                    }
+                    Key::Left if self.placement != Bottom => (-step, 0.0),
+                    Key::Right if self.placement != Bottom => (step, 0.0),
+                    Key::Up if self.placement != Right => (0.0, -step),
+                    Key::Down if self.placement != Right => (0.0, step),
                     _ => return false,
                 };
                 resize(s, by([w, h], dx, dy), true, tx);
