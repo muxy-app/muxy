@@ -297,6 +297,13 @@ impl Pane {
         self.size = grid.size;
         self.cursor = grid.cursor;
         self.rows.truncate(grid.rows.len());
+        if let Some(first) = grid.rows.first()
+            && let Some(shift) = self.rows.iter().position(|row| row.runs == *first)
+            && shift > 0
+            && (shift..self.rows.len()).all(|i| (self.placement)(i) == (self.placement)(i - shift))
+        {
+            self.rows.drain(..shift);
+        }
         for (index, runs) in grid.rows.iter().enumerate() {
             if self.rows.get(index).is_some_and(|row| row.runs == *runs) {
                 continue;
