@@ -25,7 +25,10 @@ impl Command {
             return false;
         }
         let Some(id) = self.shortcut else { return true };
-        let project = s.state.current_project();
+        let project = match win {
+            Win::Tab(id) => s.state.tab_window(id).map(|w| w.0),
+            _ => s.state.current_project(),
+        };
         let present = project.is_some_and(|p| p.status() != ProjectStatus::Missing);
         let available = project.is_some_and(|p| p.status() == ProjectStatus::Available);
         let tab = s.command_tab(win);
@@ -42,7 +45,8 @@ impl Command {
         };
         let resize = |edge| present && pane.is_some_and(|p| s.state.can_resize_pane(p, edge, 0.05));
         match id {
-            I::NewTab | I::ExistingTerminals | I::MoveTabToNewWindow => present,
+            I::NewTab | I::ExistingTerminals => present,
+            I::MoveTabToNewWindow => listed,
             I::CloseTab | I::RenameTab => tab.is_some(),
             I::SplitRight | I::SplitDown | I::ClosePane | I::ToggleZoomPane => {
                 present && pane.is_some()
@@ -140,7 +144,7 @@ impl S {
         self.settings.browser.enabled && self.capabilities.supports(Feature::BrowserPanes)
     }
 
-    pub(super) fn command_tab(&self, win: Win) -> Option<&Tab> {
+    pub(crate) fn command_tab(&self, win: Win) -> Option<&Tab> {
         match win {
             Win::Main => self.main_tab(),
             Win::Tab(id) => Some(self.state.tab_window(id)?.1),

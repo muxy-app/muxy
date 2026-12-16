@@ -146,7 +146,7 @@ use muxy_app_core::TabId;
 use muxy_core::shortcuts::ShortcutId;
 use rune::{Key, KeyEvent, Mods, PointerButton};
 
-fn window(h: Harness) -> Headless {
+pub(super) fn window(h: Harness) -> Headless {
     let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
     h.rt.window_focus(true);
     for _ in 0..3 {
@@ -155,7 +155,7 @@ fn window(h: Harness) -> Headless {
     h
 }
 
-fn fixture<const N: usize>() -> (Harness, [TabId; N]) {
+pub(super) fn fixture<const N: usize>() -> (Harness, [TabId; N]) {
     let mut s = empty();
     s.open_home_tab(LOCAL).expect("home");
     acknowledge(&mut s);
@@ -305,7 +305,7 @@ fn numbered_and_reverse_navigation_reach_scrolled_tabs() {
     }
 }
 
-fn choose(h: &mut Headless, tab: TabId, action: &str) {
+pub(super) fn choose(h: &mut Headless, tab: TabId, action: &str) {
     let (x, y) = h.rt.find(&format!("tab-cell-{tab}")).expect("tab");
     h.rt.secondary_down(x, y);
     h.rt.secondary_up(x, y);

@@ -438,8 +438,14 @@ impl PanePaint {
     }
 }
 
-pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env, k: &muxy_ui_next::Kit) -> El {
-    let win = Win::Main;
+pub(crate) fn pane(
+    d: &Desktop,
+    win: Win,
+    id: PaneId,
+    host: El,
+    env: Env,
+    k: &muxy_ui_next::Kit,
+) -> El {
     let Some(ui) = d.model.windows.get(&win) else {
         return host;
     };
@@ -468,7 +474,7 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env, k: &muxy_ui_next
     let mut host = host
         .fill(appearance.palette.background.alpha(alpha))
         .child(measure);
-    host = crate::state::mouse::bind(host, id, cell).role("group");
+    host = crate::state::mouse::bind(host, win, id, cell).role("group");
     if let Some(paint) = d.paint.get(&(win, id)) {
         let frame = d
             .model

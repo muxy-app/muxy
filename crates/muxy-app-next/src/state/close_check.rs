@@ -173,10 +173,15 @@ impl CloseRequest {
 
 impl S {
     pub(super) fn sync_tab_dialog(&mut self, out: &mut Effects) {
+        for win in self.windows.keys().copied().collect::<Vec<_>>() {
+            self.present_dialog(win, out);
+        }
+    }
+
+    fn present_dialog(&mut self, win: Win, out: &mut Effects) {
         use super::{EditError, Effect, Msg, messages::Answer};
         use crate::desktop::dispatch;
         use muxy_ui_next::{Dialog, DialogAnswer};
-        let win = Win::Main;
         let Some(ui) = self.windows.get_mut(&win) else {
             return;
         };

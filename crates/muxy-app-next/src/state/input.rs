@@ -44,7 +44,7 @@ impl S {
 }
 
 pub(crate) fn ime(d: &mut Desktop, event: &Ime, tx: &mut Tx) -> bool {
-    let win = Win::Main;
+    let win = Win::key(tx.window_key());
     let Some(ui) = d.model.windows.get_mut(&win) else {
         return false;
     };
@@ -104,7 +104,7 @@ pub(crate) fn ime(d: &mut Desktop, event: &Ime, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn focus(d: &mut Desktop, id: PaneId, tx: &mut Tx) -> bool {
-    let win = Win::Main;
+    let win = Win::key(tx.window_key());
     if d.model.active(win) != Some(id) {
         effects::dispatch(d, Msg::Tab(win, super::tabs::TabCmd::Focus(id)), tx);
     }
@@ -127,7 +127,7 @@ pub(crate) fn drop_content(
 }
 
 pub(crate) fn paste(d: &mut Desktop, content: &rune::ClipboardContent, tx: &mut Tx) {
-    let ui = d.model.windows.get(&Win::Main);
+    let ui = d.model.windows.get(&Win::key(tx.window_key()));
     if let Some(id) = ui.and_then(super::WindowUi::focused_pane)
         && tx.focused() == Some(&format!("pane-{id}"))
     {

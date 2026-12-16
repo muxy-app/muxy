@@ -427,6 +427,16 @@ impl Runner {
                 ),
             ),
             Effect::AnimateLayout => tx.animated(),
+            Effect::OpenWindow(id) => {
+                if let Some((_, tab, w)) = model.state.tab_window(id) {
+                    tx.open_shared_window(crate::view::tab_window::spec(
+                        &model.state,
+                        tab,
+                        w,
+                        &model.settings,
+                    ));
+                }
+            }
             Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }
         None
@@ -479,9 +489,18 @@ pub(crate) fn terminal_menu(
     row: Option<isize>,
     tx: &mut Tx,
 ) {
+    use super::moves::Moving;
+    use muxy_app_core::{ProjectStatus, TabPlace};
     use muxy_core::shortcuts::ShortcutId as Id;
-    let split = model.main_tab().is_some_and(|t| t.panes.len() > 1);
-    let closable = model.main_tab().is_some_and(|t| !t.pinned || split);
+    let win = Win::key(tx.window_key());
+    let Some(tab) = model.command_tab(win) else {
+        return;
+    };
+    let Some(owner) = model.state.pane_project(id) else {
+        return;
+    };
+    let split = tab.panes.len() > 1;
+    let closable = !tab.pinned || split || tab.detached();
     let items = [
         Id::Copy,
         Id::Paste,
@@ -493,26 +512,51 @@ pub(crate) fn terminal_menu(
     .into_iter()
     .chain(split.then_some(Id::ToggleZoomPane))
     .chain(split.then_some(Id::EqualizeSplits))
+    .chain(split.then_some(Id::MovePaneToNewTab))
+    .chain((!tab.detached() || split).then_some(Id::MovePaneToNewWindow))
+    .chain(tab.detached().then_some(Id::MoveTabToMainWindow))
     .chain(closable.then_some(Id::ClosePane))
     .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
-    .map(|c| rune::PopupItem::new(c.id(), c.title()));
-    tx.popup_menu(
-        rune::PopupMenu::new().items(items),
-        (x, y),
-        move |d: &mut Desktop, picked, tx| {
-            if d.model.active(Win::Main) == Some(id)
-                && let Some(action) = picked
-            {
-                tx.focus(format!("pane-{id}"), false);
-                if action == Id::SelectCommandOutput.name() {
-                    let cmd = super::messages::SessionCmd::SelectOutput(id, row);
-                    dispatch(d, Msg::Session(Win::Main, cmd), tx);
-                } else {
-                    tx.dispatch_action(action);
-                }
-            }
-        },
+    .map(|c| {
+        let title = match c.shortcut {
+            Some(Id::MoveTabToMainWindow) => tr!("Move to Main Window"),
+            Some(Id::MovePaneToNewWindow) => tr!("Move to New Window"),
+            Some(Id::MovePaneToNewTab) => tr!("Move to New Tab"),
+            _ => c.title(),
+        };
+        rune::PopupItem::new(c.id(), title)
+    });
+    let mut menu = rune::PopupMenu::new().items(items);
+    let projects = rune::PopupMenu::new().items(
+        model
+            .state
+            .projects()
+            .iter()
+            .filter(|p| {
+                p.id != owner.id
+                    && p.server_id == owner.server_id
+                    && p.status() == ProjectStatus::Available
+            })
+            .map(|p| rune::PopupItem::new(p.id.to_string(), &p.name)),
     );
+    if !projects.entries().is_empty() {
+        menu = menu.submenu(tr!("Move to Project"), projects);
+    }
+    tx.popup_menu(menu, (x, y), move |d: &mut Desktop, picked, tx| {
+        if d.model.active(win) == Some(id)
+            && let Some(action) = picked
+        {
+            tx.focus(format!("pane-{id}"), false);
+            if action == Id::SelectCommandOutput.name() {
+                let cmd = super::messages::SessionCmd::SelectOutput(id, row);
+                dispatch(d, Msg::Session(win, cmd), tx);
+            } else if let Ok(p) = action.parse() {
+                dispatch(d, Msg::Tab(win, Moving::Pane(id).to(TabPlace::end(p))), tx);
+            } else {
+                tx.dispatch_action(action);
+            }
+        }
+    });
 }
 
 fn opened(result: Result<(), impl ToString>) -> Option<Msg> {
@@ -567,8 +611,8 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             }
             continue;
         }
-        if let Effect::Focus(Win::Main, id) = effect
-            && crate::desktop::primary(tx)
+        if let Effect::Focus(win, id) = effect
+            && win == Win::key(tx.window_key())
         {
             tx.focus(format!("pane-{id}"), false);
         }
@@ -581,6 +625,11 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
         }
     }
     if redraw {
+        let win = Win::key(tx.window_key());
+        if matches!(win, Win::Tab(_)) && !d.model.windows.contains_key(&win) {
+            tx.focus_window(crate::desktop::MAIN);
+            tx.close_window();
+        }
         if crate::desktop::primary(tx) {
             tx.set_title(d.model.window_title());
             let selected = d.model.main_tab().map(|t| t.id);

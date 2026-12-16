@@ -18,7 +18,8 @@ pub(super) fn frame(
     animated: bool,
 ) -> El {
     let id = pane.id;
-    let active = d.model.active(Win::Main);
+    let win = Win::key(cx.window_key());
+    let active = d.model.active(win);
     let focused = active == Some(id);
     let zoomed = tab.zoomed == Some(id);
     let terminal = matches!(pane.content, PaneContent::Terminal { .. });
@@ -54,7 +55,7 @@ pub(super) fn frame(
             .apply(frame.clip_rounded(0.0), cx)
             .motion_snaps();
     }
-    let colors = d.paint.get(&(Win::Main, id)).map_or(
+    let colors = d.paint.get(&(win, id)).map_or(
         [k.c.bg_base, k.c.text_base],
         terminal::PanePaint::header_colors,
     );
@@ -175,25 +176,42 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
         .shrink()
         .h(m.control_compact())
         .clip_rounded(0.0);
-    let button = |action: &'static str, label, icon, message: fn(PaneId) -> Msg| {
+    let button = |action: &'static str, label, icon, message: fn(Win, PaneId) -> Msg| {
         Button::icon_only(ButtonKind::Ghost, icon, label)
             .ink(ink)
             .size(Size::Compact)
             .build(k)
             .key(format!("header-{action}-{id}"))
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                dispatch(d, message(id), tx);
-                if let Some(active) = d.model.active(Win::Main) {
+                let win = Win::key(tx.window_key());
+                dispatch(d, message(win, id), tx);
+                if let Some(active) = d.model.active(win) {
                     tx.focus(format!("pane-{active}"), false);
                 }
             })
     };
+    if tab.detached() {
+        actions = actions.child(
+            Button::icon_only(
+                ButtonKind::Ghost,
+                Icon::AppWindow,
+                tr!("Move to Main Window"),
+            )
+            .ink(ink)
+            .size(Size::Compact)
+            .build(k)
+            .key(format!("header-return-{id}"))
+            .on_press(|_: &mut Desktop, tx: &mut Tx| {
+                tx.dispatch_action(muxy_core::shortcuts::ShortcutId::MoveTabToMainWindow.name());
+            }),
+        );
+    }
     if closable {
-        actions = actions.child(button("close", tr!("Close Pane"), Icon::X, |id| {
-            Msg::Session(Win::Main, SessionCmd::Close(id))
+        actions = actions.child(button("close", tr!("Close Pane"), Icon::X, |win, id| {
+            Msg::Session(win, SessionCmd::Close(id))
         }));
     }
-    let zoom = |id| Msg::Tab(Win::Main, TabCmd::Zoom(id));
+    let zoom = |win, id| Msg::Tab(win, TabCmd::Zoom(id));
     if zoomed {
         actions = actions.child(button("restore", tr!("Restore Pane"), Icon::Restore, zoom));
     } else if split {
@@ -205,14 +223,17 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
         ));
     }
     actions = actions
-        .child(button("split-down", tr!("Split Down"), Icon::Rows, |id| {
-            Msg::Tab(Win::Main, TabCmd::Split(id, Direction::Down))
-        }))
+        .child(button(
+            "split-down",
+            tr!("Split Down"),
+            Icon::Rows,
+            |win, id| Msg::Tab(win, TabCmd::Split(id, Direction::Down)),
+        ))
         .child(button(
             "split-right",
             tr!("Split Right"),
             Icon::Columns,
-            |id| Msg::Tab(Win::Main, TabCmd::Split(id, Direction::Right)),
+            |win, id| Msg::Tab(win, TabCmd::Split(id, Direction::Right)),
         ));
     actions
 }

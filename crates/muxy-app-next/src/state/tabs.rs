@@ -236,7 +236,10 @@ impl S {
         }
     }
 
-    fn tab_shown(&self, id: TabId) -> bool {
+    fn tab_shown(&self, win: Win, id: TabId) -> bool {
+        if let Win::Tab(w) = win {
+            return self.state.tab_window(w).is_some_and(|t| t.1.id == id);
+        }
         self.state
             .current_project_id()
             .is_some_and(|project| self.state.visible_tabs(project).contains(&id))
@@ -270,7 +273,7 @@ impl S {
             }
             TabCmd::Divider(owner, path, ratio) => {
                 let changed = match owner {
-                    SplitOwner::Tab(t) if self.tab_shown(t) => {
+                    SplitOwner::Tab(t) if self.tab_shown(win, t) => {
                         self.state.set_ratio(t, &path, ratio)
                     }
                     SplitOwner::Groups(id) if self.state.current_project_id() == Some(id) => {
@@ -299,7 +302,10 @@ impl S {
             }
             Focus(id)
                 if pane == Some(id)
-                    || !self.state.pane_tab(id).is_some_and(|t| self.tab_shown(t)) => {}
+                    || !self
+                        .state
+                        .pane_tab(id)
+                        .is_some_and(|t| self.tab_shown(win, t)) => {}
             Move(from, to) if win == Win::Main => {
                 let Some(p) = project else { return };
                 let (id, tabs) = (p.id, p.group_tabs(from));

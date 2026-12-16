@@ -168,11 +168,19 @@ pub(crate) fn on_placement(d: &mut Desktop, placement: WindowPlacement, tx: &mut
         width: f64::from(width),
         height: f64::from(height),
     };
-    effects::dispatch(d, Msg::Window(Win::Main, WindowCmd::Bounds(bounds)), tx)
+    effects::dispatch(
+        d,
+        Msg::Window(Win::key(tx.window_key()), WindowCmd::Bounds(bounds)),
+        tx,
+    )
 }
 
 pub(crate) fn on_focus(d: &mut Desktop, active: bool, tx: &mut Tx) {
-    dispatch(d, Msg::Window(Win::Main, WindowCmd::Activate(active)), tx);
+    dispatch(
+        d,
+        Msg::Window(Win::key(tx.window_key()), WindowCmd::Activate(active)),
+        tx,
+    );
 }
 
 pub(crate) fn on_quit(d: &mut Desktop, tx: &mut Tx) {

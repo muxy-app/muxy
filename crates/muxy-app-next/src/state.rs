@@ -166,7 +166,7 @@ impl S {
             .flatten();
         let path = boot.state_path;
         let runner = Runner::new(path, boot.work, boot.workers, clock, proxy.as_ref());
-        let model = Self {
+        let mut model = Self {
             state: boot.state,
             settings: boot.settings,
             history: crate::navigation::Navigation::default(),
@@ -207,10 +207,22 @@ impl S {
                 ..Problems::default()
             },
         };
+        model.register_windows(&mut Vec::new());
         (model, runner, boot.updates)
     }
 
+    fn register_windows(&mut self, out: &mut Effects) {
+        self.windows.retain(|win,_| !matches!(win,Win::Tab(id) if self.state.tab_window(*id).is_none_or(|t| t.2.is_floating())));
+        for (_, _, window) in self.state.tab_windows().filter(|w| !w.2.is_floating()) {
+            self.windows.entry(Win::Tab(window.id)).or_insert_with(|| {
+                out.push(Effect::OpenWindow(window.id));
+                WindowUi::default()
+            });
+        }
+    }
+
     fn sync_visible(&mut self, out: &mut Effects) {
+        self.register_windows(out);
         if let Some(r) = self
             .close_request
             .take_if(|r| r.panes.iter().any(|&p| self.state.pane_tab(p).is_none()))

@@ -1,0 +1,87 @@
+use muxy_app_core::{AppState, TabWindow, TabWindowId};
+use rune::{CloseResponse, SharedWindowSpec, Tx};
+
+use super::{Cx, Desktop, El, Kit, Msg, OverlayStack, Tab, TabCmd, Win, dispatch};
+use crate::desktop;
+
+pub(crate) fn spec(
+    state: &AppState,
+    tab: &Tab,
+    w: &TabWindow,
+    settings: &muxy_app_core::settings::Settings,
+) -> SharedWindowSpec<Desktop> {
+    let launch = crate::launch(w.bounds, settings.window.default_size, None);
+    let spec = SharedWindowSpec::new(
+        w.id.to_string(),
+        tab.title(state.shown_pane(tab)),
+        launch.size,
+        super::view,
+    )
+    .on_focus(desktop::on_focus)
+    .on_placement(desktop::on_placement)
+    .on_ime(crate::state::input::ime)
+    .on_open_failed(|d, _, tx| {
+        let win = Win::key(tx.window_key());
+        if let Some(cmd) = d.model.return_tab(win) {
+            dispatch(d, Msg::Tab(win, cmd), tx);
+        }
+    })
+    .on_close_request(|d, tx| {
+        let win = Win::key(tx.window_key());
+        if let Some(tab) = d.model.command_tab(win) {
+            dispatch(d, Msg::Tab(win, TabCmd::Close(tab.id)), tx);
+        }
+        if d.model.windows.contains_key(&win) {
+            CloseResponse::Defer
+        } else {
+            CloseResponse::Close
+        }
+    })
+    .poll(|d, _, tx| {
+        if !d.model.windows.contains_key(&Win::key(tx.window_key())) {
+            tx.close_window();
+        }
+        false
+    });
+    if let Some(p) = launch.position {
+        spec.logical_position(p)
+    } else {
+        spec.centered()
+    }
+}
+
+pub(super) fn view(d: &Desktop, cx: &Cx<Desktop>, k: &Kit, id: TabWindowId, root: El) -> El {
+    let win = Win::Tab(id);
+    let Some(ui) = d.model.windows.get(&win) else {
+        return root;
+    };
+    let Some((_, tab, _)) = d.model.state.tab_window(id) else {
+        return root;
+    };
+    let mut stack = OverlayStack::new(k, cx);
+    if let Some(request) = &ui.popup {
+        stack.popup_menu(request, move |d: &mut Desktop| {
+            d.model.windows.entry(win).or_default().popup = None
+        });
+    }
+    stack.dialog(
+        "tab-dialog",
+        &ui.tab_dialog,
+        move |d| &mut d.model.windows.entry(win).or_default().tab_dialog,
+        None,
+    );
+    let root = crate::commands::keymap::workspace(root, &d.model, win)
+        .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
+            tx.set_keymap(crate::commands::keymap::build(
+                &d.model.settings,
+                &d.model.terminal.keybindings,
+            ));
+            if let Some(p) = d.model.active(win) {
+                tx.focus(format!("pane-{p}"), false);
+            }
+        })
+        .child(super::tab_view(d, k, tab, cx));
+    stack
+        .mount(root)
+        .on_paste_content(crate::state::input::paste)
+}

@@ -75,7 +75,7 @@ pub(crate) enum Pointer {
     Wheel(f32, bool, rune::GesturePhase),
 }
 
-pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
+pub(crate) fn bind(host: El, win: Win, id: PaneId, [cw, ch]: [f32; 2]) -> El {
     let send = move |d: &mut Desktop, tx: &mut Tx, kind, x, y, mods| {
         let down = matches!(kind, Pointer::Drag(Phase::Down, ..));
         if down && !input::focus(d, id, tx) {
@@ -84,13 +84,13 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
         let Some(f) = d.model.frame(id) else { return };
         let point = [x, y, (x - f.x) / cw, (y - f.y) / ch];
         let cmd = SessionCmd::Mouse(id, kind, point, mods);
-        if !effects::dispatch(d, Msg::Session(Win::Main, cmd), tx) && !down {
+        if !effects::dispatch(d, Msg::Session(win, cmd), tx) && !down {
             tx.live_only();
         }
     };
     let shift = move |d: &Desktop| {
         d.paint
-            .get(&(Win::Main, id))
+            .get(&(win, id))
             .map_or(0.0, crate::terminal::PanePaint::shift)
     };
     let host = host.on_physical_input(move |d: &mut Desktop, event, tx| {

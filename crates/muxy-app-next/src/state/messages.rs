@@ -152,6 +152,7 @@ pub(super) enum Effect {
     CancelQuit,
     RedrawShared,
     AnimateLayout,
+    OpenWindow(muxy_app_core::TabWindowId),
 }
 
 pub(crate) enum Damage {

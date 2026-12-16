@@ -17,6 +17,13 @@ pub(crate) enum Win {
     Quick,
 }
 
+impl Win {
+    pub(crate) fn key(key: Option<&str>) -> Self {
+        key.and_then(|key| key.parse().ok())
+            .map_or(Self::Main, Self::Tab)
+    }
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) struct DialogId(pub(super) u64);
 
@@ -87,7 +94,9 @@ enum Target {
 pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> Changed {
     match cmd {
         WindowCmd::Activate(active) => {
-            let ui = s.windows.entry(win).or_default();
+            let Some(ui) = s.windows.get_mut(&win) else {
+                return Changed::None;
+            };
             ui.active = active;
             if !active {
                 ui.option = [false; 2];

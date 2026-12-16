@@ -6,6 +6,7 @@ mod splits;
 mod status_bar;
 mod tab_menu;
 mod tab_strip;
+pub(crate) mod tab_window;
 mod titlebar;
 
 use muxy_app_core::{PaneContent, PaneId, ProjectStatus, ServerId, Tab};
@@ -40,6 +41,9 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         root = root.fill(k.c.bg_base);
     }
     cx.help_look(help_look(k));
+    if let Win::Tab(id) = Win::key(cx.window_key()) {
+        return tab_window::view(d, cx, k, id, root);
+    }
     cx.set_titlebar(m.titlebar(cx.env().scale));
     cx.caption_color(k.c.text_base);
     let insets = cx.chrome_insets();
@@ -204,10 +208,11 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
 }
 
 fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
+    let win = Win::key(cx.window_key());
     let animated = d
         .model
         .windows
-        .get(&Win::Main)
+        .get(&win)
         .is_some_and(|ui| ui.animate_split == Some(tab.id));
     let pane = |id| {
         let mut host = col()
@@ -222,17 +227,17 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                     let host = crate::commands::keymap::terminal(
                         host,
                         id,
-                        Win::Main,
+                        win,
                         &d.model.terminal.keybindings,
                     );
-                    terminal::pane(d, id, host, cx.env(), k)
+                    terminal::pane(d, win, id, host, cx.env(), k)
                 }
                 PaneContent::Browser(_) => host.key_context("Browser"),
                 PaneContent::Settings => host.key_context("SettingsTab"),
                 _ => host,
             };
             let terminal = matches!(pane.content, PaneContent::Terminal { .. });
-            if !terminal || !d.paint.contains_key(&(Win::Main, id)) {
+            if !terminal || !d.paint.contains_key(&(win, id)) {
                 let name = &pane.title;
                 let (icon, status) = match pane.content {
                     PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),

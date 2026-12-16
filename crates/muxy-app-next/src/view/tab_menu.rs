@@ -1,4 +1,5 @@
-use muxy_app_core::{PROJECT_COLORS, Project, TabCloseScope, TabSide};
+use crate::state::moves::{Destination, Moving};
+use muxy_app_core::{PROJECT_COLORS, Project, TabCloseScope, TabPlace, TabSide};
 use muxy_core::{l10n::translate, shortcuts::ShortcutId};
 use muxy_ui_next::{
     Menu,
@@ -44,6 +45,7 @@ pub(super) fn attach(
         |d| &mut d.model.windows.entry(Win::Main).or_default().tab_menu,
         move |d, key, tx| {
             let cmd = match key {
+                "detach" => TabCmd::Drop(Moving::Tab(id), Destination::Window(None)),
                 "new-left" => TabCmd::Beside(id, TabSide::Left),
                 "new-right" => TabCmd::Beside(id, TabSide::Right),
                 "rename" => TabCmd::Rename(id),
@@ -57,7 +59,10 @@ pub(super) fn attach(
                 hex if PROJECT_COLORS.iter().any(|(_, c)| *c == hex) => {
                     TabCmd::Color(id, hex.parse().ok())
                 }
-                _ => return,
+                _ => match key.parse() {
+                    Ok(p) => Moving::Tab(id).to(TabPlace::end(p)),
+                    Err(_) => return,
+                },
             };
             act(d, cmd, tx);
         },
@@ -65,8 +70,7 @@ pub(super) fn attach(
 }
 
 fn items(s: &S, project: &Project, tab: &Tab) -> Vec<MenuEntry> {
-    let mut window = MenuItem::new("detach", tr!("Move to New Window"));
-    window.disabled = true;
+    let window = MenuItem::new("detach", tr!("Move to New Window"));
     let mut entries = vec![
         Item(MenuItem::new("new-left", tr!("New Tab to the Left"))),
         Item(MenuItem::new("new-right", tr!("New Tab to the Right"))),
@@ -79,8 +83,7 @@ fn items(s: &S, project: &Project, tab: &Tab) -> Vec<MenuEntry> {
             && p.status() == ProjectStatus::Available
             && s.state.can_move_into(project.id, p.id)
     }) {
-        let mut item = MenuItem::new(p.id.to_string(), &p.name);
-        item.disabled = true;
+        let item = MenuItem::new(p.id.to_string(), &p.name);
         destinations.submenu.push(Item(item));
     }
     if !destinations.submenu.is_empty() {

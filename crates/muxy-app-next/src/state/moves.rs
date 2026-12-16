@@ -62,6 +62,14 @@ impl Moving {
 }
 
 impl S {
+    pub(crate) fn return_tab(&self, win: super::Win) -> Option<super::tabs::TabCmd> {
+        let super::Win::Tab(id) = win else {
+            return None;
+        };
+        let (p, t, _) = self.state.tab_window(id)?;
+        Some(Moving::Tab(t.id).to(TabPlace::end(p.id)))
+    }
+
     pub(super) fn prepare_moves(
         &self,
         next: &mut AppState,

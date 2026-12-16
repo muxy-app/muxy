@@ -122,9 +122,13 @@ impl Tree<'_> {
                         let [start, extent] = drag.data_xy();
                         let next = start + [drag.dx, drag.dy][axis] / extent;
                         let cmd = TabCmd::Divider(owner, path.clone(), next);
-                        dispatch(d, Msg::Tab(Win::Main, cmd), tx);
+                        dispatch(d, Msg::Tab(Win::key(tx.window_key()), cmd), tx);
                     }
-                    Phase::Up => dispatch(d, Msg::Tab(Win::Main, TabCmd::EndResize), tx),
+                    Phase::Up => dispatch(
+                        d,
+                        Msg::Tab(Win::key(tx.window_key()), TabCmd::EndResize),
+                        tx,
+                    ),
                 }
             });
         self.grips.push(grip);
