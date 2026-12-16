@@ -58,6 +58,9 @@ fn text_meets_aa_on_every_bundled_surface() {
             check("fg", c.text_base, bg);
             check("fg_muted", c.text_muted, bg);
             check("accent", c.text_accent, bg);
+            let matched = k.ext::<super::Colors>().selected;
+            check("picker match", matched, bg);
+            check("active picker match", matched, over(c.hover, bg));
             check("success", c.success.fg, bg);
             check("warning", c.warning.fg, bg);
             check("danger", c.danger.fg, bg);

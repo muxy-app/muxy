@@ -1,6 +1,6 @@
 use std::{cmp::Reverse, collections::HashSet, fmt, rc::Rc};
 
-use rune::{El, Key, KeyEvent, Mods, TextEdit, TextHighlight, Tx, col, memo, row};
+use rune::{El, Key, KeyEvent, Mods, Span, TextEdit, Tx, col, memo, row};
 use rune_kit::{
     Kit, ListNav, PopupItem, PopupList,
     headless::{combobox_option_key, score_combobox_match},
@@ -182,15 +182,14 @@ impl PickerFilter {
         }
         let colors = k.ext::<Colors>();
         let mut offsets = folded.char_indices();
-        label.text_highlights(title.char_indices().filter_map(|(i, c)| {
+        let matches = title.char_indices().filter_map(|(i, c)| {
             let matched = offsets
                 .by_ref()
                 .take(c.to_lowercase().count())
                 .fold(false, |found, (b, _)| found || hits[b]);
-            matched.then(|| {
-                TextHighlight::new(i..i + c.len_utf8(), colors.accent_soft).color(colors.selected)
-            })
-        }))
+            matched.then(|| Span::new(i, i + c.len_utf8()).bold().color(colors.selected))
+        });
+        label.spans(matches.collect::<Vec<_>>())
     }
 }
 
