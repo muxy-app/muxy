@@ -353,7 +353,7 @@ fn detached_titlebar_drags_the_window_without_starting_a_pane_move() {
             let area = if headers {
                 format!("header-space-{pane}")
             } else {
-                "tab-window-titlebar".into()
+                format!("tab-window-titlebar-{pane}")
             };
             let (x, y) = w.find(&area).expect("drag area");
             w.pointer_down(x, y);
@@ -365,4 +365,202 @@ fn detached_titlebar_drags_the_window_without_starting_a_pane_move() {
         assert!(h.rt.state.model.gesture.is_none());
         assert_eq!(h.rt.state.model.state.pane_window(pane), Some(id));
     }
+}
+
+use super::chrome::command;
+use crate::state::floating::Action;
+use muxy_app_core::{FloatScope, TabWindowId};
+
+fn float_id(h: &Headless, pane: PaneId) -> TabWindowId {
+    h.rt.state
+        .model
+        .state
+        .pane_window(pane)
+        .expect("floating pane")
+}
+
+fn settle(h: &mut Headless) {
+    for _ in 0..3 {
+        h.frame(Duration::from_millis(350));
+    }
+}
+
+#[test]
+fn float_header_and_fallback_move_resize_minimize_restore_and_dock() {
+    for headers in [false, true] {
+        let (mut h, [background, returned]) = fixture();
+        let pane = h.active();
+        h.desktop.model.settings.appearance.pane_headers = headers;
+        let mut h = window(h);
+        if headers {
+            h.click(&format!("header-float-{pane}"));
+        } else {
+            command(&mut h, Id::FloatPane);
+        }
+        settle(&mut h);
+        let id = float_id(&h, pane);
+        let frame = |h: &Headless| {
+            h.rt.state
+                .model
+                .state
+                .tab_window(id)
+                .expect("tab")
+                .2
+                .floating()
+                .expect("float")
+                .frame
+                .expect("placed")
+        };
+        let before = frame(&h);
+        let area = if headers {
+            format!("header-space-{pane}")
+        } else {
+            format!("tab-window-titlebar-{pane}")
+        };
+        let drag = |h: &mut Headless, key: &str, dx, dy| {
+            let (x, y) = h.rt.find(key).expect("drag target");
+            let to = (x + dx, y + dy);
+            press(h, key, to);
+            release(h, to);
+        };
+        drag(&mut h, &area, 48., 32.);
+        let [x, y, width, height] = frame(&h);
+        assert_eq!([x, y], [before[0] + 48., before[1] + 32.]);
+        drag(&mut h, &format!("float-{id}-1-1"), -50., -50.);
+        let resized = frame(&h);
+        assert_eq!(resized, [x, y, width - 50., height - 50.]);
+        h.click(&format!("header-scope-{pane}"));
+        h.click(&format!("header-minimize-{pane}"));
+        settle(&mut h);
+        let model = &h.rt.state.model;
+        assert_eq!(model.main_tab().expect("background").id, background);
+        assert_eq!(model.active(Win::Main), model.state.window().active_pane);
+        let floating = model
+            .state
+            .tab_window(id)
+            .expect("tab")
+            .2
+            .floating()
+            .expect("float");
+        assert!(floating.minimized && floating.scope == FloatScope::AllProjects);
+        h.click(&format!("restore-{id}"));
+        settle(&mut h);
+        assert_eq!(frame(&h), resized);
+        assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
+        h.click(&format!("header-dock-{pane}"));
+        settle(&mut h);
+        assert_eq!(h.rt.state.model.main_tab().expect("returned").id, returned);
+        assert_eq!(h.rt.state.model.floats.stack, [] as [TabWindowId; 0]);
+    }
+}
+
+#[test]
+fn float_receives_splits_and_returns_focus_to_the_selected_tab() {
+    let (h, left, right) = attached_split();
+    let mut h = window(h);
+    let tab = h.rt.state.model.main_tab().expect("split").id;
+    let (x, y) =
+        h.rt.find(&format!("header-handle-{right}"))
+            .expect("handle");
+    h.rt.secondary_down(x, y);
+    h.rt.secondary_up(x, y);
+    settle(&mut h);
+    h.click(Id::FloatPane.name());
+    settle(&mut h);
+    let id = float_id(&h, right);
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(right));
+    command(&mut h, Id::SplitDown);
+    settle(&mut h);
+    let added = h.rt.state.model.active(Win::Main).expect("new pane");
+    assert_ne!(added, right);
+    assert_eq!(float_id(&h, added), id);
+    h.click(&format!("tab-cell-{tab}"));
+    settle(&mut h);
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(left));
+    let target = h.rt.find(&format!("grid-{right}")).expect("right");
+    press(&mut h, &format!("header-handle-{left}"), target);
+    release(&mut h, target);
+    assert_eq!(float_id(&h, left), id);
+    assert_eq!(h.rt.state.model.main_tab().expect("swap").id, tab);
+    assert_eq!(h.rt.state.model.state.pane_tab(right), Some(tab));
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(left));
+    command(&mut h, Id::MovePaneToNewTab);
+    settle(&mut h);
+    assert!(h.rt.state.model.state.pane_window(left).is_none());
+    assert_eq!(float_id(&h, added), id);
+}
+
+#[test]
+fn hidden_minimized_split_survives_reload_and_session_activation() {
+    let (mut s, first, second) = split();
+    let (home, other) = projects(&mut s);
+    let mut h = ready(s, &[42, 43]);
+    h.fail_next_save();
+    h.tab(TabCmd::Float(Action::Float(second)));
+    assert!(h.state().pane_window(second).is_none());
+    h.tab(TabCmd::Float(Action::Float(second)));
+    let id = h.state().pane_window(second).expect("float");
+    h.tab(TabCmd::Split(second, Right));
+    let extra = h.desktop.model.active(Win::Main).expect("split");
+    h.tab(TabCmd::Float(Action::Minimize(id)));
+    h.tab(TabCmd::Float(Action::Toggle));
+    h.send(Msg::Project(Win::Main, ProjectCmd::Select(other)));
+    let mut h = Harness::new(stub_boot(h.saved()));
+    h.identify(vec![info(home, 42), info(home, 43)]);
+    assert!(h.state().floats_hidden());
+    h.tab(TabCmd::Float(Action::Toggle));
+    assert!(!h.desktop.model.shown_float(id, true));
+    h.send(Msg::Project(Win::Main, ProjectCmd::Select(home)));
+    assert!(h.desktop.model.shown_float(id, true));
+    assert_eq!(h.desktop.model.active(Win::Main), Some(first));
+    h.send(Msg::Project(Win::Main, ProjectCmd::Select(other)));
+    h.tab(TabCmd::Float(Action::Toggle));
+    h.send(Msg::Open(
+        Some(muxy_app_core::session_link::SessionLink {
+            session: session(43),
+            server: None,
+            split: None,
+        }),
+        vec![],
+    ));
+    assert_eq!(h.desktop.model.active(Win::Main), Some(second));
+    assert_eq!(h.saved().current_project_id(), Some(home));
+    assert!(h.desktop.model.visible_panes().contains(&extra));
+    assert!(h.desktop.model.shown_float(id, false));
+}
+
+#[test]
+fn overlapping_floats_restore_the_front_window_and_dock_independently() {
+    let (h, [a, _, _]) = fixture();
+    let p = h.active();
+    let mut h = window(h);
+    command(&mut h, Id::FloatPane);
+    settle(&mut h);
+    let id = float_id(&h, p);
+    h.click(&format!("tab-cell-{a}"));
+    command(&mut h, Id::FloatPane);
+    settle(&mut h);
+    let q = h.rt.state.model.active(Win::Main).expect("second");
+    let other = float_id(&h, q);
+    assert_ne!(id, other);
+    h.click(&format!("header-space-{p}"));
+    command(&mut h, Id::ToggleFloatingTerminals);
+    assert!(h.rt.state.model.state.floats_hidden());
+    command(&mut h, Id::ToggleFloatingTerminals);
+    settle(&mut h);
+    assert_eq!(h.rt.state.model.floats.stack, [other, id]);
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(p));
+    command(&mut h, Id::MoveTabToNewWindow);
+    settle(&mut h);
+    assert_eq!(h.rt.shared_window_keys(), [id.to_string()]);
+    h.rt.with_window(&id.to_string(), |w| {
+        w.frame(0.);
+        w.click(&format!("header-float-{p}"));
+    })
+    .expect("shared");
+    settle(&mut h);
+    assert_eq!(h.rt.shared_window_keys(), [] as [&str; 0]);
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(p));
+    command(&mut h, Id::DockFloatingTerminal);
+    assert_eq!(h.rt.state.model.floats.stack, [other]);
 }

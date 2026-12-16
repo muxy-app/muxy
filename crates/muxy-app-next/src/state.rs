@@ -10,6 +10,7 @@ mod commands;
 pub(crate) mod effects;
 mod events;
 pub(crate) mod find;
+pub(crate) mod floating;
 mod images;
 pub(crate) mod input;
 pub(crate) mod links;
@@ -58,6 +59,8 @@ pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
     pub(crate) gesture: Option<crate::view::move_drag::Gesture>,
+    pub(crate) floats: floating::Floats,
+    foreground: Win,
     history: crate::navigation::Navigation,
     pub(crate) items: Vec<crate::view::rail::Item>,
     pub(crate) extension_updates: usize,
@@ -171,6 +174,8 @@ impl S {
             gesture: None,
             state: boot.state,
             settings: boot.settings,
+            foreground: Win::Main,
+            floats: floating::Floats::default(),
             history: crate::navigation::Navigation::default(),
             items: Vec::new(),
             extension_updates: 0,
@@ -233,6 +238,7 @@ impl S {
             ui.prompts.retain(|(key, _)| Some(*key) != r.dialog);
         }
         self.settle_selection(out);
+        self.sync_floats();
         if let Some(location) = self.location() {
             self.history.record(location);
         }
@@ -465,12 +471,21 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
     match then {
         Then::SaveOnly => {}
         Then::Quit => out.push(Effect::Quit),
+        Then::Enter(pane) => {
+            s.enter(Some(pane));
+            s.sync_visible(out);
+            out.push(Effect::Activate(s.foreground));
+        }
         Then::Shown(incoming, pane) => {
+            if !muxy_app_core::browser::automation::flag(&incoming.request.args, "background") {
+                s.enter(Some(pane));
+            }
             s.sync_visible(out);
             out.push(Effect::shown(incoming, pane));
         }
         Then::Changed => s.sync_visible(out),
-        Then::Moved(moves) => {
+        Then::Moved(moves, pane) => {
+            s.enter(pane);
             for m in moves {
                 if let Some(p) = previous
                     .session_panes(m.server, m.session)
@@ -481,20 +496,13 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             }
             s.sync_visible(out);
         }
-        Then::Navigate(index) => {
-            let held = s.history.hold();
-            let connect = s
-                .state
-                .current_project()
-                .map(|p| p.server_id)
-                .filter(|id| !id.is_local());
-            s.project_saved(&previous, connect, out);
-            s.history.release(held);
-            if let Some(location) = s.location() {
-                s.history.arrive(index, location);
-            }
+        Then::Navigate(index, pane) => {
+            s.arrive(&previous, index, pane, out);
         }
-        Then::Project(connect) => s.project_saved(&previous, connect, out),
+        Then::Project(connect) => {
+            s.enter(None);
+            s.project_saved(&previous, connect, out);
+        }
         Then::Removed(id) => {
             s.project_saved(&previous, None, out);
             s.discard_pending(id, out);

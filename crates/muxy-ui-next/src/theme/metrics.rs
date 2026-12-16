@@ -73,6 +73,11 @@ impl Metrics {
         space_20 = 20.0;
         space_24 = space::S6;
         space_32 = 32.0;
+        floating_width = 560.0;
+        floating_height = 340.0;
+        floating_min_width = 300.0;
+        floating_min_height = 160.0;
+        floating_pill = 176.0;
         tab_min = 44.0;
         tab_max = 200.0;
         tab_with_title = 80.0;

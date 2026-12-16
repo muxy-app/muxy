@@ -200,3 +200,102 @@ pub fn scroll_area(k: &Kit, key: &str, name: &str, body: El) -> El {
         .focus_ring(width, -width, k.c.border_focus)
         .scroll_bar_styled(scrollbar(k))
 }
+
+#[derive(Clone, Copy, Debug)]
+pub struct FloatingPanel {
+    pub frame: [f32; 4],
+    pub area: [f32; 2],
+    pub minimum: [f32; 2],
+}
+
+impl FloatingPanel {
+    #[must_use]
+    pub fn bounded(mut self) -> Self {
+        for i in 0..2 {
+            self.minimum[i] = self.minimum[i].min(self.area[i]);
+            let n = self.frame[i + 2].clamp(self.minimum[i], self.area[i]);
+            self.frame[i + 2] = n;
+            self.frame[i] = self.frame[i].clamp(0.0, self.area[i] - n);
+        }
+        self
+    }
+
+    pub fn drag(self, d: &mut rune::Drag, edges: [i8; 2], scale: f32) -> [f32; 4] {
+        if d.phase == Phase::Down {
+            d.set_data_rect(self.frame);
+        }
+        let mut r = d.data_rect();
+        if d.cancelled() {
+            return r;
+        }
+        for i in 0..2 {
+            let delta = [d.dx, d.dy][i] / scale;
+            let end = r[i] + r[i + 2];
+            if edges == [0, 0] {
+                r[i] = (r[i] + delta).clamp(0.0, (self.area[i] - r[i + 2]).max(0.0));
+            } else if edges[i] < 0 {
+                r[i] = (r[i] + delta).clamp(0.0, (end - self.minimum[i]).max(0.0));
+                r[i + 2] = end - r[i];
+            } else if edges[i] > 0 {
+                r[i + 2] = (r[i + 2] + delta)
+                    .clamp(self.minimum[i], (self.area[i] - r[i]).max(self.minimum[i]));
+            }
+        }
+        r
+    }
+
+    pub fn build<S: 'static>(
+        self,
+        k: &Kit,
+        key: &str,
+        body: El,
+        resize: impl Fn(&mut S, &mut rune::Drag, [i8; 2], &mut Tx) + Copy + 'static,
+    ) -> El {
+        let m = k.ext::<Metrics>();
+        let [x, y, panel_w, panel_h] = self.frame.map(|v| m.scaled(v));
+        let frame = col()
+            .key(key)
+            .absolute(x, y)
+            .size(panel_w, panel_h)
+            .hit()
+            .instant_changes()
+            .fill(k.c.bg_base)
+            .border(m.stroke(), k.c.border_strong)
+            .radius(k.radius.lg)
+            .clip_rounded(k.radius.lg)
+            .child(body);
+        let mut frame = k.elevate(frame, &k.elevation.floating);
+        for a in -1..=1 {
+            for b in -1..=1 {
+                let cursor = match (a, b) {
+                    (0, 0) => continue,
+                    (_, 0) => Cursor::ResizeEw,
+                    (0, _) => Cursor::ResizeNs,
+                    _ if a == b => Cursor::ResizeNwse,
+                    _ => Cursor::ResizeNesw,
+                };
+                let hit = if a * b == 0 {
+                    m.space_4()
+                } else {
+                    m.space_12()
+                };
+                let edge = |n: f32, side| match side {
+                    -1 => (0.0, hit),
+                    1 => (n - hit, hit),
+                    _ => (m.space_12(), (n - m.space_24()).max(0.0)),
+                };
+                let (x, width) = edge(panel_w, a);
+                let (y, height) = edge(panel_h, b);
+                frame.push_child(
+                    el().key(format!("{key}-{a}-{b}"))
+                        .absolute(x, y)
+                        .size(width, height)
+                        .cursor(cursor)
+                        .focusable(false)
+                        .on_drag(move |s, d, tx| resize(s, d, [a, b], tx)),
+                );
+            }
+        }
+        frame
+    }
+}

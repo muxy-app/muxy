@@ -199,7 +199,9 @@ impl Gesture {
             return false;
         };
         if ui.modal()
-            || (self.origin == Win::Main && s.state.current_project_id() != Some(project.id))
+            || (self.origin == Win::Main
+                && !tab.floating()
+                && s.state.current_project_id() != Some(project.id))
         {
             return false;
         }
@@ -238,8 +240,8 @@ impl Gesture {
                     width: f64::from(width),
                     height: f64::from(height + m.control_large()),
                 };
-                let can_open =
-                    find(s, self.tab).is_some_and(|(_, t)| !t.detached() || t.panes.len() > 1);
+                let can_open = find(s, self.tab)
+                    .is_some_and(|(_, t)| !t.detached() || t.floating() || t.panes.len() > 1);
                 self.preview = Some(Preview::new(
                     ui.screen,
                     can_open
@@ -346,6 +348,22 @@ impl Gesture {
     fn target(&self, s: &S, ui: &WindowUi, m: Metrics) -> Option<Preview> {
         let (from, _) = find(s, self.tab)?;
         let at = self.point;
+        for &id in s.floats.stack.iter().rev() {
+            if let Some((p, t, _)) = s.state.tab_window(id)
+                && let Some(&area) = ui.zones.get(&Zone::Body(t.id))
+                && inside(area, at)
+            {
+                if !s.state.can_move_into(from.id, p.id) {
+                    return Some(Preview::refused(area));
+                }
+                if let Moving::Pane(pane) = self.source
+                    && t.zoomed.is_none()
+                {
+                    return pane_target(pane, &t.layout, area, at, m.space_16());
+                }
+                return None;
+            }
+        }
         for (&zone, &rect) in &ui.zones {
             if let Zone::Project(id, _) = zone
                 && inside(rect, at)
@@ -460,7 +478,13 @@ pub(crate) fn track(d: &mut Desktop, source: Moving, p: &Drag, tx: &mut Tx) -> b
             if let Moving::Pane(id) = source
                 && let Some(tab) = d.model.state.pane_tab(id)
             {
-                let owner = d.model.state.pane_window(id).map_or(Win::Main, Win::Tab);
+                let owner = d
+                    .model
+                    .state
+                    .pane_window(id)
+                    .map(Win::Tab)
+                    .filter(|w| d.model.windows.contains_key(w))
+                    .unwrap_or(Win::Main);
                 if let Some(ui) = d.model.windows.get_mut(&owner) {
                     ui.settle_pane = Some(id);
                     ui.settle_tab = Some(tab);

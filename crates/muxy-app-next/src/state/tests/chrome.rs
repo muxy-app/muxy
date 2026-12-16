@@ -24,7 +24,7 @@ fn click(h: &mut Headless, key: &str) {
     h.frame(Duration::from_millis(350));
 }
 
-fn command(h: &mut Headless, id: Id) {
+pub(super) fn command(h: &mut Headless, id: Id) {
     let c = crate::commands::all()
         .find(|c| c.shortcut == Some(id))
         .expect("command");

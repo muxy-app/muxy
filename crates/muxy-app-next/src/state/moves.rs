@@ -56,14 +56,23 @@ impl Moving {
                     s.move_pane_to(id, drop)?
                 }
             };
-            Ok(Then::Moved(moves))
+            Ok(Then::Moved(
+                moves,
+                match self {
+                    Self::Pane(p) => Some(p),
+                    Self::Tab(t) => s
+                        .tab_windows()
+                        .find(|(_, tab, _)| tab.id == t)
+                        .and_then(|(_, _, w)| w.active_pane()),
+                },
+            ))
         }));
     }
 }
 
 impl S {
     pub(crate) fn return_tab(&self, win: super::Win) -> Option<super::tabs::TabCmd> {
-        let super::Win::Tab(id) = win else {
+        let super::Win::Tab(id) = self.surface(win) else {
             return None;
         };
         let (p, t, _) = self.state.tab_window(id)?;

@@ -30,7 +30,9 @@ mod thumb;
 pub use thumb::ScrollThumb;
 pub mod theme;
 
-pub use containers::{Panel, PanelPlacement, card, page, scroll_area, scrollbar, section};
+pub use containers::{
+    FloatingPanel, Panel, PanelPlacement, card, page, scroll_area, scrollbar, section,
+};
 pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, tabs, toggle};
 pub use find_bar::{FindBar, FindEvent, FindOptions};
 pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};

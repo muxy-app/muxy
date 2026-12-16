@@ -36,6 +36,7 @@ pub(crate) struct OpenTerminal {
 
 #[allow(dead_code, reason = "Workspace tab commands")]
 pub(crate) enum TabCmd {
+    Float(super::floating::Action),
     New,
     In(ProjectId),
     Home(ServerId, Option<PathBuf>),
@@ -95,6 +96,7 @@ impl S {
         };
         let dispatch = |cmd| Msg::Tab(win, cmd).dispatch();
         match cmd {
+            TabCmd::Float(a) => self.float(a, out),
             New => {
                 if let Some(id) = source.or(self.state.current_project_id()) {
                     out.push(dispatch(In(id)));
@@ -240,6 +242,13 @@ impl S {
         if let Win::Tab(w) = win {
             return self.state.tab_window(w).is_some_and(|t| t.1.id == id);
         }
+        if self
+            .state
+            .floating_tabs()
+            .any(|(_, t, w)| t.id == id && self.shown_float(w.id, false))
+        {
+            return true;
+        }
         self.state
             .current_project_id()
             .is_some_and(|project| self.state.visible_tabs(project).contains(&id))
@@ -263,7 +272,7 @@ impl S {
                 super::transact(out, then, move |s| s.select_tab(id, t));
             }
             Cycle(forward) if win == Win::Main => {
-                if let (Some(p), Some(t)) = (project, tab) {
+                if let (Some(p), Some(t)) = (project, self.main_tab().map(|t| t.id)) {
                     let tabs = p.group_tabs(t);
                     if let Some(i) = tabs.iter().position(|v| *v == t) {
                         let step = if forward { 1 } else { tabs.len() - 1 };
@@ -306,6 +315,7 @@ impl S {
                         .state
                         .pane_tab(id)
                         .is_some_and(|t| self.tab_shown(win, t)) => {}
+            Focus(id) => super::transact(out, Then::Enter(id), move |s| s.focus_pane(id)),
             Move(from, to) if win == Win::Main => {
                 let Some(p) = project else { return };
                 let (id, tabs) = (p.id, p.group_tabs(from));
@@ -314,7 +324,6 @@ impl S {
                 });
             }
             _ => super::transact(out, Then::Changed, move |s| match cmd {
-                Focus(id) => s.focus_pane(id),
                 Zoom(id) => s.toggle_zoom(id),
                 Equalize(id) => s.equalize_splits(id),
                 Pin(t) => s.toggle_tab_pin(t),

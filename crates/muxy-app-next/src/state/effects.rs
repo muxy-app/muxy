@@ -203,7 +203,7 @@ impl Runner {
             Ok(then) => then,
             Err(error) => return Msg::EditFailed(error),
         };
-        if let Then::Moved(moves) = &mut then
+        if let Then::Moved(moves, _) = &mut then
             && let Err(error) = model.prepare_moves(&mut candidate, moves)
         {
             return Msg::EditFailed(super::EditError::Change(error));
@@ -425,6 +425,7 @@ impl Runner {
                 ),
             ),
             Effect::AnimateLayout => tx.animated(),
+            Effect::Activate(win) => win.activate(tx),
             Effect::OpenWindow(id) => crate::view::tab_window::open(model, id, tx),
             Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }

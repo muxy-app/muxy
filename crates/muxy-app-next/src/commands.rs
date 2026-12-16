@@ -282,6 +282,7 @@ impl Command {
                     s.current_parent()?,
                 )));
             }
+            I::ToggleFloatingTerminals => TabCmd::Float(crate::state::floating::Action::Toggle),
             I::NewTab => TabCmd::New,
             I::NewHomeTab => TabCmd::Home(ServerId::local(), None),
             I::CloseTab => TabCmd::Close(tab()?),
@@ -337,14 +338,24 @@ impl Command {
 
 impl S {
     fn move_command(&self, win: Win, id: Id) -> Option<TabCmd> {
+        use crate::state::floating::Action;
         use crate::state::moves::{Destination, Moving};
         use Id as I;
+        let window = || self.command_tab(win)?.window.as_ref().map(|w| w.id);
         let tab = self.command_tab(win)?.id;
         let pane = self.active(win)?;
         Some(match id {
             I::MoveTabToNewWindow => TabCmd::Drop(Moving::Tab(tab), Destination::Window(None)),
             I::MovePaneToNewWindow => TabCmd::Drop(Moving::Pane(pane), Destination::Window(None)),
-            I::MoveTabToMainWindow => self.return_tab(win)?,
+            I::MoveTabToMainWindow | I::DockFloatingTerminal => self.return_tab(win)?,
+            I::FloatPane => TabCmd::Float(Action::Float(pane)),
+            I::ShowFloatingTerminalInAllProjects => TabCmd::Float(Action::Scope(
+                window()?,
+                muxy_app_core::FloatScope::AllProjects,
+            )),
+            I::ShowFloatingTerminalInItsProject => {
+                TabCmd::Float(Action::Scope(window()?, muxy_app_core::FloatScope::Project))
+            }
             I::MovePaneToNewTab => Moving::Pane(pane).to(muxy_app_core::TabPlace::end(
                 self.state.pane_project(pane)?.id,
             )),

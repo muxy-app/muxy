@@ -14,7 +14,36 @@ use super::{
 use crate::navigation::{Location, Step};
 
 impl S {
+    pub(super) fn arrive(
+        &mut self,
+        previous: &muxy_app_core::AppState,
+        index: usize,
+        pane: Option<muxy_app_core::PaneId>,
+        out: &mut Effects,
+    ) {
+        self.enter(pane);
+        out.push(Effect::Activate(self.foreground));
+        let held = self.history.hold();
+        let connect = self
+            .state
+            .current_project()
+            .map(|p| p.server_id)
+            .filter(|id| !id.is_local());
+        self.project_saved(previous, connect, out);
+        self.history.release(held);
+        if let Some(location) = self.location() {
+            self.history.arrive(index, location);
+        }
+    }
+
     pub(super) fn location(&self) -> Option<Location> {
+        if let Win::Tab(id) = self.surface(self.foreground) {
+            let (p, t, _) = self.state.tab_window(id)?;
+            return Some(Location {
+                project: p.id,
+                tab: Some(t.id),
+            });
+        }
         let p = self.state.current_project()?;
         (p.status() == ProjectStatus::Available && self.server_shown(p.server_id)).then(|| {
             Location {
@@ -38,16 +67,24 @@ impl S {
                 l.tab = self.state.window().selected_tab.get(&p.id).copied();
             }
             l.tab
-                .is_none_or(|id| p.listed_tabs().any(|t| t.id == id))
+                .is_none_or(|id| p.tabs.iter().any(|t| t.id == id))
                 .then_some(l)
         })
     }
 
     pub(super) fn go(&self, forward: bool, out: &mut Effects) {
         if let Some(Step::Location(index, target)) = self.history_step(forward) {
-            transact(out, Then::Navigate(index), move |s| match target.tab {
-                Some(tab) => s.select_tab(target.project, tab),
-                None => s.select_project(target.project),
+            let pane = self
+                .state
+                .tab_windows()
+                .find(|(_, t, _)| Some(t.id) == target.tab)
+                .and_then(|(_, _, w)| w.active_pane());
+            transact(out, Then::Navigate(index, pane), move |s| {
+                match target.tab {
+                    _ if let Some(pane) = pane => super::floating::reveal(s, pane),
+                    Some(tab) => s.select_tab(target.project, tab),
+                    None => s.select_project(target.project),
+                }
             });
         }
     }

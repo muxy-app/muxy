@@ -132,12 +132,10 @@ impl S {
             return false;
         };
         if self.state.pane_tab(pane).is_some() {
-            transact(out, Then::Changed, move |state| {
-                state.focus_pane(pane)?;
-                state.reveal_current_project();
-                Ok(())
-            });
             out.push(Effect::Raise);
+            transact(out, Then::Enter(pane), move |state| {
+                super::floating::reveal(state, pane)
+            });
         }
         true
     }

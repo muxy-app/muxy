@@ -1,5 +1,7 @@
-use super::move_drag;
+use super::{floating, move_drag};
+use crate::state::floating::Action;
 use crate::state::moves::Moving;
+use muxy_app_core::FloatScope;
 use muxy_app_core::{Direction, Pane};
 use muxy_ui_next::{Size, theme::terminal::UNFOCUSED_OPACITY};
 use rune::{Color, Tx, memo, row_reverse};
@@ -93,6 +95,41 @@ pub(super) fn headers_on_top(s: &S, tab: &Tab) -> bool {
             })
 }
 
+fn edges(s: &S, tab: &Tab, id: PaneId, cx: &Cx<Desktop>, m: Metrics) -> (bool, f32, f32) {
+    let (mut left, mut right) = (m.space_12(), m.space_8());
+    if tab.detached()
+        && headers_on_top(s, tab)
+        && let Some((_, [x, 0.0, width, _])) =
+            tab.layout.rects().into_iter().find(|(p, _)| *p == id)
+    {
+        if !tab.floating() {
+            let inset = cx.chrome_insets();
+            if x == 0.0 {
+                left += inset.leading;
+            }
+            if x + width >= 1.0 - f32::EPSILON {
+                right += inset.trailing;
+            }
+        }
+        return (true, left, right);
+    }
+    (false, left, right)
+}
+
+fn space(top: bool, tab: &Tab, id: PaneId) -> El {
+    let space = row().key(format!("header-space-{id}")).grow(1.0).h_full();
+    if top {
+        floating::handle(space, tab)
+    } else {
+        space
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                focus(d, id, tx);
+            })
+            .press_on_down()
+            .focusable(false)
+    }
+}
+
 fn header(
     s: &S,
     k: &Kit,
@@ -107,7 +144,7 @@ fn header(
     let (title, folder) = s.header_text(pane);
     let bell = s.bells.contains(&id);
     let split = tab.panes.len() > 1;
-    let closable = !tab.pinned || split;
+    let closable = !tab.pinned || split || tab.detached();
     let zoomed = tab.zoomed == Some(id);
     let bg = bg.alpha(s.terminal.options.background_opacity.unwrap_or(bg.a));
     let ink = if focused {
@@ -118,26 +155,7 @@ fn header(
     let agent = s
         .provider(pane)
         .map(|p| (p, s.badge(std::slice::from_ref(pane))));
-    let top = tab.detached()
-        && headers_on_top(s, tab)
-        && tab
-            .layout
-            .rects()
-            .iter()
-            .any(|(p, r)| *p == id && r[1] == 0.0);
-    let (mut left, mut right) = (m.space_12(), m.space_8());
-    if top
-        && !tab.floating()
-        && let Some((_, [x, _, w, _])) = tab.layout.rects().into_iter().find(|(p, _)| *p == id)
-    {
-        let inset = cx.chrome_insets();
-        if x == 0.0 {
-            left += inset.leading;
-        }
-        if x + w >= 1.0 - f32::EPSILON {
-            right += inset.trailing;
-        }
-    }
+    let (top, left, right) = edges(s, tab, id, cx, *m);
     let version = (
         agent,
         &title,
@@ -147,7 +165,13 @@ fn header(
         pane.proxy,
         split,
         closable,
-        (zoomed, top, tab.detached()),
+        (
+            zoomed,
+            top,
+            tab.window
+                .as_ref()
+                .map(|w| (w.id, w.floating().map(|f| f.scope == FloatScope::Project))),
+        ),
         [bg, ink, k.c.text_accent, k.c.text_muted],
         [m.multiplier(), left, right].map(f32::to_bits),
         muxy_core::l10n::language()
@@ -203,19 +227,7 @@ fn header(
             .items_center()
             .clip_rounded(0.0)
             .child(handle)
-            .child({
-                let space = row().key(format!("header-space-{id}")).grow(1.0).h_full();
-                if top {
-                    space.window_drag().preserve_focus_on_press(true)
-                } else {
-                    space
-                        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                            focus(d, id, tx);
-                        })
-                        .press_on_down()
-                        .focusable(false)
-                }
-            })
+            .child(space(top, tab, id))
             .child(actions)
             .on_secondary_press(move |d: &mut Desktop, p, tx| {
                 if focus(d, id, tx) {
@@ -251,14 +263,12 @@ pub(super) fn surface(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, tab: &Tab) -> El {
     let m = k.ext::<Metrics>();
     let inset = cx.chrome_insets();
     let mut title = row()
-        .key("tab-window-titlebar")
+        .key(format!("tab-window-titlebar-{pane}"))
         .grow(1.0)
         .min_w(0.0)
         .h_full()
         .items_center()
         .gap(m.space_6())
-        .window_drag()
-        .preserve_focus_on_press(true)
         .child(Text::Body.truncated(k, tab.title(Some(pane))).shrink());
     if let Some(p) = d.model.state.pane_project(pane) {
         title = title.child(
@@ -268,15 +278,35 @@ pub(super) fn surface(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, tab: &Tab) -> El {
                 .shrink(),
         );
     }
+    let (leading, trailing) = if tab.floating() {
+        (0.0, 0.0)
+    } else {
+        (inset.leading, inset.trailing)
+    };
+    let controls = if tab.floating() {
+        let close = Button::icon_only(ButtonKind::Ghost, Icon::X, tr!("Close")).build(k);
+        let id = tab.id;
+        float_actions(
+            row_reverse().child(close.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                super::tab_strip::act(d, TabCmd::Close(id), tx);
+            })),
+            k,
+            tab,
+            pane,
+            k.c.text_muted,
+        )
+    } else {
+        return_button(k, pane, k.c.text_muted).key(format!("bar-return-{pane}"))
+    };
     let bar = row()
         .w_full()
         .h(m.control_large())
         .fill(k.c.bg_base)
-        .pl(inset.leading + m.space_12())
-        .pr(inset.trailing + m.space_8())
+        .pl(leading + m.space_12())
+        .pr(trailing + m.space_8())
         .items_center()
-        .child(title)
-        .child(return_button(k, pane, k.c.text_muted));
+        .child(floating::handle(title, tab))
+        .child(controls);
     col()
         .w_full()
         .h_full()
@@ -285,10 +315,60 @@ pub(super) fn surface(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, tab: &Tab) -> El {
         .child(body.min_h(0.0).flex_basis(0.0).grow(1.0))
 }
 
+fn float_actions(actions: El, k: &Kit, tab: &Tab, pane: PaneId, ink: Color) -> El {
+    let Some(w) = tab.window.as_ref() else {
+        return actions;
+    };
+    let id = w.id;
+    let global = w
+        .floating()
+        .is_some_and(|f| f.scope == FloatScope::AllProjects);
+    let button = |action: &str, icon, label| {
+        Button::icon_only(ButtonKind::Ghost, icon, label)
+            .ink(ink)
+            .size(Size::Compact)
+            .build(k)
+            .key(format!("header-{action}-{pane}"))
+    };
+    let (scope, label, icon) = if global {
+        (
+            FloatScope::Project,
+            tr!("Show Only in This Project"),
+            Icon::Globe,
+        )
+    } else {
+        (
+            FloatScope::AllProjects,
+            tr!("Show in All Projects"),
+            Icon::Folder,
+        )
+    };
+    actions
+        .child(
+            button("dock", Icon::AppWindow, tr!("Dock as Tab")).on_press(
+                move |d: &mut Desktop, tx: &mut Tx| {
+                    if let Some(cmd) = d.model.return_tab(Win::Tab(id)) {
+                        super::tab_strip::act(d, cmd, tx);
+                    }
+                },
+            ),
+        )
+        .child(
+            button("minimize", Icon::Minimize, tr!("Minimize")).on_press(
+                move |d: &mut Desktop, tx: &mut Tx| floating::act(d, Action::Minimize(id), tx),
+            ),
+        )
+        .child(
+            button("scope", icon, label).on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                floating::act(d, Action::Scope(id, scope), tx);
+            }),
+        )
+}
+
 fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
     let m = k.ext::<Metrics>();
     let split = tab.panes.len() > 1;
-    let closable = !tab.pinned || split;
+    let closable = !tab.pinned || split || tab.detached();
     let zoomed = tab.zoomed == Some(id);
     let mut actions = row_reverse()
         .gap(m.space_2())
@@ -310,7 +390,7 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
                 }
             })
     };
-    if tab.detached() {
+    if tab.detached() && !tab.floating() {
         actions = actions.child(return_button(k, id, ink));
     }
     if closable {
@@ -318,6 +398,16 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
             Msg::Session(win, SessionCmd::Close(id))
         }));
     }
+    actions = if tab.floating() {
+        float_actions(actions, k, tab, id, ink)
+    } else {
+        actions.child(button(
+            "float",
+            tr!("Float Pane"),
+            Icon::Overlap,
+            |win, id| Msg::Tab(win, TabCmd::Float(Action::Float(id))),
+        ))
+    };
     let zoom = |win, id| Msg::Tab(win, TabCmd::Zoom(id));
     if zoomed {
         actions = actions.child(button("restore", tr!("Restore Pane"), Icon::Restore, zoom));
@@ -375,8 +465,20 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
     .chain(split.then_some(Id::ToggleZoomPane))
     .chain(split.then_some(Id::EqualizeSplits))
     .chain(split.then_some(Id::MovePaneToNewTab))
-    .chain((!tab.detached() || split).then_some(Id::MovePaneToNewWindow))
-    .chain(tab.detached().then_some(Id::MoveTabToMainWindow))
+    .chain(
+        [
+            Id::FloatPane,
+            Id::ShowFloatingTerminalInAllProjects,
+            Id::ShowFloatingTerminalInItsProject,
+            Id::DockFloatingTerminal,
+            Id::MovePaneToNewWindow,
+            Id::MoveTabToMainWindow,
+        ]
+        .into_iter()
+        .filter(|id| {
+            crate::commands::all().any(|c| c.shortcut == Some(*id) && c.available(model, win))
+        }),
+    )
     .chain(closable.then_some(Id::ClosePane))
     .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
     .map(|c| {

@@ -18,6 +18,16 @@ pub(crate) enum Win {
 }
 
 impl Win {
+    pub(super) fn activate(self, tx: &mut rune::Tx) {
+        if self != Win::key(tx.window_key()) {
+            match self {
+                Win::Tab(id) => tx.focus_window(id.to_string()),
+                Win::Main => tx.focus_window(crate::desktop::MAIN),
+                Win::Quick => {}
+            }
+        }
+    }
+
     pub(crate) fn key(key: Option<&str>) -> Self {
         key.and_then(|key| key.parse().ok())
             .map_or(Self::Main, Self::Tab)
@@ -111,6 +121,10 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
                 }
             }
             if active {
+                s.foreground = win;
+                if let Some(l) = s.location() {
+                    s.history.record(l);
+                }
                 out.push(Effect::ReloadTerminal);
                 s.project_command(win, super::messages::ProjectCmd::Refresh, out);
                 s.reconnect_waiting(out);

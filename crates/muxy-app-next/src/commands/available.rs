@@ -93,16 +93,15 @@ impl Command {
             I::OpenProjectInDefaultApp => s.project_app().is_some(),
             I::SwitchWorkspace => !s.state.workspaces().is_empty(),
             I::ResetTabTitle => tab.is_some_and(|t| t.custom_title.is_some()),
-            I::MoveTabToNewWindow | I::ToggleTabPin | I::NewTabToTheLeft | I::NewTabToTheRight => {
-                listed
-            }
+            I::MoveTabToNewWindow => listed || floating.is_some(),
+            I::ToggleTabPin | I::NewTabToTheLeft | I::NewTabToTheRight => listed,
             I::CloseOtherTabs => close(TabCloseScope::Other),
             I::CloseTabsToTheLeft => close(TabCloseScope::Left),
             I::CloseTabsToTheRight => close(TabCloseScope::Right),
             I::MoveTabLeft | I::MoveTabRight => {
                 win == Win::Main && s.move_target(id == I::MoveTabRight).is_some()
             }
-            I::MoveTabToMainWindow => tab.is_some_and(Tab::detached),
+            I::MoveTabToMainWindow => floating.is_none() && tab.is_some_and(Tab::detached),
             I::RenameProject | I::CopyProjectPath | I::ApplyLayout => available,
             I::RemoveProject => project.is_some_and(|p| !s.state.server_requires_project(p.id)),
             I::RevealProject => available && project.is_some_and(|p| p.server_id.is_local()),
@@ -141,14 +140,14 @@ impl S {
     }
 
     fn command_project(&self, win: Win) -> Option<&muxy_app_core::Project> {
-        match win {
+        match self.surface(win) {
             Win::Tab(id) => self.state.tab_window(id).map(|w| w.0),
             _ => self.state.current_project(),
         }
     }
 
     pub(crate) fn command_tab(&self, win: Win) -> Option<&Tab> {
-        match win {
+        match self.surface(win) {
             Win::Main => self.main_tab(),
             Win::Tab(id) => Some(self.state.tab_window(id)?.1),
             Win::Quick => None,

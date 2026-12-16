@@ -1,4 +1,5 @@
 mod activity;
+mod floating;
 pub(crate) mod move_drag;
 mod pane_header;
 pub(crate) mod rail;
@@ -121,7 +122,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack
         .mount(move_drag::overlay(
-            root.child(body).children(panel),
+            floating::mount(root.child(body).children(panel), d, k, cx),
             &d.model,
             k,
             cx,

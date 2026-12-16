@@ -4,7 +4,7 @@ use super::{S, Win};
 
 impl S {
     pub(crate) fn active(&self, win: Win) -> Option<PaneId> {
-        match win {
+        match self.surface(win) {
             Win::Main => {
                 let p = self.state.current_project()?;
                 let w = self.state.window();

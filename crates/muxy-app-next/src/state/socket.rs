@@ -96,8 +96,7 @@ impl Show {
     fn apply(self, state: &mut AppState) -> Result<PaneId, AppError> {
         match self {
             Self::Select(pane) => {
-                state.focus_pane(pane)?;
-                state.reveal_current_project();
+                super::floating::reveal(state, pane)?;
                 Ok(pane)
             }
             Self::Open(project, session, opening) => {

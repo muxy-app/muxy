@@ -151,6 +151,7 @@ pub(super) enum Effect {
     CancelQuit,
     RedrawShared,
     AnimateLayout,
+    Activate(Win),
     OpenWindow(muxy_app_core::TabWindowId),
 }
 
@@ -161,7 +162,8 @@ pub(crate) enum Damage {
 }
 
 pub(crate) enum Then {
-    Moved(Vec<muxy_app_core::SessionMove>),
+    Moved(Vec<muxy_app_core::SessionMove>, Option<PaneId>),
+    Enter(PaneId),
     Shown(Call, PaneId),
     Quit,
     Detached(Vec<PaneId>),
@@ -171,7 +173,7 @@ pub(crate) enum Then {
     Catalog(Epoch, muxy_app_core::LocalCatalog, Option<ServerId>),
     Restored(Epoch, Box<muxy_app_core::restore::RestorePlan>),
     Changed,
-    Navigate(usize),
+    Navigate(usize, Option<PaneId>),
     Project(Option<ServerId>),
     Removed(ServerId),
     Import(Box<Settings>, Box<Settings>),
