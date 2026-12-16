@@ -123,6 +123,7 @@ pub(super) enum Effect {
     ReadPixels(PaneId, std::sync::Arc<super::images::Batch>),
     Rows(PaneId, Damage),
     Focus(Win, PaneId),
+    SaveQuickTheme,
     FocusField(String),
     Files(Epoch, FileJob),
     ResolveLink(std::sync::Arc<super::links::Candidate>),

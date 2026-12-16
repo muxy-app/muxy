@@ -75,15 +75,22 @@ fn worktree_switcher_preserves_selection_across_catalog_changes_and_inspects_bef
     catalog
         .projects
         .push(h.state().project(parent).expect("parent").descriptor());
-    let [a, b] = ["review", "redo"].map(|name| {
+    for name in ["review", "redo"] {
         let mut p = ProjectDescriptor::new(ServerPath::from(format!("/home/dev/{name}")), []);
         p.parent_id = Some(parent);
         p.kind = Some(muxy_protocol::ProjectKind::Worktree);
-        let id = p.id;
         catalog.projects.push(p);
-        id
-    });
+    }
     h.emit(server, Update::Catalog(Ok(catalog.clone())));
+    let [a, b]: [ProjectId; 2] = h
+        .state()
+        .projects()
+        .iter()
+        .filter(|p| p.parent_id == Some(parent))
+        .map(|p| p.id)
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("two children");
     h.project(ProjectCmd::Select(a));
     h.desktop.model.settings.appearance.worktree_recent_order = false;
     let mut h = show(h);
@@ -100,7 +107,12 @@ fn worktree_switcher_preserves_selection_across_catalog_changes_and_inspects_bef
     h.rt.paste("/home/dev/re");
     tap(&mut h, Key::Down, Mods::NONE);
     catalog.revision += 1;
-    catalog.projects[2].name = "Changed".into();
+    catalog
+        .projects
+        .iter_mut()
+        .find(|p| p.id == b)
+        .expect("selected")
+        .name = "Changed".into();
     let generation = h.rt.state.model.servers[&server].generation;
     h.post(Msg::ingress(
         server,
@@ -116,4 +128,66 @@ fn worktree_switcher_preserves_selection_across_catalog_changes_and_inspects_bef
     h.frame(Duration::ZERO);
     assert!(h.requests.borrow()[&server].try_iter().any(|(_,w)|matches!(w,Work::Git(r) if r.project==a && r.action==muxy_protocol::GitAction::InspectRemoval)));
     assert!(h.rt.state.model.state.project(a).is_some());
+}
+
+#[test]
+fn preview_is_window_local_and_cancel_keeps_only_the_confirmed_theme() {
+    let mut h = input::focused();
+    let dark = h.rt.state.model.system_dark.unwrap_or_default();
+    let old = h.rt.state.model.settings.appearance.clone();
+    open(&mut h, Id::ToggleThemePicker);
+    h.rt.paste("dracula");
+    h.frame(Duration::ZERO);
+    let s = &h.rt.state.model;
+    assert_eq!(s.theme(Win::Main, dark), "Dracula");
+    assert_eq!(s.theme(Win::Quick, dark), old.theme(dark));
+    assert_eq!(s.settings.appearance, old);
+    tap(&mut h, Key::Escape, Mods::NONE);
+    assert_eq!(h.rt.state.model.theme(Win::Main, dark), old.theme(dark));
+    open(&mut h, Id::ToggleThemePicker);
+    h.rt.paste("dracula");
+    tap(&mut h, Key::Enter, Mods::NONE);
+    tap(&mut h, Key::Command('a'), Mods::CMD);
+    h.rt.paste("Muxy Light");
+    h.frame(Duration::ZERO);
+    assert_eq!(h.rt.state.model.theme(Win::Main, dark), "Muxy Light");
+    tap(&mut h, Key::Escape, Mods::NONE);
+    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let settings = muxy_app_core::settings::Settings::load(&path).expect("reload");
+    assert_eq!(settings.appearance.theme(dark), "Dracula");
+    assert_eq!(settings.appearance.theme(!dark), old.theme(!dark));
+    assert_eq!(h.rt.state.model.theme(Win::Main, dark), "Dracula");
+}
+
+#[test]
+fn filtered_fonts_confirm_into_the_invoking_slot() {
+    use crate::state::font_picker::FontPicker;
+    use muxy_ui_next::theme::{ColorScheme, Metrics};
+    type Host = (FontPicker<usize>, [String; 2]);
+    let Some(font) = rune::text::installed_families()
+        .iter()
+        .max_by_key(|f| f.name().len())
+    else {
+        return;
+    };
+    let mut rt = rune::Runtime::new(
+        (FontPicker::new(1, ""), Default::default()),
+        |s: &Host, _| {
+            let k = ColorScheme::default().kit(Metrics::new(1.0));
+            s.0.build(&k, |h: &mut Host| &mut h.0, |h, i, name, _| h.1[i] = name)
+        },
+        (500.0, 460.0),
+        Env::default(),
+    );
+    rt.frame(0.0);
+    rt.click("font-browser-query");
+    rt.frame(0.0);
+    rt.paste(font.name());
+    rt.frame(0.0);
+    rt.key(rune::KeyEvent {
+        key: Key::Enter,
+        mods: Mods::ALT,
+    });
+    rt.frame(0.0);
+    assert_eq!(rt.state.1, ["", font.name()]);
 }

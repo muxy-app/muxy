@@ -12,6 +12,11 @@ pub(crate) mod effects;
 mod events;
 pub(crate) mod find;
 pub(crate) mod floating;
+#[allow(
+    dead_code,
+    reason = "The settings fields in P11a supply the destination slot"
+)]
+pub(crate) mod font_picker;
 mod images;
 pub(crate) mod input;
 mod layouts;

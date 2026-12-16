@@ -54,7 +54,7 @@ pub(crate) fn transparent(settings: &TerminalSettings) -> bool {
 pub(crate) struct WindowStyle(RefCell<Vec<Rc<Appearance>>>);
 
 impl WindowStyle {
-    pub(crate) fn get(&self, model: &S, id: PaneId, env: Option<Env>) -> Rc<Appearance> {
+    pub(crate) fn get(&self, model: &S, win: Win, id: PaneId, env: Option<Env>) -> Rc<Appearance> {
         let mut cached = self.0.borrow_mut();
         let size = model.font_size(id);
         if let Some(env) = env {
@@ -74,10 +74,7 @@ impl WindowStyle {
             })
             .unwrap_or_default();
         cached.retain(|a| Rc::strong_count(a) > 1);
-        let scheme = ColorScheme::named(
-            model.settings.appearance.theme(env.system_dark),
-            env.system_dark,
-        );
+        let scheme = ColorScheme::named(model.theme(win, env.system_dark), env.system_dark);
         let mut settings = model.terminal.clone();
         settings.font_size = size;
         let style = Rc::new(Appearance::new(&settings, &scheme, env));
@@ -484,7 +481,7 @@ pub(crate) fn pane(
     let Some(ui) = d.model.windows.get(&win) else {
         return host;
     };
-    let appearance = ui.terminal.get(&d.model, id, Some(env));
+    let appearance = ui.terminal.get(&d.model, win, id, Some(env));
     let cell = [appearance.font.width, appearance.font.height];
     let opts = &d.model.terminal.options;
     let dark = env.system_dark;

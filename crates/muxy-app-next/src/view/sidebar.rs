@@ -37,7 +37,7 @@ pub(super) fn appearance<'a>(
     cx: &Cx<Desktop>,
 ) -> impl std::hash::Hash + use<'a> {
     (
-        s.settings.appearance.theme(cx.system_dark()),
+        s.theme(Win::Main, cx.system_dark()),
         k.ext::<Metrics>().multiplier().to_bits(),
         muxy_core::l10n::language()
             .as_ref()

@@ -1,4 +1,5 @@
 mod switchers;
+mod themes;
 
 use std::borrow::Cow;
 
@@ -6,7 +7,6 @@ use muxy_app_core::{ProjectId, ProjectStatus, ServerId};
 use muxy_core::{capability::Feature, shortcuts::ShortcutId as Id, tr};
 use muxy_ui_next::{
     Icon, Kit, OverlayStack, Picker, PickerEvent, PickerFilter, PickerRow, PickerState,
-    theme::THEMES,
 };
 
 use super::{
@@ -63,22 +63,7 @@ impl Page {
                     )
                     .collect()
             }
-            Self::Themes => {
-                let active = s
-                    .settings
-                    .appearance
-                    .theme(s.system_dark.unwrap_or_default());
-                let mut rows: Vec<_> = THEMES
-                    .iter()
-                    .map(|&(name, _)| {
-                        let mut row = PickerRow::new(name, name);
-                        row.current = name == active;
-                        row
-                    })
-                    .collect();
-                rows.sort_by_cached_key(|r| r.title.to_lowercase());
-                rows
-            }
+            Self::Themes => themes::rows(s, win),
             Self::Servers => servers(s),
             Self::Server(id) => server_actions(s, id),
         }
@@ -373,6 +358,7 @@ fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
 
 #[derive(Default)]
 pub(super) struct CommandPalette {
+    preview: Option<String>,
     page: Option<Page>,
     title: String,
     picker: PickerState,
@@ -420,6 +406,9 @@ impl WindowUi {
             name,
             ..Default::default()
         };
+        if self.palette.page == Some(Page::Themes) {
+            picker.trailing = Some(Box::new(themes::swatches));
+        }
         self.palette.configure(&mut picker, s, win, k);
         let body = picker.build(
             k,
@@ -463,6 +452,7 @@ impl S {
             return false;
         }
         let current = ui.palette.page;
+        self.preview_theme(win, None, out);
         let close = current == Some(page)
             || (page == Page::Commands && current.is_some_and(|p| p != Page::Themes));
         if win == Win::Main {
@@ -516,8 +506,19 @@ impl S {
             return;
         };
         let Some(page) = palette.page else { return };
+        if page == Page::Themes
+            && matches!(
+                event,
+                Some(PickerEvent::Highlighted | PickerEvent::QueryChanged)
+            )
+        {
+            let name = palette.picker.active().map(|r| r.id.clone());
+            self.preview_theme(win, name, out);
+            return;
+        }
         let run = match event {
             None | Some(PickerEvent::Back) => {
+                self.preview_theme(win, None, out);
                 let palette = &mut self.windows.entry(win).or_default().palette;
                 if let Some((parent, title, picker)) = palette.parents.pop() {
                     palette.page = Some(parent);
@@ -555,20 +556,7 @@ impl S {
                         return;
                     }
                     Some(Choice::Theme(theme)) => {
-                        let dark = self.system_dark.unwrap_or_default();
-                        let appearance = &mut self.settings.appearance;
-                        let old = Box::new(appearance.clone());
-                        if dark {
-                            appearance.dark_theme = theme;
-                        } else {
-                            appearance.light_theme = theme;
-                        }
-                        for ui in self.windows.values_mut() {
-                            ui.terminal = crate::terminal::WindowStyle::default();
-                        }
-                        self.send_colors(dark, out);
-                        self.refresh_palettes();
-                        out.extend([Effect::Appearance(old), Effect::RedrawShared]);
+                        self.accept_theme(win, theme, out);
                         return;
                     }
                     Some(Choice::Run(msg)) => Some(msg),

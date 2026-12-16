@@ -41,7 +41,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let a = &d.model.settings.appearance;
     let m = Metrics::new(a.interface_size.multiplier());
     let dark = cx.system_dark();
-    let scheme = ColorScheme::named(a.theme(dark), dark);
+    let scheme = ColorScheme::named(d.model.theme(Win::key(cx.window_key()), dark), dark);
     let k = &scheme.kit(m);
     let mut root = motion::root(col(), cx, false)
         .key(crate::desktop::MAIN)

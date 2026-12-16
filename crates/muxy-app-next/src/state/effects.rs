@@ -372,6 +372,14 @@ impl Runner {
             Effect::ResolveLink(c) => return super::links::resolve(self, model, c),
             Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
+            Effect::SaveQuickTheme => {
+                return opened(
+                    model
+                        .settings
+                        .quick_terminal
+                        .save(&self.state_path.with_file_name("settings.toml")),
+                );
+            }
             Effect::FocusField(key) => tx.focus(key, false),
             Effect::Copy(text) => tx.copy(text),
             Effect::Primary(id) => primary(id, None, tx),
@@ -498,7 +506,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                 && let Some(ui) = d.model.windows.get(&win)
             {
                 let paint = d.paint.entry((win, id)).or_insert_with(|| {
-                    PanePaint::new(grid.size, ui.terminal.get(&d.model, id, None))
+                    PanePaint::new(grid.size, ui.terminal.get(&d.model, win, id, None))
                 });
                 let page = (pane.scroll.view.is_some() || pane.exit.is_some())
                     .then(|| (pane.start(grid), pane.height(), pane.scroll.offset));
