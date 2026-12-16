@@ -181,18 +181,22 @@ pub fn scrollbar(k: &Kit) -> ScrollBarStyle {
         .fade(QUICK, QUICK)
 }
 
-pub fn scroll_area(k: &Kit, key: &str, name: &str, body: El) -> El {
-    let width = k.ext::<Metrics>().focus_width();
+pub(crate) fn viewport(key: &str, name: &str, body: El) -> El {
     col()
         .key(key)
-        .role("region")
         .label(name)
         .grow(1.0)
         .min_h(0.0)
         .scroll(rune::ScrollSpec::default())
+        .child(body)
+}
+
+pub fn scroll_area(k: &Kit, key: &str, name: &str, body: El) -> El {
+    let width = k.ext::<Metrics>().focus_width();
+    viewport(key, name, body)
+        .role("region")
         .focusable(true)
         .tab_always(true)
         .focus_ring(width, -width, k.c.border_focus)
-        .child(body)
         .scroll_bar_styled(scrollbar(k))
 }

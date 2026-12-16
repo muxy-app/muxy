@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, ScrollSpec, Tx, col};
+use rune::{Cursor, El, GrowthSpec, Key, Tx, col};
 use rune_kit::{
     Kit, ScrollBar,
     shell::{Reorder, SidebarRow},
@@ -136,14 +136,7 @@ pub fn virtual_list<S: 'static>(
         .virtual_overscan(0.0, 0.0)
         .virtual_selected_row(selected)
         .reveal_selected(true);
-    col()
-        .key(key)
-        .label(name)
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .child(rows)
-        .scroll_bar_styled(crate::scrollbar(k))
+    crate::containers::viewport(key, name, rows).scroll_bar_styled(crate::scrollbar(k))
 }
 
 pub fn reorderable_list<'a, S: 'static>(

@@ -1,6 +1,6 @@
 use std::{fmt, rc::Rc};
 
-use rune::{El, Key, LiveRegion, Spring, TextEdit, Tx, TxHandler, col, row};
+use rune::{El, Key, Spring, TextEdit, Tx, TxHandler, col, row};
 use rune_kit::Kit;
 
 use crate::{
@@ -97,9 +97,7 @@ impl<S: 'static> TextInput<S> {
     }
 
     pub fn invalid(mut self, message: impl Into<String>) -> Self {
-        let message = message.into();
-        self.input = self.input.invalid(true).description(&message);
-        self.error = Some(message);
+        self.error = Some(message.into());
         self
     }
 
@@ -155,11 +153,7 @@ impl<S: 'static> TextInput<S> {
             ..field
         };
         let invalid = field.error.is_some();
-        self.input = self
-            .input
-            .label(field.label)
-            .required(field.required)
-            .invalid(invalid);
+        self.input = self.input.label(field.label).required(field.required);
         field.build(k, self.render(k, invalid))
     }
 
@@ -185,27 +179,22 @@ impl<S: 'static> TextInput<S> {
         let access = self.access;
         let field = self
             .input
+            .invalid(invalid)
             .text_style(Text::Body.style(k))
             .height(m.control())
             .on_edit(move |s| access(s))
             .build(&editor_kit(k, self.has_value));
         let field = chrome(k, field, self.state, self.focused, invalid);
-        let mut group = col()
+        let group = match self.error {
+            Some(error) => rune_kit::Field::new().control(field).error(error).build(k),
+            None => col().child(field),
+        };
+        group
             .key(self.key)
             .busy(self.state == State::Busy)
             .w_full()
             .shrink()
             .gap(m.space_4())
-            .child(field);
-        if let Some(error) = self.error {
-            group.push_child(
-                Text::Label
-                    .truncated(k, error)
-                    .color(c.danger.fg)
-                    .live_region(LiveRegion::Assertive),
-            );
-        }
-        group
     }
 }
 
