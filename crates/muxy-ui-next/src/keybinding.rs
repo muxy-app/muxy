@@ -91,3 +91,32 @@ fn chords_preserve_modifier_order_shift_and_a_literal_minus() {
     assert_eq!(key_caps("cmd--", true), ["⌘", "-"]);
     assert_eq!(key_caps("ctrl-P", false), ["ctrl-", "shift-", "P"]);
 }
+
+pub fn shortcut_badge(k: &Kit, label: &str, size: f32) -> El {
+    let factor = if label.chars().count() > 1 { 0.4 } else { 0.7 };
+    rune::row()
+        .size(size, size)
+        .center()
+        .fill(k.c.bg_accent)
+        .radius(size * 0.25)
+        .child(
+            rune::text(label)
+                .font(rune::TextStyle::new(size * factor, 700.0))
+                .color(k.c.bg_base),
+        )
+        .a11y_hidden()
+}
+
+#[cfg(target_os = "macos")]
+pub fn held_modifiers() -> rune::Mods {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags as Flags};
+    let flags = NSEvent::modifierFlags_class();
+    let logo = flags.contains(Flags::Command);
+    rune::Mods {
+        logo,
+        cmd: logo,
+        alt: flags.contains(Flags::Option),
+        ctrl: flags.contains(Flags::Control),
+        shift: flags.contains(Flags::Shift),
+    }
+}

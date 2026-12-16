@@ -14,7 +14,7 @@ pub(super) fn command(d: &mut Desktop, id: Id, tx: &mut Tx) {
     }
 }
 
-fn help(s: &S, id: Id, label: &str, button: El) -> El {
+pub(super) fn help(s: &S, id: Id, label: &str, button: El) -> El {
     let Some(key) = s.settings.keymap.chord(id) else {
         return button;
     };

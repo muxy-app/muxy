@@ -423,3 +423,70 @@ fn collapsed_project_reports_failed_background_work() {
         .expect("accessible progress");
     assert!(description.contains("error"));
 }
+
+#[test]
+fn hints_follow_rebindings_release_and_focus_loss() {
+    use rune::{Mods, PhysicalInput::Modifiers};
+    let tab = ShortcutId::TABS[0];
+    let project = ShortcutId::PROJECTS[0];
+    let mut fake = stub_boot(terminal().0);
+    let keys = &mut fake.boot.settings.keymap;
+    *keys = keys
+        .with_binding(tab.name(), Some("ctrl-alt-y".parse().expect("chord")))
+        .expect("rebind");
+    let mut h = show(fake, false, true);
+    let held = crate::commands::keymap::menu_shortcut("ctrl-alt-y")
+        .expect("binding")
+        .modifiers();
+    h.rt.physical_input(Modifiers(held));
+    wait(&mut h, 400);
+    assert_eq!(h.rt.state.model.hint(tab), None);
+    wait(&mut h, 120);
+    assert_eq!(h.rt.state.model.hint(tab).as_deref(), Some("Y"));
+    h.rt.physical_input(Modifiers(input::shortcut(project)));
+    wait(&mut h, 0);
+    assert!(h.rt.state.model.hint(project).is_some());
+    assert_eq!(h.rt.state.model.hint(tab), None);
+    h.rt.physical_input(Modifiers(Mods::NONE));
+    wait(&mut h, 0);
+    assert_eq!(h.rt.state.model.hint(project), None);
+    h.rt.physical_input(Modifiers(held));
+    wait(&mut h, 100);
+    h.rt.window_focus(false);
+    wait(&mut h, 600);
+    assert_eq!(h.rt.state.model.hint(tab), None);
+}
+
+#[test]
+fn hover_help_tracks_the_current_binding_and_renamed_collapsed_project() {
+    let (state, id, _, _, pane) = two_projects();
+    let mut fake = stub_boot(state);
+    fake.boot.settings.appearance.pane_headers = true;
+    let keys = &mut fake.boot.settings.keymap;
+    *keys = keys
+        .with_binding(
+            ShortcutId::FloatPane.name(),
+            Some("ctrl-alt-f9".parse().expect("key")),
+        )
+        .expect("binding");
+    let mut h = show(fake, false, true);
+    let hover = |h: &mut Headless, key: &str| {
+        h.rt.pointer_leave();
+        wait(h, 100);
+        let (x, y) = h.rt.find(key).expect("control");
+        h.rt.pointer_move(x, y);
+        wait(h, 800);
+        h.rt.help_tooltip()
+            .map(|(text, _)| text.to_ascii_lowercase())
+    };
+    assert!(hover(&mut h, &format!("header-float-{pane}")).is_some_and(|s| s.contains("f9")));
+    let key = format!("project-{id}-false");
+    assert!(hover(&mut h, &key).is_none());
+    chrome::command(&mut h, ShortcutId::ToggleSidebar);
+    h.post(Msg::Project(
+        Win::Main,
+        ProjectCmd::Edit(id, ProjectPatch::Name("orchard".into())),
+    ));
+    wait(&mut h, 400);
+    assert_eq!(hover(&mut h, &key).as_deref(), Some("orchard"));
+}

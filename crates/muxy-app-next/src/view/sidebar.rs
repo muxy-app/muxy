@@ -504,6 +504,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
         .into_iter()
         .filter(|&id| s.server_shown(id))
         .collect();
+    let numbered = s.hints.visible.then(|| s.navigation_projects());
     let headings = wide && focus.is_none() && servers.iter().any(|id| !id.is_local());
     for (index, id) in servers.into_iter().enumerate() {
         if focus.is_some_and(|p| s.state.project_server(p) != Some(id)) {
@@ -527,7 +528,14 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                 && s.trees_visible(p.id)
                 && children().next().is_some();
             let open = trees && wide && s.sidebar.expanded.contains(&p.id);
-            let mut parent = project(s, k, cx, stack, p, Some((trees, open)));
+            let hint = numbered.as_ref().and_then(|ids| {
+                let i = ids
+                    .iter()
+                    .take(ShortcutId::PROJECTS.len())
+                    .position(|&id| id == p.id)?;
+                s.hint(ShortcutId::PROJECTS[i])
+            });
+            let mut parent = project(s, k, cx, stack, p, Some((trees, open)), hint.as_deref());
             if open {
                 let mut nested = col()
                     .w_full()
@@ -535,7 +543,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                     .pb(m.space_4())
                     .gap(m.space_1());
                 for child in std::iter::once(p).chain(children()) {
-                    nested.push_child(project(s, k, cx, stack, child, None));
+                    nested.push_child(project(s, k, cx, stack, child, None, None));
                 }
                 let new = new_worktree(k, p.id);
                 parent = col().w_full().child(parent).child(nested.child(new));
@@ -626,7 +634,7 @@ fn add_project(k: &Kit, wide: bool) -> El {
 
 fn collapsed(
     mut item: El,
-    s: &S,
+    tile: El,
     k: &Kit,
     cx: &Cx<Desktop>,
     p: &Project,
@@ -638,7 +646,7 @@ fn collapsed(
         .size(m.sidebar_item(), m.sidebar_item())
         .center()
         .help(&p.name)
-        .child(tile(p, k, false, s.project_image(p.id)));
+        .child(tile);
     if active {
         item = item
             .radius(m.space_9())
@@ -683,6 +691,7 @@ fn project(
     stack: &mut OverlayStack<Desktop>,
     p: &Project,
     group: Option<(bool, bool)>,
+    hint: Option<&str>,
 ) -> El {
     let m = *k.ext::<Metrics>();
     let id = p.id;
@@ -708,6 +717,7 @@ fn project(
     let version = (
         (
             &p.name,
+            hint,
             p.color.as_str(),
             &p.icon,
             remote.as_deref(),
@@ -760,11 +770,11 @@ fn project(
                     m.icon_sm(),
                 )));
             } else {
-                item = item.child(tile(p, k, wide, image));
+                item = item.child(tile(p, k, wide, image, hint));
             }
             item = details(item, p, k, cx, group, badge);
         } else {
-            item = collapsed(item, s, k, cx, p, active, badge);
+            item = collapsed(item, tile(p, k, wide, image, hint), k, cx, p, active, badge);
         }
         if missing {
             item = item.layer_opacity(theme::MISSING_OPACITY).child(
@@ -882,14 +892,17 @@ pub(super) fn project_mark(badge: Badge, k: &Kit, cx: &Cx<Desktop>, side: f32) -
     Some(row().size(m.space_18(), m.space_18()).center().child(mark))
 }
 
-fn tile(p: &Project, k: &Kit, wide: bool, image: Option<&rune::Pixels>) -> El {
+fn tile(p: &Project, k: &Kit, wide: bool, image: Option<&rune::Pixels>, hint: Option<&str>) -> El {
     let m = *k.ext::<Metrics>();
     let size = if wide {
         m.control_small()
     } else {
         m.icon_xxl()
     };
-    project_tile(p, k, size, image)
+    hint.map_or_else(
+        || project_tile(p, k, size, image),
+        |label| muxy_ui_next::shortcut_badge(k, label, size),
+    )
 }
 pub(super) fn project_tile(p: &Project, k: &Kit, size: f32, image: Option<&rune::Pixels>) -> El {
     let m = *k.ext::<Metrics>();

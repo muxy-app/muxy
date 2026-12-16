@@ -129,6 +129,7 @@ fn app(
         .keyboard_dispatch(KeyboardDispatch::Immediate)
         .on_ime(state::input::ime)
         .on_focus(desktop::on_focus)
+        .on_modifiers(state::shortcut_hints::modifiers)
         .on_placement(desktop::on_placement)
         .on_quit_request(|d, tx| {
             desktop::dispatch(d, Msg::Session(Win::Main, SessionCmd::Quit), tx);

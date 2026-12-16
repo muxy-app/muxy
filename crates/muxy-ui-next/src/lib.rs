@@ -42,7 +42,9 @@ pub use find_bar::{FindBar, FindEvent, FindOptions};
 pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};
 pub use icon::Icon;
 pub use input::TextInput;
-pub use keybinding::keybinding;
+#[cfg(target_os = "macos")]
+pub use keybinding::held_modifiers;
+pub use keybinding::{keybinding, shortcut_badge};
 pub use lists::{ListRow, drag_handle, list, reorderable_list, tree, tree_row, virtual_list};
 pub use muxy_core::tr;
 pub use overlay::{

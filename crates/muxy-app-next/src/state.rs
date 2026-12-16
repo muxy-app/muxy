@@ -41,6 +41,7 @@ mod scrollbar;
 pub(crate) mod selection;
 mod servers;
 mod session_links;
+pub(crate) mod shortcut_hints;
 pub(crate) mod sidebar;
 pub(crate) mod sidebar_peek;
 mod socket;
@@ -118,6 +119,7 @@ pub(crate) struct S {
     close_request: Option<CloseRequest>,
     flushing: HashSet<ServerId>,
     quitting: Quitting,
+    pub(crate) hints: shortcut_hints::Hints,
     tips: tips::Tips,
     pub(crate) problems: Problems,
 }
@@ -242,6 +244,7 @@ impl S {
             close_request: None,
             flushing: HashSet::new(),
             quitting: Quitting::Idle,
+            hints: shortcut_hints::Hints::default(),
             tips: tips::Tips::default(),
             problems: Problems {
                 configuration: boot.import_message,
@@ -343,6 +346,7 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Hints => s.reveal_hints(out),
         TimerKey::OfferTip => s.offer_tip(out),
         TimerKey::HideTip => s.tip_action(tips::Action::Dismiss, out),
         TimerKey::Notice => out.extend([Effect::DismissNotice, Effect::RedrawShared]),
@@ -478,6 +482,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),
         Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),
         Msg::Answer(win, key, answer) => s.answer(win, key, answer, out),
+        Msg::Modifiers(held) => s.modifiers(held, out),
         Msg::Tip(action) => s.tip_action(action, out),
         Msg::DismissProblem => s.problems.dismiss(),
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, out),

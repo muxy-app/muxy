@@ -122,6 +122,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
             if !active {
                 ui.option = [false; 2];
                 if win == Win::Main {
+                    s.modifiers(rune::Mods::NONE, out);
                     s.set_peek(super::sidebar_peek::Peek::Hidden, out);
                 }
             }

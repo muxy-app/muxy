@@ -151,7 +151,7 @@ impl S {
         }
     }
 
-    pub(super) fn navigation_tabs(&self) -> Vec<TabId> {
+    pub(crate) fn navigation_tabs(&self) -> Vec<TabId> {
         self.main_tab()
             .zip(self.state.current_project())
             .map(|(tab, p)| p.group_tabs(tab.id))

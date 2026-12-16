@@ -58,12 +58,17 @@ pub(super) fn build(
     let Some(ui) = s.windows.get(&Win::Main) else {
         return root;
     };
+    let numbered = s.hints.visible.then(|| s.navigation_tabs());
     let mut lifted = None;
     for (i, tab) in tabs.into_iter().enumerate() {
         let home = position(i, cell);
         let id = tab.id;
         let drag = ui.tab_drag.filter(|(t, _)| *t == id);
         let left = drag.map_or(home, |(_, x)| x);
+        let hint = numbered.as_ref().and_then(|tabs| {
+            (tabs.get(i) == Some(&id)).then_some(())?;
+            s.hint(*ShortcutId::TABS.get(i)?)
+        });
         let slot = row().w(cell).h_full().absolute(left, 0.0).child(cell_view(
             s,
             k,
@@ -71,6 +76,7 @@ pub(super) fn build(
             tab,
             cell,
             Some(id) == selected,
+            hint.as_deref(),
         ));
         let slot = Zone::Tab(id).watch(super::tab_menu::attach(s, project, tab, slot, stack));
         if drag.is_some() {
@@ -191,7 +197,15 @@ fn interactive_cell(id: TabId, title: &str, width: f32, selected: bool) -> El {
         .on_middle_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx))
 }
 
-fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: bool) -> El {
+fn cell_view(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    tab: &Tab,
+    width: f32,
+    selected: bool,
+    hint: Option<&str>,
+) -> El {
     let m = k.ext::<Metrics>();
     let id = tab.id;
     let shown = s.state.shown_pane(tab);
@@ -218,7 +232,7 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
         color,
         width.to_bits(),
         m.multiplier().to_bits(),
-        (agent, badge, bell),
+        (agent, badge, bell, hint),
         (selected, focused, tab.pinned, settings, tab.uses_proxy()),
         kcolors,
         muxy_core::l10n::language()
@@ -233,7 +247,10 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
             k.c.text_muted
         };
         let (icon, tint) = symbol(k, tab, agent, bell, settings, ink);
-        let mut glyph = badge.glyph(icon.glyph(m.icon_md(), tint), k, cx);
+        let mut glyph = hint.map_or_else(
+            || badge.glyph(icon.glyph(m.icon_md(), tint), k, cx),
+            |label| muxy_ui_next::shortcut_badge(k, label, m.icon_md()),
+        );
         if compact && !tab.pinned {
             glyph = glyph.group_opacity(1.0, 0.0);
         }

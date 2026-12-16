@@ -3,6 +3,7 @@ use crate::state::floating::Action;
 use crate::state::moves::Moving;
 use muxy_app_core::FloatScope;
 use muxy_app_core::{Direction, Pane};
+use muxy_core::shortcuts::ShortcutId;
 use muxy_ui_next::theme;
 use rune::{Color, Tx, memo, row_reverse};
 
@@ -195,7 +196,22 @@ fn header(
         .map(|p| (p, s.badge(std::slice::from_ref(pane))));
     let (top, left, right) = edges(s, tab, id, cx, *m);
     let version = (
-        agent,
+        (
+            agent,
+            [
+                ShortcutId::ClosePane,
+                ShortcutId::ToggleZoomPane,
+                ShortcutId::FloatPane,
+                ShortcutId::SplitDown,
+                ShortcutId::SplitRight,
+            ]
+            .map(|id| {
+                s.settings
+                    .keymap
+                    .chord(id)
+                    .map(muxy_app_core::settings::KeyChord::as_str)
+            }),
+        ),
         &title,
         &folder,
         (focused, show),
@@ -243,7 +259,7 @@ fn header(
             0.0
         };
         let actions =
-            actions(k, tab, id, ink).pin(Some(left), Some(m.space_6()), Some(right), None);
+            actions(s, k, tab, id, ink).pin(Some(left), Some(m.space_6()), Some(right), None);
         header_row(bg, backdrop)
             .w_full()
             .h(m.title_bar_height())
@@ -346,7 +362,7 @@ fn return_button(k: &Kit, id: PaneId, ink: Option<Color>) -> El {
     action_button(k, Icon::AppWindow, tr!("Move to Main Window"), ink)
         .key(format!("header-return-{id}"))
         .on_press(|_: &mut Desktop, tx: &mut Tx| {
-            tx.dispatch_action(muxy_core::shortcuts::ShortcutId::MoveTabToMainWindow.name());
+            tx.dispatch_action(ShortcutId::MoveTabToMainWindow.name());
         })
 }
 
@@ -486,7 +502,7 @@ fn float_actions(actions: El, k: &Kit, tab: &Tab, pane: PaneId, ink: Option<Colo
         )
 }
 
-fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
+fn actions(s: &S, k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
     let m = k.ext::<Metrics>();
     let split = tab.panes.len() > 1;
     let closable = !tab.pinned || split;
@@ -497,16 +513,31 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
         .shrink()
         .h(m.control_small())
         .clip_rounded(0.0);
-    let button = |action: &'static str, label, icon, message: fn(Win, PaneId) -> Msg| {
-        action_button(k, icon, label, Some(ink))
-            .key(format!("header-{action}-{id}"))
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                let win = Win::key(tx.window_key());
-                dispatch(d, message(win, id), tx);
-                if let Some(active) = d.model.active(win) {
-                    tx.focus(format!("pane-{active}"), false);
-                }
-            })
+    let button = |action: &'static str,
+                  label: std::borrow::Cow<'static, str>,
+                  icon,
+                  message: fn(Win, PaneId) -> Msg| {
+        let cmd = match action {
+            "close" => ShortcutId::ClosePane,
+            "float" => ShortcutId::FloatPane,
+            "split-right" => ShortcutId::SplitRight,
+            "split-down" => ShortcutId::SplitDown,
+            _ => ShortcutId::ToggleZoomPane,
+        };
+        super::titlebar::help(
+            s,
+            cmd,
+            &label,
+            action_button(k, icon, label.as_ref(), Some(ink)),
+        )
+        .key(format!("header-{action}-{id}"))
+        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+            let win = Win::key(tx.window_key());
+            dispatch(d, message(win, id), tx);
+            if let Some(active) = d.model.active(win) {
+                tx.focus(format!("pane-{active}"), false);
+            }
+        })
     };
     if closable {
         actions = actions.child(button("close", tr!("Close Pane"), Icon::X, |win, id| {
