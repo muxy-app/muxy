@@ -2,11 +2,10 @@ use muxy_app_core::{TabGroup, TabId, TabSide};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui_next::{
     Size, Tooltip,
+    motion::Token,
     theme::{parse_hex, tinted_surface},
 };
 use rune::{Color, Cursor, Drag, Phase, Tx, el, memo};
-
-use muxy_ui_next::motion::Token;
 
 use super::{
     Button, ButtonKind, Cx, Desktop, El, Icon, Kit, Metrics, Msg, PaneContent, ProjectStatus, S,
@@ -46,10 +45,10 @@ pub(super) fn build(
                 .collect()
         },
     );
-    let count = f32::from(u16::try_from(tabs.len()).unwrap_or(u16::MAX).max(1));
+    let count = f32::from(u16::try_from(tabs.len()).unwrap_or(u16::MAX));
     let width = cx.layout_size(&key).map_or(cx.window_width(), |r| r[0]);
     let available = (width - m.control() - m.space_8()).max(0.0);
-    let cell = (available / count).clamp(m.tab_min(), m.tab_max());
+    let cell = (available / count.max(1.0)).clamp(m.tab_min(), m.tab_max());
     let selected = group
         .map(TabGroup::selected)
         .or_else(|| s.main_tab().map(|t| t.id));
@@ -63,7 +62,9 @@ pub(super) fn build(
         .scroll_x()
         .scroll_x_wheel(true);
     let mut track = row().w(count * cell).h_full();
-    let ui = &s.windows[&Win::Main];
+    let Some(ui) = s.windows.get(&Win::Main) else {
+        return root;
+    };
     let mut lifted = None;
     for (i, tab) in tabs.into_iter().enumerate() {
         let home = position(i, cell);
@@ -119,7 +120,12 @@ pub(super) fn build(
 
 pub(super) fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
     dispatch(d, Msg::Tab(Win::Main, cmd), tx);
-    if let Some(pane) = d.model.windows[&Win::Main].focused_pane() {
+    if let Some(pane) = d
+        .model
+        .windows
+        .get(&Win::Main)
+        .and_then(crate::state::window::WindowUi::focused_pane)
+    {
         tx.focus(format!("pane-{pane}"), false);
     }
 }

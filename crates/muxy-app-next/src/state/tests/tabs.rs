@@ -226,7 +226,18 @@ fn title_changes_follow_the_shown_pane_and_leave_both_grids_intact() {
             .expect("title")
             .to_owned()
     };
-    for (channel, text) in [(1, "Worker"), (2, "Tests")] {
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::Event(ClientEvent::Metadata {
+            channel: ChannelId(1),
+            event: muxy_protocol::MetadataEvent::ForegroundProcess {
+                name: "omp".into(),
+                is_shell: false,
+            },
+        }),
+    ));
+    for (channel, text) in [(1, "π Worker"), (2, "Tests")] {
         let event = muxy_protocol::MetadataEvent::Title(text.into());
         h.post(Msg::ingress(
             LOCAL,
@@ -258,11 +269,11 @@ fn title_changes_follow_the_shown_pane_and_leave_both_grids_intact() {
 fn numbered_and_reverse_navigation_reach_scrolled_tabs() {
     let (h, ids) = fixture::<22>();
     let mut h = window(h);
-    for (index, cmd) in [
-        (0, ShortcutId::TABS[0]),
-        (8, ShortcutId::TABS[8]),
-        (0, ShortcutId::TABS[0]),
-    ] {
+    for (index, cmd) in ShortcutId::TABS
+        .into_iter()
+        .enumerate()
+        .chain([(0, ShortcutId::TABS[0])])
+    {
         assert!(h.rt.dispatch_action(cmd.name()));
         h.frame(Duration::ZERO);
         assert_eq!(h.rt.state.model.main_tab().expect("number").id, ids[index]);
@@ -283,6 +294,15 @@ fn numbered_and_reverse_navigation_reach_scrolled_tabs() {
     });
     h.frame(Duration::ZERO);
     assert_eq!(h.rt.state.model.main_tab().expect("next").id, ids[0]);
+    #[cfg(target_os = "macos")]
+    for (key, index) in [(']', 1), ('[', 0)] {
+        h.key(KeyEvent {
+            key: Key::Command(key),
+            mods: Mods::CMD,
+        });
+        h.frame(Duration::ZERO);
+        assert_eq!(h.rt.state.model.main_tab().expect("bracket").id, ids[index]);
+    }
 }
 
 fn choose(h: &mut Headless, tab: TabId, action: &str) {
@@ -320,7 +340,17 @@ fn menu_edits_its_background_tab_and_scoped_close_skips_pins() {
     middle(&mut h, b);
     assert_eq!(order(&h), [b, a, c]);
     choose(&mut h, a, "new-right");
-    assert_eq!(order(&h).len(), 4);
+    let added = h.rt.state.model.main_tab().expect("new right").id;
+    assert_eq!(order(&h), [b, a, added, c]);
+    choose(&mut h, added, "new-left");
+    let left = h.rt.state.model.main_tab().expect("new left").id;
+    assert_eq!(order(&h), [b, a, left, added, c]);
+    choose(&mut h, left, "right");
+    assert_eq!(order(&h), [b, a, left]);
+    choose(&mut h, left, "left");
+    assert_eq!(order(&h), [b, left]);
+    choose(&mut h, left, "new-left");
+    let a = h.rt.state.model.main_tab().expect("new anchor").id;
     choose(&mut h, a, "others");
     assert_eq!(order(&h), [b, a]);
 }

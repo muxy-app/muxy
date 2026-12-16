@@ -183,12 +183,19 @@ fn restored_workspace_keeps_the_selected_tab_and_nested_session_splits() {
 }
 
 #[test]
-fn window_drag_excludes_the_restored_panes() {
+fn window_drag_excludes_tabs_and_restored_panes() {
     let state = crate::test_support::restore_fixture().expect("restore");
     let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), rune::Env::default());
     h.frame(Duration::ZERO);
-    for (key, drag) in [("tab-strip", true), ("workspace-content", false)] {
-        let (x, y) = h.rt.find(key).expect("target");
+    let selected = h.rt.state.model.main_tab().expect("selected").id;
+    let (plus, top) = h.rt.find("tab-strip-new").expect("new tab");
+    let tab = h.rt.find(&format!("tab-cell-{selected}")).expect("tab");
+    let pane = h.rt.find("workspace-content").expect("content");
+    for ((x, y), drag) in [
+        ((plus.midpoint(900.0), top), true),
+        (tab, false),
+        (pane, false),
+    ] {
         h.rt.pointer_move(x, y);
         h.rt.pointer_down(x, y);
         h.rt.pointer_move(x + 20.0, y);

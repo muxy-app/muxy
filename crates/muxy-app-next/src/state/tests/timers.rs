@@ -60,7 +60,7 @@ fn failed_catalog_save_supersedes_debounce_without_adopting_the_candidate() -> R
     h.reply(local, 1, Update::Connected(vec![]));
     assert!(matches!(
         h.take_work(local).as_slice(),
-        [(1, Work::References(references)), (1, Work::ReadCatalog)] if references.is_empty()
+        [(1, Work::ReadActivity), (1, Work::References(references)), (1, Work::ReadCatalog)] if references.is_empty()
     ));
     let page = CatalogPage {
         server: ServerIdentity::from_u128(1),
