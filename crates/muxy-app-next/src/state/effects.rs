@@ -415,7 +415,7 @@ impl Runner {
                         dispatch(d, Msg::Picked(win, picker, result), tx);
                     };
                 match picker {
-                    Picker::Folder => tx.open_folder(options, on_answer),
+                    Picker::Project | Picker::Folder => tx.open_folder(options, on_answer),
                     Picker::Logo(_) => tx.open_file(options, on_answer),
                 }
             }

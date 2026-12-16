@@ -213,20 +213,22 @@ impl S {
             Prompt::Server(id, restart) => {
                 server_dialog(self.settings.server(*id).map(|e| e.name.as_str()), *restart)
             }
-            Prompt::ProjectName(_) | Prompt::Folder(_) | Prompt::Rename(..) => {
+            Prompt::Create(path) | Prompt::CreatePicked(path, _) => Dialog::confirm(
+                tr!("Create Project Folder?"),
+                tr!(
+                    "Muxy will create \"%@\" and add it as a project.",
+                    path.display().to_string()
+                ),
+                tr!("Create & Add"),
+                tr!("Cancel"),
+            ),
+            Prompt::ProjectName(_) | Prompt::Rename(..) => {
                 let (label, title) = match prompt {
                     Prompt::ProjectName(id) => (
                         tr!("Rename Project"),
                         self.state
                             .project(*id)
                             .map(|p| p.name.clone())
-                            .unwrap_or_default(),
-                    ),
-                    Prompt::Folder(id) => (
-                        tr!("Add Project"),
-                        self.state
-                            .server_home_directory(*id)
-                            .map(|p| p.display().to_string())
                             .unwrap_or_default(),
                     ),
                     Prompt::Rename(_, title) => (tr!("Rename Tab"), title.clone()),

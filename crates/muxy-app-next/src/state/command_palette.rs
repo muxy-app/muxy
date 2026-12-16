@@ -1,5 +1,7 @@
 mod files;
 pub(super) use files::FileChoice;
+mod folders;
+pub(super) use folders::FolderReply;
 mod switchers;
 mod themes;
 
@@ -27,6 +29,7 @@ use crate::{
 enum Page {
     Sessions(ProjectId),
     Worktrees(ProjectId),
+    Folders,
     Files,
     Commands,
     Projects,
@@ -52,6 +55,7 @@ impl Page {
         match self {
             Self::Sessions(id) => s.session_rows(id),
             Self::Worktrees(id) => s.worktree_rows(id),
+            Self::Folders => s.folder_rows(win),
             Self::Files => s.file_rows(win),
             Self::Commands => commands(s, win),
             Self::Projects => projects(s),
@@ -76,6 +80,7 @@ impl Page {
     fn choose(self, s: &S, win: Win, row: &PickerRow) -> Option<Choice> {
         let key = row.id.as_str();
         let msg = match self {
+            Self::Folders => return None,
             Self::Files => return Some(Choice::File(row.id.clone())),
             Self::Sessions(project) => s.pick_session(project, key)?,
             Self::Worktrees(parent) => {
@@ -364,6 +369,7 @@ fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
 
 #[derive(Default)]
 pub(super) struct CommandPalette {
+    folder: Option<Box<folders::Folders>>,
     file: Option<Box<FileChoice>>,
     preview: Option<String>,
     page: Option<Page>,
@@ -419,6 +425,9 @@ impl WindowUi {
         if let Some(file) = &self.palette.file {
             picker.footer = Some(file.footer(k, win));
         }
+        if self.palette.folder.is_some() {
+            picker.footer = Some(self.palette.folder_footer(k, s, win));
+        }
         self.palette.configure(&mut picker, s, win, k);
         let body = picker.build(
             k,
@@ -428,7 +437,15 @@ impl WindowUi {
         );
         let pages = commands::all().filter(|c| {
             Page::for_command(*c).is_some()
-                || matches!(c.shortcut, Some(Id::ExistingTerminals | Id::SwitchWorktree))
+                || matches!(
+                    c.shortcut,
+                    Some(
+                        Id::ExistingTerminals
+                            | Id::SwitchWorktree
+                            | Id::AddProject
+                            | Id::NewTabInProject
+                    )
+                )
         });
         let body = commands::keymap::bind_commands(body, win, pages);
         stack.picker_dialog("commands", name, body, move |d, tx| {
@@ -447,6 +464,19 @@ impl S {
         let Some(ui) = self.windows.get(&win) else {
             return false;
         };
+        if let Some(id @ (Id::AddProject | Id::NewTabInProject)) = command.shortcut {
+            if self.quitting != Quitting::Idle || !command.available(self, win) {
+                return false;
+            }
+            let tab = id == Id::NewTabInProject;
+            let server = self
+                .command_project(win)
+                .map(|p| p.server_id)
+                .filter(|&id| !tab || self.server_status(id) == ServerStatus::Connected)
+                .unwrap_or_else(ServerId::local);
+            self.open_folders(win, server, tab, out);
+            return true;
+        }
         let page = match command.shortcut {
             Some(Id::ExistingTerminals) => self.command_project(win).map(|p| Page::Sessions(p.id)),
             Some(Id::SwitchWorktree) => self.current_parent().map(Page::Worktrees),
@@ -516,6 +546,11 @@ impl S {
             return;
         };
         let Some(page) = palette.page else { return };
+        if page == Page::Folders
+            && let Some(event) = event
+        {
+            return self.folder_event(win, event, out);
+        }
         if page == Page::Themes
             && matches!(
                 event,

@@ -91,14 +91,9 @@ impl Actions {
     }
 
     fn add(&mut self, s: &S, id: ServerId) -> Vec<MenuEntry> {
-        let mut menu = vec![Item(self.item(
-            tr!("Folder…"),
-            if id.is_local() {
-                project(ProjectCmd::PickFolder)
-            } else {
-                Msg::Sidebar(Action::Folder(id))
-            },
-        ))];
+        let mut menu = vec![Item(
+            self.item(tr!("Folder…"), Msg::Sidebar(Action::Folder(id))),
+        )];
         let mut removed = MenuItem::new("removed", tr!("Recently Removed"));
         for (i, p) in s.state.removed_projects().iter().enumerate() {
             if p.server_id == id

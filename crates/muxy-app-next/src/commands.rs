@@ -314,7 +314,6 @@ impl Command {
             I::CloseTabsToTheRight => TabCmd::CloseAround(tab()?, TabCloseScope::Right),
             I::NewTabToTheLeft => TabCmd::Beside(tab()?, TabSide::Left),
             I::NewTabToTheRight => TabCmd::Beside(tab()?, TabSide::Right),
-            I::AddProject => return Some(Msg::Project(win, ProjectCmd::PickFolder)),
             I::CopyProjectPath => return Some(Msg::Project(win, ProjectCmd::CopyPath(project()?))),
             I::RevealProject => return Some(Msg::Project(win, ProjectCmd::RevealPath(project()?))),
             I::RemoveProject if s.state.current_project()?.parent_id.is_none() => {

@@ -65,7 +65,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
-    extensions: muxy_app_core::extensions::Registry,
+    pub(crate) extensions: muxy_app_core::extensions::Registry,
     pub(crate) gesture: Option<crate::view::move_drag::Gesture>,
     pub(crate) floats: floating::Floats,
     foreground: Win,
@@ -97,6 +97,7 @@ pub(crate) struct S {
     existing_sessions: HashMap<ProjectId, Listing>,
     link: Option<session_links::Link>,
     paths: paths::Paths,
+    folder_search: muxy_desktop_core::picker::search::SearchService,
     pending_folders: Vec<PathBuf>,
     pending_remote: Option<RemoteIntent>,
     pub(crate) windows: HashMap<Win, WindowUi>,
@@ -106,7 +107,6 @@ pub(crate) struct S {
     pub(crate) problems: Problems,
 }
 
-#[allow(dead_code, reason = "Remote folder picker intents")]
 enum RemoteIntent {
     AddProject(ServerId),
     NewTab(ServerId),
@@ -180,13 +180,14 @@ impl S {
         let path = boot.state_path;
         let runner = Runner::new(path, boot.work, boot.workers, clock, proxy.as_ref());
         let mut model = Self {
+            folder_search: muxy_desktop_core::picker::search::SearchService::new(),
             gesture: None,
             state: boot.state,
             settings: boot.settings,
             extensions: runner
                 .state_path
                 .parent()
-                .map(muxy_app_core::extensions::Registry::load)
+                .map(muxy_app_core::extensions::Registry::empty)
                 .unwrap_or_default(),
             foreground: Win::Main,
             floats: floating::Floats::default(),
@@ -324,6 +325,8 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
         TimerKey::Icons(server) => s.retry_icons(server, out),
+        TimerKey::Folders(win) => s.folder_search(win, out),
+        TimerKey::FolderLoading(win) => s.folder_loading(win, out),
         TimerKey::Peek => s.peek_elapsed(out),
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
@@ -384,6 +387,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(&app), out),
         Msg::Openers(settings) => s.settings.openers = *settings,
+        Msg::Folders(win, token, reply) => s.folder_reply(win, token, *reply, out),
         Msg::File(choice) => s.route_file(*choice, None, out),
         Msg::FileRule(previous, rule) => s.file_rule(previous.as_deref(), rule, out),
         Msg::Remember(win) => s.remember_file(win, out),

@@ -7,6 +7,8 @@ const WAKE: WakeKey = WakeKey::new(1);
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum TimerKey {
+    Folders(super::Win),
+    FolderLoading(super::Win),
     Peek,
     Icons(muxy_app_core::ServerId),
     Cursor,

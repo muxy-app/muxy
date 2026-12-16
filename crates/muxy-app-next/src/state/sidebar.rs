@@ -176,7 +176,7 @@ impl S {
         match action {
             Action::Hover(..) => return,
             Action::Folder(id) => {
-                self.ask(Win::Main, super::projects::Prompt::Folder(id));
+                self.open_folders(Win::Main, id, false, out);
             }
             Action::Rename(id) => {
                 self.ask(Win::Main, super::projects::Prompt::ProjectName(id));

@@ -10,7 +10,7 @@ use super::messages::{Changed, Effect, Msg, WindowCmd};
 use super::{Effects, S};
 use crate::desktop::{Desktop, dispatch};
 
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum Win {
     Main,
     Tab(TabWindowId),

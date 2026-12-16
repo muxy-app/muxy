@@ -266,13 +266,24 @@ impl S {
         } else {
             self.sync_visible(out);
         }
-        if let Some(super::RemoteIntent::HomeTab(owner)) = self.pending_remote
-            && owner == id
-            && self.state.server_home_directory(id).is_some()
-        {
-            self.pending_remote = None;
-            let cmd = super::tabs::TabCmd::Home(id, None);
-            out.push(super::Msg::Tab(super::Win::Main, cmd).dispatch());
+        use super::RemoteIntent::*;
+        match self.pending_remote {
+            Some(HomeTab(owner))
+                if owner == id && self.state.server_home_directory(id).is_some() =>
+            {
+                self.pending_remote = None;
+                out.push(
+                    super::Msg::Tab(super::Win::Main, super::tabs::TabCmd::Home(id, None))
+                        .dispatch(),
+                );
+            }
+            Some(NewTab(owner) | AddProject(owner))
+                if owner == id && self.state.server_home_directory(id).is_some() =>
+            {
+                let tab = matches!(self.pending_remote.take(), Some(NewTab(_)));
+                self.open_folders(super::Win::Main, id, tab, out);
+            }
+            _ => {}
         }
         self.resume_link(out);
         if id.is_local() {

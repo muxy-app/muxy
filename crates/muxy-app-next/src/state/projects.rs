@@ -16,7 +16,7 @@ pub(super) enum Prompt {
     Create(PathBuf),
     Remove(ProjectId),
     Recovery,
-    Folder(ServerId),
+    CreatePicked(PathBuf, std::sync::Arc<std::sync::atomic::AtomicBool>),
     Server(ServerId, bool),
     ProjectName(ProjectId),
 }
@@ -111,6 +111,15 @@ impl S {
                 }
             }
             PickFolder => {
+                if let Some(root) = self
+                    .windows
+                    .get(&win)
+                    .and_then(|ui| ui.palette.browse_root())
+                {
+                    self.palette_event(win, None, out);
+                    out.push(Effect::Pick(win, Picker::Project, Some(root)));
+                    return;
+                }
                 let root = self.settings.projects.search_root.clone();
                 out.push(Effect::Pick(win, Picker::Folder, root));
             }
@@ -146,17 +155,11 @@ impl S {
         }
     }
 
-    fn open_folder(&mut self, id: ServerId, path: PathBuf, launch: bool, out: &mut Effects) {
-        if id.is_local() && !path.is_dir() {
-            return self.fail(
-                tr!("Choose an existing folder, or use Create & Add Project."),
-                out,
-            );
-        }
+    pub(super) fn project_at(&self, id: ServerId, path: &Path) -> (Option<ProjectId>, bool) {
         let projects = || self.state.projects().iter().filter(|p| p.server_id == id);
         let exact = projects().find(|p| {
             if id.is_local() {
-                path_eq(&p.directory, &path)
+                path_eq(&p.directory, path)
             } else {
                 p.directory == path
             }
@@ -166,11 +169,28 @@ impl S {
                 if !id.is_local() {
                     return None;
                 }
-                let key = canonicalize(&path).ok()?;
+                let key = canonicalize(path).ok()?;
                 projects().find(|p| canonicalize(&p.directory).as_ref().ok() == Some(&key))
             })
             .map(|p| p.id);
-        let select = !launch && exact.is_some();
+        (matched, exact.is_some())
+    }
+
+    pub(super) fn open_folder(
+        &mut self,
+        id: ServerId,
+        path: PathBuf,
+        launch: bool,
+        out: &mut Effects,
+    ) {
+        if id.is_local() && !path.is_dir() {
+            return self.fail(
+                tr!("Choose an existing folder, or use Create & Add Project."),
+                out,
+            );
+        }
+        let (matched, exact) = self.project_at(id, &path);
+        let select = !launch && exact;
         let connect = (!select || !id.is_local()).then_some(id);
         super::transact(out, Then::Project(connect), move |state| {
             let project = if let Some(project) = matched {
@@ -245,10 +265,8 @@ impl S {
                     out,
                 );
             }
-            (Prompt::Folder(id), Answer::Name(name))
-                if name.starts_with('/') && self.settings.server(id).is_some() =>
-            {
-                self.project_command(win, ProjectCmd::Add(id, name.into()), out);
+            (Prompt::CreatePicked(path, token), answer) => {
+                self.create_picked(win, path, token, matches!(answer, Answer::Confirm), out)
             }
             (Prompt::Rename(id, _), Answer::Name(name)) => {
                 self.tab_command(
@@ -286,6 +304,7 @@ impl S {
     ) {
         match result {
             Ok(Some(path)) => match picker {
+                Picker::Project => self.open_folder(ServerId::local(), path, true, out),
                 Picker::Folder => {
                     self.project_command(win, ProjectCmd::Add(ServerId::local(), path), out);
                 }

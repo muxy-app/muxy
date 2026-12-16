@@ -20,6 +20,11 @@ pub(crate) struct Epoch {
 pub(crate) enum Msg {
     Start,
     ToggleRail,
+    Folders(
+        Win,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+        Box<super::command_palette::FolderReply>,
+    ),
     File(Box<super::command_palette::FileChoice>),
     Remember(Win),
     FileRule(Option<String>, muxy_app_core::opener::FileRule),
@@ -272,6 +277,7 @@ pub(crate) enum Answer {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Picker {
+    Project,
     Folder,
     Logo(ProjectId),
 }

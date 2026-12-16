@@ -162,7 +162,11 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
                     .build(k)
                     .key("empty-add-project")
                     .on_press(|d: &mut Desktop, tx: &mut rune::Tx| {
-                        dispatch(d, Msg::Project(Win::Main, ProjectCmd::PickFolder), tx);
+                        dispatch(
+                            d,
+                            Msg::Sidebar(crate::state::sidebar::Action::Folder(ServerId::local())),
+                            tx,
+                        );
                     }),
             )
             .child(
