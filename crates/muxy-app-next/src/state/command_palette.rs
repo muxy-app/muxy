@@ -1,0 +1,540 @@
+use std::borrow::Cow;
+
+use muxy_app_core::{ProjectStatus, ServerId};
+use muxy_core::{capability::Feature, shortcuts::ShortcutId as Id, tr};
+use muxy_ui_next::{
+    Icon, Kit, OverlayStack, Picker, PickerEvent, PickerFilter, PickerRow, PickerState,
+    theme::THEMES,
+};
+
+use super::{
+    Changed, Effect, Effects, Msg, Quitting, S, Win, WindowUi,
+    messages::{ProjectCmd, ServerCmd},
+    sidebar::Action,
+    tabs::TabCmd,
+    window::ServerStatus,
+};
+use crate::{
+    commands::{self, Command, Palette},
+    desktop::{Desktop, dispatch},
+};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Commands,
+    Projects,
+    Workspaces,
+    Themes,
+    Servers,
+    Server(ServerId),
+}
+
+impl Page {
+    fn for_command(command: Command) -> Option<Self> {
+        Some(match command.shortcut? {
+            Id::ToggleCommandPalette => Self::Commands,
+            Id::SwitchProject => Self::Projects,
+            Id::SwitchWorkspace => Self::Workspaces,
+            Id::ToggleThemePicker => Self::Themes,
+            Id::ShowServers => Self::Servers,
+            _ => return None,
+        })
+    }
+
+    fn rows(self, s: &S, win: Win) -> Vec<PickerRow> {
+        match self {
+            Self::Commands => commands(s, win),
+            Self::Projects => projects(s),
+            Self::Workspaces => {
+                let mut all = PickerRow::new("all", tr!("All Projects"));
+                all.keywords = "All Projects".into();
+                std::iter::once(all)
+                    .chain(
+                        s.state
+                            .workspaces()
+                            .iter()
+                            .map(|w| PickerRow::new(w.id.to_string(), &w.name)),
+                    )
+                    .collect()
+            }
+            Self::Themes => {
+                let active = s
+                    .settings
+                    .appearance
+                    .theme(s.system_dark.unwrap_or_default());
+                let mut rows: Vec<_> = THEMES
+                    .iter()
+                    .map(|&(name, _)| {
+                        let mut row = PickerRow::new(name, name);
+                        row.current = name == active;
+                        row
+                    })
+                    .collect();
+                rows.sort_by_cached_key(|r| r.title.to_lowercase());
+                rows
+            }
+            Self::Servers => servers(s),
+            Self::Server(id) => server_actions(s, id),
+        }
+    }
+
+    fn choose(self, s: &S, win: Win, row: &PickerRow) -> Option<Choice> {
+        let key = row.id.as_str();
+        let msg = match self {
+            Self::Commands => {
+                if let Some(id) = key.strip_prefix("command.") {
+                    Msg::CustomCommand(win, id.to_owned())
+                } else {
+                    let command = commands::all().find(|c| c.id() == key && c.available(s, win))?;
+                    if let Some(page) = Self::for_command(command) {
+                        return Some(Choice::Push(page));
+                    }
+                    command.message(win)
+                }
+            }
+            Self::Projects => {
+                let id = key.parse().ok()?;
+                let project = s.state.project(id)?;
+                if project.status() == ProjectStatus::Missing {
+                    return None;
+                }
+                Msg::Project(Win::Main, ProjectCmd::Select(id))
+            }
+            Self::Workspaces => {
+                let id = if key == "all" {
+                    None
+                } else {
+                    Some(s.state.workspace(key.parse().ok()?)?.id)
+                };
+                Msg::Sidebar(Action::Workspace(id))
+            }
+            Self::Themes => return Some(Choice::Theme(row.id.clone())),
+            Self::Servers => {
+                if let Some(id) = key.strip_prefix("remote-").and_then(|v| v.parse().ok()) {
+                    s.settings.server(id)?;
+                    return Some(Choice::Push(Self::Server(id)));
+                }
+                Msg::Route(row.title.clone())
+            }
+            Self::Server(id) => {
+                s.settings.server(id)?;
+                match key {
+                    "new-tab" => Msg::Tab(Win::Main, TabCmd::Home(id, None)),
+                    "add-project" => Msg::Sidebar(Action::Folder(id)),
+                    "connect" => Msg::Server(ServerCmd::Connect(id)),
+                    _ => Msg::Route(row.title.clone()),
+                }
+            }
+        };
+        Some(Choice::Run(Box::new(msg)))
+    }
+}
+
+enum Choice {
+    Push(Page),
+    Run(Box<Msg>),
+    Theme(String),
+}
+
+pub(super) fn commands(s: &S, win: Win) -> Vec<PickerRow> {
+    let keys = &s.settings.keymap;
+    let builtins = [Palette::Listed, Palette::Placed]
+        .into_iter()
+        .flat_map(|group| commands::all().filter(move |c| c.palette == group && c.visible(s)));
+    let mut rows: Vec<_> = builtins
+        .filter_map(|c| {
+            let id = c.shortcut?;
+            if (id == Id::SwitchWorkspace && s.state.workspaces().is_empty())
+                || (id == Id::ShowServers && !s.capabilities.supports(Feature::SshRemotes))
+            {
+                return None;
+            }
+            let mut row = PickerRow::new(c.id(), c.title());
+            row.keywords = c.keywords.into();
+            row.detail = Some(category(id).into_owned());
+            row.disabled = !c.available(s, win);
+            row.shortcut = shortcut(s, win, c, id);
+            row.trailing_icon = Page::for_command(c).map(|_| Icon::ChevronRight);
+            Some(row)
+        })
+        .collect();
+    rows.extend(s.settings.commands.iter().map(|custom| {
+        let mut row = PickerRow::new(custom.shortcut_id(), &custom.name);
+        row.keywords = format!("custom command terminal {}", custom.command);
+        row.detail = Some(tr!("Commands").into_owned());
+        row.shortcut = keys.binding(&row.id).map(ToString::to_string);
+        row.disabled = s.custom_command_project().is_none() || custom.validate().is_err();
+        row
+    }));
+    rows
+}
+
+fn shortcut(s: &S, win: Win, command: Command, id: Id) -> Option<String> {
+    let keys = &s.settings.keymap;
+    if let Some(key) = keys.chord(id) {
+        return Some(key.to_string());
+    }
+    let pane = s.active(win)?;
+    if !matches!(
+        s.state.pane(pane)?.content,
+        muxy_app_core::PaneContent::Terminal { .. }
+    ) {
+        return None;
+    }
+    let bindings = &s.terminal.keybindings;
+    let action = command.terminal_action()?;
+    bindings
+        .chords_for_action(&action)
+        .find(|key| {
+            keys.action(key).is_none()
+                && !s
+                    .settings
+                    .commands
+                    .iter()
+                    .any(|c| keys.binding(&c.shortcut_id()) == Some(*key))
+        })
+        .map(ToString::to_string)
+}
+
+fn category(id: Id) -> Cow<'static, str> {
+    use Id as I;
+    match id {
+        I::NewTab
+        | I::NewHomeTab
+        | I::NewTabInProject
+        | I::CloseTab
+        | I::NextTab
+        | I::PreviousTab
+        | I::RenameTab
+        | I::ResetTabTitle
+        | I::ToggleTabPin
+        | I::CloseOtherTabs
+        | I::CloseTabsToTheLeft
+        | I::CloseTabsToTheRight
+        | I::NewTabToTheLeft
+        | I::NewTabToTheRight
+        | I::MoveTabLeft
+        | I::MoveTabRight => tr!("Tabs"),
+        I::AddProject
+        | I::SwitchProject
+        | I::NextProject
+        | I::PreviousProject
+        | I::RenameProject
+        | I::RemoveProject
+        | I::CopyProjectPath
+        | I::RevealProject
+        | I::ApplyLayout
+        | I::ToggleProjectFocus
+        | I::OpenProjectInDefaultApp => tr!("Projects"),
+        I::NewWorktree | I::SwitchWorktree | I::ToggleWorktrees => tr!("Worktrees"),
+        I::SwitchWorkspace | I::NewWorkspace => tr!("Workspaces"),
+        I::ToggleAgentsPanel | I::ToggleAgentSessions => tr!("Agents"),
+        I::ToggleComposer | I::EnhancePrompt => tr!("Composer"),
+        I::ToggleSidebar
+        | I::ToggleStatusBar
+        | I::ToggleTopBarButtons
+        | I::ToggleThemePicker
+        | I::NavigateBack
+        | I::NavigateForward => tr!("View"),
+        I::ShowServers => tr!("Servers"),
+        I::OpenSettings | I::OpenKeyboardShortcuts | I::ReloadConfiguration => tr!("Settings"),
+        I::CreateExtension | I::ManageExtensions => tr!("Extensions"),
+        I::CheckForUpdates
+        | I::ShowWelcomeTour
+        | I::ShowTip
+        | I::InstallCommandLineTool
+        | I::Quit
+        | I::EndAllSessionsAndQuit => tr!("Muxy"),
+        I::NewBrowserTab => tr!("Browser"),
+        _ if id.name().starts_with("browser.") => tr!("Browser"),
+        I::Find
+        | I::FindNext
+        | I::FindPrevious
+        | I::PreviousPrompt
+        | I::NextPrompt
+        | I::InsertPath
+        | I::SelectCommandOutput
+        | I::ScrollToBottom
+        | I::IncreaseFontSize
+        | I::DecreaseFontSize
+        | I::ExistingTerminals
+        | I::DetachTerminal
+        | I::SelectAll
+        | I::ClearScreen
+        | I::ScrollToTop
+        | I::ResetFontSize => tr!("Terminal"),
+        I::ToggleFullScreen
+        | I::Minimize
+        | I::Zoom
+        | I::MoveTabToNewWindow
+        | I::MoveTabToMainWindow
+        | I::MovePaneToNewWindow => tr!("Window"),
+        _ => tr!("Panes"),
+    }
+}
+
+fn projects(s: &S) -> Vec<PickerRow> {
+    s.state
+        .projects()
+        .iter()
+        .filter_map(|p| {
+            let title = p.parent_id.and_then(|id| s.state.project(id)).map_or_else(
+                || p.name.clone(),
+                |parent| format!("{} / {}", parent.name, p.name),
+            );
+            let mut row = PickerRow::new(p.id.to_string(), title);
+            row.keywords = p.directory.to_string_lossy().into_owned();
+            row.disabled = p.status() == ProjectStatus::Missing;
+            if !p.server_id.is_local() {
+                row.badge.clone_from(&s.settings.server(p.server_id)?.name);
+            }
+            Some(row)
+        })
+        .collect()
+}
+
+fn servers(s: &S) -> Vec<PickerRow> {
+    let mut rows: Vec<_> = [
+        ("add", tr!("Add Server…"), "Add Server"),
+        ("pair", tr!("Pair with Link…"), "Pair with Link Computer"),
+        (
+            "copy",
+            tr!("Copy My Pair Link"),
+            "Copy My Pair Link Pairing Code Computer Phone",
+        ),
+        (
+            "manage",
+            tr!("Manage Servers…"),
+            "Manage Servers Clients Pairing",
+        ),
+    ]
+    .into_iter()
+    .map(|(key, name, keywords)| {
+        let mut row = PickerRow::new(key, name);
+        row.keywords = keywords.into();
+        row
+    })
+    .collect();
+    rows.extend(s.settings.servers.iter().map(|entry| {
+        let mut row = PickerRow::new(format!("remote-{}", entry.id), &entry.name);
+        row.badge = s.server_status(entry.id).label().into_owned();
+        row.keywords = format!(
+            "{} {}",
+            entry.destination(),
+            entry.group.as_deref().unwrap_or_default()
+        );
+        row.trailing_icon = Some(Icon::ChevronRight);
+        row
+    }));
+    rows
+}
+
+fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
+    let connected = matches!(
+        s.server_status(id),
+        ServerStatus::Connected | ServerStatus::Connecting
+    );
+    let mut rows = vec![
+        PickerRow::new("new-tab", tr!("New Tab")),
+        PickerRow::new("add-project", tr!("Add Project…")),
+        PickerRow::new(
+            "connect",
+            if connected {
+                tr!("Reconnect")
+            } else {
+                tr!("Connect")
+            },
+        ),
+    ];
+    if connected {
+        rows.push(PickerRow::new("disconnect", tr!("Disconnect")));
+    }
+    rows.push(PickerRow::new("edit", tr!("Edit…")));
+    rows.push(PickerRow::new("remove", tr!("Remove…")));
+    rows
+}
+
+#[derive(Default)]
+pub(super) struct CommandPalette {
+    page: Option<Page>,
+    title: String,
+    picker: PickerState,
+    parents: Vec<(Page, String, PickerState)>,
+}
+
+impl CommandPalette {
+    pub(super) fn is_open(&self) -> bool {
+        self.page.is_some()
+    }
+
+    fn show(&mut self, page: Page, title: String, rows: Vec<PickerRow>) {
+        if let Some(parent) = self.page.replace(page) {
+            self.parents.push((
+                parent,
+                std::mem::take(&mut self.title),
+                std::mem::take(&mut self.picker),
+            ));
+        }
+        self.title = title;
+        self.picker = PickerState::new(PickerFilter::Words, rows);
+        self.picker.can_go_back = !self.parents.is_empty();
+    }
+}
+
+impl WindowUi {
+    pub(crate) fn palette_dialog(&self, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
+        if !self.palette.is_open() {
+            return;
+        }
+        let name = &self.palette.title;
+        let body = Picker {
+            key: "command-palette",
+            max_rows: Some(10),
+            name,
+            ..Default::default()
+        }
+        .build(
+            k,
+            &self.palette.picker,
+            move |d: &mut Desktop| &mut d.model.windows.entry(win).or_default().palette.picker,
+            move |d, event, tx| dispatch(d, Msg::Palette(win, Some(event)), tx),
+        );
+        let pages = commands::all().filter(|c| Page::for_command(*c).is_some());
+        let body = commands::keymap::bind_commands(body, win, pages);
+        stack.picker_dialog("commands", name, body, move |d, tx| {
+            dispatch(d, Msg::Palette(win, None), tx);
+        });
+    }
+}
+
+impl S {
+    pub(super) fn palette_command(
+        &mut self,
+        win: Win,
+        command: Command,
+        out: &mut Effects,
+    ) -> bool {
+        let Some(ui) = self.windows.get(&win) else {
+            return false;
+        };
+        let Some(page) = Page::for_command(command) else {
+            return ui.palette.is_open();
+        };
+        if self.quitting != Quitting::Idle
+            || !command.available(self, win)
+            || (page == Page::Servers && !self.capabilities.supports(Feature::SshRemotes))
+        {
+            return false;
+        }
+        let current = ui.palette.page;
+        let close = current == Some(page)
+            || (page == Page::Commands && current.is_some_and(|p| p != Page::Themes));
+        if win == Win::Main {
+            self.layout(None, out);
+        }
+        let mut palette = CommandPalette::default();
+        if !close {
+            let title = if page == Page::Commands {
+                tr!("Search commands…")
+            } else {
+                command.title()
+            };
+            palette.show(page, title.into_owned(), page.rows(self, win));
+            out.push(Effect::FocusField("command-palette-query".into()));
+        }
+        self.windows.entry(win).or_default().palette = palette;
+        out.push(Effect::RedrawShared);
+        true
+    }
+
+    pub(super) fn refresh_palettes(&mut self) {
+        for win in self.windows.keys().copied().collect::<Vec<_>>() {
+            if let Some(page) = self.windows[&win].palette.page {
+                let rows = page.rows(self, win);
+                self.windows
+                    .entry(win)
+                    .or_default()
+                    .palette
+                    .picker
+                    .set_rows(rows);
+            }
+        }
+    }
+
+    pub(super) fn palette_event(
+        &mut self,
+        win: Win,
+        event: Option<PickerEvent>,
+        out: &mut Effects,
+    ) {
+        let Some(palette) = self.windows.get(&win).map(|ui| &ui.palette) else {
+            return;
+        };
+        let Some(page) = palette.page else { return };
+        let run = match event {
+            None | Some(PickerEvent::Back) => {
+                let palette = &mut self.windows.entry(win).or_default().palette;
+                if let Some((parent, title, picker)) = palette.parents.pop() {
+                    palette.page = Some(parent);
+                    palette.title = title;
+                    palette.picker = picker;
+                    self.refresh_palettes();
+                    out.extend([
+                        Effect::FocusField("command-palette-query".into()),
+                        Effect::RedrawShared,
+                    ]);
+                    return;
+                }
+                if event.is_some() {
+                    return;
+                }
+                None
+            }
+            Some(PickerEvent::Clicked | PickerEvent::Confirm) => {
+                let Some(row) = palette.picker.active() else {
+                    return;
+                };
+                match page.choose(self, win, row) {
+                    Some(Choice::Push(next)) => {
+                        let title = row.title.clone();
+                        let rows = next.rows(self, win);
+                        self.windows
+                            .entry(win)
+                            .or_default()
+                            .palette
+                            .show(next, title, rows);
+                        out.extend([
+                            Effect::FocusField("command-palette-query".into()),
+                            Effect::RedrawShared,
+                        ]);
+                        return;
+                    }
+                    Some(Choice::Theme(theme)) => {
+                        let dark = self.system_dark.unwrap_or_default();
+                        let appearance = &mut self.settings.appearance;
+                        let old = Box::new(appearance.clone());
+                        if dark {
+                            appearance.dark_theme = theme;
+                        } else {
+                            appearance.light_theme = theme;
+                        }
+                        for ui in self.windows.values_mut() {
+                            ui.terminal = crate::terminal::WindowStyle::default();
+                        }
+                        self.send_colors(dark, out);
+                        self.refresh_palettes();
+                        out.extend([Effect::Appearance(old), Effect::RedrawShared]);
+                        return;
+                    }
+                    Some(Choice::Run(msg)) => Some(msg),
+                    None => return,
+                }
+            }
+            _ => return,
+        };
+        self.windows.entry(win).or_default().palette = CommandPalette::default();
+        super::sync_pane_focus(self, &Changed::Focus, out);
+        out.push(Effect::RedrawShared);
+        out.extend(run.map(Effect::Dispatch));
+    }
+}

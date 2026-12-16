@@ -43,7 +43,6 @@ pub(crate) enum Palette {
 }
 
 #[derive(Clone, Copy)]
-#[allow(dead_code, reason = "Palette metadata for P10")]
 pub(crate) struct Command {
     pub(crate) shortcut: Option<Id>,
     key: &'static str,
@@ -118,9 +117,12 @@ commands! {
     Listed NewBrowserTab tr_key!("New Browser Tab");
     Placed AddProject tr_key!("Open Project…");
     Placed NewTabInProject tr_key!("New Tab in Project…");
+    Placed SwitchProject tr_key!("Switch Project…"), "Switch Project";
+    Placed SwitchWorkspace tr_key!("Switch Workspace…"), "Switch Workspace";
     Placed OpenSettings tr_key!("Settings…"), "Settings Open Settings";
     Listed ShowWelcomeTour tr_key!("Show Welcome Tour"), "Onboarding Welcome Tour Getting Started Intro Guide";
     Placed ToggleThemePicker tr_key!("Change Theme…"), "Change Theme Picker";
+    Placed ShowServers tr_key!("Servers…"), "Servers Remote Clients Pairing";
     Hidden ToggleCommandPalette tr_key!("Command Palette…");
     Hidden HideApp tr_key!("Hide %@");
     Hidden HideOthers tr_key!("Hide Others");
@@ -132,9 +134,6 @@ commands! {
     Listed ReloadConfiguration tr_key!("Reload Configuration"), "Reload Configuration Terminal Settings Config";
     Listed ToggleStatusBar tr_key!("Toggle Status Bar"), "Toggle Status Bar Show Hide";
     Listed ToggleTopBarButtons tr_key!("Toggle Top Bar Buttons"), "Toggle Top Bar Toolbar Title Bar Buttons Show Hide Zen Minimal";
-    Hidden SwitchProject tr_key!("Switch Project…"), "Switch Project";
-    Hidden SwitchWorkspace tr_key!("Switch Workspace…"), "Switch Workspace";
-    Hidden ShowServers tr_key!("Servers…"), "Servers Remote Clients Pairing";
     Listed RenameTab tr_key!("Rename Tab…"), "Rename Tab Title";
     Listed ResetTabTitle tr_key!("Reset Tab Title");
     Listed ToggleTabPin tr_key!("Toggle Tab Pin"), "Toggle Tab Pin Unpin";
@@ -235,6 +234,20 @@ impl Command {
         keymap::menu_shortcut(keys.chord(self.shortcut?)?.as_str())
     }
 
+    pub(crate) fn terminal_action(self) -> Option<TerminalAction> {
+        Some(match self.shortcut? {
+            Id::Copy => TerminalAction::Copy,
+            Id::SelectAll => TerminalAction::SelectAll,
+            Id::ClearScreen => TerminalAction::ClearScreen,
+            Id::ScrollToTop => TerminalAction::ScrollTop,
+            Id::ScrollToBottom => TerminalAction::ScrollBottom,
+            Id::IncreaseFontSize => TerminalAction::IncreaseFontSize(1.0),
+            Id::DecreaseFontSize => TerminalAction::DecreaseFontSize(1.0),
+            Id::ResetFontSize => TerminalAction::ResetFontSize,
+            _ => return None,
+        })
+    }
+
     pub(crate) fn resolve(self, s: &S, win: Win) -> Option<Msg> {
         use Id as I;
         let id = self.shortcut?;
@@ -243,27 +256,10 @@ impl Command {
         let project = || s.state.current_project_id();
         let select = |id| Msg::Project(Win::Main, ProjectCmd::Select(id));
         let session = |cmd| Msg::Session(win, cmd);
+        if let Some(action) = self.terminal_action() {
+            return Some(Msg::TerminalBinding(win, pane()?, action));
+        }
         let cmd = match id {
-            I::Copy
-            | I::SelectAll
-            | I::ClearScreen
-            | I::ScrollToTop
-            | I::ScrollToBottom
-            | I::IncreaseFontSize
-            | I::DecreaseFontSize
-            | I::ResetFontSize => {
-                let action = match id {
-                    I::Copy => TerminalAction::Copy,
-                    I::SelectAll => TerminalAction::SelectAll,
-                    I::ClearScreen => TerminalAction::ClearScreen,
-                    I::ScrollToTop => TerminalAction::ScrollTop,
-                    I::ScrollToBottom => TerminalAction::ScrollBottom,
-                    I::IncreaseFontSize => TerminalAction::IncreaseFontSize(1.0),
-                    I::DecreaseFontSize => TerminalAction::DecreaseFontSize(1.0),
-                    _ => TerminalAction::ResetFontSize,
-                };
-                return Some(Msg::TerminalBinding(win, pane()?, action));
-            }
             I::SelectCommandOutput => {
                 return Some(session(SessionCmd::SelectOutput(pane()?, None)));
             }

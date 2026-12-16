@@ -196,6 +196,7 @@ impl S {
                 for ui in self.windows.values_mut() {
                     ui.terminal = crate::terminal::WindowStyle::default();
                 }
+                self.refresh_palettes();
                 self.problems.configuration = None;
                 out.push(Effect::RefreshBindings);
                 Ok(json!({"reloaded": true}))

@@ -2,20 +2,23 @@ use muxy_app_core::{PaneId, ProjectStatus, settings::TerminalAction};
 use muxy_core::shortcuts::ShortcutId as Id;
 
 use super::{
-    Effect, Effects, Msg, Quitting, S, Win,
+    Changed, Effect, Effects, Msg, Quitting, S, Win,
     messages::SessionCmd,
     tabs::{OpenTerminal, TabCmd},
 };
 use crate::commands::Command;
 
 impl S {
-    pub(super) fn command(&mut self, win: Win, command: Command, out: &mut Effects) {
+    pub(super) fn command(&mut self, win: Win, command: Command, out: &mut Effects) -> Changed {
         if self
             .windows
             .get(&win)
             .is_none_or(super::WindowUi::hides_overlay_webviews)
         {
-            return;
+            return Changed::None;
+        }
+        if self.palette_command(win, command, out) {
+            return Changed::Focus;
         }
         let new_home =
             command.shortcut == Some(Id::NewTab) && self.state.current_project().is_none();
@@ -78,7 +81,6 @@ impl S {
                     | Id::OpenSettings
                     | Id::ManageExtensions
                     | Id::CreateExtension
-                    | Id::ShowServers
                     | Id::NewBrowserTab
                     | Id::ExistingTerminals
                     | Id::CheckForUpdates,
@@ -89,21 +91,28 @@ impl S {
                 _ => out.extend(command.resolve(self, win).map(Msg::dispatch)),
             }
         }
+        Changed::None
+    }
+
+    pub(super) fn custom_command_project(&self) -> Option<muxy_app_core::ProjectId> {
+        self.state
+            .current_project()
+            .filter(|p| {
+                self.quitting == Quitting::Idle
+                    && self.close_request.is_none()
+                    && p.status() == ProjectStatus::Available
+            })
+            .map(|p| p.id)
     }
 
     pub(super) fn custom_command(&self, win: Win, id: &str, out: &mut Effects) {
-        if self.quitting == Quitting::Idle
-            && self.close_request.is_none()
-            && self.windows.get(&win).is_some_and(|ui| !ui.modal())
-            && let Some(p) = self
-                .state
-                .current_project()
-                .filter(|p| p.status() == ProjectStatus::Available)
+        if self.windows.get(&win).is_some_and(|ui| !ui.modal())
+            && let Some(project) = self.custom_command_project()
             && let Some(command) = self.settings.commands.iter().find(|c| c.id == id)
             && command.validate().is_ok()
         {
             let open = OpenTerminal {
-                project: p.id,
+                project,
                 title: Some(command.name.trim().into()),
                 directory: None,
                 command: Some(command.command.clone()),

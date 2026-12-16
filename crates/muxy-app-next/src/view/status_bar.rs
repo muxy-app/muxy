@@ -19,7 +19,7 @@ use crate::state::{
 };
 
 impl ServerStatus {
-    pub(super) fn label(self) -> Cow<'static, str> {
+    pub(crate) fn label(self) -> Cow<'static, str> {
         match self {
             Self::Connected => tr!("Connected"),
             Self::Disconnected => tr!("Disconnected"),

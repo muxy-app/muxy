@@ -124,13 +124,22 @@ pub(crate) fn build(settings: &Settings, terminal: &TerminalBindings) -> Keymap 
     map
 }
 
-pub(crate) fn workspace(mut root: El, s: &S, win: Win) -> El {
-    for command in all() {
+pub(crate) fn bind_commands(
+    mut root: El,
+    win: Win,
+    commands: impl Iterator<Item = super::Command>,
+) -> El {
+    for command in commands {
         root = root.on_action_id(command.id(), move |d: &mut Desktop, tx| {
             dispatch(d, command.message(win), tx);
             true
         });
     }
+    root.key_context("WorkspaceTabs")
+}
+
+pub(crate) fn workspace(root: El, s: &S, win: Win) -> El {
+    let mut root = bind_commands(root, win, all());
     for custom in &s.settings.commands {
         let id = custom.id.clone();
         root = root.on_action_id(custom.shortcut_id(), move |d: &mut Desktop, tx| {
@@ -138,7 +147,7 @@ pub(crate) fn workspace(mut root: El, s: &S, win: Win) -> El {
             true
         });
     }
-    root.key_context("WorkspaceTabs")
+    root
 }
 
 fn default_chord(event: &KeyEvent) -> Option<KeyChord> {

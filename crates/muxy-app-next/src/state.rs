@@ -6,6 +6,7 @@ mod catalog;
 mod chrome;
 mod close;
 mod close_check;
+mod command_palette;
 mod commands;
 pub(crate) mod effects;
 mod events;
@@ -377,7 +378,8 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Request(incoming) => s.request(incoming, out),
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
-        Msg::Command(win, command) => s.command(win, command, out),
+        Msg::Palette(win, event) => s.palette_event(win, event, out),
+        Msg::Command(win, command) => return s.command(win, command, out),
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
         Msg::Icons(request, result) => s.icons_loaded(request, result, out),
         Msg::Pixels(id, batch, frames) => s.pixels(id, &batch, frames, out),

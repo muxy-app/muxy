@@ -82,6 +82,7 @@ pub(crate) struct WindowUi {
     pub(super) swipe: super::mouse::Swipe,
     pub(super) composition: super::input::Composition,
     focus: Target,
+    pub(super) palette: super::command_palette::CommandPalette,
     pub(super) overlay: Option<Overlay>,
     pub(super) composer: Option<Composer>,
 }
@@ -211,7 +212,7 @@ impl WindowUi {
     }
 
     pub(crate) fn modal(&self) -> bool {
-        self.overlay.is_some() || self.hides_overlay_webviews()
+        self.palette.is_open() || self.overlay.is_some() || self.hides_overlay_webviews()
     }
 
     pub(crate) fn focused_pane(&self) -> Option<PaneId> {
@@ -234,7 +235,9 @@ impl WindowUi {
         self.route.is_open() || self.background.is_open() || !self.prompts.is_empty()
     }
     pub(super) fn hides_spinners(&self) -> bool {
-        self.overlay == Some(Overlay::Unmarked) || self.composer == Some(Composer::Floating)
+        self.palette.is_open()
+            || self.overlay == Some(Overlay::Unmarked)
+            || self.composer == Some(Composer::Floating)
     }
     pub(super) fn blocks_pane_drag(&self) -> bool {
         self.hides_webviews() || self.composer == Some(Composer::Closing)
