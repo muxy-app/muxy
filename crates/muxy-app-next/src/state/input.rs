@@ -43,10 +43,6 @@ impl S {
     }
 }
 
-pub(crate) fn hold_for_echo(tx: &mut Tx) {
-    tx.hold_frame(std::time::Duration::from_millis(1));
-}
-
 pub(crate) fn ime(d: &mut Desktop, event: &Ime, tx: &mut Tx) -> bool {
     let win = Win::key(tx.window_key());
     let Some(ui) = d.model.windows.get_mut(&win) else {
@@ -101,7 +97,6 @@ pub(crate) fn ime(d: &mut Desktop, event: &Ime, tx: &mut Tx) -> bool {
             let msg = Msg::Session(win, SessionCmd::Bytes(id, text.as_bytes().to_vec()));
             if !effects::dispatch(d, msg, tx) && !redraw {
                 tx.live_only();
-                hold_for_echo(tx);
             }
         }
     }
