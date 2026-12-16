@@ -210,23 +210,16 @@ impl Runner {
         Msg::Stored(candidate, then, result)
     }
 
-    fn refresh_bindings(&self, model: &super::S, tx: &mut Tx) -> Option<Msg> {
-        tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
-        tx.set_keymap(crate::commands::keymap::build(
-            &model.settings,
-            &model.terminal.keybindings,
-        ));
-        #[cfg(target_os = "macos")]
-        if let Some(handle) = &self.handle
-            && !rune::is_headless()
-        {
-            return opened(crate::commands::menu::refresh(
-                handle,
-                &model.settings.keymap,
-                &model.capabilities,
-            ));
+    #[cfg(target_os = "macos")]
+    fn refresh_menu(&self, model: &super::S) -> Option<Msg> {
+        if rune::is_headless() {
+            return None;
         }
-        None
+        opened(crate::commands::menu::refresh(
+            self.handle.as_ref()?,
+            &model.settings.keymap,
+            &model.capabilities,
+        ))
     }
 
     fn run(&mut self, effect: Effect, model: &super::S, tx: &mut Tx) -> Option<Msg> {
@@ -259,7 +252,15 @@ impl Runner {
                 let loaded = super::socket::load(&self.state_path);
                 return Some(Msg::Reloaded(incoming, loaded));
             }
-            Effect::RefreshBindings => return self.refresh_bindings(model, tx),
+            Effect::RefreshBindings => {
+                tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
+                tx.set_keymap(crate::commands::keymap::build(
+                    &model.settings,
+                    &model.terminal.keybindings,
+                ));
+                #[cfg(target_os = "macos")]
+                return self.refresh_menu(model);
+            }
             Effect::Raise => self.raise(),
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),

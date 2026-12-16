@@ -72,7 +72,7 @@ fn words_follow_current_settings_in_both_directions_and_triple_click_takes_the_l
         h.frame(Duration::from_millis(40));
     }
     assert_eq!(copy(&mut h).as_deref(), Some("a_b/c_d e-f"));
-    tap(&mut h, Key::Command('a'), shortcut(Id::Copy));
+    tap(&mut h, Key::Command('a'), shortcut(Id::TextInputSelectAll));
     assert!(
         copy(&mut h)
             .expect("all")
