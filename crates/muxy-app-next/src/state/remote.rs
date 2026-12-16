@@ -5,7 +5,7 @@ use muxy_client::{Client, ClientError};
 use muxy_core::tr;
 use muxy_desktop_core::opener::open_with_default_app;
 use muxy_protocol::{ChannelId, ErrorCode, MAX_UPLOAD_BYTES, ServerPath, SessionId};
-use rune::{ClipboardContent, PopupItem, PopupMenu, Tx};
+use rune::{ClipboardContent as Clip, PopupItem, PopupMenu, Tx};
 use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -37,7 +37,7 @@ fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     Err(io::ErrorKind::FileTooLarge.into())
 }
 
-fn upload(c: &Client, session: SessionId, server: &str, content: &ClipboardContent) -> Uploaded {
+fn upload(c: &Client, session: SessionId, server: &str, content: &Clip) -> Uploaded {
     let send = |name: &str, bytes: &[u8]| {
         c.upload(session, name, bytes)
             .map(PathBuf::from)
@@ -116,19 +116,12 @@ impl Roots {
 }
 
 impl S {
-    pub(super) fn transfer(
-        &self,
-        id: PaneId,
-        owner: Owner,
-        data: ClipboardContent,
-    ) -> Option<Effect> {
+    pub(super) fn transfer(&self, id: PaneId, owner: Owner, data: Clip) -> Option<Effect> {
         let (server, session) = self.state.pane_session(id)?;
-        let name = self
-            .settings
-            .server(server)
-            .filter(|s| s.id == owner.0.server)?
-            .name
-            .clone();
+        if server != owner.0.server {
+            return None;
+        }
+        let name = self.settings.server(server)?.name.clone();
         let send = move |client: Result<Client, String>| {
             let paths = client.and_then(|c| upload(&c, session, &name, &data));
             Some(Msg::Uploaded(id, owner, paths))

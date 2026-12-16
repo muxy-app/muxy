@@ -127,11 +127,8 @@ pub(crate) fn drop_content(
 }
 
 pub(crate) fn paste(d: &mut Desktop, content: &rune::ClipboardContent, tx: &mut Tx) {
-    if let Some(id) = d
-        .model
-        .windows
-        .get(&Win::Main)
-        .and_then(super::WindowUi::focused_pane)
+    let ui = d.model.windows.get(&Win::Main);
+    if let Some(id) = ui.and_then(super::WindowUi::focused_pane)
         && tx.focused() == Some(&format!("pane-{id}"))
     {
         effects::dispatch(d, Msg::Paste(id, content.clone()), tx);

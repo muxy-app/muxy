@@ -14,10 +14,10 @@ use muxy_desktop_core::{diagnostics, proxy};
 use muxy_protocol::DeviceCredential;
 use rune::{AppHandle, Tx};
 
-use super::S;
 use super::messages::{Effect, Epoch, FileJob, Msg, Picker, Then};
 use super::timers::{Clock, TimerKey, Timers};
 use super::window::Win;
+use super::{PaneRuntime, S};
 use crate::desktop::{Bridge, Desktop};
 use crate::terminal::PanePaint;
 
@@ -383,24 +383,38 @@ impl Runner {
 
 fn primary(id: PaneId, paste: Option<(Epoch, muxy_protocol::ChannelId)>, tx: &mut Tx) {
     if let Some(channel) = paste {
-        tx.read_primary_selection(move |d: &mut Desktop, text, tx| {
-            if let Some(text) = text
-                && d.model
-                    .pane_runtime
-                    .get(&id)
-                    .and_then(super::PaneRuntime::live)
-                    == Some(channel)
-                && d.model.active(Win::Main) == Some(id)
-            {
+        let deliver = move |d: &mut Desktop, tx: &mut Tx, text| {
+            let live = d.model.pane_runtime.get(&id).and_then(PaneRuntime::live);
+            if live == Some(channel) && d.model.active(Win::Main) == Some(id) {
                 super::input::paste(d, &rune::ClipboardContent::new(text), tx);
+            }
+        };
+        tx.read_primary_selection(move |d: &mut Desktop, text, tx| {
+            if let Some(text) = text {
+                deliver(d, tx, text);
+            } else if !rune::is_headless()
+                && std::env::var_os("WAYLAND_DISPLAY").is_some()
+                && let Some(handle) = d.runner.handle.clone()
+            {
+                let _ = rune::task::spawn_background("wayland-primary", move || {
+                    use muxy_core::process::{Limits, run};
+                    let mut cmd = std::process::Command::new("wl-paste");
+                    cmd.args(["--primary", "--no-newline", "--type", "text"]);
+                    let limits = Limits::new(Duration::from_secs(3), 16 << 20);
+                    if let Ok(data) = run(&mut cmd, limits)
+                        && data.status.success()
+                        && !data.stdout.truncated
+                        && let Ok(text) = String::from_utf8(data.stdout.bytes)
+                    {
+                        handle.update(move |d, tx| deliver(d, tx, text));
+                    }
+                });
             }
         });
     } else {
         tx.offer_primary_selection(move |d: &Desktop| {
-            d.model
-                .pane_runtime
-                .get(&id)
-                .and_then(super::PaneRuntime::selected_text)
+            let pane = d.model.pane_runtime.get(&id);
+            pane.and_then(PaneRuntime::selected_text)
                 .unwrap_or_default()
         });
     }

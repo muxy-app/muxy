@@ -269,10 +269,8 @@ mod provider {
             let Some((id, owner)) = self.paths.owner else {
                 return;
             };
-            let focus = self
-                .windows
-                .get(&Win::Main)
-                .and_then(WindowUi::focused_pane);
+            let ui = self.windows.get(&Win::Main);
+            let focus = ui.and_then(WindowUi::focused_pane);
             if focus != Some(id)
                 || self.pane_runtime.get(&id).and_then(PaneRuntime::live) != Some(owner)
             {
