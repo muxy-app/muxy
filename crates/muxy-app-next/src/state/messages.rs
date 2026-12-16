@@ -105,12 +105,19 @@ impl Epoch {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Opening {
+    #[allow(dead_code, reason = "The session picker selects listed sessions")]
+    Selected,
+    Background,
+}
+
 #[allow(
     dead_code,
     reason = "Session picker actions are wired by the workspace"
 )]
 pub(crate) enum SessionCmd {
-    Open(ProjectId, SessionId),
+    Open(ProjectId, SessionId, Opening),
     Attach(PaneId, muxy_protocol::Size),
     Bytes(PaneId, Vec<u8>),
     EndAll,

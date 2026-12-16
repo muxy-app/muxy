@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::messages::Opening;
 use muxy_protocol::{ClientId, ClientKind, SessionClient, SessionStatus};
 
 #[test]
@@ -44,6 +45,9 @@ fn session_availability_coalesces_refreshes_and_retries_changes_during_a_fetch()
     h.emit(LOCAL, listing(project, 7, sessions));
     assert_eq!(h.saved().session_references(LOCAL), [session(4)]);
     assert_eq!(h.state().window().active_pane, None);
+    h.session(SessionCmd::Open(project, session(5), Opening::Selected));
+    let selected = h.saved().window().active_pane.expect("selected");
+    assert_eq!(h.state().pane_session(selected), Some((LOCAL, session(5))));
     h.event(LOCAL, ClientEvent::Disconnected);
     assert!(!h.desktop.model.existing_sessions.contains_key(&project));
 }

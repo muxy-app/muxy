@@ -218,11 +218,8 @@ impl S {
         if let Some(message) = self.unreadable_message(id) {
             self.server_problem(id, message, effects);
         }
-        if id.is_local() {
-            self.discard_pending(id, effects);
-        } else {
-            self.sync_references(effects);
-        }
+        self.sync_references(effects);
+        self.discard_pending(id, effects);
         self.refresh_catalog(epoch, effects);
     }
 

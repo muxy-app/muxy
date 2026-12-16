@@ -116,6 +116,9 @@ impl S {
                     .then(|| self.unreadable_message(id))
                     .flatten();
                 self.server_problem(id, message.unwrap_or_else(|| error.to_string()), effects);
+                if id.is_local() && !self.servers[&id].catalog.identified {
+                    self.refresh_unidentified(effects);
+                }
             }
         }
     }

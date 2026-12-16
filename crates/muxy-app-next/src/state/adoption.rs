@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
-use muxy_app_core::{AppError, ProjectId, ProjectStatus, ServerId};
+use muxy_app_core::{AppError, AppState, ProjectId, ProjectStatus, ServerId};
 use muxy_client::ClientError;
 use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ClientKind, ProjectSessions, SessionId, SessionStatus};
 
-use super::messages::SessionCmd;
+use super::messages::{Opening, SessionCmd};
 use super::{Effect, Epoch, Quitting, S, Then};
 
 impl S {
@@ -89,11 +89,19 @@ impl S {
                 self.existing_sessions.entry(project).or_default().revision = None;
                 self.request_sessions(project, effects);
             }
-            SessionCmd::Open(project, session) => self.open_session(project, session, effects),
+            SessionCmd::Open(project, session, opening) => {
+                self.open_session(project, session, opening, effects);
+            }
         }
     }
 
-    fn open_session(&mut self, project: ProjectId, session: SessionId, effects: &mut Vec<Effect>) {
+    fn open_session(
+        &mut self,
+        project: ProjectId,
+        session: SessionId,
+        opening: Opening,
+        effects: &mut Vec<Effect>,
+    ) {
         let Some(id) = self.state.project_server(project) else {
             return;
         };
@@ -115,16 +123,7 @@ impl S {
         } else if matches!(listed.status, SessionStatus::Live | SessionStatus::Starting) {
             self.transact(
                 Then::Changed,
-                |state| {
-                    state.open_terminal_tab(project)?;
-                    let pane = state
-                        .window()
-                        .active_pane
-                        .ok_or_else(|| AppError::InvalidState("new terminal has no pane".into()))?;
-                    state.set_pane_session(pane, Some(session))?;
-                    state.reveal_current_project();
-                    Ok(())
-                },
+                |state| open_tab(state, project, session, opening),
                 effects,
             );
         }
@@ -224,8 +223,7 @@ impl S {
                 Then::Changed,
                 |state| {
                     for (project, session) in adopt {
-                        let pane = state.open_background_terminal_tab(project)?;
-                        state.set_pane_session(pane, Some(session))?;
+                        open_tab(state, project, session, Opening::Background)?;
                     }
                     Ok(())
                 },
@@ -233,4 +231,24 @@ impl S {
             );
         }
     }
+}
+
+fn open_tab(
+    state: &mut AppState,
+    project: ProjectId,
+    session: SessionId,
+    opening: Opening,
+) -> Result<(), AppError> {
+    let pane = match opening {
+        Opening::Background => state.open_background_terminal_tab(project)?,
+        Opening::Selected => {
+            state.open_terminal_tab(project)?;
+            state.reveal_current_project();
+            state
+                .window()
+                .active_pane
+                .ok_or_else(|| AppError::InvalidState("new terminal has no pane".into()))?
+        }
+    };
+    state.set_pane_session(pane, Some(session))
 }
