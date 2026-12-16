@@ -364,9 +364,12 @@ impl<S: 'static> OverlayStack<'_, S> {
         };
         let k = self.k;
         let m = k.ext::<Metrics>();
-        let empty_password = state.edit.is_secure() && state.edit.text.is_empty();
+        let default = request.default;
         let finish = move |s: &mut S, index: Option<usize>, tx: &mut Tx| {
             let state = access(s);
+            if index == Some(default) && state.edit.is_secure() && state.edit.text.is_empty() {
+                return;
+            }
             if let Some((dialog, reply)) = state.pending.take() {
                 let input = dialog.input.as_ref().map(|_| state.edit.text.clone());
                 state.edit = TextEdit::new("");
@@ -384,7 +387,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             .build(k)
         });
         let form = body.is_some() || input.is_some();
-        let actions = request.actions(k, key, form, empty_password, finish);
+        let actions = request.actions(k, key, form, finish);
         let mut dialog = rune_kit::Dialog::new(key, &request.title)
             .click_outside(false)
             .header(false)
@@ -492,7 +495,6 @@ impl Dialog {
         k: &rune_kit::Kit,
         key: &str,
         form: bool,
-        empty_password: bool,
         finish: impl Fn(&mut S, Option<usize>, &mut Tx) + Copy + 'static,
     ) -> El {
         let m = k.ext::<Metrics>();
@@ -511,14 +513,13 @@ impl Dialog {
                 pos
             };
             let action = &self.buttons[index];
-            let enabled = action.enabled && !(empty_password && index == self.default);
             let kind = if form || action.kind == ButtonKind::Danger {
                 action.kind
             } else {
                 ButtonKind::Secondary
             };
             let mut button = Button::new(kind, &action.label)
-                .state(if enabled {
+                .state(if action.enabled {
                     State::Rest
                 } else {
                     State::Disabled
@@ -527,7 +528,7 @@ impl Dialog {
                 .key(format!("{key}-action-{index}"))
                 .tab_always(true)
                 .press_on_return();
-            if enabled {
+            if action.enabled {
                 button = button.on_press(move |s: &mut S, tx: &mut Tx| finish(s, Some(index), tx));
                 if index == self.default {
                     button = button.default_button();
