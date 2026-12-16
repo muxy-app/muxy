@@ -137,7 +137,9 @@ pub(super) fn show(
             ""
         };
         button.setKeyEquivalent(&NSString::from_str(key));
-        button.setHasDestructiveAction(action.kind == ButtonKind::Danger);
+        if action.kind == ButtonKind::Danger && index != dialog.default {
+            button.setHasDestructiveAction(true);
+        }
         button.setEnabled(action.enabled);
     }
     alert.setShowsSuppressionButton(dialog.checkbox.is_some());
