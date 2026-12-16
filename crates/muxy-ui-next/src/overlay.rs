@@ -1,4 +1,4 @@
-use rune::{Cx, El, Side, Transition, Tx, memo};
+use rune::{Cx, El, Side, Transition, Tx, col, memo, row};
 use rune_kit::{Kit, Placement};
 
 use crate::{Field, motion::Token, theme::Metrics};
@@ -28,6 +28,62 @@ pub struct Popover<'a> {
 }
 
 impl<'a> Popover<'a> {
+    pub fn sections(k: &Kit) -> El {
+        col()
+            .w_full()
+            .shrink()
+            .min_h(0.0)
+            .gap(k.ext::<Metrics>().space_1())
+    }
+
+    pub fn header(k: &Kit, title: &str) -> El {
+        let m = k.ext::<Metrics>();
+        let label = crate::Text::Caption
+            .truncated(k, title)
+            .role("heading")
+            .color(k.c.text_muted)
+            .font(Metrics::semibold(k.caption()))
+            .grow(1.0)
+            .shrink();
+        row()
+            .w_full()
+            .center_y()
+            .px(m.space_6())
+            .pb(m.space_4())
+            .gap(m.space_6())
+            .child(label)
+    }
+
+    pub fn body(k: &Kit) -> El {
+        let m = k.ext::<Metrics>();
+        col()
+            .w_full()
+            .px(m.space_6())
+            .py(m.space_4())
+            .gap(m.space_8())
+    }
+
+    pub fn footer(k: &Kit) -> El {
+        let m = k.ext::<Metrics>();
+        row()
+            .w_full()
+            .center_y()
+            .justify_end()
+            .px(m.space_6())
+            .pt(m.space_4() + m.stroke())
+            .gap(m.space_6())
+            .border_sides([m.stroke(), 0.0, 0.0, 0.0], k.c.border_base)
+    }
+
+    pub fn divider(k: &Kit) -> El {
+        let m = k.ext::<Metrics>();
+        rune::el()
+            .h(m.stroke())
+            .my(m.space_4())
+            .fill(k.c.border_base)
+            .a11y_hidden()
+    }
+
     pub fn picker(k: &Kit, name: &'a str, placement: Placement, body: El) -> Self {
         Self {
             name,
@@ -161,18 +217,22 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
             .label(p.name)
             .placement(p.placement)
             .gutter(m.space_4())
-            .padding(m.space_12())
+            .padding(m.space_4() + m.stroke())
+            .surface_fill(self.k.c.bg_base)
             .open(true)
             .child(p.body);
         if let Some(width) = p.width {
-            popup = popup.width(width);
+            popup = popup.width(width.min((self.cx.window_width() - m.space_16()).max(0.0)));
         }
         if let Some(boundary) = p.boundary {
             popup = popup.boundary(boundary);
         }
         popup.build_overlay(self.k, &mut self.layer);
         if let Some(surface) = self.layer.pop() {
-            self.floating(surface.modal_tx(true, close), p.placement.split().0);
+            self.floating(
+                surface.radius(self.k.radius.lg).modal_tx(true, close),
+                p.placement.split().0,
+            );
         }
     }
 }

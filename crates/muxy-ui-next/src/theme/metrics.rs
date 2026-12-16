@@ -4,8 +4,8 @@ use rune::{
 };
 use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, DialogMetrics, Elevation, FieldMetrics,
-    FocusRingMetrics, IconButtonMetrics, KeybindMetrics, Kit, KitExt, PopupRowMetrics, Radius,
-    SegmentedMetrics, SwitchLook, SwitchMetrics,
+    FocusRingMetrics, IconButtonMetrics, Kit, KitExt, MenuMetrics, PopoverMetrics, PopupRowMetrics,
+    Radius, SegmentedMetrics, SwitchLook, SwitchMetrics,
 };
 
 use crate::Icon;
@@ -64,14 +64,18 @@ impl Metrics {
     }
 
     sizes! {
+        space_1 = 1.0;
         space_2 = 2.0;
         space_4 = space::S1;
+        space_5 = 5.0;
         space_6 = 6.0;
         space_8 = space::S2;
+        space_9 = 9.0;
         space_10 = 10.0;
         space_12 = space::S3;
         space_16 = 16.0;
         space_20 = 20.0;
+        space_22 = 22.0;
         space_24 = space::S6;
         space_32 = 32.0;
         floating_width = 560.0;
@@ -89,11 +93,15 @@ impl Metrics {
         scrollbar_width = 7.0;
         resize_handle_hit_area = 10.0;
         number_width = 72.0;
-        menu_width = 192.0;
+        menu_check_border = 1.5;
+        menu_width = 180.0;
         notice_width = 320.0;
         dialog_width = 440.0;
         picker_width = 480.0;
         picker_top = 48.0;
+        picker_compact_header = 28.0;
+        picker_compact_status = 40.0;
+        picker_status = 48.0;
         picker_row = 32.0;
         picker_height = 360.0;
         picker_popover_width = 340.0;
@@ -128,6 +136,21 @@ impl Metrics {
         rune::Titlebar::new(self.title_bar_height())
             .traffic_lights(INSET, (y * scale).round() / scale)
             .own_frame(true)
+    }
+
+    pub(crate) const fn field(self) -> TextStyle {
+        TextStyle::new(self.scaled(13.0), 400.0).lh(self.scaled(18.0))
+    }
+
+    pub(crate) const fn caption(self) -> TextStyle {
+        TextStyle::new(self.scaled(10.0), 400.0)
+    }
+
+    pub(crate) const fn semibold(font: TextStyle) -> TextStyle {
+        TextStyle {
+            weight: 600.0,
+            ..font
+        }
     }
 
     pub const fn title(self) -> TextStyle {
@@ -174,14 +197,16 @@ impl Metrics {
             radius: self.radius_full(),
             border_width: self.stroke(),
         });
-        k.metrics.keybind = Some(KeybindMetrics {
-            height: self.space_20(),
-            padding_x: self.space_4(),
-            radius: k.radius.sm,
+        k.metrics.popover = Some(PopoverMetrics {
+            border_color: Some(k.c.border_base),
+            ..PopoverMetrics::kit(k)
+        });
+        k.metrics.menu = Some(MenuMetrics {
+            fill: Some(k.c.bg_base),
             border_width: self.stroke(),
-            label: k.caption(),
-            fill: Some(k.c.layer_02),
-            ..KeybindMetrics::kit(k)
+            border_color: Some(k.c.border_base),
+            padding: self.space_4(),
+            ..MenuMetrics::kit(k)
         });
         k.metrics.segmented = Some(SegmentedMetrics {
             height: self.control(),

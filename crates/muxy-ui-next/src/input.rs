@@ -183,25 +183,22 @@ impl<S: 'static> TextInput<S> {
         let (height, padding, style) = match self.frame {
             Frame::Field => (m.control_medium(), m.space_8(), Text::Field.style(k)),
             Frame::Inline => (m.control_medium(), 0.0, Text::Body.style(k)),
-            Frame::Settings => {
-                let content = m.times(1.15);
-                let style =
-                    rune::TextStyle::new(content.scaled(13.0), 400.0).lh(content.scaled(18.0));
-                (m.control_large(), m.scaled(9.0), style)
-            }
+            Frame::Settings => (m.control_large(), m.space_9(), m.times(1.15).field()),
         };
         if let Some(field) = &mut kit.metrics.field {
             field.padding_x = padding;
         }
+        let leading_gap = Metrics::new(1.0).space_6();
         if let Some(icon) = self.icon {
             let gap = if self.frame == Frame::Settings {
                 m.space_8()
             } else {
                 m.space_6()
             };
-            self.input = self
-                .input
-                .leading(icon.build(k, Size::Default, c.icon_muted).mr(gap - 6.0));
+            self.input = self.input.leading(
+                icon.build(k, Size::Default, c.icon_muted)
+                    .mr(gap - leading_gap),
+            );
         }
         if self.state == State::Busy {
             self.input = self.input.trailing(spinner(k, Size::Default, c.text_muted));
@@ -219,7 +216,7 @@ impl<S: 'static> TextInput<S> {
             .on_edit(move |s| access(s))
             .build(&kit);
         let field = if self.frame == Frame::Inline && self.icon.is_none() {
-            field.ml(-6.0)
+            field.ml(-leading_gap)
         } else {
             field
         };
@@ -256,7 +253,7 @@ impl Frame {
         let field = match self {
             Self::Inline => field,
             Self::Settings => field
-                .radius(m.scaled(5.0))
+                .radius(m.space_5())
                 .fill(k.c.bg_base)
                 .border(m.stroke(), k.c.border_base),
             Self::Field => field

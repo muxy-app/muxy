@@ -9,7 +9,10 @@ use rune_kit::{
 
 use crate::{
     Button, ButtonKind, ContentState, Icon, Size, State, Text, TextInput, checkbox, keybinding,
-    theme::{Colors, Metrics},
+    theme::{
+        Colors, Metrics, PICKER_LABEL_SHARE, PICKER_THUMB, PICKER_THUMB_ACTIVE,
+        PICKER_TRAILING_SHARE,
+    },
     tr,
 };
 
@@ -123,10 +126,7 @@ impl PickerRow {
         }
         let mut title = label.shrink().min_w(0.0);
         if self.current || selected == Some(true) {
-            title = title.font(rune::TextStyle {
-                weight: 600.0,
-                ..k.ty.body
-            });
+            title = title.font(Metrics::semibold(k.ty.body));
         }
         if self.disabled {
             title = title.color(c.text_faint);
@@ -138,7 +138,7 @@ impl PickerRow {
             .grow(1.0)
             .shrink();
         if let Some(detail) = &self.detail {
-            text = text.child(title.max_w_frac(0.6)).child(
+            text = text.child(title.max_w_frac(PICKER_LABEL_SHARE)).child(
                 Text::Caption
                     .truncated(k, detail)
                     .color(muted)
@@ -155,19 +155,23 @@ impl PickerRow {
                     .px(m.space_4())
                     .radius(k.radius.sm)
                     .border(m.stroke(), c.border_base)
-                    .max_w_frac(0.4)
+                    .max_w_frac(PICKER_TRAILING_SHARE)
                     .shrink()
                     .child(
                         Text::Caption
                             .truncated(k, &self.badge)
-                            .font(rune::TextStyle::new(m.scaled(10.0), 400.0))
+                            .font(m.caption())
                             .color(muted)
                             .shrink(),
                     ),
             );
         }
         if let Some(chord) = &self.shortcut {
-            line.push_child(keybinding(k, chord).max_w_frac(0.4));
+            line.push_child(
+                keybinding(k, chord)
+                    .color(muted)
+                    .max_w_frac(PICKER_TRAILING_SHARE),
+            );
         }
         if let Some(icon) = self.trailing_icon {
             line.push_child(icon.build(k, Size::Compact, muted));
@@ -461,24 +465,22 @@ pub struct PickerLayout {
 impl PickerLayout {
     fn footer(self, k: &Kit) -> El {
         let m = k.ext::<Metrics>();
-        let footer = row()
+        if self.popover {
+            return crate::Popover::footer(k);
+        }
+        let pad = if self.compact {
+            m.space_4()
+        } else {
+            m.space_6()
+        };
+        row()
             .w_full()
             .center_y()
             .justify_end()
-            .border_sides([m.stroke(), 0.0, 0.0, 0.0], k.c.border_base);
-        if self.popover {
-            footer
-                .px(m.space_6())
-                .pt(m.space_4() + m.stroke())
-                .gap(m.space_6())
-        } else {
-            let pad = if self.compact {
-                m.space_4()
-            } else {
-                m.space_6()
-            };
-            footer.padding(pad).pt(pad + m.stroke()).gap(m.space_4())
-        }
+            .padding(pad)
+            .pt(pad + m.stroke())
+            .gap(m.space_4())
+            .border_sides([m.stroke(), 0.0, 0.0, 0.0], k.c.border_base)
     }
 
     fn viewport(self, k: &Kit, name: &str, multiple: bool, rows: El) -> El {
@@ -498,14 +500,14 @@ impl PickerLayout {
             .emit_orientation(false)
             .build();
         let ink = k.c.text_muted;
-        let thumb = ink.alpha(ink.a * 0.46);
+        let thumb = ink.alpha(ink.a * PICKER_THUMB);
         let bar = ScrollBarStyle::menu_scroll(thumb, thumb)
             .always_visible()
             .track_inset(if self.popover { m.space_4() } else { 0.0 })
             .min_thumb(m.space_24())
             .width(m.space_4())
-            .hover_width(m.scaled(5.0))
-            .thumb_press(ink.alpha(ink.a * 0.72));
+            .hover_width(m.space_5())
+            .thumb_press(ink.alpha(ink.a * PICKER_THUMB_ACTIVE));
         bar.fill_viewport(list)
             .self_stretch()
             .shrink()
@@ -519,7 +521,11 @@ impl PickerLayout {
         row()
             .role("status")
             .w_full()
-            .h(m.scaled(if self.compact { 40.0 } else { 48.0 }))
+            .h(if self.compact {
+                m.picker_compact_status()
+            } else {
+                m.picker_status()
+            })
             .center()
             .child(Text::Body.truncated(k, value).color(ink).shrink())
     }
@@ -534,7 +540,7 @@ impl PickerLayout {
 
     fn header(self, m: Metrics) -> f32 {
         if self.compact {
-            m.scaled(28.0)
+            m.picker_compact_header()
         } else {
             m.space_32()
         }
@@ -545,7 +551,7 @@ impl PickerLayout {
             if self.compact {
                 m.space_20()
             } else {
-                m.scaled(22.0)
+                m.space_22()
             }
         } else if self.compact || self.popover && item.detail.is_none() {
             m.control_medium()
@@ -555,7 +561,7 @@ impl PickerLayout {
     }
 
     fn gap(self, m: Metrics) -> f32 {
-        if self.popover { m.scaled(1.0) } else { 0.0 }
+        if self.popover { m.space_1() } else { 0.0 }
     }
 
     fn limit(self, m: Metrics) -> f32 {
@@ -844,7 +850,7 @@ impl Picker<'_> {
         let inset = if layout.popover { 0.0 } else { m.space_4() };
         row()
             .w_full()
-            .h(height + 2.0 * inset)
+            .h(height + inset + inset)
             .shrink()
             .min_h(0.0)
             .py(inset)

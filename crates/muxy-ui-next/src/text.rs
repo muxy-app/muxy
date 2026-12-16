@@ -13,14 +13,6 @@ pub fn help_look(k: &Kit) -> HelpLook {
         .radius(k.radius.md)
         .border(m.stroke(), k.c.border_base)
         .help_look()
-        .keycaps(k.c.layer_02, k.c.text_muted, k.caption(), false)
-        .keycap_shape(
-            m.space_20(),
-            m.space_4(),
-            k.radius.sm,
-            m.space_2(),
-            m.space_6(),
-        )
         .gap(m.space_4())
         .margin(m.space_8())
         .fade(enter, exit, scale)
@@ -69,7 +61,6 @@ impl Text {
 pub struct Tooltip {
     text: String,
     truncated: bool,
-    keys: Vec<String>,
 }
 
 impl Tooltip {
@@ -77,7 +68,6 @@ impl Tooltip {
         Self {
             text: text.into(),
             truncated: false,
-            keys: Vec::new(),
         }
     }
 
@@ -87,20 +77,18 @@ impl Tooltip {
     }
 
     pub fn shortcut(mut self, chord: &str) -> Self {
-        self.keys = crate::keybinding::key_caps(chord, cfg!(target_os = "macos"));
+        let shortcut = crate::keybinding::shortcut(chord);
+        if !shortcut.is_empty() {
+            self.text = format!("{} ({shortcut})", self.text);
+        }
         self
     }
 
     pub fn build(self, trigger: El) -> El {
-        let target = if self.truncated {
+        if self.truncated {
             trigger.help_when_truncated(self.text)
         } else {
             trigger.help(self.text)
-        };
-        if self.keys.is_empty() {
-            target
-        } else {
-            target.help_keys(self.keys)
         }
     }
 }

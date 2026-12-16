@@ -1,14 +1,18 @@
 use rune::El;
-use rune_kit::{Keybind, Kit};
-
-use crate::theme::Metrics;
+use rune_kit::Kit;
 
 pub fn keybinding(k: &Kit, chord: &str) -> El {
-    let caps = key_caps(chord, cfg!(target_os = "macos"));
-    Keybind::new(&caps)
-        .keep_case()
-        .build(k)
-        .gap(k.ext::<Metrics>().space_2())
+    crate::Text::Caption
+        .truncated(k, shortcut(chord))
+        .color(k.c.text_muted)
+}
+
+pub(crate) fn shortcut(chord: &str) -> String {
+    chord
+        .split_whitespace()
+        .map(|key| key_caps(key, cfg!(target_os = "macos")).concat())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(crate) fn key_caps(chord: &str, mac: bool) -> Vec<String> {
@@ -20,47 +24,50 @@ pub(crate) fn key_caps(chord: &str, mac: bool) -> Vec<String> {
         let index = match modifier.to_ascii_lowercase().as_str() {
             "ctrl" => 0,
             "alt" => 1,
-            "shift" => 2,
-            "cmd" | "super" | "win" => 3,
+            "cmd" | "super" | "win" => 2,
+            "shift" => 3,
             "fn" => 4,
             _ => return vec![chord.to_owned()],
         };
         held[index] = true;
         key = tail;
     }
-    held[2] |= key.len() == 1 && key.starts_with(|c: char| c.is_ascii_uppercase());
+    held[3] |= key.len() == 1 && key.starts_with(|c: char| c.is_ascii_uppercase());
     let names = if mac {
-        ["⌃", "⌥", "⇧", "⌘", "Fn"]
+        ["^", "⌥", "⌘", "⇧", "Fn"]
     } else {
-        ["Ctrl", "Alt", "Shift", "Super", "Fn"]
+        let platform = if cfg!(windows) { "⊞" } else { "❖" };
+        ["ctrl-", "alt-", platform, "shift-", "fn-"]
     };
     names
         .into_iter()
         .zip(held)
         .filter(|(_, down)| *down)
         .map(|(name, _)| name.to_owned())
-        .chain([key_glyph(key)])
+        .chain([key_glyph(key, mac)])
         .collect()
 }
 
-fn key_glyph(key: &str) -> String {
+fn key_glyph(key: &str, mac: bool) -> String {
+    if key.len() == 1 {
+        return key.to_ascii_uppercase();
+    }
+    if !mac {
+        return key.to_owned();
+    }
     match key {
-        "enter" => "↩",
         "escape" => "⎋",
         "tab" => "⇥",
-        "space" => "␣",
         "backspace" => "⌫",
-        "delete" => "⌦",
-        "insert" => "Ins",
-        "home" => "↖",
-        "end" => "↘",
-        "pageup" => "⇞",
-        "pagedown" => "⇟",
         "up" => "↑",
         "down" => "↓",
         "left" => "←",
         "right" => "→",
-        _ => return key.to_uppercase(),
+        "shift" => "⇧",
+        "control" => "⌃",
+        "alt" => "⌥",
+        "platform" => "⌘",
+        _ => key,
     }
     .to_owned()
 }
@@ -69,11 +76,18 @@ fn key_glyph(key: &str) -> String {
 #[test]
 fn chords_preserve_modifier_order_shift_and_a_literal_minus() {
     let chord = "cmd-shift-ctrl-alt-fn-left";
-    assert_eq!(key_caps(chord, true), ["⌃", "⌥", "⇧", "⌘", "Fn", "←"]);
+    assert_eq!(key_caps(chord, true), ["^", "⌥", "⌘", "⇧", "Fn", "←"]);
     assert_eq!(
         key_caps(chord, false),
-        ["Ctrl", "Alt", "Shift", "Super", "Fn", "←"]
+        [
+            "ctrl-",
+            "alt-",
+            if cfg!(windows) { "⊞" } else { "❖" },
+            "shift-",
+            "fn-",
+            "left"
+        ]
     );
     assert_eq!(key_caps("cmd--", true), ["⌘", "-"]);
-    assert_eq!(key_caps("ctrl-P", false), ["Ctrl", "Shift", "P"]);
+    assert_eq!(key_caps("ctrl-P", false), ["ctrl-", "shift-", "P"]);
 }

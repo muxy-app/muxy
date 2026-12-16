@@ -5,12 +5,8 @@ use rune_kit::{
     Kit, Menu as KitMenu, MenuEntry as Entry, MenuItem as Item, context_menu, headless,
 };
 
-use super::OverlayStack;
-use crate::{
-    Icon, Size, State, Text, checkbox, keybinding,
-    motion::SUBMENU_GRACE,
-    theme::{DISABLED_OPACITY, Metrics},
-};
+use super::{OverlayStack, Popover};
+use crate::{Icon, Text, keybinding, motion::SUBMENU_GRACE, theme::Metrics};
 
 #[derive(Debug)]
 pub struct Menu<'a> {
@@ -30,6 +26,7 @@ pub enum MenuEntry {
 #[derive(Debug)]
 pub enum MenuMark {
     Check(bool),
+    TrailingCheck(bool),
     Checkbox(bool),
     Swatch(Color),
 }
@@ -46,6 +43,68 @@ pub struct MenuItem {
     pub submenu: Vec<MenuEntry>,
 }
 
+#[derive(Default)]
+#[allow(clippy::struct_excessive_bools, reason = "Independent menu columns")]
+struct Columns {
+    check: bool,
+    swatch: bool,
+    icon: bool,
+    trailing: bool,
+}
+
+impl Columns {
+    fn measure(entries: &[MenuEntry]) -> Self {
+        let mut columns = Self::default();
+        for entry in entries {
+            if let MenuEntry::Item(item) = entry {
+                columns.icon |= item.icon.is_some() || item.image.is_some();
+                match item.mark {
+                    Some(MenuMark::Check(_)) => columns.check = true,
+                    Some(MenuMark::Swatch(_)) => columns.swatch = true,
+                    Some(MenuMark::TrailingCheck(_) | MenuMark::Checkbox(_)) => {
+                        columns.trailing = true;
+                    }
+                    None => {}
+                }
+            }
+        }
+        columns
+    }
+
+    fn leading(&self, k: &Kit, item: &MenuItem, gap: f32) -> El {
+        let m = k.ext::<Metrics>();
+        let mut lead = row().gap(m.space_6()).center_y().a11y_hidden();
+        if self.check {
+            let mut slot = el().w(m.icon_sm()).center();
+            if matches!(item.mark, Some(MenuMark::Check(true))) {
+                slot.push_child(Icon::Check.sized(m.icon_xs(), k.c.text_base));
+            }
+            lead.push_child(slot);
+        }
+        if self.swatch {
+            let mut slot = el().size(m.icon_xs(), m.icon_xs()).radius(m.radius_full());
+            if let Some(MenuMark::Swatch(color)) = item.mark {
+                slot = slot.fill(color);
+            }
+            lead.push_child(slot);
+        }
+        if self.icon {
+            let mut slot = el().size(m.icon_lg(), m.icon_lg()).center();
+            if let Some(image) = &item.image {
+                slot = slot.pixels_fit(image, rune::SurfaceFit::Fit);
+            } else if let Some(icon) = item.icon {
+                slot.push_child(icon.sized(m.icon_md(), k.c.text_muted));
+            }
+            lead.push_child(slot);
+        }
+        lead.mr(if self.check || self.swatch || self.icon {
+            m.space_6() - gap
+        } else {
+            -gap
+        })
+    }
+}
+
 impl MenuItem {
     pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
         Self {
@@ -55,54 +114,66 @@ impl MenuItem {
         }
     }
 
-    fn row(&self, k: &Kit) -> El {
+    fn row(&self, k: &Kit, columns: &Columns) -> El {
         let m = k.ext::<Metrics>();
         let mut item = headless::MenuItem::new(&self.id, &self.name).disabled(self.disabled);
+        let ink = if self.disabled {
+            k.c.text_faint
+        } else {
+            k.c.text_base
+        };
+        let muted = if self.disabled {
+            k.c.text_faint
+        } else {
+            k.c.text_muted
+        };
         let mut line = row()
-            .h(m.control_compact())
-            .pl(m.space_12())
-            .pr(m.space_6())
+            .h(m.control_medium())
+            .px(m.space_6())
             .center_y()
-            .gap(m.space_8())
-            .radius(k.radius.sm);
-        if let Some(image) = &self.image {
-            line.push_child(
-                el().size(m.icon_lg(), m.icon_lg())
-                    .pixels_fit(image, rune::SurfaceFit::Fit)
-                    .a11y_hidden(),
-            );
-        } else if let Some(icon) = self.icon {
-            line.push_child(icon.build(k, Size::Default, k.c.icon_muted));
-        }
-        let label = Text::Body.truncated(k, &self.name).shrink();
-        line.push_child(label);
-        line.push_child(el().grow(1.0));
+            .gap(m.space_6())
+            .radius(k.radius.sm)
+            .child(columns.leading(k, self, m.space_6()))
+            .child(
+                Text::Body
+                    .truncated(k, &self.name)
+                    .color(ink)
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .child(el().grow(1.0).mr(-m.space_6()));
         if let Some(chord) = &self.shortcut {
             item = item.shortcut(chord);
-            line.push_child(keybinding(k, chord).a11y_hidden());
+            line.push_child(keybinding(k, chord).color(muted).a11y_hidden());
         }
-        if let Some(mark) = &self.mark {
-            let mark = match *mark {
-                MenuMark::Check(on) => {
-                    item = item.radio(on);
-                    Icon::Check
-                        .build(k, Size::Default, k.c.text_accent)
-                        .opacity(f32::from(on))
+        let mut trailing = el().size(m.icon_lg(), m.icon_lg()).center().a11y_hidden();
+        match self.mark {
+            Some(MenuMark::Check(on)) => item = item.radio(on),
+            Some(MenuMark::TrailingCheck(on)) => {
+                item = item.radio(on);
+                if on {
+                    trailing.push_child(Icon::Check.sized(m.icon_xs(), muted));
                 }
-                MenuMark::Checkbox(on) => {
-                    item = item.checked(on);
-                    checkbox(k, &self.name, on, State::Rest).inert()
-                }
-                MenuMark::Swatch(color) => el()
-                    .size(m.icon_sm(), m.icon_sm())
-                    .radius(m.radius_full())
-                    .fill(color),
-            };
-            line.push_child(mark.a11y_hidden());
+            }
+            Some(MenuMark::Checkbox(on)) => {
+                item = item.checked(on);
+                trailing = trailing.radius(k.radius.sm);
+                trailing = if on {
+                    trailing
+                        .fill(k.c.bg_accent)
+                        .child(Icon::Check.sized(m.space_9(), k.c.text_contrast))
+                } else {
+                    trailing.border(m.menu_check_border(), k.c.text_faint)
+                };
+            }
+            _ => {}
+        }
+        if columns.trailing {
+            line.push_child(trailing);
         }
         let line = item.visual(line).build_menu_item(self.id.clone(), false);
         if self.disabled {
-            line.inert().layer_opacity(DISABLED_OPACITY)
+            line.inert()
         } else {
             line.focus_highlight(k.c.hover)
         }
@@ -161,23 +232,28 @@ fn rows<S: 'static>(
     access: impl Fn(&mut S) -> &mut MenuState + Copy + 'static,
     choose: impl Fn(&mut S, &str, &mut Tx) + Clone + 'static,
 ) -> Vec<Entry> {
-    entries
-        .into_iter()
-        .map(|entry| match entry {
-            MenuEntry::Heading(title) => Entry::Custom(
-                Text::Label
-                    .truncated(k, title)
-                    .role("heading")
-                    .color(k.c.text_muted)
-                    .px(k.ext::<Metrics>().space_12())
-                    .py(k.ext::<Metrics>().space_4()),
-            ),
-            MenuEntry::Separator => Entry::Separator,
+    let m = k.ext::<Metrics>();
+    let columns = Columns::measure(&entries);
+    let mut result = Vec::with_capacity(entries.len() * 2);
+    for entry in entries {
+        if !result.is_empty() {
+            result.push(Entry::Custom(el().h(m.space_1()).a11y_hidden()));
+        }
+        result.push(match entry {
+            MenuEntry::Heading(title) => {
+                Entry::Custom(Popover::header(k, &title).pb(0.0).h(m.control_medium()))
+            }
+            MenuEntry::Separator => Entry::Custom(Popover::divider(k)),
             MenuEntry::Item(item) if !item.submenu.is_empty() => {
+                let defaults = Metrics::new(1.0);
+                let lead = columns
+                    .leading(k, &item, defaults.space_8())
+                    .ml(m.space_6() - defaults.space_12());
                 let id = item.id;
                 let open = !item.disabled && state.path.get(level) == Some(&id);
                 let children = rows(k, item.submenu, state, level + 1, access, choose.clone());
-                let mut sub = Item::new(item.name)
+                let sub = Item::new(item.name)
+                    .lead(lead)
                     .key(&id)
                     .disabled(item.disabled)
                     .submenu_min_width(k.ext::<Metrics>().menu_width())
@@ -185,13 +261,10 @@ fn rows<S: 'static>(
                     .on_submenu_tx(move |s: &mut S, on, tx| {
                         access(s).submenu(level, on.then_some(&id), tx);
                     });
-                if let Some(icon) = item.icon {
-                    sub = sub.lead(icon.build(k, Size::Default, k.c.icon_muted));
-                }
                 Entry::item(sub)
             }
             MenuEntry::Item(item) => {
-                let mut line = item.row(k);
+                let mut line = item.row(k, &columns);
                 if !item.disabled {
                     let choose = choose.clone();
                     line = line.on_press(move |s: &mut S, tx: &mut Tx| {
@@ -213,8 +286,9 @@ fn rows<S: 'static>(
                 }
                 Entry::Custom(line)
             }
-        })
-        .collect()
+        });
+    }
+    result
 }
 
 impl<S: 'static> OverlayStack<'_, S> {
@@ -279,12 +353,18 @@ impl<S: 'static> OverlayStack<'_, S> {
     fn present_menu(&mut self, menu: KitMenu, track: impl Fn(El, usize) -> El) -> El {
         let m = self.k.ext::<Metrics>();
         let mut layers = Vec::new();
+        let mut kit = self.k.clone();
+        kit.radius.md = kit.radius.lg;
+        kit.ty.ui_compact = kit.ty.body;
+        kit.glyph.caret_right = Icon::ChevronRight.svg();
         let trigger = menu
-            .padding(m.space_4())
+            .max_width((self.cx.window_width() - m.space_16()).max(0.0))
+            .surface_fill(kit.c.bg_base)
+            .padding(m.space_4() + m.stroke())
             .gutter(m.space_4())
             .inner_border(m.stroke())
             .border_color(self.k.c.border_base)
-            .build(self.k, &mut layers);
+            .build(&kit, &mut layers);
         let mut level = 0;
         for el in layers {
             if el.key_ref().is_some_and(|key| key.ends_with("-menu")) {

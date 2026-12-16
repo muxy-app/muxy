@@ -4,7 +4,7 @@ use rune_kit::{ButtonSkin, ButtonVariant, ControlSize, Kit};
 use crate::{
     Icon, Size, Text,
     motion::QUICK,
-    theme::{Colors, DISABLED_OPACITY, Metrics, TRANSPARENT},
+    theme::{Colors, DISABLED_OPACITY, HOVER_OPACITY, Metrics, TRANSPARENT},
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -180,9 +180,9 @@ impl Button {
         let opacity = if self.state == State::Busy { 0.0 } else { 1.0 };
         let content = |el: El| {
             if primary && self.state == State::Rest {
-                el.group_opacity(1.0, 0.85)
+                el.group_opacity(1.0, HOVER_OPACITY)
             } else if primary && hovered {
-                el.opacity(0.85)
+                el.opacity(HOVER_OPACITY)
             } else {
                 el.opacity(opacity)
             }
@@ -230,7 +230,7 @@ impl Button {
         }
         if !ghost && !selected {
             let fill = if primary {
-                c.bg_contrast.alpha(0.85)
+                c.bg_contrast.alpha(HOVER_OPACITY)
             } else {
                 c.hover
             };
