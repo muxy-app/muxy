@@ -178,6 +178,12 @@ impl Runner {
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
             Effect::Copy(text) => tx.copy(text),
+            Effect::OpenLoginItems => {
+                let url = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
+                if let Err(error) = tx.open_url(url) {
+                    return Some(Msg::EditFailed(super::EditError::Change(error.to_string())));
+                }
+            }
             Effect::Reveal(path) => {
                 if let Err(error) = tx.reveal_path(path) {
                     return Some(Msg::EditFailed(super::EditError::Change(error.to_string())));

@@ -98,6 +98,14 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             .child(Divider::horizontal().build(k))
             .child(status_bar::build(&d.model, k, cx, &mut stack));
     }
+    if let Some(ui) = d.model.windows.get(&Win::Main) {
+        stack.dialog(
+            "background-stop",
+            &ui.background,
+            |d| &mut d.model.windows.entry(Win::Main).or_default().background,
+            None,
+        );
+    }
     stack.mount(root.child(body))
 }
 

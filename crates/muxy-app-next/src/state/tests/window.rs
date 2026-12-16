@@ -249,3 +249,24 @@ fn undersized_saved_window_keeps_its_valid_dimension_and_position() {
     assert_eq!(launch.size, (muxy_ui_next::theme::MIN_WINDOW_SIZE.0, 750.0));
     assert_eq!(launch.position, Some((bounds.x, bounds.y)));
 }
+
+#[test]
+fn launch_explains_terminals_macos_ended_after_quit() {
+    let mut fake = stub_boot(empty());
+    fake.boot.stopped_in_background = true;
+    let mut h = Harness::new(fake).into_headless((900.0, 600.0), rune::Env::default());
+    h.frame(Duration::ZERO);
+    assert!(h.rt.state.model.windows[&Win::Main].modal());
+    h.key(rune::KeyEvent {
+        key: rune::Key::Escape,
+        mods: rune::Mods::default(),
+    });
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.windows[&Win::Main].modal());
+}
+
+#[test]
+fn launch_stays_quiet_when_terminals_kept_running() {
+    let h = Harness::new(stub_boot(empty()));
+    assert!(!h.desktop.model.windows[&Win::Main].modal());
+}

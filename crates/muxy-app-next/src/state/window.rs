@@ -4,9 +4,11 @@ use muxy_app_core::settings::CloseBehavior;
 use muxy_app_core::{PaneId, ProjectStatus, ServerId, Tab, TabId, TabWindowId};
 use muxy_desktop_core::boot::CloseCheckId;
 use muxy_protocol::{SessionId, SessionStatus};
+use muxy_ui_next::{Dialog, DialogAnswer, DialogState, tr};
 
-use super::messages::{Changed, Effect, WindowCmd};
+use super::messages::{Changed, Effect, Msg, WindowCmd};
 use super::{Effects, S};
+use crate::desktop::{Desktop, dispatch};
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub(crate) enum Win {
@@ -33,6 +35,7 @@ pub(super) struct CloseRequest {
 
 #[derive(Default)]
 pub(crate) struct WindowUi {
+    pub(crate) background: DialogState<Desktop>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],
     pub(super) next_dialog: u64,
     pub(super) prompts: VecDeque<(DialogId, super::projects::Prompt)>,
@@ -86,6 +89,12 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
                 out.push(Effect::save_soon());
             }
         }
+        WindowCmd::BackgroundAnswer(open) => {
+            if open {
+                out.push(Effect::OpenLoginItems);
+            }
+            return Changed::Focus;
+        }
         WindowCmd::Close => {
             s.windows.remove(&win);
             out.extend([Effect::save(), Effect::RedrawShared]);
@@ -111,8 +120,27 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Effects) {
 }
 
 impl WindowUi {
+    pub(super) fn explain_background_stop(&mut self) -> Result<(), String> {
+        let prompt = Dialog::confirm(
+            tr!("Allow Muxy to Run in the Background?"),
+            tr!(
+                "macOS ended your terminals when Muxy quit, because Muxy isn't allowed to run in the background. To keep them running, allow Muxy to run in the background in Login Items settings."
+            ),
+            tr!("Open Login Items"),
+            tr!("Not Now"),
+        );
+        self.background.open(prompt, |d, answer, tx| {
+            let open = matches!(answer, DialogAnswer::Chosen { index: 0, .. });
+            dispatch(
+                d,
+                Msg::Window(Win::Main, WindowCmd::BackgroundAnswer(open)),
+                tx,
+            );
+        })
+    }
+
     pub(super) fn modal(&self) -> bool {
-        self.overlay.is_some() || !self.prompts.is_empty()
+        self.overlay.is_some() || self.hides_overlay_webviews()
     }
 
     pub(super) fn focused_pane(&self) -> Option<PaneId> {
@@ -132,7 +160,7 @@ impl WindowUi {
         self.modal() || self.composer == Some(Composer::Floating)
     }
     pub(super) fn hides_overlay_webviews(&self) -> bool {
-        !self.prompts.is_empty()
+        self.background.is_open() || !self.prompts.is_empty()
     }
     pub(super) fn hides_spinners(&self) -> bool {
         self.overlay == Some(Overlay::Unmarked) || self.composer == Some(Composer::Floating)

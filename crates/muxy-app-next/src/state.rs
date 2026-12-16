@@ -42,7 +42,7 @@ pub(crate) struct S {
     proxy: Option<ProxySettings>,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
-    _stopped_in_background: bool,
+    stopped_in_background: bool,
     _show_onboarding: bool,
     servers: BTreeMap<ServerId, Server>,
     pending: HashMap<PaneId, Pending>,
@@ -137,7 +137,7 @@ impl S {
             proxy,
             fresh_launch: boot.fresh,
             _composer: boot.composer,
-            _stopped_in_background: boot.stopped_in_background,
+            stopped_in_background: boot.stopped_in_background,
             _show_onboarding: boot.show_onboarding,
             servers: BTreeMap::from([(ServerId::local(), local)]),
             pending: HashMap::new(),
@@ -228,6 +228,15 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     );
     match msg {
         Msg::Start => {
+            if std::mem::take(&mut s.stopped_in_background)
+                && let Err(error) = s
+                    .windows
+                    .entry(Win::Main)
+                    .or_default()
+                    .explain_background_stop()
+            {
+                s.fail(error, out);
+            }
             s.sync_visible(out);
             out.push(Effect::save());
             out.push(Effect::diagnostics_timer());

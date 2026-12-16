@@ -40,12 +40,15 @@ fn boot(state: AppState, servers: Vec<ServerEntry>, profile: &Path, requests: Re
 #[cfg(feature = "tooling")]
 pub(crate) fn tooling_boot() -> Result<Boot, AppError> {
     let profile = muxy_desktop_core::test_support::directory();
-    let state = if std::env::var_os("MUXY_RESTORE_FIXTURE").is_some() {
+    let fixture = std::env::var("MUXY_RESTORE_FIXTURE");
+    let state = if fixture.is_ok() {
         restore_fixture()?
     } else {
         AppState::bootstrap()?
     };
-    Ok(boot(state, Vec::new(), &profile, Requests::default()))
+    let mut boot = boot(state, Vec::new(), &profile, Requests::default());
+    boot.stopped_in_background = fixture.as_deref() == Ok("background");
+    Ok(boot)
 }
 
 pub(crate) fn restore_fixture() -> Result<AppState, AppError> {

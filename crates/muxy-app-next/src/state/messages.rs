@@ -56,6 +56,7 @@ impl Msg {
 pub(crate) enum WindowCmd {
     Activate(bool),
     Bounds(WindowBounds),
+    BackgroundAnswer(bool),
     Close,
 }
 
@@ -84,6 +85,7 @@ pub(super) enum Effect {
     CreateFolder(Win, PathBuf),
     Copy(String),
     Reveal(PathBuf),
+    OpenLoginItems,
     Save(Edit),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
