@@ -35,7 +35,7 @@ impl State {
                 .disabled(true)
                 .inert()
                 .layer_opacity(DISABLED_OPACITY),
-            Self::Busy => control.disabled(true).inert().child(
+            Self::Busy => control.busy(true).disabled(true).inert().child(
                 overlay()
                     .center()
                     .radius(k.radius.sm)
