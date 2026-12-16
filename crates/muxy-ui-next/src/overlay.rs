@@ -61,9 +61,21 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
     fn dropdown(&mut self, field: Field<'_>, build: impl FnOnce(&Kit, &mut Vec<El>) -> El) -> El {
         let m = self.k.ext::<Metrics>();
         let start = self.layer.len();
-        let trigger = build(self.k, &mut self.layer)
-            .radius(self.k.radius.md)
-            .border(m.stroke(), self.k.c.border_base)
+        let mut kit = self.k.clone();
+        kit.c.text_faint = kit.c.text_muted;
+        kit.c.border_focus = rune::Color::TRANSPARENT;
+        let edge = if field.error.is_some() {
+            kit.c.danger.fg
+        } else {
+            kit.c.border_base
+        };
+        let trigger = build(&kit, &mut self.layer)
+            .child(
+                crate::controls::overlay()
+                    .radius(kit.radius.md)
+                    .border(m.stroke(), edge),
+            )
+            .radius(kit.radius.md)
             .focus_visible_within_ring(m.focus_width(), m.space_2(), self.k.c.border_focus);
         if matches!(field.state, crate::State::Busy | crate::State::Disabled) {
             self.layer.truncate(start);
@@ -102,6 +114,8 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
                 .match_trigger_width()
                 .max_height(k.ext::<Metrics>().picker_height())
                 .build(k, layer)
+                .focus_group()
+                .tab_always(true)
         })
     }
 

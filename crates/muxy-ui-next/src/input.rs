@@ -148,7 +148,27 @@ impl<S: 'static> TextInput<S> {
         }
     }
 
-    pub fn build(mut self, k: &Kit) -> El {
+    pub fn in_field(mut self, k: &Kit, field: crate::Field<'_>) -> El {
+        let error = self.error.take();
+        let field = crate::Field {
+            error: field.error.or(error.as_deref()),
+            ..field
+        };
+        let invalid = field.error.is_some();
+        self.input = self
+            .input
+            .label(field.label)
+            .required(field.required)
+            .invalid(invalid);
+        field.build(k, self.render(k, invalid))
+    }
+
+    pub fn build(self, k: &Kit) -> El {
+        let invalid = self.error.is_some();
+        self.render(k, invalid)
+    }
+
+    fn render(mut self, k: &Kit, invalid: bool) -> El {
         let m = k.ext::<Metrics>();
         let c = k.c;
         if let Some(icon) = self.icon {
@@ -171,7 +191,7 @@ impl<S: 'static> TextInput<S> {
             .height(m.control())
             .on_edit(move |s| access(s))
             .build(&kit);
-        let field = chrome(k, field, self.state, self.focused, self.error.is_some());
+        let field = chrome(k, field, self.state, self.focused, invalid);
         let mut group = col()
             .key(self.key)
             .busy(self.state == State::Busy)

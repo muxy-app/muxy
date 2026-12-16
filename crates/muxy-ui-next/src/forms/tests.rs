@@ -69,7 +69,7 @@ fn runtime() -> Runtime<Form> {
         (w.into(), h.into()),
         Env::default(),
     );
-    rt.set_tab_visits_controls(true);
+    rt.set_full_keyboard_access(false);
     rt.frame(0.0);
     rt
 }
@@ -138,12 +138,16 @@ fn number_field_clamps_steps_and_reverts_unparseable_input() {
     assert_eq!(rt.state.number.value(), Some(16.0));
     assert!(!rt.state.number.is_invalid());
     assert_eq!(rt.state.steps, [26.0, 16.0]);
-    rt.focus_by_role("slider", "Width");
-    rt.frame(0.0);
-    press(&mut rt, &[Key::Tab]);
-    rt.paste("-9");
-    press(&mut rt, &[Key::Enter]);
-    assert_eq!(rt.state.number.value(), Some(3.0));
+    for (text, expected) in [("-9", 3.0), ("17", 17.0)] {
+        rt.focus_by_role("slider", "Width");
+        rt.frame(0.0);
+        press(&mut rt, &[Key::Tab]);
+        rt.paste(text);
+        rt.frame(0.0);
+        press(&mut rt, &[Key::Enter]);
+        assert_eq!(rt.state.number.value(), Some(expected));
+        assert_eq!(rt.state.steps.last(), Some(&expected));
+    }
 }
 
 #[test]

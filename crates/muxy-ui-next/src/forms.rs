@@ -1,9 +1,11 @@
 use rune::{Chord, ChordKey, El, PhysicalInput, PhysicalKeyCode, Tx};
 use rune_kit::{
-    Kit, NumberFieldState,
-    headless::number_field::{parse_commit_number, round_to_decimals},
+    Kit, NumberFieldState, ShortcutRecorderState,
+    headless::{
+        number_field::{parse_commit_number, round_to_decimals},
+        shortcut::ShortcutStep,
+    },
 };
-use rune_kit::{ShortcutRecorderState, headless::shortcut::ShortcutStep};
 
 use crate::{Button, ButtonKind, Icon, Size, State, theme::Metrics, tr};
 
@@ -68,9 +70,11 @@ impl NumberRange {
         access: impl Fn(&mut S) -> &mut NumberFieldState + 'static,
         commit: impl Fn(&mut S, f64, &mut Tx) + 'static,
     ) -> El {
-        let rejected = state
+        let invalid = state.is_invalid();
+        let focused = state.is_focused();
+        let reverted = state
             .value()
-            .filter(|_| state.is_invalid() && parse_commit_number(state.text()).is_none());
+            .filter(|_| parse_commit_number(state.text()).is_none());
         let field = rune_kit::NumberField::new(state)
             .range(self.min..=self.max)
             .step(self.step)
@@ -80,7 +84,7 @@ impl NumberRange {
             .on_edit(access)
             .on_commit_tx(move |s, value, tx| {
                 if let Some(v) = value
-                    && value != rejected
+                    && value != reverted
                 {
                     commit(s, v, tx);
                 }
@@ -90,14 +94,7 @@ impl NumberRange {
             .height(k.ext::<Metrics>().control())
             .text_style(k.ty.body)
             .build(k);
-        crate::input::chrome(
-            k,
-            field,
-            State::Rest,
-            state.is_focused(),
-            state.is_invalid(),
-        )
-        .key(key)
+        crate::input::chrome(k, field, State::Rest, focused, invalid).key(key)
     }
 
     pub fn slider_field<S: 'static>(
@@ -111,14 +108,9 @@ impl NumberRange {
     ) -> El {
         let m = k.ext::<Metrics>();
         let commit = change.clone();
-        let number = self.number_field(
-            k,
-            &format!("{key}-number"),
-            label,
-            state,
-            access.clone(),
-            move |s, v, tx| commit(s, v, true, tx),
-        );
+        let submit = move |s: &mut S, v, tx: &mut Tx| commit(s, v, true, tx);
+        let number_key = format!("{key}-number");
+        let number = self.number_field(k, &number_key, label, state, access.clone(), submit);
         let v = state.value().unwrap_or(self.min);
         let slider = self.slider(k, key, label, v, move |s, v, done, tx| {
             access(s).set_value(Some(v));
@@ -271,16 +263,9 @@ impl ShortcutRecorder {
                     }
                 }
             });
-        let error = tr!("Unsupported key");
-        if self.capture.rejection().is_some() {
-            Field {
-                error: Some(&error),
-                ..field
-            }
-            .build(k, button)
-        } else {
-            field.build(k, button)
-        }
+        let rejection = self.capture.rejection().map(|_| tr!("Unsupported key"));
+        let error = rejection.as_deref().or(field.error);
+        Field { error, ..field }.build(k, button)
     }
 }
 
@@ -317,13 +302,17 @@ impl PathPicker {
             .press_on_return()
             .on_press(move |_: &mut S, tx: &mut Tx| {
                 let reply = answer.clone();
+                let options = options.clone();
+                if matches!(self, Self::Files) {
+                    return tx.open_files(options, reply);
+                }
                 let single = move |s: &mut S, result: rune::FileDialogResult, tx: &mut Tx| {
                     reply(s, result.map(|path| path.map(|p| vec![p])), tx);
                 };
-                match self {
-                    Self::File => tx.open_file(options.clone(), single),
-                    Self::Folder => tx.open_folder(options.clone(), single),
-                    Self::Files => tx.open_files(options.clone(), answer.clone()),
+                if matches!(self, Self::Folder) {
+                    tx.open_folder(options, single);
+                } else {
+                    tx.open_file(options, single);
                 }
             });
         field.build(k, button)
