@@ -5035,6 +5035,7 @@ dependencies = [
 name = "muxy-ui-next"
 version = "2.0.0-beta-0"
 dependencies = [
+ "muxy-core",
  "rune",
  "rune-kit",
 ]

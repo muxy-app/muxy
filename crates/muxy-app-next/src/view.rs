@@ -1,6 +1,5 @@
 use muxy_app_core::PaneId;
-use muxy_core::tr;
-use muxy_ui_next::{GRID_CELL, project_list as list};
+use muxy_ui_next::{GRID_CELL, project_list as list, tr};
 use rune::{Cx, El, ScrollSpec, col, grid, text};
 
 use crate::desktop::{Desktop, PanePaint};

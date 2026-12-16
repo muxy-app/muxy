@@ -28,7 +28,7 @@ muxy-desktop-core = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core
 muxy-app = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-desktop-core", "muxy-ui"]
 muxy-ui = ["muxy-core", "muxy-desktop-core"]
 muxy-app-next = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-desktop-core", "muxy-ui-next"]
-muxy-ui-next = []
+muxy-ui-next = ["muxy-core"]
 muxy-mobile = ["muxy-client", "muxy-protocol"]
 
 [workspace.metadata.architecture.allowed-dev-dependencies]

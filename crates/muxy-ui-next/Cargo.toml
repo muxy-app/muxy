@@ -11,6 +11,7 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+muxy-core = { path = "../muxy-core" }
 rune.workspace = true
 rune-kit.workspace = true
 
