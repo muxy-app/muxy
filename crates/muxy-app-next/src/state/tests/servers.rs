@@ -279,6 +279,13 @@ fn reconnect_uses_the_known_catalog_and_rejects_pages_older_than_the_last_change
 fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_server() {
     use rune::{ClipboardContent as Clip, ClipboardImage, Mods, PhysicalInput};
     let (h, id, _, pane) = attached_pair();
+    let roots = super::super::remote::Roots::new(&h.desktop.model, id);
+    let path = "/home/dev/api/src/main.rs";
+    assert_eq!(
+        roots.locate(path.as_ref()),
+        Some((h.current().id, "src/main.rs".into()))
+    );
+    assert!(roots.locate("/etc/hosts".as_ref()).is_none());
     let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
     h.rt.window_focus(true);
     h.frame(Duration::ZERO);
@@ -295,10 +302,10 @@ fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_serve
         h.frame(Duration::ZERO);
     }
     input::runtime(&mut h).directory = Some("/home/dev/api".into());
-    let Some(Screen::Live(_, t)) = &mut input::runtime(&mut h).screen else {
+    let Some(Screen::Live(_, terminal)) = &mut input::runtime(&mut h).screen else {
         unreachable!()
     };
-    t.grid.rows[0] = vec![run("README")];
+    terminal.grid.rows[0] = vec![run("README")];
     h.rt.physical_input(PhysicalInput::Modifiers(Mods::CMD));
     h.rt.pointer_move(x + 2.0, y + 2.0);
     h.frame(Duration::ZERO);
@@ -317,5 +324,5 @@ fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_serve
     );
     h.post(Msg::Uploaded(pane, owner, paths()));
     h.frame(Duration::ZERO);
-    assert!(sent().any(|w| matches!(w,Work::Input(_,v) if v==b"'/remote/a b'")));
+    assert!(sent().any(|w| matches!(w, Work::Input(_, bytes) if bytes == b"'/remote/a b'")));
 }
