@@ -247,7 +247,9 @@ impl S {
             }
             Action::Sort(order) => self.settings.appearance.sidebar_project_order = order,
             Action::Worktrees(id) => {
-                if !self.settings.appearance.hidden_worktrees.remove(&id) {
+                if self.settings.appearance.hidden_worktrees.remove(&id) {
+                    self.scan(id, out);
+                } else {
                     self.settings.appearance.hidden_worktrees.insert(id);
                     self.sidebar.expanded.remove(&id);
                     if self
@@ -257,8 +259,6 @@ impl S {
                     {
                         out.push(select(id));
                     }
-                } else {
-                    self.scan(id, out);
                 }
             }
             Action::Expand(id) if !previous.sidebar_expanded => {

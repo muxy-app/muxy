@@ -143,23 +143,13 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
 }
 
 fn folder_label(s: &S, project: &Project) -> (Cow<'static, str>, String) {
-    let home = if project.server_id.is_local() {
-        muxy_core::paths::home_dir().ok()
-    } else {
-        s.state.server_home_directory(project.server_id)
-    };
-    let path = &project.directory;
-    let display = home.map_or_else(
-        || path.clone(),
-        |home| muxy_core::paths::shorten_home(path, &home),
-    );
-    let display = display.to_string_lossy();
-    let label = tr!("Folder: %@", display.as_ref());
+    let display = s.picker_path(project.id, &project.directory);
+    let label = tr!("Folder: %@", &display);
     let count = display.chars().count();
     let short = if count > 40 {
         format!("…{}", display.chars().skip(count - 39).collect::<String>())
     } else {
-        display.into_owned()
+        display
     };
     (label, short)
 }
@@ -296,7 +286,7 @@ fn route(
         return chip.disabled(true).cursor(Cursor::Default);
     }
     chip.on_press(move |d: &mut Desktop, tx: &mut Tx| {
-        dispatch(d, Msg::git_route(key, name.clone()), tx)
+        dispatch(d, Msg::git_route(key, name.clone()), tx);
     })
 }
 
@@ -467,72 +457,45 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
     };
     let can_run =
         enabled && summary.branch.is_some() && summary.conflicted == 0 && summary.changed > 0;
+    let item = |key, icon, label: &str, name: &str, color| {
+        route(k, key, icon, label, name, color, enabled)
+    };
     let muted = k.c.text_muted;
-    let ai = |commit| {
-        let (key, provider, name) = if commit {
-            ("ai-commit-status", "ai-commit-provider", tr!("Commit"))
-        } else {
-            (
-                "ai-create-pr-status",
-                "ai-create-pr-provider",
-                tr!("Create PR"),
-            )
-        };
+    let ai = |key, provider, name: Cow<'_, str>| {
         let choose = tr!("Choose Provider for %@", name.as_ref());
         let action = route(k, key, Icon::Sparkles, &name, &name, muted, can_run);
-        let arrow = route(
-            k,
-            provider,
-            Icon::ChevronDown,
-            "",
-            &choose,
-            k.c.icon_muted,
-            enabled,
-        );
-        row()
-            .h_full()
-            .items_center()
-            .shrink()
-            .child(action)
-            .child(arrow)
+        let arrow = item(provider, Icon::ChevronDown, "", &choose, k.c.icon_muted);
+        row().h_full().items_center().child(action).child(arrow)
     };
     let title = tr!("Branch: %@", &branch);
-    let branch = route(
-        k,
-        "git-branch-status",
-        Icon::GitBranch,
-        &branch,
-        &title,
-        muted,
-        enabled,
-    );
+    let branch = item("git-branch-status", Icon::GitBranch, &branch, &title, muted);
     let title = tr!("Git Changes: %@", changes.as_ref());
-    let changes = route(
-        k,
+    let changes = item(
         "git-changes-status",
         Icon::ArrowUpDown,
         &changes,
         &title,
         color,
-        enabled,
     );
-    for item in [branch, changes, ai(true)] {
+    let commit = ai("ai-commit-status", "ai-commit-provider", tr!("Commit"));
+    for item in [branch, changes, commit] {
         left = left.child(divider(k)).child(item);
     }
     if let Some(label) = &s.status.progress {
-        return left
-            .child(divider(k))
-            .child(muxy_ui_next::spinner(k, Size::Compact, k.c.text_accent))
-            .child(
-                Text::Caption
-                    .truncated(k, label)
-                    .key("git-progress")
-                    .shrink(),
-            );
+        let busy = muxy_ui_next::spinner(k, Size::Compact, k.c.text_accent);
+        let text = Text::Caption
+            .truncated(k, label)
+            .key("git-progress")
+            .shrink();
+        return left.child(divider(k)).child(busy).child(text);
     }
     let item = match &s.status.pr {
         None => return left,
-        Some(Ok(None)) => ai(false),
+        Some(Ok(None)) => ai(
+            "ai-create-pr-status",
+            "ai-create-pr-provider",
+            tr!("Create PR"),
+        ),
         Some(Err(())) => {
             let tip = tr!(
                 "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."
@@ -560,22 +523,13 @@ fn pull_request(k: &Kit, pr: &muxy_protocol::GitPullRequest) -> El {
             k.c.text_accent,
         )
     };
-    let color = if pr.state == "OPEN" {
-        color
-    } else {
-        k.c.text_muted
-    };
-    let mut label = tr!("PR #%lld", pr.number).into_owned();
+    let mut name = tr!("PR #%lld", pr.number).into_owned();
     if let Some(checks) = suffix {
-        label = format!("{label} · {checks}");
+        name = format!("{name} · {checks}");
     }
-    route(
-        k,
-        "git-pr-status",
-        Icon::GitBranch,
-        &label,
-        &label,
-        color,
-        true,
-    )
+    if pr.state != "OPEN" {
+        name = format!("{name} · {}", pr.state);
+    }
+    let key = "git-pr-status";
+    route(k, key, Icon::GitBranch, &name, &name, color, true)
 }

@@ -280,17 +280,8 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
-            (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked))
-                if self.server(q.0).is_some_and(|s| s.ready()) =>
-            {
-                let super::git::Confirmation(_, _, id, mut action, next) = *q;
-                if let muxy_protocol::GitAction::Worktree(intent) = &mut action {
-                    if !matches!(a, Answer::Checked) {
-                        intent.options = None;
-                    }
-                    self.leave_child(id, out);
-                }
-                self.git(id, action, next, out);
+            (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked)) => {
+                self.approve_git(*q, matches!(a, Answer::Checked), out);
             }
             (Prompt::NewWorkspace(project), Answer::Name(name)) => {
                 super::transact(out, Then::Changed, move |s| {

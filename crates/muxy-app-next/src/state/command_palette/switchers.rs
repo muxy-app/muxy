@@ -132,24 +132,14 @@ impl S {
         None
     }
 
-    pub(in crate::state) fn picker_path(
-        &self,
-        project: ProjectId,
-        path: &std::path::Path,
-    ) -> String {
-        self.state
-            .project_server(project)
-            .and_then(|id| self.state.server_home_directory(id))
-            .map_or_else(
-                || path.display().to_string(),
-                |home| {
-                    muxy_core::paths::shorten_home(path, &home)
-                        .display()
-                        .to_string()
-                },
-            )
+    pub(crate) fn picker_path(&self, id: ProjectId, path: &std::path::Path) -> String {
+        let home = self
+            .state
+            .project_server(id)
+            .and_then(|s| self.state.server_home_directory(s));
+        let short = home.map(|h| muxy_core::paths::shorten_home(path, &h));
+        short.as_deref().unwrap_or(path).display().to_string()
     }
-
     pub(super) fn session_rows(&self, project: ProjectId) -> Vec<PickerRow> {
         self.available_sessions(project)
             .map(|s| {
@@ -181,26 +171,17 @@ impl S {
     pub(super) fn worktree_rows(&self, parent: ProjectId) -> Vec<PickerRow> {
         let current = self.state.current_project_id();
         let a = &self.settings.appearance;
-        let mut projects: Vec<_> = self
+        let root = self.state.project(parent).into_iter();
+        let children = self
             .state
-            .project(parent)
-            .into_iter()
-            .chain(
-                self.state
-                    .projects()
-                    .iter()
-                    .filter(|p| p.parent_id == Some(parent)),
-            )
-            .collect();
+            .projects()
+            .iter()
+            .filter(|p| p.parent_id == Some(parent));
+        let mut projects: Vec<_> = root.chain(children).collect();
         if a.worktree_recent_order {
             projects.sort_by_key(|p| {
-                (
-                    Some(p.id) != current,
-                    a.worktree_recent
-                        .iter()
-                        .position(|&id| p.id == id)
-                        .unwrap_or(usize::MAX),
-                )
+                let index = a.worktree_recent.iter().position(|&id| p.id == id);
+                (Some(p.id) != current, index.unwrap_or(usize::MAX))
             });
         }
         projects
@@ -284,12 +265,8 @@ impl S {
                 Msg::Project(win, ProjectCmd::Remove(id))
             }
             Id::RemoveProject => {
-                self.git(
-                    id,
-                    GitAction::InspectRemoval,
-                    crate::state::git::Next::Inspect(win, false),
-                    out,
-                );
+                let next = crate::state::git::Next::Inspect(win, false);
+                self.git(id, GitAction::InspectRemoval, next, out);
                 self.palette_event(win, None, out);
                 return;
             }

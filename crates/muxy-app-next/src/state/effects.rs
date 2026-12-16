@@ -346,6 +346,7 @@ impl Runner {
     }
 
     fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
+        let settings_path = || self.state_path.with_file_name("settings.toml");
         match effect {
             Effect::StartWorker(epoch, entry) => {
                 let result = self
@@ -374,19 +375,10 @@ impl Runner {
             Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
             Effect::SaveWorktrees => {
-                return opened(
-                    model
-                        .settings
-                        .save_worktrees(&self.state_path.with_file_name("settings.toml")),
-                );
+                return opened(model.settings.save_worktrees(&settings_path()));
             }
             Effect::SaveQuickTheme => {
-                return opened(
-                    model
-                        .settings
-                        .quick_terminal
-                        .save(&self.state_path.with_file_name("settings.toml")),
-                );
+                return opened(model.settings.quick_terminal.save(&settings_path()));
             }
             Effect::FocusField(key) => tx.focus(key, false),
             Effect::Copy(text) => tx.copy(text),
@@ -429,11 +421,10 @@ impl Runner {
             }
             Effect::CreateFolder(win, path) => return self.create_folder(win, path),
             Effect::Appearance(previous) => {
+                let appearance = &model.settings.appearance;
                 return opened(
-                    model
-                        .settings
-                        .appearance
-                        .save_changes(&previous, &self.state_path.with_file_name("settings.toml"))
+                    appearance
+                        .save_changes(&previous, &settings_path())
                         .map(drop),
                 );
             }

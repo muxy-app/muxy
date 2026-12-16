@@ -328,7 +328,7 @@ impl S {
                 runtime.exit = None;
             }
         }
-        self.pending_git.retain(|_, p| p.epoch.server != id);
+        self.pending_git.retain(|_, p| p.0.server != id);
         self.select_child.take_if(|v| v.0.server == id);
         for ui in self.windows.values_mut() {
             ui.prompts

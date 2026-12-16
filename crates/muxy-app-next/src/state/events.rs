@@ -41,7 +41,7 @@ impl S {
                 }
             }
             Update::Git { request, result } if server.ready() => {
-                self.git_reply(epoch, request, result, out)
+                self.git_reply(epoch, request, result, out);
             }
             Update::ProjectLayouts { .. } | Update::ProjectLayout { .. } if server.ready() => {
                 self.layout_update(epoch, update, out);

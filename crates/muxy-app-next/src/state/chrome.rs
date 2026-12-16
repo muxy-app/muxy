@@ -194,6 +194,11 @@ pub(crate) struct Status {
 
 const PR: GitAction = GitAction::PullRequest(GitPullRequestAction::Info);
 
+impl Epoch {
+    pub(super) fn git(self, project: ProjectId, action: GitAction) -> Effect {
+        self.send(Work::Git(GitRequest { project, action }))
+    }
+}
 impl Status {
     pub(super) fn update(&mut self, epoch: Epoch, update: Update, out: &mut Effects) {
         match update {
@@ -221,10 +226,7 @@ impl Status {
             return;
         }
         self.loading = true;
-        out.push(epoch.send(Work::Git(GitRequest {
-            project,
-            action: GitAction::Summary,
-        })));
+        out.push(epoch.git(project, GitAction::Summary));
     }
 
     pub(super) fn git(
@@ -247,10 +249,7 @@ impl Status {
                 self.non_repository = self.owner.filter(|_| summary.is_none()).map(|o| o.1);
                 self.summary = summary;
                 if self.summary.is_some() && !self.dirty {
-                    out.push(epoch.send(Work::Git(GitRequest {
-                        project,
-                        action: PR,
-                    })));
+                    out.push(epoch.git(project, PR));
                     out.push(Effect::RedrawShared);
                     return;
                 }
@@ -270,14 +269,10 @@ impl Status {
 
 impl S {
     pub(super) fn sync_status(&mut self, out: &mut Effects) {
-        let owner = self.state.current_project().and_then(|p| {
-            let server = self.servers.get(&p.server_id)?;
-            (server.ready()
-                && server.catalog.restore.is_none()
-                && self.state.project_intents(p.server_id).is_empty()
-                && p.status() == ProjectStatus::Available)
-                .then(|| (server.epoch(p.server_id), p.id))
-        });
+        let owner = self
+            .state
+            .current_project_id()
+            .and_then(|id| self.repository(id).map(|e| (e, id)));
         if self.status.owner == owner {
             return;
         }
@@ -291,10 +286,7 @@ impl S {
         };
         if let Some((epoch, project)) = owner {
             out.push(epoch.send(Work::ProjectLayouts { project, request }));
-            out.push(epoch.send(Work::Git(GitRequest {
-                project,
-                action: GitAction::Watch,
-            })));
+            out.push(epoch.git(project, GitAction::Watch));
             self.status.refresh(epoch, project, out);
         }
     }
@@ -307,14 +299,17 @@ impl S {
             self.status.pr = None;
             self.status.revision = self.status.revision.wrapping_add(1);
             self.status.loading = true;
-            out.push(epoch.send(Work::Git(GitRequest {
-                project,
-                action: PR,
-            })));
+            out.push(epoch.git(project, PR));
             out.push(Effect::RedrawShared);
         }
     }
 
+    pub(super) fn repository(&self, id: ProjectId) -> Option<Epoch> {
+        let (epoch, p) = self.project_target(id)?;
+        let server = self.servers.get(&p.server_id)?;
+        (server.catalog.restore.is_none() && self.state.project_intents(p.server_id).is_empty())
+            .then_some(epoch)
+    }
     pub(crate) fn tracks_worktrees(&self, id: ProjectId) -> bool {
         !self.state.server_requires_project(id)
             && (self.status.non_repository != Some(id)

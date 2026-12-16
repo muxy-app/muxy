@@ -1,5 +1,4 @@
 use super::{Effect, Effects, Epoch, Msg, ProjectId, S, ServerId, Then, transact};
-use muxy_app_core::ProjectStatus;
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{
     ErrorCode, GitWorktree, OperationId, ServerPath, WorktreeAction, WorktreeIntent,
@@ -62,14 +61,12 @@ fn listed(w: &GitWorktree) -> bool {
 
 impl S {
     pub(super) fn scan_all(&mut self, id: ServerId, out: &mut Effects) {
-        for root in self
+        let roots = self
             .state
             .projects()
             .iter()
-            .filter(|p| p.server_id == id && p.parent_id.is_none())
-            .map(|p| p.id)
-            .collect::<Vec<_>>()
-        {
+            .filter(|p| p.server_id == id && p.parent_id.is_none());
+        for root in roots.map(|p| p.id).collect::<Vec<_>>() {
             self.scan(root, out);
         }
     }
@@ -79,31 +76,21 @@ impl S {
             return;
         };
         let root = p.parent_id.unwrap_or(project);
-        let id = p.server_id;
-        if !self.trees_visible(root) || !self.state.project_intents(id).is_empty() {
-            return;
-        }
-        let Some(parent) = self
-            .state
-            .project(root)
-            .filter(|p| p.status() == ProjectStatus::Available)
-        else {
+        let Some(epoch) = self.repository(root).filter(|_| self.trees_visible(root)) else {
             return;
         };
-        let Some(server) = self
-            .servers
-            .get_mut(&id)
-            .filter(|s| s.ready() && s.catalog.identified && s.catalog.restore.is_none())
-        else {
+        let Some(parent) = self.state.project(root) else {
             return;
         };
-        if let Some(again) = server.catalog.scans.get_mut(&root) {
-            *again = true;
-            return;
-        }
-        server.catalog.scans.insert(root, false);
-        let epoch = server.epoch(id);
+        let id = epoch.server;
         let path = parent.directory.clone();
+        let Some(server) = self.server(epoch).filter(|s| s.catalog.identified) else {
+            return;
+        };
+        if server.catalog.scans.insert(root, false).is_some() {
+            server.catalog.scans.insert(root, true);
+            return;
+        }
         let children = self
             .state
             .projects()
@@ -111,15 +98,12 @@ impl S {
             .filter(|p| p.parent_id == Some(root) && p.tabs.is_empty())
             .map(|p| (p.id, p.directory.clone()))
             .collect();
-        out.push(Effect::Files(
-            epoch,
-            Box::new(move |client| {
-                let prune = client
-                    .map(|c| reconcile(&c, id.is_local(), (root, path), children))
-                    .unwrap_or_default();
-                Some(Msg::Scanned(epoch, root, prune))
-            }),
-        ));
+        let scan = move |c: &Client| reconcile(c, id.is_local(), (root, path), children);
+        let done = move |client: Result<Client, String>| {
+            let prune = client.as_ref().map(scan).unwrap_or_default();
+            Some(Msg::Scanned(epoch, root, prune))
+        };
+        out.push(Effect::Files(epoch, Box::new(done)));
     }
 
     pub(super) fn scanned(
@@ -140,10 +124,8 @@ impl S {
             self.scan(root, out);
         } else if self.trees_visible(root) && !prune.is_empty() {
             transact(out, Then::Project(None), move |s| {
-                for (id, path) in prune
-                    .into_iter()
-                    .take(s.project_intent_capacity(epoch.server))
-                {
+                let capacity = s.project_intent_capacity(epoch.server);
+                for (id, path) in prune.into_iter().take(capacity) {
                     if s.project(id).is_some_and(|p| {
                         p.server_id == epoch.server
                             && p.parent_id == Some(root)
