@@ -790,3 +790,22 @@ fn late_creations_after_disconnect_are_bound_or_discarded_on_reconnect() {
         }
     }
 }
+
+#[test]
+fn answering_a_close_prompt_during_a_failed_quit_allows_another_close() {
+    for answer in [Answer::Confirm, Answer::Cancel] {
+        let (state, pane) = terminal();
+        let mut h = ready(state, &[42]);
+        h.session(Close(pane));
+        h.check_running();
+        h.session(SessionCmd::Quit);
+        h.answer(answer);
+        h.fail_next_save();
+        h.local(Update::Flushed);
+        assert_eq!(h.state().pane_session(pane), Some((LOCAL, session(42))));
+        h.session(Close(pane));
+        h.check_running();
+        h.answer(Answer::Confirm);
+        assert!(discarded(&mut h, session(42)));
+    }
+}

@@ -193,9 +193,6 @@ impl S {
         let Some((_, prompt)) = ui.prompt.take_if(|(id, _)| *id == key) else {
             return;
         };
-        if self.quitting != Quitting::Idle {
-            return;
-        }
         match (prompt, answer) {
             (Prompt::Close, answer) => {
                 if let Some(r) = self
@@ -206,6 +203,7 @@ impl S {
                     self.confirmed(r, out);
                 }
             }
+            _ if self.quitting != Quitting::Idle => {}
             (Prompt::Create(path), Answer::Confirm) => {
                 out.push(Effect::CreateFolder(win, path));
             }
