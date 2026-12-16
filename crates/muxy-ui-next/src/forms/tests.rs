@@ -9,6 +9,7 @@ struct Form {
     select: SelectState,
     combo: ComboboxState,
     value: String,
+    steps: Vec<f64>,
 }
 
 fn runtime() -> Runtime<Form> {
@@ -33,7 +34,23 @@ fn runtime() -> Runtime<Form> {
             let combo = Combobox::new("font", &s.combo, &fonts, |s: &mut Form| &mut s.combo)
                 .on_choose(|s, id, _| s.value = id.into());
             let root = root.child(stack.combobox(Field::new("Font"), combo));
-            stack.mount(root)
+            let range = NumberRange {
+                min: 3.0,
+                max: 26.0,
+                step: 10.0,
+            };
+            let v = s.steps.last().copied().unwrap_or(range.min);
+            stack.mount(root.child(range.slider(
+                &k,
+                "width",
+                "Width",
+                v,
+                |s: &mut Form, v, done, _| {
+                    if done {
+                        s.steps.push(v);
+                    }
+                },
+            )))
         },
         (w.into(), h.into()),
         Env::default(),
@@ -70,4 +87,21 @@ fn combobox_confirms_the_filtered_row() {
     press(&mut rt, &[Key::Down, Key::Enter]);
     assert_eq!(rt.state.value, "Mono Light");
     assert!(!rt.state.combo.is_open());
+}
+
+#[test]
+fn slider_commits_steps_from_minimum_and_reaches_unaligned_maximum() -> Result<(), &'static str> {
+    let mut rt = runtime();
+    rt.update(|_, tx| tx.focus("width", true));
+    rt.frame(0.0);
+    press(&mut rt, &[Key::Right, Key::End, Key::Home]);
+    let ([x, y, w, h], _) = rt.presented("width").ok_or("missing slider")?;
+    rt.pointer_down(x + w * 0.4, y + h / 2.0);
+    rt.frame(0.0);
+    rt.pointer_move(x + w * 0.7, y + h / 2.0);
+    rt.frame(0.0);
+    rt.pointer_up(x + w * 0.7, y + h / 2.0);
+    rt.frame(0.0);
+    assert_eq!(rt.state.steps, [13.0, 26.0, 3.0, 23.0], "{x} {y} {w} {h}");
+    Ok(())
 }

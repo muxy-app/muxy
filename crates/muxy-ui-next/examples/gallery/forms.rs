@@ -1,4 +1,4 @@
-use muxy_ui_next::{Field, OverlayStack, TextInput, theme::Metrics};
+use muxy_ui_next::{Field, NumberRange, OverlayStack, TextInput, theme::Metrics};
 use rune::{El, TextEdit, col};
 
 use super::Gallery;
@@ -7,6 +7,7 @@ use rune_kit::{Combobox, ComboboxOption, ComboboxState, Select, SelectState};
 #[derive(Default)]
 pub(super) struct Samples {
     name: TextEdit,
+    size: Option<f64>,
     shell: String,
     font: Option<String>,
     select: SelectState,
@@ -48,10 +49,23 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     .current(s.forms.font.as_deref())
     .placeholder("System monospace")
     .on_choose(|s, id, _| s.forms.font = Some(id.into()));
+    let range = NumberRange {
+        min: 8.0,
+        max: 32.0,
+        step: 0.5,
+    };
+    let size = range.slider(
+        k,
+        "size",
+        "Font size",
+        s.forms.size.unwrap_or(14.0),
+        |s: &mut Gallery, v, _, _| s.forms.size = Some(v),
+    );
     let left = col()
         .grow(1.0)
         .gap(m.space_16())
-        .child(name.build(k, input));
+        .child(name.build(k, input))
+        .child(Field::new("Font size").build(k, size));
     let right = col()
         .grow(1.0)
         .gap(m.space_16())
