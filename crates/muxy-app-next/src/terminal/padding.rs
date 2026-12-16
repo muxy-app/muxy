@@ -173,6 +173,13 @@ fn extend(runs: &[Run], cols: u16, palette: &Palette) -> bool {
 impl Rows {
     pub(super) fn header_background(&self, size: Size, palette: &Palette) -> Option<Color> {
         let rows = &self.0[..self.0.len().min(usize::from(size.rows))];
+        if rows.iter().all(|row| {
+            row.runs.first().is_none_or(|r| {
+                r.width > 0 && !r.style.inverse && r.style.bg == muxy_protocol::Color::Default
+            })
+        }) {
+            return None;
+        }
         let mut counts = Vec::new();
         for row in rows {
             for col in [0, size.cols.saturating_sub(1)] {

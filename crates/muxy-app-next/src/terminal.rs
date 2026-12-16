@@ -205,6 +205,7 @@ struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
     header: Option<rune::Color>,
+    dimmed: bool,
     pictures: Vec<Picture>,
     marks: Vec<Marks>,
     frame: Option<Frame>,
@@ -221,6 +222,13 @@ pub(crate) struct PanePaint {
     cache: RefCell<Cache>,
 }
 
+impl Cache {
+    fn refresh_header(&mut self, size: Size) -> bool {
+        let header = self.rows.header_background(size, &self.appearance.palette);
+        std::mem::replace(&mut self.header, header) != header
+    }
+}
+
 impl PanePaint {
     pub(crate) fn new(size: Size, appearance: Rc<Appearance>) -> Self {
         Self {
@@ -231,6 +239,7 @@ impl PanePaint {
                 appearance,
                 rows: Rows::default(),
                 header: None,
+                dimmed: false,
                 pictures: Vec::new(),
                 marks: Vec::new(),
                 frame: None,
@@ -336,10 +345,7 @@ impl PanePaint {
                 |i, r| build(i, r, &Marks::default()),
             );
         }
-        let header = cache
-            .rows
-            .header_background(self.size, &cache.appearance.palette);
-        let changed = std::mem::replace(&mut cache.header, header) != header;
+        let changed = cache.refresh_header(self.size);
         self.region.invalidate() && !resized && !overlay_changed && !changed
     }
 
@@ -378,6 +384,7 @@ impl PanePaint {
         appearance: &Rc<Appearance>,
         frame: Frame,
         colors: [rune::Color; 2],
+        dimmed: bool,
     ) -> El {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
@@ -396,10 +403,11 @@ impl PanePaint {
             {
                 cache.builds += cache.rows.0.len();
             }
-            cache.header = cache.rows.header_background(self.size, &appearance.palette);
+            cache.refresh_header(self.size);
             self.region.invalidate();
         }
-        if cache.frame.replace(frame) != Some(frame) {
+        let focus_changed = std::mem::replace(&mut cache.dimmed, dimmed) != dimmed;
+        if cache.frame.replace(frame) != Some(frame) || focus_changed {
             self.region.invalidate();
         }
         self.region
@@ -417,6 +425,9 @@ impl PanePaint {
                     shift - shift.ceil(),
                     &cache.pictures,
                 );
+                if cache.dimmed {
+                    pane = pane.dim(muxy_ui_next::theme::terminal::UNFOCUSED_OPACITY);
+                }
                 if let Some(thumb) = d.model.scrollbar(key.1, colors) {
                     pane = pane.child(thumb);
                 }
@@ -469,6 +480,7 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env, k: &muxy_ui_next
             &appearance,
             frame,
             [k.c.text_faint, k.c.text_muted],
+            d.model.active(win).is_some_and(|active| active != id),
         ));
         if let Some(grid) = d.model.live_grid(id)
             && !d.model.scrolled(id)

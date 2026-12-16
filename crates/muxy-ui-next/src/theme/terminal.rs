@@ -5,7 +5,7 @@ use super::contrast::rgb8;
 pub const BLINK: std::time::Duration = std::time::Duration::from_millis(530);
 pub const SEARCH: [f32; 2] = [0.25, 0.65];
 const SELECTION: f32 = 0.35;
-pub const UNFOCUSED_DIM: f32 = 0.35;
+pub const UNFOCUSED_OPACITY: f32 = 0.65;
 pub const FAINT: f32 = 0.5;
 pub const BOLD: f32 = 700.0;
 

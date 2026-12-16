@@ -1,6 +1,6 @@
 use muxy_app_core::{Direction, Pane};
-use muxy_ui_next::{Size, theme::terminal::UNFOCUSED_DIM};
-use rune::{Color, Tx, el, memo, row_reverse};
+use muxy_ui_next::{Size, theme::terminal::UNFOCUSED_OPACITY};
+use rune::{Color, Tx, memo, row_reverse};
 
 use super::{
     Button, ButtonKind, Cx, Desktop, El, Icon, Kit, Metrics, Msg, PaneContent, PaneId, S, Tab,
@@ -40,7 +40,6 @@ pub(super) fn frame(
         .label(name)
         .w_full()
         .h_full()
-        .clip_rounded(0.0)
         .hover_group_pointer();
     if focused || zoomed {
         let state = match (focused, zoomed) {
@@ -51,7 +50,9 @@ pub(super) fn frame(
         frame = frame.description(state);
     }
     if animated {
-        frame = motion::Token::Standard.apply(frame, cx).motion_snaps();
+        frame = motion::Token::Standard
+            .apply(frame.clip_rounded(0.0), cx)
+            .motion_snaps();
     }
     let colors = d.paint.get(&(Win::Main, id)).map_or(
         [k.c.bg_base, k.c.text_base],
@@ -61,17 +62,7 @@ pub(super) fn frame(
     if terminal && d.model.settings.appearance.pane_headers {
         body = body.child(header(&d.model, k, tab, pane, colors, focused));
     }
-    body = body.child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
-    if !focused && active.is_some() {
-        body = body.child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .fill(colors[0].alpha(UNFOCUSED_DIM))
-                .a11y_hidden(),
-        );
-    }
-    frame.child(body)
+    frame.child(body.child(host.flex_basis(0.0).grow(1.0).min_h(0.0)))
 }
 
 fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused: bool) -> El {
@@ -83,6 +74,11 @@ fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused
     let closable = !tab.pinned || split;
     let zoomed = tab.zoomed == Some(id);
     let bg = bg.alpha(s.terminal.options.background_opacity.unwrap_or(bg.a));
+    let ink = if focused {
+        ink
+    } else {
+        ink.alpha(UNFOCUSED_OPACITY)
+    };
     let version = (
         &title,
         &folder,
@@ -98,7 +94,7 @@ fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused
             .as_ref()
             .map(std::sync::Arc::as_ptr),
     );
-    memo(format!("pane-header-{id}"), version, || {
+    memo(format!("header-{id}"), version, || {
         let (icon, tint) = if bell {
             (Icon::Bell, k.c.text_accent)
         } else if pane.proxy {
@@ -107,7 +103,7 @@ fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused
             (Icon::Terminal, ink)
         };
         let mut handle = row()
-            .key(format!("pane-handle-{id}"))
+            .key(format!("header-handle-{id}"))
             .items_center()
             .grow(1.0)
             .min_w(0.0)
@@ -124,7 +120,7 @@ fn header(s: &S, k: &Kit, tab: &Tab, pane: &Pane, [bg, ink]: [Color; 2], focused
             handle = handle.child(
                 Text::Label
                     .truncated(k, folder)
-                    .color(ink.alpha(k.c.text_faint.a))
+                    .color(ink.alpha(ink.a * k.c.text_muted.a))
                     .shrink_by(1000.0),
             );
         }
@@ -166,7 +162,7 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
             .ink(ink)
             .size(Size::Compact)
             .build(k)
-            .key(format!("pane-{action}-{id}"))
+            .key(format!("header-{action}-{id}"))
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 dispatch(d, message(id), tx);
                 if let Some(active) = d.model.active(Win::Main) {

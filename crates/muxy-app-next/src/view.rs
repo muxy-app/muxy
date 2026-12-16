@@ -285,7 +285,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
         .role("tabpanel")
         .label(tab.title(d.model.state.window().active_pane))
         .clip_rounded(0.0);
-    let root = if d.model.terminal.options.background_opacity.is_none() {
+    let root = if animated && d.model.terminal.options.background_opacity.is_none() {
         root.fill(k.c.bg_base)
     } else {
         root

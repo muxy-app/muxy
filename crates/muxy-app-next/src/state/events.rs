@@ -256,6 +256,18 @@ impl S {
             }
             pane.schedule_find(id, out);
             pane.validate_selection();
+            if !changed
+                && !reset
+                && following
+                && frame.graphics.is_none()
+                && growth.is_none()
+                && !pane.bar.visible()
+                && pane.selection.is_none()
+                && pane.find.is_none()
+                && pane.link.is_none()
+            {
+                return;
+            }
             let damage = if reset || !following {
                 Damage::All
             } else if let Some(rows) = growth

@@ -25,6 +25,10 @@ impl Bar {
         ));
     }
 
+    pub(super) fn visible(&self) -> bool {
+        self.shown || self.active()
+    }
+
     fn active(&self) -> bool {
         self.hover || self.grab.is_some()
     }
@@ -71,7 +75,7 @@ impl S {
 
     pub(crate) fn scrollbar(&self, id: PaneId, colors: [Color; 2]) -> Option<El> {
         let bar = &self.pane_runtime.get(&id)?.bar;
-        if !bar.shown && !bar.active() {
+        if !bar.visible() {
             return None;
         }
         Some(self.thumb(id)?.draw(colors, bar.active()))
