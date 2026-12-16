@@ -77,30 +77,31 @@ pub enum ButtonKind {
 }
 
 impl ButtonKind {
-    fn skin(self, k: &Kit, selected: bool) -> ButtonSkin {
-        let variant = match self {
-            Self::Primary => ButtonVariant::Contrast,
-            Self::Secondary => ButtonVariant::Neutral,
-            Self::Ghost => ButtonVariant::Ghost,
-            Self::Danger => ButtonVariant::Danger,
+    pub(crate) fn skin(self, k: &Kit, selected: bool) -> ButtonSkin {
+        let variant = match (self, selected) {
+            (Self::Danger, _) => ButtonVariant::Danger,
+            (Self::Ghost, _) | (_, true) => ButtonVariant::Ghost,
+            (Self::Primary, false) => ButtonVariant::Contrast,
+            (Self::Secondary, false) => ButtonVariant::Neutral,
         };
         let mut skin = ButtonSkin::for_variant(k, variant).sheen(None);
-        if self == Self::Danger {
-            skin.fill = k.c.danger.bg;
-        }
+        let colors = k.ext::<Colors>();
+        let ink = match self {
+            Self::Danger => {
+                skin.fill = k.c.danger.bg;
+                colors.danger
+            }
+            _ if selected => {
+                skin.fill = colors.accent_soft;
+                colors.selected
+            }
+            Self::Primary => skin.ink,
+            _ => colors.button,
+        };
         if selected {
-            let ink = if self == Self::Danger {
-                k.c.danger.fg
-            } else {
-                k.c.text_accent
-            };
-            skin = skin
-                .fill(k.ext::<Colors>().accent_soft)
-                .ink(ink)
-                .icon(ink)
-                .ring(Some((k.ext::<Metrics>().stroke(), ink)));
+            skin = skin.ring(Some((k.ext::<Metrics>().stroke(), ink)));
         }
-        skin
+        skin.ink(ink).icon(ink)
     }
 }
 
@@ -265,7 +266,7 @@ pub fn segmented<S: 'static>(
         .fit()
         .on_pick(on_pick);
     let width = k.ext::<Metrics>().focus_width();
-    for i in 0..labels.len() {
+    for (i, label) in labels.iter().enumerate() {
         let highlight = match (i, state) {
             (0, State::Pressed) => overlay().radius(k.radius.sm).fill(k.c.pressed),
             (0, State::Focus) => {
@@ -275,7 +276,7 @@ pub fn segmented<S: 'static>(
             }
             _ => focus(k, -width).group_focus_within(format!("segment{i}")),
         };
-        group = group.trailing(i, highlight);
+        group = group.trailing(i, highlight).help(i, label.as_ref());
     }
     if state == State::Hover {
         group = group.segment_state(0, rune_kit::State::Hover);

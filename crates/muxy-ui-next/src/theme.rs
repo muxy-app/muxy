@@ -14,12 +14,25 @@ pub(crate) const DISABLED_OPACITY: f32 = 0.4;
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
     pub accent_soft: Color,
+    pub(crate) button: Color,
+    pub(crate) selected: Color,
+    pub(crate) danger: Color,
 }
 
 impl KitExt for Colors {
     fn derive(kit: &Kit) -> Self {
+        let c = kit.c;
+        let accent_soft = kit.alpha(c.bg_accent, 0.1);
+        let ink = |text, fill| {
+            let pressed = [c.bg_base, c.layer_01, c.layer_02, c.layer_03]
+                .map(|surface| over(c.pressed, over(fill, surface)));
+            legible_on_all(text, &pressed, 4.6)
+        };
         Self {
-            accent_soft: kit.alpha(kit.c.bg_accent, 0.1),
+            accent_soft,
+            button: ink(c.text_base, Color::TRANSPARENT),
+            selected: ink(c.text_accent, accent_soft),
+            danger: ink(c.danger.fg, c.danger.bg),
         }
     }
 }
@@ -73,6 +86,13 @@ impl ColorScheme {
         };
         c.icon_contrast = c.text_contrast;
         c.knob_on = c.text_contrast;
+        let shade = if c.text_contrast == Color::BLACK {
+            Color::WHITE
+        } else {
+            Color::BLACK
+        };
+        c.contrast_hover = shade.alpha(c.contrast_hover.a);
+        c.contrast_pressed = shade.alpha(c.contrast_pressed.a);
 
         let state = |index, fallback| {
             let icon = self.palette_color(index).unwrap_or(fallback);
@@ -90,6 +110,7 @@ impl ColorScheme {
         c.info = state(6, accent);
         metrics.apply(&mut kit);
         kit.motion = crate::motion::KIT;
+        kit.set_ext(Colors::derive(&kit));
         kit
     }
 }

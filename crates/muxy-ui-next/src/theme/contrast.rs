@@ -41,6 +41,8 @@ pub(super) fn muted(fg: Color, surfaces: &[Color]) -> Color {
 #[cfg(test)]
 #[test]
 fn text_meets_aa_on_every_bundled_surface() {
+    use crate::ButtonKind::{Danger, Ghost, Primary, Secondary};
+
     for &(name, source) in super::THEMES {
         let k = super::ColorScheme::parse(source).kit(super::Metrics::new(1.0));
         let c = k.c;
@@ -60,6 +62,15 @@ fn text_meets_aa_on_every_bundled_surface() {
             check("warning", c.warning.fg, bg);
             check("danger", c.danger.fg, bg);
             check("info", c.info.fg, bg);
+            for kind in [Primary, Secondary, Ghost, Danger] {
+                for selected in [false, true] {
+                    let skin = kind.skin(&k, selected);
+                    let fill = over(skin.fill, bg);
+                    check("button", skin.ink, fill);
+                    check("hover", skin.ink, over(skin.hover, fill));
+                    check("press", skin.ink, over(skin.pressed, fill));
+                }
+            }
         }
         check("primary", c.text_contrast, c.bg_contrast);
         for state in [c.success, c.warning, c.danger, c.info] {
