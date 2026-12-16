@@ -445,4 +445,12 @@ fn side_buttons_and_palette_share_empty_project_float_and_agent_history() {
     tap(&mut h, Key::Text("x".into()), Mods::NONE);
     press(&mut h, Forward);
     assert_eq!(h.rt.state.model.state.current_project_id(), Some(empty));
+    chrome::command(&mut h, Id::ToggleAgentsPanel);
+    h.frame(Duration::from_millis(350));
+    assert!(h.rt.state.model.agents.focused);
+    tap(&mut h, Key::Escape, Mods::NONE);
+    h.frame(Duration::from_millis(350));
+    assert!(!h.rt.state.model.agents.focused);
+    run(&mut h, "navigate history back");
+    assert_eq!(h.rt.state.model.surface(Win::Main), Win::Tab(float));
 }
