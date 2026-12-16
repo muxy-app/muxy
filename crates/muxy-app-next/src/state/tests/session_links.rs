@@ -71,7 +71,7 @@ fn startup_defers_lookup_until_restore_and_reuses_the_result() {
     catalog.projects.push(h.current().descriptor());
     h.local(Update::Catalog(Ok(catalog)));
     assert!(sent!(h, Work::LocateSession(id) if id == session(8)));
-    assert!(h.current().tabs.is_empty());
+    assert_eq!(h.current().tabs, []);
     h.located(LOCAL, 8, Some(home));
     let pane = h.active();
     assert_eq!(h.state().pane_session(pane), Some((LOCAL, session(8))));

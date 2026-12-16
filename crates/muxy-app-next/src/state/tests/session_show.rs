@@ -1,0 +1,193 @@
+use std::thread;
+
+use super::*;
+use crate::test_support::Headless;
+use muxy_app_core::browser::api;
+use rune::{Env, Key, KeyEvent, Mods};
+use serde_json::{Value, json};
+
+fn listening(h: Harness) -> Headless {
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
+    h.frame(Duration::ZERO);
+    h.listen();
+    h
+}
+
+impl Headless {
+    fn call(&mut self, verb: &str, args: &Value) -> Result<Value, String> {
+        let path = self.rt.state.runner.state_path.with_file_name(api::SOCKET);
+        let request = api::Request::new(verb, args.as_object().expect("arguments").clone());
+        let client = thread::spawn(move || api::call(&path, &request, Duration::from_secs(5)));
+        while !client.is_finished() {
+            self.frame(Duration::ZERO);
+            thread::yield_now();
+        }
+        client
+            .join()
+            .expect("client")
+            .map_err(|error| error.to_string())
+    }
+
+    fn show(
+        &mut self,
+        project: ProjectId,
+        session: u64,
+        background: bool,
+    ) -> Result<Value, String> {
+        self.call("session.show", &json!({
+            "project": project.to_string(), "session": session.to_string(), "background": background
+        }))
+    }
+
+    fn layout(&self) -> &AppState {
+        &self.rt.state.model.state
+    }
+}
+
+#[test]
+fn show_persists_one_tab_and_reselects_it_without_raising_the_window() {
+    let (state, first) = terminal();
+    let project = state.current_project_id().expect("home");
+    let mut h = listening(ready(state, &[42]));
+    let result = h.show(project, 7, false).expect("opened");
+    let pane = active(h.layout());
+    assert_eq!(h.layout().pane_session(pane), Some((LOCAL, session(7))));
+    assert_eq!(result, json!(pane.to_string()));
+    h.post(Msg::Tab(
+        Win::Main,
+        TabCmd::Select(h.layout().pane_tab(first).expect("first tab")),
+    ));
+    h.frame(Duration::ZERO);
+    assert_eq!(active(h.layout()), first);
+    assert_eq!(h.show(project, 7, false), Ok(result));
+    assert_eq!(h.layout().project(project).expect("project").tabs.len(), 2);
+    let saved = muxy_app_core::store::load(&h.rt.state.runner.state_path).expect("saved");
+    assert_eq!(active(&saved), pane);
+    assert_eq!(h.rt.state.runner.raises, 0);
+}
+
+#[test]
+fn show_reveals_the_workspace_for_new_and_existing_sessions() {
+    let (mut state, project, other, ..) = two_projects();
+    let work = state.create_workspace("Work").expect("work");
+    state
+        .set_workspace_member(work, project, true)
+        .expect("member");
+    let away = state.create_workspace("Away").expect("away");
+    state
+        .set_workspace_member(away, other, true)
+        .expect("member");
+    acknowledge(&mut state);
+    let mut h = listening(ready(state, &[]));
+    for _ in 0..2 {
+        let state = &mut h.rt.state.model.state;
+        state.select_project(other).expect("switch");
+        state.select_workspace(Some(away)).expect("switch");
+        h.show(project, 7, false).expect("show");
+        assert_eq!(h.layout().current_project_id(), Some(project));
+        assert_eq!(h.layout().window().workspace, Some(work));
+    }
+}
+
+#[test]
+fn missing_session_during_attach_removes_the_new_tab() {
+    let (mut h, project) = home();
+    h.identify(vec![]);
+    let mut h = listening(h);
+    h.show(project, 7, false).expect("show");
+    let pane = active(h.layout());
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::AttachFailed {
+            pane,
+            session: Some(session(7)),
+            created: false,
+            error: rejected(ErrorCode::UnknownSession),
+        },
+    ));
+    h.frame(Duration::ZERO);
+    assert_eq!(h.layout().project(project).expect("project").tabs, []);
+}
+
+#[test]
+fn show_rejects_early_invalid_and_unsaved_requests() {
+    let (h, project) = home();
+    let mut h = listening(h);
+    assert_eq!(h.show(project, 7, false), Err(api::NOT_READY.into()));
+    let mut catalog = page(1, 1);
+    catalog
+        .projects
+        .push(h.layout().project(project).expect("home").descriptor());
+    h.post(Msg::ingress(LOCAL, 1, Update::Connected(vec![])));
+    h.post(Msg::ingress(LOCAL, 1, Update::Catalog(Ok(catalog))));
+    h.frame(Duration::ZERO);
+    assert_eq!(
+        h.show(ProjectId::new(), 7, false),
+        Err(api::NOT_READY.into())
+    );
+    assert_eq!(h.show(project, 0, false), Err("invalid session ID".into()));
+    h.rt.state.runner.fail_next_save = true;
+    assert_eq!(h.show(project, 7, false), Err("could not save tabs".into()));
+    assert_eq!(h.layout().project(project).expect("project").tabs, []);
+    h.show(project, 7, false).expect("retry");
+}
+
+#[test]
+fn background_show_preserves_active_pane_and_each_projects_selection() {
+    let (state, first) = terminal();
+    let home = state.current_project_id().expect("home");
+    let mut state = state;
+    let other = state.add_project(LOCAL, directory()).expect("other");
+    state.select_project(home).expect("home");
+    acknowledge(&mut state);
+    let mut h = listening(ready(state, &[42]));
+    let pane = h.show(other, 7, true).expect("show");
+    let selected = h.layout().window().selected_tab[&other];
+    assert_eq!(h.show(other, 7, true), Ok(pane));
+    h.show(other, 8, true).expect("second");
+    h.show(home, 9, true).expect("current");
+    assert_eq!(h.layout().project(other).expect("other").tabs.len(), 2);
+    assert_eq!(h.layout().project(home).expect("home").tabs.len(), 2);
+    assert_eq!(h.layout().window().selected_tab[&other], selected);
+    assert_eq!(h.layout().current_project_id(), Some(home));
+    assert_eq!(active(h.layout()), first);
+    assert_eq!(h.rt.state.runner.raises, 0);
+}
+
+#[test]
+fn reload_changes_live_shortcuts_and_invalid_terminal_settings_keep_the_last_map() {
+    let (state, _) = terminal();
+    let mut h = listening(ready(state, &[42]));
+    let path = h.rt.state.runner.state_path.clone();
+    std::fs::write(
+        path.with_file_name("settings.toml"),
+        "[keymap]\nnew_tab = 'ctrl-alt-y'\n",
+    )
+    .expect("keys");
+    assert_eq!(
+        h.call("settings.reload", &json!({})),
+        Ok(json!({"reloaded":true}))
+    );
+    let press = |h: &mut Headless| {
+        let old = active(h.layout());
+        h.key(KeyEvent {
+            key: Key::Command('y'),
+            mods: Mods::CTRL | Mods::ALT,
+        });
+        h.frame(Duration::ZERO);
+        assert_ne!(active(h.layout()), old);
+    };
+    press(&mut h);
+    std::fs::write(path.with_file_name("settings.toml"), "").expect("reset");
+    std::fs::write(path.with_file_name("terminal.toml"), "keybindings = [").expect("broken");
+    assert!(h.call("settings.reload", &json!({})).is_err());
+    press(&mut h);
+    for verb in ["extension.list", "browser.list"] {
+        assert_eq!(h.call(verb, &json!({})), Err("not available yet".into()));
+    }
+    assert_eq!(
+        h.call("other", &json!({})),
+        Err("unknown command other".into())
+    );
+}

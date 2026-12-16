@@ -122,7 +122,7 @@ impl S {
                 state.reveal_current_project();
                 return state.set_pane_session(pane, Some(session));
             }
-            adoption::open_tab(state, project, session, Opening::Selected)
+            adoption::open_tab(state, project, session, Opening::Selected).map(drop)
         });
         out.push(Effect::Raise);
     }

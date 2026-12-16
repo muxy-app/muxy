@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use muxy_app_core::settings::{PairingTokens, ProxySettings, ServerEntry};
-use muxy_app_core::{AppState, PaneId, ServerId, store};
+use muxy_app_core::{PaneId, ServerId, store};
 use muxy_client::{ProxyCommand, RemoteEndpoint, SshTarget};
 use muxy_core::tr;
 use muxy_desktop_core::askpass::Passwords;
@@ -20,6 +20,7 @@ use crate::desktop::{Bridge, Desktop, PanePaint};
 
 pub(crate) struct Runner {
     pub(crate) state_path: PathBuf,
+    listener: Option<super::socket::Listener>,
     workers: Workers,
     passwords: Passwords,
     proxy: Option<ProxyCommand>,
@@ -30,6 +31,8 @@ pub(crate) struct Runner {
     pub(crate) bridge: Option<Bridge<crate::desktop::WorkerUpdate>>,
     #[cfg(any(target_os = "linux", windows))]
     pub(crate) launches: Option<Bridge<Vec<String>>>,
+    #[cfg(test)]
+    pub(crate) raises: usize,
     #[cfg(test)]
     pub(crate) fail_next_save: bool,
 }
@@ -58,6 +61,7 @@ impl Runner {
             .and_then(|s| proxy::ssh_command(s).ok());
         Self {
             state_path,
+            listener: None,
             workers,
             proxy,
             passwords: Passwords::new(socket),
@@ -69,8 +73,14 @@ impl Runner {
             #[cfg(any(target_os = "linux", windows))]
             launches: None,
             #[cfg(test)]
+            raises: 0,
+            #[cfg(test)]
             fail_next_save: false,
         }
+    }
+
+    pub(crate) fn listen(&mut self, handle: AppHandle<Desktop>) {
+        self.listener = super::socket::listen(&self.state_path, handle);
     }
 
     pub(crate) fn stop(&self, epoch: Epoch) {
@@ -165,7 +175,57 @@ impl Runner {
         None
     }
 
-    fn run(&mut self, effect: Effect, state: &AppState, tx: &mut Tx) -> Option<Msg> {
+    fn refresh_bindings(&self, model: &super::S, tx: &mut Tx) -> Option<Msg> {
+        tx.set_keymap(crate::commands::keymap::build(
+            &model.settings,
+            &model.terminal.keybindings,
+        ));
+        #[cfg(target_os = "macos")]
+        if let Some(handle) = &self.handle
+            && !rune::is_headless()
+            && let Err(error) =
+                crate::commands::menu::refresh(handle, &model.settings.keymap, &model.capabilities)
+        {
+            return Some(Msg::EditFailed(super::EditError::Change(error.to_string())));
+        }
+        None
+    }
+
+    fn raise(&mut self) {
+        #[cfg(test)]
+        {
+            self.raises += 1;
+        }
+        if let Some(handle) = &self.handle {
+            handle.open();
+        }
+    }
+
+    fn save(&mut self, edit: super::messages::Edit, model: &super::S, tx: &mut Tx) -> Msg {
+        let mut candidate = Box::new(model.state.clone());
+        let mut then = match edit(&mut candidate) {
+            Ok(then) => then,
+            Err(error) => return Msg::EditFailed(error),
+        };
+        if let Then::Import(current, legacy) = &mut then
+            && let Err(error) = super::projects::keep_preferences(
+                &self.state_path.with_file_name("settings.toml"),
+                current,
+                legacy,
+            )
+        {
+            return Msg::Stored(candidate, then, Err(error));
+        }
+        self.timer(TimerKey::Save, None, tx);
+        #[cfg(test)]
+        if std::mem::take(&mut self.fail_next_save) {
+            return Msg::Stored(candidate, then, Err("save failed".into()));
+        }
+        let result = store::save(&self.state_path, &candidate).map_err(|error| error.to_string());
+        Msg::Stored(candidate, then, result)
+    }
+
+    fn run(&mut self, effect: Effect, model: &super::S, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
                 let result = self
@@ -184,11 +244,13 @@ impl Runner {
             Effect::Copy(text) => tx.copy(text),
             #[cfg(target_os = "macos")]
             Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
-            Effect::Raise => {
-                if let Some(handle) = &self.handle {
-                    handle.open();
-                }
+            Effect::Reply(incoming, reply) => incoming.reply(reply),
+            Effect::Reload(incoming) => {
+                let loaded = super::socket::load(&self.state_path);
+                return Some(Msg::Reloaded(incoming, loaded));
             }
+            Effect::RefreshBindings => return self.refresh_bindings(model, tx),
+            Effect::Raise => self.raise(),
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
             Effect::ToggleFullScreen => tx.toggle_full_screen(),
@@ -232,30 +294,7 @@ impl Runner {
                     return Some(create());
                 }
             }
-            Effect::Save(edit) => {
-                let mut candidate = Box::new(state.clone());
-                let mut then = match edit(&mut candidate) {
-                    Ok(then) => then,
-                    Err(error) => return Some(Msg::EditFailed(error)),
-                };
-                if let Then::Import(current, legacy) = &mut then
-                    && let Err(error) = super::projects::keep_preferences(
-                        &self.state_path.with_file_name("settings.toml"),
-                        current,
-                        legacy,
-                    )
-                {
-                    return Some(Msg::Stored(candidate, then, Err(error)));
-                }
-                self.timer(TimerKey::Save, None, tx);
-                #[cfg(test)]
-                if std::mem::take(&mut self.fail_next_save) {
-                    return Some(Msg::Stored(candidate, then, Err("save failed".into())));
-                }
-                let result =
-                    store::save(&self.state_path, &candidate).map_err(|error| error.to_string());
-                return Some(Msg::Stored(candidate, then, result));
-            }
+            Effect::Save(edit) => return Some(self.save(edit, model, tx)),
             Effect::Timer(TimerKey::Diagnostics, _) if !diagnostics::enabled() => {}
             Effect::Timer(key, delay) => self.timer(key, delay, tx),
             Effect::Trace(snapshot) => diagnostics::event(
@@ -301,7 +340,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             d.paint.clear();
         }
         redraw |= matches!(effect, Effect::RedrawShared);
-        if let Some(reply) = d.runner.run(effect, &d.model.state, tx) {
+        if let Some(reply) = d.runner.run(effect, &d.model, tx) {
             effects.extend(super::update(&mut d.model, reply).into_iter().rev());
         }
     }

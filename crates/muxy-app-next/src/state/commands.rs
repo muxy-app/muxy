@@ -25,6 +25,9 @@ impl S {
                 Some(id @ (Id::HideApp | Id::HideOthers | Id::ShowAll)) => {
                     out.push(Effect::Visibility(id));
                 }
+                Some(Id::ReloadConfiguration) if self.quitting == Quitting::Idle => {
+                    out.push(Effect::Reload(None));
+                }
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
                 Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),
@@ -64,9 +67,14 @@ impl S {
         if self.quitting == Quitting::Idle
             && self.active(win) == Some(pane)
             && self.windows.get(&win).is_some_and(|ui| !ui.modal())
-            && let TerminalAction::Text(bytes) = action
         {
-            out.push(Msg::Session(win, SessionCmd::Bytes(pane, bytes)).dispatch());
+            match action {
+                TerminalAction::Text(bytes) => {
+                    out.push(Msg::Session(win, SessionCmd::Bytes(pane, bytes)).dispatch());
+                }
+                TerminalAction::Reload => out.push(Effect::Reload(None)),
+                _ => {}
+            }
         }
     }
 }

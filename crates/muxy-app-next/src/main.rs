@@ -179,20 +179,19 @@ fn run() -> Result<(), String> {
             } else {
                 Clock::Running(Instant::now())
             };
-            let d = Desktop::new(boot, clock, Some(handle.clone()));
+            let mut d = Desktop::new(boot, clock, Some(handle.clone()));
             if headless {
                 return d;
             }
+            d.runner.listen(handle.clone());
             #[cfg(windows)]
             drop(handle.register_url_scheme(muxy_core::release::Channel::current().url_scheme()));
             #[cfg(any(target_os = "linux", windows))]
-            let d = {
-                let mut d = d;
+            {
                 d.runner.launches = Some(desktop::Bridge::start(urls, handle, |urls| {
                     launch::opened(&urls)
                 }));
-                d
-            };
+            }
             #[cfg(target_os = "macos")]
             {
                 let args: Vec<_> = std::env::args_os()

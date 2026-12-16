@@ -193,6 +193,10 @@ mod harness {
     }
 
     impl Headless {
+        pub(crate) fn listen(&mut self) {
+            self.rt.state.runner.listen(self.handle.clone());
+        }
+
         pub(crate) fn post(&self, msg: Msg) {
             post(&self.handle, msg);
         }

@@ -1,0 +1,181 @@
+use std::path::Path;
+
+use muxy_app_core::browser::{
+    api,
+    automation::{Args, flag, string},
+};
+use muxy_app_core::settings::{Settings, TerminalSettings};
+use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ServerId};
+use muxy_core::{shortcuts::ShortcutSettings, tr};
+use muxy_desktop_core::app_socket::{self, AppSocket, Incoming};
+use muxy_protocol::SessionId;
+use rune::AppHandle;
+use serde_json::json;
+
+use super::messages::Opening;
+use super::{EditError, Effect, Effects, Msg, Quitting, S, Then, adoption};
+use crate::desktop::{Bridge, Desktop};
+
+pub(crate) type Call = Box<Incoming>;
+pub(super) type Listener = (AppSocket, Bridge<Incoming>);
+pub(crate) type Reload = Result<Box<(Settings, TerminalSettings)>, String>;
+
+pub(super) fn listen(path: &Path, handle: AppHandle<Desktop>) -> Option<Listener> {
+    match app_socket::listen(&path.with_file_name(api::SOCKET)) {
+        Ok((socket, requests)) => Some((
+            socket,
+            Bridge::start(requests, handle, |request| Msg::Request(Box::new(request))),
+        )),
+        Err(error) => {
+            muxy_desktop_core::diagnostics::event("browser.socket", format_args!("error={error}"));
+            None
+        }
+    }
+}
+
+pub(super) fn load(path: &Path) -> Reload {
+    let (settings, terminal) = Settings::load(&path.with_file_name("settings.toml"))
+        .and_then(|settings| {
+            let terminal = TerminalSettings::load_native(&path.with_file_name("terminal.toml"))?;
+            settings.validate_command_shortcuts(&terminal)?;
+            Ok((settings, terminal))
+        })
+        .map_err(|error| error.to_string())?;
+    let quick = &settings.quick_terminal;
+    if quick.enabled
+        && let Some(chord) = quick
+            .shortcut
+            .key_combo()
+            .and_then(muxy_core::quick_terminal::keys::KeyCombo::keystroke)
+    {
+        for shortcut in muxy_core::shortcuts::ALL {
+            if shortcut
+                .contexts
+                .iter()
+                .any(|context| settings.keymap.keys(shortcut.id, *context).contains(&chord))
+            {
+                return Err(tr!(
+                    "The %@ shortcut conflicts with Quick Terminal",
+                    shortcut.id.replace('_', " ")
+                )
+                .to_string());
+            }
+        }
+    }
+    Ok(Box::new((settings, terminal)))
+}
+
+enum Show {
+    Keep(PaneId),
+    Select(PaneId),
+    Open(ProjectId, SessionId, Opening),
+}
+
+impl Show {
+    fn apply(self, state: &mut AppState) -> Result<PaneId, AppError> {
+        match self {
+            Self::Select(pane) => {
+                state.focus_pane(pane)?;
+                state.reveal_current_project();
+                Ok(pane)
+            }
+            Self::Open(project, session, opening) => {
+                adoption::open_tab(state, project, session, opening)
+            }
+            Self::Keep(pane) => Ok(pane),
+        }
+    }
+}
+
+impl S {
+    pub(super) fn request(&self, incoming: Call, out: &mut Effects) {
+        let verb = incoming.request.verb.as_str();
+        let error = if self.quitting != Quitting::Idle {
+            "Muxy is closing".into()
+        } else if verb == "settings.reload" {
+            return out.push(Effect::Reload(Some(incoming)));
+        } else if verb == "session.show" {
+            match self.show(&incoming.request.args) {
+                Ok(Show::Keep(pane)) => return out.push(Effect::shown(incoming, pane)),
+                Ok(show) => {
+                    return out.push(Effect::edit(move |state| match show.apply(state) {
+                        Ok(pane) => Ok(Then::Shown(incoming, pane)),
+                        Err(error) => Err(EditError::Show(incoming, error.to_string())),
+                    }));
+                }
+                Err(error) => error,
+            }
+        } else if verb.starts_with("extension.") || verb.starts_with("browser.") {
+            "not available yet".into()
+        } else {
+            format!("unknown command {verb}")
+        };
+        out.push(Effect::Reply(incoming, Err(error)));
+    }
+
+    fn show(&self, args: &Args) -> Result<Show, String> {
+        let session = string(args, "session")?
+            .parse()
+            .ok()
+            .and_then(SessionId::new)
+            .ok_or("invalid session ID")?;
+        let project = string(args, "project")?;
+        let local = ServerId::local();
+        let server = &self.servers[&local];
+        if !server.ready() || server.catalog.restore.is_some() || server.catalog.pending {
+            return Err(api::NOT_READY.into());
+        }
+        let background = flag(args, "background");
+        if let Some(pane) = self
+            .state
+            .session_panes(local, session)
+            .find(|&p| self.state.pane_tab(p).is_some())
+        {
+            return Ok(if background {
+                Show::Keep(pane)
+            } else {
+                Show::Select(pane)
+            });
+        }
+        let owner = self
+            .state
+            .projects()
+            .iter()
+            .find(|p| p.server_id == local && p.id.to_string() == project)
+            .ok_or(api::NOT_READY)?;
+        let opening = if background {
+            Opening::Background
+        } else {
+            Opening::Selected
+        };
+        Ok(Show::Open(owner.id, session, opening))
+    }
+
+    pub(super) fn reloaded(&mut self, incoming: Option<Call>, loaded: Reload, out: &mut Effects) {
+        let reply = match loaded {
+            Ok(loaded) => {
+                let (mut settings, terminal) = *loaded;
+                settings.servers = std::mem::take(&mut self.settings.servers);
+                self.settings = settings;
+                self.terminal = terminal;
+                self.problems.configuration = None;
+                out.push(Effect::RefreshBindings);
+                Ok(json!({"reloaded": true}))
+            }
+            Err(error) => {
+                self.problems.configuration = Some(error.clone());
+                Err(error)
+            }
+        };
+        out.push(Effect::RedrawShared);
+        if let Some(incoming) = incoming {
+            out.push(Effect::Reply(incoming, reply));
+        }
+    }
+}
+
+impl Effect {
+    pub(super) fn shown(incoming: Call, pane: PaneId) -> Self {
+        Self::Reply(incoming, Ok(pane.to_string().into()))
+    }
+}

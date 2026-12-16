@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use muxy_app_core::{AppError, AppState, ProjectId, ProjectStatus, ServerId};
+use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ProjectStatus, ServerId};
 use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ClientKind, ProjectSessions, SessionId, SessionStatus};
@@ -116,7 +116,7 @@ impl S {
             self.fail(tr!("Session belongs to a different project"), out);
         } else if matches!(listed.status, SessionStatus::Live | SessionStatus::Starting) {
             super::transact(out, Then::Changed, move |state| {
-                open_tab(state, project, session, opening)
+                open_tab(state, project, session, opening).map(drop)
             });
         }
     }
@@ -223,7 +223,7 @@ pub(super) fn open_tab(
     project: ProjectId,
     session: SessionId,
     opening: Opening,
-) -> Result<(), AppError> {
+) -> Result<PaneId, AppError> {
     let pane = match opening {
         Opening::Background => state.open_background_terminal_tab(project)?,
         Opening::Selected => {
@@ -232,5 +232,6 @@ pub(super) fn open_tab(
             super::tabs::new_pane(state)?
         }
     };
-    state.set_pane_session(pane, Some(session))
+    state.set_pane_session(pane, Some(session))?;
+    Ok(pane)
 }

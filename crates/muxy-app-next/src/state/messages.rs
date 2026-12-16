@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use super::socket::Call;
 use muxy_app_core::settings::{ServerEntry, Settings};
 use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ServerId, WindowBounds};
 use muxy_client::ClientEvent;
@@ -18,6 +19,8 @@ pub(crate) struct Epoch {
 
 pub(crate) enum Msg {
     Start,
+    Request(Call),
+    Reloaded(Option<Call>, super::socket::Reload),
     Open(
         Option<muxy_app_core::session_link::SessionLink>,
         Vec<PathBuf>,
@@ -69,6 +72,7 @@ pub(crate) enum WindowCmd {
 
 pub(crate) enum EditError {
     Change(String),
+    Show(Call, String),
     Quit(String),
     Catalog(ServerId, AppError),
 }
@@ -79,7 +83,7 @@ impl From<AppError> for EditError {
     }
 }
 
-type Edit = Box<dyn FnOnce(&mut AppState) -> Result<Then, EditError>>;
+pub(super) type Edit = Box<dyn FnOnce(&mut AppState) -> Result<Then, EditError>>;
 
 pub(super) enum Effect {
     StartWorker(Epoch, ServerEntry),
@@ -95,6 +99,9 @@ pub(super) enum Effect {
     OpenLoginItems,
     #[cfg(target_os = "macos")]
     Visibility(muxy_core::shortcuts::ShortcutId),
+    Reload(Option<Call>),
+    RefreshBindings,
+    Reply(Call, Result<serde_json::Value, String>),
     Raise,
     Minimize,
     Zoom,
@@ -113,6 +120,7 @@ pub(crate) enum Damage {
 }
 
 pub(crate) enum Then {
+    Shown(Call, PaneId),
     Quit,
     Detached(Vec<PaneId>),
     Start(PaneId, Size),

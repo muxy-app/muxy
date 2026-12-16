@@ -13,6 +13,7 @@ mod projects;
 mod reconnect;
 mod servers;
 mod session_links;
+mod socket;
 pub(crate) mod tabs;
 pub(crate) mod timers;
 pub(crate) mod window;
@@ -248,6 +249,8 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             out.push(Effect::diagnostics_timer());
             s.start_servers(out);
         }
+        Msg::Request(incoming) => s.request(incoming, out),
+        Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Command(win, command) => s.command(win, command, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
@@ -293,6 +296,10 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             out.push(Effect::diagnostics_timer());
         }
         Msg::EditFailed(error) => match error {
+            EditError::Show(incoming, error) => {
+                out.push(Effect::Reply(incoming, Err(error.clone())));
+                s.fail(error, out);
+            }
             EditError::Change(message) => s.fail(message, out),
             EditError::Quit(message) => {
                 s.cancel_quit(out);
@@ -303,6 +310,9 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Stored(next, then, Ok(())) => return stored(s, *next, then, out),
         Msg::Stored(_, then, Err(error)) => {
             match then {
+                Then::Shown(incoming, _) => {
+                    out.push(Effect::Reply(incoming, Err("could not save tabs".into())));
+                }
                 Then::Quit => s.cancel_quit(out),
                 Then::Bound(epoch, pane, a) => {
                     if s.state.startup_command(pane).is_some() {
@@ -331,6 +341,10 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
     match then {
         Then::SaveOnly => {}
         Then::Quit => out.push(Effect::Quit),
+        Then::Shown(incoming, pane) => {
+            s.sync_visible(out);
+            out.push(Effect::shown(incoming, pane));
+        }
         Then::Changed => s.sync_visible(out),
         Then::Project(connect) => s.project_saved(&previous, connect, out),
         Then::Removed(id) => {
