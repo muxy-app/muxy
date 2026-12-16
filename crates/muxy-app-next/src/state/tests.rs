@@ -10,6 +10,7 @@ mod commands;
 mod detach;
 mod find;
 mod history;
+mod images;
 mod input;
 mod isolation;
 mod links;
