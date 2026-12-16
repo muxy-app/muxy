@@ -38,8 +38,9 @@ pub(super) fn attach(
         context: true,
         entries: items(s, project, tab),
     };
-    stack.menu(
+    stack.menu_with_minimum(
         menu,
+        muxy_ui_next::theme::Metrics::tab_menu_width,
         slot,
         &ui.tab_menu,
         |d| &mut d.model.windows.entry(Win::Main).or_default().tab_menu,

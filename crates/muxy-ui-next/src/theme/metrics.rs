@@ -99,6 +99,7 @@ impl Metrics {
         switch_width = 28.0;
         number_width = 72.0;
         menu_check_border = 1.5;
+        tab_menu_width = 230.0;
         menu_width = 180.0;
         server_width = 360.0;
         notice_width = 320.0;

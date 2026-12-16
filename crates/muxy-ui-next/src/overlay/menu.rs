@@ -300,6 +300,18 @@ impl<S: 'static> OverlayStack<'_, S> {
         access: impl Fn(&mut S) -> &mut MenuState + Copy + 'static,
         choose: impl Fn(&mut S, &str, &mut Tx) + Clone + 'static,
     ) -> El {
+        self.menu_with_minimum(menu, Metrics::menu_width, trigger, state, access, choose)
+    }
+
+    pub fn menu_with_minimum(
+        &mut self,
+        menu: Menu<'_>,
+        minimum: fn(Metrics) -> f32,
+        trigger: El,
+        state: &MenuState,
+        access: impl Fn(&mut S) -> &mut MenuState + Copy + 'static,
+        choose: impl Fn(&mut S, &str, &mut Tx) + Clone + 'static,
+    ) -> El {
         let trigger = trigger.key(menu.key).tab_always(true);
         let mut kit = if menu.context {
             context_menu(
@@ -317,7 +329,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         .open(state.open)
         .label(menu.name)
         .focus_return(menu.key)
-        .min_width(self.k.ext::<Metrics>().menu_width())
+        .min_width(minimum(*self.k.ext::<Metrics>()))
         .on_close(move |s: &mut S| access(s).close());
         if !state.open {
             return kit.build_trigger(self.k);
