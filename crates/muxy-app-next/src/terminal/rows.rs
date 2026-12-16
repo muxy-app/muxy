@@ -52,10 +52,54 @@ impl Line {
         }
     }
 
-    pub(crate) fn finish(self, runs: &[Run], style: TextStyle, split: bool) -> Row {
+    fn table_digits(&mut self, style: TextStyle) -> Vec<(u16, &'static str, Color)> {
+        if !self.pins.is_empty()
+            || !style.features.is_empty()
+            || self.spans.len() < 2
+            || self.text.len() < 32
+            || self.spans.iter().any(|s| s.weight.is_some() || s.italic)
+        {
+            return Vec::new();
+        }
+        let mut digits = Vec::new();
+        let mut fields = 0;
+        for span in &self.spans {
+            let Some(fg) = span.color else { continue };
+            let mut in_number = false;
+            for i in span.start..span.end {
+                let byte = self.text.as_bytes()[i as usize];
+                if byte.is_ascii_digit() {
+                    fields += usize::from(!in_number);
+                    let Ok(col) = u16::try_from(i) else {
+                        return Vec::new();
+                    };
+                    let index = usize::from(byte - b'0');
+                    digits.push((col, &"0123456789"[index..=index], fg));
+                    if digits.len() > self.text.len() / 3 {
+                        return Vec::new();
+                    }
+                }
+                in_number = byte.is_ascii_digit();
+            }
+        }
+        if fields < 2 {
+            return Vec::new();
+        }
+        for &(col, _, _) in &digits {
+            let i = usize::from(col);
+            self.text.replace_range(i..=i, " ");
+        }
+        digits
+    }
+
+    pub(crate) fn finish(mut self, runs: &[Run], style: TextStyle, split: bool) -> Row {
+        let digits = self.table_digits(style);
         let mut row = GridRow::new(self.text, self.spans, style)
             .byte_order(true)
             .shape(self.shape);
+        for (col, digit, fg) in digits {
+            row = row.cell(col, 1, digit, style.tracking(0.0), fg);
+        }
         for (start, width, text, face, fg) in self.pins {
             row = row.cell(start, width, text, face, fg);
         }
