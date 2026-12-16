@@ -42,10 +42,6 @@ pub(crate) struct S {
     pane_runtime: HashMap<PaneId, PaneRuntime>,
     existing_sessions: HashMap<ProjectId, Listing>,
     pending_folders: Vec<PathBuf>,
-    #[expect(
-        dead_code,
-        reason = "Remote pickers defer their destination until connection"
-    )]
     pending_remote: Option<RemoteIntent>,
     windows: HashMap<Win, WindowUi>,
     close_request: Option<CloseRequest>,
@@ -76,17 +72,26 @@ enum Quitting {
     Update,
 }
 
-#[expect(
-    dead_code,
-    reason = "Attach and detach replies need the request kind and detached flag"
-)]
 struct Pending {
     owner: Epoch,
     kind: Request,
     detached: bool,
 }
 
-#[expect(dead_code, reason = "Created by attach and restore")]
+impl Pending {
+    fn new(owner: Epoch, kind: Request) -> Self {
+        Self {
+            owner,
+            kind,
+            detached: false,
+        }
+    }
+}
+
+#[expect(
+    dead_code,
+    reason = "The attach reducer handles end reasons and saved screens"
+)]
 enum Request {
     Attach,
     EndReason(SessionId),
@@ -96,6 +101,26 @@ enum Request {
 #[derive(Default)]
 struct PaneRuntime {
     completed: bool,
+    screen: Option<Screen>,
+    title: String,
+    process: Option<muxy_protocol::ForegroundProcess>,
+    directory: Option<muxy_protocol::ServerPath>,
+}
+
+enum Screen {
+    Live(Epoch, muxy_client::AttachedTerminal),
+    Snapshot(muxy_client::RunGrid),
+}
+
+impl PaneRuntime {
+    fn freeze(&mut self) {
+        self.screen = self.screen.take().map(|screen| {
+            Screen::Snapshot(match screen {
+                Screen::Live(_, terminal) => terminal.grid,
+                Screen::Snapshot(grid) => grid,
+            })
+        });
+    }
 }
 
 #[derive(Default)]
@@ -169,6 +194,7 @@ impl S {
 
     fn sync_visible(&mut self, effects: &mut Vec<Effect>) {
         self.settle_selection();
+        self.sync_screens(effects);
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
         self.sync_references(effects);
@@ -219,9 +245,12 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
         Msg::Server(cmd) => s.server_command(cmd, effects),
         Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, effects),
         Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, effects),
-        Msg::SendFailed(epoch, _work) => {
+        Msg::SendFailed(epoch, work) => {
             if let Some(server) = s.server(epoch) {
                 server.worker_available = false;
+                if matches!(*work, muxy_desktop_core::boot::Work::EndAll(_)) {
+                    s.quitting = Quitting::Idle;
+                }
                 s.disconnect(epoch.server, effects);
                 s.server_problem(
                     epoch.server,
@@ -231,7 +260,7 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             }
         }
         Msg::Boot(epoch, update) => s.receive(epoch, *update, effects),
-        Msg::Client(epoch, event) => s.receive_event(epoch, &event, effects),
+        Msg::Client(epoch, event) => s.receive_event(epoch, event, effects),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, effects),
         Msg::Timer(TimerKey::Save) => effects.push(s.save()),
         Msg::Timer(TimerKey::Diagnostics) => {
@@ -242,49 +271,7 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             effects.push(Effect::diagnostics_timer());
         }
         Msg::Stored(candidate, then, Ok(())) => {
-            if let Then::Catalog(epoch, _, Some(alias)) = then {
-                s.retire(alias, effects);
-                s.forget_listings(epoch.server);
-            }
-            let previous = std::mem::replace(&mut s.state, *candidate);
-            match then {
-                Then::SaveOnly => return Changed::None,
-                Then::Changed => s.sync_visible(effects),
-                Then::Project(connect) => s.project_saved(&previous, connect, effects),
-                Then::Removed(id) => {
-                    s.project_saved(&previous, None, effects);
-                    s.discard_pending(id, effects);
-                }
-                Then::Import(current, _) => {
-                    s.settings = *current;
-                    s.project_saved(&previous, None, effects);
-                }
-                Then::Catalog(epoch, outcome, alias) => {
-                    s.catalog_saved(
-                        epoch,
-                        outcome,
-                        alias,
-                        previous.server_identity(epoch.server).is_none(),
-                        effects,
-                    );
-                }
-                Then::Mutation(epoch) => {
-                    if previous.removed_projects() != s.state.removed_projects() {
-                        for ui in s.windows.values_mut() {
-                            ui.prompt
-                                .take_if(|(_, p)| matches!(p, projects::Prompt::Recovery));
-                        }
-                    }
-                    if s.state.project_intents(epoch.server).is_empty() {
-                        s.refresh_catalog(epoch, effects);
-                    } else {
-                        s.replay(epoch.server, effects);
-                    }
-                }
-                Then::Cleanup(id) => s.discard_pending(id, effects),
-                Then::Cleaned(id) => s.settle_cleanup(id),
-            }
-            return Changed::Focus;
+            return stored(s, *candidate, then, effects);
         }
         Msg::Stored(_, then, Err(error)) => {
             if let Then::Catalog(epoch, ..) = then
@@ -296,6 +283,61 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
         }
     }
     Changed::None
+}
+
+fn stored(s: &mut S, candidate: AppState, then: Then, effects: &mut Vec<Effect>) -> Changed {
+    if matches!(then, Then::SaveOnly) {
+        return Changed::None;
+    }
+    if let Then::Catalog(epoch, _, Some(alias)) = then {
+        s.retire(alias, effects);
+        s.forget_listings(epoch.server);
+    }
+    let previous = std::mem::replace(&mut s.state, candidate);
+    match then {
+        Then::SaveOnly => {}
+        Then::Changed => s.sync_visible(effects),
+        Then::Project(connect) => s.project_saved(&previous, connect, effects),
+        Then::Removed(id) => {
+            s.project_saved(&previous, None, effects);
+            s.discard_pending(id, effects);
+        }
+        Then::Import(current, _) => {
+            s.settings = *current;
+            s.project_saved(&previous, None, effects);
+        }
+        Then::Catalog(epoch, outcome, alias) => {
+            s.catalog_saved(
+                epoch,
+                outcome,
+                alias,
+                previous.server_identity(epoch.server).is_none(),
+                effects,
+            );
+        }
+        Then::Mutation(epoch) => {
+            if previous.removed_projects() != s.state.removed_projects() {
+                for ui in s.windows.values_mut() {
+                    ui.prompt
+                        .take_if(|(_, p)| matches!(p, projects::Prompt::Recovery));
+                }
+            }
+            if s.state.project_intents(epoch.server).is_empty() {
+                s.refresh_catalog(epoch, effects);
+            } else {
+                s.replay(epoch.server, effects);
+            }
+        }
+        Then::Restored(epoch, plan) => s.restored(epoch, *plan, effects),
+        Then::Cleanup(id) => s.discard_pending(id, effects),
+        Then::Attach(owner, pane, work) => {
+            s.pending.insert(pane, Pending::new(owner, Request::Attach));
+            effects.push(Effect::Send(owner, work));
+        }
+        Then::Cleaned(id) => s.settle_cleanup(id),
+    }
+
+    Changed::Focus
 }
 
 #[cfg(test)]

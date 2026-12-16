@@ -4,7 +4,8 @@ use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{CatalogPage, ErrorCode, Feature, OperationId, SessionId, SessionInfo};
 
-use super::{Effect, Epoch, Pending, Request, S, Then};
+use super::messages::SessionCmd;
+use super::{Effect, Epoch, Msg, Pending, Request, S, Then, Win};
 
 #[derive(Clone, Copy)]
 pub(super) enum Cleanup {
@@ -194,71 +195,86 @@ impl S {
             return;
         };
         server.catalog.identified = true;
-        if let Some(live) = &server.catalog.restore {
+        if id.is_local() {
+            self.refresh_unidentified(effects);
+        }
+        if let Some(live) = &self.servers[&id].catalog.restore {
+            let mut next = Box::new(self.state.clone());
             let ids = live.iter().map(|s| s.id).collect();
-            if self.state.retain_dismissed(id, &ids) {
+            let pruned = next.retain_dismissed(id, &ids);
+            if next.project_intents(id).is_empty() {
+                next.settle_session_moves(id, live);
+                let mut plan = restore::plan(&next, id, live);
+                if !self.servers[&id].features.contains(&Feature::SESSION_MOVE) {
+                    for (moved, _) in plan.moves.drain(..) {
+                        plan.close.extend(
+                            next.session_panes(id, moved.session)
+                                .map(|p| (p, moved.session)),
+                        );
+                    }
+                }
+                for &(pane, _) in &plan.close {
+                    if let Err(error) = next.close_ended_pane(pane) {
+                        self.fail(error.to_string(), effects);
+                        return;
+                    }
+                }
+                next.prepare_closes(id);
+                effects.push(Effect::Save(next, Then::Restored(epoch, Box::new(plan))));
+                return;
+            }
+            if pruned {
+                self.state = *next;
                 effects.push(self.save());
             }
         }
-        if !self.state.project_intents(id).is_empty() {
-            self.replay(id, effects);
-        } else if let Some(sessions) = self.server(epoch).and_then(|s| s.catalog.restore.take()) {
-            self.apply_restore(epoch, &sessions, effects);
-        }
-        if id.is_local() {
-            self.refresh_unidentified(effects);
-            if std::mem::take(&mut self.fresh_launch)
-                && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
-            {
-                self.transact(
-                    Then::Project(Some(id)),
-                    |state| state.open_home_tab(id).map(drop),
-                    effects,
-                );
-                self.resume_folders(effects);
-                return;
-            }
-        }
-        self.sync_visible(effects);
-        if id.is_local() {
-            self.resume_folders(effects);
-        }
+        self.replay(id, effects);
+        self.catalog_ready(id, effects);
     }
 
-    fn apply_restore(&mut self, epoch: Epoch, sessions: &[SessionInfo], effects: &mut Vec<Effect>) {
+    pub(super) fn restored(
+        &mut self,
+        epoch: Epoch,
+        plan: restore::RestorePlan,
+        effects: &mut Vec<Effect>,
+    ) {
         let id = epoch.server;
-        self.state.settle_session_moves(id, sessions);
-        let mut plan = restore::plan(&self.state, id, sessions);
+        let Some(server) = self.server(epoch) else {
+            return;
+        };
+        server.catalog.restore = None;
         for (moved, _) in plan.moves {
-            if self.servers[&id].features.contains(&Feature::SESSION_MOVE) {
-                effects.push(epoch.send(Work::MoveSession(moved.session, moved.project)));
-            } else {
-                plan.close.extend(
-                    self.state
-                        .session_panes(id, moved.session)
-                        .map(|p| (p, moved.session)),
-                );
-            }
+            effects.push(epoch.send(Work::MoveSession(moved.session, moved.project)));
         }
-        for (pane, _) in plan.close {
-            if let Err(error) = self.state.close_ended_pane(pane) {
-                self.fail(error.to_string(), effects);
-                return;
-            }
-        }
-        effects.push(self.save());
         self.discard_pending(id, effects);
         self.pending.retain(|_, p| p.owner.server != id);
         for (pane, session) in plan.restart {
-            self.pending.insert(
-                pane,
-                Pending {
-                    owner: epoch,
-                    kind: Request::EndReason(session),
-                    detached: false,
-                },
-            );
+            self.pending
+                .insert(pane, Pending::new(epoch, Request::EndReason(session)));
             effects.push(epoch.send(Work::ReadEndReason { pane, session }));
+        }
+        self.catalog_ready(id, effects);
+        for pane in plan.create {
+            let cmd = SessionCmd::Attach(pane, muxy_protocol::Size { cols: 80, rows: 24 });
+            effects.push(Effect::Dispatch(Box::new(Msg::Session(Win::Main, cmd))));
+        }
+    }
+
+    fn catalog_ready(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+        if id.is_local()
+            && std::mem::take(&mut self.fresh_launch)
+            && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
+        {
+            self.transact(
+                Then::Project(Some(id)),
+                |s| s.open_home_tab(id).map(drop),
+                effects,
+            );
+        } else {
+            self.sync_visible(effects);
+        }
+        if id.is_local() {
+            self.resume_folders(effects);
         }
     }
 

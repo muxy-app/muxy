@@ -63,6 +63,28 @@ impl S {
 
     pub(super) fn session_command(&mut self, cmd: SessionCmd, effects: &mut Vec<Effect>) {
         match cmd {
+            SessionCmd::Attach(pane, size) => self.request_attach(pane, size, effects),
+            SessionCmd::Bytes(pane, bytes) => {
+                if let Some(super::Screen::Live(epoch, terminal)) =
+                    self.pane_runtime.get(&pane).and_then(|p| p.screen.as_ref())
+                    && self.quitting == Quitting::Idle
+                    && self
+                        .servers
+                        .get(&epoch.server)
+                        .is_some_and(|s| s.ready() && s.generation == epoch.generation)
+                {
+                    effects.push(epoch.send(Work::Input(terminal.channel(), bytes)));
+                }
+            }
+            SessionCmd::EndAll => {
+                let id = ServerId::local();
+                if self.quitting == Quitting::Idle && self.servers[&id].ready() {
+                    let mut sessions = self.state.session_references(id);
+                    sessions.extend(self.state.pending_discards(id));
+                    self.quitting = Quitting::EndAll;
+                    effects.push(self.servers[&id].epoch(id).send(Work::EndAll(sessions)));
+                }
+            }
             SessionCmd::Refresh(project) => {
                 self.existing_sessions.entry(project).or_default().revision = None;
                 self.request_sessions(project, effects);
@@ -154,6 +176,7 @@ impl S {
                 listing.error = Some(error.to_string());
             }
         }
+        self.request_sessions(project, effects);
         self.refresh_sessions(effects);
     }
 

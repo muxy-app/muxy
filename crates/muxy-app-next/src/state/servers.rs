@@ -1,9 +1,10 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
 use muxy_app_core::ServerId;
 use muxy_client::SshTarget;
 use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{Feature, ServerInfo, SessionId, SessionInfo, SessionProgress};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::messages::ServerCmd;
 use super::reconnect::Retry;
@@ -89,10 +90,16 @@ impl S {
     pub(super) fn start_servers(&mut self, effects: &mut Vec<Effect>) {
         for entry in &self.settings.servers {
             let id = entry.id;
-            let server = self.servers.entry(id).or_default();
-            if server.worker_available || id.is_local() {
-                continue;
+            if let Some(server) = self.servers.get_mut(&id) {
+                if server.worker_available || id.is_local() {
+                    continue;
+                }
+                let Some(next) = server.generation.checked_add(1) else {
+                    continue;
+                };
+                server.generation = next;
             }
+            let server = self.servers.entry(id).or_default();
             server.password_needed = entry.password_login;
             effects.push(Effect::StartWorker(server.epoch(id), entry.clone()));
         }
@@ -145,6 +152,10 @@ impl S {
         server.retry.held = false;
         server.generation = generation;
         server.connection = ConnectionState::Connecting;
+        server.restarting = None;
+        server.discarding.clear();
+        server.catalog.cancelling.clear();
+        server.catalog.cleanup_failure = None;
         effects.push(server.epoch(id).send(work));
         self.forget_requests(id);
         effects.push(Effect::RedrawShared);
@@ -170,6 +181,8 @@ impl S {
                 self.disconnect(id, effects);
                 if let Some(server) = self.servers.remove(&id) {
                     effects.push(server.epoch(id).send(Work::Stop));
+                    self.settings.servers.retain(|entry| entry.id != id);
+                    self.sync_visible(effects);
                 }
             }
             Remove(_) => {}
@@ -205,8 +218,11 @@ impl S {
         if let Some(message) = self.unreadable_message(id) {
             self.server_problem(id, message, effects);
         }
-        self.sync_references(effects);
-        self.discard_pending(id, effects);
+        if id.is_local() {
+            self.discard_pending(id, effects);
+        } else {
+            self.sync_references(effects);
+        }
         self.refresh_catalog(epoch, effects);
     }
 
@@ -271,6 +287,12 @@ impl S {
         server.sessions_revision = 0;
         server.info = None;
         server.features.clear();
+        for (&pane, runtime) in &mut self.pane_runtime {
+            if self.state.pane_server(pane) == Some(id) {
+                runtime.completed = false;
+                runtime.freeze();
+            }
+        }
         self.state.forget_remote_statuses(id);
         self.forget_requests(id);
         self.flushing.remove(&id);

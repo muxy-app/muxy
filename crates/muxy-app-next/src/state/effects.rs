@@ -159,6 +159,8 @@ impl Runner {
                     return Some(Msg::SendFailed(epoch, Box::new(work)));
                 }
             }
+            Effect::ForgetPassword(id) => self.passwords.forget(id),
+            Effect::Copy(text) => tx.copy(text),
             Effect::Dispatch(msg) => return Some(*msg),
             Effect::Pick(win, picker, directory) => {
                 let options = rune::FileDialogOptions {

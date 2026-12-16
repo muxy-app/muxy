@@ -13,13 +13,17 @@ use muxy_app_core::settings::ServerEntry;
 use muxy_app_core::{AppState, PaneId, ProjectId, ServerId};
 use muxy_client::{ClientError, ClientEvent};
 use muxy_desktop_core::boot::{Update, Work};
-use muxy_protocol::{CatalogPage, ServerIdentity, ServerPath, SessionId, SessionInfo};
-
-use super::messages::{Answer, Msg, ProjectCmd, ServerCmd};
-use super::window::{DialogId, Win};
-use crate::test_support::{Harness, remote_boot, stub_boot};
 use muxy_desktop_core::test_support::directory;
-use muxy_protocol::{ProjectDescriptor, ProjectPatch};
+use muxy_protocol::{
+    CatalogPage, ChannelId, Cursor, CursorShape, Graphics, ProjectDescriptor, ProjectPatch,
+    ProjectSession, ProjectSessions, Row, SavedScreen, ServerIdentity, ServerPath, SessionId,
+    SessionInfo, Size,
+};
+
+use super::messages::{Answer, Msg, ProjectCmd, ServerCmd, SessionCmd, WindowCmd};
+use super::window::{DialogId, Win};
+use super::{CloseRequest, Screen};
+use crate::test_support::{Harness, remote_boot, stub_boot};
 
 fn entry(id: ServerId) -> ServerEntry {
     ServerEntry {
@@ -34,9 +38,8 @@ fn entry(id: ServerId) -> ServerEntry {
     }
 }
 
-fn local() -> ServerId {
-    ServerId::local()
-}
+const LOCAL: ServerId = ServerId::local();
+
 fn session(id: u64) -> SessionId {
     SessionId::new(id).expect("session")
 }
@@ -80,10 +83,35 @@ fn remote_project() -> (Harness, ServerId, ProjectId) {
     (h, id, project)
 }
 
+fn home() -> (Harness, ProjectId) {
+    let mut state = empty();
+    let project = state.ensure_home_project(LOCAL).expect("home");
+    acknowledge(&mut state);
+    (Harness::new(stub_boot(state)), project)
+}
+
+fn listing(project: ProjectId, revision: u64, sessions: Vec<ProjectSession>) -> Update {
+    let page = ProjectSessions {
+        revision,
+        sessions,
+        next: None,
+    };
+    Update::ProjectSessions {
+        project,
+        result: Ok(page),
+    }
+}
+
+fn bind(state: &mut AppState, pane: PaneId, id: u64) {
+    state
+        .set_pane_session(pane, Some(session(id)))
+        .expect("session");
+}
+
 fn two_projects() -> (AppState, ProjectId, ProjectId, PaneId, PaneId) {
     let mut state = empty();
     let mut add = || {
-        let project = state.add_project(local(), directory()).expect("project");
+        let project = state.add_project(LOCAL, directory()).expect("project");
         state.open_terminal_tab(project).expect("tab");
         (project, state.window().active_pane.expect("pane"))
     };
@@ -93,14 +121,17 @@ fn two_projects() -> (AppState, ProjectId, ProjectId, PaneId, PaneId) {
 }
 
 fn acknowledge(state: &mut AppState) {
-    while let Some(intent) = state.project_intents(local()).first() {
+    while let Some(intent) = state.project_intents(LOCAL).first() {
         state
-            .complete_project_intent(local(), intent.operation, true)
+            .complete_project_intent(LOCAL, intent.operation, true)
             .expect("ack");
     }
 }
 
 impl Harness {
+    fn sent(&mut self, id: ServerId) -> impl Iterator<Item = Work> + use<> {
+        self.take_work(id).into_iter().map(|(_, work)| work)
+    }
     fn project(&mut self, cmd: ProjectCmd) {
         self.send(Msg::Project(Win::Main, cmd));
     }
@@ -145,8 +176,8 @@ impl Harness {
         self.emit(id, Update::Event(event));
     }
     fn identify(&mut self, sessions: Vec<SessionInfo>) {
-        self.emit(local(), Update::Connected(sessions));
-        let mut catalog = page(1, self.state().catalog_revision(local()) + 1);
+        self.emit(LOCAL, Update::Connected(sessions));
+        let mut catalog = page(1, self.state().catalog_revision(LOCAL) + 1);
         catalog.projects = self
             .state()
             .projects()
@@ -154,12 +185,59 @@ impl Harness {
             .filter(|p| p.server_id.is_local())
             .map(muxy_app_core::Project::descriptor)
             .collect();
-        self.emit(local(), Update::Catalog(Ok(catalog)));
+        self.emit(LOCAL, Update::Catalog(Ok(catalog)));
     }
     fn listings(&mut self) -> usize {
-        self.take_work(local())
-            .iter()
-            .filter(|(_, w)| matches!(w, Work::ProjectSessions { .. }))
+        self.sent(LOCAL)
+            .filter(|w| matches!(w, Work::ProjectSessions { .. }))
             .count()
+    }
+}
+
+const SIZE: Size = Size { cols: 80, rows: 24 };
+
+fn screen() -> SavedScreen {
+    SavedScreen {
+        graphics: Graphics::default(),
+        size: SIZE,
+        rows: (0..SIZE.rows)
+            .map(|index| Row {
+                index,
+                runs: vec![],
+            })
+            .collect(),
+        cursor: Cursor {
+            shape: CursorShape::default(),
+            row: 0,
+            col: 0,
+            visible: true,
+        },
+        reason: None,
+    }
+}
+
+impl Harness {
+    fn session(&mut self, cmd: SessionCmd) {
+        self.send(Msg::Session(Win::Main, cmd));
+    }
+
+    fn attached(&mut self, id: ServerId, pane: PaneId, session: SessionId, created: bool) {
+        let grid = muxy_client::RunGrid::from_saved(screen());
+        let attachment = muxy_client::Attachment {
+            terminal: muxy_client::AttachedTerminal::new(ChannelId(1), grid),
+            server_input: false,
+            title: String::new(),
+            directory: ServerPath::from("/tmp"),
+            process: None,
+        };
+        self.emit(
+            id,
+            Update::Attached {
+                pane,
+                session,
+                attachment,
+                created,
+            },
+        );
     }
 }

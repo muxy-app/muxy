@@ -28,6 +28,31 @@ impl Server {
 }
 
 impl S {
+    pub(super) fn connect_failed(
+        &mut self,
+        id: ServerId,
+        error: String,
+        reason: Option<RemoteReason>,
+        effects: &mut Vec<Effect>,
+    ) {
+        use super::RemoteIntent::{AddProject, HomeTab, NewTab};
+        if reason == Some(RemoteReason::AuthenticationFailed) {
+            if let Some(server) = self.servers.get_mut(&id) {
+                server.password_needed = self.settings.server(id).is_some_and(|s| s.password_login);
+            }
+            effects.push(Effect::ForgetPassword(id));
+        }
+        self.pending_remote.take_if(|intent| match intent {
+            AddProject(owner) | HomeTab(owner) | NewTab(owner) => *owner == id,
+        });
+        self.disconnect(id, effects);
+        self.server_problem(id, error, effects);
+        self.schedule_retry(id, reason, effects);
+        if id.is_local() {
+            self.resume_folders(effects);
+        }
+    }
+
     pub(super) fn schedule_retry(
         &mut self,
         id: ServerId,

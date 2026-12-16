@@ -22,10 +22,6 @@ pub(crate) enum Msg {
     Client(Epoch, ClientEvent),
     #[allow(dead_code, reason = "Server controls are wired by the server page")]
     Server(ServerCmd),
-    #[allow(
-        dead_code,
-        reason = "Session picker actions are wired by the workspace"
-    )]
     Session(Win, SessionCmd),
     Project(Win, ProjectCmd),
     #[allow(dead_code, reason = "Answered by the workspace prompts")]
@@ -57,10 +53,12 @@ pub(crate) enum WindowCmd {
 
 pub(super) enum Effect {
     StartWorker(Epoch, ServerEntry),
+    ForgetPassword(ServerId),
     Send(Epoch, Box<Work>),
     Dispatch(Box<Msg>),
     Pick(Win, Picker, Option<PathBuf>),
     CreateFolder(Win, PathBuf),
+    Copy(String),
     Save(Box<AppState>, Then),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
@@ -70,11 +68,13 @@ pub(super) enum Effect {
 pub(crate) enum Then {
     SaveOnly,
     Catalog(Epoch, muxy_app_core::LocalCatalog, Option<ServerId>),
+    Restored(Epoch, Box<muxy_app_core::restore::RestorePlan>),
     Changed,
     Project(Option<ServerId>),
     Removed(ServerId),
     Import(Box<Settings>, Box<Settings>),
     Mutation(Epoch),
+    Attach(Epoch, PaneId, Box<Work>),
     Cleanup(ServerId),
     Cleaned(ServerId),
 }
@@ -109,9 +109,11 @@ impl Epoch {
     dead_code,
     reason = "Session picker actions are wired by the workspace"
 )]
-#[derive(Clone, Copy)]
 pub(crate) enum SessionCmd {
     Open(ProjectId, SessionId),
+    Attach(PaneId, muxy_protocol::Size),
+    Bytes(PaneId, Vec<u8>),
+    EndAll,
     Refresh(ProjectId),
 }
 
