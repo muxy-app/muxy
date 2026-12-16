@@ -98,6 +98,9 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             .child(Divider::horizontal().build(k))
             .child(status_bar::build(&d.model, k, cx, &mut stack));
     }
+    if let Some(form) = &d.model.proxy_form {
+        form.show(&d.model, k, cx.window_height(), &mut stack);
+    }
     pane_header::menu(&d.model, Win::Main, &mut stack);
     if let Some(ui) = d.model.windows.get(&Win::Main) {
         dialogs(&d.model, ui, Win::Main, k, &mut stack);

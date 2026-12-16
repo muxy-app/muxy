@@ -102,6 +102,8 @@ impl Metrics {
         tab_menu_width = 230.0;
         menu_width = 180.0;
         server_width = 360.0;
+        proxy_width = 380.0;
+        port_width = 96.0;
         notice_width = 320.0;
         find_counter_width = 140.0;
         prompt_width = 520.0;

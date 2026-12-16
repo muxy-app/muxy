@@ -65,6 +65,7 @@ impl Runner {
         settings: Option<&ProxySettings>,
     ) -> Self {
         let socket = state_path.with_file_name(format!("askpass-{}.sock", std::process::id()));
+        proxy::use_for_app(settings);
         let proxy = settings
             .filter(|s| s.global)
             .and_then(|s| proxy::ssh_command(s).ok());
@@ -90,6 +91,23 @@ impl Runner {
             #[cfg(test)]
             fail_next_save: false,
         }
+    }
+
+    pub(super) fn save_proxy(&mut self, settings: Option<&ProxySettings>) -> Result<(), String> {
+        let path = self.state_path.with_file_name("proxy.toml");
+        let command = settings
+            .filter(|s| s.global)
+            .map(proxy::ssh_command)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        match settings {
+            Some(s) => s.save(&path),
+            None => ProxySettings::remove(&path),
+        }
+        .map_err(|e| e.to_string())?;
+        proxy::use_for_app(settings);
+        self.proxy = command;
+        Ok(())
     }
 
     pub(crate) fn listen(&mut self, handle: AppHandle<Desktop>) {

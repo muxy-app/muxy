@@ -451,6 +451,7 @@ enum Modal {
     Card(f32),
     Prompt,
     Picker,
+    Popover(f32),
 }
 
 impl<S: 'static> OverlayStack<'_, S> {
@@ -494,6 +495,23 @@ impl<S: 'static> OverlayStack<'_, S> {
         self.modal(dialog, Modal::Picker);
     }
 
+    pub fn popover_dialog(
+        &mut self,
+        key: &str,
+        name: &str,
+        body: El,
+        width: f32,
+        dismiss: impl Fn(&mut S, &mut Tx) + 'static,
+    ) {
+        let dialog = rune_kit::Dialog::new(key, name)
+            .header(false)
+            .click_outside(true)
+            .preserve_focus_on_body_press(true)
+            .child(body)
+            .on_close_tx(dismiss);
+        self.modal(dialog, Modal::Popover(width));
+    }
+
     fn modal(&mut self, dialog: rune_kit::Dialog, kind: Modal) {
         let m = self.k.ext::<Metrics>();
         let mut kit = self.k.clone();
@@ -502,7 +520,9 @@ impl<S: 'static> OverlayStack<'_, S> {
                 kit.elevation.overlay.clear();
                 (m.prompt_width(), None)
             }
-            Modal::Card(width) => (width, Some((m.picker_top(), m.space_32()))),
+            Modal::Card(width) | Modal::Popover(width) => {
+                (width, Some((m.picker_top(), m.space_32())))
+            }
             Modal::Picker => {
                 let top = if self.cx.window_width() < m.picker_width() {
                     m.space_16()
@@ -517,7 +537,9 @@ impl<S: 'static> OverlayStack<'_, S> {
             && let Some(dm) = &mut kit.metrics.dialog
         {
             dm.border_width = m.stroke();
-            dm.padding = if matches!(kind, Modal::Picker) {
+            dm.padding = if matches!(kind, Modal::Popover(_)) {
+                m.space_4() + m.stroke()
+            } else if matches!(kind, Modal::Picker) {
                 m.stroke()
             } else {
                 m.space_20() + m.stroke()

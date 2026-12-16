@@ -242,3 +242,37 @@ fn server_stop_requires_confirmation_for_the_selected_server() {
         Some((_, super::super::projects::Prompt::Server(LOCAL, false)))
     ));
 }
+
+#[test]
+fn proxy_password_is_private_and_cancel_leaves_the_saved_profile_untouched() {
+    let mut h = show(Harness::new(stub_boot(terminal().0)));
+    let path = h.rt.state.runner.state_path.with_file_name("proxy.toml");
+    let existing = muxy_app_core::settings::ProxySettings {
+        host: "localhost".into(),
+        port: 3128,
+        username: "test".into(),
+        password: "old-proxy-secret".into(),
+        ..Default::default()
+    };
+    existing.save(&path).expect("fixture");
+    h.rt.state.model.proxy = Some(existing.clone());
+    click(&mut h, "proxy-status");
+    click(&mut h, "proxy-password");
+    h.rt.paste("new-proxy-secret");
+    h.frame(Duration::ZERO);
+    let secure = h.rt.accessibility_tree();
+    assert!(
+        !secure
+            .nodes
+            .iter()
+            .any(|(_, n)| n.value().is_some_and(|v| v.contains("proxy-secret")))
+    );
+    h.key(rune::Key::Escape.into());
+    h.frame(Duration::from_millis(350));
+    assert!(h.rt.state.model.proxy_form.is_none());
+    assert_eq!(h.rt.state.model.proxy.as_ref(), Some(&existing));
+    assert_eq!(
+        muxy_app_core::settings::ProxySettings::load(&path).expect("profile"),
+        Some(existing)
+    );
+}

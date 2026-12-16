@@ -483,7 +483,7 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
                 if action == "proxy" {
                     let msg = match restart {
                         Some(on) => Msg::Session(win, SessionCmd::Restart(id, on)),
-                        None => Msg::Route(tr!("Proxy").into_owned()),
+                        None => return crate::state::proxy::open(d, tx),
                     };
                     dispatch(d, msg, tx);
                 } else if floating && action == Id::MoveTabToMainWindow.name() {

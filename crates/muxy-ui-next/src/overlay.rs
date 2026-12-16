@@ -71,6 +71,18 @@ impl<'a> Popover<'a> {
             .gap(m.space_8())
     }
 
+    pub fn field(k: &Kit, label: &str, control: El) -> El {
+        let m = k.ext::<Metrics>();
+        col()
+            .gap(m.space_6())
+            .child(
+                rune::text(label)
+                    .font(m.popover_text(k.caption()))
+                    .color(k.c.text_muted),
+            )
+            .child(control)
+    }
+
     pub fn footer(k: &Kit) -> El {
         let m = k.ext::<Metrics>();
         row()

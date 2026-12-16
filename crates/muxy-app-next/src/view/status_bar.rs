@@ -33,6 +33,7 @@ impl ServerStatus {
 pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
     let mut render = || bar(s, k, cx, stack);
     if !s.items.is_empty()
+        || s.proxy_form.is_some()
         || s.windows.get(&Win::Main).is_none_or(|ui| {
             ui.server_popup.is_some()
                 || ui.folder_menus.iter().any(muxy_ui_next::MenuState::is_open)
@@ -113,19 +114,26 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
     };
     let right = right
         .child(divider(k))
-        .child(route(
-            k,
-            "proxy-status",
-            Icon::Globe,
-            &proxy,
-            &proxy,
-            if global {
-                k.c.text_accent
-            } else {
-                k.c.text_muted
-            },
-            true,
-        ))
+        .child(
+            chip(k, &proxy)
+                .key("proxy-status")
+                .expanded(s.proxy_form.is_some())
+                .child(Icon::Network.build(
+                    k,
+                    Size::Compact,
+                    if global {
+                        k.c.bg_accent
+                    } else {
+                        k.c.text_muted
+                    },
+                ))
+                .child(Text::Caption.truncated(k, &*proxy).color(if global {
+                    k.c.text_base
+                } else {
+                    k.c.text_muted
+                }))
+                .on_press(crate::state::proxy::open),
+        )
         .child(divider(k))
         .child(server(s, k, cx, stack, id));
     row()

@@ -30,6 +30,7 @@ mod pane_runtime;
 mod paths;
 mod project_icons;
 mod projects;
+pub(crate) mod proxy;
 mod reconnect;
 mod remote;
 mod scroll;
@@ -86,6 +87,8 @@ pub(crate) struct S {
     blink: Option<(PaneId, muxy_protocol::Cursor)>,
     pub(crate) cursor_opacity: rune::Live<f32>,
     pub(crate) proxy: Option<ProxySettings>,
+    pub(crate) proxy_form: Option<Box<proxy::Form>>,
+    proxy_error: Option<String>,
     pending_git: HashMap<ProjectId, git::Pending>,
     running_ai: HashMap<ProjectId, String>,
     select_child: Option<(Epoch, ProjectId, Option<ProjectId>)>,
@@ -231,9 +234,11 @@ struct Catalog {
 impl S {
     pub(crate) fn new(boot: Boot, clock: Clock) -> (Self, Runner, Updates) {
         let local = Server::local();
-        let proxy = ProxySettings::load(&boot.state_path.with_file_name("proxy.toml"))
-            .ok()
-            .flatten();
+        let (proxy, proxy_error) =
+            match ProxySettings::load(&boot.state_path.with_file_name("proxy.toml")) {
+                Ok(saved) => (saved, None),
+                Err(error) => (None, Some(error.to_string())),
+            };
         let path = boot.state_path;
         let runner = Runner::new(path, boot.work, boot.workers, clock, proxy.as_ref());
         let mut model = Self {
@@ -262,6 +267,8 @@ impl S {
             blink: None,
             cursor_opacity: rune::Live::new(1.0),
             proxy,
+            proxy_error,
+            proxy_form: None,
             pending_git: HashMap::new(),
             running_ai: HashMap::new(),
             select_child: None,
