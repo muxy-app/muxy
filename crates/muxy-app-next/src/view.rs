@@ -60,7 +60,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
                 .grow(1.0)
                 .flex_basis(0.0),
         )
-        .child(titlebar::actions(&d.model, k, width, &mut stack));
+        .child(titlebar::actions(&d.model, k, cx, width, &mut stack));
     root = root.child(header).child(Divider::horizontal().build(k));
     let mut body = col().grow(1.0).min_w(0.0).flex_basis(0.0).ml(width);
     let problems = &d.model.problems;

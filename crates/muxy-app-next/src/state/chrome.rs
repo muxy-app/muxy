@@ -130,6 +130,7 @@ impl S {
 pub(crate) struct Status {
     owner: Option<(Epoch, ProjectId)>,
     request: u64,
+    pub(crate) revision: u64,
     pub(crate) has_layouts: bool,
     pub(crate) summary: Option<GitSummary>,
     pub(crate) pr: Option<Result<Option<Box<GitPullRequest>>, ()>>,
@@ -187,6 +188,7 @@ impl Status {
         if self.owner != Some((epoch, project)) {
             return;
         }
+        self.revision = self.revision.wrapping_add(1);
         match (request.action, result) {
             (GitAction::Summary, Ok(GitReply::Summary(summary))) => {
                 if self.summary.as_ref().map(|s| &s.branch) != summary.as_ref().map(|s| &s.branch) {
@@ -231,6 +233,7 @@ impl S {
         self.windows.entry(Win::Main).or_default().server_popup = None;
         let request = self.status.request.wrapping_add(1);
         self.status = Status {
+            revision: self.status.revision.wrapping_add(1),
             owner,
             request,
             ..Status::default()
@@ -251,6 +254,7 @@ impl S {
             && !self.status.loading
         {
             self.status.pr = None;
+            self.status.revision = self.status.revision.wrapping_add(1);
             self.status.loading = true;
             out.push(epoch.send(Work::Git(GitRequest {
                 project,

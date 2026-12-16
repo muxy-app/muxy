@@ -239,7 +239,7 @@ impl S {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ServerStatus {
     Connected,
     Connecting,

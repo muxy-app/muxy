@@ -100,11 +100,22 @@ fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
     command(&mut h, Id::OpenProjectInDefaultApp);
     assert_eq!(h.rt.state.runner.project_launches.len(), 0);
     assert!(h.rt.find("open-in-ide-menu").is_none());
+    let names = |h: &Headless, id: ServerId| {
+        let s = &h.rt.state.model;
+        let server = s.settings.server(id).map_or("Server", |e| &e.name);
+        let value = format!("{server} · ");
+        h.rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+            n.author_id() == Some("project-connection-status")
+                && n.label().is_some_and(|label| label.starts_with(&value))
+        })
+    };
+    assert!(names(&h, remote));
     h.rt.state.runner.fail_next_save = true;
     click(&mut h, "nav-back");
     assert_eq!(h.rt.state.model.state.current_project_id(), Some(id));
     click(&mut h, "nav-back");
     assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
+    assert!(names(&h, LOCAL));
     click(&mut h, "nav-forward");
     assert_eq!(h.rt.state.model.state.current_project_id(), Some(id));
 }

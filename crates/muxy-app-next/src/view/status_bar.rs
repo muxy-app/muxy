@@ -31,6 +31,34 @@ impl ServerStatus {
 }
 
 pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
+    let mut render = || bar(s, k, cx, stack);
+    if !s.items.is_empty()
+        || s.windows.get(&Win::Main).is_none_or(|ui| {
+            ui.server_popup.is_some()
+                || ui.folder_menus.iter().any(muxy_ui_next::MenuState::is_open)
+        })
+    {
+        return render();
+    }
+    let project = s.state.current_project();
+    let id = project.map_or_else(ServerId::local, |p| p.server_id);
+    let version = (
+        super::sidebar::appearance(s, k, cx),
+        project.map(|p| (p.id, &p.directory, p.status() == ProjectStatus::Available)),
+        id,
+        s.server_status(id),
+        s.settings.server(id).map(|e| &e.name),
+        (!id.is_local()).then(|| s.state.server_home_directory(id)),
+        s.status.revision,
+        &s.status.progress,
+        s.proxy.as_ref().is_some_and(|p| p.global),
+        &s.update_status,
+        s.exit_label(),
+    );
+    rune::memo("project-status-bar", version, render)
+}
+
+fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
     let m = k.ext::<Metrics>();
     let project = s.state.current_project();
     let mut left = row()
@@ -88,7 +116,7 @@ pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<D
         .child(route(
             k,
             "proxy-status",
-            Icon::Network,
+            Icon::Globe,
             &proxy,
             &proxy,
             if global {
@@ -114,10 +142,8 @@ pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<D
         .child(append(right, s, k, Bar::Status(Side::Right)))
 }
 
-fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
-    let id = project.id;
-    let local = project.server_id.is_local();
-    let home = if local {
+fn folder_label(s: &S, project: &Project) -> (Cow<'static, str>, String) {
+    let home = if project.server_id.is_local() {
         muxy_core::paths::home_dir().ok()
     } else {
         s.state.server_home_directory(project.server_id)
@@ -135,12 +161,21 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
     } else {
         display.into_owned()
     };
+    (label, short)
+}
+
+fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
+    let id = project.id;
+    let local = project.server_id.is_local();
+    let (label, short) = folder_label(s, project);
     let mut chip = row()
         .gap(k.ext::<Metrics>().space_4())
         .items_center()
         .shrink()
         .min_w(0.0)
         .key("status-path")
+        .h_full()
+        .role("button")
         .help(label.as_ref())
         .label(label.clone())
         .child(Icon::Folder.build(k, Size::Compact, k.c.icon_muted))
@@ -155,11 +190,10 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
         .get(&Win::Main)
         .filter(|_| project.status() == ProjectStatus::Available)
     else {
-        return left.child(chip);
+        return left.child(chip.disabled(true));
     };
     if local {
         chip = chip
-            .role("button")
             .cursor(Cursor::Pointer)
             .tab_always(true)
             .press_on_return()
@@ -171,7 +205,12 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
     let button = Button::icon_only(ButtonKind::Ghost, Icon::Ellipsis, actions.clone())
         .size(Size::Compact)
         .build(k);
-    let mut left = left;
+    let mut group = row()
+        .hover_group()
+        .items_center()
+        .h_full()
+        .shrink()
+        .min_w(0.0);
     for (index, (key, name, trigger)) in [
         ("status-path", label, chip),
         ("status-path-actions", actions, button),
@@ -206,13 +245,13 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
                 dispatch(d, Msg::Project(Win::Main, cmd), tx);
             },
         );
-        left = left.child(if index == 0 {
+        group.push_child(if index == 0 {
             trigger.shrink().min_w(0.0).clip_rounded(0.0)
         } else {
-            trigger
+            trigger.group_opacity(0.0, 1.0)
         });
     }
-    left
+    left.child(group)
 }
 
 fn divider(k: &Kit) -> El {
@@ -357,8 +396,16 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, name: &str) -
             |i| Msg::Server(ServerCmd::Connect(i)),
         ));
     }
-    let note=s.settings.server(id).map_or_else(||tr!("Restarting or stopping this server ends all terminal sessions on this computer, including sessions in other projects and clients."),
-        |entry|tr!("Restarting or stopping this server ends all terminal sessions on %@, including sessions in other projects and clients.",&entry.name));
+    let note = if let Some(entry) = s.settings.server(id) {
+        tr!(
+            "Restarting or stopping this server ends all terminal sessions on %@, including sessions in other projects and clients.",
+            &entry.name
+        )
+    } else {
+        tr!(
+            "Restarting or stopping this server ends all terminal sessions on this computer, including sessions in other projects and clients."
+        )
+    };
     let ready = active && status == ServerStatus::Connected;
     let mut buttons = row().gap(m.space_6());
     if s.settings.server(id).is_none_or(|e| e.paired.is_none()) {
@@ -487,23 +534,52 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
                     .shrink(),
             );
     }
-    let item=match &s.status.pr {
-        None=>return left,
-        Some(Ok(None))=>ai(k,false,can_run,enabled),
-        Some(Err(()))=>chip(k,&tr!("Retry Pull Request Status")).key("git-pr-unavailable")
-            .help(tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."))
-            .child(Icon::GitBranch.build(k,Size::Compact,k.c.warning.fg))
-            .on_press(|d:&mut Desktop,tx:&mut Tx|dispatch(d,Msg::RetryPr,tx)),
-        Some(Ok(Some(pr)))=>{
-            let checks=&pr.checks;
-            let (suffix,color)=if checks.failing>0 {(Some(tr!("%lld failing",checks.failing)),k.c.danger.fg)}
-                else if checks.pending>0 {(Some(tr!("%lld running",checks.pending)),k.c.warning.fg)}
-                else {((checks.passing>0).then(||tr!("%lld passed",checks.passing)),k.c.text_accent)};
-            let color=if pr.state=="OPEN" {color} else {k.c.text_muted};
-            let mut label=tr!("PR #%lld",pr.number).into_owned();
-            if let Some(checks)=suffix { label=format!("{label} · {checks}"); }
-            route(k,"git-pr-status",Icon::GitBranch,&label,&label,color,enabled)
+    let item = match &s.status.pr {
+        None => return left,
+        Some(Ok(None)) => ai(k, false, can_run, enabled),
+        Some(Err(())) => {
+            let tip = tr!(
+                "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."
+            );
+            chip(k, &tr!("Retry Pull Request Status"))
+                .key("git-pr-unavailable")
+                .help(tip)
+                .child(Icon::GitBranch.build(k, Size::Compact, k.c.warning.fg))
+                .on_press(|d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::RetryPr, tx))
         }
+        Some(Ok(Some(pr))) => pull_request(k, pr),
     };
     left.child(divider(k)).child(item)
+}
+
+fn pull_request(k: &Kit, pr: &muxy_protocol::GitPullRequest) -> El {
+    let checks = &pr.checks;
+    let (suffix, color) = if checks.failing > 0 {
+        (Some(tr!("%lld failing", checks.failing)), k.c.danger.fg)
+    } else if checks.pending > 0 {
+        (Some(tr!("%lld running", checks.pending)), k.c.warning.fg)
+    } else {
+        (
+            (checks.passing > 0).then(|| tr!("%lld passed", checks.passing)),
+            k.c.text_accent,
+        )
+    };
+    let color = if pr.state == "OPEN" {
+        color
+    } else {
+        k.c.text_muted
+    };
+    let mut label = tr!("PR #%lld", pr.number).into_owned();
+    if let Some(checks) = suffix {
+        label = format!("{label} · {checks}");
+    }
+    route(
+        k,
+        "git-pr-status",
+        Icon::GitBranch,
+        &label,
+        &label,
+        color,
+        true,
+    )
 }

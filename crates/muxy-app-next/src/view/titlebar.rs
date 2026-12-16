@@ -94,7 +94,48 @@ pub(super) fn navigation(s: &S, k: &Kit, cx: &Cx<Desktop>, width: f32) -> El {
     })
 }
 
-pub(super) fn actions(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El {
+pub(super) fn actions(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    width: f32,
+    stack: &mut OverlayStack<Desktop>,
+) -> El {
+    let mut render = || buttons(s, k, width, stack);
+    if !s.items.is_empty() || s.windows.get(&Win::Main).is_none_or(|ui| ui.apps.is_open()) {
+        return render();
+    }
+    let a = &s.settings.appearance;
+    let version = (
+        sidebar::appearance(s, k, cx),
+        a.top_bar_buttons_visible,
+        width == 0.0 && a.sidebar_footer_visible,
+        s.state
+            .current_project()
+            .is_some_and(|p| p.status() == ProjectStatus::Available),
+        a.open_in_app_button
+            .then(|| s.project_app().map(|app| (&app.id, &app.name))),
+        s.status.has_layouts,
+        s.existing_count(),
+        s.browser_enabled(),
+        s.main_tab()
+            .filter(|_| !a.pane_headers)
+            .map(|t| (t.zoomed.is_some(), t.panes.len() > 1)),
+        [
+            Id::OpenProjectInDefaultApp,
+            Id::ApplyLayout,
+            Id::ExistingTerminals,
+            Id::NewBrowserTab,
+            Id::ToggleZoomPane,
+            Id::ToggleAgentSessions,
+            Id::OpenSettings,
+        ]
+        .map(|id| s.settings.keymap.chord(id)),
+    );
+    memo("titlebar-actions", version, render)
+}
+
+fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El {
     let a = &s.settings.appearance;
     let mut bar = row().items_center();
     let extensions = |bar| super::rail::append(bar, s, k, super::rail::Bar::Top);
