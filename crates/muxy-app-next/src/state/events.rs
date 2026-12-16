@@ -196,7 +196,7 @@ impl S {
     }
 
     pub(super) fn ended(&mut self, id: ServerId, session: SessionId, out: &mut Effects) {
-        if self.state.session_references(id).contains(&session) {
+        if self.state.session_panes(id, session).next().is_some() {
             self.transact(out, Then::Changed, |state| {
                 if id.is_local()
                     && state

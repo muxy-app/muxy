@@ -109,7 +109,7 @@ impl S {
         let Some(listed) = list.entries.iter().find(|e| e.info.id == session) else {
             return;
         };
-        if listed.attached || self.state.session_references(id).contains(&session) {
+        if listed.attached || self.state.session_panes(id, session).next().is_some() {
             return;
         }
         if listed.info.project != project {
