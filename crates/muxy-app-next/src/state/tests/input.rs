@@ -422,3 +422,76 @@ fn live_shell_echoes_rune_keys() -> Result<(), Box<dyn std::error::Error + Send 
     }
     Err(format!("shell did not echo the result, typed={typed}").into())
 }
+
+#[test]
+fn clipboard_paste_preserves_boundaries_and_uses_live_bracketing() {
+    let mut h = focused();
+    let mut term = Terminal::new(SIZE, 0).expect("terminal");
+    term.feed(b"\x1b[?2004h");
+    let board = rune::clipboard::memory();
+    h.rt.use_clipboard(&board);
+    let chord = muxy_core::shortcuts::ShortcutId::Paste.definition().keys[0];
+    let mods = crate::commands::keymap::menu_shortcut(chord)
+        .expect("paste")
+        .modifiers();
+    for suffix in ["界\r\n", "\r\n界"] {
+        let prefix = "a".repeat(muxy_protocol::MAX_INPUT - 1);
+        let text = format!("{prefix}{suffix}\x1b[201~\u{9b}");
+        board.set_text(&text);
+        tap(&mut h, Key::Command('v'), mods);
+        let chunks: Vec<_> = writes(&h)
+            .into_iter()
+            .map(|w| {
+                let Work::TerminalInput(ChannelId(1), TerminalInput::Paste(data)) = w else {
+                    unreachable!()
+                };
+                assert!(data.len() <= muxy_protocol::MAX_INPUT && !data.ends_with(b"\r"));
+                assert!(std::str::from_utf8(&data).is_ok());
+                let bytes = term.encode_paste(data.clone()).expect("paste");
+                assert!(bytes.starts_with(b"\x1b[200~") && bytes.ends_with(b"\x1b[201~"));
+                let payload = &bytes[6..bytes.len() - 6];
+                assert!(!payload.contains(&27) && !payload.windows(2).any(|p| p == b"\xc2\x9b"));
+                data
+            })
+            .collect();
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks.concat(), text.as_bytes());
+    }
+    let image = rune::ClipboardImage::from_rgba(1, 1, &[0; 4]).expect("image");
+    board.set_content(rune::ClipboardContent::new("").with_image(image));
+    tap(&mut h, Key::Command('v'), mods);
+    assert!(matches!(&writes(&h)[..], [Work::Input(_, data)] if data == &[0x16]));
+    runtime(&mut h).server_input = false;
+    let Some(Screen::Live(_, t)) = &mut runtime(&mut h).screen else {
+        unreachable!()
+    };
+    t.grid.modes.bracketed_paste = true;
+    h.rt.paste("one\r\ntwo\x1b[201~\u{9b}");
+    h.frame(Duration::ZERO);
+    assert!(
+        matches!(&writes(&h)[..], [Work::Input(_, data)] if data == b"\x1b[200~one\rtwo[201~\x1b[201~")
+    );
+}
+
+#[test]
+fn drops_quote_for_the_foreground_shell_or_refuse_unsafe_paths() {
+    let mut h = focused();
+    let pane = active(&h.rt.state.model.state);
+    let at = h.rt.find(&format!("pane-{pane}"));
+    let path = if cfg!(windows) {
+        r"C:\Temp\a b"
+    } else {
+        "/tmp/a b"
+    };
+    for name in ["tcsh", "pwsh"] {
+        runtime(&mut h).process = Some(ForegroundProcess {
+            name: name.into(),
+            is_shell: true,
+        });
+        h.rt.drop_files(vec![path.into()], at);
+        h.frame(Duration::ZERO);
+    }
+    assert!(
+        matches!(&writes(&h)[..], [Work::TerminalInput(_, TerminalInput::Paste(data))] if data == format!("'{path}'").as_bytes())
+    );
+}

@@ -220,6 +220,12 @@ pub(crate) fn terminal(mut host: El, pane: PaneId, win: Win, bindings: &Terminal
     };
     host.focusable(true)
         .key_context("TerminalPane")
+        .on_action_any(Id::Paste.name(), |tx| {
+            tx.request_paste();
+            tx.live_only();
+            true
+        })
+        .on_drop_files(move |d, paths, tx| crate::state::input::drop_paths(d, pane, paths, tx))
         .on_action_any(Id::TextInputSelectAll.name(), |tx| {
             tx.dispatch_action(Id::SelectAll.name());
             true

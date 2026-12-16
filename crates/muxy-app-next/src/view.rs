@@ -107,7 +107,9 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         );
     }
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
-    stack.mount(root.child(body))
+    stack
+        .mount(root.child(body))
+        .on_paste_content(crate::state::input::paste)
 }
 
 fn bell(host: El, k: &Kit, ringing: bool) -> El {

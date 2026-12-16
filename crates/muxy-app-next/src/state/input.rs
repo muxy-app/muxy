@@ -1,6 +1,7 @@
 use muxy_app_core::{PaneId, settings::OptionAsAlt};
+use muxy_client::input::{self, PathQuoting};
 use muxy_desktop_core::boot::Work;
-use muxy_protocol::{KeyAction, KeyEvent, KeyModifiers as M, Modes, TerminalInput};
+use muxy_protocol::{KeyAction, KeyEvent, KeyModifiers as M, MAX_INPUT, Modes, TerminalInput};
 use rune::{Ime, Key, KeyEvent as Event, Mods, PhysicalKeyCode, StrokeRef, Tx};
 
 use super::{Effects, Epoch, Msg, Quitting, S, Win, effects, messages::SessionCmd};
@@ -100,6 +101,90 @@ pub(crate) fn ime(d: &mut Desktop, event: &Ime, tx: &mut Tx) -> bool {
         }
     }
     true
+}
+
+pub(crate) fn focus(d: &mut Desktop, id: PaneId, tx: &mut Tx) -> bool {
+    let win = Win::Main;
+    if d.model.active(win) != Some(id) {
+        effects::dispatch(d, Msg::Tab(win, super::tabs::TabCmd::Focus(id)), tx);
+    }
+    if d.model.active(win) != Some(id) {
+        return false;
+    }
+    tx.focus(format!("pane-{id}"), false);
+    true
+}
+
+pub(crate) fn drop_paths(d: &mut Desktop, id: PaneId, paths: &[std::path::PathBuf], tx: &mut Tx) {
+    if focus(d, id, tx)
+        && let Some(pane) = d.model.pane_runtime.get(&id)
+        && pane
+            .live()
+            .is_some_and(|(epoch, _)| epoch.server.is_local())
+        && let Some(quoting) = PathQuoting::for_process(pane.process.as_ref())
+        && let Some(bytes) = input::quoted_paths(paths, quoting, pane.paste_modes())
+    {
+        send_paste(d, id, &bytes, tx);
+    }
+}
+
+pub(crate) fn paste(d: &mut Desktop, content: &rune::ClipboardContent, tx: &mut Tx) {
+    let win = Win::Main;
+    let Some(id) = d
+        .model
+        .windows
+        .get(&win)
+        .and_then(super::WindowUi::focused_pane)
+    else {
+        return;
+    };
+    let Some(pane) = d.model.pane_runtime.get(&id) else {
+        return;
+    };
+    let Some((epoch, _)) = pane.live() else {
+        return;
+    };
+    if tx.focused() != Some(&format!("pane-{id}"))
+        || !epoch.server.is_local() && (content.image().is_some() || !content.files().is_empty())
+    {
+        return;
+    }
+    if content.text().is_empty() && content.image().is_some() {
+        effects::dispatch(d, Msg::Session(win, SessionCmd::Bytes(id, vec![0x16])), tx);
+    } else if pane.server_input {
+        send_paste(d, id, content.text().as_bytes(), tx);
+    } else {
+        send_paste(d, id, &input::paste(content.text(), pane.paste_modes()), tx);
+    }
+}
+
+impl super::PaneRuntime {
+    fn paste_modes(&self) -> Modes {
+        self.grid()
+            .filter(|_| !self.server_input)
+            .map_or_else(Modes::default, |g| g.modes)
+    }
+}
+
+fn send_paste(d: &mut Desktop, id: PaneId, mut rest: &[u8], tx: &mut Tx) {
+    let server = d.model.pane_runtime[&id].server_input;
+    while !rest.is_empty() {
+        let mut end = rest.len().min(MAX_INPUT);
+        while end > 0 && rest.get(end).is_some_and(|b| b & 0xc0 == 0x80) {
+            end -= 1;
+        }
+        if end > 0 && rest[end - 1..].starts_with(b"\r\n") {
+            end -= 1;
+        }
+        let (chunk, tail) = rest.split_at(if end == 0 { MAX_INPUT } else { end });
+        rest = tail;
+        let cmd = if server {
+            SessionCmd::Input(id, TerminalInput::Paste(chunk.to_vec()))
+        } else {
+            SessionCmd::Bytes(id, chunk.to_vec())
+        };
+        effects::dispatch(d, Msg::Session(Win::Main, cmd), tx);
+    }
 }
 
 pub(crate) fn option_mode(setting: OptionAsAlt) -> rune::OptionAsAlt {
