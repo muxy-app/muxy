@@ -304,7 +304,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             .child(content)
             .footer(footer)
             .on_close_tx(move |s, tx| finish(s, None, tx));
-        self.modal(dialog, m.dialog_width());
+        self.modal(dialog, m.dialog_width(), None);
     }
 
     pub fn picker_dialog(
@@ -320,10 +320,11 @@ impl<S: 'static> OverlayStack<'_, S> {
             .preserve_focus_on_body_press(true)
             .child(body)
             .on_close_tx(dismiss);
-        self.modal(dialog, self.k.ext::<Metrics>().picker_width());
+        let m = self.k.ext::<Metrics>();
+        self.modal(dialog, m.picker_width(), Some(m.picker_top()));
     }
 
-    fn modal(&mut self, dialog: rune_kit::Dialog, width: f32) {
+    fn modal(&mut self, dialog: rune_kit::Dialog, width: f32, top: Option<f32>) {
         let mut layers = Vec::new();
         dialog
             .open(true)
@@ -333,9 +334,12 @@ impl<S: 'static> OverlayStack<'_, S> {
             .close_button(false)
             .body_padded(true)
             .build(self.k, &mut layers);
-        for (i, el) in layers.into_iter().enumerate() {
+        for (i, mut el) in layers.into_iter().enumerate() {
             let mut transition = Transition::opacity();
             if i != 0 {
+                if let Some(y) = top {
+                    el = el.justify_start().pt(y);
+                }
                 transition = transition.combined(Transition::scale(DIALOG_SCALE));
             }
             self.layer

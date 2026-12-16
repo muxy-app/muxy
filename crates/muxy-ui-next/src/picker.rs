@@ -368,6 +368,7 @@ type Trailing = Box<dyn Fn(&Kit, &PickerRow) -> Option<El>>;
 pub struct Picker<'a> {
     pub key: &'a str,
     pub name: &'a str,
+    pub max_rows: Option<u16>,
     pub trailing: Option<Trailing>,
     pub preview: Option<El>,
     pub footer: Option<El>,
@@ -382,6 +383,11 @@ impl fmt::Debug for Picker<'_> {
 }
 
 impl Picker<'_> {
+    fn height(&self, m: Metrics) -> f32 {
+        self.max_rows
+            .map_or_else(|| m.picker_height(), |n| f32::from(n) * m.control())
+    }
+
     fn field<S: 'static>(
         &self,
         k: &Kit,
@@ -391,7 +397,7 @@ impl Picker<'_> {
     ) -> El {
         let m = k.ext::<Metrics>();
         let changed = notify.clone();
-        let height = m.picker_height();
+        let height = self.height(*m);
         let page = page_size(
             memo::layout_size_in(self.key, "viewport").map_or(height, |r| r[1]),
             m.control(),
@@ -487,7 +493,7 @@ impl Picker<'_> {
                 .label(self.name)
                 .empty_message("")
                 .active(state.active)
-                .max_height(m.picker_height())
+                .max_height(self.height(*m))
                 .from_count_keyed(
                     order.len(),
                     move |i| keys[indices[i]].id.clone(),

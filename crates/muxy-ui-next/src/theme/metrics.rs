@@ -91,7 +91,8 @@ impl Metrics {
         menu_width = 192.0;
         notice_width = 320.0;
         dialog_width = 440.0;
-        picker_width = 560.0;
+        picker_width = 480.0;
+        picker_top = 48.0;
         alert_inline_width = 230.0;
         alert_accessory_width = 380.0;
         alert_height = 240.0;
