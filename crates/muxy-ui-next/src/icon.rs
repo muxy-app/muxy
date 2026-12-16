@@ -19,7 +19,7 @@ macro_rules! asset {
 }
 
 macro_rules! icons {
-    ($($variant:ident => $name:literal $(; $symbol:pat)?,)*) => {
+    ($($variant:ident => $name:literal $(; $symbol:literal $(| $alt:literal)*)?,)*) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum Icon { $($variant,)* }
 
@@ -28,8 +28,22 @@ macro_rules! icons {
 
             pub fn from_symbol(symbol: &str) -> Option<Self> {
                 match symbol.strip_suffix(".fill").unwrap_or(symbol) {
-                    $($($symbol => Some(Self::$variant),)?)*
+                    $($($symbol $(| $alt)* => Some(Self::$variant),)?)*
                     _ => None,
+                }
+            }
+
+            #[cfg(target_os = "macos")]
+            fn symbol(self) -> Option<&'static str> {
+                match self {
+                    Self::TerminalStack => Some("square.stack"),
+                    Self::LayoutSplit => Some("rectangle.split.2x2"),
+                    Self::Code => Some("chevron.left.forwardslash.chevron.right"),
+                    Self::Pin => Some("pin.fill"),
+                    _ => match self {
+                        $($(Self::$variant => Some($symbol),)?)*
+                        _ => None,
+                    },
                 }
             }
 
@@ -162,6 +176,32 @@ icons! {
 impl Icon {
     pub fn build(self, k: &Kit, size: Size, color: Color) -> El {
         self.sized(size.icon(*k.ext::<Metrics>()), color)
+    }
+
+    pub fn glyph(self, points: f32, color: Color) -> El {
+        #[cfg(target_os = "macos")]
+        if let Some(name) = self.symbol() {
+            type Cache = std::collections::HashMap<(&'static str, u32), Option<rune::Pixels>>;
+            thread_local! { static CACHE: std::cell::RefCell<Cache> = std::cell::RefCell::default(); }
+            let image = CACHE.with_borrow_mut(|cache| {
+                cache
+                    .entry((name, points.to_bits()))
+                    .or_insert_with(|| {
+                        crate::weighted_symbol(name, points, crate::theme::SYMBOL_WEIGHT)
+                    })
+                    .clone()
+            });
+            if let Some(image) = image {
+                let (w, h) = image.size();
+                let pt = |n| f32::from(u16::try_from(n).unwrap_or_default()) / 2.0;
+                return rune::el()
+                    .size(pt(w), pt(h))
+                    .pixels_fit(&image, rune::SurfaceFit::Fit)
+                    .pixels_tint(color)
+                    .a11y_hidden();
+            }
+        }
+        self.sized(points, color)
     }
 
     pub fn sized(self, points: f32, color: Color) -> El {

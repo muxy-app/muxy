@@ -21,6 +21,45 @@ pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
     over(color.alpha(if selected { 0.18 } else { 0.04 }), base)
 }
 
+pub const PATH_OPACITY: f32 = 0.55;
+pub const ACTION_HOVER: f32 = 0.12;
+pub const NAV_DISABLED: f32 = 0.35;
+pub const MISSING_OPACITY: f32 = 0.5;
+pub const BUSY_TILE: f32 = 0.6;
+pub const TILE_HOVER: f32 = 0.85;
+pub const SYMBOL_WEIGHT: f64 = 0.3;
+
+pub fn project_tile(color: Color, dark: bool) -> (Color, Color) {
+    use rune::theme::{srgb_decode, srgb_encode};
+    let [r, g, b] = [color.r, color.g, color.b].map(srgb_encode);
+    if !dark {
+        let light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6;
+        return (color, if light { Color::BLACK } else { Color::WHITE });
+    }
+    let lightness = f32::midpoint(r.min(g).min(b), r.max(g).max(b));
+    let mark = |x: f32| {
+        if lightness >= 0.75 {
+            return srgb_decode(x);
+        }
+        let chroma = lightness.min(1.0 - lightness);
+        let offset = if chroma > 0.0 {
+            (x - lightness) * 0.25 / chroma
+        } else {
+            0.0
+        };
+        srgb_decode(0.75 + offset)
+    };
+    (
+        color.alpha(0.2),
+        Color {
+            r: mark(r),
+            g: mark(g),
+            b: mark(b),
+            ..color
+        },
+    )
+}
+
 pub(crate) const LIST_THUMB: f32 = 0.18;
 pub(crate) const TERMINAL_THUMB: f32 = 0.4;
 pub(crate) const PROGRESS_TRACK: f32 = 0.25;

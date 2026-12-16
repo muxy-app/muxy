@@ -77,6 +77,11 @@ impl Size {
 
 #[cfg(target_os = "macos")]
 pub fn system_symbol(name: &str, size: f32) -> Option<rune::Pixels> {
+    weighted_symbol(name, size, 0.0)
+}
+
+#[cfg(target_os = "macos")]
+fn weighted_symbol(name: &str, size: f32, weight: f64) -> Option<rune::Pixels> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSImage, NSImageSymbolConfiguration, NSImageSymbolScale};
     use objc2_foundation::NSString;
@@ -87,7 +92,7 @@ pub fn system_symbol(name: &str, size: f32) -> Option<rune::Pixels> {
     )?;
     let config = NSImageSymbolConfiguration::configurationWithPointSize_weight_scale(
         f64::from(size),
-        0.0,
+        weight,
         NSImageSymbolScale::Medium,
     );
     let image = image.imageWithSymbolConfiguration(&config)?;

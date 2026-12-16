@@ -75,9 +75,12 @@ impl Status {
     }
 
     pub fn dot<S: 'static>(self, k: &Kit, cx: &Cx<S>) -> El {
+        self.dot_sized(k, cx, k.ext::<Metrics>().status_dot())
+    }
+
+    pub fn dot_sized<S: 'static>(self, k: &Kit, cx: &Cx<S>, side: f32) -> El {
         let (_, _, ink) = self.colors(k);
         let m = k.ext::<Metrics>();
-        let side = m.status_dot();
         let dot = el().size(side, side).radius(m.radius_full()).fill(ink);
         crossfade(cx, dot, ink).a11y_hidden()
     }

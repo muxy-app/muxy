@@ -75,6 +75,10 @@ impl Metrics {
         space_9 = 9.0;
         space_10 = 10.0;
         space_12 = space::S3;
+        space_13 = 13.0;
+        space_18 = 18.0;
+        traffic_lights = 75.0;
+        agents_max = 260.0;
         space_14 = 14.0;
         space_16 = 16.0;
         space_20 = 20.0;
@@ -194,6 +198,18 @@ impl Metrics {
             weight: 600.0,
             ..font
         }
+    }
+
+    pub const fn micro(self) -> TextStyle {
+        TextStyle::new(self.space_8(), 700.0)
+    }
+
+    pub const fn mark(self) -> TextStyle {
+        TextStyle::new(self.space_13(), 700.0)
+    }
+
+    pub const fn emoji(self) -> TextStyle {
+        TextStyle::new(self.space_16(), 400.0)
     }
 
     pub const fn title(self) -> TextStyle {

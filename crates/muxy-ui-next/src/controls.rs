@@ -197,6 +197,24 @@ pub struct Button {
 }
 
 impl Button {
+    pub fn toolbar(k: &Kit, icon: Icon, label: impl Into<String>, size: f32, points: f32) -> El {
+        let name = label.into();
+        let m = k.ext::<Metrics>();
+        row()
+            .role("button")
+            .label(&name)
+            .help(name)
+            .tab_always(true)
+            .press_on_return()
+            .cursor(rune::Cursor::Pointer)
+            .size(size, size)
+            .center()
+            .radius(k.radius.sm)
+            .hover_fill(k.c.hover)
+            .focus_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
+            .child(icon.glyph(points, k.c.icon_muted))
+    }
+
     pub fn new(kind: ButtonKind, label: impl Into<String>) -> Self {
         Self {
             kind,
