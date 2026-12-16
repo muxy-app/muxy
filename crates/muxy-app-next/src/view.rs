@@ -25,7 +25,7 @@ use crate::state::{
     S,
     messages::{Msg, ProjectCmd},
     tabs::{SplitOwner, TabCmd},
-    window::{ServerStatus, Win},
+    window::{ServerStatus, Win, WindowUi},
 };
 use crate::terminal;
 
@@ -131,7 +131,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .on_paste_content(crate::state::input::paste)
 }
 
-fn dialogs(ui: &crate::state::window::WindowUi, win: Win, stack: &mut OverlayStack<Desktop>) {
+fn dialogs(ui: &WindowUi, win: Win, stack: &mut OverlayStack<Desktop>) {
     if let Some(request) = &ui.popup {
         stack.popup_menu(request, move |d: &mut Desktop| {
             d.model.windows.entry(win).or_default().popup = None;
@@ -282,7 +282,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                     .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
             } else if terminal {
                 host = host.on_mount(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                    if d.model.windows.get(&win).and_then(|ui| ui.focused_pane()) == Some(id) {
+                    if d.model.windows.get(&win).and_then(WindowUi::focused_pane) == Some(id) {
                         tx.focus(format!("pane-{id}"), false);
                     }
                 });
