@@ -8,8 +8,8 @@ use super::{Appearance, Palette, Rows};
 pub(crate) struct Frame {
     pub size: Size,
     pub cell: CellSize,
-    pub(super) x: f32,
-    pub(super) y: f32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
     pub(super) width: f32,
     pub(super) height: f32,
     color: PaddingColor,

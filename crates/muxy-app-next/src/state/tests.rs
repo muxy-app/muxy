@@ -543,13 +543,9 @@ fn metadata_titles_and_close_confirmation_follow_the_attached_process() {
 fn repeated_bells_extend_only_the_ringing_panes_deadline() {
     let (mut h, left, right) = attached_split();
     let ring = |h: &mut Harness, channel| {
-        h.event(
-            LOCAL,
-            ClientEvent::Metadata {
-                channel: ChannelId(channel),
-                event: muxy_protocol::MetadataEvent::Bell,
-            },
-        );
+        let channel = ChannelId(channel);
+        let event = muxy_protocol::MetadataEvent::Bell;
+        h.event(LOCAL, ClientEvent::Metadata { channel, event });
     };
     ring(&mut h, 1);
     ring(&mut h, 2);

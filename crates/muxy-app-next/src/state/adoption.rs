@@ -69,6 +69,7 @@ impl S {
                 }
                 self.viewport(pane, frame, out);
             }
+            SessionCmd::Mouse(id, kind, point, mods) => self.mouse(id, kind, point, mods, out),
             SessionCmd::Reclaim(pane) => self.reclaim_size(pane, out),
             SessionCmd::Bytes(pane, bytes) => {
                 self.blink = None;

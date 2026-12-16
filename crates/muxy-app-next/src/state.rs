@@ -9,6 +9,7 @@ pub(crate) mod effects;
 mod events;
 pub(crate) mod input;
 pub(crate) mod messages;
+pub(crate) mod mouse;
 mod pane_runtime;
 mod projects;
 mod reconnect;

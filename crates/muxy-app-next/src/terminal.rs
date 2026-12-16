@@ -239,16 +239,7 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
             );
         });
     let mut host = host.fill(appearance.palette.background).child(measure);
-    let reclaim = move |d: &mut Desktop, tx: &mut rune::Tx| {
-        if !crate::state::effects::dispatch(d, Msg::Session(win, SessionCmd::Reclaim(id)), tx) {
-            tx.live_only();
-        }
-    };
-    host = host
-        .on_pointer_move_local(move |d, _, tx| reclaim(d, tx))
-        .on_press(reclaim)
-        .press_on_down()
-        .role("group");
+    host = crate::state::mouse::bind(host, id, cell).role("group");
     if let Some(paint) = d.paint.get(&(win, id)) {
         let frame = d
             .model

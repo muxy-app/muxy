@@ -175,6 +175,10 @@ fn apply_binding(d: &mut Desktop, win: Win, pane: PaneId, key: &KeyChord, tx: &m
     if *action == TerminalAction::Unbind {
         return false;
     }
+    if *action == TerminalAction::Paste {
+        tx.dispatch_action(Id::Paste.name());
+        return true;
+    }
     send(d, Msg::TerminalBinding(win, pane, action.clone()), tx)
 }
 

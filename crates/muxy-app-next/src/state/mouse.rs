@@ -1,0 +1,184 @@
+use muxy_app_core::PaneId;
+use muxy_desktop_core::boot::Work;
+use muxy_protocol::{Modifiers, MouseAction, MouseButton, MouseEvent, ScrollDirection};
+use rune::{El, Mods, Phase, PointerButton, Tx};
+
+use super::{Effects, Msg, S, Win, effects, input, messages::SessionCmd};
+use crate::desktop::Desktop;
+
+#[derive(Default)]
+pub(super) struct Mouse {
+    drag: Option<(MouseButton, bool)>,
+    last: Option<MouseEvent>,
+    wheel: f32,
+}
+
+impl Mouse {
+    pub(super) fn release(&mut self) -> Option<MouseEvent> {
+        let mouse = std::mem::take(self);
+        Some(MouseEvent {
+            action: MouseAction::Release,
+            button: Some(mouse.drag.filter(|(_, sent)| *sent)?.0),
+            scroll: None,
+            ..mouse.last?
+        })
+    }
+
+    pub(super) fn modes_changed(&mut self, tracking: bool) {
+        self.wheel = 0.0;
+        if !tracking || self.drag.is_none() {
+            *self = Self::default();
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Pointer {
+    Hover,
+    Drag(Phase, MouseButton),
+    Wheel(f32),
+}
+
+pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
+    let send = move |d: &mut Desktop, tx: &mut Tx, kind, x, y, mods| {
+        let down = matches!(kind, Pointer::Drag(Phase::Down, _));
+        if down && !input::focus(d, id, tx) {
+            return;
+        }
+        let Some(f) = d.model.frame(id) else { return };
+        let point = [(x - f.x) / cw, (y - f.y) / ch];
+        let cmd = SessionCmd::Mouse(id, kind, point, mods);
+        if !effects::dispatch(d, Msg::Session(Win::Main, cmd), tx) && !down {
+            tx.live_only();
+        }
+    };
+    host.pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
+        .on_pointer_move_local(move |d, p, tx| {
+            if p.pressing {
+                tx.live_only();
+            } else {
+                send(d, tx, Pointer::Hover, p.x, p.y, tx.mods());
+            }
+        })
+        .on_drag(move |d, p, tx| {
+            let button = match tx.button() {
+                PointerButton::Primary => MouseButton::Left,
+                PointerButton::Secondary => MouseButton::Right,
+                PointerButton::Middle => MouseButton::Middle,
+                _ => return,
+            };
+            let mods = if p.phase == Phase::Down {
+                p.press_mods()
+            } else {
+                tx.mods()
+            };
+            send(d, tx, Pointer::Drag(p.phase, button), p.x, p.y, mods);
+        })
+        .on_wheel(move |d: &mut Desktop, p, tx| {
+            let options = &d.model.terminal.options;
+            let delta = p.ticks.map_or(p.dy / ch * options.scroll_precision, |n| {
+                n * options.scroll_discrete
+            });
+            send(d, tx, Pointer::Wheel(delta), p.x, p.y, p.mods);
+            true
+        })
+}
+
+impl S {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub(super) fn mouse(
+        &mut self,
+        id: PaneId,
+        kind: Pointer,
+        [x, y]: [f32; 2],
+        mods: Mods,
+        out: &mut Effects,
+    ) {
+        self.reclaim_size(id, out);
+        let Some(pane) = self.pane_runtime.get_mut(&id) else {
+            return;
+        };
+        let Some(frame) = pane.viewport.filter(|_| pane.live().is_some()) else {
+            return;
+        };
+        let flags = pane.modes;
+        let mouse = &mut pane.mouse;
+        let enabled = self.terminal.options.mouse_reporting && !mods.shift;
+        let report = enabled && flags.mouse_tracking;
+        let (cols, rows) = (frame.size.cols, frame.size.rows);
+        let mut count = 1;
+        let mut scroll = None;
+        let (action, button) = match kind {
+            Pointer::Wheel(delta) => {
+                if !enabled || !(flags.mouse_tracking || flags.alternate_scroll) {
+                    mouse.wheel = 0.0;
+                    return;
+                }
+                if delta * mouse.wheel < 0.0 {
+                    mouse.wheel = 0.0;
+                }
+                let lines = (mouse.wheel + delta).clamp(-100.0, 100.0);
+                mouse.wheel = lines.fract();
+                count = lines.abs() as u8;
+                if count == 0 {
+                    return;
+                }
+                scroll = Some(if lines > 0.0 {
+                    ScrollDirection::Up
+                } else {
+                    ScrollDirection::Down
+                });
+                (MouseAction::Scroll, None)
+            }
+            Pointer::Drag(Phase::Down, b) => {
+                mouse.drag = Some((b, report));
+                if !report {
+                    return;
+                }
+                (MouseAction::Press, Some(b))
+            }
+            Pointer::Drag(Phase::Up, b) if mouse.drag.take() == Some((b, true)) => {
+                (MouseAction::Release, Some(b))
+            }
+            Pointer::Drag(Phase::Move, b) if report && mouse.drag == Some((b, true)) => {
+                (MouseAction::Motion, Some(b))
+            }
+            Pointer::Hover
+                if report
+                    && mouse.drag.is_none()
+                    && (0.0..f32::from(cols)).contains(&x)
+                    && (0.0..f32::from(rows)).contains(&y) =>
+            {
+                (MouseAction::Motion, None)
+            }
+            _ => return,
+        };
+        let axis = |pos: f32, n: u16, cell: u16| {
+            let unit = f32::from(cell);
+            (pos * unit).clamp(0.0, f32::from(n) * unit - 1.0) as u32
+        };
+        let event = MouseEvent {
+            action,
+            button,
+            scroll,
+            column: (x as u16).min(cols - 1),
+            row: (y as u16).min(rows - 1),
+            pixel: flags.mouse_pixels.then(|| {
+                [
+                    axis(x, cols, frame.cell.width),
+                    axis(y, rows, frame.cell.height),
+                ]
+            }),
+            modifiers: Modifiers {
+                shift: mods.shift,
+                alt: mods.alt,
+                ctrl: mods.ctrl || !cfg!(target_os = "macos") && mods.cmd,
+            },
+        };
+        if mouse.last.replace(event) != Some(event) || action != MouseAction::Motion {
+            for _ in 0..count {
+                self.write(id, |c, _| Some(Work::Mouse(c, event)), out);
+            }
+        }
+    }
+}

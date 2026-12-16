@@ -1,3 +1,4 @@
+use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::{InputModes, KeyAction, KeyEvent as SentKey, MetadataEvent, TerminalInput};
 use muxy_terminal::Terminal;
 use rune::{Clause, Env, Ime, Key, KeyEvent, Mods, PhysicalKeyCode as Code};
@@ -48,9 +49,8 @@ fn writes(h: &Headless) -> Vec<Work> {
         .collect()
 }
 
-fn keys(h: &Headless) -> Vec<SentKey> {
-    writes(h)
-        .into_iter()
+fn keys(sent: Vec<Work>) -> Vec<SentKey> {
+    sent.into_iter()
         .map(|w| match w {
             Work::TerminalInput(ChannelId(1), TerminalInput::Key(k)) => Some(k),
             _ => None,
@@ -63,6 +63,12 @@ fn event(key: Key, mods: Mods) -> KeyEvent {
     KeyEvent { key, mods }
 }
 
+fn shortcut(id: ShortcutId) -> Mods {
+    crate::commands::keymap::menu_shortcut(id.definition().keys[0])
+        .expect("shortcut")
+        .modifiers()
+}
+
 fn tap(h: &mut Headless, key: Key, mods: Mods) {
     h.key(event(key.clone(), mods));
     h.frame(Duration::ZERO);
@@ -73,10 +79,7 @@ fn tap(h: &mut Headless, key: Key, mods: Mods) {
 #[test]
 fn composition_suppresses_bindings_and_keys_until_cancelled() {
     let mut h = with_bindings("keybindings = ['ctrl+y=text:override']");
-    let chord = muxy_core::shortcuts::ShortcutId::NewTab.definition().keys[0];
-    let mods = crate::commands::keymap::menu_shortcut(chord)
-        .expect("shortcut")
-        .modifiers();
+    let mods = shortcut(ShortcutId::NewTab);
     let pane = active(&h.rt.state.model.state);
     h.rt.ime(Ime::Preedit("に".into(), None, vec![]));
     tap(&mut h, Key::Command('y'), Mods::CTRL);
@@ -165,24 +168,19 @@ fn shortcuts_never_reach_the_shell_but_control_c_does() {
     let mut h = focused();
     tap(&mut h, Key::Command('c'), Mods::CTRL);
     let mut term = Terminal::new(SIZE, 0).expect("terminal");
-    let bytes: Vec<_> = keys(&h)
+    let bytes: Vec<_> = keys(writes(&h))
         .into_iter()
         .flat_map(|k| term.encode_key(k).expect("cancel"))
         .collect();
     assert_eq!(bytes, b"\x03");
-    let chord = muxy_core::shortcuts::ShortcutId::NewTab.definition().keys[0];
-    let mods = crate::commands::keymap::menu_shortcut(chord)
-        .expect("New Tab")
-        .modifiers();
+    let mods = shortcut(ShortcutId::NewTab);
     tap(&mut h, Key::Command('t'), mods);
     let state = &h.rt.state.model.state;
     assert_eq!(state.current_project().expect("project").tabs.len(), 2);
+    let sent = writes(&h);
     assert!(matches!(
-        writes(&h)[..],
-        [Work::TerminalInput(
-            ChannelId(1),
-            TerminalInput::Focus(false)
-        )]
+        sent[..],
+        [Work::TerminalInput(_, TerminalInput::Focus(false))]
     ));
 }
 
@@ -230,7 +228,7 @@ fn kitty_reports_repeats_and_releases_only_for_delivered_keys_without_rebuilding
     h.frame(Duration::ZERO);
     let mut term = Terminal::new(SIZE, 0).expect("terminal");
     term.feed(b"\x1b[>31u");
-    let encoded = keys(&h)
+    let encoded = keys(writes(&h))
         .into_iter()
         .map(|k| term.encode_key(k).expect("kitty"))
         .collect::<Vec<_>>();
@@ -255,44 +253,30 @@ fn kitty_reports_repeats_and_releases_only_for_delivered_keys_without_rebuilding
         sent.pop(),
         Some(Work::TerminalInput(_, TerminalInput::Focus(false)))
     ));
-    assert!(
-        sent.iter()
-            .zip([Press, Repeat, Press, Repeat, Release, Release])
-            .all(
-                |(w, a)| matches!(w, Work::TerminalInput(_, TerminalInput::Key(k)) if k.action == a)
-            )
+    assert_eq!(
+        keys(sent).iter().map(|k| k.action).collect::<Vec<_>>(),
+        [Press, Repeat, Press, Repeat, Release, Release]
     );
-    assert_eq!(sent.len(), 6);
 }
 
 #[test]
 fn focus_uses_live_server_modes_and_advertised_legacy_modes() {
     let mut h = focused();
     let mut term = Terminal::new(SIZE, 0).expect("terminal");
-    let cycle = |h: &mut Headless, term: &Terminal| {
+    let cycle = |h: &mut Headless, term: &mut Terminal| {
         for active in [false, true] {
             h.rt.window_focus(active);
             h.frame(Duration::ZERO);
         }
-        let mut bytes = vec![];
-        for work in writes(h) {
-            match work {
-                Work::TerminalInput(ChannelId(1), TerminalInput::Focus(active)) => {
-                    bytes.extend(term.encode_focus(active).expect("focus"));
-                }
-                Work::Input(ChannelId(1), data) => bytes.extend(data),
-                _ => unreachable!(),
-            }
-        }
-        bytes
+        encoded(h, term)
     };
-    assert_eq!(cycle(&mut h, &term), b"");
+    assert_eq!(cycle(&mut h, &mut term), b"");
     term.feed(b"\x1b[?1004h");
-    assert_eq!(cycle(&mut h, &term), b"\x1b[O\x1b[I");
+    assert_eq!(cycle(&mut h, &mut term), b"\x1b[O\x1b[I");
     runtime(&mut h).server_input = false;
-    assert_eq!(cycle(&mut h, &term), b"");
+    assert_eq!(cycle(&mut h, &mut term), b"");
     modes(&mut h, term.input_modes().expect("modes"));
-    assert_eq!(cycle(&mut h, &term), b"\x1b[O\x1b[I");
+    assert_eq!(cycle(&mut h, &mut term), b"\x1b[O\x1b[I");
 }
 
 fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
@@ -304,13 +288,12 @@ fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
 }
 
 fn modes(h: &mut Headless, modes: InputModes) {
+    let channel = ChannelId(1);
+    let event = MetadataEvent::InputModes(modes);
     h.post(Msg::ingress(
         LOCAL,
         1,
-        Update::Event(ClientEvent::Metadata {
-            channel: ChannelId(1),
-            event: MetadataEvent::InputModes(modes),
-        }),
+        Update::Event(ClientEvent::Metadata { channel, event }),
     ));
     h.frame(Duration::ZERO);
 }
@@ -339,7 +322,7 @@ fn physical_keys_distinguish_the_application_keypad_and_preserve_layout_text() {
         Some('1'),
     );
     h.frame(Duration::ZERO);
-    let sent = keys(&h);
+    let sent = keys(writes(&h));
     assert_eq!(sent.len(), 4);
     let mut term = Terminal::new(SIZE, 0).expect("terminal");
     term.feed(b"\x1b=\x1b[?1035l");
@@ -375,7 +358,7 @@ fn option_sides_distinguish_meta_from_layout_text() {
             );
             h.key(event(side(false), Mods::NONE));
             h.frame(Duration::ZERO);
-            let mut sent = keys(&h);
+            let mut sent = keys(writes(&h));
             assert_eq!(sent.len(), 1);
             let bytes = term.encode_key(sent.remove(0)).expect("Option-B");
             assert_eq!(bytes, if alt { "\x1bb" } else { "∫" }.as_bytes());
@@ -425,37 +408,33 @@ fn live_shell_echoes_rune_keys() -> Result<(), Box<dyn std::error::Error + Send 
 
 #[test]
 fn clipboard_paste_preserves_boundaries_and_uses_live_bracketing() {
-    let mut h = focused();
+    let mut h = with_bindings("keybindings = ['ctrl+y=paste_from_clipboard']");
     let mut term = Terminal::new(SIZE, 0).expect("terminal");
     term.feed(b"\x1b[?2004h");
     let board = rune::clipboard::memory();
     h.rt.use_clipboard(&board);
-    let chord = muxy_core::shortcuts::ShortcutId::Paste.definition().keys[0];
-    let mods = crate::commands::keymap::menu_shortcut(chord)
-        .expect("paste")
-        .modifiers();
+    let mods = shortcut(ShortcutId::Paste);
     for suffix in ["界\r\n", "\r\n界"] {
         let prefix = "a".repeat(muxy_protocol::MAX_INPUT - 1);
         let text = format!("{prefix}{suffix}\x1b[201~\u{9b}");
         board.set_text(&text);
         tap(&mut h, Key::Command('v'), mods);
-        let chunks: Vec<_> = writes(&h)
-            .into_iter()
-            .map(|w| {
-                let Work::TerminalInput(ChannelId(1), TerminalInput::Paste(data)) = w else {
-                    unreachable!()
-                };
-                assert!(data.len() <= muxy_protocol::MAX_INPUT && !data.ends_with(b"\r"));
-                assert!(std::str::from_utf8(&data).is_ok());
-                let bytes = term.encode_paste(data.clone()).expect("paste");
-                assert!(bytes.starts_with(b"\x1b[200~") && bytes.ends_with(b"\x1b[201~"));
-                let payload = &bytes[6..bytes.len() - 6];
-                assert!(!payload.contains(&27) && !payload.windows(2).any(|p| p == b"\xc2\x9b"));
-                data
-            })
-            .collect();
-        assert_eq!(chunks.len(), 2);
-        assert_eq!(chunks.concat(), text.as_bytes());
+        let mut raw = Vec::new();
+        let sent = writes(&h);
+        assert_eq!(sent.len(), 2);
+        for w in sent {
+            let Work::TerminalInput(ChannelId(1), TerminalInput::Paste(data)) = w else {
+                unreachable!()
+            };
+            raw.extend_from_slice(&data);
+            assert!(data.len() <= muxy_protocol::MAX_INPUT && !data.ends_with(b"\r"));
+            assert!(std::str::from_utf8(&data).is_ok());
+            let bytes = term.encode_paste(data).expect("paste");
+            assert!(bytes.starts_with(b"\x1b[200~") && bytes.ends_with(b"\x1b[201~"));
+            let payload = &bytes[6..bytes.len() - 6];
+            assert!(!payload.contains(&27) && !payload.windows(2).any(|p| p == b"\xc2\x9b"));
+        }
+        assert_eq!(raw, text.as_bytes());
     }
     let image = rune::ClipboardImage::from_rgba(1, 1, &[0; 4]).expect("image");
     board.set_content(rune::ClipboardContent::new("").with_image(image));
@@ -466,8 +445,8 @@ fn clipboard_paste_preserves_boundaries_and_uses_live_bracketing() {
         unreachable!()
     };
     t.grid.modes.bracketed_paste = true;
-    h.rt.paste("one\r\ntwo\x1b[201~\u{9b}");
-    h.frame(Duration::ZERO);
+    board.set_text("one\r\ntwo\x1b[201~\u{9b}");
+    tap(&mut h, Key::Command('y'), Mods::CTRL);
     assert!(
         matches!(&writes(&h)[..], [Work::Input(_, data)] if data == b"\x1b[200~one\rtwo[201~\x1b[201~")
     );
@@ -494,4 +473,108 @@ fn drops_quote_for_the_foreground_shell_or_refuse_unsafe_paths() {
     assert!(
         matches!(&writes(&h)[..], [Work::TerminalInput(_, TerminalInput::Paste(data))] if data == format!("'{path}'").as_bytes())
     );
+}
+
+fn encoded(h: &Headless, term: &mut Terminal) -> Vec<u8> {
+    writes(h)
+        .into_iter()
+        .flat_map(|work| match work {
+            Work::Mouse(ChannelId(1), e) => term.encode_mouse(&e).expect("mouse"),
+            Work::TerminalInput(ChannelId(1), TerminalInput::Focus(on)) => {
+                term.encode_focus(on).expect("focus")
+            }
+            Work::Input(ChannelId(1), data) => data,
+            _ => unreachable!(),
+        })
+        .collect()
+}
+
+fn grid_origin(h: &Headless) -> (f32, f32) {
+    let key = format!("grid-{}", active(&h.rt.state.model.state));
+    let nodes = h.rt.elements();
+    let grid = nodes
+        .iter()
+        .find(|e| e.key.as_ref() == Some(&key))
+        .expect("grid");
+    (grid.rect[0], grid.rect[1])
+}
+
+#[test]
+fn mouse_tracking_filters_hover_drag_release_and_wheel_at_the_server() {
+    let mut h = focused();
+    let (left, top) = grid_origin(&h);
+    let f = runtime(&mut h).viewport.expect("layout");
+    let (cw, ch) = (f32::from(f.cell.width), f32::from(f.cell.height));
+    let (x, y) = (left + cw * 2.5, top + ch * 3.5);
+    h.rt.wheel_xy(x, y, 0.0, ch);
+    h.frame(Duration::ZERO);
+    assert!(writes(&h).is_empty());
+    for (mode, want) in [
+        (9, "\x1b[<0;3;4M"),
+        (1000, "\x1b[<0;3;4M\x1b[<0;4;4m\x1b[<64;3;4M"),
+        (1002, "\x1b[<0;3;4M\x1b[<32;4;4M\x1b[<0;4;4m\x1b[<64;3;4M"),
+        (
+            1003,
+            "\x1b[<35;2;4M\x1b[<0;3;4M\x1b[<32;4;4M\x1b[<0;4;4m\x1b[<64;3;4M",
+        ),
+    ] {
+        let mut term = Terminal::new(f.size, 0).expect("terminal");
+        term.feed(format!("\x1b[?{mode}h\x1b[?1006h").as_bytes());
+        modes(&mut h, term.input_modes().expect("modes"));
+        h.rt.pointer_move(x - cw, y);
+        h.frame(Duration::ZERO);
+        h.rt.pointer_down(x, y);
+        h.rt.pointer_move(x + cw, y);
+        h.rt.pointer_move(x + cw + 0.1, y);
+        h.rt.pointer_up(x + cw, y);
+        h.rt.wheel_xy(x, y, 0.0, ch / 2.0);
+        h.rt.wheel_xy(x, y, 0.0, ch / 2.0);
+        h.frame(Duration::ZERO);
+        assert_eq!(encoded(&h, &mut term), want.as_bytes(), "{mode}");
+    }
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(Mods::SHIFT));
+    h.rt.pointer_down(x, y);
+    h.frame(Duration::ZERO);
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(Mods::NONE));
+    h.rt.pointer_move(x + cw, y);
+    h.rt.pointer_up(x + cw, y);
+    h.rt.wheel_event(rune::WheelEvent::new(0.0, ch).mods(Mods::SHIFT).at(x, y));
+    h.frame(Duration::ZERO);
+    assert!(writes(&h).is_empty());
+}
+
+#[test]
+fn mouse_encodings_use_live_coordinates_and_alternate_scroll() {
+    let mut h = focused();
+    h.rt.set_viewport((2000.0, 800.0), 1.0);
+    h.frame(Duration::ZERO);
+    h.frame(Duration::ZERO);
+    let f = runtime(&mut h).viewport.expect("frame");
+    let (left, top) = grid_origin(&h);
+    let (x, y) = (left + 95.5 * f32::from(f.cell.width), top + 1.0);
+    for (mode, expected) in [
+        (1005, "\x1b[M \u{80}!\x1b[M#\u{80}!"),
+        (1015, "\x1b[32;96;1M\x1b[35;96;1M"),
+    ] {
+        let mut term = Terminal::new(f.size, 0).expect("term");
+        term.feed(format!("\x1b[?1000h\x1b[?{mode}h").as_bytes());
+        modes(&mut h, term.input_modes().expect("modes"));
+        h.rt.pointer_down(x, y);
+        h.rt.pointer_up(x, y);
+        h.frame(Duration::ZERO);
+        assert_eq!(encoded(&h, &mut term), expected.as_bytes(), "{mode}");
+    }
+    let mut term = Terminal::new(f.size, 0).expect("term");
+    term.feed(b"\x1b[?1049h\x1b[?1h");
+    modes(&mut h, term.input_modes().expect("modes"));
+    h.rt.wheel_event(rune::WheelEvent::new(0.0, -10.0).ticks(Some(-1.0)).at(x, y));
+    h.frame(Duration::ZERO);
+    assert_eq!(encoded(&h, &mut term), b"\x1bOB\x1bOB\x1bOB");
+    term.set_cell_size(f.cell).expect("cell");
+    term.feed(b"\x1b[?1000h\x1b[?1016h");
+    modes(&mut h, term.input_modes().expect("modes"));
+    h.rt.secondary_down(left + 3.25, top + 4.25);
+    h.rt.secondary_up(left + 3.25, top + 4.25);
+    h.frame(Duration::ZERO);
+    assert_eq!(encoded(&h, &mut term), b"\x1b[<2;3;4M\x1b[<2;3;4m");
 }

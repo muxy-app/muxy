@@ -24,6 +24,7 @@ pub(super) struct PaneRuntime {
     pub directory: Option<ServerPath>,
     pub server_input: bool,
     pub keyboard: Keyboard,
+    pub mouse: super::mouse::Mouse,
     pub modes: muxy_protocol::InputModes,
 }
 
@@ -72,6 +73,7 @@ impl S {
     pub(super) fn set_screen(&mut self, id: PaneId, screen: Screen, out: &mut Effects) {
         let pane = self.pane_runtime.entry(id).or_default();
         pane.keyboard = Keyboard::default();
+        pane.mouse = super::mouse::Mouse::default();
         pane.modes = muxy_protocol::InputModes::default();
         pane.screen = Some(screen);
         pane.window = host(&self.state, id);
@@ -301,6 +303,9 @@ impl S {
             }
             MetadataEvent::ClipboardWrite(text) => return copy(text, out),
             MetadataEvent::InputModes(modes) => {
+                if modes != pane.modes {
+                    pane.mouse.modes_changed(modes.mouse_tracking);
+                }
                 pane.modes = modes;
                 return;
             }

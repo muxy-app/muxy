@@ -118,9 +118,8 @@ pub(crate) fn focus(d: &mut Desktop, id: PaneId, tx: &mut Tx) -> bool {
 pub(crate) fn drop_paths(d: &mut Desktop, id: PaneId, paths: &[std::path::PathBuf], tx: &mut Tx) {
     if focus(d, id, tx)
         && let Some(pane) = d.model.pane_runtime.get(&id)
-        && pane
-            .live()
-            .is_some_and(|(epoch, _)| epoch.server.is_local())
+        && let Some((epoch, _)) = pane.live()
+        && epoch.server.is_local()
         && let Some(quoting) = PathQuoting::for_process(pane.process.as_ref())
         && let Some(bytes) = input::quoted_paths(paths, quoting, pane.paste_modes())
     {
@@ -130,15 +129,15 @@ pub(crate) fn drop_paths(d: &mut Desktop, id: PaneId, paths: &[std::path::PathBu
 
 pub(crate) fn paste(d: &mut Desktop, content: &rune::ClipboardContent, tx: &mut Tx) {
     let win = Win::Main;
-    let Some(id) = d
-        .model
+    let model = &d.model;
+    let Some(id) = model
         .windows
         .get(&win)
         .and_then(super::WindowUi::focused_pane)
     else {
         return;
     };
-    let Some(pane) = d.model.pane_runtime.get(&id) else {
+    let Some(pane) = model.pane_runtime.get(&id) else {
         return;
     };
     let Some((epoch, _)) = pane.live() else {
@@ -372,9 +371,13 @@ impl S {
         };
         let report = pane.modes.focus_events;
         if !active {
+            let release = pane.mouse.release();
             for (_, mut key) in std::mem::take(&mut pane.keyboard.0) {
                 key.action = KeyAction::Release;
                 self.session_command(win, SessionCmd::Input(id, TerminalInput::Key(key)), out);
+            }
+            if let Some(event) = release {
+                self.write(id, |c, _| Some(Work::Mouse(c, event)), out);
             }
         }
         self.write(
