@@ -46,6 +46,10 @@ macro_rules! sizes {
 }
 
 impl Metrics {
+    pub const AGENTS_FRAME: [f32; 4] = [80., 80., 320., 360.];
+    pub const SESSIONS_FRAME: [f32; 4] = [120., 120., 360., 420.];
+    pub const AGENTS_MIN: [f32; 2] = [220., 140.];
+    pub const SESSIONS_MIN: [f32; 2] = [260., 200.];
     pub const fn new(multiplier: f32) -> Self {
         Self(multiplier)
     }
@@ -78,6 +82,13 @@ impl Metrics {
         space_13 = 13.0;
         space_18 = 18.0;
         traffic_lights = 75.0;
+        panel_width = 320.0;
+        panel_height = 220.0;
+        panel_max_width = 800.0;
+        panel_max_height = 600.0;
+        panel_min_width = 240.0;
+        panel_min_height = 120.0;
+        panel_margin = 100.0;
         agents_min = 140.0;
         agents_max = 260.0;
         space_14 = 14.0;

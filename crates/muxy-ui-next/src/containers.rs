@@ -5,30 +5,24 @@ use crate::{
 use rune::{Cursor, El, Key, Phase, Tx, col, el};
 use rune_kit::{Kit, ScrollBar, ScrollBarStyle};
 
-fn header(k: &Kit, title: &str, actions: El) -> El {
-    let m = k.ext::<Metrics>();
-    rune::row()
-        .role("toolbar")
-        .label(title)
-        .no_window_drag()
-        .w_full()
-        .h(m.panel_header())
-        .pl(m.space_8())
-        .pr(m.space_4())
-        .pb(m.stroke())
-        .center_y()
-        .gap(m.space_4())
-        .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base)
-        .child(
-            Text::Body
-                .truncated(k, title)
-                .font(Metrics::semibold(k.ty.body))
-                .role("heading")
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0),
-        )
-        .child(actions)
+impl Panel {
+    pub fn header(k: &Kit, title: &str, icon: Option<crate::Icon>) -> El {
+        let m = k.ext::<Metrics>();
+        let bar = rune::row()
+            .role("toolbar")
+            .label(title)
+            .no_window_drag()
+            .w_full();
+        let bar = bar.h(m.panel_header()).pl(m.space_8()).pr(m.space_4());
+        let bar = bar.pb(m.stroke()).center_y().gap(m.space_4());
+        let bar = bar.border_sides([0., 0., m.stroke(), 0.], k.c.border_base);
+        let label = Text::Body
+            .truncated(k, title)
+            .font(Metrics::semibold(k.ty.body));
+        let label = label.role("heading").grow(1.0).shrink().min_w(0.);
+        bar.children(icon.map(|i| i.sized(m.caption().size, k.c.icon_muted)))
+            .child(label)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,58 +53,62 @@ impl Panel {
         body: El,
         resize: impl Fn(&mut S, [f32; 2], bool, &mut Tx) + Clone + 'static,
     ) -> El {
+        let bar = Self::header(k, title, None).child(actions);
+        self.wrap(k, title, col().h_full().child(bar).child(body), resize)
+    }
+
+    pub fn wrap<S: 'static>(
+        self,
+        k: &Kit,
+        title: &str,
+        body: El,
+        resize: impl Fn(&mut S, [f32; 2], bool, &mut Tx) + Clone + 'static,
+    ) -> El {
         use PanelPlacement::{Bottom, Floating, Right};
 
         let m = k.ext::<Metrics>();
         let [w, h] = self.clamp(self.size);
-        let frame = col()
-            .role("region")
-            .label(title)
-            .hit()
-            .clip_soft(0.0)
-            .instant_changes()
-            .fill(k.c.bg_base)
-            .child(header(k, title, actions))
-            .child(body);
+        let frame = col().role("region").label(title).hit().clip_soft(0.);
+        let frame = frame.instant_changes().fill(k.c.bg_base).child(body);
         let edge = Some(0.0);
         let grip = el().key("resize");
+        let stroke = m.stroke();
+        let hit = m.resize_handle_hit_area();
         let (frame, grip) = match self.placement {
-            Right => (
-                frame
-                    .w(w + m.stroke())
-                    .h_full()
-                    .pl(m.stroke())
-                    .border_sides([0.0, 0.0, 0.0, m.stroke()], k.c.border_base),
-                grip.pin(edge, edge, None, edge)
-                    .orientation(rune::Orientation::Vertical)
-                    .w(m.resize_handle_hit_area())
-                    .cursor(Cursor::ResizeEw),
-            ),
-            Bottom => (
-                frame
-                    .w_full()
-                    .h(h + m.stroke())
-                    .pt(m.stroke())
-                    .border_sides([m.stroke(), 0.0, 0.0, 0.0], k.c.border_base),
-                grip.pin(edge, edge, edge, None)
-                    .orientation(rune::Orientation::Horizontal)
-                    .h(m.resize_handle_hit_area())
-                    .cursor(Cursor::ResizeNs),
-            ),
-            Floating { x, y } => (
-                k.elevate(
-                    frame
-                        .border(m.stroke(), k.c.border_base)
-                        .absolute(x, y)
-                        .size(w, h)
-                        .radius(k.radius.xl)
-                        .clip_rounded(k.radius.xl),
-                    &k.elevation.floating,
-                ),
-                grip.pin(None, None, edge, edge)
-                    .size(m.space_12(), m.space_12())
-                    .cursor(Cursor::ResizeNwse),
-            ),
+            Right => {
+                let frame = frame.w(w + stroke).h_full().pl(stroke);
+                let grip = grip
+                    .pin(edge, edge, None, edge)
+                    .orientation(rune::Orientation::Vertical);
+                (
+                    frame.border_sides([0., 0., 0., stroke], k.c.border_base),
+                    grip.w(hit).cursor(Cursor::ResizeEw),
+                )
+            }
+            Bottom => {
+                let frame = frame.w_full().h(h + stroke).pt(stroke);
+                let grip = grip
+                    .pin(edge, edge, edge, None)
+                    .orientation(rune::Orientation::Horizontal);
+                (
+                    frame.border_sides([stroke, 0., 0., 0.], k.c.border_base),
+                    grip.h(hit).cursor(Cursor::ResizeNs),
+                )
+            }
+            Floating { x, y } => {
+                let frame = frame
+                    .border(stroke, k.c.border_base)
+                    .absolute(x, y)
+                    .size(w, h);
+                let frame = frame.radius(k.radius.xl).clip_rounded(k.radius.xl);
+                let grip = grip
+                    .pin(None, None, edge, edge)
+                    .size(m.space_12(), m.space_12());
+                (
+                    k.elevate(frame, &k.elevation.floating),
+                    grip.cursor(Cursor::ResizeNwse),
+                )
+            }
         };
         let by = move |[w, h]: [f32; 2], dx, dy| {
             self.clamp(match self.placement {

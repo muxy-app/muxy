@@ -105,11 +105,26 @@ impl PickerRow {
         } else {
             c.text_muted
         };
-        let mut line = row()
-            .w_full()
-            .h(layout.height(m, self))
-            .px(layout.inset(m))
-            .gap(m.space_6());
+        let line = row().w_full().h(layout.height(m, self));
+        let mut line = line.px(layout.inset(m)).gap(m.space_6());
+        if layout.panel_height.is_some() {
+            let line = line.px(m.space_6());
+            if self.heading {
+                let font = Metrics::semibold(m.micro());
+                let heading = label.font(font).color(c.text_faint);
+                return line.items_end().role("heading").child(heading);
+            }
+            let mut text = col().min_w(0.).grow(1.0).child(label);
+            if let Some(detail) = &self.detail {
+                text.push_child(Text::Caption.truncated(k, detail).color(muted));
+            }
+            let icon = self.icon.map(|i| i.sized(m.icon_sm(), c.text_base));
+            return line
+                .center_y()
+                .radius(k.radius.md)
+                .children(icon)
+                .child(text);
+        }
         if self.heading {
             if !layout.popover {
                 line = line.border_sides([0.0, 0.0, m.stroke(), 0.0], c.border_base);
@@ -145,49 +160,29 @@ impl PickerRow {
         if self.disabled {
             title = title.color(c.text_faint);
         }
-        let mut text = row()
-            .center_y()
-            .gap(m.space_8())
-            .min_w(0.0)
-            .grow(1.0)
-            .shrink();
+        let text = row().center_y().gap(m.space_8());
+        let mut text = text.min_w(0.0).grow(1.0).shrink();
         if let Some(detail) = &self.detail {
-            text = text.child(title.max_w_frac(PICKER_LABEL_SHARE)).child(
-                Text::Caption
-                    .truncated(k, detail)
-                    .color(muted)
-                    .min_w(0.0)
-                    .shrink(),
-            );
+            let hint = Text::Caption.truncated(k, detail).color(muted);
+            text.push_child(title.max_w_frac(PICKER_LABEL_SHARE));
+            text.push_child(hint.min_w(0.0).shrink());
         } else {
             text.push_child(title);
         }
         line.push_child(text);
         if !self.badge.is_empty() {
-            line.push_child(
-                row()
-                    .px(m.space_4())
-                    .radius(k.radius.sm)
-                    .border(m.stroke(), c.border_base)
-                    .max_w_frac(PICKER_TRAILING_SHARE)
-                    .shrink()
-                    .child(
-                        Text::Caption
-                            .truncated(k, &self.badge)
-                            .font(m.caption())
-                            .color(muted)
-                            .shrink(),
-                    ),
-            );
+            let badge = row()
+                .px(m.space_4())
+                .radius(k.radius.sm)
+                .border(m.stroke(), c.border_base);
+            let badge = badge.max_w_frac(PICKER_TRAILING_SHARE).shrink();
+            let text = Text::Caption.truncated(k, &self.badge).font(m.caption());
+            line.push_child(badge.child(text.color(muted).shrink()));
         }
         let hint = self.hint();
         if !hint.is_empty() {
-            line.push_child(
-                Text::Caption
-                    .truncated(k, hint)
-                    .color(c.text_muted)
-                    .max_w_frac(PICKER_TRAILING_SHARE),
-            );
+            let hint = Text::Caption.truncated(k, hint).color(c.text_muted);
+            line.push_child(hint.max_w_frac(PICKER_TRAILING_SHARE));
         }
         if self.enabled()
             && let Some(trailing) = trailing
@@ -477,6 +472,7 @@ impl fmt::Debug for Picker<'_> {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PickerLayout {
+    pub panel_height: Option<f32>,
     pub compact: bool,
     pub popover: bool,
     pub checkmarks: bool,
@@ -484,7 +480,7 @@ pub struct PickerLayout {
 
 impl PickerLayout {
     fn highlight(self, k: &Kit) -> rune::Color {
-        if self.popover {
+        if self.popover || self.panel_height.is_some() {
             k.c.hover
         } else {
             k.ext::<Colors>().surface
@@ -634,6 +630,8 @@ impl PickerLayout {
             } else {
                 m.space_22()
             }
+        } else if self.panel_height.is_some() {
+            m.list_detail() + m.space_4()
         } else if self.compact || self.popover && item.detail.is_none() {
             m.control_medium()
         } else {
@@ -646,6 +644,9 @@ impl PickerLayout {
     }
 
     fn limit(self, m: Metrics) -> f32 {
+        if let Some(height) = self.panel_height {
+            return height;
+        }
         let cap = if self.compact {
             m.picker_compact_height()
         } else {
@@ -895,7 +896,12 @@ impl Picker<'_> {
             .gap(gap)
             .key_context("Picker")
             .unset_key_context("TerminalPane");
-        if layout.popover {
+        let mut tools = None;
+        if layout.panel_height.is_some() {
+            tools = tabs;
+            header = header.px(m.space_6()).gap(m.space_6());
+            header = header.border_sides([0., 0., m.stroke(), 0.], k.c.border_base);
+        } else if layout.popover {
             header = header.pb(m.space_4()).children(tabs);
         } else {
             body.extend_children(tabs);
@@ -916,7 +922,11 @@ impl Picker<'_> {
         } else if !layout.popover {
             header.push_child(Icon::Search.build(k, Size::Default, k.c.icon_muted));
         }
-        body.push_child(header.child(field.grow(1.0).flex_basis(0.0).min_w(0.0)));
+        body.push_child(
+            header
+                .child(field.grow(1.0).flex_basis(0.0).min_w(0.0))
+                .children(tools),
+        );
         let content = if let Some((status, title, message)) = &state.status {
             let ink = if *status == ContentState::Error {
                 k.c.danger.fg
@@ -975,17 +985,16 @@ impl Picker<'_> {
         let (rows, order) = (state.rows.clone(), state.visible.clone());
         let (keys, indices) = (rows.clone(), order.clone());
         let (sizes, positions) = (rows.clone(), order.clone());
-        let active = state.active;
+        let panel = layout.panel_height.is_some();
+        let active = state.active.filter(|_| !panel || state.edit.focused);
         let selected = state.multiple.then(|| state.selected.clone());
         let filter = state.filter;
         let terms = filter.terms(state.query());
         let kit = k.clone();
         let trailing = self.trailing.take();
         let active_key = state.active().map(|r| combobox_option_key(&key, &r.id));
-        let rows = col()
-            .key("rows")
-            .w_full()
-            .growth(GrowthSpec::default())
+        let body = col().key("rows").w_full().growth(GrowthSpec::default());
+        let rows = body
             .virtual_rows(
                 count,
                 m.picker_row(),
@@ -1021,7 +1030,8 @@ impl Picker<'_> {
                             .focusable(false)
                             .on_pointer_move_local(move |s, _, tx| {
                                 let picker = access(s);
-                                if picker.active == Some(i) || picker.status.is_some() {
+                                let idle = picker.active == Some(i) || picker.status.is_some();
+                                if panel || idle {
                                     tx.live_only();
                                 } else {
                                     picker.active = Some(i);
@@ -1048,15 +1058,11 @@ impl Picker<'_> {
             .reveal_selected(true);
         let list = layout.viewport(k, self.name, state.multiple, rows);
         let inset = if layout.popover { 0.0 } else { m.space_4() };
-        row()
-            .w_full()
-            .h(height + inset + inset)
-            .shrink()
-            .min_h(0.0)
-            .py(inset)
-            .gap(m.space_8())
-            .child(list.grow(1.0).flex_basis(0.0))
-            .children(self.preview.take())
+        let body = row().w_full().h(height + inset + inset).shrink().min_h(0.);
+        let horizontal = if panel { inset } else { 0. };
+        let body = body.py(inset).px(horizontal).gap(m.space_8());
+        let list = list.grow(1.0).flex_basis(0.);
+        body.child(list).children(self.preview.take())
     }
 }
 

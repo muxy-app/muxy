@@ -41,7 +41,7 @@ impl ListRow<'_> {
         self.build_with(k, Some(detail), std::convert::identity)
     }
 
-    fn build_with(
+    pub fn build_with(
         self,
         k: &Kit,
         detail: Option<&str>,

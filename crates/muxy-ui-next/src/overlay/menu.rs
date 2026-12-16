@@ -201,6 +201,7 @@ impl MenuItem {
 
 #[derive(Debug, Default)]
 pub struct MenuState {
+    pub return_to: Option<&'static str>,
     open: bool,
     point: Option<PointerPress>,
     path: Vec<String>,
@@ -226,7 +227,10 @@ impl MenuState {
     }
 
     pub fn close(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            return_to: self.return_to,
+            ..Self::default()
+        };
     }
 
     fn submenu(&mut self, level: usize, id: Option<&str>, tx: &mut Tx) {
@@ -301,7 +305,9 @@ fn rows<S: 'static>(
                 if !item.disabled {
                     let choose = choose.clone();
                     line = line.on_press(move |s: &mut S, tx: &mut Tx| {
-                        access(s).close();
+                        if access(s).return_to.is_none() {
+                            access(s).close();
+                        }
                         choose(s, &item.id, tx);
                     });
                     if state.path.len() > level {
@@ -398,7 +404,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         }
         .open(state.open)
         .label(menu.name)
-        .focus_return(menu.key)
+        .focus_return(state.return_to.unwrap_or(menu.key))
         .min_width(minimum(*self.k.ext::<Metrics>()))
         .on_close(move |s: &mut S| access(s).close());
         if !state.open {
