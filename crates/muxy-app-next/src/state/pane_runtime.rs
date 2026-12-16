@@ -279,6 +279,9 @@ impl S {
                     out.push(epoch.send(Work::Detach(channel)));
                     r.freeze();
                 }
+                if r.scroll.wanted < 1.0 {
+                    r.scroll = super::scroll::Scroll::default();
+                }
                 r.exit = None;
                 r.viewport = None;
             }

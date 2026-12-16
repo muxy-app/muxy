@@ -158,3 +158,358 @@ fn close_discards_only_its_session_then_removes_the_empty_tab() {
     assert_eq!(h.current().tabs.len(), 0);
     assert!(discarded(&mut h, session(42)));
 }
+
+#[test]
+fn hiding_a_split_keeps_scrollback_except_at_the_bottom_or_on_new_output() {
+    for (offset, follow, output, kept) in [
+        (4.0, false, true, true),
+        (0.25, false, false, false),
+        (4.0, true, false, true),
+        (4.0, true, true, false),
+    ] {
+        let (mut h, left, right) = attached_split();
+        let model = &mut h.desktop.model;
+        model.terminal.options.scroll_on_output = follow;
+        let pane = model.pane_runtime.get_mut(&left).expect("left");
+        let Some(Screen::Live(_, t)) = &mut pane.screen else {
+            unreachable!()
+        };
+        t.grid.replace_history(history::page(700, 200, 42));
+        let mut grid = t.grid.clone();
+        if output {
+            grid.rows[0] = vec![run("new output")];
+        }
+        let reply = |channel| {
+            let mut reply = attached(left, session(42), channel, false);
+            if let Update::Attached { attachment, .. } = &mut reply {
+                attachment.terminal.grid = grid.clone();
+            }
+            reply
+        };
+        model.scroll_to(left, offset, &mut Vec::new());
+        assert!(h.runtime(left).scroll.view.is_some());
+        h.tab(TabCmd::Zoom(right));
+        h.tab(TabCmd::Zoom(right));
+        h.session(viewport(left));
+        h.tab(TabCmd::Zoom(right));
+        h.local(reply(3));
+        assert_eq!(h.runtime(left).scroll.view.is_some(), kept);
+        h.tab(TabCmd::Zoom(right));
+        h.session(viewport(left));
+        h.local(reply(4));
+        assert!(h.runtime(left).live().is_some());
+        assert_eq!(h.runtime(left).scroll.view.is_some(), kept);
+        if kept {
+            assert!((h.runtime(left).scroll.offset - offset).abs() < f64::EPSILON);
+        }
+    }
+}
+
+#[test]
+fn split_uses_only_an_allowed_absolute_directory_and_reaps_late_creation() {
+    use muxy_app_core::settings::NewPaneDirectory::{Current, Project};
+    let cwd = std::env::temp_dir().join("child");
+    for (setting, reported, inherit) in [
+        (Project, ServerPath::from(&cwd), false),
+        (Current, ServerPath::from(&cwd), true),
+        (Current, ServerPath::from("relative"), false),
+        (Current, ServerPath::from(""), false),
+    ] {
+        let (mut h, _, right) = attached_split();
+        h.desktop.model.settings.panes.new_pane_directory = setting;
+        let event = muxy_protocol::MetadataEvent::Directory(reported);
+        h.event(
+            LOCAL,
+            ClientEvent::Metadata {
+                channel: ChannelId(2),
+                event,
+            },
+        );
+        let folder = if inherit {
+            &cwd
+        } else {
+            &h.current().directory
+        }
+        .clone();
+        h.tab(TabCmd::Split(right, Down));
+        let id = h.active();
+        assert!(
+            sent!(h, Work::Attach {pane, session:None, directory, ..} if pane == id && directory == folder)
+        );
+        h.session(Close(id));
+        h.local(attached(id, session(44), 3, true));
+        assert!(h.saved().pending_discards(LOCAL).contains(&session(44)));
+        assert!(h.state().pane(id).is_none());
+    }
+}
+
+#[test]
+fn a_new_tab_inherits_only_from_its_own_project_and_source_window() {
+    use muxy_app_core::settings::NewPaneDirectory::{Current, Project};
+    for (setting, other, detached, inherit) in [
+        (Project, false, false, false),
+        (Current, false, false, true),
+        (Current, true, false, false),
+        (Current, false, true, true),
+    ] {
+        let (mut state, first, second, _, mut source) = two_projects();
+        let mut win = Win::Main;
+        if detached {
+            let tab = state.open_terminal_tab(second).expect("tab");
+            source = active(&state);
+            win = Win::Tab(state.move_tab_to_window(tab, None).expect("window"));
+        }
+        bind(&mut state, source, 42);
+        acknowledge(&mut state);
+        let mut h = ready(state, &[42]);
+        h.desktop.model.settings.panes.new_pane_directory = setting;
+        h.session(viewport(source));
+        let cwd = std::env::temp_dir().join("source");
+        let mut reply = attached(source, session(42), 1, false);
+        if let Update::Attached { attachment, .. } = &mut reply {
+            attachment.directory = ServerPath::from(&cwd);
+        }
+        h.local(reply);
+        h.send(Msg::Tab(
+            win,
+            if other {
+                TabCmd::In(first)
+            } else {
+                TabCmd::New
+            },
+        ));
+        let opened = h.active();
+        assert_ne!(source, opened);
+        let project = h.current();
+        assert_eq!(project.id, if other { first } else { second });
+        let expected = if inherit { &cwd } else { &project.directory };
+        let mut state = h.state().clone();
+        assert_eq!(
+            state.prepare_creation(opened, &project.directory),
+            ServerPath::from(expected)
+        );
+    }
+}
+
+fn press(h: &mut Headless, pane: PaneId, action: &str) {
+    let name = format!("header-{action}-{pane}");
+    let (x, y) = h.rt.find(&name).expect("header control");
+    h.rt.pointer_move(x, y);
+    h.frame(Duration::from_millis(150));
+    h.click(&name);
+    h.frame(Duration::ZERO);
+}
+
+#[test]
+fn header_actions_target_their_pane_and_expose_focus_and_zoom() {
+    let (h, left, right) = attached_split();
+    let mut h = window(h);
+    let describe = |h: &Headless, id| {
+        let tree = h.rt.accessibility_tree();
+        let key = format!("frame-{id}");
+        let (_, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(&key))
+            .expect("accessible pane");
+        assert!(node.label().is_some_and(|s| s.contains(&program().name)));
+        node.description().map(str::to_owned)
+    };
+    let focused = describe(&h, right).expect("focused");
+    assert_eq!(describe(&h, left), None);
+    press(&mut h, left, "maximize");
+    assert_eq!(tab(&h).zoomed, Some(left));
+    let state = describe(&h, left).expect("zoomed");
+    assert!(state.contains(&focused) && state != focused);
+    press(&mut h, left, "restore");
+    assert_eq!(describe(&h, left), Some(focused));
+    assert_eq!(describe(&h, right), None);
+    press(&mut h, right, "split-down");
+    let new = h.rt.state.model.active(Win::Main).expect("new pane");
+    assert_ne!(new, right);
+    assert_eq!(tab(&h).layout.leaves(), [left, right, new]);
+    assert_eq!(
+        h.rt.state
+            .model
+            .state
+            .neighbor(new, muxy_app_core::Direction::Up),
+        Some(right)
+    );
+}
+
+#[test]
+fn closing_a_narrow_inactive_split_preserves_keyboard_routing_and_the_pinned_last_pane() {
+    let (mut h, left, right) = attached_split();
+    let id = h.current().tabs[0].id;
+    h.tab(TabCmd::Pin(id));
+    h.desktop.model.settings.window.confirm_running_process = false;
+    h.desktop
+        .model
+        .state
+        .set_ratio(id, &[], 0.15)
+        .expect("narrow");
+    let mut h = window(h);
+    press(&mut h, left, "close");
+    assert_eq!(tab(&h).layout.leaves(), [right]);
+    h.frame(Duration::from_millis(300));
+    h.key(KeyEvent::from(Key::Text("p".into())));
+    h.frame(Duration::ZERO);
+    assert!(
+        h.requests.borrow()[&LOCAL]
+            .try_iter()
+            .any(|(_, w)| matches!(w,Work::Input(ChannelId(2),bytes) if bytes==b"p"))
+    );
+    assert!(h.rt.find(&format!("header-close-{right}")).is_none());
+    assert!(h.rt.find(&format!("header-maximize-{right}")).is_none());
+    press(&mut h, right, "split-right");
+    assert_eq!(tab(&h).panes.len(), 2);
+}
+
+#[test]
+fn header_preference_survives_reload_and_only_terminals_offer_header_actions() {
+    let (mut h, left, _) = attached_split();
+    let path = h.profile.path().join("settings.toml");
+    h.desktop.model.settings.appearance.pane_headers = false;
+    h.desktop
+        .model
+        .settings
+        .appearance
+        .save(&path)
+        .expect("save");
+    h.desktop.model.settings = muxy_app_core::settings::Settings::load(&path).expect("reload");
+    let mut h = window(h);
+    assert!(h.rt.find(&format!("header-{left}")).is_none());
+    key(&mut h, Id::FocusPaneLeft, Key::Left);
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(left));
+    let (mut state, _) = terminal();
+    state
+        .show_settings_tab(None, "Preferences")
+        .expect("settings");
+    let settings = active(&state);
+    let h = window(Harness::new(stub_boot(state)));
+    assert!(h.rt.find(&format!("pane-{settings}")).is_some());
+    assert!(h.rt.find(&format!("header-{settings}")).is_none());
+}
+
+#[test]
+fn the_terminal_menu_equalizes_the_clicked_split() {
+    let (mut h, left, _) = attached_split();
+    let id = h.current().tabs[0].id;
+    h.desktop
+        .model
+        .state
+        .set_ratio(id, &[], 0.25)
+        .expect("resize");
+    let mut h = window(h);
+    let expected = tab(&h).layout.equalized().expect("uneven");
+    for target in ["grid", "header-handle"] {
+        let (x, y) = h.rt.find(&format!("{target}-{left}")).expect("pane");
+        h.rt.secondary_down(x, y);
+        h.rt.secondary_up(x, y);
+        h.frame(Duration::ZERO);
+        h.rt.resolve_popup(Some(Id::EqualizeSplits.name()))
+            .expect("context command");
+        h.frame(Duration::ZERO);
+        assert_eq!(tab(&h).layout, expected);
+        assert_eq!(h.rt.state.model.active(Win::Main), Some(left));
+        key(&mut h, Id::ResizePaneLeft, Key::Left);
+        assert_ne!(tab(&h).layout, expected);
+    }
+}
+
+#[test]
+fn shell_metadata_belongs_in_the_header_and_a_title_can_include_the_directory() {
+    use muxy_protocol::MetadataEvent::{Directory, ForegroundProcess, Title};
+    let (mut h, left, _) = attached_split();
+    let folder = std::env::temp_dir().join("workspace");
+    let channel = ChannelId(1);
+    for event in [
+        Directory(ServerPath::from(folder)),
+        ForegroundProcess {
+            name: "-zsh".into(),
+            is_shell: true,
+        },
+    ] {
+        h.event(LOCAL, ClientEvent::Metadata { channel, event });
+    }
+    let text = |h: &Harness| {
+        h.desktop
+            .model
+            .header_text(h.state().pane(left).expect("pane"))
+    };
+    let (shell, path) = text(&h);
+    assert_eq!(shell, "zsh");
+    assert_ne!(h.state().pane(left).expect("pane").title, shell);
+    let title = format!("editor {}", path.expect("directory"));
+    h.event(
+        LOCAL,
+        ClientEvent::Metadata {
+            channel,
+            event: Title(title.clone()),
+        },
+    );
+    assert_eq!(text(&h), (title, None));
+}
+
+#[test]
+fn a_program_can_change_and_restore_its_header_background_without_losing_contrast() {
+    let (mut h, left, _) = attached_split();
+    let colors = |h: &Harness| h.desktop.paint[&(Win::Main, left)].header_colors();
+    let initial = colors(&h);
+    let mut frame = row_frame(1, 0, "");
+    let mut fill = run(&" ".repeat(usize::from(SIZE.cols)));
+    fill.style.bg = muxy_protocol::Color::Rgb(255, 255, 255);
+    frame.rows = (0..SIZE.rows)
+        .map(|index| Row {
+            index,
+            runs: vec![fill.clone()],
+        })
+        .collect();
+    h.event(
+        LOCAL,
+        ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame: frame.clone(),
+        },
+    );
+    let [bg, ink] = colors(&h);
+    assert_ne!(bg, initial[0]);
+    assert!(bg.luminance() - ink.luminance() > (bg.luminance() - initial[1].luminance()).abs());
+    for row in &mut frame.rows {
+        row.runs.clear();
+    }
+    frame.seq += 1;
+    h.event(
+        LOCAL,
+        ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame,
+        },
+    );
+    assert_eq!(colors(&h), initial);
+}
+
+#[test]
+fn unchanged_split_frames_are_acknowledged_without_repainting_either_grid() {
+    let (h, left, _) = attached_split();
+    let mut h = window(h);
+    let channel = ChannelId(1);
+    let mut frame = row_frame(8, 0, "");
+    frame.rows.clear();
+    let grid = h.rt.state.model.live_grid(left).expect("left");
+    frame.size = grid.size;
+    frame.cursor = grid.cursor;
+    let before = h.rt.retained_stats().regions_rebuilt;
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::Event(ClientEvent::Frame { channel, frame }),
+    ));
+    h.frame(Duration::ZERO);
+    assert!(
+        h.requests.borrow()[&LOCAL]
+            .try_iter()
+            .any(|(_, w)| matches!(w,Work::Ack(c,8) if c==channel))
+    );
+    assert_eq!(h.rt.retained_stats().regions_rebuilt, before);
+}

@@ -185,6 +185,7 @@ impl S {
             r.exit = Some(result.as_ref().map(|s| s.reason).map_err(|_| ()));
             match result {
                 Ok(screen) => {
+                    r.scroll = super::scroll::Scroll::default();
                     self.set_screen(pane, Screen::Snapshot(RunGrid::from_saved(screen)), out);
                 }
                 Err(ClientError::Server(e)) if e.code == ErrorCode::SavedContentUnavailable => {}

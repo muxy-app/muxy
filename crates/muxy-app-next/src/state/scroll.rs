@@ -29,13 +29,13 @@ pub(super) fn maximum(grid: &RunGrid, height: usize) -> f64 {
 
 impl Scroll {
     pub(super) fn reattach(&mut self, previous: Option<&RunGrid>, screen: &Screen, follow: bool) {
-        if let Screen::Live(_, t) = screen
-            && self.view.as_ref().is_some_and(|v| v.size == t.grid.size)
+        let next = screen.grid();
+        if self.view.as_ref().is_some_and(|v| v.size == next.size)
             && (!follow
                 || previous.is_some_and(|g| {
-                    g.rows == t.grid.rows
-                        && g.cursor == t.grid.cursor
-                        && g.history_total == t.grid.history_total
+                    g.rows == next.rows
+                        && g.cursor == next.cursor
+                        && g.history_total == next.history_total
                 }))
         {
             self.pending = None;
