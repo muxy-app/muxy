@@ -451,11 +451,14 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                 for child in std::iter::once(p).chain(children()) {
                     rows.push(project(s, k, cx, stack, child, None));
                 }
+                let id = p.id;
                 rows.push(
                     Button::new(ButtonKind::Ghost, tr!("New Worktree"))
                         .icon(Icon::Plus)
-                        .state(muxy_ui_next::State::Disabled)
-                        .build(k),
+                        .build(k)
+                        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                            dispatch(d, Msg::Worktree(Win::Main, id, ShortcutId::NewWorktree), tx)
+                        }),
                 );
             }
         }

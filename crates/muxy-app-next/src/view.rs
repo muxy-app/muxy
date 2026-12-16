@@ -113,12 +113,6 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     pane_header::menu(&d.model, Win::Main, &mut stack);
     if let Some(ui) = d.model.windows.get(&Win::Main) {
         dialogs(&d.model, ui, Win::Main, k, &mut stack);
-        stack.dialog(
-            "placeholder",
-            &ui.route,
-            |d| &mut d.model.windows.entry(Win::Main).or_default().route,
-            None,
-        );
     }
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack
@@ -139,6 +133,7 @@ fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Des
     }
     ui.palette_dialog(s, win, k, stack);
     ui.native_dialog(win, k, stack);
+    ui.git_dialog(s, win, k, stack);
     stack.dialog(
         "tab-dialog",
         &ui.tab_dialog,

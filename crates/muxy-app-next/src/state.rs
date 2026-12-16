@@ -413,7 +413,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Scanned(epoch, root, prune) => s.scanned(epoch, root, prune, out),
         Msg::RetryPr => s.retry_pr(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
-        Msg::Git(change) => change(s, out),
+        Msg::Git(change) => (change.0)(s, out),
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(&app), out),
         Msg::Openers(settings) => s.settings.openers = *settings,

@@ -132,7 +132,11 @@ impl S {
         None
     }
 
-    fn picker_path(&self, project: ProjectId, path: &std::path::Path) -> String {
+    pub(in crate::state) fn picker_path(
+        &self,
+        project: ProjectId,
+        path: &std::path::Path,
+    ) -> String {
         self.state
             .project_server(project)
             .and_then(|id| self.state.server_home_directory(id))
@@ -268,11 +272,9 @@ impl S {
         }
         let message = match action {
             Id::NewWorktree if id == parent => {
-                let Some(command) = crate::commands::all().find(|c| c.shortcut == Some(action))
-                else {
-                    return;
-                };
-                command.message(win)
+                self.palette_event(win, None, out);
+                self.new_tree(win, id, out);
+                return;
             }
             _ if p.parent_id != Some(parent) => return,
             Id::RenameProject if p.status() == ProjectStatus::Available => {

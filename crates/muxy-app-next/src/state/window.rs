@@ -70,6 +70,7 @@ pub(crate) struct WindowUi {
     pub(super) modal_picker: muxy_ui_next::PickerState,
     pub(crate) tab_dialog: DialogState<Desktop>,
     pub(super) presented_tab: Option<DialogId>,
+    pub(super) git: Box<super::git::Form>,
     pub(crate) route: DialogState<Desktop>,
     pub(crate) apps: muxy_ui_next::MenuState,
     pub(super) parent: Option<(rune::WindowHandle, rune::AppHandle<Desktop>)>,
@@ -209,7 +210,10 @@ impl WindowUi {
         self.modal() || self.composer == Some(Composer::Floating)
     }
     pub(super) fn hides_overlay_webviews(&self) -> bool {
-        self.native.is_some() || self.route.is_open() || !self.prompts.is_empty()
+        self.native.is_some()
+            || self.git.picking
+            || self.route.is_open()
+            || !self.prompts.is_empty()
     }
     pub(super) fn hides_spinners(&self) -> bool {
         self.palette.is_open()

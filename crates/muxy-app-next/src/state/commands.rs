@@ -93,6 +93,11 @@ impl S {
                         });
                     }
                 }
+                Some(Id::NewWorktree) => {
+                    if let Some(id) = self.current_parent() {
+                        self.new_tree(win, id, out);
+                    }
+                }
                 Some(Id::ApplyLayout) => {
                     if let Some(id) = self.state.current_project_id() {
                         self.open_layouts(id, out);
@@ -143,7 +148,6 @@ impl S {
                     | Id::OpenSettings
                     | Id::ManageExtensions
                     | Id::CreateExtension
-                    | Id::NewWorktree
                     | Id::CheckForUpdates,
                 ) => out.push(Msg::Route(command.title().into_owned()).dispatch()),
                 Some(Id::Minimize) => out.push(Effect::Minimize),

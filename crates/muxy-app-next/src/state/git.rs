@@ -10,7 +10,7 @@ use muxy_protocol::{
 };
 use muxy_ui_next::Dialog;
 
-pub(super) type Change = Box<dyn FnOnce(&mut S, &mut Effects) + Send>;
+pub(crate) struct Change(pub(super) Box<dyn FnOnce(&mut S, &mut Effects) + Send>);
 pub(super) struct Pending {
     pub epoch: Epoch,
     pub action: A,
@@ -188,5 +188,319 @@ impl S {
         {
             out.push(Msg::Project(Win::Main, ProjectCmd::Select(id)).dispatch());
         }
+    }
+}
+
+use super::WindowUi;
+use crate::desktop::{Desktop, dispatch};
+use muxy_protocol::GitBranch;
+use muxy_ui_next::{
+    Button, ButtonKind, DialogAnswer, Field, Kit, OverlayStack, Picker, PickerEvent, PickerFilter,
+    PickerRow, PickerState, State, Text, TextInput, checkbox, segmented, theme::Metrics,
+};
+use rune::{El, TextEdit, Tx, col};
+
+#[derive(Default)]
+pub(super) struct Form {
+    worktree: Option<ProjectId>,
+    tag: u64,
+    inputs: [TextEdit; 4],
+    suggested: String,
+    existing: bool,
+    mode: usize,
+    branches: Vec<GitBranch>,
+    branch: [String; 2],
+    commands: Vec<WorktreeHook>,
+    setup: bool,
+    error: String,
+    picker: PickerState,
+    pub picking: bool,
+}
+
+fn form(d: &mut Desktop, win: Win) -> &mut Form {
+    &mut d.model.windows.entry(win).or_default().git
+}
+pub(super) fn change(f: impl FnOnce(&mut S, &mut Effects) + Send + 'static) -> Msg {
+    Msg::Git(Change(Box::new(f)))
+}
+
+impl Form {
+    fn branch(&self) -> &str {
+        if self.existing {
+            &self.branch[1]
+        } else {
+            self.inputs[1].text.trim()
+        }
+    }
+    fn path(&self, s: &S) -> Result<(WorktreeLocation, std::path::PathBuf), String> {
+        let p = self
+            .worktree
+            .and_then(|id| s.state.project(id))
+            .ok_or_else(|| tr!("Project is unavailable").to_string())?;
+        let mut l = WorktreeLocation::default();
+        match self.mode {
+            1 => l.path_template = self.inputs[2].text.trim().into(),
+            2 => l.parent_path = self.inputs[3].text.trim().into(),
+            _ => (),
+        }
+        if self.mode != 0 && l.is_default() {
+            return Err(tr!("Folder is required.").into_owned());
+        }
+        let name = self.inputs[0].text.trim();
+        let home = s.state.server_home_directory(p.server_id);
+        let path = s
+            .settings
+            .worktrees
+            .directory(p, &l, name, self.branch(), home.as_deref())
+            .map_err(|e| e.to_string())?;
+        Ok((l, path))
+    }
+    fn valid(&self, s: &S) -> bool {
+        !self.inputs[0].text.trim().is_empty() && !self.branch().is_empty() && self.path(s).is_ok()
+    }
+    fn body(&self, s: &S, win: Win, k: &Kit, id: ProjectId) -> El {
+        let m = k.ext::<Metrics>();
+        let input = |i: usize, label: &str| {
+            TextInput::new(
+                format!("git-{i}"),
+                &self.inputs[i],
+                move |d: &mut Desktop| &mut form(d, win).inputs[i],
+            )
+            .on_change(move |d, tx| validate(d, win, tx))
+            .in_field(k, Field::new(label))
+        };
+        let segments =
+            |name, labels: &[std::borrow::Cow<'_, str>], index, update: fn(&mut Form, usize)| {
+                segmented(
+                    k,
+                    name,
+                    labels,
+                    Some(index),
+                    State::Rest,
+                    move |d: &mut Desktop, i, tx| {
+                        update(form(d, win), i);
+                        validate(d, win, tx);
+                    },
+                )
+            };
+        let i = usize::from(self.existing);
+        let mut body = col()
+            .w_full()
+            .gap(m.space_8())
+            .child(input(0, &tr!("Name")));
+        let modes = [tr!("New branch"), tr!("Existing branch")];
+        body.push_child(segments(tr!("Branch"), &modes, i, |f, i| {
+            f.existing = i == 1
+        }));
+        if !self.existing {
+            body.push_child(input(1, &tr!("Branch name")));
+        }
+        let label = [tr!("Base branch"), tr!("Branch")];
+        let button = Button::new(ButtonKind::Secondary, &self.branch[i])
+            .icon(muxy_ui_next::Icon::ChevronDown);
+        let chooser =
+            button
+                .build(k)
+                .key("choose-branch")
+                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                    let f = form(d, win);
+                    let choices = f.branches.iter().filter(|b| !f.existing || !b.checked_out);
+                    let rows = choices.map(|b| PickerRow::new(&b.name, &b.name)).collect();
+                    f.choose(rows, tx);
+                });
+        body.push_child(Field::new(&label[i]).build(k, chooser));
+        let modes = [tr!("Default"), tr!("Template"), tr!("Folder")];
+        body.push_child(segments(tr!("Location"), &modes, self.mode, |f, i| {
+            f.mode = i
+        }));
+        if self.mode > 0 {
+            let label = if self.mode == 1 {
+                tr!("Template")
+            } else {
+                tr!("Folder")
+            };
+            body.push_child(input(self.mode + 1, &label));
+        }
+        body.push_child(match self.path(s) {
+            Ok((_, path)) => Text::Caption.truncated(k, s.picker_path(id, &path)),
+            Err(e) => Text::Caption.truncated(k, e).color(k.c.danger.fg),
+        });
+        let note = if self.commands.is_empty() {
+            self.error.clone()
+        } else {
+            hooks(&self.commands)
+        };
+        body.push_child(
+            rune::text(note)
+                .wrap()
+                .w_full()
+                .font(Text::Caption.style(k))
+                .color(k.c.text_muted),
+        );
+        if !self.commands.is_empty() {
+            let run = tr!("Run these commands after creating the worktree");
+            body.push_child(
+                checkbox(k, &*run, self.setup, State::Rest)
+                    .gap(m.space_8())
+                    .key("git-setup")
+                    .child(Text::Body.truncated(k, run))
+                    .on_press(move |d: &mut Desktop| form(d, win).setup ^= true),
+            );
+        }
+        body
+    }
+
+    fn choose(&mut self, rows: Vec<PickerRow>, tx: &mut Tx) {
+        self.picker = PickerState::new(PickerFilter::Substring, rows);
+        self.picking = true;
+        tx.focus("git-picker-query", false);
+    }
+}
+
+fn validate(d: &mut Desktop, win: Win, _tx: &mut Tx) {
+    let f = form(d, win);
+    if f.inputs[1].text == f.suggested {
+        f.inputs[1] = TextEdit::new(f.inputs[0].text.clone());
+    }
+    f.suggested.clone_from(&f.inputs[0].text);
+    let valid = d.model.windows[&win].git.valid(&d.model);
+    if let Some(q) = d.model.windows.entry(win).or_default().route.request_mut() {
+        q.buttons[0].enabled = valid;
+    }
+}
+
+impl WindowUi {
+    pub(crate) fn git_dialog(&self, s: &S, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
+        let f = &self.git;
+        if f.picking {
+            let pick = move |d: &mut Desktop, accept: bool, tx: &mut Tx| {
+                let f = form(d, win);
+                f.picking = false;
+                if accept && let Some(r) = f.picker.active() {
+                    f.branch[usize::from(f.existing)].clone_from(&r.id);
+                }
+                tx.focus(if f.existing { "git-0" } else { "git-1" }, false);
+                validate(d, win, tx);
+            };
+            let name = tr!("Search branches…");
+            let body = Picker {
+                key: "git-picker",
+                name: &name,
+                ..Default::default()
+            }
+            .build(
+                k,
+                &f.picker,
+                move |d| &mut form(d, win).picker,
+                move |d, e, tx| {
+                    if matches!(e, PickerEvent::Confirm | PickerEvent::Clicked) {
+                        pick(d, true, tx);
+                    }
+                },
+            );
+            stack.picker_dialog("git-picker-dialog", &name, body, move |d, tx| {
+                pick(d, false, tx)
+            });
+        } else {
+            let body = f.worktree.map(|id| f.body(s, win, k, id));
+            stack.dialog(
+                "placeholder",
+                &self.route,
+                move |d| &mut d.model.windows.entry(win).or_default().route,
+                body,
+            );
+        }
+    }
+}
+
+impl S {
+    pub(super) fn new_tree(&mut self, win: Win, id: ProjectId, out: &mut Effects) {
+        let Some((epoch, _)) = self.project_target(id) else {
+            return;
+        };
+        if !self.trees_visible(id)
+            || !self.tracks_worktrees(id)
+            || self.pending_git.contains_key(&id)
+        {
+            return;
+        }
+        let tag = muxy_desktop_core::boot::attach_tag();
+        let projects = &self.settings.worktrees.projects;
+        let loc = projects.get(&id).cloned().unwrap_or_default();
+        let ui = self.windows.entry(win).or_default();
+        let mut dialog = Dialog::form(tr!("New Worktree"), tr!("Create"), tr!("Cancel"));
+        dialog.buttons[0].enabled = false;
+        let opened = ui.route.open(dialog, move |d, a, tx| {
+            let msg = change(move |s, out| {
+                let f = std::mem::take(&mut s.windows.entry(win).or_default().git);
+                let name = f.inputs[0].text.trim().to_owned();
+                if !matches!(a, DialogAnswer::Chosen { .. })
+                    || !f.valid(s)
+                    || !s.trees_visible(id)
+                    || !s.tracks_worktrees(id)
+                    || s.project_target(id).is_none_or(|t| t.0 != epoch)
+                {
+                    return;
+                }
+                if let Ok((loc, path)) = f.path(s) {
+                    let action = Tree::Create {
+                        project: ProjectId::new(),
+                        branch: f.branch().into(),
+                        directory: path.into(),
+                        base: (!f.existing).then(|| f.branch[0].clone()),
+                    };
+                    let choice = tree(action, Some(name), f.setup.then_some(f.commands));
+                    s.git(id, choice, Next::Created(loc), out);
+                }
+            });
+            dispatch(d, msg, tx);
+        });
+        if opened.is_err() {
+            return;
+        }
+        let f = &mut ui.git;
+        f.worktree = Some(id);
+        f.tag = tag;
+        f.branch[0] = "HEAD".into();
+        f.error = tr!("Loading setup commands…").into_owned();
+        f.mode = if !loc.path_template.is_empty() {
+            1
+        } else if !loc.parent_path.is_empty() {
+            2
+        } else {
+            0
+        };
+        f.inputs[2] = TextEdit::new(loc.path_template);
+        f.inputs[3] = TextEdit::new(loc.parent_path);
+        out.push(Effect::FocusField("git-0".into()));
+        let load = move |client: Result<muxy_client::Client, String>| {
+            let branches = client
+                .as_ref()
+                .ok()
+                .and_then(|c| c.git_branches(id).ok())
+                .unwrap_or_default();
+            let result =
+                client.and_then(|c| c.git_worktree_hooks(id, false).map_err(|e| e.to_string()));
+            Some(change(move |s, _| {
+                let Some(ui) = s.windows.get_mut(&win).filter(|u| u.git.tag == tag) else {
+                    return;
+                };
+                let f = &mut ui.git;
+                if let Some(b) = branches
+                    .iter()
+                    .min_by_key(|b| (!b.default, !b.current))
+                    .filter(|b| b.current || b.default)
+                {
+                    f.branch[0].clone_from(&b.name);
+                }
+                if let Some(b) = branches.iter().find(|b| !b.checked_out) {
+                    f.branch[1].clone_from(&b.name);
+                }
+                f.branches = branches;
+                f.error = result.as_ref().err().cloned().unwrap_or_default();
+                f.commands = result.unwrap_or_default();
+            }))
+        };
+        out.push(Effect::Files(epoch, Box::new(load)));
     }
 }
