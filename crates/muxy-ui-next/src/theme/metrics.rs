@@ -1,0 +1,195 @@
+use rune::{
+    Color, Shadow, TextStyle,
+    tok::{radius, space, type_},
+};
+use rune_kit::{
+    ButtonMetrics, BySize, DialogMetrics, Elevation, FieldMetrics, FocusRingMetrics,
+    IconButtonMetrics, Kit, KitExt, PopupRowMetrics, Radius, SegmentedMetrics,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Metrics(f32);
+
+impl KitExt for Metrics {
+    fn derive(kit: &Kit) -> Self {
+        Self::new(kit.text_scale())
+    }
+}
+
+macro_rules! sizes {
+    ($($name:ident = $value:expr;)*) => {
+        $(pub const fn $name(self) -> f32 { self.scaled($value) })*
+    };
+}
+
+impl Metrics {
+    pub const fn new(multiplier: f32) -> Self {
+        Self(multiplier)
+    }
+
+    pub const fn multiplier(self) -> f32 {
+        self.0
+    }
+
+    pub const fn scaled(self, value: f32) -> f32 {
+        self.0 * value
+    }
+
+    #[must_use]
+    pub const fn times(self, factor: f32) -> Self {
+        Self(self.scaled(factor))
+    }
+
+    sizes! {
+        space_2 = 2.0;
+        space_4 = space::S1;
+        space_6 = 6.0;
+        space_8 = space::S2;
+        space_12 = space::S3;
+        space_16 = 16.0;
+        space_20 = 20.0;
+        space_24 = space::S6;
+        space_32 = 32.0;
+        icon_sm = 12.0;
+        icon_md = 16.0;
+        icon_lg = 20.0;
+        control_compact = 24.0;
+        control = 28.0;
+        control_large = 32.0;
+        radius_full = 9999.0;
+        focus_width = 2.0;
+    }
+
+    pub const fn title(self) -> TextStyle {
+        TextStyle::new(self.scaled(15.0), type_::TITLE.weight).lh(self.space_20())
+    }
+
+    pub const fn heading(self) -> TextStyle {
+        TextStyle::new(self.scaled(18.0), type_::TITLE.weight).lh(self.space_24())
+    }
+
+    pub const fn display(self) -> TextStyle {
+        TextStyle::new(self.scaled(24.0), type_::TITLE.weight).lh(self.space_32())
+    }
+
+    pub(super) fn apply(self, k: &mut Kit) {
+        k.ty.body = k.ty.ui;
+        k.ty.body_medium = k.ty.ui_medium;
+        k.radius = Radius {
+            xs: self.scaled(4.0),
+            sm: self.scaled(4.0),
+            md: self.scaled(radius::SM),
+            lg: self.scaled(10.0),
+            xl: self.scaled(10.0),
+        };
+        *k = k.with_text_scale(self.multiplier());
+        let button = |height, padding_x, icon| ButtonMetrics {
+            height,
+            padding_x,
+            icon,
+            radius: k.radius.sm,
+        };
+        let small = button(self.control_compact(), self.space_8(), self.icon_sm());
+        let regular = button(self.control(), self.space_12(), self.icon_md());
+        let large = button(self.control_large(), self.space_16(), self.icon_lg());
+        k.metrics.button = Some(by_size(small, regular, large));
+        let icon = |b: ButtonMetrics| IconButtonMetrics {
+            size: b.height,
+            radius: b.radius,
+            icon: b.icon,
+        };
+        k.metrics.icon_button = Some(by_size(icon(small), icon(regular), icon(large)));
+        k.metrics.focus_ring = Some(FocusRingMetrics {
+            width: self.focus_width(),
+            offset: 0.0,
+        });
+        k.metrics.field = Some(FieldMetrics {
+            height: self.control(),
+            large_height: self.control_large(),
+            padding_x: self.space_8(),
+            radius: k.radius.md,
+            focus_width: self.focus_width(),
+            focus_offset: 0.0,
+        });
+        k.metrics.segmented = Some(SegmentedMetrics {
+            height: self.control(),
+            padding_x: self.space_12(),
+            radius: k.radius.sm,
+            ..SegmentedMetrics::kit(k)
+        });
+        k.metrics.popup_row = Some(PopupRowMetrics {
+            height: self.control_compact(),
+            radius: k.radius.sm,
+            ..PopupRowMetrics::kit(k)
+        });
+        k.metrics.dialog = Some(DialogMetrics {
+            radius: k.radius.lg,
+            padding: self.space_16(),
+            title: Some(self.title()),
+            ..DialogMetrics::kit(k)
+        });
+        k.ring = None;
+        k.elevation = self.elevation(k.dark);
+    }
+
+    fn elevation(self, dark: bool) -> Elevation {
+        let layer = |y, blur, opacity| Shadow {
+            y: self.scaled(y),
+            blur: self.scaled(blur),
+            color: Color::BLACK.alpha(opacity),
+            ..Shadow::default()
+        };
+        let mut elevation = Elevation::default();
+        elevation.floating = vec![
+            layer(2.0, 3.0, 0.12),
+            layer(1.0, 0.0, if dark { 0.06 } else { 0.03 }),
+        ];
+        elevation.md.clone_from(&elevation.floating);
+        elevation.overlay = vec![
+            layer(2.0, 3.0, if dark { 0.12 } else { 0.06 }),
+            layer(3.0, 6.0, if dark { 0.08 } else { 0.06 }),
+            layer(6.0, 12.0, 0.04),
+            layer(1.0, 0.0, if dark { 0.12 } else { 0.04 }),
+        ];
+        elevation
+    }
+}
+
+fn by_size<T: Copy>(small: T, regular: T, large: T) -> BySize<T> {
+    BySize {
+        mini: small,
+        small,
+        regular,
+        large,
+        extra_large: large,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn ui_scale_changes_text_and_geometry_together() -> Result<(), &'static str> {
+    let scheme = super::ColorScheme::default();
+    let metrics = Metrics::new(1.0);
+    let factor = 1.25;
+    let dimensions = |m| {
+        let k = scheme.kit(m);
+        let tokens = k.ext::<Metrics>();
+        let button = k.metrics.button.ok_or("no button metrics")?.regular;
+        let shadow = k.elevation.overlay.first().ok_or("no dialog elevation")?;
+        Ok::<_, &'static str>([
+            k.ty.body.size,
+            k.ty.body.line_height,
+            tokens.heading().size,
+            tokens.space_16(),
+            button.height,
+            button.padding_x,
+            button.icon,
+            k.radius.md,
+            shadow.y,
+            shadow.blur,
+        ])
+    };
+    let scaled = dimensions(metrics.times(factor))?;
+    assert_eq!(scaled, dimensions(metrics)?.map(|size| size * factor));
+    Ok(())
+}

@@ -42,7 +42,7 @@ pub(super) fn muted(fg: Color, surfaces: &[Color]) -> Color {
 #[test]
 fn text_meets_aa_on_every_bundled_surface() {
     for &(name, source) in super::THEMES {
-        let k = super::ColorScheme::parse(source).kit();
+        let k = super::ColorScheme::parse(source).kit(super::Metrics::new(1.0));
         let c = k.c;
         let check = |role, text, surface| {
             let contrast = ratio(text, surface);

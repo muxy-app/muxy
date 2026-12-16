@@ -1,6 +1,8 @@
 mod contrast;
+mod metrics;
 mod palette;
 
+pub use metrics::Metrics;
 pub use palette::{CellColor, ColorScheme, parse_hex};
 use rune::Color;
 use rune_kit::{Kit, KitExt, PaletteFocus, PaletteSeed, StateColors, legible_on_all, over};
@@ -21,7 +23,7 @@ impl KitExt for Colors {
 }
 
 impl ColorScheme {
-    pub fn kit(&self) -> Kit {
+    pub fn kit(&self, metrics: Metrics) -> Kit {
         let bg = self.background.unwrap_or_else(|| Color::srgb(0x19_17_1f));
         let fg = self.foreground.unwrap_or_else(|| Color::srgb(0xc9_c2_d9));
         let accent = self
@@ -84,6 +86,7 @@ impl ColorScheme {
         c.warning = state(3, Color::srgb(0xe0_af_68));
         c.danger = state(1, Color::srgb(0xec_48_99));
         c.info = state(6, accent);
+        metrics.apply(&mut kit);
         kit
     }
 }
