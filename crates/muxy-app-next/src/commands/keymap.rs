@@ -188,8 +188,15 @@ fn apply_binding(d: &mut Desktop, win: Win, pane: PaneId, key: &KeyChord, tx: &m
 }
 
 fn send(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
+    let input = matches!(
+        msg,
+        Msg::Session(..) | Msg::TerminalBinding(_, _, TerminalAction::Text(_))
+    );
     if !effects::dispatch(d, msg, tx) {
         tx.live_only();
+        if input {
+            crate::state::input::hold_for_echo(tx);
+        }
     }
     true
 }
