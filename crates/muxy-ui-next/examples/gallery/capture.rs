@@ -220,6 +220,7 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
         "Confirm",
         "Danger",
         "Form",
+        "System",
     ] {
         let state = Gallery::new("Muxy", 0)?;
         let mut rt = Runtime::new(

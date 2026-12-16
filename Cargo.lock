@@ -5035,7 +5035,11 @@ dependencies = [
 name = "muxy-ui-next"
 version = "2.0.0-beta-0"
 dependencies = [
+ "block2 0.6.2",
  "muxy-core",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "rune",
  "rune-kit",
 ]

@@ -13,6 +13,7 @@ use super::Gallery;
 pub(super) struct Samples {
     popover: Option<Placement>,
     dialog: DialogState<Gallery>,
+    pub(super) parent: Option<(rune::WindowHandle, rune::AppHandle<Gallery>)>,
     name: String,
     menus: [MenuState; 2],
     hidden: bool,
@@ -195,7 +196,7 @@ fn notices(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
 }
 
 fn dialogs(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
-    for name in ["Alert", "Confirm", "Danger", "Form"] {
+    for name in ["Alert", "Confirm", "Danger", "Form", "System"] {
         bar.push_child(
             Button::new(ButtonKind::Secondary, name)
                 .build(&s.kit)
@@ -215,6 +216,12 @@ fn dialogs(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
                             "Close",
                             "Cancel",
                         ),
+                        "System" => Dialog::confirm(
+                            "Open project?",
+                            "A new window will open for this project.",
+                            "Open",
+                            "Cancel",
+                        ),
                         "Danger" => Dialog::confirm(
                             "Delete workspace?",
                             "This permanently removes the workspace and its settings.",
@@ -228,10 +235,15 @@ fn dialogs(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
                             dialog
                         }
                     };
-                    if name == "Confirm" {
+                    if matches!(name, "Confirm" | "System") {
                         dialog.checkbox = Some("Don’t ask again".into());
                     }
-                    if let Err(error) = s.samples.dialog.open(dialog, |s, answer, _| {
+                    let parent = if name == "System" {
+                        s.samples.parent.as_ref()
+                    } else {
+                        None
+                    };
+                    if let Err(error) = s.samples.dialog.present(dialog, parent, |s, answer, _| {
                         if let DialogAnswer::Chosen {
                             input: Some(name), ..
                         } = answer

@@ -454,6 +454,11 @@ fn main() -> Result<()> {
             let mut spec = AppSpec::without_init("Muxy gallery", (w.into(), h.into()), gallery);
             spec.poll = Some(|s, now, tx| s.samples.notices.poll(now, tx));
             let app = spec.with_state(Gallery::new(THEMES_TO_RENDER[0], 0)?);
+            let handle = app.handle();
+            let app = app.on_window(move |window| {
+                let parent = (window.clone(), handle.clone());
+                handle.update(move |s, _| s.samples.parent = Some(parent));
+            });
             muxy_ui_next::in_window_popup_menus(app, |s, req, _| s.samples.popup = Some(req))
                 .try_run()?;
             Ok(())

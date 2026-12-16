@@ -76,6 +76,9 @@ impl Metrics {
         menu_width = 192.0;
         notice_width = 320.0;
         dialog_width = 440.0;
+        alert_inline_width = 230.0;
+        alert_accessory_width = 380.0;
+        alert_height = 240.0;
         icon_sm = 12.0;
         icon_md = 16.0;
         icon_lg = 20.0;

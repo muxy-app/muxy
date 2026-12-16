@@ -2,6 +2,13 @@ use std::fmt;
 
 use rune::{El, TextEdit, Transition, Tx, col, row, text};
 
+#[cfg(target_os = "macos")]
+#[allow(
+    unsafe_code,
+    reason = "The borrowed AppKit view connects Rune to the parent NSWindow."
+)]
+mod macos;
+
 use super::OverlayStack;
 use crate::{
     Button, ButtonKind, State, Text, TextInput, checkbox,
@@ -26,8 +33,16 @@ impl DialogButton {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogStyle {
+    Informational,
+    Warning,
+    Critical,
+}
+
 #[derive(Debug)]
 pub struct Dialog {
+    pub style: DialogStyle,
     pub title: String,
     pub message: String,
     pub buttons: Vec<DialogButton>,
@@ -44,6 +59,7 @@ impl Dialog {
         ok: impl Into<String>,
     ) -> Self {
         Self {
+            style: DialogStyle::Informational,
             title: title.into(),
             message: message.into(),
             buttons: vec![DialogButton::new(ButtonKind::Primary, ok)],
@@ -64,12 +80,14 @@ impl Dialog {
         dialog
             .buttons
             .push(DialogButton::new(ButtonKind::Secondary, secondary));
+        dialog.style = DialogStyle::Warning;
         dialog.cancel = Some(1);
         dialog
     }
 
     #[must_use]
     pub fn danger(mut self) -> Self {
+        self.style = DialogStyle::Critical;
         if let Some(action) = self.buttons.get_mut(self.default) {
             action.kind = ButtonKind::Danger;
         }
@@ -114,6 +132,8 @@ type Reply<S> = Box<dyn FnOnce(&mut S, DialogAnswer, &mut Tx)>;
 
 pub struct DialogState<S> {
     pending: Option<(Dialog, Reply<S>)>,
+    #[cfg(target_os = "macos")]
+    sheet: Option<macos::Sheet>,
     edit: TextEdit,
     checked: bool,
 }
@@ -122,6 +142,8 @@ impl<S> Default for DialogState<S> {
     fn default() -> Self {
         Self {
             pending: None,
+            #[cfg(target_os = "macos")]
+            sheet: None,
             edit: TextEdit::new(""),
             checked: false,
         }
@@ -131,14 +153,48 @@ impl<S> Default for DialogState<S> {
 impl<S> fmt::Debug for DialogState<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DialogState")
-            .field("open", &self.pending.is_some())
+            .field("open", &self.is_open())
             .finish_non_exhaustive()
     }
 }
 
 impl<S> DialogState<S> {
     pub fn is_open(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.sheet.as_ref().is_some_and(macos::Sheet::active) {
+            return true;
+        }
         self.pending.is_some()
+    }
+
+    pub fn present(
+        &mut self,
+        dialog: Dialog,
+        parent: Option<&(rune::WindowHandle, rune::AppHandle<S>)>,
+        reply: impl FnOnce(&mut S, DialogAnswer, &mut Tx) + Send + 'static,
+    ) -> Result<(), String>
+    where
+        S: 'static,
+    {
+        #[cfg(target_os = "macos")]
+        if let Some((window, app)) = parent {
+            self.available()?;
+            let app = app.clone();
+            self.sheet = Some(macos::show(window, dialog, move |answer| {
+                app.update(move |s, tx| reply(s, answer, tx));
+            })?);
+            return Ok(());
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = parent;
+        self.open(dialog, reply)
+    }
+
+    fn available(&self) -> Result<(), String> {
+        if self.is_open() {
+            return Err("A dialog is already open".into());
+        }
+        Ok(())
     }
 
     pub fn open(
@@ -146,9 +202,7 @@ impl<S> DialogState<S> {
         dialog: Dialog,
         reply: impl FnOnce(&mut S, DialogAnswer, &mut Tx) + 'static,
     ) -> Result<(), String> {
-        if self.is_open() {
-            return Err("A dialog is already open".into());
-        }
+        self.available()?;
         self.checked = false;
         self.edit = TextEdit::new(dialog.input.as_ref().map_or("", |i| i.0.as_str()));
         self.pending = Some((dialog, Box::new(reply)));
