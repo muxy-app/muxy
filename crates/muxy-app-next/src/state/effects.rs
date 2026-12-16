@@ -42,13 +42,17 @@ impl Effect {
 }
 
 impl Runner {
-    pub(super) fn new(state_path: PathBuf, work: Worker, workers: Workers, clock: Clock) -> Self {
+    pub(super) fn new(
+        state_path: PathBuf,
+        work: Worker,
+        workers: Workers,
+        clock: Clock,
+        settings: Option<&ProxySettings>,
+    ) -> Self {
         let socket = state_path.with_file_name(format!("askpass-{}.sock", std::process::id()));
-        let proxy = ProxySettings::load(&state_path.with_file_name("proxy.toml"))
-            .ok()
-            .flatten()
-            .filter(|settings| settings.global)
-            .and_then(|settings| proxy::ssh_command(&settings).ok());
+        let proxy = settings
+            .filter(|s| s.global)
+            .and_then(|s| proxy::ssh_command(s).ok());
         Self {
             state_path,
             workers,
@@ -135,6 +139,22 @@ impl Runner {
         }
     }
 
+    fn send(&self, epoch: Epoch, work: Box<Work>) -> Option<Msg> {
+        let Some(worker) = self.senders.get(&epoch.server) else {
+            return Some(Msg::SendFailed(epoch, work));
+        };
+        let work = match (*work, &self.proxy) {
+            (Work::ConnectWithSsh(ssh), Some(proxy)) => {
+                Work::ConnectWithSsh(Box::new(ssh.with_proxy(proxy.clone())))
+            }
+            (work, _) => work,
+        };
+        if let Err(std::sync::mpsc::SendError((_, work))) = worker.send((epoch.generation, work)) {
+            return Some(Msg::SendFailed(epoch, Box::new(work)));
+        }
+        None
+    }
+
     fn run(&mut self, effect: Effect, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
@@ -143,22 +163,17 @@ impl Runner {
                     .map_err(|error| format!("{}: {error}", entry.destination()));
                 return Some(Msg::WorkerReady(epoch, result));
             }
-            Effect::Send(epoch, work) => {
-                let Some(worker) = self.senders.get(&epoch.server) else {
-                    return Some(Msg::SendFailed(epoch, work));
-                };
-                let work = match (*work, &self.proxy) {
-                    (Work::ConnectWithSsh(ssh), Some(proxy)) => {
-                        Work::ConnectWithSsh(Box::new(ssh.with_proxy(proxy.clone())))
-                    }
-                    (work, _) => work,
-                };
-                if let Err(std::sync::mpsc::SendError((_, work))) =
-                    worker.send((epoch.generation, work))
+            Effect::Startup(epoch, pane, channel, command) => {
+                let input = Work::Input(channel, format!("{command}\r").into_bytes());
+                if self
+                    .senders
+                    .get(&epoch.server)
+                    .is_none_or(|w| w.send((epoch.generation, input)).is_err())
                 {
-                    return Some(Msg::SendFailed(epoch, Box::new(work)));
+                    return Some(Msg::StartupFailed(epoch, pane, command));
                 }
             }
+            Effect::Send(epoch, work) => return self.send(epoch, work),
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Copy(text) => tx.copy(text),
             Effect::Dispatch(msg) => return Some(*msg),
@@ -224,7 +239,7 @@ impl Runner {
                     snapshot.project, snapshot.active
                 ),
             ),
-            Effect::RedrawShared => {}
+            Effect::Rows(..) | Effect::RedrawShared => {}
         }
         None
     }
@@ -235,7 +250,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
     effects.reverse();
     let mut redraw = false;
     while let Some(effect) = effects.pop() {
-        redraw |= matches!(effect, Effect::RedrawShared);
+        redraw |= matches!(effect, Effect::RedrawShared | Effect::Rows(..));
         if let Some(reply) = d.runner.run(effect, tx) {
             effects.extend(super::update(&mut d.model, reply).into_iter().rev());
         }

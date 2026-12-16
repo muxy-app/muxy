@@ -5,7 +5,7 @@ use muxy_app_core::settings::{ServerEntry, Settings};
 use muxy_app_core::{AppState, PaneId, ProjectId, ServerId, WindowBounds};
 use muxy_client::ClientEvent;
 use muxy_desktop_core::boot::{Update, Work};
-use muxy_protocol::SessionId;
+use muxy_protocol::{ChannelId, SessionId, Size, TerminalInput};
 
 use super::timers::TimerKey;
 use super::window::{DialogId, Win};
@@ -30,6 +30,7 @@ pub(crate) enum Msg {
     Window(Win, WindowCmd),
     Timer(TimerKey),
     WorkerReady(Epoch, Result<(), String>),
+    StartupFailed(Epoch, PaneId, String),
     SendFailed(Epoch, Box<Work>),
     Stored(Box<AppState>, Then, Result<(), String>),
 }
@@ -55,6 +56,9 @@ pub(super) enum Effect {
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),
     Send(Epoch, Box<Work>),
+    Startup(Epoch, PaneId, ChannelId, String),
+    #[allow(dead_code, reason = "The retained pane cache consumes row damage")]
+    Rows(PaneId, Damage),
     Dispatch(Box<Msg>),
     Pick(Win, Picker, Option<PathBuf>),
     CreateFolder(Win, PathBuf),
@@ -65,7 +69,15 @@ pub(super) enum Effect {
     RedrawShared,
 }
 
+pub(super) enum Damage {
+    All,
+    #[allow(dead_code, reason = "The retained pane cache consumes row damage")]
+    Rows(Vec<u16>),
+}
+
 pub(crate) enum Then {
+    Start(PaneId, Size),
+    Bound(Epoch, PaneId, Box<muxy_client::Attachment>),
     SaveOnly,
     Catalog(Epoch, muxy_app_core::LocalCatalog, Option<ServerId>),
     Restored(Epoch, Box<muxy_app_core::restore::RestorePlan>),
@@ -118,7 +130,9 @@ pub(crate) enum Opening {
 )]
 pub(crate) enum SessionCmd {
     Open(ProjectId, SessionId, Opening),
-    Attach(PaneId, muxy_protocol::Size),
+    Attach(PaneId, Size),
+    Viewport(PaneId, Size),
+    Input(PaneId, TerminalInput),
     Bytes(PaneId, Vec<u8>),
     EndAll,
     Refresh(ProjectId),

@@ -61,21 +61,23 @@ impl S {
         }
     }
 
-    pub(super) fn session_command(&mut self, cmd: SessionCmd, effects: &mut Vec<Effect>) {
+    pub(super) fn session_command(
+        &mut self,
+        _win: super::Win,
+        cmd: SessionCmd,
+        effects: &mut Vec<Effect>,
+    ) {
         match cmd {
             SessionCmd::Attach(pane, size) => self.request_attach(pane, size, effects),
+            SessionCmd::Viewport(pane, size) => self.viewport(pane, size, effects),
             SessionCmd::Bytes(pane, bytes) => {
-                if let Some(super::Screen::Live(epoch, terminal)) =
-                    self.pane_runtime.get(&pane).and_then(|p| p.screen.as_ref())
-                    && self.quitting == Quitting::Idle
-                    && self
-                        .servers
-                        .get(&epoch.server)
-                        .is_some_and(|s| s.ready() && s.generation == epoch.generation)
-                {
-                    effects.push(epoch.send(Work::Input(terminal.channel(), bytes)));
-                }
+                self.write(pane, |c, _| Some(Work::Input(c, bytes)), effects);
             }
+            SessionCmd::Input(pane, input) => self.write(
+                pane,
+                |c, server| server.then_some(Work::TerminalInput(c, input)),
+                effects,
+            ),
             SessionCmd::EndAll => {
                 let id = ServerId::local();
                 if self.quitting == Quitting::Idle && self.servers[&id].ready() {

@@ -1,5 +1,5 @@
 use muxy_app_core::settings::CloseBehavior;
-use muxy_app_core::{PaneId, ProjectStatus, ServerId, TabId};
+use muxy_app_core::{PaneId, ServerId, TabId, TabWindowId};
 use muxy_desktop_core::boot::CloseCheckId;
 use muxy_protocol::SessionId;
 
@@ -9,6 +9,9 @@ use super::messages::{Changed, Effect, WindowCmd};
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub(crate) enum Win {
     Main,
+    #[allow(dead_code, reason = "Secondary windows supply their own source")]
+    Tab(TabWindowId),
+    Quick,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -78,22 +81,16 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Vec<Effect>)
     if *changed != Changed::Focus {
         return;
     }
-    let ui = s.windows.entry(Win::Main).or_default();
-    let window = s.state.window();
-    let visible = s.state.current_project().is_some_and(|p| {
-        p.status() != ProjectStatus::Missing
-            && window.selected_tab.contains_key(&p.id)
-            && !s.state.visible_tabs(p.id).is_empty()
-    });
-    ui.focus.current = match window.active_pane {
-        Some(id) if ui.active && visible => {
-            if let Some(pane) = s.pane_runtime.get_mut(&id) {
-                pane.completed = false;
-            }
-            Target::Terminal(id)
+    for win in s.windows.keys().copied().collect::<Vec<_>>() {
+        let active = s.active(win);
+        if let Some(pane) = active.and_then(|id| s.pane_runtime.get_mut(&id)) {
+            pane.completed = false;
         }
-        _ => Target::Root,
-    };
+        let ui = s.windows.entry(win).or_default();
+        ui.focus.current = active
+            .filter(|_| ui.active && ui.prompt.is_none())
+            .map_or(Target::Root, Target::Terminal);
+    }
 }
 
 impl WindowUi {

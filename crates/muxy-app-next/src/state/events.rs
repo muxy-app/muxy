@@ -1,13 +1,13 @@
-use std::collections::BTreeMap;
-
-use muxy_app_core::{PaneId, ProjectStatus, ServerId};
+use muxy_app_core::ServerId;
 use muxy_client::{ClientError, ClientEvent};
 use muxy_core::tr;
 use muxy_desktop_core::boot::{Update, Work};
-use muxy_protocol::{ChannelId, ExitReason, ForegroundProcess, MetadataEvent, SessionId, Size};
+use muxy_protocol::{ExitReason, SessionId};
 
 use super::catalog::Cleanup;
-use super::{Effect, Epoch, PaneRuntime, Quitting, Request, S, Screen, Then};
+use super::messages::Damage;
+use super::pane_runtime::copy;
+use super::{Effect, Epoch, Quitting, S, Screen, Then};
 
 impl S {
     pub(super) fn receive(&mut self, epoch: Epoch, update: Update, effects: &mut Vec<Effect>) {
@@ -104,14 +104,10 @@ impl S {
     fn pane_update(&mut self, epoch: Epoch, update: Update, effects: &mut Vec<Effect>) {
         let id = epoch.server;
         match update {
-            Update::Attached {
-                pane,
-                session,
-                attachment,
-                created,
-            } => {
-                self.attached(epoch, pane, session, attachment, created, effects);
-            }
+            Update::Attached { .. }
+            | Update::AttachFailed { .. }
+            | Update::Saved { .. }
+            | Update::EndReason { .. } => self.attachment_reply(epoch, update, effects),
             Update::CloseSessionPanes(session) => self.ended(id, session, effects),
             Update::EndedAll(result) if id.is_local() && self.quitting == Quitting::EndAll => {
                 self.quitting = Quitting::Idle;
@@ -128,11 +124,6 @@ impl S {
                         effects,
                     ),
                     Err(error) => self.fail(error.to_string(), effects),
-                }
-            }
-            Update::AttachFailed { pane, error, .. } => {
-                if self.finish_attach(epoch, pane).is_some() {
-                    self.server_problem(id, error.to_string(), effects);
                 }
             }
             Update::CloseChecked {
@@ -231,10 +222,16 @@ impl S {
             }
             ClientEvent::Frame { channel, frame } if server.ready() => {
                 let known = channel.0 <= server.last_channel;
-                if let Some((_, pane)) = self.channel(epoch, channel)
+                if let Some((id, pane)) = self.channel(epoch, channel)
                     && let Some(Screen::Live(_, terminal)) = &mut pane.screen
                 {
+                    let damage = if frame.reset || frame.size != terminal.grid.size {
+                        Damage::All
+                    } else {
+                        Damage::Rows(frame.rows.iter().map(|r| r.index).collect())
+                    };
                     effects.push(epoch.send(Work::Ack(channel, terminal.apply(&frame))));
+                    effects.push(Effect::Rows(id, damage));
                 } else if known {
                     effects.push(epoch.send(Work::Ack(channel, frame.seq)));
                 }
@@ -268,57 +265,8 @@ impl S {
             _ => {}
         }
     }
-}
 
-impl S {
-    fn channel(&mut self, epoch: Epoch, channel: ChannelId) -> Option<(PaneId, &mut PaneRuntime)> {
-        self.pane_runtime.iter_mut().find_map(|(&id, pane)| {
-            let Screen::Live(owner, terminal) = pane.screen.as_ref()? else {
-                return None;
-            };
-            (*owner == epoch && terminal.channel() == channel).then_some((id, pane))
-        })
-    }
-
-    fn metadata(
-        &mut self,
-        epoch: Epoch,
-        channel: ChannelId,
-        event: MetadataEvent,
-        effects: &mut Vec<Effect>,
-    ) {
-        let Some((id, pane)) = self.channel(epoch, channel) else {
-            return;
-        };
-        let Some(Screen::Live(_, terminal)) = &mut pane.screen else {
-            return;
-        };
-        match event {
-            MetadataEvent::Title(title) => pane.title = title,
-            MetadataEvent::Directory(directory) => pane.directory = Some(directory),
-            MetadataEvent::ForegroundProcess { name, is_shell } => {
-                pane.process = Some(ForegroundProcess { name, is_shell });
-            }
-            MetadataEvent::ScreenPrompts { seq, rows } => {
-                return terminal.grid.screen_prompts(seq, rows);
-            }
-            MetadataEvent::Links { seq, rows } => return terminal.grid.links.replace(seq, rows),
-            MetadataEvent::History { total_rows } => {
-                terminal.grid.history_total = total_rows;
-                terminal.grid.history_fresh = false;
-                return;
-            }
-            MetadataEvent::ClipboardWrite(text) => return copy(text, effects),
-            _ => return,
-        }
-        if let Some(directory) = &pane.directory {
-            let title = muxy_app_core::title::derive(&pane.title, pane.process.as_ref(), directory);
-            let _ = self.state.set_pane_title(id, title);
-            effects.push(Effect::RedrawShared);
-        }
-    }
-
-    fn ended(&mut self, id: ServerId, session: SessionId, effects: &mut Vec<Effect>) {
+    pub(super) fn ended(&mut self, id: ServerId, session: SessionId, effects: &mut Vec<Effect>) {
         if self.state.session_references(id).contains(&session) {
             self.transact(
                 Then::Changed,
@@ -326,134 +274,5 @@ impl S {
                 effects,
             );
         }
-    }
-
-    pub(super) fn sync_screens(&mut self, effects: &mut Vec<Effect>) {
-        let current = self
-            .state
-            .current_project()
-            .filter(|p| p.status() == ProjectStatus::Available);
-        self.pane_runtime.retain(|&id, pane| {
-            let placed = self.state.placed_pane(id);
-            if let Some(Screen::Live(epoch, terminal)) = &pane.screen
-                && placed.is_none_or(|p| {
-                    p.project
-                        .is_some_and(|p| current.is_none_or(|c| c.id != p.id))
-                })
-            {
-                effects.push(epoch.send(Work::Detach(terminal.channel())));
-                pane.freeze();
-            }
-            placed.is_some()
-        });
-    }
-
-    pub(super) fn request_attach(&mut self, pane: PaneId, size: Size, effects: &mut Vec<Effect>) {
-        let Some(project) = self.state.pane_project(pane) else {
-            return;
-        };
-        let id = project.server_id;
-        let Some(server) = self.servers.get(&id) else {
-            return;
-        };
-        if !server.ready()
-            || self.quitting != Quitting::Idle
-            || !matches!(
-                self.state.pane(pane).map(|p| &p.content),
-                Some(muxy_app_core::PaneContent::Terminal { .. })
-            )
-            || server.catalog.restore.is_some()
-            || !self.state.project_intents(id).is_empty()
-            || self.pending.contains_key(&pane)
-            || project.status() == ProjectStatus::Missing
-        {
-            return;
-        }
-        let epoch = server.epoch(id);
-        let mut next = Box::new(self.state.clone());
-        let directory = next.prepare_creation(pane, &project.directory).into();
-        let session = next.pane_session(pane).map(|(_, s)| s);
-        let work = Work::Attach {
-            tag: muxy_desktop_core::boot::attach_tag(),
-            pane,
-            project: project.id,
-            session,
-            directory,
-            size,
-            environment: BTreeMap::new(),
-            colors: None,
-            resume_from: next.resume_source(pane),
-        };
-        effects.push(Effect::Save(
-            next,
-            Then::Attach(epoch, pane, Box::new(work)),
-        ));
-    }
-
-    fn finish_attach(&mut self, epoch: Epoch, pane: PaneId) -> Option<bool> {
-        let pending = self.pending.get(&pane)?;
-        if pending.owner != epoch || !matches!(pending.kind, Request::Attach) {
-            return None;
-        }
-        self.pending.remove(&pane).map(|p| p.detached)
-    }
-
-    fn attached(
-        &mut self,
-        epoch: Epoch,
-        pane: PaneId,
-        session: SessionId,
-        attachment: muxy_client::Attachment,
-        created: bool,
-        effects: &mut Vec<Effect>,
-    ) {
-        let id = epoch.server;
-        let channel = attachment.terminal.channel();
-        let Some(detached) = self.finish_attach(epoch, pane) else {
-            effects.push(epoch.send(Work::Detach(channel)));
-            return;
-        };
-        if let Some(server) = self.server(epoch) {
-            server.last_channel = server.last_channel.max(channel.0);
-        }
-        if self.state.pane_server(pane) != Some(id) {
-            if created && !detached {
-                self.transact(
-                    Then::Cleanup(id),
-                    |state| {
-                        state.queue_discard(id, session);
-                        Ok(())
-                    },
-                    effects,
-                );
-            } else {
-                effects.push(epoch.send(Work::Detach(channel)));
-            }
-            return;
-        }
-        if let Err(error) = self.state.set_pane_session(pane, Some(session)) {
-            effects.push(epoch.send(Work::Detach(channel)));
-            self.fail(error.to_string(), effects);
-            return;
-        }
-        self.pane_runtime.insert(
-            pane,
-            PaneRuntime {
-                screen: Some(Screen::Live(epoch, attachment.terminal)),
-                title: attachment.title,
-                directory: Some(attachment.directory),
-                process: attachment.process,
-                completed: false,
-            },
-        );
-        effects.push(self.save());
-        self.sync_references(effects);
-        self.sync_screens(effects);
-    }
-}
-
-fn copy(text: String, effects: &mut Vec<Effect>) {
-    if !text.is_empty() && text.len() <= muxy_protocol::MAX_CLIPBOARD_TEXT {
-        effects.push(Effect::Copy(text));
     }
 }

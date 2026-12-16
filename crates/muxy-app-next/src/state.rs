@@ -1,8 +1,11 @@
+mod active;
 mod adoption;
+mod attach;
 mod catalog;
 pub(crate) mod effects;
 mod events;
 pub(crate) mod messages;
+mod pane_runtime;
 mod projects;
 mod reconnect;
 mod servers;
@@ -21,6 +24,7 @@ use muxy_protocol::{OperationId, ProjectSession, SessionId, SessionInfo};
 use crate::desktop::Updates;
 use effects::Runner;
 use messages::{Changed, Effect, Epoch, Msg, Snapshot, Then};
+use pane_runtime::{PaneRuntime, Screen};
 use servers::Server;
 use timers::{Clock, TimerKey};
 use window::{CloseRequest, Win, WindowUi, sync_pane_focus};
@@ -33,6 +37,7 @@ pub(crate) struct S {
         reason = "Terminal settings are applied when attaching panes"
     )]
     terminal: TerminalSettings,
+    proxy: Option<muxy_app_core::settings::ProxySettings>,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
     _stopped_in_background: bool,
@@ -88,39 +93,11 @@ impl Pending {
     }
 }
 
-#[expect(
-    dead_code,
-    reason = "The attach reducer handles end reasons and saved screens"
-)]
+#[derive(Clone, Copy, PartialEq)]
 enum Request {
     Attach,
     EndReason(SessionId),
     Saved(SessionId),
-}
-
-#[derive(Default)]
-struct PaneRuntime {
-    completed: bool,
-    screen: Option<Screen>,
-    title: String,
-    process: Option<muxy_protocol::ForegroundProcess>,
-    directory: Option<muxy_protocol::ServerPath>,
-}
-
-enum Screen {
-    Live(Epoch, muxy_client::AttachedTerminal),
-    Snapshot(muxy_client::RunGrid),
-}
-
-impl PaneRuntime {
-    fn freeze(&mut self) {
-        self.screen = self.screen.take().map(|screen| {
-            Screen::Snapshot(match screen {
-                Screen::Live(_, terminal) => terminal.grid,
-                Screen::Snapshot(grid) => grid,
-            })
-        });
-    }
 }
 
 #[derive(Default)]
@@ -156,6 +133,11 @@ impl S {
             state: boot.state,
             settings: boot.settings,
             terminal: boot.terminal,
+            proxy: muxy_app_core::settings::ProxySettings::load(
+                &boot.state_path.with_file_name("proxy.toml"),
+            )
+            .ok()
+            .flatten(),
             fresh_launch: boot.fresh,
             _composer: boot.composer,
             _stopped_in_background: boot.stopped_in_background,
@@ -175,7 +157,13 @@ impl S {
                 ..Problems::default()
             },
         };
-        let runner = Runner::new(boot.state_path, boot.work, boot.workers, clock);
+        let runner = Runner::new(
+            boot.state_path,
+            boot.work,
+            boot.workers,
+            clock,
+            model.proxy.as_ref(),
+        );
         (model, runner, boot.updates)
     }
 
@@ -241,7 +229,17 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
         }
         Msg::Answer(win, key, answer) => s.answer(win, key, answer, effects),
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, effects),
-        Msg::Session(_, cmd) => s.session_command(cmd, effects),
+        Msg::Session(win, cmd) => s.session_command(win, cmd, effects),
+        Msg::StartupFailed(epoch, pane, command) => {
+            if s.state.set_startup_command(pane, &command).is_ok() {
+                effects.push(s.save());
+            }
+            s.disconnect(epoch.server, effects);
+            s.fail(
+                tr!("The server connection worker stopped").into_owned(),
+                effects,
+            );
+        }
         Msg::Server(cmd) => s.server_command(cmd, effects),
         Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, effects),
         Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, effects),
@@ -274,6 +272,10 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             return stored(s, *candidate, then, effects);
         }
         Msg::Stored(_, then, Err(error)) => {
+            if let Then::Bound(epoch, _, a) = &then {
+                effects
+                    .push(epoch.send(muxy_desktop_core::boot::Work::Detach(a.terminal.channel())));
+            }
             if let Then::Catalog(epoch, ..) = then
                 && epoch.server.is_local()
             {
@@ -329,6 +331,20 @@ fn stored(s: &mut S, candidate: AppState, then: Then, effects: &mut Vec<Effect>)
             }
         }
         Then::Restored(epoch, plan) => s.restored(epoch, *plan, effects),
+        Then::Bound(owner, pane, attachment) => s.bound(
+            owner,
+            pane,
+            *attachment,
+            previous.startup_command(pane),
+            effects,
+        ),
+        Then::Start(pane, size) => {
+            s.sync_visible(effects);
+            if let Some(id) = s.state.pane_server(pane) {
+                s.connect(id, muxy_desktop_core::boot::Work::Connect, effects);
+                effects.push(Effect::attach(pane, size));
+            }
+        }
         Then::Cleanup(id) => s.discard_pending(id, effects),
         Then::Attach(owner, pane, work) => {
             s.pending.insert(pane, Pending::new(owner, Request::Attach));

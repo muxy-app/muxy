@@ -4,8 +4,7 @@ use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{CatalogPage, ErrorCode, Feature, OperationId, SessionId, SessionInfo};
 
-use super::messages::SessionCmd;
-use super::{Effect, Epoch, Msg, Pending, Request, S, Then, Win};
+use super::{Effect, Epoch, Pending, Request, S, Then};
 
 #[derive(Clone, Copy)]
 pub(super) enum Cleanup {
@@ -257,9 +256,12 @@ impl S {
             effects.push(epoch.send(Work::ReadEndReason { pane, session }));
         }
         self.catalog_ready(id, effects);
-        for pane in plan.create {
-            let cmd = SessionCmd::Attach(pane, muxy_protocol::Size { cols: 80, rows: 24 });
-            effects.push(Effect::Dispatch(Box::new(Msg::Session(Win::Main, cmd))));
+        let commands = plan
+            .attach
+            .into_iter()
+            .filter_map(|(pane, _)| self.state.startup_command(pane).map(|_| pane));
+        for pane in plan.create.into_iter().chain(commands) {
+            effects.push(Effect::attach(pane, self.size(pane)));
         }
     }
 

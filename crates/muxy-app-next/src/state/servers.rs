@@ -288,6 +288,7 @@ impl S {
             if self.state.pane_server(pane) == Some(id) {
                 runtime.completed = false;
                 runtime.freeze();
+                runtime.exit = None;
             }
         }
         self.state.forget_remote_statuses(id);
