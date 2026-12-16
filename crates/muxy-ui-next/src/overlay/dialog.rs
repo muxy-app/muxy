@@ -135,6 +135,7 @@ enum InputLayout {
     Field,
     Editor(Option<rune::PointerPress>),
     Password(Option<String>),
+    Prompt(bool),
 }
 
 pub struct DialogState<S> {
@@ -219,6 +220,44 @@ impl<S> DialogState<S> {
         Ok(())
     }
 
+    fn append_controls(
+        &self,
+        k: &rune_kit::Kit,
+        content: &mut El,
+        body: Option<El>,
+        label: Option<&str>,
+        access: impl Fn(&mut S) -> &mut Self + 'static,
+    ) where
+        S: 'static,
+    {
+        let m = k.ext::<Metrics>();
+        if let InputLayout::Password(Some(error)) = &self.layout {
+            content.push_child(
+                text(error)
+                    .role("alert")
+                    .font(m.popover_text(k.caption()))
+                    .color(k.c.danger.icon)
+                    .wrap(),
+            );
+        }
+        content.extend_children(body);
+        if let Some(label) = label {
+            let check = checkbox(k, label, self.checked, State::Rest)
+                .tab_always(true)
+                .gap(m.space_8())
+                .child(Text::Body.truncated(k, label).a11y_hidden())
+                .on_press(move |s: &mut S| {
+                    let state = access(s);
+                    state.checked = !state.checked;
+                });
+            content.push_child(check);
+        }
+    }
+
+    pub fn optional_prompt(&mut self) {
+        self.layout = InputLayout::Prompt(false);
+    }
+
     pub fn editor(&mut self) {
         self.edit.set_selection(0, self.edit.text.len());
         self.layout = InputLayout::Editor(None);
@@ -261,6 +300,57 @@ impl<S: 'static> OverlayStack<'_, S> {
         );
     }
 
+    pub fn dialog_with_popups(
+        &mut self,
+        key: &str,
+        state: &DialogState<S>,
+        access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
+        build: impl FnOnce(&mut Self) -> Option<El>,
+    ) {
+        let mut inner = Self::new(self.k, self.cx);
+        let body = build(&mut inner);
+        self.dialog(key, state, access, body);
+        self.layer.extend(inner.layer);
+    }
+
+    fn prompt_body(
+        &self,
+        key: &str,
+        mut content: El,
+        actions: El,
+        input: Option<El>,
+        expanded: bool,
+        access: impl Fn(&mut S) -> &mut DialogState<S> + Copy + 'static,
+    ) -> El {
+        let k = self.k;
+        let m = k.ext::<Metrics>();
+        let mut footer = row().w_full().gap(m.space_6());
+        if expanded {
+            content.extend_children(input);
+        } else {
+            let field = format!("{key}-input");
+            footer.push_child(
+                Button::new(ButtonKind::Secondary, crate::tr!("Add Prompt"))
+                    .build(k)
+                    .key(format!("{key}-add-prompt"))
+                    .tab_always(true)
+                    .press_on_return()
+                    .on_press(move |s: &mut S, tx: &mut Tx| {
+                        access(s).layout = InputLayout::Prompt(true);
+                        tx.focus(&field, false);
+                    }),
+            );
+        }
+        footer.push_child(
+            actions
+                .gap(m.space_6())
+                .grow(1.0)
+                .flex_basis(0.0)
+                .min_w(0.0),
+        );
+        content.child(footer)
+    }
+
     pub fn dialog_with_width(
         &mut self,
         key: &str,
@@ -295,50 +385,41 @@ impl<S: 'static> OverlayStack<'_, S> {
         });
         let form = body.is_some() || input.is_some();
         let actions = request.actions(k, key, form, empty_password, finish);
+        let mut dialog = rune_kit::Dialog::new(key, &request.title)
+            .click_outside(false)
+            .header(false)
+            .on_close_tx(move |s, tx| finish(s, None, tx));
+        if let InputLayout::Prompt(expanded) = state.layout {
+            let content = request
+                .content(k, true, false, m.space_12(), k.c.text_muted)
+                .children(body);
+            let prompt = self.prompt_body(key, content, actions, input, expanded, access);
+            self.modal(
+                dialog.body_scrollable(true).child(prompt),
+                Modal::Confirmation,
+            );
+            return;
+        }
         if let InputLayout::Editor(origin) = state.layout {
             let frame = Popover::sections(k)
                 .child(Popover::header(k, &request.title))
                 .child(Popover::body(k).children(input))
                 .child(Popover::footer(k).child(actions.gap(m.space_6())))
                 .modal_tx(true, move |s, tx| finish(s, None, tx));
-            self.positioned(
-                key,
-                &request.title,
-                frame,
-                origin,
-                [m.editor_width(), m.editor_height()],
-            );
+            let size = [m.editor_width(), m.editor_height()];
+            self.positioned(key, &request.title, frame, origin, size);
             return;
         }
         let secure = state.edit.is_secure();
         let gap = if form { m.space_14() } else { m.space_10() };
-        let mut content = request.content(k, form, secure, gap);
+        let ink = if secure {
+            k.c.text_muted
+        } else {
+            k.c.text_base
+        };
+        let mut content = request.content(k, form, secure, gap, ink);
         content.extend_children(input);
-        if let InputLayout::Password(Some(error)) = &state.layout {
-            content.push_child(
-                text(error)
-                    .role("alert")
-                    .font(m.popover_text(k.caption()))
-                    .color(k.c.danger.icon)
-                    .wrap(),
-            );
-        }
-        content.extend_children(body);
-        if let Some(label) = &request.checkbox {
-            let check = checkbox(k, label, state.checked, State::Rest)
-                .tab_always(true)
-                .gap(m.space_8())
-                .child(Text::Body.truncated(k, label).a11y_hidden())
-                .on_press(move |s: &mut S| {
-                    let state = access(s);
-                    state.checked = !state.checked;
-                });
-            content.push_child(check);
-        }
-        let mut dialog = rune_kit::Dialog::new(key, &request.title)
-            .click_outside(false)
-            .header(false)
-            .on_close_tx(move |s, tx| finish(s, None, tx));
+        state.append_controls(k, &mut content, body, request.checkbox.as_deref(), access);
         if form {
             let width = if secure { m.form_width() } else { width };
             let actions = if secure {
@@ -367,7 +448,14 @@ impl<S: 'static> OverlayStack<'_, S> {
 }
 
 impl Dialog {
-    fn content(&self, k: &rune_kit::Kit, form: bool, secure: bool, gap: f32) -> El {
+    fn content(
+        &self,
+        k: &rune_kit::Kit,
+        form: bool,
+        secure: bool,
+        gap: f32,
+        ink: rune::Color,
+    ) -> El {
         let m = k.ext::<Metrics>();
         let mut content = col().w_full().gap(gap).child(
             text(self.title.clone())
@@ -390,11 +478,7 @@ impl Dialog {
                     } else {
                         m.field()
                     })
-                    .color(if secure {
-                        k.c.text_muted
-                    } else {
-                        k.c.text_base
-                    })
+                    .color(ink)
                     .w_full()
                     .wrap()
                     .selectable(true),
@@ -461,6 +545,7 @@ impl Dialog {
 #[derive(Clone, Copy)]
 enum Modal {
     Card(f32),
+    Confirmation,
     Prompt,
     Picker,
     Popover(f32),
@@ -536,6 +621,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         let m = self.k.ext::<Metrics>();
         let mut kit = self.k.clone();
         let (width, placement) = match kind {
+            Modal::Confirmation => (m.form_width(), None),
             Modal::Prompt => {
                 kit.elevation.overlay.clear();
                 (m.prompt_width(), None)
@@ -553,7 +639,7 @@ impl<S: 'static> OverlayStack<'_, S> {
                 (m.picker_width(), Some((top, bottom)))
             }
         };
-        if placement.is_some()
+        if !matches!(kind, Modal::Prompt)
             && let Some(dm) = &mut kit.metrics.dialog
         {
             dm.border_width = m.stroke();

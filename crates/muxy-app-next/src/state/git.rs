@@ -230,6 +230,7 @@ pub(super) struct Form {
     error: String,
     provider: Option<(Action, String)>,
     installed: Vec<Provider>,
+    provider_menu: muxy_ui_next::MenuState,
     choices: CommitChoices,
     staged: u32,
     picker: PickerState,
@@ -514,15 +515,15 @@ impl WindowUi {
                 stack.picker_dialog("git-picker-dialog", &name, body, dismiss);
             }
         } else {
-            let body = f
-                .worktree
-                .map(|id| f.body(s, win, k, id))
-                .or_else(|| f.commit_body(k));
-            stack.dialog(
+            stack.dialog_with_popups(
                 "placeholder",
                 &self.route,
                 move |d| &mut d.model.windows.entry(win).or_default().route,
-                body,
+                |inner| {
+                    f.worktree
+                        .map(|id| f.body(s, win, k, id))
+                        .or_else(|| f.commit_body(k, inner))
+                },
             );
         }
     }
@@ -849,14 +850,53 @@ fn check(k: &Kit, label: &str, value: bool, disabled: bool) -> El {
         .child(Text::Body.truncated(k, label))
 }
 impl Form {
-    fn commit_body(&self, k: &Kit) -> Option<El> {
-        if self.installed.is_empty() {
-            return None;
-        }
-        let labels: Vec<_> = self.installed.iter().map(|p| p.name).collect();
-        let change = |d: &mut Desktop, i, _: &mut Tx| form(d, Main).mode = i;
+    fn commit_body(&self, k: &Kit, stack: &mut OverlayStack<Desktop>) -> Option<El> {
+        use muxy_ui_next::{Icon, Menu, MenuEntry, MenuItem, MenuMark, Size};
+        let selected = self.installed.get(self.mode)?;
+        let m = k.ext::<Metrics>();
         let title = tr!("AI Provider");
-        let providers = segmented(k, title, &labels, Some(self.mode), State::Rest, change);
+        let entries = self
+            .installed
+            .iter()
+            .map(|p| {
+                let mut item = MenuItem::new(p.id, p.name);
+                item.mark = Some(MenuMark::Check(p.id == selected.id));
+                MenuEntry::Item(item)
+            })
+            .collect();
+        let trigger = Button::new(ButtonKind::Secondary, selected.name)
+            .build(k)
+            .role("button")
+            .label(&*title)
+            .gap(m.space_14())
+            .child(Icon::ChevronsUpDown.build(k, Size::Compact, k.c.text_base));
+        let menu = stack.menu(
+            Menu {
+                key: "commit-provider",
+                name: &title,
+                context: false,
+                entries,
+            },
+            trigger,
+            &self.provider_menu,
+            |d| &mut form(d, Main).provider_menu,
+            |d, id, _| {
+                let f = form(d, Main);
+                if let Some(i) = f.installed.iter().position(|p| p.id == id) {
+                    f.mode = i;
+                }
+            },
+        );
+        let providers = rune::row()
+            .center_y()
+            .gap(m.space_8())
+            .child(
+                Text::Caption
+                    .truncated(k, title)
+                    .font(Metrics::semibold(k.caption()))
+                    .color(k.c.text_muted),
+            )
+            .child(menu);
         let enabled = self.effective().include_unstaged;
         let include = check(
             k,
@@ -865,7 +905,7 @@ impl Form {
             self.staged == 0,
         );
         let push = check(k, &tr!("Push after committing"), self.choices.push, false);
-        let mut body = col().gap(k.ext::<Metrics>().space_8()).child(providers);
+        let mut body = col().gap(m.space_6()).child(providers);
         body.push_child(
             include.on_press(|d: &mut Desktop| form(d, Main).choices.include_unstaged ^= true),
         );
@@ -1073,13 +1113,13 @@ impl S {
             f.staged = summary.staged;
             f.choices = ai.commit;
             let info = tr!("Muxy will ask the AI provider for a commit message, then commit.");
-            (tr!("Commit to “%@”?", &branch), info)
+            (tr!("Commit to \"%@\"?", &branch), info)
         } else {
             let info = tr!(
                 "Muxy will stage all changes, ask %@ for a branch name, title, and summary, then create the branch, commit, push, and open the pull request on GitHub.",
                 provider.name
             );
-            (tr!("Create a pull request from “%@”?", &branch), info)
+            (tr!("Create a pull request from \"%@\"?", &branch), info)
         };
         let mut q = Dialog::confirm(title, message, label.clone(), tr!("Cancel"));
         q.input = Some((String::new(), tr!("Additional instructions").into()));
@@ -1121,7 +1161,7 @@ impl S {
             });
             dispatch(d, msg, tx);
         });
-        out.push(Effect::FocusField("placeholder-input".into()));
+        ui.route.optional_prompt();
     }
 }
 fn draft(
