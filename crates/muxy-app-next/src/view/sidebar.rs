@@ -692,13 +692,15 @@ fn details(
         ));
     }
     if let Some((true, open)) = group {
+        let id = p.id;
+        let (arrow, label) = if open {
+            (Icon::ChevronDown, tr!("Collapse Worktrees"))
+        } else {
+            (Icon::ChevronRight, tr!("Expand Worktrees"))
+        };
+        let toggle = icon(k, arrow, label);
         item = item.child(
-            if open {
-                Icon::ChevronDown
-            } else {
-                Icon::ChevronRight
-            }
-            .build(k, Size::Compact, k.c.icon_muted),
+            toggle.on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, Action::Expand(id), tx)),
         );
     }
     item = item.child(
