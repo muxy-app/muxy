@@ -3,6 +3,7 @@ use rune::{Color, TextStyle, theme::srgb_encode};
 use super::contrast::rgb8;
 
 pub const BLINK: std::time::Duration = std::time::Duration::from_millis(530);
+pub const SELECTION: f32 = 0.35;
 pub const FAINT: f32 = 0.5;
 pub const BOLD: f32 = 700.0;
 

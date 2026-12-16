@@ -131,6 +131,9 @@ fn app(
         .on_quit(desktop::on_quit);
     #[cfg(target_os = "macos")]
     let app = app.modifier_keys();
+    let app = muxy_ui_next::in_window_popup_menus(app, |d, request, _| {
+        d.model.windows.entry(Win::Main).or_default().popup = Some(request);
+    });
     let app = launch::install(commands::menu::install(app, &settings.keymap));
     #[cfg(feature = "grid-profile")]
     let app = if std::env::var_os("MUXY_FRAME_LOG").is_some() {

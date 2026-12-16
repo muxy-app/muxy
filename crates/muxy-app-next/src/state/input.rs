@@ -371,6 +371,7 @@ impl S {
         };
         let report = pane.modes.is_some_and(|m| m.focus_events);
         if !active {
+            pane.stop_drag();
             let release = pane.mouse.release();
             for (_, mut key) in std::mem::take(&mut pane.keyboard.0) {
                 key.action = KeyAction::Release;

@@ -96,6 +96,9 @@ pub(super) enum Effect {
     Pick(Win, Picker, Option<PathBuf>),
     CreateFolder(Win, PathBuf),
     Copy(String),
+    TerminalMenu(PaneId, [f32; 2], Option<isize>),
+    Primary(PaneId),
+    PastePrimary(PaneId, Epoch, ChannelId),
     Reveal(PathBuf),
     OpenLoginItems,
     #[cfg(target_os = "macos")]
@@ -179,6 +182,7 @@ pub(crate) enum SessionCmd {
     Attach(PaneId, Size),
     Viewport(PaneId, crate::terminal::Frame, bool),
     Reclaim(PaneId),
+    SelectOutput(PaneId, Option<isize>),
     Mouse(PaneId, super::mouse::Pointer, [f32; 4], rune::Mods),
     Input(PaneId, TerminalInput),
     Bytes(PaneId, Vec<u8>),

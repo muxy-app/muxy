@@ -9,8 +9,10 @@ mod slide;
 mod tests;
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
 
+use muxy_app_core::selection::Selection;
 use muxy_app_core::{PaneId, settings::TerminalSettings};
 use muxy_client::RunGrid;
 use muxy_protocol::{Color as Ink, Run, Size};
@@ -101,22 +103,66 @@ impl Appearance {
     }
 
     fn row(&self, index: usize, runs: &[Run], split: bool) -> Row {
+        self.highlight(index, runs, split, 0..0)
+    }
+
+    fn highlight(&self, index: usize, runs: &[Run], split: bool, selected: Range<u16>) -> Row {
         let cells = self.cells();
         let mut line = Line::default();
-        let mut col = 0u16;
-        for run in runs {
+        let draw = |line: &mut Line, col: u16, run: &Run, active: bool| {
             let end = col.saturating_add(run.width);
-            let (fg, bg) = self.palette.style(run.style);
-            if run.style.inverse || run.style.bg != Ink::Default {
+            let (fg, bg) = if active {
+                self.palette.selected(run.style).into()
+            } else {
+                self.palette.style(run.style)
+            };
+            if active || run.style.inverse || run.style.bg != Ink::Default {
                 line.backgrounds.push((col, end, bg));
             }
             if !run.style.invisible {
                 let ink = self.palette.readable(run, fg, bg);
-                line.shape =
-                    cells.decorate(line.shape, col, run, ink, |c| self.palette.resolve(c, ink));
-                self.font.draw(&mut line, cells, (index, col), run, ink);
+                line.shape = cells.decorate(std::mem::take(&mut line.shape), col, run, ink, |c| {
+                    self.palette.resolve(c, ink)
+                });
+                self.font.draw(line, cells, (index, col), run, ink);
+            }
+        };
+        let mut col = 0u16;
+        for run in runs {
+            let end = col.saturating_add(run.width);
+            let a = selected.start.max(col);
+            let b = selected.end.min(end);
+            if a < b
+                && (a > col || b < end)
+                && run.text.is_ascii()
+                && run.text.len() == usize::from(run.width)
+            {
+                for (start, stop, active) in [(col, a, false), (a, b, true), (b, end, false)] {
+                    if start < stop {
+                        draw(
+                            &mut line,
+                            start,
+                            &Run {
+                                text: run.text[usize::from(start - col)..usize::from(stop - col)]
+                                    .into(),
+                                width: stop - start,
+                                style: run.style,
+                            },
+                            active,
+                        );
+                    }
+                }
+            } else {
+                draw(&mut line, col, run, a < b);
             }
             col = end;
+        }
+        if col < selected.end {
+            line.backgrounds.push((
+                col.max(selected.start),
+                selected.end,
+                self.palette.selected(muxy_protocol::Style::default())[1],
+            ));
         }
         line.finish(runs, self.font.style, split)
     }
@@ -125,6 +171,7 @@ impl Appearance {
 struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
+    selected: Vec<Range<u16>>,
     frame: Option<Frame>,
     page: Option<f64>,
     slide: slide::Slide,
@@ -148,6 +195,7 @@ impl PanePaint {
             cache: RefCell::new(Cache {
                 appearance,
                 rows: Rows::default(),
+                selected: Vec::new(),
                 frame: None,
                 page: None,
                 slide: slide::Slide::default(),
@@ -164,6 +212,7 @@ impl PanePaint {
         damage: &Damage,
         page: Option<(usize, usize, f64)>,
         animate: Option<f64>,
+        selection: Option<Selection>,
     ) -> bool {
         let resized = self.size != grid.size;
         self.size = grid.size;
@@ -182,34 +231,61 @@ impl PanePaint {
         }
         let overlay_changed = (page.is_none() && self.cursor.update(grid, cache))
             || page.is_some() != cache.page.is_some();
-        let build = &mut |index, runs: &[Run]| {
+        let build = &mut |index, runs: &[Run], selected: Range<u16>| {
             #[cfg(test)]
             {
                 cache.builds += 1;
             }
-            cache.appearance.row(index, runs, false)
+            if selected.is_empty() {
+                cache.appearance.row(index, runs, false)
+            } else {
+                cache.appearance.highlight(index, runs, false, selected)
+            }
         };
-        if let Some((start, height, offset)) = page {
-            let previous = cache.page.replace(offset).unwrap_or_default().ceil() as usize;
+        if page.is_some() || selection.is_some() || !cache.selected.is_empty() {
+            let (start, height, offset) =
+                page.unwrap_or((grid.history.len(), grid.rows.len(), 0.0));
+            let previous = cache.page.unwrap_or_default().ceil() as usize;
+            cache.page = page.map(|(_, _, offset)| offset);
+            let old_selection = std::mem::take(&mut cache.selected);
             let back = offset.ceil() as usize;
             let old = &cache.rows.0;
             cache.rows.0 = (0..height + usize::from(offset.fract() != 0.0))
                 .map(|i| {
                     let runs = grid.content_row(start + i).unwrap_or_default();
-                    let source = (i + previous).checked_sub(back).and_then(|j| old.get(j));
+                    let selected = selection
+                        .and_then(|s| {
+                            let row = isize::try_from(start + i).ok()?
+                                - isize::try_from(grid.history.len()).ok()?;
+                            Some(s.columns(row, crate::state::selection::borrowed(grid)))
+                        })
+                        .unwrap_or_default();
+                    if selection.is_some() {
+                        cache.selected.push(selected.clone());
+                    }
+                    let source = (i + previous)
+                        .checked_sub(back)
+                        .filter(|&j| old_selection.get(j).cloned().unwrap_or_default() == selected)
+                        .and_then(|j| old.get(j));
                     source
                         .filter(|row| {
                             row.runs.as_ref() == runs
                                 && (!row.alternating_shade || previous % 2 == back % 2)
                         })
-                        .map_or_else(|| build(i, runs), Clone::clone)
+                        .map_or_else(|| build(i, runs, selected), Clone::clone)
                 })
                 .collect();
         } else {
             cache.page = None;
-            cache.rows.patch(grid, indices, |_, _| true, build);
+            cache
+                .rows
+                .patch(grid, indices, |_, _| true, |i, r| build(i, r, 0..0));
         }
         self.region.invalidate() && !resized && !overlay_changed
+    }
+
+    pub(crate) fn shift(&self) -> f32 {
+        self.cache.borrow().slide.shift
     }
 
     pub(crate) fn sliding(&self) -> bool {
@@ -236,8 +312,14 @@ impl PanePaint {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
             cache.appearance = appearance.clone();
-            for (i, row) in cache.rows.0.iter_mut().enumerate() {
-                *row = appearance.row(i, &row.runs, false);
+            let Cache { rows, selected, .. } = &mut *cache;
+            for (i, row) in rows.0.iter_mut().enumerate() {
+                *row = appearance.highlight(
+                    i,
+                    &row.runs,
+                    false,
+                    selected.get(i).cloned().unwrap_or_default(),
+                );
             }
             #[cfg(test)]
             {

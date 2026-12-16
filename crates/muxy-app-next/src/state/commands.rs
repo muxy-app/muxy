@@ -86,6 +86,36 @@ impl S {
                 TerminalAction::Text(bytes) => {
                     out.push(Msg::Session(win, SessionCmd::Bytes(pane, bytes)).dispatch());
                 }
+                TerminalAction::Copy => {
+                    if let Some(p) = self.pane_runtime.get_mut(&pane) {
+                        if let Some(text) = p.selected_text() {
+                            out.push(Effect::Copy(text));
+                        }
+                        if self.terminal.options.selection_clear_on_copy {
+                            p.clear_selection();
+                            out.push(Effect::Rows(
+                                pane,
+                                super::messages::Damage::Rows(Vec::new()),
+                            ));
+                        }
+                    }
+                }
+                TerminalAction::SelectAll => {
+                    if let Some(p) = self.pane_runtime.get_mut(&pane)
+                        && let Some(g) = p.displayed()
+                        && let (Ok(first), Ok(last)) = (
+                            isize::try_from(g.history.len()),
+                            isize::try_from(g.rows.len()),
+                        )
+                        && last > 0
+                    {
+                        p.select_lines(-first, last - 1);
+                        out.push(Effect::Rows(
+                            pane,
+                            super::messages::Damage::Rows(Vec::new()),
+                        ));
+                    }
+                }
                 TerminalAction::ClearScreen => {
                     let input = muxy_protocol::TerminalInput::ClearScreen;
                     out.push(Msg::Session(win, SessionCmd::Input(pane, input)).dispatch());

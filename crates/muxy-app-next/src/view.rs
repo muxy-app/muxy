@@ -99,6 +99,11 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             .child(status_bar::build(&d.model, k, cx, &mut stack));
     }
     if let Some(ui) = d.model.windows.get(&Win::Main) {
+        if let Some(request) = &ui.popup {
+            stack.popup_menu(request, |d| {
+                d.model.windows.entry(Win::Main).or_default().popup = None;
+            });
+        }
         stack.dialog(
             "background-stop",
             &ui.background,

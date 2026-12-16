@@ -26,23 +26,31 @@ impl Mouse {
 
     pub(super) fn modes_changed(&mut self, tracking: bool) {
         self.wheel = 0.0;
-        if !tracking || self.drag.is_none() {
+        if self.drag.is_none() || !tracking && self.drag.is_some_and(|(_, sent)| sent) {
             *self = Self::default();
         }
     }
 }
 
 #[derive(Clone, Copy)]
+pub(crate) struct Gesture {
+    pub clicks: u32,
+    pub slide: f32,
+    pub cancelled: bool,
+    pub window: [f32; 2],
+}
+
+#[derive(Clone, Copy)]
 pub(crate) enum Pointer {
     Hover,
-    Drag(Phase, MouseButton),
+    Drag(Phase, MouseButton, Gesture),
     Leave,
     Wheel(f32, bool, rune::GesturePhase),
 }
 
 pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
     let send = move |d: &mut Desktop, tx: &mut Tx, kind, x, y, mods| {
-        let down = matches!(kind, Pointer::Drag(Phase::Down, _));
+        let down = matches!(kind, Pointer::Drag(Phase::Down, ..));
         if down && !input::focus(d, id, tx) {
             return;
         }
@@ -78,7 +86,26 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
             } else {
                 tx.mods()
             };
-            send(d, tx, Pointer::Drag(p.phase, button), p.x, p.y, mods);
+            send(
+                d,
+                tx,
+                Pointer::Drag(
+                    p.phase,
+                    button,
+                    Gesture {
+                        clicks: p.clicks,
+                        slide: d
+                            .paint
+                            .get(&(Win::Main, id))
+                            .map_or(0.0, crate::terminal::PanePaint::shift),
+                        cancelled: p.cancelled(),
+                        window: p.window_point(),
+                    },
+                ),
+                p.x,
+                p.y,
+                mods,
+            );
         })
         .on_wheel(move |d: &mut Desktop, p, tx| {
             let options = &d.model.terminal.options;
@@ -130,6 +157,44 @@ impl S {
             }
             return;
         }
+        if let Pointer::Drag(phase, button, gesture) = kind
+            && let Some(p) = self.pane_runtime.get_mut(&id)
+        {
+            if phase == Phase::Down {
+                let report = !mods.shift
+                    && self.terminal.options.mouse_reporting
+                    && p.live().is_some()
+                    && p.modes.is_some_and(|m| m.mouse_tracking);
+                p.mouse.drag = Some((button, report));
+                if report && (p.selection.is_some() || p.drag.is_some()) {
+                    p.clear_selection();
+                    out.push(super::Effect::Rows(
+                        id,
+                        super::messages::Damage::Rows(Vec::new()),
+                    ));
+                }
+            }
+            if p.mouse.drag == Some((button, false)) {
+                if phase == Phase::Up {
+                    p.mouse.drag = None;
+                }
+                match button {
+                    MouseButton::Left => self.select_pointer(id, phase, gesture, [x, y], mods, out),
+                    MouseButton::Right if phase == Phase::Down => {
+                        p.stop_drag();
+                        let row = p.point_at([x, y], gesture.slide, false).map(|p| p.row);
+                        out.push(super::Effect::TerminalMenu(id, gesture.window, row));
+                    }
+                    MouseButton::Middle if cfg!(target_os = "linux") && phase == Phase::Down => {
+                        if let Some((epoch, channel)) = p.live() {
+                            out.push(super::Effect::PastePrimary(id, epoch, channel));
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+        }
         self.report_mouse(id, kind, [x, y], mods, out);
     }
 
@@ -173,17 +238,11 @@ impl S {
                 });
                 (MouseAction::Scroll, None)
             }
-            Pointer::Drag(Phase::Down, b) => {
-                mouse.drag = Some((b, report));
-                if !report {
-                    return;
-                }
-                (MouseAction::Press, Some(b))
-            }
-            Pointer::Drag(Phase::Up, b) if mouse.drag.take() == Some((b, true)) => {
+            Pointer::Drag(Phase::Down, b, _) => (MouseAction::Press, Some(b)),
+            Pointer::Drag(Phase::Up, b, _) if mouse.drag.take() == Some((b, true)) => {
                 (MouseAction::Release, Some(b))
             }
-            Pointer::Drag(Phase::Move, b) if report && mouse.drag == Some((b, true)) => {
+            Pointer::Drag(Phase::Move, b, _) if report && mouse.drag == Some((b, true)) => {
                 (MouseAction::Motion, Some(b))
             }
             Pointer::Hover

@@ -41,8 +41,10 @@ impl PaneRuntime {
 
     pub(super) fn reveal(&mut self, id: PaneId, out: &mut Effects) {
         self.bar.reveal(id, out);
-        let settle =
-            self.scroll.view.is_some() && self.scroll.wanted < 1.0 && self.bar.grab.is_none();
+        let settle = self.scroll.view.is_some()
+            && self.scroll.wanted < 1.0
+            && self.bar.grab.is_none()
+            && self.drag.is_none();
         out.push(Effect::Timer(
             TimerKey::Settle(id),
             settle.then_some(Duration::from_millis(200)),
@@ -87,6 +89,8 @@ impl S {
     pub(super) fn settle(&mut self, id: PaneId, out: &mut Effects) {
         if let Some(p) = self.pane_runtime.get(&id)
             && p.bar.grab.is_none()
+            && p.drag.is_none()
+            && p.preserves(p.grid())
             && p.scroll.wanted < 1.0
         {
             self.bottom(id, out);
@@ -116,7 +120,7 @@ impl S {
                 }
                 return hover;
             }
-            Pointer::Drag(phase, MouseButton::Left) => {
+            Pointer::Drag(phase, MouseButton::Left, _) => {
                 if phase == Phase::Up && bar.grab.take().is_some() {
                     bar.hover = near;
                     p.reveal(id, out);

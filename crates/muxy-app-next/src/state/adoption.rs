@@ -70,20 +70,20 @@ impl S {
                 self.viewport(pane, frame, out);
             }
             SessionCmd::Mouse(id, kind, point, mods) => self.mouse(id, kind, point, mods, out),
+            SessionCmd::SelectOutput(pane, row) => {
+                self.jump(pane, super::scroll::Prompt::Output(row), out);
+            }
             SessionCmd::Reclaim(pane) => self.reclaim_size(pane, out),
             SessionCmd::Bytes(pane, bytes) => {
-                if self.terminal.options.scroll_on_keystroke {
-                    self.bottom(pane, out);
-                }
+                self.typing(pane, out);
                 self.blink = None;
                 self.reclaim_size(pane, out);
                 self.write(pane, |c, _| Some(Work::Input(c, bytes)), out);
             }
             SessionCmd::Input(pane, input) => {
-                if self.terminal.options.scroll_on_keystroke
-                    && !matches!(&input, muxy_protocol::TerminalInput::Key(k) if k.action == muxy_protocol::KeyAction::Release)
+                if !matches!(&input, muxy_protocol::TerminalInput::Key(k) if k.action == muxy_protocol::KeyAction::Release)
                 {
-                    self.bottom(pane, out);
+                    self.typing(pane, out);
                 }
                 self.blink = None;
                 self.reclaim_size(pane, out);

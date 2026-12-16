@@ -15,6 +15,7 @@ mod projects;
 mod reconnect;
 mod scroll;
 mod scrollbar;
+pub(crate) mod selection;
 mod servers;
 mod session_links;
 mod socket;
@@ -248,6 +249,7 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
         TimerKey::Glide(id) => s.glide(id, out),
+        TimerKey::Selection(id) => s.scroll_selection(id, out),
         TimerKey::Settle(id) => s.settle(id, out),
         TimerKey::Thumb(id) => s.hide_bar(id, out),
         TimerKey::Cursor => s.blink_cursor(out),

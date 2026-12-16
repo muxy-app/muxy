@@ -210,6 +210,25 @@ impl Runner {
         Msg::Stored(candidate, then, result)
     }
 
+    fn refresh_bindings(&self, model: &super::S, tx: &mut Tx) -> Option<Msg> {
+        tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
+        tx.set_keymap(crate::commands::keymap::build(
+            &model.settings,
+            &model.terminal.keybindings,
+        ));
+        #[cfg(target_os = "macos")]
+        if let Some(handle) = &self.handle
+            && !rune::is_headless()
+        {
+            return opened(crate::commands::menu::refresh(
+                handle,
+                &model.settings.keymap,
+                &model.capabilities,
+            ));
+        }
+        None
+    }
+
     fn run(&mut self, effect: Effect, model: &super::S, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
@@ -227,6 +246,9 @@ impl Runner {
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
             Effect::Copy(text) => tx.copy(text),
+            Effect::TerminalMenu(id, at, row) => terminal_menu(id, at, row, tx),
+            Effect::Primary(id) => primary(id, None, tx),
+            Effect::PastePrimary(id, epoch, channel) => primary(id, Some((epoch, channel)), tx),
             #[cfg(target_os = "macos")]
             Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
             Effect::Reply(incoming, reply) => incoming.reply(reply),
@@ -237,23 +259,7 @@ impl Runner {
                 let loaded = super::socket::load(&self.state_path);
                 return Some(Msg::Reloaded(incoming, loaded));
             }
-            Effect::RefreshBindings => {
-                tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
-                tx.set_keymap(crate::commands::keymap::build(
-                    &model.settings,
-                    &model.terminal.keybindings,
-                ));
-                #[cfg(target_os = "macos")]
-                if let Some(handle) = &self.handle
-                    && !rune::is_headless()
-                {
-                    return opened(crate::commands::menu::refresh(
-                        handle,
-                        &model.settings.keymap,
-                        &model.capabilities,
-                    ));
-                }
-            }
+            Effect::RefreshBindings => return self.refresh_bindings(model, tx),
             Effect::Raise => self.raise(),
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
@@ -314,6 +320,56 @@ impl Runner {
     }
 }
 
+fn primary(id: PaneId, paste: Option<(Epoch, muxy_protocol::ChannelId)>, tx: &mut Tx) {
+    if let Some(channel) = paste {
+        tx.read_primary_selection(move |d: &mut Desktop, text, tx| {
+            if let Some(text) = text
+                && d.model
+                    .pane_runtime
+                    .get(&id)
+                    .and_then(super::PaneRuntime::live)
+                    == Some(channel)
+                && d.model.active(Win::Main) == Some(id)
+            {
+                super::input::paste(d, &rune::ClipboardContent::new(text), tx);
+            }
+        });
+    } else {
+        tx.offer_primary_selection(move |d: &Desktop| {
+            d.model
+                .pane_runtime
+                .get(&id)
+                .and_then(super::PaneRuntime::selected_text)
+                .unwrap_or_default()
+        });
+    }
+}
+
+fn terminal_menu(id: PaneId, [x, y]: [f32; 2], row: Option<isize>, tx: &mut Tx) {
+    use muxy_core::shortcuts::ShortcutId as Id;
+    let items = [Id::Copy, Id::Paste, Id::SelectAll, Id::SelectCommandOutput]
+        .into_iter()
+        .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
+        .map(|c| rune::PopupItem::new(c.id(), c.title()));
+    tx.popup_menu(
+        rune::PopupMenu::new().items(items),
+        (x, y),
+        move |d: &mut Desktop, picked, tx| {
+            if d.model.active(Win::Main) == Some(id)
+                && let Some(action) = picked
+            {
+                tx.focus(format!("pane-{id}"), false);
+                if action == Id::SelectCommandOutput.name() {
+                    let cmd = super::messages::SessionCmd::SelectOutput(id, row);
+                    dispatch(d, Msg::Session(Win::Main, cmd), tx);
+                } else {
+                    tx.dispatch_action(action);
+                }
+            }
+        },
+    );
+}
+
 fn opened(result: Result<(), impl ToString>) -> Option<Msg> {
     result
         .err()
@@ -346,7 +402,13 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                         .is_some_and(|(owner, session)| {
                             !d.model.servers[&owner].agents.contains(&session)
                         });
-                redraw |= !paint.patch(grid, &damage, page, animate.then_some(d.model.frame_time));
+                redraw |= !paint.patch(
+                    grid,
+                    &damage,
+                    page,
+                    animate.then_some(d.model.frame_time),
+                    pane.selection,
+                );
                 if animate && paint.sliding() {
                     d.runner
                         .timer(TimerKey::Slide(id), Some(Duration::ZERO), tx);

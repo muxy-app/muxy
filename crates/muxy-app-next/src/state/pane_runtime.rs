@@ -28,6 +28,9 @@ pub(super) struct PaneRuntime {
     pub history_before: Option<u64>,
     pub bar: super::scrollbar::Bar,
     pub glide: Option<super::scrollbar::Glide>,
+    pub selection: Option<muxy_app_core::selection::Selection>,
+    pub selection_rows: Vec<Option<muxy_app_core::selection::SelectedRow>>,
+    pub drag: Option<super::selection::Drag>,
     pub scroll: super::scroll::Scroll,
     pub modes: Option<muxy_protocol::InputModes>,
 }
@@ -59,6 +62,7 @@ impl PaneRuntime {
     }
 
     pub(super) fn freeze(&mut self) {
+        self.stop_drag();
         self.keyboard = Keyboard::default();
         self.screen = self.screen.take().map(|screen| {
             Screen::Snapshot(match screen {
@@ -83,6 +87,7 @@ impl S {
     pub(super) fn set_screen(&mut self, id: PaneId, screen: Screen, out: &mut Effects) {
         let pane = self.pane_runtime.entry(id).or_default();
         pane.keyboard = Keyboard::default();
+        pane.clear_selection();
         pane.mouse = super::mouse::Mouse::default();
         pane.modes = None;
         pane.history_before = None;
@@ -223,6 +228,7 @@ impl S {
             r.glide = None;
             r.scroll = super::scroll::Scroll::default();
             t.grid.resize(size);
+            r.validate_selection();
             out.push(Effect::Rows(id, Damage::All));
             self.write(id, |c, _| Some(Work::Resize(c, size)), out);
         }
@@ -340,6 +346,7 @@ impl S {
                     && previous.is_some_and(|old| !old.mouse_tracking && !old.alternate_scroll)
                     && (modes.mouse_tracking || modes.alternate_scroll);
                 if reset {
+                    pane.clear_selection();
                     pane.bar = super::scrollbar::Bar::default();
                     out.push(Effect::Rows(id, Damage::Rows(Vec::new())));
                     self.bottom(id, out);

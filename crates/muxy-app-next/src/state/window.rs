@@ -37,6 +37,7 @@ pub(super) struct CloseRequest {
 pub(crate) struct WindowUi {
     pub(crate) terminal: crate::terminal::WindowStyle,
     pub(crate) background: DialogState<Desktop>,
+    pub(crate) popup: Option<rune::PopupMenuRequest>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],
     pub(super) next_dialog: u64,
     pub(super) prompts: VecDeque<(DialogId, super::projects::Prompt)>,

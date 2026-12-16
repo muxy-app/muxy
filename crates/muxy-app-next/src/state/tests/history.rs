@@ -7,7 +7,7 @@ use muxy_client::RunGrid;
 use muxy_protocol::{HistoryCursor, HistoryPage, MetadataEvent};
 use rune::{Key, Mods};
 
-fn page(start: u16, count: u16, next: u64) -> HistoryPage {
+pub(super) fn page(start: u16, count: u16, next: u64) -> HistoryPage {
     HistoryPage {
         rows: (0..count)
             .map(|index| Row {
@@ -160,6 +160,8 @@ fn stale_cursor_restarts_once_and_clear_drops_pending_history() {
     assert!(h.runtime(id).scroll.pending.is_none());
     h.send(Msg::TerminalBinding(Win::Main, id, ScrollTop));
     let pending = request(&mut h, 99);
+    h.send(Msg::TerminalBinding(Win::Main, id, SelectAll));
+    assert!(h.runtime(id).selection.is_some());
     let mut frame = row_frame(2, 0, "cleared");
     frame.reset = true;
     h.event(
@@ -172,6 +174,7 @@ fn stale_cursor_restarts_once_and_clear_drops_pending_history() {
     respond(&mut h, pending, Ok(page(200, 500, 7)));
     assert!(h.runtime(id).scroll.view.is_none());
     assert!(h.runtime(id).grid().expect("live").history.is_empty());
+    assert!(h.runtime(id).selection.is_none());
 }
 
 #[test]
@@ -213,7 +216,7 @@ fn prompt_navigation_crosses_pages_and_output_excludes_the_prompt() {
     scroll.jump(&grid, Prompt::Previous, 200);
     assert_eq!(scroll.resolve(24), None);
     assert_eq!(scroll.offset, 195.0);
-    for operation in [Prompt::Previous, Prompt::Output(true)] {
+    for operation in [Prompt::Previous, Prompt::Output(Some(-198))] {
         let mut s = Scroll::default();
         s.jump(&grid, operation, 2);
         assert_eq!(s.resolve(24), Some(HistoryCursor(42)));
@@ -303,7 +306,7 @@ fn reattach_respects_resize_and_follow_preference_even_for_identical_rows() {
     }
 }
 
-fn with_history(next: u64) -> (crate::test_support::Headless, PaneId, f32, f32, f32) {
+pub(super) fn with_history(next: u64) -> (crate::test_support::Headless, PaneId, f32, f32, f32) {
     let mut h = input::focused();
     let id = active(&h.rt.state.model.state);
     let (x, y) = input::grid_origin(&h);
@@ -441,6 +444,7 @@ fn thumb_drag_captures_outside_the_pane_and_pages_beyond_loaded_rows() {
     h.frame(Duration::ZERO);
     assert_eq!(input::runtime(&mut h).scroll.offset, 200.0);
     assert_eq!(input::runtime(&mut h).scroll.wanted, 900.0);
+    assert!(input::runtime(&mut h).selection.is_none());
     assert!(
         h.requests.borrow()[&LOCAL].try_iter().any(
             |(_, w)| matches!(w,Work::History {request,..} if request.before==HistoryCursor(42))
@@ -556,6 +560,16 @@ fn live_animation_preserves_outgoing_order_caps_lag_and_drops_stale_rows() {
     assert_eq!(show(&mut h, 3, None, false), "3");
     assert_eq!(show(&mut h, 5, Some(3), true), "3");
     assert_eq!(isolation::rendered_row(&h, id, 1), "4");
+    let (x, y) = input::grid_origin(&h);
+    let ch = f32::from(input::runtime(&mut h).viewport.expect("grid").cell.height);
+    for (row, want) in [(0.5, None), (2.5, Some("5"))] {
+        for _ in 0..3 {
+            h.rt.pointer_down(x + 1.0, y + row * ch);
+            h.rt.pointer_up(x + 1.0, y + row * ch);
+            h.frame(Duration::ZERO);
+        }
+        assert_eq!(input::runtime(&mut h).selected_text().as_deref(), want);
+    }
     assert_eq!(show(&mut h, 8, Some(3), false), "4");
     assert_eq!(isolation::rendered_row(&h, id, 3), "7");
     assert_eq!(show(&mut h, 100, Some(4), false), "100");

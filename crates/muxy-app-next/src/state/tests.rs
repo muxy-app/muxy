@@ -14,6 +14,7 @@ mod isolation;
 mod projects;
 #[cfg(unix)]
 mod remote_parity;
+mod selection;
 mod servers;
 mod session_links;
 mod session_ownership;

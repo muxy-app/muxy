@@ -9,6 +9,7 @@ pub(super) struct Palette {
     foreground: Color,
     cursor: CellColor,
     text: CellColor,
+    selection: [CellColor; 2],
     colors: [Color; 256],
     bold_is_bright: bool,
     minimum: f32,
@@ -37,13 +38,33 @@ impl Palette {
                     TerminalColor::CellBackground => CellColor::Background,
                 })
                 .or(theme)
-                .unwrap_or(CellColor::Rgb(fallback))
+                .unwrap_or(fallback)
         };
         Self {
             foreground,
             background,
-            cursor: cell(options.cursor_color, scheme.cursor_color, foreground),
-            text: cell(options.cursor_text, scheme.cursor_text, background),
+            cursor: cell(
+                options.cursor_color,
+                scheme.cursor_color,
+                CellColor::Rgb(foreground),
+            ),
+            text: cell(
+                options.cursor_text,
+                scheme.cursor_text,
+                CellColor::Rgb(background),
+            ),
+            selection: [
+                cell(
+                    options.selection_foreground,
+                    scheme.selection_foreground,
+                    CellColor::Foreground,
+                ),
+                cell(
+                    options.selection_background,
+                    scheme.selection_background,
+                    CellColor::Rgb(background.mix(colors[4], terminal::SELECTION)),
+                ),
+            ],
             colors,
             bold_is_bright: options.bold_is_bright,
             minimum: options.minimum_contrast,
@@ -51,8 +72,16 @@ impl Palette {
     }
 
     pub(super) fn caret(&self, style: Style) -> [Color; 2] {
+        self.pair(style, [self.cursor, self.text])
+    }
+
+    pub(super) fn selected(&self, style: Style) -> [Color; 2] {
+        self.pair(style, self.selection)
+    }
+
+    fn pair(&self, style: Style, pair: [CellColor; 2]) -> [Color; 2] {
         let (fg, bg) = self.style(style);
-        [self.cursor, self.text].map(|color| match color {
+        pair.map(|color| match color {
             CellColor::Rgb(rgb) => rgb,
             CellColor::Foreground => fg,
             CellColor::Background => bg,

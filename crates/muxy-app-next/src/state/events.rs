@@ -248,6 +248,7 @@ impl S {
             if pane.scroll.view.is_some() {
                 return;
             }
+            pane.validate_selection();
             let damage = if reset || !following {
                 Damage::All
             } else if let Some(rows) = growth

@@ -11,6 +11,7 @@ pub(crate) enum TimerKey {
     Slide(muxy_app_core::PaneId),
     Glide(muxy_app_core::PaneId),
     Thumb(muxy_app_core::PaneId),
+    Selection(muxy_app_core::PaneId),
     Settle(muxy_app_core::PaneId),
     Bell(muxy_app_core::PaneId),
     Save,

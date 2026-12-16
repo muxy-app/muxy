@@ -243,13 +243,17 @@ impl Command {
         let select = |id| Msg::Project(Win::Main, ProjectCmd::Select(id));
         let session = |cmd| Msg::Session(win, cmd);
         let cmd = match id {
-            I::ClearScreen
+            I::Copy
+            | I::SelectAll
+            | I::ClearScreen
             | I::ScrollToTop
             | I::ScrollToBottom
             | I::IncreaseFontSize
             | I::DecreaseFontSize
             | I::ResetFontSize => {
                 let action = match id {
+                    I::Copy => TerminalAction::Copy,
+                    I::SelectAll => TerminalAction::SelectAll,
                     I::ClearScreen => TerminalAction::ClearScreen,
                     I::ScrollToTop => TerminalAction::ScrollTop,
                     I::ScrollToBottom => TerminalAction::ScrollBottom,
@@ -258,6 +262,9 @@ impl Command {
                     _ => TerminalAction::ResetFontSize,
                 };
                 return Some(Msg::TerminalBinding(win, pane()?, action));
+            }
+            I::SelectCommandOutput => {
+                return Some(session(SessionCmd::SelectOutput(pane()?, None)));
             }
             I::NewTab => TabCmd::New,
             I::NewHomeTab => TabCmd::Home(ServerId::local(), None),

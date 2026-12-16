@@ -20,11 +20,7 @@ pub(super) struct Scroll {
 pub(super) enum Prompt {
     Previous,
     Next,
-    #[allow(
-        dead_code,
-        reason = "Command output selection uses this anchor in P08-2"
-    )]
-    Output(bool),
+    Output(Option<isize>),
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -62,6 +58,11 @@ impl Scroll {
         self.wanted = rows;
     }
 
+    pub(super) fn cancel_prompt(&mut self) {
+        self.prompt = None;
+        self.output = None;
+    }
+
     fn freeze(&mut self, live: &RunGrid) {
         if self.pending.is_none() {
             self.restarted = false;
@@ -94,11 +95,11 @@ impl Scroll {
             let row = count
                 .checked_sub(distance)
                 .and_then(|anchor| match operation {
-                    Prompt::Previous | Prompt::Output(false) => {
+                    Prompt::Previous | Prompt::Output(None) => {
                         view.prompts.range(..anchor).next_back()
                     }
                     Prompt::Next => view.prompts.range(anchor + 1..).next(),
-                    Prompt::Output(true) => view.prompts.range(..=anchor).next_back(),
+                    Prompt::Output(Some(_)) => view.prompts.range(..=anchor).next_back(),
                 })
                 .copied();
             if row.is_none() && !matches!(operation, Prompt::Next) && view.history_cursor.is_some()
@@ -233,7 +234,25 @@ impl S {
             return;
         };
         let Some(grid) = pane.displayed() else { return };
-        let anchor = pane.start(grid);
+        let anchor = match operation {
+            Prompt::Output(row) => {
+                if pane.live().is_none() {
+                    return;
+                }
+                let Some(index) = grid
+                    .history
+                    .len()
+                    .checked_add_signed(
+                        row.unwrap_or_else(|| isize::try_from(grid.cursor.row).unwrap_or_default()),
+                    )
+                    .filter(|&i| i < grid.history.len() + grid.rows.len())
+                else {
+                    return;
+                };
+                index
+            }
+            _ => pane.start(grid),
+        };
         if let Some(screen) = &pane.screen {
             pane.glide = None;
             pane.scroll.jump(screen.grid(), operation, anchor);
@@ -247,6 +266,7 @@ impl S {
             && (pane.glide.take().is_some() || pane.scroll.view.is_some())
         {
             pane.scroll = Scroll::default();
+            pane.validate_selection();
             out.push(Effect::Rows(id, Damage::All));
         }
     }
@@ -262,6 +282,10 @@ impl S {
             } else {
                 pane.scroll.resolve(pane.height())
             };
+        if let Some((start, end)) = pane.scroll.output.take() {
+            pane.select_lines(start, end);
+        }
+        pane.validate_selection();
         if let Some(before) = before
             && pane.scroll.pending.is_none()
             && let Some((server, session)) = self.state.pane_session(id)
@@ -306,7 +330,10 @@ impl S {
         }
         if pane.scroll.receive(request.before, result) {
             self.resolve_scroll(id, out);
+            self.extend_drag(id, out);
         } else {
+            pane.stop_drag();
+            pane.validate_selection();
             out.push(Effect::Rows(id, Damage::All));
         }
     }
