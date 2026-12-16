@@ -22,7 +22,7 @@ pub(crate) fn opened(urls: &[String]) -> Msg {
 
 pub(crate) fn install(app: App<Desktop>) -> App<Desktop> {
     if !cfg!(target_os = "macos") && !rune::is_headless() {
-        return app;
+        return app.on_open_args(|d, _, tx| dispatch(d, Msg::Open(None, Vec::new()), tx));
     }
     app.on_open_url(|d, url, tx| dispatch(d, opened(&[url.to_owned()]), tx))
         .on_open_files(|d, paths, tx| dispatch(d, Msg::Open(None, paths.to_vec()), tx))
@@ -40,7 +40,6 @@ pub(crate) fn install(app: App<Desktop>) -> App<Desktop> {
         })
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn claim() -> Result<bool, String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hash = DefaultHasher::new();

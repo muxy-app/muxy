@@ -159,6 +159,13 @@ fn run() -> Result<(), String> {
         let arguments = arguments.filter(|arg| arg != "-Embedding");
         let instance =
             muxy_desktop_core::instance::claim(arguments, &opened).map_err(|e| e.to_string())?;
+        if instance.is_some()
+            || cfg!(windows)
+            || std::env::var_os("XDG_ACTIVATION_TOKEN").is_some()
+            || std::env::var_os("DESKTOP_STARTUP_ID").is_some()
+        {
+            let _ = launch::claim()?;
+        }
         if instance.is_none() {
             return Ok(());
         }
