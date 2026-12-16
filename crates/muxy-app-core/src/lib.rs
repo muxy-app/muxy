@@ -20,6 +20,7 @@ pub mod project_layouts;
 pub mod project_selector;
 pub mod qr;
 pub mod restore;
+pub mod selection;
 mod servers;
 pub mod session_link;
 mod set_aside;
