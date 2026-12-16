@@ -97,3 +97,19 @@ pub fn system_symbol(name: &str, size: f32) -> Option<rune::Pixels> {
         bitmap::render_rgba(&image, w, h)?,
     ))
 }
+
+#[cfg(target_os = "macos")]
+pub fn application_icon(path: &std::path::Path) -> Option<rune::Pixels> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSSize, NSString};
+
+    const SIDE: u32 = 64;
+    let size = f64::from(SIDE);
+    let image = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path.to_str()?));
+    image.setSize(NSSize::new(size, size));
+    Some(rune::Pixels::from_rgba(
+        SIDE,
+        SIDE,
+        bitmap::render_rgba(&image, SIDE, SIDE)?,
+    ))
+}

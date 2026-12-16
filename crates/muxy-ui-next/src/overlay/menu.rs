@@ -40,6 +40,7 @@ pub struct MenuItem {
     pub name: String,
     pub disabled: bool,
     pub icon: Option<Icon>,
+    pub image: Option<rune::Pixels>,
     pub mark: Option<MenuMark>,
     pub shortcut: Option<String>,
     pub submenu: Vec<MenuEntry>,
@@ -64,7 +65,13 @@ impl MenuItem {
             .center_y()
             .gap(m.space_8())
             .radius(k.radius.sm);
-        if let Some(icon) = self.icon {
+        if let Some(image) = &self.image {
+            line.push_child(
+                el().size(m.icon_md(), m.icon_md())
+                    .pixels_fit(image, rune::SurfaceFit::Fit)
+                    .a11y_hidden(),
+            );
+        } else if let Some(icon) = self.icon {
             line.push_child(icon.build(k, Size::Default, k.c.icon_muted));
         }
         let label = Text::Body.truncated(k, &self.name).shrink();
