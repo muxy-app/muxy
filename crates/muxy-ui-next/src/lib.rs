@@ -12,6 +12,8 @@ mod overlay;
 mod picker;
 mod status;
 mod text;
+mod thumb;
+pub use thumb::ScrollThumb;
 pub mod theme;
 
 pub use containers::{Panel, PanelPlacement, card, page, scroll_area, scrollbar, section};

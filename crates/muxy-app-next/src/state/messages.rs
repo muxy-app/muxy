@@ -178,7 +178,7 @@ pub(crate) enum SessionCmd {
     Attach(PaneId, Size),
     Viewport(PaneId, crate::terminal::Frame, bool),
     Reclaim(PaneId),
-    Mouse(PaneId, super::mouse::Pointer, [f32; 2], rune::Mods),
+    Mouse(PaneId, super::mouse::Pointer, [f32; 4], rune::Mods),
     Input(PaneId, TerminalInput),
     Bytes(PaneId, Vec<u8>),
     Detach(PaneId),

@@ -36,7 +36,8 @@ impl Mouse {
 pub(crate) enum Pointer {
     Hover,
     Drag(Phase, MouseButton),
-    Wheel(f32),
+    Leave,
+    Wheel(f32, bool, rune::GesturePhase),
 }
 
 pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
@@ -46,13 +47,18 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
             return;
         }
         let Some(f) = d.model.frame(id) else { return };
-        let point = [(x - f.x) / cw, (y - f.y) / ch];
+        let point = [x, y, (x - f.x) / cw, (y - f.y) / ch];
         let cmd = SessionCmd::Mouse(id, kind, point, mods);
         if !effects::dispatch(d, Msg::Session(Win::Main, cmd), tx) && !down {
             tx.live_only();
         }
     };
     host.pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
+        .on_hover_change(move |d, hover, tx| {
+            if !hover {
+                send(d, tx, Pointer::Leave, 0.0, 0.0, tx.mods());
+            }
+        })
         .on_pointer_move_local(move |d, p, tx| {
             if p.pressing {
                 tx.live_only();
@@ -76,17 +82,59 @@ pub(crate) fn bind(host: El, id: PaneId, [cw, ch]: [f32; 2]) -> El {
         })
         .on_wheel(move |d: &mut Desktop, p, tx| {
             let options = &d.model.terminal.options;
-            let delta = p.ticks.map_or(p.dy / ch * options.scroll_precision, |n| {
+            let pixels = p.unrouted_dy.unwrap_or(p.dy);
+            let delta = p.ticks.map_or(pixels / ch * options.scroll_precision, |n| {
                 n * options.scroll_discrete
             });
-            send(d, tx, Pointer::Wheel(delta), p.x, p.y, p.mods);
+            let discrete = p.ticks.is_some() && !p.precise && !p.momentum;
+            send(
+                d,
+                tx,
+                Pointer::Wheel(delta, discrete, p.phase),
+                p.x,
+                p.y,
+                p.mods,
+            );
             true
         })
 }
 
 impl S {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(super) fn mouse(
+        &mut self,
+        id: PaneId,
+        kind: Pointer,
+        [px, py, x, y]: [f32; 4],
+        mods: Mods,
+        out: &mut Effects,
+    ) {
+        if !matches!(kind, Pointer::Leave) {
+            self.reclaim_size(id, out);
+        }
+        if !matches!(kind, Pointer::Wheel(..)) && self.scrollbar_input(id, kind, [px, py], out) {
+            return;
+        }
+        if let Pointer::Wheel(delta, discrete, phase) = kind
+            && let Some(p) = self.pane_runtime.get_mut(&id)
+            && p.scrollable()
+            && (mods.shift || !p.reports_wheel(self.terminal.options.mouse_reporting))
+        {
+            p.mouse.wheel = 0.0;
+            if !discrete && phase == rune::GesturePhase::Began {
+                p.glide = None;
+            }
+            if delta != 0.0 {
+                self.wheel(id, f64::from(delta), discrete, out);
+            } else if phase == rune::GesturePhase::Ended && p.scroll.view.is_some() {
+                p.reveal(id, out);
+            }
+            return;
+        }
+        self.report_mouse(id, kind, [x, y], mods, out);
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn report_mouse(
         &mut self,
         id: PaneId,
         kind: Pointer,
@@ -94,14 +142,13 @@ impl S {
         mods: Mods,
         out: &mut Effects,
     ) {
-        self.reclaim_size(id, out);
         let Some(pane) = self.pane_runtime.get_mut(&id) else {
             return;
         };
         let Some(frame) = pane.viewport.filter(|_| pane.live().is_some()) else {
             return;
         };
-        let flags = pane.modes;
+        let flags = pane.modes.unwrap_or_default();
         let mouse = &mut pane.mouse;
         let enabled = self.terminal.options.mouse_reporting && !mods.shift;
         let report = enabled && flags.mouse_tracking;
@@ -109,11 +156,7 @@ impl S {
         let mut count = 1;
         let mut scroll = None;
         let (action, button) = match kind {
-            Pointer::Wheel(delta) => {
-                if !enabled || !(flags.mouse_tracking || flags.alternate_scroll) {
-                    mouse.wheel = 0.0;
-                    return;
-                }
+            Pointer::Wheel(delta, ..) => {
                 if delta * mouse.wheel < 0.0 {
                     mouse.wheel = 0.0;
                 }
@@ -176,6 +219,9 @@ impl S {
             },
         };
         if mouse.last.replace(event) != Some(event) || action != MouseAction::Motion {
+            if matches!(action, MouseAction::Scroll | MouseAction::Press) {
+                self.bottom(id, out);
+            }
             for _ in 0..count {
                 self.write(id, |c, _| Some(Work::Mouse(c, event)), out);
             }

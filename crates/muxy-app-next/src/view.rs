@@ -246,7 +246,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, env: rune::Env) -> El {
                         Win::Main,
                         &d.model.terminal.keybindings,
                     );
-                    terminal::pane(d, id, host, env)
+                    terminal::pane(d, id, host, env, k)
                 }
                 PaneContent::Browser(_) => host.key_context("Browser"),
                 PaneContent::Settings => host.key_context("SettingsTab"),

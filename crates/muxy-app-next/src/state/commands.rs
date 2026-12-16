@@ -94,11 +94,11 @@ impl S {
                 TerminalAction::ScrollTop => self.scroll_to(pane, f64::MAX, out),
                 TerminalAction::ScrollPageUp | TerminalAction::ScrollPageDown => {
                     if let Some(p) = self.pane_runtime.get(&pane) {
-                        let page = f64::from(self.size(pane).rows);
+                        let rows = f64::from(self.size(pane).rows);
                         let delta = if action == TerminalAction::ScrollPageUp {
-                            page
+                            rows
                         } else {
-                            -page
+                            -rows
                         };
                         self.scroll_to(pane, p.scroll.wanted + delta, out);
                     }

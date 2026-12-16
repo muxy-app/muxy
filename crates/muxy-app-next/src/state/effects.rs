@@ -321,6 +321,7 @@ fn opened(result: Result<(), impl ToString>) -> Option<Msg> {
 }
 
 pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
+    d.model.frame_time = tx.clock();
     let mut effects = super::update(&mut d.model, msg);
     effects.reverse();
     let mut redraw = false;

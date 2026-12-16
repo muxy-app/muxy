@@ -127,7 +127,7 @@ fn stale_cursor_restarts_once_and_clear_drops_pending_history() {
             pane: id,
             request,
             result: Err(rejected(ErrorCode::StaleHistoryCursor)),
-        })
+        });
     };
     h.send(Msg::TerminalBinding(Win::Main, id, ScrollTop));
     let first = request(&mut h, 42);
@@ -301,4 +301,183 @@ fn reattach_respects_resize_and_follow_preference_even_for_identical_rows() {
         scroll.reattach(Some(&grid), &screen, follow);
         assert_eq!(scroll.view.is_some(), kept);
     }
+}
+
+fn with_history(next: u64) -> (crate::test_support::Headless, PaneId, f32, f32, f32) {
+    let mut h = input::focused();
+    let id = active(&h.rt.state.model.state);
+    let (x, y) = input::grid_origin(&h);
+    let runtime = input::runtime(&mut h);
+    let frame = runtime.viewport.expect("viewport");
+    let Some(Screen::Live(_, t)) = &mut runtime.screen else {
+        unreachable!()
+    };
+    let mut history = page(700, 200, next);
+    if next == 0 {
+        history.total_rows = 200;
+    }
+    t.grid.replace_history(history);
+    (
+        h,
+        id,
+        x - frame.x,
+        y - frame.y,
+        f32::from(frame.cell.height),
+    )
+}
+
+#[test]
+fn trackpad_and_momentum_follow_pixel_deltas_and_reuse_shifted_rows() {
+    use rune::{
+        GesturePhase::{Began, Ended, Moved},
+        WheelEvent,
+    };
+    let (mut h, id, x, y, ch) = with_history(0);
+    h.rt.state.model.terminal.options.scroll_precision = 2.0;
+    let mut previous = None;
+    for (phase, momentum, rows, expected) in [
+        (Began, false, 0.25, 0.5),
+        (Moved, false, 0.25, 1.0),
+        (Ended, false, 0.0, 1.0),
+        (Began, true, 0.5, 2.0),
+        (Moved, true, 0.125, 2.25),
+        (Ended, true, 0.0, 2.25),
+    ] {
+        h.rt.wheel_event(
+            WheelEvent::new(0.0, rows * ch)
+                .precise(true)
+                .phase(phase)
+                .momentum(momentum)
+                .at(x + 30.0, y + 30.0),
+        );
+        h.frame(Duration::from_millis(16));
+        assert_eq!(input::runtime(&mut h).scroll.offset, expected);
+        let paint = &h.rt.state.paint[&(Win::Main, id)];
+        if expected == 1.0 {
+            previous = Some(paint.row(0));
+        }
+        if expected == 2.0 {
+            assert!(std::rc::Rc::ptr_eq(
+                &paint.row(1),
+                previous.as_ref().expect("old row")
+            ));
+        }
+    }
+    h.frame(Duration::from_secs(2));
+    assert_eq!(input::runtime(&mut h).scroll.offset, 2.25);
+    assert_eq!(isolation::rendered_row(&h, id, 0), "897");
+}
+
+#[test]
+fn fractional_motion_debounces_then_catches_up_to_live_output() {
+    let (mut h, id, x, y, ch) = with_history(0);
+    for _ in 0..3 {
+        h.rt.wheel_xy(x + 20.0, y + 20.0, 0.0, ch / 4.0);
+        h.frame(Duration::from_millis(95));
+        assert!(h.rt.state.model.scrolled(id));
+    }
+    let mut frame = row_frame(2, 0, "fresh");
+    frame.size = h.rt.state.model.size(id);
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::Event(ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame,
+        }),
+    ));
+    h.frame(Duration::ZERO);
+    assert_eq!(isolation::rendered_row(&h, id, 0), "899");
+    h.frame(Duration::from_millis(210));
+    assert_eq!(isolation::rendered_row(&h, id, 0), "fresh");
+}
+
+#[test]
+fn mouse_notches_ease_to_scaled_target_and_typing_obeys_follow_preference() {
+    let (mut h, id, x, y, _) = with_history(0);
+    h.rt.state.model.terminal.options.scroll_discrete = 4.0;
+    let tick = rune::WheelEvent::new(0.0, 12.0)
+        .ticks(Some(1.0))
+        .notch(true)
+        .at(x + 20.0, y + 20.0);
+    h.rt.wheel_event(tick);
+    h.frame(Duration::ZERO);
+    h.frame(Duration::from_millis(40));
+    let offset = input::runtime(&mut h).scroll.offset;
+    assert!(offset > 0.0 && offset < 4.0, "{offset}");
+    h.rt.wheel_event(tick);
+    h.frame(Duration::ZERO);
+    h.frame(Duration::from_millis(150));
+    assert_eq!(input::runtime(&mut h).scroll.offset, 8.0);
+    for follow in [false, true] {
+        h.rt.state.model.terminal.options.scroll_on_keystroke = follow;
+        input::tap(&mut h, Key::Text("x".into()), Mods::NONE);
+        assert_eq!(h.rt.state.model.scrolled(id), !follow);
+    }
+    h.rt.wheel_event(tick.ticks(Some(100.0)));
+    h.frame(Duration::ZERO);
+    h.frame(Duration::from_millis(150));
+    assert_eq!(input::runtime(&mut h).scroll.offset, 200.0);
+    h.rt.wheel_event(tick.ticks(Some(-1.0)));
+    input::tap(
+        &mut h,
+        Key::End,
+        input::shortcut(muxy_core::shortcuts::ShortcutId::ScrollToBottom),
+    );
+    h.frame(Duration::from_millis(150));
+    assert!(!h.rt.state.model.scrolled(id));
+}
+
+#[test]
+fn thumb_drag_captures_outside_the_pane_and_pages_beyond_loaded_rows() {
+    let (mut h, id, left, top, _) = with_history(42);
+    let f = h.rt.state.model.frame(id).expect("frame");
+    let x = left + f.width - 5.0;
+    let bottom = top + f.height - 4.0;
+    h.rt.pointer_move(x, bottom);
+    h.frame(Duration::ZERO);
+    h.rt.pointer_down(x, bottom);
+    h.rt.pointer_move(x - 100.0, top - 50.0);
+    h.frame(Duration::ZERO);
+    assert_eq!(input::runtime(&mut h).scroll.offset, 200.0);
+    assert_eq!(input::runtime(&mut h).scroll.wanted, 900.0);
+    assert!(
+        h.requests.borrow()[&LOCAL].try_iter().any(
+            |(_, w)| matches!(w,Work::History {request,..} if request.before==HistoryCursor(42))
+        )
+    );
+    h.rt.pointer_move(x, bottom + 80.0);
+    h.rt.pointer_up(x, bottom + 80.0);
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.scrolled(id));
+    h.rt.pointer_move(x, top + 30.0);
+    h.frame(Duration::ZERO);
+    h.rt.pointer_down(x, top + 30.0);
+    h.rt.pointer_up(x, top + 30.0);
+    h.frame(Duration::ZERO);
+    assert_eq!(input::runtime(&mut h).scroll.offset, f64::from(f.size.rows));
+}
+
+#[test]
+fn alternate_scroll_bypasses_the_thumb_and_shift_reads_history_locally() {
+    let (mut h, id, left, top, ch) = with_history(0);
+    let f = h.rt.state.model.frame(id).expect("frame");
+    let (x, y) = (left + f.width - 4.0, top + 30.0);
+    let mut term = muxy_terminal::Terminal::new(f.size, 0).expect("terminal");
+    term.feed(b"\x1b[?1049h\x1b[?1h");
+    input::modes(&mut h, term.input_modes().expect("alternate"));
+    h.rt.pointer_move(x, y);
+    h.rt.pointer_down(x, y);
+    h.rt.pointer_up(x, y);
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.scrolled(id));
+    let wheel = rune::WheelEvent::new(0.0, ch).precise(true).at(x, y);
+    h.rt.wheel_event(wheel.mods(Mods::SHIFT));
+    h.frame(Duration::ZERO);
+    assert!(h.rt.state.model.scrolled(id));
+    assert_eq!(input::encoded(&h, &mut term), b"");
+    h.rt.wheel_event(wheel);
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.scrolled(id));
+    assert_eq!(input::encoded(&h, &mut term), b"\x1bOA\x1bOA\x1bOA");
 }

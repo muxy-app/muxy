@@ -2,10 +2,11 @@ use rune::{Anim, Curve, Cx, Easing, El, Spring, Transition, tok::motion::REDUCED
 
 pub(crate) const DIALOG_SCALE: f32 = 0.97;
 pub(crate) const TOOLTIP_FADE: (f64, f64, f32) = (0.0, 0.0, 1.0);
-pub(crate) const SCROLL_REVEAL: std::time::Duration = std::time::Duration::from_millis(1_250);
+pub const SCROLL_TIME: f32 = 0.120;
+pub const SCROLL_REVEAL: std::time::Duration = std::time::Duration::from_millis(1_250);
 pub const NOTICE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 pub(crate) const SUBMENU_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
-pub(crate) const QUICK: Curve = Curve::tween(0.120, Easing::EASE_OUT);
+pub(crate) const QUICK: Curve = Curve::tween(SCROLL_TIME, Easing::EASE_OUT);
 const STANDARD: Spring = Spring::new(0.084, 0.0);
 const EMPHASIZED: Spring = Spring::new(0.129, 0.1);
 const INTERACTION: (Anim, Anim) = (Anim::new(QUICK), Anim::new(QUICK));

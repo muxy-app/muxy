@@ -14,6 +14,7 @@ mod pane_runtime;
 mod projects;
 mod reconnect;
 mod scroll;
+mod scrollbar;
 mod servers;
 mod session_links;
 mod socket;
@@ -46,6 +47,7 @@ pub(crate) struct S {
     pub(crate) settings: Settings,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) terminal: TerminalSettings,
+    frame_time: f64,
     system_dark: Option<bool>,
     blink: Option<(PaneId, muxy_protocol::Cursor)>,
     pub(crate) cursor_opacity: rune::Live<f32>,
@@ -147,6 +149,7 @@ impl S {
             settings: boot.settings,
             capabilities: crate::commands::backends(),
             terminal: boot.terminal,
+            frame_time: 0.0,
             system_dark: None,
             blink: None,
             cursor_opacity: rune::Live::new(1.0),
@@ -240,6 +243,25 @@ fn update_worktree_switcher(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
+fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
+    match timer {
+        TimerKey::Retry(id) => s.retry_now(id, out),
+        TimerKey::Glide(id) => s.glide(id, out),
+        TimerKey::Settle(id) => s.settle(id, out),
+        TimerKey::Thumb(id) => s.hide_bar(id, out),
+        TimerKey::Cursor => s.blink_cursor(out),
+        TimerKey::Bell(id) => s.expire_bell(id, out),
+        TimerKey::Save => out.push(Effect::save()),
+        TimerKey::Diagnostics => {
+            out.push(Effect::Trace(Snapshot {
+                project: s.state.current_project_id(),
+                active: s.windows.get(&Win::Main).and_then(WindowUi::focused_pane),
+            }));
+            out.push(Effect::diagnostics_timer());
+        }
+    }
+}
+
 fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     let focus = matches!(
         msg,
@@ -274,7 +296,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, out),
         Msg::Session(win, cmd) => s.session_command(win, cmd, out),
         Msg::Server(cmd) => s.server_command(cmd, out),
-        Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, out),
+        Msg::Timer(timer) => fire(s, timer, out),
         Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, out),
         Msg::SendFailed(epoch, work, startup) => {
             if let Some(server) = s.server(epoch) {
@@ -299,16 +321,6 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Boot(epoch, update) => s.receive(epoch, *update, out),
         Msg::Client(epoch, event) => s.receive_event(epoch, event, out),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
-        Msg::Timer(TimerKey::Cursor) => s.blink_cursor(out),
-        Msg::Timer(TimerKey::Bell(id)) => s.expire_bell(id, out),
-        Msg::Timer(TimerKey::Save) => out.push(Effect::save()),
-        Msg::Timer(TimerKey::Diagnostics) => {
-            out.push(Effect::Trace(Snapshot {
-                project: s.state.current_project_id(),
-                active: s.windows.get(&Win::Main).and_then(WindowUi::focused_pane),
-            }));
-            out.push(Effect::diagnostics_timer());
-        }
         Msg::EditFailed(error) => match error {
             EditError::Show(incoming, error) => {
                 out.push(Effect::Reply(incoming, Err(error.clone())));

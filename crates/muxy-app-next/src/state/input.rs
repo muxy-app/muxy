@@ -369,7 +369,7 @@ impl S {
         let Some(pane) = self.pane_runtime.get_mut(&id) else {
             return;
         };
-        let report = pane.modes.focus_events;
+        let report = pane.modes.is_some_and(|m| m.focus_events);
         if !active {
             let release = pane.mouse.release();
             for (_, mut key) in std::mem::take(&mut pane.keyboard.0) {

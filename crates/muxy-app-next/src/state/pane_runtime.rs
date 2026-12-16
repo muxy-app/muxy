@@ -25,9 +25,10 @@ pub(super) struct PaneRuntime {
     pub server_input: bool,
     pub keyboard: Keyboard,
     pub mouse: super::mouse::Mouse,
+    pub bar: super::scrollbar::Bar,
+    pub glide: Option<super::scrollbar::Glide>,
     pub scroll: super::scroll::Scroll,
-    pub reported: bool,
-    pub modes: muxy_protocol::InputModes,
+    pub modes: Option<muxy_protocol::InputModes>,
 }
 
 pub(super) enum Screen {
@@ -82,8 +83,9 @@ impl S {
         let pane = self.pane_runtime.entry(id).or_default();
         pane.keyboard = Keyboard::default();
         pane.mouse = super::mouse::Mouse::default();
-        pane.modes = muxy_protocol::InputModes::default();
-        pane.reported = false;
+        pane.modes = None;
+        pane.glide = None;
+        pane.bar = super::scrollbar::Bar::default();
         pane.scroll.reattach(
             pane.screen.as_ref().map(Screen::grid),
             &screen,
@@ -215,6 +217,7 @@ impl S {
             && let Some(Screen::Live(_, t)) = &mut r.screen
         {
             r.session_size = Some(size);
+            r.glide = None;
             r.scroll = super::scroll::Scroll::default();
             t.grid.resize(size);
             out.push(Effect::Rows(id, Damage::All));
@@ -324,16 +327,16 @@ impl S {
             }
             MetadataEvent::ClipboardWrite(text) => return copy(text, out),
             MetadataEvent::InputModes(modes) => {
-                if modes != pane.modes {
+                let previous = pane.modes.replace(modes);
+                if previous != Some(modes) {
                     pane.mouse.modes_changed(modes.mouse_tracking);
                 }
-                let reset = pane.reported
-                    && reporting
-                    && !(pane.modes.mouse_tracking || pane.modes.alternate_scroll)
+                let reset = reporting
+                    && previous.is_some_and(|old| !old.mouse_tracking && !old.alternate_scroll)
                     && (modes.mouse_tracking || modes.alternate_scroll);
-                pane.reported = true;
-                pane.modes = modes;
                 if reset {
+                    pane.bar = super::scrollbar::Bar::default();
+                    out.push(Effect::Rows(id, Damage::Rows(Vec::new())));
                     self.bottom(id, out);
                 }
                 return;

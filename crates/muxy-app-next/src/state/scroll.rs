@@ -222,7 +222,9 @@ impl S {
             return;
         };
         let Some(screen) = &pane.screen else { return };
+        pane.glide = None;
         pane.scroll.move_to(screen.grid(), rows);
+        pane.reveal(id, out);
         self.resolve_scroll(id, out);
     }
 
@@ -233,14 +235,16 @@ impl S {
         let Some(grid) = pane.displayed() else { return };
         let anchor = pane.start(grid);
         if let Some(screen) = &pane.screen {
+            pane.glide = None;
             pane.scroll.jump(screen.grid(), operation, anchor);
+            pane.reveal(id, out);
             self.resolve_scroll(id, out);
         }
     }
 
     pub(super) fn bottom(&mut self, id: PaneId, out: &mut Effects) {
         if let Some(pane) = self.pane_runtime.get_mut(&id)
-            && pane.scroll.view.is_some()
+            && (pane.glide.take().is_some() || pane.scroll.view.is_some())
         {
             pane.scroll = Scroll::default();
             out.push(Effect::Rows(id, Damage::All));
@@ -277,11 +281,15 @@ impl S {
 
     pub(super) fn history(
         &mut self,
+        server: muxy_app_core::ServerId,
         id: PaneId,
         request: HistoryRequest,
         result: Reply<HistoryPage>,
         out: &mut Effects,
     ) {
+        if self.state.pane_server(id) != Some(server) {
+            return;
+        }
         let Some(pane) = self
             .pane_runtime
             .get_mut(&id)

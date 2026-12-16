@@ -170,7 +170,7 @@ impl PanePaint {
         };
         let overlay_changed = (page.is_none() && self.cursor.update(grid, cache))
             || page.is_some() != cache.page.is_some();
-        let mut build = |index, runs: &[Run]| {
+        let build = &mut |index, runs: &[Run]| {
             #[cfg(test)]
             {
                 cache.builds += 1;
@@ -210,7 +210,13 @@ impl PanePaint {
         self.cache.borrow().rows.0[index].text.clone()
     }
 
-    fn view(&self, key: (Win, PaneId), appearance: &Rc<Appearance>, frame: Frame) -> El {
+    fn view(
+        &self,
+        key: (Win, PaneId),
+        appearance: &Rc<Appearance>,
+        frame: Frame,
+        colors: [rune::Color; 2],
+    ) -> El {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
             cache.appearance = appearance.clone();
@@ -231,19 +237,23 @@ impl PanePaint {
                 let cache = d.paint[&key].cache.borrow();
                 #[allow(clippy::cast_possible_truncation)]
                 let shift = cache.page.map_or(0.0, |p| (p - p.ceil()) as f32);
-                frame.draw(
+                let mut pane = frame.draw(
                     &cache.rows,
                     &cache.appearance,
                     format!("grid-{}", key.1),
                     shift,
-                )
+                );
+                if let Some(thumb) = d.model.scrollbar(key.1, colors) {
+                    pane = pane.child(thumb);
+                }
+                pane
             })
             .size(frame.width, frame.height)
             .absolute(0.0, 0.0)
     }
 }
 
-pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
+pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env, k: &muxy_ui_next::Kit) -> El {
     let win = Win::Main;
     let Some(ui) = d.model.windows.get(&win) else {
         return host;
@@ -277,7 +287,12 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
             .frame(id)
             .or_else(|| paint.cache.borrow().frame)
             .unwrap_or_else(|| Frame::fitting(paint.size, cell, env.scale, opts));
-        host = host.child(paint.view((win, id), &appearance, frame));
+        host = host.child(paint.view(
+            (win, id),
+            &appearance,
+            frame,
+            [k.c.text_faint, k.c.text_muted],
+        ));
         if d.model.live_grid(id).is_some() && !d.model.scrolled(id) {
             let focus = (ui.focused_pane() == Some(id)).then_some(&d.model.cursor_opacity);
             host = host.child(paint.cursor.view(
