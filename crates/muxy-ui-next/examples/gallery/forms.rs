@@ -1,4 +1,4 @@
-use muxy_ui_next::{Field, NumberRange, OverlayStack, TextInput, theme::Metrics};
+use muxy_ui_next::{Field, NumberRange, OverlayStack, PathPicker, TextInput, theme::Metrics};
 use rune::{El, TextEdit, col};
 
 use super::Gallery;
@@ -7,6 +7,7 @@ use rune_kit::{Combobox, ComboboxOption, ComboboxState, Select, SelectState};
 #[derive(Default)]
 pub(super) struct Samples {
     name: TextEdit,
+    paths: [String; 2],
     recorder: muxy_ui_next::ShortcutRecorder,
     chord: String,
     size: rune_kit::NumberFieldState,
@@ -82,17 +83,43 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
         |s: &mut Gallery| &mut s.forms.recorder,
         |s, v, _| s.forms.chord = v,
     );
+    let path = |kind: PathPicker, label: &str, i: usize| {
+        let options = rune::FileDialogOptions {
+            title: label.into(),
+            ..Default::default()
+        };
+        kind.build(
+            k,
+            label,
+            Field::new(label),
+            &s.forms.paths[i],
+            options,
+            move |s: &mut Gallery, result, _| match result {
+                Ok(Some(paths)) => {
+                    s.forms.paths[i] = paths
+                        .iter()
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                }
+                Ok(None) => {}
+                Err(e) => s.forms.paths[i] = e.to_string(),
+            },
+        )
+    };
     let left = col()
         .grow(1.0)
         .gap(m.space_16())
         .child(name.build(k, input))
         .child(Field::new("Font size").build(k, size))
-        .child(recorder);
+        .child(recorder)
+        .child(path(PathPicker::Files, "Configuration files", 0));
     let right = col()
         .grow(1.0)
         .gap(m.space_16())
         .child(stack.select(Field::new("Shell"), shell))
-        .child(stack.combobox(Field::new("Font"), font));
+        .child(stack.combobox(Field::new("Font"), font))
+        .child(path(PathPicker::Folder, "Working directory", 1));
     rune::row()
         .w_full()
         .gap(m.space_32())

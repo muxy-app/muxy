@@ -257,17 +257,7 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
         }
         rt.frame(0.0);
         rt.frame(0.35);
-        let target = Offscreen::new(&gpu.device, w.into(), h.into());
-        let mut renderer = Renderer::new(&gpu.device, target.format());
-        let mut capture = |rt: &mut Runtime<Gallery>, name: &str| {
-            renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
-            write_png(
-                &dir.join(format!("{name}.png")),
-                w.into(),
-                h.into(),
-                &target.read(&gpu.device),
-            )
-        };
+        let mut capture = snapshots(&gpu, dir, w, h);
         capture(&mut rt, key)?;
         if key == "Projects" {
             rt.key(Key::Enter.into());
@@ -294,6 +284,26 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+fn snapshots<'a>(
+    gpu: &'a Gpu,
+    dir: &'a Path,
+    w: u16,
+    h: u16,
+) -> impl FnMut(&mut Runtime<Gallery>, &str) -> Result<()> + 'a {
+    let target = Offscreen::new(&gpu.device, w.into(), h.into());
+    let mut renderer = Renderer::new(&gpu.device, target.format());
+    move |rt, name| {
+        renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
+        write_png(
+            &dir.join(format!("{name}.png")),
+            w.into(),
+            h.into(),
+            &target.read(&gpu.device),
+        )?;
+        Ok(())
+    }
+}
+
 pub(super) fn forms(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
@@ -317,21 +327,37 @@ pub(super) fn forms(dir: &Path) -> Result<()> {
         Env::default(),
     );
     rt.frame(0.0);
-    save(&gpu, &mut rt, w, h, &dir.join("Forms.png"))?;
+    let mut capture = snapshots(&gpu, dir, w, h);
+    capture(&mut rt, "Forms")?;
+    rt.click("profile");
+    rt.frame(0.0);
+    rt.paste("Development");
+    rt.frame(0.0);
+    rt.click("Configuration files");
+    rt.frame(0.0);
+    rt.resolve_file_dialog_files(Some(vec!["shell.json".into(), "theme.json".into()]))?;
+    rt.frame(0.0);
+    rt.click("Working directory");
+    rt.frame(0.0);
+    rt.resolve_file_dialog(Some("/work/muxy".into()))?;
+    rt.frame(0.0);
     rt.click("shell-trigger");
+    rt.key(Key::Down.into());
     rt.frame(0.0);
     rt.frame(0.35);
-    save(&gpu, &mut rt, w, h, &dir.join("Select.png"))?;
-    rt.key(Key::Escape.into());
+    capture(&mut rt, "Select")?;
+    rt.key(Key::Enter.into());
+    rt.frame(0.0);
     rt.frame(0.35);
     rt.click("font-value-trigger");
     rt.frame(0.0);
     rt.paste("mono");
+    rt.frame(0.0);
     rt.frame(0.35);
-    save(&gpu, &mut rt, w, h, &dir.join("Combobox.png"))?;
+    capture(&mut rt, "Combobox")?;
     rt.key(Key::Enter.into());
     rt.frame(0.0);
     rt.click("shortcut");
     rt.frame(0.35);
-    save(&gpu, &mut rt, w, h, &dir.join("Recording.png"))
+    capture(&mut rt, "Recording")
 }

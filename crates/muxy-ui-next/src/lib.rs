@@ -11,7 +11,7 @@ mod text;
 pub mod theme;
 
 pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, toggle};
-pub use forms::{Field, NumberRange, ShortcutRecorder};
+pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};
 pub use icon::Icon;
 pub use input::TextInput;
 pub use keybinding::keybinding;

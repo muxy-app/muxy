@@ -5,7 +5,7 @@ use rune_kit::{
 };
 use rune_kit::{ShortcutRecorderState, headless::shortcut::ShortcutStep};
 
-use crate::{Size, State, theme::Metrics, tr};
+use crate::{Button, ButtonKind, Icon, Size, State, theme::Metrics, tr};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Field<'a> {
@@ -240,7 +240,7 @@ impl ShortcutRecorder {
             |v| crate::keybinding(k, v),
         );
         let button = rune_kit::Button::new(field.label)
-            .skin(crate::ButtonKind::Secondary.skin(k, self.recording()))
+            .skin(ButtonKind::Secondary.skin(k, self.recording()))
             .label_with(move |_, _| content)
             .build(k)
             .key(key)
@@ -281,6 +281,52 @@ impl ShortcutRecorder {
         } else {
             field.build(k, button)
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum PathPicker {
+    File,
+    Files,
+    Folder,
+}
+
+impl PathPicker {
+    pub fn build<S: 'static>(
+        self,
+        k: &Kit,
+        key: &str,
+        field: Field<'_>,
+        value: &str,
+        options: rune::FileDialogOptions,
+        answer: impl Fn(&mut S, rune::FileDialogFilesResult, &mut Tx) + Clone + 'static,
+    ) -> El {
+        let icon = match self {
+            Self::Folder => Icon::Folder,
+            _ => Icon::File,
+        };
+        let prompt = tr!("Browse…");
+        let text = if value.is_empty() { &*prompt } else { value };
+        let button = Button::new(ButtonKind::Secondary, text)
+            .icon(icon)
+            .build(k)
+            .key(key)
+            .label(field.label)
+            .a11y_value(value)
+            .tab_always(true)
+            .press_on_return()
+            .on_press(move |_: &mut S, tx: &mut Tx| {
+                let reply = answer.clone();
+                let single = move |s: &mut S, result: rune::FileDialogResult, tx: &mut Tx| {
+                    reply(s, result.map(|path| path.map(|p| vec![p])), tx);
+                };
+                match self {
+                    Self::File => tx.open_file(options.clone(), single),
+                    Self::Folder => tx.open_folder(options.clone(), single),
+                    Self::Files => tx.open_files(options.clone(), answer.clone()),
+                }
+            });
+        field.build(k, button)
     }
 }
 
