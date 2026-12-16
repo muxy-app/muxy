@@ -140,14 +140,12 @@ pub(super) fn build(
             k.c.bg_base
         });
     if width > 0.0 {
-        dock = dock
-            .child(panel(s, k, cx, stack, width - m.stroke()))
-            .child(
-                el().absolute(width - m.stroke(), 0.0)
-                    .w(m.stroke())
-                    .h_full()
-                    .fill(k.c.border_base),
-            );
+        dock = dock.child(panel(s, k, cx, stack, width)).child(
+            el().absolute(width - m.stroke(), 0.0)
+                .w(m.stroke())
+                .h_full()
+                .fill(k.c.border_base),
+        );
         if a.sidebar_expanded {
             dock = resize(dock, width, max, m);
         }
@@ -751,6 +749,8 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
             rows.push(
                 Text::Caption
                     .truncated(k, s.remote_label(id))
+                    .font(m.popover_text(k.caption()))
+                    .h(m.space_16())
                     .color(k.c.text_faint)
                     .mx(m.space_4()),
             );
