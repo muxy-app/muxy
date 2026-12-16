@@ -1,10 +1,10 @@
-use std::rc::Rc;
+#[path = "../../src/terminal/rows.rs"]
+mod rows;
+use rows::{Line, Row, Rows};
 
 use muxy_client::RunGrid;
 use muxy_protocol::{Color as Ink, Cursor, Run, Size, Style, Underline};
-use rune::{
-    Color, Cx, El, Family, GridRow, Pixels, RetainedRegion, Shape, Span, TextStyle, el, grid,
-};
+use rune::{Color, Cx, El, Family, Pixels, RetainedRegion, Shape, TextStyle, el};
 
 const BACKGROUND: u32 = 0x10_17_24;
 const FOREGROUND: u32 = 0xcb_d8_e9;
@@ -162,110 +162,62 @@ pub(crate) enum Placement {
     Spans,
 }
 
-struct Row {
-    runs: Vec<Run>,
-    text: Rc<GridRow>,
-    fills: Option<Rc<GridRow>>,
-}
-
-impl Row {
-    fn new(runs: &[Run], cell: Cell, placement: Placement, split: bool) -> Self {
-        let style = if placement == Placement::Natural {
-            cell.style.tracking(0.0)
+fn draw_row(runs: &[Run], cell: Cell, placement: Placement, split: bool) -> Row {
+    let style = if placement == Placement::Natural {
+        cell.style.tracking(0.0)
+    } else {
+        cell.style
+    };
+    let mut line = Line::default();
+    let mut col = 0;
+    for run in runs {
+        let Style {
+            bold,
+            italic,
+            inverse,
+            ..
+        } = run.style;
+        let mut fg = color(run.style.fg, FOREGROUND);
+        let mut bg = color(run.style.bg, BACKGROUND);
+        if inverse {
+            std::mem::swap(&mut fg, &mut bg);
+        }
+        let end = col + run.width;
+        if inverse || run.style.bg != Ink::Default {
+            line.backgrounds.push((col, end, bg));
+        }
+        line.shape = cell.underline(line.shape, col, run, fg);
+        let ascii = run.text.is_ascii() && run.text.len() == usize::from(run.width);
+        let pin =
+            placement == Placement::Pinned || ((bold || italic) && placement != Placement::Spans);
+        if ascii && !pin {
+            line.ascii(col, &run.text, fg, run.style);
         } else {
-            cell.style
-        };
-        let mut text = String::new();
-        let mut spans = Vec::new();
-        let mut shape = Shape::new();
-        let mut cells = Vec::new();
-        let mut backgrounds = Vec::new();
-        let mut col = 0;
-        for (index, run) in runs.iter().enumerate() {
-            let Style {
-                bold,
+            let mut face = TextStyle {
+                weight: if bold { 700.0 } else { 400.0 },
                 italic,
-                inverse,
-                ..
-            } = run.style;
-            let mut fg = color(run.style.fg, FOREGROUND);
-            let mut bg = color(run.style.bg, BACKGROUND);
-            if inverse {
-                std::mem::swap(&mut fg, &mut bg);
-            }
-            let end = col + run.width;
-            if inverse || run.style.bg != Ink::Default {
-                backgrounds.push((col, end, bg));
-            }
-            shape = cell.underline(shape, col, run, fg);
-            let ascii = run.text.is_ascii() && run.text.len() == usize::from(run.width);
-            let pin = placement == Placement::Pinned
-                || ((bold || italic) && placement != Placement::Spans);
-            if ascii && !pin {
-                let mut content = run.text.as_str();
-                if index + 1 == runs.len() {
-                    content = content.trim_end_matches(' ');
-                    if content.is_empty() {
-                        break;
-                    }
+                tracking: 0.0,
+                ..style
+            };
+            if ascii {
+                for (at, ch) in (col..end).zip(run.text.chars()) {
+                    line.pin(at, 1, ch.encode_utf8(&mut [0; 4]), face, fg);
                 }
-                let mut span = Span::new(text.len(), text.len() + content.len()).color(fg);
-                if bold {
-                    span = span.weight(700.0);
+            } else if !cell.symbol(&mut line.shape, col, &run.text, fg) {
+                if matches!(run.text.chars().next(), Some('\u{e000}'..='\u{f8ff}')) {
+                    face.family = Family::Named("Agave Nerd Font Mono");
                 }
-                if italic {
-                    span = span.italic();
-                }
-                spans.push(span);
-                text.push_str(content);
-            } else {
-                text.extend(std::iter::repeat_n(' ', usize::from(run.width)));
-                let mut face = TextStyle {
-                    weight: if bold { 700.0 } else { 400.0 },
-                    italic,
-                    tracking: 0.0,
-                    ..style
-                };
-                if ascii {
-                    for (at, ch) in (col..end).zip(run.text.chars()) {
-                        if ch != ' ' {
-                            cells.push((at, 1, ch.to_string(), face, fg));
-                        }
-                    }
-                } else if !cell.symbol(&mut shape, col, &run.text, fg) {
-                    if matches!(run.text.chars().next(), Some('\u{e000}'..='\u{f8ff}')) {
-                        face.family = Family::Named("Agave Nerd Font Mono");
-                    }
-                    cells.push((col, run.width, run.text.clone(), face, fg));
-                }
-            }
-            col = end;
-        }
-        let mut row = GridRow::new(text, spans, style)
-            .byte_order(true)
-            .shape(shape);
-        for (start, width, text, face, fg) in cells {
-            row = row.cell(start, width, text, face, fg);
-        }
-        let mut fills = split.then(|| GridRow::new("", vec![], style));
-        for (start, end, bg) in backgrounds {
-            if let Some(layer) = fills {
-                fills = Some(layer.fill(start, end, bg));
-            } else {
-                row = row.fill(start, end, bg);
+                line.pin(col, run.width, &run.text, face, fg);
             }
         }
-        Self {
-            runs: runs.to_vec(),
-            text: Rc::new(row),
-            fills: fills.map(Rc::new),
-        }
+        col = end;
     }
+    line.finish(runs, style, split)
 }
 
 pub(crate) struct Pane {
     pub(crate) region: RetainedRegion,
-    rows: Vec<Row>,
+    rows: Rows,
     size: Size,
     cursor: Cursor,
     cell: Cell,
@@ -282,7 +234,7 @@ impl Pane {
     ) -> Self {
         let mut pane = Self {
             region: RetainedRegion::new(),
-            rows: Vec::new(),
+            rows: Rows::default(),
             size: grid.size,
             cursor: grid.cursor,
             cell,
@@ -296,23 +248,19 @@ impl Pane {
     pub(crate) fn update(&mut self, grid: &RunGrid) {
         self.size = grid.size;
         self.cursor = grid.cursor;
-        self.rows.truncate(grid.rows.len());
-        if let Some(first) = grid.rows.first()
-            && let Some(shift) = self.rows.iter().position(|row| row.runs == *first)
-            && shift > 0
-            && (shift..self.rows.len()).all(|i| (self.placement)(i) == (self.placement)(i - shift))
-        {
-            self.rows.drain(..shift);
-        }
-        let split = self.image.is_some();
-        for (index, runs) in grid.rows.iter().enumerate() {
-            let make = || Row::new(runs, self.cell, (self.placement)(index), split);
-            match self.rows.get_mut(index) {
-                Some(row) if row.runs == *runs => {}
-                Some(row) => *row = make(),
-                None => self.rows.push(make()),
-            }
-        }
+        self.rows.patch(
+            grid,
+            None,
+            |from, to| (self.placement)(from) == (self.placement)(to),
+            |index, runs| {
+                draw_row(
+                    runs,
+                    self.cell,
+                    (self.placement)(index),
+                    self.image.is_some(),
+                )
+            },
+        );
         self.region.invalidate();
     }
 
@@ -334,29 +282,19 @@ impl Pane {
     pub(crate) fn draw(&self) -> El {
         let (w, h) = self.size();
         let (cw, ch) = (self.cell.width, self.cell.height);
-        let layer = |rows| {
-            grid(self.size.cols, cw, ch, rows)
-                .size(w, h)
-                .absolute(0.0, 0.0)
-        };
-        let mut pane = el().size(w, h).fill(Color::srgb(BACKGROUND));
-        if let Some((row, pixels)) = &self.image {
-            pane = pane
-                .child(layer(
-                    self.rows
-                        .iter()
-                        .filter_map(|row| row.fills.clone())
-                        .collect(),
-                ))
-                .child(
-                    el().absolute(23.0 * cw, f32::from(*row) * ch)
-                        .size(22.0 * cw, ch)
-                        .pixels(pixels),
-                );
-        }
-        pane = pane.child(layer(
-            self.rows.iter().map(|row| row.text.clone()).collect(),
-        ));
+        let image = self.image.as_ref().map(|(row, pixels)| {
+            el().absolute(23.0 * cw, f32::from(*row) * ch)
+                .size(22.0 * cw, ch)
+                .pixels(pixels)
+        });
+        let mut pane = self.rows.draw(
+            self.size.cols,
+            cw,
+            ch,
+            None,
+            el().size(w, h).fill(Color::srgb(BACKGROUND)),
+            image,
+        );
         if self.cursor.visible {
             pane = pane.child(
                 el().absolute(
