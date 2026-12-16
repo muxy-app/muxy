@@ -313,18 +313,30 @@ impl Button {
     }
 
     pub fn build(self, k: &Kit) -> El {
+        self.build_with_label(k, false)
+    }
+
+    pub fn build_on_card(self, k: &Kit) -> El {
+        self.build_with_label(k, true)
+    }
+
+    fn build_with_label(self, k: &Kit, card: bool) -> El {
         let size = match self.size {
             Size::Compact => ControlSize::Small,
             Size::Default => ControlSize::Regular,
             Size::Large => ControlSize::Large,
         };
         let selected = self.selected == Some(true);
-        let skin = self.kind.skin(k, selected);
+        let mut skin = self.kind.skin(k, selected);
         let m = k.ext::<Metrics>();
         let c = k.c;
         let ghost = self.kind == ButtonKind::Ghost;
         let hovered = matches!(self.state, State::Hover | State::Pressed);
         let primary = self.kind == ButtonKind::Primary && !selected;
+        if card && primary {
+            skin = skin.fill(c.bg_accent);
+        }
+        let fill = skin.fill;
         let ink = self.ink.unwrap_or(skin.ink);
         let opacity = if self.state == State::Busy { 0.0 } else { 1.0 };
         let content = |el: El| {
@@ -352,7 +364,11 @@ impl Button {
                 crate::Tooltip::new(self.name).build(button)
             }
             Content::Label(icon) => {
-                let label = content(Text::Button.truncated(k, self.name.as_str()).color(ink));
+                let mut label = Text::Button.truncated(k, self.name.as_str()).color(ink);
+                if card {
+                    label = label.font(m.popover_text(k.caption()));
+                }
+                let label = content(label);
                 let mut button = rune_kit::Button::new(self.name)
                     .skin(skin)
                     .control_size(size)
@@ -360,7 +376,12 @@ impl Button {
                 if let Some(icon) = icon {
                     button = button.leading(content(icon.sized(k.caption().size, ink)));
                 }
-                button.build(k).gap(k.ext::<Metrics>().space_6()).shrink()
+                let control = button.build(k).gap(m.space_6()).shrink();
+                if card {
+                    control.px(m.space_10() + m.stroke())
+                } else {
+                    control
+                }
             }
         };
         let control = match self.selected {
@@ -379,7 +400,7 @@ impl Button {
         }
         if !ghost && !selected {
             let fill = if primary {
-                c.bg_contrast.alpha(HOVER_OPACITY)
+                fill.alpha(HOVER_OPACITY)
             } else {
                 c.hover
             };

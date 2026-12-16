@@ -148,7 +148,7 @@ impl S {
         };
         let button = |kind, label, key| {
             Button::new(kind, label)
-                .build(k)
+                .build_on_card(k)
                 .key(key)
                 .preserve_focus_on_press(true)
         };

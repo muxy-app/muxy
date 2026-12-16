@@ -249,10 +249,10 @@ impl<S: 'static> OverlayStack<'_, S> {
             .center()
             .radius(k.radius.md)
             .fill(k.ext::<crate::theme::Colors>().accent_soft)
-            .child(Icon::Lightbulb.glyph(m.icon_xs(), k.c.text_accent));
+            .child(Icon::Lightbulb.glyph(m.icon_xs(), k.c.bg_accent));
         let heading = text(title)
             .font(Metrics::bold(m.space_10()))
-            .color(k.c.text_accent);
+            .color(k.c.bg_accent);
         let card = col()
             .key("tip-toast")
             .role("status")
@@ -268,7 +268,12 @@ impl<S: 'static> OverlayStack<'_, S> {
             .py(m.space_16() + m.stroke())
             .on_hover_change(hover)
             .child(row().center_y().gap(m.space_6()).child(bulb).child(heading))
-            .child(text(message).font(k.ty.body).color(k.c.text_base).wrap())
+            .child(
+                text(message)
+                    .font(m.popover_text(k.ty.body))
+                    .color(k.c.text_base)
+                    .wrap(),
+            )
             .child(
                 row()
                     .justify_end()
