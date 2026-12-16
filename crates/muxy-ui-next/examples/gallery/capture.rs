@@ -343,3 +343,45 @@ pub(super) fn forms(dir: &Path) -> Result<()> {
     rt.frame(0.35);
     capture(&mut rt, "Recording")
 }
+
+pub(super) fn lists(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let gpu = Gpu::try_new(Gpu::instance(), None)?;
+    let (w, h) = (SIZES[0].1, 524);
+    let mut rt = Runtime::new(
+        Gallery::new("Muxy", 0)?,
+        |s, cx| overlays::preview(s, cx, super::lists::samples, false),
+        (w.into(), h.into()),
+        Env::default(),
+    );
+    let mut capture = snapshots(&gpu, dir, w, h);
+    rt.frame(0.0);
+    let (x, y) = rt.find("Console").ok_or("Missing project")?;
+    rt.pointer_move(x, y);
+    rt.frame(0.35);
+    capture(&mut rt, "Right")?;
+    rt.pointer_down(x, y);
+    let (_, end) = rt.find("Server").ok_or("Missing drop target")?;
+    let end = end - rt.state.kit.ext::<Metrics>().space_8();
+    rt.pointer_move(x, end);
+    rt.frame(0.0);
+    rt.frame(0.1);
+    capture(&mut rt, "Drag")?;
+    rt.pointer_up(x, end);
+    rt.frame(0.35);
+    rt.click("session-0");
+    rt.key(Key::End.into());
+    rt.frame(0.0);
+    rt.frame(0.2);
+    capture(&mut rt, "Drop")?;
+    for (label, target) in [("Bottom", "main.rs"), ("Floating", "resize")] {
+        rt.click_by_role("tab", label);
+        rt.frame(0.0);
+        let (x, y) = rt.find(target).ok_or("Missing hover target")?;
+        rt.pointer_move(x, y);
+        rt.frame(0.0);
+        rt.frame(0.35);
+        capture(&mut rt, label)?;
+    }
+    Ok(())
+}

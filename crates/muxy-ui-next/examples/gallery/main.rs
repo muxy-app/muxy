@@ -1,5 +1,6 @@
 mod capture;
 mod forms;
+mod lists;
 mod overlays;
 
 use std::{env, error::Error, path::Path};
@@ -41,6 +42,7 @@ struct Gallery {
     size: usize,
     samples: overlays::Samples,
     forms: forms::Samples,
+    lists: lists::Samples,
     picker: SelectState,
     edits: [TextEdit; FIELDS.len()],
 }
@@ -56,6 +58,7 @@ impl Gallery {
             kit,
             samples: overlays::Samples::default(),
             forms: forms::Samples::new(),
+            lists: lists::Samples::default(),
             picker: SelectState::default(),
             edits,
         })
@@ -414,6 +417,7 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
         ("Overlays", overlays::samples(s, &mut stack)),
         ("Picker", overlays::picker(s, &mut stack)),
         ("Forms", forms::samples(s, &mut stack)),
+        ("Containers and lists", lists::samples(s, &mut stack)),
         ("Controls", controls(k)),
         ("Sizes and icons", sizes_and_icons(k)),
         ("Text input", inputs(s)),
@@ -431,8 +435,7 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
                 .w_full()
                 .gap(m.space_16())
                 .child(Divider::horizontal().build(k))
-                .child(Text::Heading.truncated(k, title))
-                .child(section),
+                .child(muxy_ui_next::section(k, title, section)),
         );
     }
     let viewport = col()
@@ -476,8 +479,9 @@ fn main() -> Result<()> {
             capture::overlays::<true>(Path::new(&dir))
         }
         (Some(flag), Some(dir), None) if flag == "--forms" => capture::forms(Path::new(&dir)),
+        (Some(flag), Some(dir), None) if flag == "--lists" => capture::lists(Path::new(&dir)),
         _ => Err(
-            "Usage: gallery [--render DIRECTORY | --overlays DIRECTORY | --picker DIRECTORY | --forms DIRECTORY]"
+            "Usage: gallery [--render DIRECTORY | --overlays DIRECTORY | --picker DIRECTORY | --forms DIRECTORY | --lists DIRECTORY]"
                 .into(),
         ),
     }
