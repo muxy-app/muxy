@@ -11,7 +11,7 @@ mod status;
 mod text;
 pub mod theme;
 
-pub use containers::{Panel, PanelPlacement};
+pub use containers::{Panel, PanelPlacement, card};
 pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, toggle};
 pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};
 pub use icon::Icon;

@@ -133,3 +133,13 @@ impl Panel {
         frame.child(grip)
     }
 }
+
+pub fn card(k: &Kit, name: &str, body: El) -> El {
+    rune_kit::Card::new()
+        .accent(k.c.border_strong)
+        .child(body)
+        .build(k)
+        .label(name)
+        .fill(k.c.layer_01)
+        .border(k.ext::<Metrics>().stroke(), k.c.border_muted)
+}
