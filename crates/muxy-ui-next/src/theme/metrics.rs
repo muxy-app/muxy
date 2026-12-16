@@ -4,8 +4,8 @@ use rune::{
 };
 use rune_kit::{
     ButtonMetrics, BySize, CheckboxColors, DialogMetrics, Elevation, FieldMetrics,
-    FocusRingMetrics, IconButtonMetrics, Kit, KitExt, PopupRowMetrics, Radius, SegmentedMetrics,
-    SwitchLook, SwitchMetrics,
+    FocusRingMetrics, IconButtonMetrics, KeybindMetrics, Kit, KitExt, PopupRowMetrics, Radius,
+    SegmentedMetrics, SwitchLook, SwitchMetrics,
 };
 
 use crate::Icon;
@@ -134,6 +134,16 @@ impl Metrics {
             radius: k.radius.md,
             focus_width: self.focus_width(),
             focus_offset: 0.0,
+        });
+        k.metrics.divider_thickness = Some(self.stroke());
+        k.metrics.keybind = Some(KeybindMetrics {
+            height: self.space_20(),
+            padding_x: self.space_4(),
+            radius: k.radius.sm,
+            border_width: self.stroke(),
+            label: k.caption(),
+            fill: Some(k.c.layer_02),
+            ..KeybindMetrics::kit(k)
         });
         k.metrics.segmented = Some(SegmentedMetrics {
             height: self.control(),

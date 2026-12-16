@@ -1,6 +1,7 @@
 mod controls;
 mod icon;
 mod input;
+mod keybinding;
 pub mod motion;
 mod text;
 pub mod theme;
@@ -8,7 +9,9 @@ pub mod theme;
 pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, toggle};
 pub use icon::Icon;
 pub use input::TextInput;
+pub use keybinding::keybinding;
 pub use muxy_core::tr;
+pub use rune_kit::Divider;
 pub use text::{Text, help_look};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
