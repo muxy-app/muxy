@@ -30,6 +30,8 @@ pub(super) fn button(s: &S, k: &Kit, id: Id, icon: Icon, label: impl Into<String
     );
     let mut button = if nav {
         Button::toolbar(k, icon, &name, m.space_22(), m.icon_sm()).hover_fill(k.c.hover.alpha(0.0))
+    } else if id == Id::ToggleAgentsPanel {
+        Button::toolbar(k, icon, &name, m.sidebar_item(), m.icon_sm())
     } else {
         Button::toolbar(k, icon, &name, m.control_medium(), m.icon_md())
     };

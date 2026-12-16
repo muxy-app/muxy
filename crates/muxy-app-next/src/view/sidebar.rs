@@ -105,6 +105,8 @@ pub(super) fn build(
             );
         if peek.open() {
             let card = panel(s, k, cx, stack, width)
+                .padding(m.stroke())
+                .pt(m.space_4() + m.stroke())
                 .key("sidebar")
                 .absolute(margin, margin)
                 .h((height - margin - margin).max(0.0))
@@ -220,10 +222,6 @@ fn agents_button(s: &S, k: &Kit, cx: &Cx<Desktop>) -> Option<El> {
             tr!("Agents"),
         )
         .key("agents-panel-button")
-        .size(
-            k.ext::<Metrics>().sidebar_item(),
-            k.ext::<Metrics>().sidebar_item(),
-        )
         .radius(k.radius.xl)
         .mb(k.ext::<Metrics>().space_4());
         return Some(marked(agents, s.agent_status(), k, cx));
@@ -244,7 +242,7 @@ fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> E
     let surface = k.ext::<Colors>().surface;
     let trigger = row()
         .items_center()
-        .grow(1.0)
+        .w_full()
         .min_w(0.0)
         .h(m.control_medium())
         .px(m.space_8())
@@ -278,7 +276,12 @@ fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> E
         .px(m.space_6())
         .gap(m.space_4())
         .w_full()
-        .child(menus::attach(s, stack, trigger, MenuTarget::Workspace))
+        .child(
+            menus::attach(s, stack, trigger, MenuTarget::Workspace)
+                .grow(1.0)
+                .flex_basis(0.0)
+                .min_w(0.0),
+        )
         .child(menus::attach(
             s,
             stack,
@@ -295,7 +298,6 @@ fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> E
 }
 
 fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, width: f32) -> El {
-    let m = *k.ext::<Metrics>();
     let a = &s.settings.appearance;
     let wide = a.sidebar_expanded;
     let focus = s.current_parent().filter(|_| a.sidebar_focus);
@@ -311,9 +313,6 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
             k.c.bg_base
         })
         .items_center();
-    if a.sidebar_auto_hide {
-        panel = panel.pt(m.space_4());
-    }
     if wide && a.sidebar_header_visible {
         let header = filter(s, k, stack, focus.is_some());
         panel = panel.child(header);
@@ -455,7 +454,7 @@ fn dock_frame(
 ) -> El {
     let m = k.ext::<Metrics>();
     let list_height = if count == 0 {
-        m.control()
+        m.space_13() + m.space_16()
     } else {
         let row_height = if compact {
             m.control_medium()
@@ -749,8 +748,8 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
             rows.push(
                 Text::Caption
                     .truncated(k, s.remote_label(id))
-                    .font(m.popover_text(k.caption()))
-                    .h(m.space_16())
+                    .font(m.popover_text(k.caption()).lh(m.space_13()))
+                    .h(m.space_13())
                     .color(k.c.text_faint)
                     .mx(m.space_4()),
             );
@@ -764,8 +763,10 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
     }
     let top = if wide && s.settings.appearance.sidebar_header_visible {
         m.space_10()
-    } else {
+    } else if wide {
         m.space_4()
+    } else {
+        m.space_3()
     };
     let list =
         col()
