@@ -53,8 +53,9 @@ pub struct PickerRow {
     pub title: String,
     pub keywords: String,
     pub badge: String,
+    pub detail: Option<String>,
     pub shortcut: Option<String>,
-    pub submenu: bool,
+    pub trailing_icon: Option<Icon>,
     pub icon: Option<Icon>,
     pub disabled: bool,
     pub current: bool,
@@ -101,15 +102,17 @@ impl PickerRow {
         if let Some(chord) = &self.shortcut {
             end.push_child(keybinding(k, chord));
         }
-        if self.submenu {
-            end.push_child(Icon::ChevronRight.build(k, Size::Compact, k.c.icon_muted));
+        if let Some(icon) = self.trailing_icon {
+            end.push_child(icon.build(k, Size::Compact, k.c.icon_muted));
         }
         if self.enabled()
             && let Some(trailing) = trailing
         {
             end.extend_children(trailing(k, self));
         }
-        option.description(&self.badge).trailing(end)
+        option
+            .description(self.detail.as_deref().unwrap_or(&self.badge))
+            .trailing(end)
     }
 }
 

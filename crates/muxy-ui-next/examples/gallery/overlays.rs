@@ -341,6 +341,7 @@ pub(super) fn picker(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
         let view = Picker {
             key: "projects",
             name: "Search projects",
+            max_rows: None,
             trailing: Some(Box::new(|k, item| {
                 let name = item.title.clone();
                 let action =
