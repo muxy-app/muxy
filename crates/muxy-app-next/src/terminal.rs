@@ -470,11 +470,7 @@ pub(crate) fn pane(
                 tx,
             );
         });
-    let alpha = opts.background_opacity.unwrap_or(1.0);
-    let mut host = host
-        .fill(appearance.palette.background.alpha(alpha))
-        .child(measure);
-    host = crate::state::mouse::bind(host, win, id, cell).role("group");
+    let mut host = crate::state::mouse::bind(host.child(measure), win, id, cell).role("group");
     if let Some(paint) = d.paint.get(&(win, id)) {
         let frame = d
             .model

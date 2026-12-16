@@ -29,6 +29,14 @@ use crate::state::{
 };
 use crate::terminal;
 
+fn backdrop(s: &S, k: &Kit) -> rune::Color {
+    let options = &s.terminal.options;
+    let background = options
+        .background
+        .map_or(k.c.surface_base, rune::Color::srgb);
+    background.alpha(options.background_opacity.unwrap_or(background.a))
+}
+
 pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let a = &d.model.settings.appearance;
     let m = Metrics::new(a.interface_size.multiplier());
@@ -38,10 +46,8 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let mut root = motion::root(col(), cx, false)
         .key(crate::desktop::MAIN)
         .w_full()
-        .h_full();
-    if d.model.main_tab().is_none() {
-        root = root.fill(k.c.bg_base);
-    }
+        .h_full()
+        .fill(backdrop(&d.model, k));
     cx.help_look(help_look(k));
     cx.set_titlebar(m.titlebar(cx.env().scale));
     cx.caption_color(k.c.text_base);
@@ -224,9 +230,6 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
     let win = Win::key(cx.window_key());
     let ui = d.model.windows.get(&win);
     let animated = ui.is_some_and(|ui| ui.animate_split == Some(tab.id));
-    let settling = ui
-        .and_then(|ui| ui.settle_pane)
-        .is_some_and(|p| tab.layout.contains(p));
     let pane = |id| {
         let mut host = col()
             .key(format!("pane-{id}"))
@@ -260,8 +263,10 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                         (Icon::Globe, tr!("Browser"))
                     }
                 };
+                if !terminal {
+                    host = host.fill(k.c.bg_base);
+                }
                 host = host
-                    .fill(k.c.bg_base)
                     .role("group")
                     .label(name)
                     .child(ContentState::Empty(icon).build(k, name, status, None));
@@ -296,8 +301,8 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
         .role("tabpanel")
         .label(tab.title(d.model.state.shown_pane(tab)))
         .clip_rounded(0.0);
-    let root = if (animated || settling) && d.model.terminal.options.background_opacity.is_none() {
-        root.fill(k.c.bg_base)
+    let root = if tab.floating() {
+        root.fill(backdrop(&d.model, k))
     } else {
         root
     };
@@ -315,7 +320,6 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
             .w_full()
             .h_full()
             .padding(m.space_12())
-            .fill(k.c.bg_base)
             .child(zoom);
     }
     splits::tree(root, owner, &tab.layout, k, cx, pane)

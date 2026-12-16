@@ -66,7 +66,7 @@ pub(super) fn frame(
             .motion_snaps();
     }
     let colors = d.paint.get(&(win, id)).map_or(
-        [k.c.bg_base, k.c.text_base],
+        [super::backdrop(&d.model, k), k.c.text_base],
         terminal::PanePaint::header_colors,
     );
     let mut body = col().w_full().h_full().instant_changes();
@@ -130,6 +130,23 @@ fn space(top: bool, tab: &Tab, id: PaneId) -> El {
     }
 }
 
+fn header_row(bg: Color, backdrop: Color) -> El {
+    if bg.alpha(backdrop.a) == backdrop {
+        return row();
+    }
+    if backdrop.a >= 1.0 {
+        return row().fill(bg);
+    }
+    row().child(
+        rune::el()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .fill(bg)
+            .blend_mode(rune::BlendMode::SrcAtop),
+    )
+}
+
 fn header(
     s: &S,
     k: &Kit,
@@ -146,7 +163,7 @@ fn header(
     let split = tab.panes.len() > 1;
     let closable = !tab.pinned || split || tab.detached();
     let zoomed = tab.zoomed == Some(id);
-    let bg = bg.alpha(s.terminal.options.background_opacity.unwrap_or(bg.a));
+    let backdrop = super::backdrop(s, k);
     let ink = if focused {
         ink
     } else {
@@ -172,7 +189,7 @@ fn header(
                 .as_ref()
                 .map(|w| (w.id, w.floating().map(|f| f.scope == FloatScope::Project))),
         ),
-        [bg, ink, k.c.text_accent, k.c.text_muted],
+        [bg, backdrop, ink, k.c.text_accent, k.c.text_muted],
         [m.multiplier(), left, right].map(f32::to_bits),
         muxy_core::l10n::language()
             .as_ref()
@@ -218,10 +235,9 @@ fn header(
         if !focused {
             actions = actions.group_opacity(0.0, 1.0);
         }
-        row()
+        header_row(bg, backdrop)
             .w_full()
             .h(m.control_large())
-            .fill(bg)
             .pl(left)
             .pr(right)
             .items_center()
