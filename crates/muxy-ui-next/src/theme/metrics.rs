@@ -90,6 +90,10 @@ impl Metrics {
         focus_width = 2.0;
     }
 
+    pub const fn picker_height(self) -> f32 {
+        self.control() * 8.0
+    }
+
     pub const fn title(self) -> TextStyle {
         TextStyle::new(self.scaled(15.0), type_::TITLE.weight).lh(self.space_20())
     }

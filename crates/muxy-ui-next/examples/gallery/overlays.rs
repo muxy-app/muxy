@@ -1,8 +1,8 @@
 use muxy_ui_next::{
-    Button, ButtonKind, Dialog, DialogAnswer, DialogState, Icon, Menu,
+    Button, ButtonKind, ContentState, Dialog, DialogAnswer, DialogState, Icon, Menu,
     MenuEntry::{Heading, Item, Separator},
-    MenuItem, MenuMark, MenuState, OverlayStack, Placement, Popover, Status, Text, Toast,
-    ToastRegion, motion,
+    MenuItem, MenuMark, MenuState, OverlayStack, Picker, PickerRow, PickerTab, Placement, Popover,
+    Size, Status, Text, Toast, ToastRegion, motion,
     theme::Metrics,
 };
 use rune::{Cx, El, col, row};
@@ -12,6 +12,8 @@ use super::Gallery;
 #[derive(Default)]
 pub(super) struct Samples {
     popover: Option<Placement>,
+    projects: muxy_ui_next::PickerState,
+    picking: Option<&'static str>,
     dialog: DialogState<Gallery>,
     pub(super) parent: Option<(rune::WindowHandle, rune::AppHandle<Gallery>)>,
     name: String,
@@ -36,6 +38,7 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
             .on_press(move |s: &mut Gallery| s.samples.popover = Some(side));
         let popup = (s.samples.popover == Some(side)).then(|| Popover {
             name: "Current project",
+            width: None,
             placement: side,
             boundary: Some("samples"),
             body: col()
@@ -68,18 +71,22 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     )
 }
 
-pub(super) fn preview(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
+pub(super) fn preview<const PICKER: bool>(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
     let k = &s.kit;
     cx.help_look(muxy_ui_next::help_look(k));
     let root = motion::root(col(), cx, false)
         .key("samples")
         .w_full()
         .h_full()
-        .center()
+        .items_center()
         .padding(k.ext::<Metrics>().space_32())
         .fill(k.c.bg_base);
     let mut stack = OverlayStack::new(k, cx);
-    let bar = samples(s, &mut stack);
+    let (root, bar) = if PICKER {
+        (root, picker(s, &mut stack))
+    } else {
+        (root.center(), samples(s, &mut stack))
+    };
     stack.mount(root.child(bar))
 }
 
@@ -282,4 +289,95 @@ fn dialogs(s: &Gallery, stack: &mut OverlayStack<Gallery>, bar: &mut El) {
         |s| &mut s.samples.dialog,
         body,
     );
+}
+
+fn projects(s: &mut Gallery, key: &'static str) {
+    use ContentState::{Error, Loading};
+    s.samples.picking = Some(key);
+    let picker = &mut s.samples.projects;
+    picker.multiple = true;
+    picker.tab = PickerTab::Focus;
+    picker.set_query("");
+    let recent = ["Recent", "Muxy", "Metrics", "Archive"];
+    let more = ["More", "Muxy docs", "Matrix", "Web", "CLI"];
+    let rows = recent.into_iter().chain(more).map(|name| PickerRow {
+        heading: matches!(name, "Recent" | "More"),
+        disabled: name == "Archive",
+        ..PickerRow::new(name, name)
+    });
+    picker.set_rows(rows.collect());
+    let (state, title, message) = match key {
+        "Loading" => (Loading, "Loading projects", "Connecting to server…"),
+        "Error" => (Error, "Couldn’t load projects", "Server offline"),
+        _ => return,
+    };
+    picker.status = Some((state, title.into(), message.into()));
+}
+
+pub(super) fn picker(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
+    fn access(s: &mut Gallery) -> &mut muxy_ui_next::PickerState {
+        &mut s.samples.projects
+    }
+    let k = &s.kit;
+    let m = k.ext::<Metrics>();
+    let state = &s.samples.projects;
+    let close = |s: &mut Gallery| s.samples.picking = None;
+    let panel = || {
+        let count = format!("{} selected", state.selected().len());
+        let done = Button::new(ButtonKind::Primary, "Done")
+            .build(k)
+            .tab_always(true)
+            .press_on_return()
+            .on_press(close);
+        let label = Text::Label.truncated(k, count).color(k.c.text_muted);
+        let footer = row()
+            .w_full()
+            .justify_between()
+            .center_y()
+            .child(label)
+            .child(done);
+        let view = Picker {
+            key: "projects",
+            name: "Search projects",
+            trailing: Some(Box::new(|k, item| {
+                let name = item.title.clone();
+                let action =
+                    Button::icon_only(ButtonKind::Ghost, Icon::Filter, format!("Filter to {name}"));
+                let button = action.size(Size::Compact).build(k);
+                let button = button.tab_always(true).press_on_return();
+                Some(button.on_press(move |s: &mut Gallery, tx: &mut rune::Tx| {
+                    s.samples.projects.set_query(&name);
+                    tx.focus("projects-query", false);
+                }))
+            })),
+            preview: state.active().map(|item| {
+                let path = format!("~/Projects/{}", item.title);
+                col()
+                    .w(m.menu_width())
+                    .padding(m.space_12())
+                    .gap(m.space_8())
+                    .fill(k.c.layer_02)
+                    .radius(k.radius.md)
+                    .child(Icon::FolderOpen.build(k, Size::Large, k.c.text_accent))
+                    .child(Text::Title.truncated(k, &item.title))
+                    .child(Text::Mono.truncated(k, path).color(k.c.text_muted))
+            }),
+            footer: Some(footer),
+        };
+        Popover {
+            name: view.name,
+            placement: Placement::Bottom,
+            boundary: None,
+            width: Some(m.dialog_width()),
+            body: view.build(k, state, access, |_, _, _| {}),
+        }
+    };
+    let triggers = ["Projects", "Loading", "Error"].map(|key| {
+        let button = Button::new(ButtonKind::Secondary, key)
+            .build(k)
+            .on_press(move |s: &mut Gallery| projects(s, key));
+        let popup = (s.samples.picking == Some(key)).then(panel);
+        stack.popover(key, button, popup, move |s, _| close(s))
+    });
+    row().gap(m.space_8()).children(triggers)
 }

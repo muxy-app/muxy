@@ -409,6 +409,7 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
     let mut stack = muxy_ui_next::OverlayStack::new(k, cx);
     for (title, section) in [
         ("Overlays", overlays::samples(s, &mut stack)),
+        ("Picker", overlays::picker(s, &mut stack)),
         ("Controls", controls(k)),
         ("Sizes and icons", sizes_and_icons(k)),
         ("Text input", inputs(s)),
@@ -464,7 +465,15 @@ fn main() -> Result<()> {
             Ok(())
         }
         (Some(flag), Some(dir), None) if flag == "--render" => capture::render(Path::new(&dir)),
-        (Some(flag), Some(dir), None) if flag == "--overlays" => capture::overlays(Path::new(&dir)),
-        _ => Err("Usage: gallery [--render DIRECTORY | --overlays DIRECTORY]".into()),
+        (Some(flag), Some(dir), None) if flag == "--overlays" => {
+            capture::overlays::<false>(Path::new(&dir))
+        }
+        (Some(flag), Some(dir), None) if flag == "--picker" => {
+            capture::overlays::<true>(Path::new(&dir))
+        }
+        _ => Err(
+            "Usage: gallery [--render DIRECTORY | --overlays DIRECTORY | --picker DIRECTORY]"
+                .into(),
+        ),
     }
 }

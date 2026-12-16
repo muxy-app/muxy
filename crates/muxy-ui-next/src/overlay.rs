@@ -23,6 +23,7 @@ pub struct Popover<'a> {
     pub name: &'a str,
     pub placement: Placement,
     pub boundary: Option<&'a str>,
+    pub width: Option<f32>,
     pub body: El,
 }
 
@@ -80,6 +81,9 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
             .padding(m.space_12())
             .open(true)
             .child(p.body);
+        if let Some(width) = p.width {
+            popup = popup.width(width);
+        }
         if let Some(boundary) = p.boundary {
             popup = popup.boundary(boundary);
         }

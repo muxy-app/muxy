@@ -204,28 +204,33 @@ fn strips(dir: &Path, gpu: &Gpu) -> Result<()> {
     save(gpu, &mut rt, w, h, &dir.join("motion.png"))
 }
 
-pub(super) fn overlays(dir: &Path) -> Result<()> {
+pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
     let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 * 3 / 4);
-    for key in [
-        "Below",
-        "Above",
-        "Left",
-        "Menu",
-        "Right-click",
-        "Tooltip",
-        "Toasts",
-        "Alert",
-        "Confirm",
-        "Danger",
-        "Form",
-        "System",
-    ] {
+    let keys: &[&str] = if PICKER {
+        &["Projects", "Loading", "Error"]
+    } else {
+        &[
+            "Below",
+            "Above",
+            "Left",
+            "Menu",
+            "Right-click",
+            "Tooltip",
+            "Toasts",
+            "Alert",
+            "Confirm",
+            "Danger",
+            "Form",
+            "System",
+        ]
+    };
+    for &key in keys {
         let state = Gallery::new("Muxy", 0)?;
         let mut rt = Runtime::new(
             state,
-            super::overlays::preview,
+            super::overlays::preview::<PICKER>,
             (w.into(), h.into()),
             Env::default(),
         );
@@ -264,6 +269,19 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
             )
         };
         capture(&mut rt, key)?;
+        if key == "Projects" {
+            rt.key(Key::Enter.into());
+            rt.key(Key::Down.into());
+            rt.key(Key::Enter.into());
+            rt.frame(0.0);
+            capture(&mut rt, "Selected")?;
+            for (query, name) in [("mx", "Matches"), ("z", "Empty")] {
+                rt.paste(query);
+                rt.frame(0.0);
+                rt.frame(0.35);
+                capture(&mut rt, name)?;
+            }
+        }
         if key == "Toasts" {
             rt.frame(motion::NOTICE_TIMEOUT.as_secs_f64());
             rt.frame(0.35);

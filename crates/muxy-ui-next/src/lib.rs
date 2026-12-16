@@ -4,6 +4,7 @@ mod input;
 mod keybinding;
 pub mod motion;
 mod overlay;
+mod picker;
 mod status;
 mod text;
 pub mod theme;
@@ -17,6 +18,7 @@ pub use overlay::{
     Dialog, DialogAnswer, DialogButton, DialogState, DialogStyle, Menu, MenuEntry, MenuItem,
     MenuMark, MenuState, OverlayStack, Popover, Toast, ToastRegion, in_window_popup_menus,
 };
+pub use picker::{Picker, PickerEvent, PickerFilter, PickerRow, PickerState, PickerTab};
 pub use rune_kit::{Divider, Placement};
 pub use status::{ContentState, Status};
 pub use text::{Text, Tooltip, help_look};

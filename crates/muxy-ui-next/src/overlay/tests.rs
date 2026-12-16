@@ -30,6 +30,7 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
     if !s.removed {
         let popover = s.open.then(|| Popover {
             name: "Details",
+            width: None,
             placement: Placement::Bottom,
             boundary: None,
             body: button("More")

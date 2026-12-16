@@ -78,6 +78,14 @@ impl<S: 'static> TextInput<S> {
         self
     }
 
+    pub(crate) fn suggestions(mut self, active: Option<String>) -> Self {
+        self.input = self
+            .input
+            .auto_complete(rune::AutoComplete::List)
+            .active_descendant(active);
+        self
+    }
+
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
         self
