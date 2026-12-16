@@ -240,6 +240,7 @@ fn transact(
 fn update(s: &mut S, msg: Msg) -> Effects {
     let mut out = Vec::new();
     let changed = reduce(s, msg, &mut out);
+    s.sync_tab_dialog(&mut out);
     sync_pane_focus(s, &changed, &mut out);
     s.sync_paths(&mut out);
     s.sync_blink(&mut out);
@@ -279,7 +280,11 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
 fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     let focus = matches!(
         msg,
-        Msg::Start | Msg::Project(..) | Msg::Answer(..) | Msg::Boot(..)
+        Msg::Start
+            | Msg::Project(..)
+            | Msg::Answer(..)
+            | Msg::Boot(..)
+            | Msg::Tab(_, tabs::TabCmd::Rename(_))
     );
     match msg {
         Msg::Start => {

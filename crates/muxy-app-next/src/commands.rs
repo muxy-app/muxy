@@ -293,6 +293,7 @@ impl Command {
                 let panes = s.command_tab(win)?.layout.leaves();
                 TabCmd::Focus(cycle(&panes, pane()?, id == I::FocusNextPane)?)
             }
+            I::RenameTab => TabCmd::Rename(tab()?),
             I::ResetTabTitle => TabCmd::Title(tab()?, None),
             I::ToggleTabPin => TabCmd::Pin(tab()?),
             I::CloseOtherTabs => TabCmd::CloseAround(tab()?, TabCloseScope::Other),

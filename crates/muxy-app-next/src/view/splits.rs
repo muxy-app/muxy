@@ -10,7 +10,7 @@ pub(super) fn tree<L: Copy>(
     layout: &Layout<L>,
     k: &Kit,
     cx: &Cx<Desktop>,
-    leaf: impl Fn(L) -> El,
+    mut leaf: impl FnMut(L) -> El,
 ) -> El {
     let key = owner.key();
     let mut root = root.key(key.clone()).w_full().h_full();
@@ -28,7 +28,7 @@ pub(super) fn tree<L: Copy>(
         grips: Vec::new(),
         path: Vec::new(),
     };
-    tree.place(layout, [0.0, 0.0, width, height], &leaf);
+    tree.place(layout, [0.0, 0.0, width, height], &mut leaf);
     for child in tree.panes.into_iter().chain(tree.grips) {
         root = root.child(child);
     }
@@ -45,7 +45,12 @@ struct Tree<'a> {
 }
 
 impl Tree<'_> {
-    fn place<L: Copy>(&mut self, layout: &Layout<L>, bounds: [f32; 4], leaf: &impl Fn(L) -> El) {
+    fn place<L: Copy>(
+        &mut self,
+        layout: &Layout<L>,
+        bounds: [f32; 4],
+        leaf: &mut impl FnMut(L) -> El,
+    ) {
         match layout {
             Layout::Leaf(id) => {
                 let [x, y, w, h] = bounds;

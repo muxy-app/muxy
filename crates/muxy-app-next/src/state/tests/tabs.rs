@@ -284,3 +284,87 @@ fn numbered_and_reverse_navigation_reach_scrolled_tabs() {
     h.frame(Duration::ZERO);
     assert_eq!(h.rt.state.model.main_tab().expect("next").id, ids[0]);
 }
+
+fn choose(h: &mut Headless, tab: TabId, action: &str) {
+    let (x, y) = h.rt.find(&format!("tab-cell-{tab}")).expect("tab");
+    h.rt.secondary_down(x, y);
+    h.rt.secondary_up(x, y);
+    h.frame(Duration::from_millis(350));
+    h.click(action);
+    h.frame(Duration::from_millis(350));
+}
+
+#[test]
+fn menu_edits_its_background_tab_and_scoped_close_skips_pins() {
+    let (h, [a, b, c]) = fixture();
+    let mut h = window(h);
+    choose(&mut h, b, "rename");
+    h.rt.paste("build");
+    h.key(Key::Enter.into());
+    h.frame(Duration::from_millis(350));
+    let state = &h.rt.state.model;
+    assert_eq!(state.main_tab().expect("active").id, c);
+    assert!(
+        state.state.current_project().expect("home").tabs[1]
+            .custom_title
+            .as_ref()
+            .is_some_and(|t| t.contains("build"))
+    );
+    choose(&mut h, b, "reset");
+    assert!(
+        h.rt.state.model.state.current_project().expect("home").tabs[1]
+            .custom_title
+            .is_none()
+    );
+    choose(&mut h, b, "pin");
+    middle(&mut h, b);
+    assert_eq!(order(&h), [b, a, c]);
+    choose(&mut h, a, "new-right");
+    assert_eq!(order(&h).len(), 4);
+    choose(&mut h, a, "others");
+    assert_eq!(order(&h), [b, a]);
+}
+
+#[test]
+fn bulk_close_asks_once_and_cancel_preserves_all_running_sessions() {
+    for confirm in [false, true] {
+        let (mut s, _) = terminal();
+        let project = s.current_project_id().expect("home");
+        for id in 43..=44 {
+            s.open_terminal_tab(project).expect("tab");
+            let pane = active(&s);
+            bind(&mut s, pane, id);
+        }
+        let keep = s.open_terminal_tab(project).expect("tab");
+        let mut h = ready(s, &[42, 43, 44]);
+        h.tab(TabCmd::CloseAround(
+            keep,
+            muxy_app_core::TabCloseScope::Other,
+        ));
+        h.check_running();
+        let mut h = window(h);
+        h.click(if confirm {
+            "tab-dialog-action-0"
+        } else {
+            "tab-dialog-action-1"
+        });
+        h.frame(Duration::from_millis(350));
+        assert!(h.rt.state.model.close_request.is_none());
+        assert_eq!(order(&h).len(), if confirm { 1 } else { 4 });
+        assert_eq!(h.rt.state.model.main_tab().expect("active").id, keep);
+    }
+}
+
+#[test]
+fn tab_edits_and_bulk_close_roll_back_when_saving_fails() {
+    let (mut h, [a, b, _]) = fixture();
+    let previous = h.desktop.model.state.clone();
+    for cmd in [
+        TabCmd::Pin(a),
+        TabCmd::CloseAround(b, muxy_app_core::TabCloseScope::Other),
+    ] {
+        h.fail_next_save();
+        h.tab(cmd);
+        assert_eq!(h.desktop.model.state, previous);
+    }
+}

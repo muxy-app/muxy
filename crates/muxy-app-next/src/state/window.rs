@@ -37,6 +37,10 @@ pub(super) struct CloseRequest {
 pub(crate) struct WindowUi {
     pub(crate) animate_split: Option<TabId>,
     pub(crate) terminal: crate::terminal::WindowStyle,
+    pub(crate) menu_tab: Option<TabId>,
+    pub(crate) tab_menu: muxy_ui_next::MenuState,
+    pub(crate) tab_dialog: DialogState<Desktop>,
+    pub(super) presented_tab: Option<DialogId>,
     pub(crate) background: DialogState<Desktop>,
     pub(crate) popup: Option<rune::PopupMenuRequest>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],

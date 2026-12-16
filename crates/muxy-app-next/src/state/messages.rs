@@ -238,8 +238,8 @@ pub(crate) enum ProjectCmd {
 }
 
 #[allow(dead_code, reason = "Answered by the workspace prompts")]
-#[derive(Clone, Copy)]
 pub(crate) enum Answer {
+    Name(String),
     Confirm,
     Cancel,
     Restore(usize),

@@ -11,7 +11,13 @@ use super::{
     Tab, TabCmd, Text, Win, activity, dispatch, row, tr,
 };
 
-pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, group: Option<&TabGroup>) -> El {
+pub(super) fn build(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    group: Option<&TabGroup>,
+    stack: &mut super::OverlayStack<Desktop>,
+) -> El {
     let m = k.ext::<Metrics>();
     let key = group.map_or_else(
         || "tab-strip".to_owned(),
@@ -55,7 +61,12 @@ pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, group: Option<&TabGroup>) 
         .scroll_x()
         .scroll_x_wheel(true);
     for tab in tabs {
-        list.push_child(cell_view(s, k, cx, tab, cell, Some(tab.id) == selected));
+        let slot =
+            row()
+                .w(cell)
+                .h_full()
+                .child(cell_view(s, k, cx, tab, cell, Some(tab.id) == selected));
+        list.push_child(super::tab_menu::attach(s, project, tab, slot, stack));
     }
     let anchor = group.and_then(|g| g.tabs().last()).copied();
     let mut help = Tooltip::new(tr!("New Tab"));
@@ -76,9 +87,9 @@ pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, group: Option<&TabGroup>) 
     root.child(help.build(plus).mx(m.space_4()))
 }
 
-fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
+pub(super) fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
     dispatch(d, Msg::Tab(Win::Main, cmd), tx);
-    if let Some(pane) = d.model.active(Win::Main) {
+    if let Some(pane) = d.model.windows[&Win::Main].focused_pane() {
         tx.focus(format!("pane-{pane}"), false);
     }
 }

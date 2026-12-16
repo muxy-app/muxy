@@ -2,6 +2,7 @@ mod activity;
 mod pane_header;
 mod splits;
 mod status_bar;
+mod tab_menu;
 mod tab_strip;
 
 use muxy_app_core::{
@@ -65,7 +66,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .h(m.control_large())
         .pl((insets.leading - width).max(0.0))
         .pr(insets.trailing)
-        .child(tab_strip::build(&d.model, k, cx, None));
+        .child(tab_strip::build(&d.model, k, cx, None, &mut stack));
     let mut body = col()
         .grow(1.0)
         .min_w(0.0)
@@ -95,7 +96,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if let Some(space) = d.model.state.active_workspace() {
         content = content.role("region").label(space.name.clone());
     }
-    body = body.child(content.child(workspace(d, k, cx)));
+    body = body.child(content.child(workspace(d, k, cx, &mut stack)));
     d.model.path_popup(k, &mut stack);
     if a.status_bar_visible {
         body = body
@@ -108,6 +109,12 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
                 d.model.windows.entry(Win::Main).or_default().popup = None;
             });
         }
+        stack.dialog(
+            "tab-dialog",
+            &ui.tab_dialog,
+            |d| &mut d.model.windows.entry(Win::Main).or_default().tab_dialog,
+            None,
+        );
         stack.dialog(
             "background-stop",
             &ui.background,
@@ -136,7 +143,7 @@ fn sidebar_width(a: &Appearance, m: Metrics) -> f32 {
     }
 }
 
-fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El {
+fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
     let s = &d.model;
     let Some(project) = s.state.current_project() else {
         let buttons = row()
@@ -188,7 +195,7 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El {
                     .find(|t| t.id == group.selected())
                     .map_or_else(col, |tab| {
                         col()
-                            .child(tab_strip::build(s, k, cx, Some(group)))
+                            .child(tab_strip::build(s, k, cx, Some(group), stack))
                             .child(tab_view(d, k, tab, cx).min_h(0.0).grow(1.0).flex_basis(0.0))
                     })
             },

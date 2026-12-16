@@ -45,6 +45,8 @@ pub(crate) enum TabCmd {
     Cycle(bool),
     Move(TabId, TabId),
     Pin(TabId),
+    Rename(TabId),
+    Color(TabId, Option<muxy_app_core::Color>),
     Title(TabId, Option<String>),
     Close(TabId),
     CloseAround(TabId, TabCloseScope),
@@ -128,6 +130,14 @@ impl S {
                 }
             }
             Open(t) => self.open(t, None, out),
+            TabCmd::Rename(id) => {
+                if let Some(tab) =
+                    tab_project(&self.state, id).and_then(|p| p.tabs.iter().find(|t| t.id == id))
+                {
+                    let title = tab.title(self.state.shown_pane(tab)).to_owned();
+                    self.ask(win, super::projects::Prompt::Rename(id, title));
+                }
+            }
             Close(t) => self.begin_close(win, vec![t], None, None, out),
             CloseAround(t, scope) => {
                 if let Some(p) = tab_project(&self.state, t) {
@@ -282,6 +292,7 @@ impl S {
                 Zoom(id) => s.toggle_zoom(id),
                 Equalize(id) => s.equalize_splits(id),
                 Pin(t) => s.toggle_tab_pin(t),
+                TabCmd::Color(t, color) => s.set_tab_color(t, color),
                 Title(t, title) => s.set_tab_title(t, title),
                 Resize(edge) if let Some(p) = pane => s.resize_pane(p, edge, 0.05).map(drop),
                 DropPane(id, target, None) => s.move_pane(id, target, None),

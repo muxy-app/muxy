@@ -10,6 +10,7 @@ use super::window::DialogId;
 use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
+    Rename(muxy_app_core::TabId, String),
     Close,
     Create(PathBuf),
     Remove(ProjectId),
@@ -224,6 +225,13 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
+            (Prompt::Rename(id, _), Answer::Name(name)) => {
+                self.tab_command(
+                    win,
+                    super::tabs::TabCmd::Title(id, Some(name.trim().to_owned())),
+                    out,
+                );
+            }
             (Prompt::Create(path), Answer::Confirm) => {
                 out.push(Effect::CreateFolder(win, path));
             }

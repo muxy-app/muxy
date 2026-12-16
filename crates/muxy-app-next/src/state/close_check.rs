@@ -134,3 +134,104 @@ impl S {
         }
     }
 }
+
+impl CloseRequest {
+    fn confirmation(&self) -> muxy_ui_next::Dialog {
+        let (title, message, action) = if self.restart.is_some() {
+            (
+                tr!("Restart Terminal?"),
+                tr!("A process is still running in this pane.\nRestarting the terminal ends it."),
+                tr!("Restart"),
+            )
+        } else if self.tabs.len() > 1 {
+            (
+                tr!("Close Tabs?"),
+                tr!(
+                    "A process is still running in these tabs.\nAre you sure you want to close them?"
+                ),
+                tr!("Close"),
+            )
+        } else if !self.whole_tab {
+            (
+                tr!("Close Pane?"),
+                tr!("A process is still running in this pane.\nAre you sure you want to close it?"),
+                tr!("Close"),
+            )
+        } else {
+            (
+                tr!("Close Tab?"),
+                tr!("A process is still running in this tab.\nAre you sure you want to close it?"),
+                tr!("Close"),
+            )
+        };
+        let mut dialog =
+            muxy_ui_next::Dialog::confirm(title, message, action, tr!("Cancel")).danger();
+        dialog.checkbox = Some(tr!("Don't ask again").into_owned());
+        dialog
+    }
+}
+
+impl S {
+    pub(super) fn sync_tab_dialog(&mut self, out: &mut Effects) {
+        use super::{EditError, Effect, Msg, messages::Answer};
+        use crate::desktop::dispatch;
+        use muxy_ui_next::{Dialog, DialogAnswer};
+        let win = Win::Main;
+        let Some(ui) = self.windows.get_mut(&win) else {
+            return;
+        };
+        let front = ui.prompts.front();
+        if ui.presented_tab == front.map(|(key, _)| *key) || ui.background.is_open() {
+            return;
+        }
+        if ui.presented_tab.take().is_some() {
+            ui.tab_dialog = Default::default();
+        }
+        let Some(&(key, ref prompt)) = front else {
+            return;
+        };
+        let dialog = match prompt {
+            Prompt::Rename(_, title) => {
+                let mut form = Dialog::form(tr!("Rename Tab"), tr!("Save"), tr!("Cancel"));
+                form.input = Some((title.clone(), String::new()));
+                out.push(Effect::FocusField("tab-dialog-input".into()));
+                form
+            }
+            Prompt::Close => {
+                let Some(r) = self
+                    .close_request
+                    .as_ref()
+                    .filter(|r| r.dialog == Some(key))
+                else {
+                    return;
+                };
+                r.confirmation()
+            }
+            _ => return,
+        };
+        ui.presented_tab = Some(key);
+        if let Err(error) = ui.tab_dialog.open(dialog, move |d, answer, tx| {
+            let reply = match answer {
+                DialogAnswer::Chosen {
+                    input: Some(name), ..
+                } => Answer::Name(name),
+                DialogAnswer::Chosen { checked, .. } => {
+                    if checked
+                        && let Err(error) = d.model.settings.set_confirm_running_process(
+                            false,
+                            &d.runner.state_path.with_file_name("settings.toml"),
+                        )
+                    {
+                        dispatch(d, Msg::EditFailed(EditError::Change(error.to_string())), tx);
+                    }
+                    Answer::Confirm
+                }
+                DialogAnswer::Cancelled => Answer::Cancel,
+            };
+            dispatch(d, Msg::Answer(win, key, reply), tx);
+        }) {
+            out.push(Msg::Answer(win, key, Answer::Cancel).dispatch());
+            self.fail(error, out);
+        }
+    }
+}
