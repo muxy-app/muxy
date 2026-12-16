@@ -257,6 +257,8 @@ impl S {
                     {
                         out.push(select(id));
                     }
+                } else {
+                    self.scan(id, out);
                 }
             }
             Action::Expand(id) if !previous.sidebar_expanded => {

@@ -29,6 +29,7 @@ pub(crate) enum Msg {
     Remember(Win),
     FileRule(Option<String>, muxy_app_core::opener::FileRule),
     RetryPr,
+    Scanned(Epoch, ProjectId, Vec<super::worktrees::Child>),
     Layouts(ProjectId),
     Layout(Option<muxy_ui_next::PickerEvent>),
     Route(String),

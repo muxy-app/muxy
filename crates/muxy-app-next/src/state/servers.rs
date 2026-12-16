@@ -238,6 +238,7 @@ impl S {
         server.sessions_revision = 0;
         server.last_channel = 0;
         server.names_asked.clear();
+        server.catalog.scans.clear();
         server.catalog.replaying = false;
         server.catalog.pending = false;
         server.catalog.identified = false;

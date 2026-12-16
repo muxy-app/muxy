@@ -42,6 +42,7 @@ mod socket;
 pub(crate) mod tabs;
 pub(crate) mod timers;
 pub(crate) mod window;
+mod worktrees;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -163,6 +164,7 @@ pub(crate) struct Problems {
 
 #[derive(Default)]
 struct Catalog {
+    scans: HashMap<ProjectId, bool>,
     pending: bool,
     dirty: u64,
     identified: bool,
@@ -402,6 +404,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     let focus = changes_focus(&msg);
     match msg {
         Msg::Start => start(s, out),
+        Msg::Scanned(epoch, root, prune) => s.scanned(epoch, root, prune, out),
         Msg::RetryPr => s.retry_pr(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
         Msg::Route(name) => s.placeholder(name, out),

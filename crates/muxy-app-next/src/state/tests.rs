@@ -12,6 +12,7 @@ mod command_palette;
 mod commands;
 mod detach;
 mod find;
+mod git;
 mod history;
 mod images;
 mod input;

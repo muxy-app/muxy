@@ -133,6 +133,7 @@ impl S {
         match event {
             ClientEvent::GitChanged { project } if server.ready() => {
                 self.status.refresh(epoch, project, out);
+                self.scan(project, out);
             }
             ClientEvent::Metadata { channel, event } => {
                 self.metadata(epoch, channel, event, out);
