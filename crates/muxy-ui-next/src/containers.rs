@@ -153,3 +153,16 @@ pub fn section(k: &Kit, title: &str, body: El) -> El {
         .child(Text::Heading.truncated(k, title).role("heading"))
         .child(body)
 }
+
+pub fn page(k: &Kit, title: &str, actions: El, body: El) -> El {
+    col()
+        .role("region")
+        .label(title)
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .fill(k.c.bg_base)
+        .child(header(k, title, Text::Heading, actions))
+        .child(Divider::horizontal().build(k))
+        .child(body)
+}
