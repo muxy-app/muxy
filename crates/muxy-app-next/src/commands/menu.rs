@@ -201,3 +201,6 @@ const WINDOW: &[&[Id]] = &[
     &Id::TABS,
     &Id::PROJECTS,
 ];
+
+#[cfg(test)]
+mod tests;
