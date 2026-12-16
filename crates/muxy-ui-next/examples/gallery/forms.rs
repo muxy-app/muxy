@@ -7,7 +7,7 @@ use rune_kit::{Combobox, ComboboxOption, ComboboxState, Select, SelectState};
 #[derive(Default)]
 pub(super) struct Samples {
     name: TextEdit,
-    paths: [String; 2],
+    paths: [String; 3],
     recorder: muxy_ui_next::ShortcutRecorder,
     chord: String,
     size: rune_kit::NumberFieldState,
@@ -30,25 +30,23 @@ impl Samples {
 pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     let k = &s.kit;
     let m = k.ext::<Metrics>();
+    let empty = s.forms.name.text.trim().is_empty();
     let name = Field {
         label: "Profile name",
         required: true,
         help: Some("Shown in the profile list."),
-        error: s
-            .forms
-            .name
-            .text
-            .trim()
-            .is_empty()
-            .then_some("Enter a profile name."),
+        error: empty.then_some("Enter a profile name."),
         ..Field::default()
     };
     let input = TextInput::new("profile", &s.forms.name, |s: &mut Gallery| {
         &mut s.forms.name
     })
-    .label(name.label)
     .placeholder("Development")
-    .build(k);
+    .in_field(k, name);
+    let shell_field = Field {
+        help: Some("Used for new terminals."),
+        ..Field::new("Shell")
+    };
     let shell = Select::new("shell", &["Bash", "Fish", "Zsh"])
         .placeholder("System default")
         .current((!s.forms.shell.is_empty()).then_some(&s.forms.shell))
@@ -88,10 +86,14 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
             title: label.into(),
             ..Default::default()
         };
+        let mut field = Field::new(label);
+        if matches!(kind, PathPicker::File) && s.forms.shell.is_empty() {
+            field.state = muxy_ui_next::State::Disabled;
+        }
         kind.build(
             k,
             label,
-            Field::new(label),
+            field,
             &s.forms.paths[i],
             options,
             move |s: &mut Gallery, result, _| match result {
@@ -110,16 +112,17 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     let left = col()
         .grow(1.0)
         .gap(m.space_16())
-        .child(name.build(k, input))
+        .child(input)
         .child(Field::new("Font size").build(k, size))
         .child(recorder)
         .child(path(PathPicker::Files, "Configuration files", 0));
     let right = col()
         .grow(1.0)
         .gap(m.space_16())
-        .child(stack.select(Field::new("Shell"), shell))
+        .child(stack.select(shell_field, shell))
         .child(stack.combobox(Field::new("Font"), font))
-        .child(path(PathPicker::Folder, "Working directory", 1));
+        .child(path(PathPicker::Folder, "Working directory", 1))
+        .child(path(PathPicker::File, "Startup script", 2));
     rune::row()
         .w_full()
         .gap(m.space_32())

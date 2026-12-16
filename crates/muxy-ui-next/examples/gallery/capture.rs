@@ -12,15 +12,27 @@ use rune::{
 };
 use rune_kit::{Kit, popover};
 
-use super::{Gallery, Result, SIZES, THEMES_TO_RENDER, gallery};
+use super::{Gallery, Result, SIZES, THEMES_TO_RENDER, gallery, overlays};
 use Action::{Enter, Exit, Focus, Hover, Press};
 
-fn save<S: 'static>(gpu: &Gpu, rt: &mut Runtime<S>, w: u16, h: u16, path: &Path) -> Result<()> {
+fn snapshots<'a, S: 'static>(
+    gpu: &'a Gpu,
+    dir: &'a Path,
+    w: u16,
+    h: u16,
+) -> impl FnMut(&mut Runtime<S>, &str) -> Result<()> + 'a {
     let target = Offscreen::new(&gpu.device, w.into(), h.into());
     let mut renderer = Renderer::new(&gpu.device, target.format());
-    renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
-    write_png(path, w.into(), h.into(), &target.read(&gpu.device))?;
-    Ok(())
+    move |rt, name| {
+        renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
+        write_png(
+            &dir.join(format!("{name}.png")),
+            w.into(),
+            h.into(),
+            &target.read(&gpu.device),
+        )?;
+        Ok(())
+    }
 }
 
 pub(super) fn render(dir: &Path) -> Result<()> {
@@ -42,8 +54,7 @@ pub(super) fn render(dir: &Path) -> Result<()> {
             rt.frame(0.0);
             rt.frame(0.25);
             let slug = name.to_lowercase().replace(' ', "-");
-            let file = dir.join(format!("{slug}-{scale:?}.png"));
-            save(&gpu, &mut rt, w, h, &file)?;
+            snapshots(&gpu, dir, w, h)(&mut rt, &format!("{slug}-{scale:?}"))?;
         }
     }
     strips(dir, &gpu)
@@ -201,7 +212,7 @@ fn strips(dir: &Path, gpu: &Gpu) -> Result<()> {
     let (w, h) = (1200u16, 476u16);
     let mut rt = Runtime::new((kit, strips), plot, (w.into(), h.into()), Env::default());
     rt.frame(0.0);
-    save(gpu, &mut rt, w, h, &dir.join("motion.png"))
+    snapshots(gpu, dir, w, h)(&mut rt, "motion")
 }
 
 pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
@@ -230,7 +241,14 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
         let state = Gallery::new("Muxy", 0)?;
         let mut rt = Runtime::new(
             state,
-            super::overlays::preview::<PICKER>,
+            |s, cx| {
+                let build = if PICKER {
+                    overlays::picker
+                } else {
+                    overlays::samples
+                };
+                overlays::preview(s, cx, build, !PICKER)
+            },
             (w.into(), h.into()),
             Env::default(),
         );
@@ -284,45 +302,13 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn snapshots<'a>(
-    gpu: &'a Gpu,
-    dir: &'a Path,
-    w: u16,
-    h: u16,
-) -> impl FnMut(&mut Runtime<Gallery>, &str) -> Result<()> + 'a {
-    let target = Offscreen::new(&gpu.device, w.into(), h.into());
-    let mut renderer = Renderer::new(&gpu.device, target.format());
-    move |rt, name| {
-        renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
-        write_png(
-            &dir.join(format!("{name}.png")),
-            w.into(),
-            h.into(),
-            &target.read(&gpu.device),
-        )?;
-        Ok(())
-    }
-}
-
 pub(super) fn forms(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
     let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 / 2);
     let mut rt = Runtime::new(
         Gallery::new("Muxy", 0)?,
-        |s, cx| {
-            let k = &s.kit;
-            let m = k.ext::<Metrics>();
-            cx.help_look(muxy_ui_next::help_look(k));
-            let root = motion::root(col(), cx, false)
-                .w_full()
-                .h_full()
-                .padding(m.space_32())
-                .fill(k.c.bg_base);
-            let mut stack = muxy_ui_next::OverlayStack::new(k, cx);
-            let form = super::forms::samples(s, &mut stack);
-            stack.mount(root.child(form))
-        },
+        |s, cx| overlays::preview(s, cx, super::forms::samples, false),
         (w.into(), h.into()),
         Env::default(),
     );
@@ -330,15 +316,12 @@ pub(super) fn forms(dir: &Path) -> Result<()> {
     let mut capture = snapshots(&gpu, dir, w, h);
     capture(&mut rt, "Forms")?;
     rt.click("profile");
-    rt.frame(0.0);
     rt.paste("Development");
     rt.frame(0.0);
     rt.click("Configuration files");
-    rt.frame(0.0);
     rt.resolve_file_dialog_files(Some(vec!["shell.json".into(), "theme.json".into()]))?;
     rt.frame(0.0);
     rt.click("Working directory");
-    rt.frame(0.0);
     rt.resolve_file_dialog(Some("/work/muxy".into()))?;
     rt.frame(0.0);
     rt.click("shell-trigger");
@@ -350,7 +333,6 @@ pub(super) fn forms(dir: &Path) -> Result<()> {
     rt.frame(0.0);
     rt.frame(0.35);
     rt.click("font-value-trigger");
-    rt.frame(0.0);
     rt.paste("mono");
     rt.frame(0.0);
     rt.frame(0.35);

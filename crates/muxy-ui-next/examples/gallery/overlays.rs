@@ -71,7 +71,12 @@ pub(super) fn samples(s: &Gallery, stack: &mut OverlayStack<Gallery>) -> El {
     )
 }
 
-pub(super) fn preview<const PICKER: bool>(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
+pub(super) fn preview(
+    s: &Gallery,
+    cx: &mut Cx<Gallery>,
+    build: fn(&Gallery, &mut OverlayStack<Gallery>) -> El,
+    centered: bool,
+) -> El {
     let k = &s.kit;
     cx.help_look(muxy_ui_next::help_look(k));
     let root = motion::root(col(), cx, false)
@@ -82,11 +87,8 @@ pub(super) fn preview<const PICKER: bool>(s: &Gallery, cx: &mut Cx<Gallery>) -> 
         .padding(k.ext::<Metrics>().space_32())
         .fill(k.c.bg_base);
     let mut stack = OverlayStack::new(k, cx);
-    let (root, bar) = if PICKER {
-        (root, picker(s, &mut stack))
-    } else {
-        (root.center(), samples(s, &mut stack))
-    };
+    let root = if centered { root.center() } else { root };
+    let bar = build(s, &mut stack);
     stack.mount(root.child(bar))
 }
 
