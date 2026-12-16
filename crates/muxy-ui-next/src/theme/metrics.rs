@@ -94,7 +94,10 @@ impl Metrics {
         dialog_width = 440.0;
         picker_width = 480.0;
         picker_top = 48.0;
-        picker_row = 28.0;
+        picker_row = 32.0;
+        picker_height = 360.0;
+        picker_popover_width = 340.0;
+        picker_compact_height = 260.0;
         panel_header = 33.0;
         title_bar_height = 32.0;
         status_dot = 5.0;
@@ -127,10 +130,6 @@ impl Metrics {
             .own_frame(true)
     }
 
-    pub const fn picker_height(self) -> f32 {
-        self.picker_row() * 8.0
-    }
-
     pub const fn title(self) -> TextStyle {
         TextStyle::new(self.scaled(15.0), type_::TITLE.weight).lh(self.space_20())
     }
@@ -155,27 +154,7 @@ impl Metrics {
             xl: self.scaled(10.0),
         };
         *k = k.with_text_scale(self.multiplier());
-        let button = |height| ButtonMetrics {
-            height,
-            padding_x: self.space_10(),
-            icon: k.caption().size,
-            radius: k.radius.sm,
-        };
-        k.metrics.button = Some(by_size(
-            button(self.control_small()),
-            button(self.control_medium()),
-            button(self.control_large()),
-        ));
-        let icon = |size, icon| IconButtonMetrics {
-            size,
-            radius: k.radius.sm,
-            icon,
-        };
-        k.metrics.icon_button = Some(by_size(
-            icon(self.control_medium(), self.icon_sm()),
-            icon(self.control_medium(), self.icon_md()),
-            icon(self.control_large(), self.icon_lg()),
-        ));
+        self.buttons(k);
         k.metrics.focus_ring = Some(FocusRingMetrics {
             width: self.focus_width(),
             offset: self.space_2(),
@@ -247,6 +226,30 @@ impl Metrics {
         });
         k.ring = None;
         k.elevation = Self::elevation(k.dark);
+    }
+
+    fn buttons(self, k: &mut Kit) {
+        let button = |height| ButtonMetrics {
+            height,
+            padding_x: self.space_10(),
+            icon: k.caption().size,
+            radius: k.radius.sm,
+        };
+        k.metrics.button = Some(by_size(
+            button(self.control_small()),
+            button(self.control_medium()),
+            button(self.control_large()),
+        ));
+        let icon = |size, icon| IconButtonMetrics {
+            size,
+            radius: k.radius.sm,
+            icon,
+        };
+        k.metrics.icon_button = Some(by_size(
+            icon(self.control_medium(), self.icon_sm()),
+            icon(self.control_medium(), self.icon_md()),
+            icon(self.control_large(), self.icon_lg()),
+        ));
     }
 
     fn elevation(dark: bool) -> Elevation {

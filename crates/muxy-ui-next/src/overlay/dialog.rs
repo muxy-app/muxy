@@ -327,24 +327,44 @@ impl<S: 'static> OverlayStack<'_, S> {
             .child(body)
             .on_close_tx(dismiss);
         let m = self.k.ext::<Metrics>();
-        self.modal(dialog, m.picker_width(), Some(m.picker_top()));
+        let top = if self.cx.window_width() < m.picker_width() {
+            m.space_16()
+        } else {
+            m.picker_top()
+        };
+        let height = (self.cx.window_height() - top - m.space_16())
+            .max(0.0)
+            .min(m.picker_height());
+        self.modal(dialog, m.picker_width(), Some((top, height)));
     }
 
-    fn modal(&mut self, dialog: rune_kit::Dialog, width: f32, top: Option<f32>) {
+    fn modal(&mut self, dialog: rune_kit::Dialog, width: f32, placement: Option<(f32, f32)>) {
+        let m = self.k.ext::<Metrics>();
+        let mut kit = self.k.clone();
+        if placement.is_some()
+            && let Some(dm) = &mut kit.metrics.dialog
+        {
+            dm.fill = Some(kit.c.bg_base);
+            dm.border_width = m.stroke();
+            dm.padding = m.stroke();
+        }
         let mut layers = Vec::new();
         dialog
             .open(true)
             .fit()
             .width(width)
-            .layer_margin(self.k.ext::<Metrics>().space_16())
+            .layer_margin(m.space_8())
             .close_button(false)
             .body_padded(true)
-            .build(self.k, &mut layers);
+            .build(&kit, &mut layers);
         for (i, mut el) in layers.into_iter().enumerate() {
             let mut transition = Transition::opacity();
             if i != 0 {
-                if let Some(y) = top {
-                    el = el.justify_start().pt(y);
+                if let Some((top, height)) = placement {
+                    el = el
+                        .justify_start()
+                        .pt(top)
+                        .pb((self.cx.window_height() - top - height).max(0.0));
                 }
                 transition = transition.combined(Transition::scale(DIALOG_SCALE));
             }

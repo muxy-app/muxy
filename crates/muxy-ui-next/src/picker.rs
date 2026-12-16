@@ -1,15 +1,14 @@
 use std::{cmp::Reverse, collections::HashSet, fmt, rc::Rc};
 
-use rune::{El, Key, KeyEvent, Mods, Span, TextEdit, Tx, col, memo, row};
+use rune::{El, GrowthSpec, Key, KeyEvent, Mods, ScrollSpec, Span, TextEdit, Tx, col, memo, row};
 use rune_kit::{
-    Kit, ListNav, PopupItem, PopupList,
+    Kit, ListNav, ScrollBarStyle,
     headless::{combobox_option_key, score_combobox_match},
     list_nav::{NavAction, NavPolicy, NavStep, page_size},
 };
 
 use crate::{
-    Button, ButtonKind, ContentState, Divider, Icon, Size, State, Text, TextInput, checkbox,
-    keybinding,
+    Button, ButtonKind, ContentState, Icon, Size, State, Text, TextInput, checkbox, keybinding,
     theme::{Colors, Metrics},
     tr,
 };
@@ -79,41 +78,106 @@ impl PickerRow {
     fn option(
         &self,
         k: &Kit,
-        filter: PickerFilter,
-        terms: &[String],
-        check: Option<El>,
+        layout: PickerLayout,
+        label: El,
+        selected: Option<bool>,
         trailing: Option<&Trailing>,
-    ) -> PopupItem {
-        let option = PopupItem::new(&self.id, &self.title)
-            .disabled(!self.enabled())
-            .height(k.ext::<Metrics>().picker_row());
+    ) -> El {
+        let m = *k.ext::<Metrics>();
+        let c = k.c;
+        let muted = if self.disabled {
+            c.text_faint
+        } else {
+            c.text_muted
+        };
+        let mut line = row()
+            .w_full()
+            .h(layout.height(m, self))
+            .px(layout.inset(m))
+            .gap(m.space_6());
         if self.heading {
-            return option.label_with(Text::Label.truncated(k, &self.title));
+            return line
+                .items_end()
+                .pb(m.space_4())
+                .border_sides([0.0, 0.0, m.stroke(), 0.0], c.border_base)
+                .role("heading")
+                .label(&self.title)
+                .child(Text::Button.truncated(k, &self.title).color(c.text_muted));
         }
-        let mut option = option.label_with(filter.label(k, &self.title, terms));
-        if let Some(check) = check {
-            option = option.leading(check);
+        line = line.center_y();
+        if layout.popover {
+            line = line.radius(k.radius.sm);
+        }
+        if let Some(on) = selected {
+            line.push_child(
+                checkbox(k, &self.title, on, State::Rest)
+                    .inert()
+                    .a11y_hidden(),
+            );
+        } else if layout.checkmarks && self.current {
+            line.push_child(Icon::Check.build(k, Size::Compact, c.bg_accent));
         } else if let Some(icon) = self.icon {
-            option = option.leading(icon.build(k, Size::Default, k.c.icon_muted));
+            line.push_child(icon.build(k, Size::Default, muted));
+        } else if layout.checkmarks {
+            line.push_child(rune::el().w(m.icon_sm()));
         }
-        let mut end = row().center_y().gap(k.ext::<Metrics>().space_4()).shrink();
-        if self.current {
-            end.push_child(Icon::Check.build(k, Size::Default, k.c.text_accent));
+        let mut title = label.shrink().min_w(0.0);
+        if self.current || selected == Some(true) {
+            title = title.font(rune::TextStyle {
+                weight: 600.0,
+                ..k.ty.body
+            });
+        }
+        if self.disabled {
+            title = title.color(c.text_faint);
+        }
+        let mut text = row()
+            .center_y()
+            .gap(m.space_8())
+            .min_w(0.0)
+            .grow(1.0)
+            .shrink();
+        if let Some(detail) = &self.detail {
+            text = text.child(title.max_w_frac(0.6)).child(
+                Text::Caption
+                    .truncated(k, detail)
+                    .color(muted)
+                    .min_w(0.0)
+                    .shrink(),
+            );
+        } else {
+            text.push_child(title);
+        }
+        line.push_child(text);
+        if !self.badge.is_empty() {
+            line.push_child(
+                row()
+                    .px(m.space_4())
+                    .radius(k.radius.sm)
+                    .border(m.stroke(), c.border_base)
+                    .max_w_frac(0.4)
+                    .shrink()
+                    .child(
+                        Text::Caption
+                            .truncated(k, &self.badge)
+                            .font(rune::TextStyle::new(m.scaled(10.0), 400.0))
+                            .color(muted)
+                            .shrink(),
+                    ),
+            );
         }
         if let Some(chord) = &self.shortcut {
-            end.push_child(keybinding(k, chord));
+            line.push_child(keybinding(k, chord).max_w_frac(0.4));
         }
         if let Some(icon) = self.trailing_icon {
-            end.push_child(icon.build(k, Size::Compact, k.c.icon_muted));
+            line.push_child(icon.build(k, Size::Compact, muted));
         }
         if self.enabled()
             && let Some(trailing) = trailing
         {
-            end.extend_children(trailing(k, self));
+            line.extend_children(trailing(k, self));
         }
-        option
-            .description(self.detail.as_deref().unwrap_or(&self.badge))
-            .trailing(end)
+        line
     }
 }
 
@@ -387,34 +451,141 @@ impl fmt::Debug for Picker<'_> {
     }
 }
 
-impl Picker<'_> {
-    fn height(&self, m: Metrics) -> f32 {
-        self.max_rows
-            .map_or_else(|| m.picker_height(), |n| f32::from(n) * m.picker_row())
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PickerLayout {
+    pub compact: bool,
+    pub popover: bool,
+    pub checkmarks: bool,
+}
+
+impl PickerLayout {
+    fn footer(self, k: &Kit) -> El {
+        let m = k.ext::<Metrics>();
+        let footer = row()
+            .w_full()
+            .center_y()
+            .justify_end()
+            .border_sides([m.stroke(), 0.0, 0.0, 0.0], k.c.border_base);
+        if self.popover {
+            footer
+                .px(m.space_6())
+                .pt(m.space_4() + m.stroke())
+                .gap(m.space_6())
+        } else {
+            let pad = if self.compact {
+                m.space_4()
+            } else {
+                m.space_6()
+            };
+            footer.padding(pad).pt(pad + m.stroke()).gap(m.space_4())
+        }
     }
 
+    fn viewport(self, k: &Kit, name: &str, multiple: bool, rows: El) -> El {
+        let m = k.ext::<Metrics>();
+        let viewport = col()
+            .w_full()
+            .min_h(0.0)
+            .shrink()
+            .scroll(ScrollSpec::default())
+            .clip_soft(0.0)
+            .child(rows);
+        let list = rune_kit::headless::Listbox::new("viewport")
+            .label(name)
+            .container(viewport)
+            .multiselectable(multiple)
+            .focus_group(false)
+            .emit_orientation(false)
+            .build();
+        let ink = k.c.text_muted;
+        let thumb = ink.alpha(ink.a * 0.46);
+        let bar = ScrollBarStyle::menu_scroll(thumb, thumb)
+            .always_visible()
+            .track_inset(if self.popover { m.space_4() } else { 0.0 })
+            .min_thumb(m.space_24())
+            .width(m.space_4())
+            .hover_width(m.scaled(5.0))
+            .thumb_press(ink.alpha(ink.a * 0.72));
+        bar.fill_viewport(list)
+            .self_stretch()
+            .shrink()
+            .min_h(0.0)
+            .hit()
+            .preserve_focus_on_press(true)
+    }
+
+    fn status(self, k: &Kit, value: &str, ink: rune::Color) -> El {
+        let m = k.ext::<Metrics>();
+        row()
+            .role("status")
+            .w_full()
+            .h(m.scaled(if self.compact { 40.0 } else { 48.0 }))
+            .center()
+            .child(Text::Body.truncated(k, value).color(ink).shrink())
+    }
+
+    fn inset(self, m: Metrics) -> f32 {
+        if self.popover {
+            m.space_6()
+        } else {
+            m.space_8()
+        }
+    }
+
+    fn header(self, m: Metrics) -> f32 {
+        if self.compact {
+            m.scaled(28.0)
+        } else {
+            m.space_32()
+        }
+    }
+
+    fn height(self, m: Metrics, item: &PickerRow) -> f32 {
+        if item.heading {
+            if self.compact {
+                m.space_20()
+            } else {
+                m.scaled(22.0)
+            }
+        } else if self.compact || self.popover && item.detail.is_none() {
+            m.control_medium()
+        } else {
+            m.picker_row()
+        }
+    }
+
+    fn gap(self, m: Metrics) -> f32 {
+        if self.popover { m.scaled(1.0) } else { 0.0 }
+    }
+
+    fn limit(self, m: Metrics) -> f32 {
+        let cap = if self.compact {
+            m.picker_compact_height()
+        } else {
+            m.picker_height()
+        };
+        cap - 2.0 * m.stroke() - if self.popover { m.space_8() } else { 0.0 }
+    }
+}
+
+impl Picker<'_> {
     fn field<S: 'static>(
         &self,
+        page: usize,
         k: &Kit,
         state: &PickerState,
         access: impl Fn(&mut S) -> &mut PickerState + Copy + 'static,
         notify: impl Fn(&mut S, PickerEvent, &mut Tx) + Clone + 'static,
     ) -> El {
-        let m = k.ext::<Metrics>();
         let changed = notify.clone();
         let mapped = state.confirm_actions.is_some();
-        let height = self.height(*m);
-        let page = page_size(
-            memo::layout_size_in(self.key, "viewport").map_or(height, |r| r[1]),
-            m.picker_row(),
-        );
         let confirm = notify.clone();
         let mut body = TextInput::new(format!("{}-query", self.key), &state.edit, move |s| {
             &mut access(s).edit
         })
         .label(self.name)
         .placeholder(self.name)
-        .icon(Icon::Search)
+        .inline_search()
         .suggestions(state.active().map(|r| combobox_option_key(self.key, &r.id)))
         .on_change(move |s, tx| {
             let picker = access(s);
@@ -480,100 +651,206 @@ impl Picker<'_> {
         access: impl Fn(&mut S) -> &mut PickerState + Copy + 'static,
         notify: impl Fn(&mut S, PickerEvent, &mut Tx) + Clone + 'static,
     ) -> El {
-        let m = k.ext::<Metrics>();
-        let field = self.field(k, state, access, notify.clone());
-        let field = if state.can_go_back {
-            let back = notify.clone();
-            let button = Button::icon_only(ButtonKind::Ghost, Icon::ChevronLeft, tr!("Back"))
-                .build(k)
-                .key(format!("{}-back", self.key))
-                .on_press(move |s: &mut S, tx: &mut Tx| back(s, PickerEvent::Back, tx));
-            row()
-                .w_full()
-                .center_y()
-                .gap(m.space_8())
-                .child(button)
-                .child(field.grow(1.0).flex_basis(0.0).min_w(0.0))
-        } else {
-            field
-        };
-        let highlighted = notify.clone();
-        let content = if let Some((status, title, message)) = &state.status {
-            status.build(k, title, message, None)
-        } else if state.visible.is_empty() {
-            ContentState::Empty(Icon::Search).build(k, tr!("No matches"), "", None)
-        } else {
-            let (rows, order) = (state.rows.clone(), state.visible.clone());
-            let (keys, indices) = (rows.clone(), order.clone());
-            let terms = state.filter.terms(state.query());
-            let filter = state.filter;
-            let selected = state.multiple.then(|| state.selected.clone());
-            let kit = k.clone();
-            let choose = move |s: &mut S, id: &str, tx: &mut Tx| {
-                let picker = access(s);
-                if picker.status.is_none() && picker.highlight(id) {
-                    let event = if picker.multiple {
-                        picker.toggle(tx.mods().shift)
-                    } else {
-                        PickerEvent::Clicked
-                    };
-                    notify(s, event, tx);
-                }
-            };
-            let toggle = choose.clone();
-            let list = PopupList::new(self.key, "")
-                .label(self.name)
-                .empty_message("")
-                .active(state.active)
-                .max_height(self.height(*m))
-                .from_count_keyed(
-                    order.len(),
-                    move |i| keys[indices[i]].id.clone(),
-                    move |i| {
-                        let item = &rows[order[i]];
-                        let check = selected.as_ref().map(|ids| {
-                            let id = item.id.clone();
-                            let toggle = toggle.clone();
-                            checkbox(&kit, &item.title, ids.contains(&id), State::Rest)
-                                .focusable(false)
-                                .disabled(item.disabled)
-                                .on_press(move |s: &mut S, tx: &mut Tx| toggle(s, &id, tx))
-                        });
-                        item.option(&kit, filter, &terms, check, self.trailing.as_ref())
-                    },
-                )
-                .on_active_tx(move |s, i, tx| {
-                    let picker = access(s);
-                    if picker.status.is_none()
-                        && picker
-                            .visible
-                            .get(i)
-                            .is_some_and(|&index| picker.rows[index].enabled())
-                    {
-                        picker.active = Some(i);
-                        highlighted(s, PickerEvent::Highlighted, tx);
-                    }
-                })
-                .on_choose(choose)
-                .build_list(k);
-            row()
-                .w_full()
-                .shrink()
-                .gap(m.space_8())
-                .child(list.grow(1.0).flex_basis(0.0))
-                .children(self.preview)
-        };
-        let root = col().key(self.key).role("group").label(self.name);
-        let mut body = root
+        self.build_with(PickerLayout::default(), None, k, state, access, notify)
+    }
+
+    pub fn build_with<S: 'static>(
+        mut self,
+        layout: PickerLayout,
+        tabs: Option<El>,
+        k: &Kit,
+        state: &PickerState,
+        access: impl Fn(&mut S) -> &mut PickerState + Copy + 'static,
+        notify: impl Fn(&mut S, PickerEvent, &mut Tx) + Clone + 'static,
+    ) -> El {
+        let m = *k.ext::<Metrics>();
+        let gap = layout.gap(m);
+        let limit = layout.limit(m);
+        let pitch = state
+            .active()
+            .map_or_else(|| m.picker_row(), |r| layout.height(m, r))
+            + gap;
+        let height = memo::layout_size_in(self.key, "viewport")
+            .map_or(limit - layout.header(m) - m.space_8(), |r| r[1]);
+        let field = self.field(
+            page_size(height + gap, pitch),
+            k,
+            state,
+            access,
+            notify.clone(),
+        );
+        let mut header = row()
             .w_full()
+            .h(layout.header(m))
+            .center_y()
+            .px(layout.inset(m))
+            .gap(m.space_6());
+        let mut body = col()
+            .key(self.key)
+            .role("group")
+            .label(self.name)
+            .w_full()
+            .max_h(limit)
+            .min_h(0.0)
             .shrink()
-            .gap(m.space_8())
-            .child(field)
-            .child(content);
-        if let Some(footer) = self.footer {
-            body = body.child(Divider::horizontal().build(k)).child(footer);
+            .gap(gap)
+            .key_context("Picker")
+            .unset_key_context("TerminalPane");
+        if layout.popover {
+            header = header.pb(m.space_4()).children(tabs);
+        } else {
+            body.extend_children(tabs);
+            header = header.border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base);
         }
-        body.key_context("Picker").unset_key_context("TerminalPane")
+        if state.can_go_back {
+            let back = notify.clone();
+            header.push_child(
+                Button::icon_only(ButtonKind::Ghost, Icon::ChevronLeft, tr!("Back"))
+                    .build(k)
+                    .size(m.control_small(), m.control_small())
+                    .key(format!("{}-back", self.key))
+                    .on_press(move |s: &mut S, tx: &mut Tx| back(s, PickerEvent::Back, tx)),
+            );
+        } else if !layout.popover {
+            header.push_child(Icon::Search.build(k, Size::Default, k.c.icon_muted));
+        }
+        body.push_child(header.child(field.grow(1.0).flex_basis(0.0).min_w(0.0)));
+        let content = if let Some((status, title, message)) = &state.status {
+            let ink = if *status == ContentState::Error {
+                k.c.danger.fg
+            } else {
+                k.c.text_muted
+            };
+            let value = [title.as_str(), message.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let band = layout.status(k, &value, ink);
+            match status {
+                ContentState::Error => band.role("alert"),
+                ContentState::Loading => band.busy(true),
+                ContentState::Empty(_) => band,
+            }
+        } else if state.visible.is_empty() {
+            layout.status(k, &tr!("No matches"), k.c.text_muted)
+        } else {
+            self.list(layout, k, state, access, notify)
+        };
+        body.push_child(content);
+        if let Some(actions) = self.footer {
+            body.push_child(layout.footer(k).child(actions));
+        }
+        body
+    }
+
+    fn list<S: 'static>(
+        &mut self,
+        layout: PickerLayout,
+        k: &Kit,
+        state: &PickerState,
+        access: impl Fn(&mut S) -> &mut PickerState + Copy + 'static,
+        notify: impl Fn(&mut S, PickerEvent, &mut Tx) + Clone + 'static,
+    ) -> El {
+        let m = *k.ext::<Metrics>();
+        let gap = layout.gap(m);
+        let count = state.visible.len();
+        let extent = move |i, item: &PickerRow| {
+            layout.height(m, item) + if i + 1 == count { 0.0 } else { gap }
+        };
+        let mut height = 0.0;
+        for i in 0..count.min(self.max_rows.map_or(count, usize::from)) {
+            height += extent(i, state.item(i));
+            if height >= layout.limit(m) {
+                break;
+            }
+        }
+        let key = self.key.to_owned();
+        let (rows, order) = (state.rows.clone(), state.visible.clone());
+        let (keys, indices) = (rows.clone(), order.clone());
+        let (sizes, positions) = (rows.clone(), order.clone());
+        let active = state.active;
+        let selected = state.multiple.then(|| state.selected.clone());
+        let filter = state.filter;
+        let terms = filter.terms(state.query());
+        let kit = k.clone();
+        let trailing = self.trailing.take();
+        let active_key = state.active().map(|r| combobox_option_key(&key, &r.id));
+        let rows = col()
+            .key("rows")
+            .w_full()
+            .growth(GrowthSpec::default())
+            .virtual_rows(
+                count,
+                m.picker_row(),
+                move |_: &S, i| combobox_option_key(&key, &keys[indices[i]].id).into(),
+                move |_: &S, i| {
+                    let item = &rows[order[i]];
+                    let label = filter.label(&kit, &item.title, &terms);
+                    let on = selected.as_ref().map(|ids| ids.contains(&item.id));
+                    let mut line = item.option(&kit, layout, label, on, trailing.as_ref());
+                    let highlighted = active == Some(i);
+                    if !item.heading {
+                        let option = rune_kit::headless::ListboxItem::new(&item.id, &item.title)
+                            .description(item.detail.as_deref().unwrap_or(&item.badge))
+                            .disabled(item.disabled)
+                            .selected(on.unwrap_or(item.current))
+                            .visual(line);
+                        line = if on.is_some() {
+                            option.build_virtual_option_selected(i, count, highlighted)
+                        } else {
+                            option.build_virtual_option(i, count, highlighted)
+                        };
+                    }
+                    if item.enabled() {
+                        if highlighted || on == Some(true) {
+                            line = line.fill(kit.ext::<Colors>().surface);
+                        } else {
+                            line = line.hover_fill(kit.c.hover);
+                        }
+                        let id = item.id.clone();
+                        let (hover, choose) = (notify.clone(), notify.clone());
+                        line = line
+                            .preserve_focus_on_press(true)
+                            .focusable(false)
+                            .on_pointer_move_local(move |s, _, tx| {
+                                let picker = access(s);
+                                if picker.active == Some(i) || picker.status.is_some() {
+                                    tx.live_only();
+                                } else {
+                                    picker.active = Some(i);
+                                    hover(s, PickerEvent::Highlighted, tx);
+                                }
+                            })
+                            .on_press(move |s: &mut S, tx: &mut Tx| {
+                                let picker = access(s);
+                                if picker.status.is_none() && picker.highlight(&id) {
+                                    let event = if picker.multiple {
+                                        picker.toggle(tx.mods().shift)
+                                    } else {
+                                        PickerEvent::Clicked
+                                    };
+                                    choose(s, event, tx);
+                                }
+                            });
+                    }
+                    line
+                },
+            )
+            .virtual_row_heights(move |_: &S, i| extent(i, &sizes[positions[i]]))
+            .virtual_selected_row(active_key.as_deref())
+            .reveal_selected(true);
+        let list = layout.viewport(k, self.name, state.multiple, rows);
+        let inset = if layout.popover { 0.0 } else { m.space_4() };
+        row()
+            .w_full()
+            .h(height + 2.0 * inset)
+            .shrink()
+            .min_h(0.0)
+            .py(inset)
+            .gap(m.space_8())
+            .child(list.grow(1.0).flex_basis(0.0))
+            .children(self.preview.take())
     }
 }
 

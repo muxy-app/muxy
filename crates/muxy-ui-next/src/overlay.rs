@@ -27,6 +27,18 @@ pub struct Popover<'a> {
     pub body: El,
 }
 
+impl<'a> Popover<'a> {
+    pub fn picker(k: &Kit, name: &'a str, placement: Placement, body: El) -> Self {
+        Self {
+            name,
+            placement,
+            boundary: None,
+            width: Some(k.ext::<Metrics>().picker_popover_width()),
+            body,
+        }
+    }
+}
+
 impl<'a, S: 'static> OverlayStack<'a, S> {
     pub fn new(k: &'a Kit, cx: &'a Cx<S>) -> Self {
         Self {

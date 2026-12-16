@@ -45,7 +45,9 @@ pub use overlay::{
     Dialog, DialogAnswer, DialogButton, DialogState, DialogStyle, Menu, MenuEntry, MenuItem,
     MenuMark, MenuState, OverlayStack, Popover, Toast, ToastRegion, in_window_popup_menus,
 };
-pub use picker::{Picker, PickerEvent, PickerFilter, PickerRow, PickerState, PickerTab};
+pub use picker::{
+    Picker, PickerEvent, PickerFilter, PickerLayout, PickerRow, PickerState, PickerTab,
+};
 pub use rune_kit::{Divider, Kit, Placement, ProgressCircle};
 pub use status::{ContentState, Status};
 pub use text::{Text, Tooltip, help_look};
