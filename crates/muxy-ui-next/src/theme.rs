@@ -87,6 +87,7 @@ impl ColorScheme {
         c.danger = state(1, Color::srgb(0xec_48_99));
         c.info = state(6, accent);
         metrics.apply(&mut kit);
+        kit.motion = crate::motion::KIT;
         kit
     }
 }

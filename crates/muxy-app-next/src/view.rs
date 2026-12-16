@@ -1,5 +1,5 @@
 use muxy_app_core::PaneId;
-use muxy_ui_next::{GRID_CELL, project_list as list, tr};
+use muxy_ui_next::{GRID_CELL, motion, project_list as list, tr};
 use rune::{Cx, El, ScrollSpec, col, grid, text};
 
 use crate::desktop::{Desktop, PanePaint};
@@ -8,9 +8,8 @@ use crate::state::window::Win;
 pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let theme = list::theme(cx.system_dark());
     let title = tr!("Projects");
-    let mut root = col()
+    let mut root = motion::root(col(), cx, false)
         .key("main")
-        .instant_changes()
         .w_full()
         .h_full()
         .padding(list::PADDING)

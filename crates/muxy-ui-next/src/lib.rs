@@ -1,3 +1,4 @@
+pub mod motion;
 pub mod theme;
 
 pub use muxy_core::tr;
