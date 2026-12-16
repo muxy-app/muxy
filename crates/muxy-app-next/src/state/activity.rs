@@ -201,6 +201,13 @@ impl S {
 }
 
 impl S {
+    pub(crate) fn dock_agents(&self) -> impl Iterator<Item = &muxy_protocol::AgentActivity> {
+        self.servers
+            .iter()
+            .filter(|(id, _)| self.server_shown(**id))
+            .flat_map(|(_, s)| &s.activity.snapshot.agents)
+    }
+
     pub(crate) fn agent_status(&self) -> Option<muxy_ui_next::Status> {
         use muxy_protocol::AgentState;
         use muxy_ui_next::Status;

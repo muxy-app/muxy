@@ -78,6 +78,7 @@ impl Metrics {
         space_13 = 13.0;
         space_18 = 18.0;
         traffic_lights = 75.0;
+        agents_min = 140.0;
         agents_max = 260.0;
         space_14 = 14.0;
         space_16 = 16.0;

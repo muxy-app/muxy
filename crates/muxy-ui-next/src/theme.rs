@@ -26,6 +26,9 @@ pub const ACTION_HOVER: f32 = 0.12;
 pub const NAV_DISABLED: f32 = 0.35;
 pub const MISSING_OPACITY: f32 = 0.5;
 pub const BUSY_TILE: f32 = 0.6;
+pub fn dock_separator(dark: bool) -> Color {
+    (if dark { Color::WHITE } else { Color::BLACK }).alpha(0.08)
+}
 pub const TILE_HOVER: f32 = 0.85;
 pub const SYMBOL_WEIGHT: f64 = 0.3;
 

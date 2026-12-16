@@ -62,7 +62,7 @@ pub(super) fn attach(
                 .cursor(Cursor::Pointer)
                 .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
                     let point = match target {
-                        MenuTarget::Sort | MenuTarget::Workspace => {
+                        MenuTarget::Sort | MenuTarget::Workspace | MenuTarget::Server(_) => {
                             tx.press_point().map(|p| p.window())
                         }
                         _ => None,
