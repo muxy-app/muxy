@@ -1,7 +1,10 @@
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, ScrollSpec, col};
-use rune_kit::{Kit, ScrollBar, shell::SidebarRow};
+use rune::{Cursor, El, GrowthSpec, Key, ScrollSpec, Tx, col};
+use rune_kit::{
+    Kit, ScrollBar,
+    shell::{Reorder, SidebarRow},
+};
 
 use crate::{Icon, Size, motion::QUICK, theme::Metrics};
 
@@ -116,6 +119,51 @@ pub fn virtual_list<S: 'static>(
         .scroll(ScrollSpec::default())
         .child(rows)
         .scroll_bar_styled(crate::scrollbar(k))
+}
+
+pub fn reorderable_list<'a, S: 'static>(
+    k: &Kit,
+    name: &str,
+    rows: impl ExactSizeIterator<Item = ListRow<'a>>,
+    state: &Reorder,
+    access: impl Fn(&mut S) -> &mut Reorder + Copy + 'static,
+    select: impl Fn(&mut S, &str, &mut Tx) + Clone + 'static,
+    reorder: impl Fn(&mut S, &str, usize, &mut Tx) + Clone + 'static,
+) -> El {
+    let count = rows.len();
+    let rows = rows.enumerate().map(|(i, item)| {
+        let id = item.id.to_owned();
+        let select = select.clone();
+        let reorder = reorder.clone();
+        let commit = move |s: &mut S, to, tx: &mut Tx| {
+            reorder(s, &id, to, tx);
+            tx.animated();
+            tx.scroll_into_view(&id);
+        };
+        let drop = commit.clone();
+        let key = item.id.to_owned();
+        item.build_with(k, |row| {
+            row.avatar(drag_handle(k))
+                .on_select(move |s, tx| select(s, &key, tx))
+                .reorder_tx(state, i, count, access, move |s, _, to, tx| drop(s, to, tx))
+        })
+        .description(crate::tr!("Move with Alt+Up or Alt+Down"))
+        .on_key(move |s, ev, tx| {
+            if !ev.mods.alt || ev.mods.cmd || ev.mods.ctrl || ev.mods.shift {
+                return false;
+            }
+            let to = match ev.key {
+                Key::Up => i.saturating_sub(1),
+                Key::Down => (i + 1).min(count - 1),
+                _ => return false,
+            };
+            if to != i && access(s).dragging().is_none() {
+                commit(s, to, tx);
+            }
+            true
+        })
+    });
+    list(k, name, rows)
 }
 
 #[cfg(test)]

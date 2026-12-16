@@ -77,3 +77,53 @@ fn ten_thousand_rows_only_build_the_visible_window_even_after_a_jump() {
     rt.frame(0.0);
     assert_eq!(rt.state.take(), (9996..10_000).collect());
 }
+
+#[test]
+fn keyboard_and_drag_reorder_the_same_stable_rows() -> Result<(), &'static str> {
+    let order = vec!["a", "b", "c"];
+    let mut rt = runtime((order, Reorder::new()), |(order, drag), cx| {
+        let rows = order.iter().map(|id| ListRow {
+            id,
+            label: id,
+            selected: false,
+            actions: None,
+        });
+        let content = reorderable_list(
+            &kit(),
+            "Tasks",
+            rows,
+            drag,
+            |s: &mut (Vec<&str>, Reorder)| &mut s.1,
+            |_, _, _| {},
+            |(order, _), id, to, _| {
+                if let Some(i) = order.iter().position(|v| *v == id) {
+                    let row = order.remove(i);
+                    order.insert(to, row);
+                }
+            },
+        );
+        motion::root(col(), cx, false).child(content)
+    });
+    rt.key(Key::Tab.into());
+    for key in [Key::Down, Key::Down] {
+        rt.key(rune::KeyEvent {
+            key,
+            mods: rune::Mods {
+                alt: true,
+                ..Default::default()
+            },
+        });
+        rt.frame(0.0);
+    }
+    assert_eq!(rt.state.0, ["b", "c", "a"]);
+    rt.frame(0.35);
+    let (x, y) = rt.find("b").ok_or("missing source")?;
+    let (_, end) = rt.find("a").ok_or("missing target")?;
+    rt.pointer_down(x, y);
+    rt.pointer_move(x, end);
+    rt.frame(0.0);
+    rt.pointer_up(x, end);
+    rt.frame(0.0);
+    assert_eq!(rt.state.0, ["c", "a", "b"]);
+    Ok(())
+}
