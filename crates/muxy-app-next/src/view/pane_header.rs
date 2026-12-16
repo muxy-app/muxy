@@ -79,7 +79,12 @@ pub(super) fn frame(
     );
     let mut body = col().w_full().h_full().instant_changes();
     if terminal && d.model.settings.appearance.pane_headers {
-        body = body.child(header(&d.model, k, cx, tab, pane, colors, focused));
+        let selected = focused
+            || tab
+                .window
+                .as_ref()
+                .is_some_and(|w| w.is_floating() && w.active_pane() == Some(id));
+        body = body.child(header(&d.model, k, cx, tab, pane, colors, selected));
     }
     move_drag::fade(
         &d.model,
@@ -176,6 +181,11 @@ fn header(
     let closable = !tab.pinned || split;
     let zoomed = tab.zoomed == Some(id);
     let backdrop = super::backdrop(s, k);
+    let ink = if focused {
+        ink
+    } else {
+        ink.alpha(theme::terminal::UNFOCUSED_OPACITY)
+    };
     let show = focused
         || s.windows
             .get(&Win::key(cx.window_key()))
@@ -188,7 +198,7 @@ fn header(
         agent,
         &title,
         &folder,
-        show,
+        (focused, show),
         bell,
         pane.proxy,
         split,

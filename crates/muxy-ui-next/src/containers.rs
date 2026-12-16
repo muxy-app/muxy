@@ -360,7 +360,6 @@ impl FloatingPanel {
                 let (y, height) = edge(panel_h, b);
                 frame.push_child(
                     el().key(format!("{key}-{a}-{b}"))
-                        .border(m.stroke(), k.c.border_base)
                         .absolute(x, y)
                         .size(width, height)
                         .cursor(cursor)
