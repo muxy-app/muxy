@@ -145,13 +145,24 @@ fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Des
 }
 
 fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
+    use muxy_core::shortcuts::ShortcutId as Id;
     let s = &d.model;
+    let action = |id, label, primary| {
+        Button::workspace(
+            k,
+            label,
+            primary,
+            s.settings
+                .keymap
+                .chord(id)
+                .map(muxy_app_core::settings::KeyChord::as_str),
+        )
+    };
     let Some(project) = s.state.current_project() else {
         let buttons = row()
             .gap(k.ext::<Metrics>().space_8())
             .child(
-                Button::new(ButtonKind::Primary, tr!("Add Project"))
-                    .build(k)
+                action(Id::AddProject, tr!("Add Project"), true)
                     .key("empty-add-project")
                     .on_press(|d: &mut Desktop, tx: &mut rune::Tx| {
                         dispatch(
@@ -162,8 +173,7 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
                     }),
             )
             .child(
-                Button::new(ButtonKind::Secondary, tr!("New Home Tab"))
-                    .build(k)
+                action(Id::NewHomeTab, tr!("New Home Tab"), false)
                     .key("empty-new-home-tab")
                     .on_press(|d: &mut Desktop, tx: &mut rune::Tx| {
                         dispatch(
@@ -173,7 +183,7 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
                         );
                     }),
             );
-        return ContentState::Empty(Icon::AppWindow).build(
+        return ContentState::workspace(
             k,
             tr!("No projects"),
             tr!("Add a project or open a terminal in your home folder."),
@@ -181,7 +191,14 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
         );
     };
     if project.status() == ProjectStatus::Missing {
-        return ContentState::Error.build(k, tr!("Project folder is missing"), tr!("This project’s folder could not be found. Remove the project from the sidebar to clear its tabs."), None);
+        return ContentState::workspace(
+            k,
+            tr!("Project folder is missing"),
+            tr!(
+                "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs."
+            ),
+            None,
+        );
     }
     if let Some(groups) = project.groups() {
         return splits::tree(
@@ -209,18 +226,52 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
     if let Some(tab) = s.main_tab() {
         return tab_view(d, k, tab, cx);
     }
-    let button = Button::new(ButtonKind::Primary, tr!("New Tab"))
-        .build(k)
+    let button = action(Id::NewTab, tr!("New Tab"), true)
         .key("empty-new-tab")
         .on_press(|d: &mut Desktop, tx: &mut rune::Tx| {
             dispatch(d, Msg::Tab(Win::Main, TabCmd::New), tx);
         });
-    ContentState::Empty(Icon::AppWindow).build(
+    ContentState::workspace(
         k,
         tr!("No tabs in %@", &project.name),
         tr!("Open a new terminal tab to start working in this project."),
         Some(button),
     )
+}
+
+fn pending_terminal(mut host: El, s: &S, k: &Kit, id: PaneId, title: &str) -> El {
+    host = host
+        .role("group")
+        .label(title)
+        .description(session_status(s, id));
+    if let Some(server) = s.state.pane_server(id).filter(|s| !s.is_local())
+        && s.server_status(server) != ServerStatus::Connected
+    {
+        let name = sidebar::server_name(s, server);
+        let offline = s.server_status(server) == ServerStatus::Disconnected;
+        let message = if offline {
+            tr!("%@ is disconnected", &name)
+        } else {
+            tr!("Connecting to %@…", &name)
+        };
+        host = host
+            .gap(k.ext::<Metrics>().space_8())
+            .child(Text::Body.truncated(k, message).color(k.c.text_muted));
+        if offline {
+            host = host.child(
+                Button::new(ButtonKind::Secondary, tr!("Connect"))
+                    .build(k)
+                    .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
+                        dispatch(
+                            d,
+                            Msg::Server(crate::state::messages::ServerCmd::Connect(server)),
+                            tx,
+                        );
+                    }),
+            );
+        }
+    }
+    host
 }
 
 fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
@@ -250,7 +301,9 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                 _ => host,
             };
             let terminal = matches!(pane.content, PaneContent::Terminal { .. });
-            if !terminal || !d.paint.contains_key(&(win, id)) {
+            if terminal && !d.paint.contains_key(&(win, id)) {
+                host = pending_terminal(host, &d.model, k, id, &pane.title);
+            } else if !terminal {
                 let name = &pane.title;
                 let (icon, status) = match pane.content {
                     PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),
@@ -260,9 +313,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                         (Icon::Globe, tr!("Browser"))
                     }
                 };
-                if !terminal {
-                    host = host.fill(k.c.bg_base);
-                }
+                host = host.fill(k.c.bg_base);
                 host = host
                     .role("group")
                     .label(name)

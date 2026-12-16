@@ -102,6 +102,37 @@ pub enum ContentState {
 }
 
 impl ContentState {
+    pub fn workspace(
+        k: &Kit,
+        title: impl Into<String>,
+        message: impl Into<String>,
+        actions: Option<El>,
+    ) -> El {
+        let m = k.ext::<Metrics>();
+        col()
+            .w_full()
+            .h_full()
+            .center()
+            .role(if actions.is_some() { "status" } else { "alert" })
+            .fill(k.c.bg_base)
+            .gap(m.space_16())
+            .child(Icon::AppWindow.glyph(m.icon_xxl(), k.c.icon_muted))
+            .child(
+                Text::Heading
+                    .truncated(k, title)
+                    .font(m.popover_text(m.heading())),
+            )
+            .child(
+                rune::text(message.into())
+                    .wrap()
+                    .align(rune::Align::Center)
+                    .max_w(m.server_width())
+                    .color(k.c.text_muted)
+                    .font(m.popover_text(k.ty.body)),
+            )
+            .children(actions)
+    }
+
     pub fn build(
         self,
         k: &Kit,

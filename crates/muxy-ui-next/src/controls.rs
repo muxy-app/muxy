@@ -197,6 +197,56 @@ pub struct Button {
 }
 
 impl Button {
+    pub fn workspace(
+        k: &Kit,
+        label: impl Into<String>,
+        primary: bool,
+        shortcut: Option<&str>,
+    ) -> El {
+        let m = k.ext::<Metrics>();
+        let label = label.into();
+        let mut action = row()
+            .items_center()
+            .role("button")
+            .label(&label)
+            .tab_always(true)
+            .press_on_return()
+            .cursor(rune::Cursor::Pointer)
+            .radius(k.radius.md)
+            .gap(m.space_8())
+            .focus_ring(m.stroke(), -m.stroke(), k.c.bg_accent);
+        let (ink, hint, pad) = if primary {
+            let fill = crate::theme::workspace_primary();
+            action = action.fill(fill).hover_fill(fill.alpha(HOVER_OPACITY));
+            (
+                crate::theme::WORKSPACE_INK,
+                crate::theme::WORKSPACE_INK.alpha(crate::theme::SHORTCUT_OPACITY),
+                0.0,
+            )
+        } else {
+            action = action
+                .fill(k.ext::<Colors>().surface)
+                .border(m.stroke(), k.c.border_base)
+                .hover_fill(k.c.hover);
+            (k.c.text_base, k.c.text_muted, m.stroke())
+        };
+        action
+            .px(m.space_12() + pad)
+            .py(m.space_6() + pad)
+            .child(
+                Text::Body
+                    .truncated(k, label)
+                    .font(m.popover_text(k.ty.body))
+                    .color(ink),
+            )
+            .children(shortcut.map(|key| {
+                Text::Button
+                    .truncated(k, crate::keybinding::shortcut(key))
+                    .font(m.popover_text(k.ty.small_medium))
+                    .color(hint)
+            }))
+    }
+
     pub fn toolbar(k: &Kit, icon: Icon, label: impl Into<String>, size: f32, points: f32) -> El {
         let name = label.into();
         let m = k.ext::<Metrics>();

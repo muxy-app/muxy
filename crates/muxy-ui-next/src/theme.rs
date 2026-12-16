@@ -22,6 +22,11 @@ pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
 }
 
 pub const PATH_OPACITY: f32 = 0.55;
+pub(crate) const WORKSPACE_INK: Color = Color::WHITE;
+pub(crate) const SHORTCUT_OPACITY: f32 = 0.72;
+pub(crate) fn workspace_primary() -> Color {
+    Color::srgb(0x0a_7c_ff)
+}
 pub const ACTION_HOVER: f32 = 0.12;
 pub const NAV_DISABLED: f32 = 0.35;
 pub const MISSING_OPACITY: f32 = 0.5;
