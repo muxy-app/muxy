@@ -235,6 +235,7 @@ impl Runner {
                 return Some(Msg::Reloaded(incoming, loaded));
             }
             Effect::RefreshBindings => {
+                tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
                 tx.set_keymap(crate::commands::keymap::build(
                     &model.settings,
                     &model.terminal.keybindings,

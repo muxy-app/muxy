@@ -25,6 +25,14 @@ use font::Font;
 use rows::{Line, Row, Rows};
 use shapes::Cells;
 
+pub(crate) fn smoothing(settings: &TerminalSettings) -> rune::FontSmoothing {
+    if settings.font.thicken {
+        rune::FontSmoothing::On
+    } else {
+        rune::FontSmoothing::Off
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct WindowStyle(RefCell<Option<Rc<Appearance>>>);
 

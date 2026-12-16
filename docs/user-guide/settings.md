@@ -59,8 +59,11 @@ section opens its file.
 Use **Settings → Terminal** for:
 
 - Font family, fallback fonts, bold and italic fonts, size, line and character
-  spacing, ligatures and other font features, fonts for Unicode ranges, thicker
-  strokes, and bright colors for bold text.
+  spacing, ligatures and other font features, fonts for Unicode ranges, and bright
+  colors for bold text.
+- In the Rune desktop app, `font.thicken` turns on font smoothing for the whole
+  window, including menus and labels drawn by Muxy. The strength setting has no
+  effect. macOS can disable smoothing in system settings.
 - Background transparency and vibrancy sliders, optionally including colored cells.
   Vibrancy uses the native macOS window material, including its blur and desktop
   tinting. Increasing vibrancy reveals more of that material by reducing the

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use desktop::Desktop;
 use muxy_app_core::{
     AppState, WindowBounds,
-    settings::{Settings, TerminalBindings},
+    settings::{Settings, TerminalSettings},
 };
 use muxy_desktop_core::boot::Boot;
 use muxy_desktop_core::{askpass, proxy};
@@ -95,7 +95,7 @@ fn launch(bounds: Option<WindowBounds>, default: [f32; 2], limit: Option<&Displa
 fn app(
     state: &AppState,
     settings: &Settings,
-    bindings: &TerminalBindings,
+    terminal: &TerminalSettings,
     displays: &[Display],
 ) -> App<Desktop> {
     let limit = displays
@@ -114,7 +114,8 @@ fn app(
                 .min_size(MIN_WINDOW_SIZE),
         )
         .titlebar(metrics.titlebar(1.0))
-        .keymap(commands::keymap::build(settings, bindings))
+        .font_smoothing(terminal::smoothing(terminal))
+        .keymap(commands::keymap::build(settings, &terminal.keybindings))
         .keyboard_dispatch(KeyboardDispatch::Immediate)
         .on_focus(desktop::on_focus)
         .on_placement(desktop::on_placement)
@@ -137,7 +138,7 @@ fn run() -> Result<(), String> {
     #[cfg(feature = "tooling")]
     if headless && std::env::var_os("MUXY_DIR").is_none() {
         let boot = test_support::tooling_boot().map_err(|error| error.to_string())?;
-        return app(&boot.state, &boot.settings, &boot.terminal.keybindings, &[])
+        return app(&boot.state, &boot.settings, &boot.terminal, &[])
             .init(move || Desktop::new(boot, Clock::Manual(Duration::ZERO), None))
             .try_run();
     }
@@ -174,12 +175,7 @@ fn run() -> Result<(), String> {
     };
     let boot = Boot::load().map_err(|error| error.to_string())?;
     rune::try_run_windows_with(rune::RunOptions::default(), move |displays| {
-        let app = app(
-            &boot.state,
-            &boot.settings,
-            &boot.terminal.keybindings,
-            displays,
-        );
+        let app = app(&boot.state, &boot.settings, &boot.terminal, displays);
         let handle = app.handle();
         let app = app.init(move || {
             let clock = if headless {
