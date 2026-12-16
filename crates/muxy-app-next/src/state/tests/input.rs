@@ -367,9 +367,10 @@ fn option_sides_distinguish_meta_from_layout_text() {
 }
 
 #[cfg(unix)]
-#[test]
-#[ignore = "Needs a private MUXY_DIR with server.sock and a test-shell marker"]
-fn live_shell_echoes_rune_keys() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub(super) fn live_shell() -> Result<
+    (rune::Runtime<crate::desktop::Desktop>, PaneId),
+    Box<dyn std::error::Error + Send + Sync>,
+> {
     use crate::{desktop::Desktop, state::Clock};
     let profile = std::path::PathBuf::from(std::env::var("MUXY_DIR")?);
     assert!(profile.join("test-shell").is_file() && profile.join("server.sock").exists());
@@ -382,6 +383,14 @@ fn live_shell_echoes_rune_keys() -> Result<(), Box<dyn std::error::Error + Send 
         .with_state(desktop)
         .headless_runtime((900.0, 600.0), Env::default());
     rt.window_focus(true);
+    Ok((rt, pane))
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "Needs a private MUXY_DIR with server.sock and a test-shell marker"]
+fn live_shell_echoes_rune_keys() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (mut rt, pane) = live_shell()?;
     let mut typed = false;
     for _ in 0..500 {
         rt.frame(0.01);

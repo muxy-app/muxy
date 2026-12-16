@@ -12,7 +12,7 @@ pub(super) struct Scroll {
     pub wanted: f64,
     pub pending: Option<HistoryRequest>,
     restarted: bool,
-    prompt: Option<(Prompt, usize)>,
+    pub prompt: Option<(Prompt, usize)>,
     pub output: Option<(isize, isize)>,
 }
 
@@ -284,6 +284,7 @@ impl S {
             };
         if let Some((start, end)) = pane.scroll.output.take() {
             pane.select_lines(start, end);
+            pane.reveal(id, out);
         }
         pane.validate_selection();
         if let Some(before) = before

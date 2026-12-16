@@ -136,7 +136,7 @@ impl PaneRuntime {
         if delta == 0.0 && d.delta != 0.0 {
             self.scroll.wanted = self.scroll.offset;
             out.push(Effect::Timer(TimerKey::Selection(id), None));
-        } else if d.delta == 0.0 && delta != 0.0 {
+        } else if delta != 0.0 && (d.delta == 0.0 || (delta > 0.0) != (d.delta > 0.0)) {
             schedule(id, out);
         }
         d.delta = f64::from(delta);

@@ -93,6 +93,9 @@ impl S {
                         }
                         if self.terminal.options.selection_clear_on_copy {
                             p.clear_selection();
+                            if p.scroll.view.is_some() {
+                                p.reveal(pane, out);
+                            }
                             out.push(Effect::Rows(
                                 pane,
                                 super::messages::Damage::Rows(Vec::new()),

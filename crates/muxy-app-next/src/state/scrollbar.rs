@@ -90,6 +90,7 @@ impl S {
         if let Some(p) = self.pane_runtime.get(&id)
             && p.bar.grab.is_none()
             && p.drag.is_none()
+            && p.scroll.prompt.is_none()
             && p.preserves(p.grid())
             && p.scroll.wanted < 1.0
         {
