@@ -23,28 +23,28 @@ pub(super) enum Next {
 pub(super) struct Confirmation(pub Epoch, pub Dialog, ProjectId, A, Next, Option<Box<PR>>);
 fn tree(action: Tree, name: Option<String>, hooks: Option<Vec<WorktreeHook>>) -> A {
     let options = Some(WorktreeOptions { name, hooks });
+    let operation = OperationId::new();
     A::Worktree(WorktreeIntent {
         action,
         options,
-        operation: OperationId::new(),
+        operation,
     })
 }
 
 fn hooks(list: &[WorktreeHook]) -> String {
-    list.iter()
-        .map(|h| {
-            let source = [tr!("Per-machine"), tr!("Project")];
-            let name = h
-                .name
-                .as_ref()
-                .map_or_else(String::new, |v| format!("{v} · "));
-            format!("[{}] {name}{}", source[usize::from(h.project)], h.command)
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let source = [tr!("Per-machine"), tr!("Project")];
+    let format_hook = |h: &WorktreeHook| {
+        let named = h.name.as_ref();
+        let name = named.map_or_else(String::new, |v| format!("{v} · "));
+        format!("[{}] {name}{}", source[usize::from(h.project)], h.command)
+    };
+    list.iter().map(format_hook).collect::<Vec<_>>().join("\n")
 }
 
 impl S {
+    pub(crate) fn git_progress(&self) -> Option<&String> {
+        self.running_ai.get(&self.state.current_project_id()?)
+    }
     pub(super) fn removing(&self, id: ProjectId) -> bool {
         let op = self.pending_git.get(&id).map(|p| &p.1);
         matches!(
@@ -76,10 +76,10 @@ impl S {
         self.git(id, action, next, out);
     }
     pub(super) fn git(&mut self, project: ProjectId, action: A, next: Next, out: &mut Effects) {
-        let Some((epoch, _)) = self.project_target(project) else {
+        let Some(epoch) = self.repository(project) else {
             return;
         };
-        if self.pending_git.contains_key(&project) {
+        if self.pending_git.contains_key(&project) || self.running_ai.contains_key(&project) {
             return;
         }
         let from = self.state.current_project_id();
@@ -117,16 +117,15 @@ impl S {
                 let name = &child.name;
                 let warning = if expected.dirty {
                     tr!(
-                        "Remove worktree “%@” and permanently discard its uncommitted changes? Local processes will stop and its files will be deleted.",
+                        "Remove worktree “%@” and discard uncommitted changes?",
                         name
                     )
                 } else {
-                    tr!(
-                        "Remove worktree “%@” and delete its files? Local processes running from this worktree will stop.",
-                        name
-                    )
+                    tr!("Remove worktree “%@”?", name)
                 };
-                let mut message = warning.into_owned();
+                let detail =
+                    tr!("Local processes will stop and its files will be permanently deleted.");
+                let mut message = format!("{warning} {detail}");
                 let mut dialog = confirm("");
                 let commands = match result {
                     Ok(R::WorktreeHooks(list)) if !list.is_empty() => {
@@ -137,7 +136,11 @@ impl S {
                         Some(list)
                     }
                     Err(e) => {
-                        message.push_str(&tr!("Teardown hooks could not be loaded: %@\nContinuing will remove without hooks.",e.to_string()));
+                        let error = e.to_string();
+                        message.push_str(&tr!(
+                            "\n\nTeardown hooks unavailable. Remove without hooks? %@",
+                            error
+                        ));
                         None
                     }
                     _ => None,
@@ -309,16 +312,13 @@ impl Form {
         let label = [tr!("Base branch"), tr!("Branch")];
         let button = Button::new(ButtonKind::Secondary, &self.branch[i])
             .icon(muxy_ui_next::Icon::ChevronDown);
-        let chooser =
-            button
-                .build(k)
-                .key("choose-branch")
-                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    let f = form(d, win);
-                    let choices = f.branches.iter().filter(|b| !f.existing || !b.checked_out);
-                    let rows = choices.map(|b| PickerRow::new(&b.name, &b.name)).collect();
-                    f.choose(rows, tx);
-                });
+        let trigger = button.build(k).key("choose-branch");
+        let chooser = trigger.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+            let f = form(d, win);
+            let choices = f.branches.iter().filter(|b| !f.existing || !b.checked_out);
+            let rows = choices.map(|b| PickerRow::new(&b.name, &b.name)).collect();
+            f.choose(rows, tx);
+        });
         body.push_child(Field::new(&label[i]).build(k, chooser));
         let modes = [tr!("Default"), tr!("Template"), tr!("Folder")];
         body.push_child(segments(tr!("Location"), &modes, self.mode, |f, i| {
@@ -326,6 +326,21 @@ impl Form {
         }));
         if self.mode > 0 {
             body.push_child(input(self.mode + 1, &modes[self.mode]));
+        }
+        if self.mode == 2 && s.state.project_server(id) == Some(super::ServerId::local()) {
+            let tag = self.tag;
+            let browse = Button::new(ButtonKind::Secondary, tr!("Choose Folder…")).build(k);
+            body.push_child(browse.on_press(move |_: &mut Desktop, tx: &mut Tx| {
+                let reply = move |d: &mut Desktop, result: rune::FileDialogResult, tx: &mut Tx| {
+                    if let Ok(Some(path)) = result
+                        && form(d, win).tag == tag
+                    {
+                        form(d, win).inputs[3] = TextEdit::new(path.display().to_string());
+                        validate(d, win, tx);
+                    }
+                };
+                tx.open_folder(rune::FileDialogOptions::new(), reply);
+            }));
         }
         body.push_child(match self.path(s) {
             Ok((_, path)) => Text::Caption.truncated(k, s.picker_path(id, &path)),
@@ -336,13 +351,11 @@ impl Form {
         } else {
             hooks(&self.commands)
         };
-        body.push_child(
-            rune::text(note)
-                .wrap()
-                .w_full()
-                .font(Text::Caption.style(k))
-                .color(k.c.text_muted),
-        );
+        let caption = rune::text(note)
+            .wrap()
+            .w_full()
+            .font(Text::Caption.style(k));
+        body.push_child(caption.color(k.c.text_muted));
         if !self.commands.is_empty() {
             let run = tr!("Run these commands after creating the worktree");
             body.push_child(
@@ -394,28 +407,23 @@ impl WindowUi {
             let pick = move |d: &mut Desktop, accept: bool, tx: &mut Tx| {
                 let f = form(d, win);
                 f.picking = false;
+                let selected = f.picker.active().filter(|_| accept);
                 if let Some((action, project)) = f.provider.take() {
-                    if accept && let Some(r) = f.picker.active() {
-                        let key = r.id.clone();
+                    if let Some(key) = selected.map(|r| r.id.clone()) {
                         provider_choice(d, tx, action, project, &key);
                     }
-                    return;
-                }
-                if let Some((epoch, id, branches)) = f.list.take() {
-                    if accept
-                        && branches
-                        && let Some(r) = f.picker.active().filter(|r| !r.current)
-                    {
-                        let action = A::SwitchBranch(r.id.clone());
-                        dispatch(d, run(epoch, id, action), tx);
+                } else if let Some((epoch, id, branches)) = f.list.take() {
+                    if let Some(r) = selected.filter(|r| branches && !r.current) {
+                        let switch = A::SwitchBranch(r.id.clone());
+                        dispatch(d, run(epoch, id, switch), tx);
                     }
-                    return;
+                } else {
+                    if let Some(r) = selected {
+                        f.branch[usize::from(f.existing)].clone_from(&r.id);
+                    }
+                    tx.focus(if f.existing { "git-0" } else { "git-1" }, false);
+                    validate(d, win, tx);
                 }
-                if accept && let Some(r) = f.picker.active() {
-                    f.branch[usize::from(f.existing)].clone_from(&r.id);
-                }
-                tx.focus(if f.existing { "git-0" } else { "git-1" }, false);
-                validate(d, win, tx);
             };
             let name = if f.provider.is_some() {
                 tr!("AI Provider")
@@ -432,16 +440,12 @@ impl WindowUi {
             if let Some((epoch, id, branches)) = f.list {
                 f.configure(k, epoch, id, branches, &mut picker);
             }
-            let body = picker.build(
-                k,
-                &f.picker,
-                move |d| &mut form(d, win).picker,
-                move |d, e, tx| {
-                    if matches!(e, PickerEvent::Confirm | PickerEvent::Clicked) {
-                        pick(d, true, tx);
-                    }
-                },
-            );
+            let notify = move |d: &mut Desktop, event, tx: &mut Tx| {
+                if matches!(event, PickerEvent::Confirm | PickerEvent::Clicked) {
+                    pick(d, true, tx);
+                }
+            };
+            let body = picker.build(k, &f.picker, move |d| &mut form(d, win).picker, notify);
             stack.picker_dialog("git-picker-dialog", &name, body, move |d, tx| {
                 pick(d, false, tx);
             });
@@ -775,34 +779,32 @@ impl Form {
         choices
     }
 }
-fn save_ai(
-    d: &mut Desktop,
-    tx: &mut Tx,
-    entry: Option<(&str, &str, &str)>,
-    choices: CommitChoices,
-) {
+#[derive(Clone, Copy)]
+enum Preference<'a> {
+    Entry(&'a str, &'a str, &'a str),
+    Choices(CommitChoices),
+}
+fn save_ai(d: &mut Desktop, tx: &mut Tx, change: Preference<'_>) {
     let path = d.runner.state_path.with_file_name("settings.toml");
-    let result = if let Some((table, key, v)) = entry {
-        let value = (!v.trim().is_empty()).then_some(v);
-        Settings::save_ai_entry(&path, table, key, value)
-    } else {
-        Settings::save_commit_choices(&path, choices)
+    let result = match change {
+        Preference::Entry(table, key, v) => {
+            let value = (!v.trim().is_empty()).then_some(v);
+            Settings::save_ai_entry(&path, table, key, value)
+        }
+        Preference::Choices(c) => Settings::save_commit_choices(&path, c),
     };
     match result {
         Ok(ai) => d.model.settings.ai = ai,
-        Err(e) => dispatch(
-            d,
-            Msg::EditFailed(super::EditError::Change(e.to_string())),
-            tx,
-        ),
+        Err(e) => {
+            let error = super::EditError::Change(e.to_string());
+            dispatch(d, Msg::EditFailed(error), tx);
+        }
     }
 }
 fn provider_choice(d: &mut Desktop, tx: &mut Tx, action: Action, project: String, key: &str) {
-    let save = |d: &mut Desktop, tx: &mut Tx, t: &str, k: &str, v: &str| {
-        save_ai(d, tx, Some((t, k, v)), CommitChoices::default());
-    };
+    use Preference::Entry;
     if key != "prompt" {
-        return save(d, tx, "providers", action.key(), key);
+        return save_ai(d, tx, Entry("providers", action.key(), key));
     }
     let entries = &d.model.settings.ai.project_pr_prompts;
     let existing = entries.get(&project).cloned().unwrap_or_default();
@@ -810,7 +812,7 @@ fn provider_choice(d: &mut Desktop, tx: &mut Tx, action: Action, project: String
     let hint = tr!("Leave empty to use the default prompt");
     q.input = Some((existing, hint.into()));
     prompt(d, tx, q, move |d, v, tx| {
-        save(d, tx, "project_pr_prompts", &project, &v);
+        save_ai(d, tx, Entry("project_pr_prompts", &project, &v));
     });
 }
 fn prompt(
@@ -932,7 +934,8 @@ impl S {
         let configured = ai.providers.get(action.key()).map(String::as_str);
         let commit = action == Action::Commit;
         let ui = self.windows.entry(Main).or_default();
-        if ui.route.is_open() || self.status.progress.is_some() {
+        let busy = self.running_ai.contains_key(&id) || self.pending_git.contains_key(&id);
+        if busy || ui.route.is_open() {
             return;
         }
         let f = &mut ui.git;
@@ -993,7 +996,7 @@ impl S {
                 provider_choice(d, tx, action, project, choice.id);
             }
             if commit && f.choices != d.model.settings.ai.commit {
-                save_ai(d, tx, None, f.choices);
+                save_ai(d, tx, Preference::Choices(f.choices));
             }
             let choices = f.effective();
             let job = move |client: Result<muxy_client::Client, String>| {
@@ -1015,7 +1018,7 @@ impl S {
                 if !here || !s.status.summary.as_ref().is_some_and(valid) {
                     return s.fail(tr!("Repository changed. Try again."), out);
                 }
-                s.status.progress = Some(label.into_owned());
+                s.running_ai.insert(id, label.into_owned());
                 out.push(Effect::Files(epoch, Box::new(job)));
             });
             dispatch(d, msg, tx);
@@ -1046,7 +1049,7 @@ impl S {
         result: Result<repo::Outcome, String>,
         out: &mut Effects,
     ) {
-        self.status.progress = None;
+        self.running_ai.remove(&id);
         self.status.refresh(epoch, id, out);
         let notice = match result {
             Ok(repo::Outcome::Committed { hash, .. }) => tr!("Committed %@", hash).into_owned(),

@@ -187,7 +187,6 @@ pub(crate) struct Status {
     non_repository: Option<ProjectId>,
     pub(crate) summary: Option<GitSummary>,
     pub(crate) pr: Option<Result<Option<Box<GitPullRequest>>, ()>>,
-    pub(crate) progress: Option<String>,
     loading: bool,
     dirty: bool,
 }

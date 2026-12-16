@@ -50,7 +50,7 @@ pub(super) fn build(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<D
         s.settings.server(id).map(|e| &e.name),
         (!id.is_local()).then(|| s.state.server_home_directory(id)),
         s.status.revision,
-        &s.status.progress,
+        s.git_progress(),
         s.proxy.as_ref().is_some_and(|p| p.global),
         &s.update_status,
         s.exit_label(),
@@ -447,7 +447,7 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
         1 => tr!("1 Change"),
         n => tr!("%lld Changes", n),
     };
-    let enabled = s.status.progress.is_none();
+    let enabled = s.git_progress().is_none();
     let color = if summary.conflicted > 0 {
         k.c.danger.fg
     } else if summary.changed > 0 {
@@ -470,32 +470,21 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
     let title = tr!("Branch: %@", &branch);
     let branch = item("git-branch-status", Icon::GitBranch, &branch, &title, muted);
     let title = tr!("Git Changes: %@", changes.as_ref());
-    let changes = item(
-        "git-changes-status",
-        Icon::ArrowUpDown,
-        &changes,
-        &title,
-        color,
-    );
+    let key = "git-changes-status";
+    let changes = item(key, Icon::ArrowUpDown, &changes, &title, color);
     let commit = ai("ai-commit-status", "ai-commit-provider", tr!("Commit"));
     for item in [branch, changes, commit] {
         left = left.child(divider(k)).child(item);
     }
-    if let Some(label) = &s.status.progress {
+    if let Some(label) = s.git_progress() {
         let busy = muxy_ui_next::spinner(k, Size::Compact, k.c.text_accent);
-        let text = Text::Caption
-            .truncated(k, label)
-            .key("git-progress")
-            .shrink();
-        return left.child(divider(k)).child(busy).child(text);
+        let text = Text::Caption.truncated(k, label).key("git-progress");
+        return left.child(divider(k)).child(busy).child(text.shrink());
     }
+    let create = "ai-create-pr-status";
     let item = match &s.status.pr {
         None => return left,
-        Some(Ok(None)) => ai(
-            "ai-create-pr-status",
-            "ai-create-pr-provider",
-            tr!("Create PR"),
-        ),
+        Some(Ok(None)) => ai(create, "ai-create-pr-provider", tr!("Create PR")),
         Some(Err(())) => {
             let tip = tr!(
                 "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."

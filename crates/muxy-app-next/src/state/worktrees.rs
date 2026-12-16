@@ -1,4 +1,5 @@
 use super::{Effect, Effects, Epoch, Msg, ProjectId, S, ServerId, Then, transact};
+use muxy_app_core::Project;
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{
     ErrorCode, GitWorktree, OperationId, ServerPath, WorktreeAction, WorktreeIntent,
@@ -58,14 +59,9 @@ fn listed(w: &GitWorktree) -> bool {
 }
 
 impl S {
-    pub(crate) fn children_of(
-        &self,
-        id: ProjectId,
-    ) -> impl Iterator<Item = &muxy_app_core::Project> {
-        self.state
-            .projects()
-            .iter()
-            .filter(move |p| p.parent_id == Some(id))
+    pub(crate) fn children_of(&self, id: ProjectId) -> impl Iterator<Item = &Project> {
+        let projects = self.state.projects();
+        projects.iter().filter(move |p| p.parent_id == Some(id))
     }
 
     pub(super) fn scan_all(&mut self, id: ServerId, out: &mut Effects) {

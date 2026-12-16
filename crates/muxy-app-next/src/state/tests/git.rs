@@ -4,9 +4,8 @@ use muxy_protocol::WorktreeAction::Create;
 pub(super) fn trees() -> (Harness, ServerId, ProjectId, CatalogPage) {
     let (mut h, server, parent) = remote_project();
     let mut catalog = page(2, 2);
-    catalog
-        .projects
-        .push(h.state().project(parent).expect("parent").descriptor());
+    let root = h.state().project(parent).expect("parent");
+    catalog.projects.push(root.descriptor());
     for name in ["review", "redo"] {
         let mut p = ProjectDescriptor::new(ServerPath::from(format!("/home/dev/{name}")), []);
         p.parent_id = Some(parent);
@@ -23,10 +22,10 @@ fn only_a_current_scan_can_prune_and_a_tab_opened_during_the_scan_wins() {
     for protect in [true, false] {
         let (mut h, server, root, catalog) = trees();
         let id = catalog.projects[1].id;
-        assert!(
-            h.sent(server)
-                .any(|w| matches!(w, Work::ExtensionClient(_)))
-        );
+        let scanning = h
+            .sent(server)
+            .any(|w| matches!(w, Work::ExtensionClient(_)));
+        assert!(scanning);
         let epoch = h.desktop.model.servers[&server].epoch(server);
         let gone = || vec![(id, "/home/dev/review".into())];
         h.send(Msg::Scanned(epoch, root, gone()));
@@ -40,23 +39,40 @@ fn only_a_current_scan_can_prune_and_a_tab_opened_during_the_scan_wins() {
         }
         h.send(Msg::Scanned(epoch, root, gone()));
         assert_eq!(h.saved().project(id).is_some(), protect);
-        assert_eq!(h.sent(server).any(|w|matches!(w,Work::MutateProject(i) if i.mutation==muxy_protocol::ProjectMutation::PruneWorktree(id))),!protect);
+        let prune = muxy_protocol::ProjectMutation::PruneWorktree(id);
+        let sent = h
+            .sent(server)
+            .any(|w| matches!(w,Work::MutateProject(i) if i.mutation==prune));
+        assert_eq!(sent, !protect);
     }
 }
 
 use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_protocol::{GitAction as A, GitReply as R, GitRequest, WorktreeHook, WorktreeRemoval};
 
+fn tree(work: Work, id: ProjectId) -> Option<muxy_protocol::WorktreeIntent> {
+    let Work::Git(request) = work else {
+        return None;
+    };
+    let A::Worktree(intent) = request.action else {
+        return None;
+    };
+    (request.project == id).then_some(intent)
+}
+
 #[test]
 fn dirty_removal_requires_a_fresh_inspection_and_separate_hook_consent() {
     let (mut h, server, _, catalog) = trees();
     let id = catalog.projects[1].id;
-    let reply = |action, value| Update::Git {
-        request: GitRequest {
+    let reply = |action, value| {
+        let request = GitRequest {
             project: id,
             action,
-        },
-        result: Ok(value),
+        };
+        Update::Git {
+            request,
+            result: Ok(value),
+        }
     };
     let hook = WorktreeHook {
         command: "echo reviewed".into(),
@@ -79,7 +95,10 @@ fn dirty_removal_requires_a_fresh_inspection_and_separate_hook_consent() {
         h.emit(server, reply(read, R::WorktreeHooks(vec![hook.clone()])));
         let approved = matches!(answer, Answer::Checked);
         h.answer(answer);
-        assert_eq!(h.sent(server).any(|w|matches!(w,Work::Git(GitRequest{action:A::Worktree(t),..}) if t.options.as_ref().and_then(|o|o.hooks.as_deref())==Some(std::slice::from_ref(&hook)))),approved);
+        let removal = h.sent(server).find_map(|w| tree(w, id));
+        assert_eq!(removal.is_some(), approved);
+        let reviewed = removal.and_then(|t| t.options?.hooks);
+        assert_eq!(reviewed, approved.then(|| vec![hook.clone()]));
     }
 }
 
@@ -88,7 +107,7 @@ fn commit_uses_the_reviewed_branch_and_keeps_staged_only_for_next_time() {
     use muxy_desktop_core::{ai::PROVIDERS, repository_actions::Action};
     use muxy_protocol::GitSummary;
     for stale in [true, false] {
-        let (mut h, server, id, _) = trees();
+        let (mut h, _, id, _) = trees();
         h.desktop.model.settings.ai.commit.include_unstaged = false;
         let mut h = pickers::show(h);
         h.post(super::super::git::change(move |s, out| {
@@ -106,16 +125,11 @@ fn commit_uses_the_reviewed_branch_and_keeps_staged_only_for_next_time() {
         if stale {
             s.status.summary.as_mut().expect("current").branch = Some("other".into());
         }
-        h.requests.borrow()[&server].try_iter().for_each(drop);
         h.click("placeholder-action-0");
         h.frame(Duration::ZERO);
-        assert!(!h.rt.state.model.settings.ai.commit.include_unstaged);
-        assert_eq!(
-            h.requests.borrow()[&server]
-                .try_iter()
-                .any(|(_, w)| matches!(w, Work::ExtensionClient(_))),
-            !stale
-        );
+        let model = &h.rt.state.model;
+        assert!(!model.settings.ai.commit.include_unstaged);
+        assert_eq!(model.running_ai.contains_key(&id), !stale);
     }
 }
 
@@ -130,15 +144,10 @@ fn creating_from_a_child_targets_the_parent_and_uses_the_edited_branch() {
     h.rt.paste("-topic");
     h.click("placeholder-action-0");
     h.frame(Duration::ZERO);
-    let intent = h.requests.borrow()[&server]
-        .try_iter()
-        .find_map(|(_, work)| match work {
-            Work::Git(GitRequest {
-                project,
-                action: A::Worktree(intent),
-            }) if project == parent => Some(intent),
-            _ => None,
-        })
+    let requests = h.requests.borrow();
+    let mut work = requests[&server].try_iter();
+    let intent = work
+        .find_map(|(_, w)| tree(w, parent))
         .expect("create sibling");
     assert!(matches!(intent.action,Create{branch,..} if branch=="build-topic"));
     let options = intent.options.expect("options");
