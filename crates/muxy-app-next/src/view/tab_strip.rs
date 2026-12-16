@@ -3,15 +3,15 @@ use crate::state::moves::Moving;
 use muxy_app_core::{TabGroup, TabId, TabSide};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui_next::{
-    Size, Tooltip,
+    Tooltip,
     motion::Token,
     theme::{parse_hex, tinted_surface},
 };
 use rune::{Color, Cursor, Drag, Phase, Tx, el, memo};
 
 use super::{
-    Button, ButtonKind, Cx, Desktop, El, Icon, Kit, Metrics, Msg, PaneContent, ProjectStatus, S,
-    Tab, TabCmd, Text, Win, activity, dispatch, row, tr,
+    Button, Cx, Desktop, El, Icon, Kit, Metrics, Msg, PaneContent, ProjectStatus, S, Tab, TabCmd,
+    Text, Win, activity, dispatch, row, tr,
 };
 
 pub(super) fn build(
@@ -49,7 +49,7 @@ pub(super) fn build(
     );
     let count = f32::from(u16::try_from(tabs.len()).unwrap_or(u16::MAX));
     let width = cx.layout_size(&key).map_or(cx.window_width(), |r| r[0]);
-    let available = (width - m.control() - m.space_8()).max(0.0);
+    let available = (width - m.control_medium() - m.space_8()).max(0.0);
     let cell = (available / count.max(1.0)).clamp(m.tab_min(), m.tab_max());
     let selected = group
         .map(TabGroup::selected)
@@ -97,14 +97,28 @@ pub(super) fn build(
     if let Some(chord) = s.settings.keymap.chord(ShortcutId::NewTab) {
         help = help.shortcut(chord.as_str());
     }
-    let plus = Button::icon_only(ButtonKind::Ghost, Icon::Plus, tr!("New Tab"))
-        .build(k)
-        .key(format!("{key}-new"))
-        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-            let cmd = anchor.map_or(TabCmd::New, |t| TabCmd::Beside(t, TabSide::Right));
-            act(d, cmd, tx);
-        });
-    let list = if available < m.tab_min() * count {
+    let plus = Button::toolbar(
+        k,
+        Icon::Plus,
+        tr!("New Tab"),
+        m.control_medium(),
+        m.icon_md(),
+    )
+    .key(format!("{key}-new"))
+    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+        let cmd = anchor.map_or(TabCmd::New, |t| TabCmd::Beside(t, TabSide::Right));
+        act(d, cmd, tx);
+    });
+    let overflow = available < m.tab_min() * count;
+    let mut plus = Some(help.build(plus).mx(m.space_4()));
+    if group.is_some() && overflow {
+        track = row()
+            .h_full()
+            .items_center()
+            .child(track)
+            .children(plus.take());
+    }
+    let list = if overflow {
         row()
             .h_full()
             .min_w(0.0)
@@ -121,7 +135,7 @@ pub(super) fn build(
             .role("tablist")
             .label(tr!("Tabs")),
     );
-    Zone::Strip(group.map(TabGroup::id)).watch(root.child(help.build(plus).mx(m.space_4())))
+    Zone::Strip(group.map(TabGroup::id)).watch(root.children(plus))
 }
 
 pub(super) fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
@@ -166,7 +180,7 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
         k.c.bg_base,
         k.c.text_base,
         k.c.text_muted,
-        k.c.text_accent,
+        k.c.bg_accent,
         k.c.danger.fg,
         k.c.warning.fg,
     ];
@@ -190,7 +204,7 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
             k.c.text_muted
         };
         let (icon, tint) = symbol(k, tab, agent, bell, settings, ink);
-        let mut glyph = badge.glyph(icon.build(k, Size::Default, tint), k, cx);
+        let mut glyph = badge.glyph(icon.glyph(m.icon_md(), tint), k, cx);
         if compact && !tab.pinned {
             glyph = glyph.group_opacity(1.0, 0.0);
         }
@@ -234,17 +248,22 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
         if compact {
             cell = cell.center().child(glyph).help(title);
         } else {
-            cell = cell.pl(m.space_12()).gap(m.space_6()).child(glyph).child(
-                Text::Label
-                    .truncated(k, title)
-                    .color(ink)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .shrink(),
-            );
+            cell = cell
+                .pl(m.space_12())
+                .pr(m.control() + m.stroke())
+                .gap(m.space_6())
+                .child(glyph)
+                .child(
+                    (if selected { Text::Label } else { Text::Body })
+                        .truncated(k, title)
+                        .color(ink)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .shrink(),
+                );
         }
         if !tab.pinned {
-            cell = cell.child(close(k, id, title, ink, selected, compact, width));
+            cell = cell.child(close(k, id, title, selected, compact, width));
         }
         edges(cell, k, focused)
     })
@@ -269,10 +288,10 @@ fn symbol(
     } else if tab.uses_proxy() {
         Icon::Network
     } else {
-        Icon::TerminalWindow
+        Icon::Terminal
     };
     let tint = if matches!(icon, Icon::Bell | Icon::Network) {
-        k.c.text_accent
+        k.c.bg_accent
     } else {
         ink
     };
@@ -281,39 +300,47 @@ fn symbol(
 
 fn edges(cell: El, k: &Kit, focused: bool) -> El {
     let m = k.ext::<Metrics>();
-    let (stroke, underline) = (m.stroke(), m.focus_width());
+    let (stroke, underline) = (m.stroke(), m.stroke() + m.stroke());
     let (divider, accent) = (k.c.border_muted, k.c.bg_accent);
     cell.shape_with(move |[w, h], _| {
         let edges = rune::Shape::default().rect([w - stroke, 0.0, stroke, h], divider);
         if focused {
-            edges.rect([0.0, h - underline, w, underline], accent)
+            edges.rect([0.0, h - underline, w - stroke, underline], accent)
         } else {
             edges
         }
     })
 }
 
-fn close(
-    k: &Kit,
-    id: TabId,
-    title: &str,
-    ink: Color,
-    selected: bool,
-    compact: bool,
-    width: f32,
-) -> El {
+fn close(k: &Kit, id: TabId, title: &str, selected: bool, compact: bool, width: f32) -> El {
     let m = k.ext::<Metrics>();
-    let mut close = Button::icon_only(ButtonKind::Ghost, Icon::X, tr!("Close %@", title))
-        .size(Size::Compact)
-        .ink(ink)
-        .build(k)
+    let x = if compact {
+        (width - m.icon_md()) * 0.5
+    } else {
+        width - m.stroke() - m.space_10() - m.icon_md()
+    };
+    let name = tr!("Close %@", title);
+    let mut close = row()
+        .role("button")
+        .label(name.clone())
+        .help(name)
+        .tab_always(true)
+        .press_on_return()
+        .absolute(x, 0.0)
+        .w(m.icon_md())
+        .h_full()
+        .center()
+        .cursor(Cursor::Pointer)
+        .child(
+            row()
+                .size(m.icon_md(), m.icon_md())
+                .center()
+                .hover_fill(k.c.hover)
+                .radius(k.radius.sm)
+                .child(Icon::X.glyph(m.icon_xs(), k.c.icon_muted)),
+        )
         .key(format!("close-tab-{id}"))
         .on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx));
-    if compact {
-        close = close.absolute((width - m.control_compact()) * 0.5, m.space_4());
-    } else {
-        close = close.mr(m.space_4());
-    }
     if !selected || compact {
         close = close.group_opacity(0.0, 1.0);
     }

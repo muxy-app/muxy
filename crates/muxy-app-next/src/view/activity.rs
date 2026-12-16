@@ -31,8 +31,15 @@ pub(super) fn decorate(icon: El, badge: Badge, k: &Kit, cx: &Cx<Desktop>) -> El 
     };
     let m = k.ext::<Metrics>();
     row()
+        .size(m.icon_md(), m.icon_md())
+        .center()
         .child(icon)
-        .child(dot.dot(k, cx).absolute(m.space_8(), -m.space_4()))
+        .child(dot.dot_sized(k, cx, m.space_6()).pin(
+            None,
+            Some(-m.space_3()),
+            Some(-m.space_3()),
+            None,
+        ))
 }
 
 impl Badge {
@@ -49,17 +56,31 @@ impl Badge {
     }
 
     pub(super) fn glyph(self, icon: El, k: &Kit, cx: &Cx<Desktop>) -> El {
+        let side = k.ext::<Metrics>().icon_md();
+        self.progress(k, side).unwrap_or_else(|| {
+            row()
+                .size(side, side)
+                .center()
+                .child(decorate(icon, self, k, cx))
+        })
+    }
+
+    pub(super) fn progress(self, k: &Kit, side: f32) -> Option<El> {
         use muxy_ui_next::{ProgressCircle, Size, spinner};
         let (n, color) = match self {
-            Self::Running(None) => return spinner(k, Size::Default, k.c.text_accent),
-            Self::Running(Some(n)) => (n, k.c.text_accent),
-            Self::Error(n) => (n, k.c.danger.fg),
-            Self::Paused(n) => (n, k.c.warning.fg),
-            _ => return decorate(icon, self, k, cx),
+            Self::Running(None) => {
+                return Some(spinner(k, Size::Default, k.c.bg_accent).size(side, side));
+            }
+            Self::Running(Some(n)) => (n, k.c.bg_accent),
+            Self::Error(n) => (n, k.c.danger.icon),
+            Self::Paused(n) => (n, k.c.warning.icon),
+            _ => return None,
         };
-        ProgressCircle::new(f32::from(n) / 100.0)
-            .size(k.ext::<Metrics>().icon_md())
-            .color(color)
-            .build(k)
+        Some(
+            ProgressCircle::new(f32::from(n) / 100.0)
+                .size(side)
+                .color(color)
+                .build(k),
+        )
     }
 }
