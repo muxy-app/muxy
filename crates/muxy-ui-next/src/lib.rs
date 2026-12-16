@@ -18,7 +18,7 @@ pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};
 pub use icon::Icon;
 pub use input::TextInput;
 pub use keybinding::keybinding;
-pub use lists::{ListRow, drag_handle, list, row_actions};
+pub use lists::{ListRow, drag_handle, list, row_actions, tree};
 pub use muxy_core::tr;
 pub use overlay::{
     Dialog, DialogAnswer, DialogButton, DialogState, DialogStyle, Menu, MenuEntry, MenuItem,

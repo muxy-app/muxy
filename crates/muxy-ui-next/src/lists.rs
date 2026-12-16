@@ -71,3 +71,25 @@ impl std::fmt::Debug for ListRow<'_> {
             .finish_non_exhaustive()
     }
 }
+
+pub fn tree<S: 'static, T: 'static>(k: &Kit, s: &S, name: &str, tree: rune_kit::Tree<S, T>) -> El {
+    let m = k.ext::<Metrics>();
+    let mut style = rune_kit::TreeStyle::from_kit(k)
+        .chevron(Icon::ChevronDown.svg())
+        .gap(m.space_4());
+    style.row_height = m.control_large();
+    style.indent = m.space_16();
+    style.padding = m.space_8();
+    style.selected = k.c.pressed;
+    tree.name(name)
+        .style(style)
+        .scroll_bar_styled(crate::scrollbar(k))
+        .build(s, k)
+        .grow(1.0)
+        .min_h(0.0)
+        .tab_always(true)
+        .focus_ring(m.focus_width(), -m.focus_width(), k.c.border_focus)
+}
+
+#[cfg(test)]
+mod tests;
