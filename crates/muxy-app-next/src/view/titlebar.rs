@@ -1,11 +1,11 @@
 use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_desktop_core::opener::ProjectApp;
-use muxy_ui_next::{Menu, MenuEntry, MenuItem, Size, State, Tooltip};
+use muxy_ui_next::{Menu, MenuEntry, MenuItem, Tooltip};
 use rune::{Tx, el, memo};
 
 use super::{
-    Button, ButtonKind, Cx, Desktop, El, Icon, Kit, Metrics, Msg, OverlayStack, ProjectStatus, S,
-    Win, dispatch, row, sidebar, tr,
+    Button, Cx, Desktop, El, Icon, Kit, Metrics, Msg, OverlayStack, ProjectStatus, S, Win,
+    dispatch, row, sidebar, tr,
 };
 
 pub(super) fn command(d: &mut Desktop, id: Id, tx: &mut Tx) {
@@ -23,13 +23,25 @@ fn help(s: &S, id: Id, label: &str, button: El) -> El {
 
 pub(super) fn button(s: &S, k: &Kit, id: Id, icon: Icon, label: impl Into<String>) -> El {
     let name = label.into();
-    let mut button = Button::icon_only(ButtonKind::Ghost, icon, &name).ink(k.c.icon_muted);
+    let m = k.ext::<Metrics>();
+    let nav = matches!(
+        id,
+        Id::ToggleSidebar | Id::NavigateBack | Id::NavigateForward
+    );
+    let mut button = if nav {
+        Button::toolbar(k, icon, &name, m.space_22(), m.icon_sm()).hover_fill(k.c.hover.alpha(0.0))
+    } else {
+        Button::toolbar(k, icon, &name, m.control_medium(), m.icon_md())
+    };
     if matches!(id, Id::NavigateBack | Id::NavigateForward)
         && s.history_step(id == Id::NavigateForward).is_none()
     {
-        button = button.state(State::Disabled);
+        button = button
+            .disabled(true)
+            .inert()
+            .layer_opacity(muxy_ui_next::theme::NAV_DISABLED);
     }
-    help(s, id, &name, button.build(k))
+    help(s, id, &name, button)
         .key(id.name())
         .on_press(move |d: &mut Desktop, tx: &mut Tx| command(d, id, tx))
 }
@@ -56,39 +68,69 @@ pub(super) fn navigation(s: &S, k: &Kit, cx: &Cx<Desktop>, width: f32) -> El {
         }),
     );
     memo("titlebar-navigation", version, || {
-        let inset = cx.chrome_insets().leading + m.space_6();
+        let linux = cfg!(target_os = "linux");
+        let wide = a.sidebar_expanded && width > 0.0;
+        let inset = if cfg!(target_os = "macos") {
+            m.traffic_lights() + m.space_8()
+        } else if linux {
+            0.0
+        } else {
+            m.space_8()
+        };
+        let toggle = button(
+            s,
+            k,
+            Id::ToggleSidebar,
+            Icon::PanelLeft,
+            tr!("Toggle Sidebar"),
+        )
+        .key("toggle-sidebar")
+        .expanded(open);
         let mut bar = row()
             .min_w(width)
+            .h_full()
             .items_center()
+            .fill(if wide { k.c.layer_03 } else { k.c.bg_base })
+            .border_sides([0.0, m.stroke(), 0.0, 0.0], k.c.border_base)
             .pl(inset)
-            .pr(m.space_4())
-            .child(
-                button(
-                    s,
-                    k,
-                    Id::ToggleSidebar,
-                    Icon::PanelLeft,
-                    tr!("Toggle Sidebar"),
-                )
-                .key("toggle-sidebar")
-                .expanded(open),
+            .pr(m.space_8() + m.stroke())
+            .child(if linux {
+                row().center().w(m.sidebar_collapsed()).child(toggle)
+            } else {
+                toggle
+            });
+        if linux && wide {
+            bar.push_child(
+                super::Text::Body
+                    .truncated(k, "Muxy")
+                    .color(k.c.text_muted)
+                    .font(Metrics::semibold(k.ty.body))
+                    .grow(1.0)
+                    .shrink(),
             );
+        }
         if a.top_bar_buttons_visible {
-            bar = bar
-                .child(el().grow(1.0).min_w(m.space_4()))
-                .child(
-                    button(s, k, Id::NavigateBack, Icon::ChevronLeft, tr!("Back")).key("nav-back"),
-                )
-                .child(
-                    button(
-                        s,
-                        k,
-                        Id::NavigateForward,
-                        Icon::ChevronRight,
-                        tr!("Forward"),
+            if !linux {
+                bar.push_child(el().grow(1.0).min_w(m.space_8() - m.stroke()));
+            }
+            bar.push_child(
+                row()
+                    .gap(if linux { 0.0 } else { m.space_2() })
+                    .child(
+                        button(s, k, Id::NavigateBack, Icon::ChevronLeft, tr!("Back"))
+                            .key("nav-back"),
                     )
-                    .key("nav-forward"),
-                );
+                    .child(
+                        button(
+                            s,
+                            k,
+                            Id::NavigateForward,
+                            Icon::ChevronRight,
+                            tr!("Forward"),
+                        )
+                        .key("nav-forward"),
+                    ),
+            );
         }
         bar
     })
@@ -137,7 +179,8 @@ pub(super) fn actions(
 
 fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El {
     let a = &s.settings.appearance;
-    let mut bar = row().items_center();
+    let m = k.ext::<Metrics>();
+    let mut bar = row().items_center().gap(m.space_4());
     let extensions = |bar| super::rail::append(bar, s, k, super::rail::Bar::Top);
     let toggle = super::rail::toggle(s, k);
     if !a.top_bar_buttons_visible {
@@ -151,18 +194,6 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
             && let Some(app) = s.project_app()
         {
             bar = bar.child(launcher(s, k, app, stack));
-        }
-        if s.status.has_layouts {
-            bar = bar.child(
-                button(
-                    s,
-                    k,
-                    Id::ApplyLayout,
-                    Icon::LayoutSplit,
-                    tr!("Apply Layout…"),
-                )
-                .key("project-layouts-button"),
-            );
         }
         let count = s.existing_count();
         if count > 0 {
@@ -200,6 +231,18 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
             };
             bar = bar.child(button(s, k, Id::ToggleZoomPane, icon, label).key("toggle-zoom-pane"));
         }
+        if s.status.has_layouts {
+            bar = bar.child(
+                button(
+                    s,
+                    k,
+                    Id::ApplyLayout,
+                    Icon::LayoutSplit,
+                    tr!("Apply Layout…"),
+                )
+                .key("project-layouts-button"),
+            );
+        }
     }
     bar = extensions(bar).child(
         button(
@@ -216,7 +259,7 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
             button(s, k, Id::OpenSettings, Icon::Settings, tr!("Settings")).key("open-settings"),
         );
     }
-    bar.children(toggle)
+    bar.children(toggle).pr(m.space_4())
 }
 
 fn glyph(app: &ProjectApp) -> Icon {
@@ -231,7 +274,7 @@ fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>)
     let m = k.ext::<Metrics>();
     let name = tr!("Open Project in %@", &app.name);
     let primary = row()
-        .w(m.control_large())
+        .w(m.icon_md() + m.space_16())
         .h_full()
         .center()
         .role("button")
@@ -243,7 +286,7 @@ fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>)
         .cursor(rune::Cursor::Pointer)
         .on_press(|d: &mut Desktop, tx: &mut Tx| command(d, Id::OpenProjectInDefaultApp, tx))
         .child(s.app_icons.get(&app.id).map_or_else(
-            || glyph(app).build(k, Size::Default, k.c.icon_muted),
+            || glyph(app).glyph(m.icon_md(), k.c.text_base),
             |image| {
                 el().size(m.icon_md(), m.icon_md())
                     .pixels_fit(image, rune::SurfaceFit::Fit)
@@ -255,14 +298,15 @@ fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>)
         .items_center()
         .clip_rounded(k.radius.md)
         .border(m.stroke(), k.c.border_base)
-        .fill(k.c.layer_03)
+        .fill(k.c.layer_01)
+        .padding(m.stroke())
         .child(help(
             s,
             Id::OpenProjectInDefaultApp,
             &name,
             primary.help(name.as_ref()),
         ))
-        .child(el().w(m.stroke()).h(m.icon_sm()).fill(k.c.border_base));
+        .child(el().w(m.stroke()).h(m.icon_md()).fill(k.c.border_base));
     let name = tr!("Choose App to Open Project");
     let Some(ui) = s.windows.get(&Win::Main) else {
         return group;
@@ -292,10 +336,14 @@ fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>)
         context: false,
         entries,
     };
-    let trigger = Button::icon_only(ButtonKind::Ghost, Icon::ChevronDown, name.as_ref())
-        .ink(k.c.icon_muted)
-        .size(Size::Compact)
-        .build(k);
+    let trigger = Button::toolbar(
+        k,
+        Icon::ChevronDown,
+        name.as_ref(),
+        m.control_medium(),
+        m.icon_xs(),
+    )
+    .h_full();
     group.push_child(stack.menu(
         menu,
         trigger,

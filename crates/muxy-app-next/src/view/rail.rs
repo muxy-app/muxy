@@ -1,9 +1,8 @@
 use super::{
-    Button, ButtonKind, Desktop, Divider, El, Icon, Kit, Metrics, Msg, S, Text, col, dispatch, row,
-    tr,
+    Button, Desktop, Divider, El, Icon, Kit, Metrics, Msg, S, Text, col, dispatch, row, tr,
 };
 use muxy_app_core::extensions::{Extension, Icon as Source, Registry, Side};
-use muxy_ui_next::Size;
+
 use rune::{Cursor, Pixels, Tx, el};
 
 #[derive(PartialEq, Copy, Clone)]
@@ -90,13 +89,9 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
             || (place == Bar::Top && i.bar == Bar::Rail && !s.settings.appearance.rail_enabled)
     }) {
         let status = matches!(place, Bar::Status(_));
-        let (size, pixels) = if status {
-            (Size::Compact, m.icon_sm())
-        } else {
-            (Size::Default, m.icon_md())
-        };
+        let pixels = if status { m.icon_xs() } else { m.icon_md() };
         let glyph = i.image.as_ref().map_or_else(
-            || i.icon.build(k, size, k.c.icon_muted),
+            || i.icon.glyph(pixels, k.c.icon_muted),
             |image| {
                 el().size(pixels, pixels)
                     .pixels_fit(image, rune::SurfaceFit::Fit)
@@ -122,17 +117,22 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
         if status {
             button = button.h_full().gap(m.space_4()).px(m.space_4()).shrink();
             if let Some(text) = &i.text {
-                button.push_child(Text::Label.truncated(k, text).shrink());
+                button.push_child(
+                    Text::Button
+                        .truncated(k, text)
+                        .color(k.c.text_muted)
+                        .shrink(),
+                );
             }
         } else {
-            button = button.size(m.control(), m.control());
+            button = button.size(m.control_medium(), m.control_medium());
         }
         if place == Bar::Status(Side::Right) {
-            bar.push_child(Divider::vertical().build(k).h(m.icon_sm()));
+            bar.push_child(Divider::vertical().build(k).h_full());
         }
         bar.push_child(button);
         if place == Bar::Status(Side::Left) {
-            bar.push_child(Divider::vertical().build(k).h(m.icon_sm()));
+            bar.push_child(Divider::vertical().build(k).h_full());
         }
     }
     bar
@@ -140,12 +140,17 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
 
 pub(super) fn toggle(s: &S, k: &Kit) -> Option<El> {
     has_rail(s).then(|| {
-        Button::icon_only(ButtonKind::Ghost, Icon::SidebarRight, tr!("Toggle Rail"))
-            .ink(k.c.icon_muted)
-            .build(k)
-            .key("toggle-rail")
-            .expanded(s.settings.appearance.rail_expanded)
-            .on_press(|d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::ToggleRail, tx))
+        let m = k.ext::<Metrics>();
+        Button::toolbar(
+            k,
+            Icon::SidebarRight,
+            tr!("Toggle Rail"),
+            m.control_medium(),
+            m.icon_sm(),
+        )
+        .key("toggle-rail")
+        .expanded(s.settings.appearance.rail_expanded)
+        .on_press(|d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::ToggleRail, tx))
     })
 }
 
@@ -159,7 +164,8 @@ pub(super) fn content(content: El, s: &S, k: &Kit) -> El {
         .h_full()
         .scroll(rune::ScrollSpec::default())
         .items_center()
-        .padding(m.space_4())
+        .w(m.control_large() - m.stroke())
+        .py(m.space_4())
         .gap(m.space_4())
         .fill(k.c.bg_base);
     row()
