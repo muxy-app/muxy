@@ -57,6 +57,7 @@ impl Metrics {
         control = 28.0;
         control_large = 32.0;
         radius_full = 9999.0;
+        stroke = 1.0;
         focus_width = 2.0;
     }
 

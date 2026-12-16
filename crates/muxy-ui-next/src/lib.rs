@@ -1,8 +1,10 @@
+mod controls;
 mod icon;
 pub mod motion;
 mod text;
 pub mod theme;
 
+pub use controls::{Button, ButtonKind, State, spinner};
 pub use icon::Icon;
 pub use muxy_core::tr;
 pub use text::Text;

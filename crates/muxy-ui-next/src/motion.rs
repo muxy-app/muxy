@@ -1,6 +1,6 @@
 use rune::{Anim, Curve, Cx, Easing, El, Spring, Transition, tok::motion::REDUCED_FADE};
 
-const QUICK: Curve = Curve::tween(0.120, Easing::EASE_OUT);
+pub(crate) const QUICK: Curve = Curve::tween(0.120, Easing::EASE_OUT);
 const STANDARD: Spring = Spring::new(0.084, 0.0);
 const EMPHASIZED: Spring = Spring::new(0.129, 0.1);
 const INTERACTION: (Anim, Anim) = (Anim::new(QUICK), Anim::new(QUICK));

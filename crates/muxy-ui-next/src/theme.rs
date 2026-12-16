@@ -8,6 +8,7 @@ use rune::Color;
 use rune_kit::{Kit, KitExt, PaletteFocus, PaletteSeed, StateColors, legible_on_all, over};
 
 pub const THEMES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/themes.rs"));
+pub(crate) const DISABLED_OPACITY: f32 = 0.4;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
