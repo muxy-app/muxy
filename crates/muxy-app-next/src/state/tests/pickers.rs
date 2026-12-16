@@ -7,7 +7,7 @@ use rune::{Env, Key, Mods};
 mod files;
 mod folders;
 
-fn show(h: Harness) -> Headless {
+pub(super) fn show(h: Harness) -> Headless {
     let mut h = h.into_headless((900.0, 600.0), Env::default());
     h.rt.window_focus(true);
     h.frame(Duration::ZERO);
@@ -73,27 +73,9 @@ fn existing_terminals_rechecks_revisions_and_reopens_only_unattached_sessions() 
 
 #[test]
 fn worktree_switcher_preserves_selection_across_catalog_changes_and_inspects_before_removal() {
-    let (mut h, server, parent) = remote_project();
-    let mut catalog = page(2, 2);
-    catalog
-        .projects
-        .push(h.state().project(parent).expect("parent").descriptor());
-    for name in ["review", "redo"] {
-        let mut p = ProjectDescriptor::new(ServerPath::from(format!("/home/dev/{name}")), []);
-        p.parent_id = Some(parent);
-        p.kind = Some(muxy_protocol::ProjectKind::Worktree);
-        catalog.projects.push(p);
-    }
-    h.emit(server, Update::Catalog(Ok(catalog.clone())));
-    let [a, b]: [ProjectId; 2] = h
-        .state()
-        .projects()
-        .iter()
-        .filter(|p| p.parent_id == Some(parent))
-        .map(|p| p.id)
-        .collect::<Vec<_>>()
-        .try_into()
-        .expect("two children");
+    let (mut h, server, parent, mut catalog) = git::trees();
+    let ids: Vec<_> = h.desktop.model.children_of(parent).map(|p| p.id).collect();
+    let [a, b]: [ProjectId; 2] = ids.try_into().expect("two children");
     h.project(ProjectCmd::Select(a));
     h.desktop.model.settings.appearance.worktree_recent_order = false;
     let mut h = show(h);

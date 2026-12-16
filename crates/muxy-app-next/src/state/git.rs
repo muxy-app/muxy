@@ -21,7 +21,7 @@ pub(super) enum Next {
     List,
 }
 pub(super) struct Confirmation(pub Epoch, pub Dialog, ProjectId, A, Next, Option<Box<PR>>);
-pub(super) fn tree(action: Tree, name: Option<String>, hooks: Option<Vec<WorktreeHook>>) -> A {
+fn tree(action: Tree, name: Option<String>, hooks: Option<Vec<WorktreeHook>>) -> A {
     let options = Some(WorktreeOptions { name, hooks });
     A::Worktree(WorktreeIntent {
         action,
@@ -30,21 +30,34 @@ pub(super) fn tree(action: Tree, name: Option<String>, hooks: Option<Vec<Worktre
     })
 }
 
-pub(super) fn hooks(list: &[WorktreeHook]) -> String {
+fn hooks(list: &[WorktreeHook]) -> String {
     list.iter()
         .map(|h| {
-            let source = if h.project {
-                tr!("Project")
-            } else {
-                tr!("Per-machine")
-            };
-            format!("[{source}] {}", h.command)
+            let source = [tr!("Per-machine"), tr!("Project")];
+            let name = h
+                .name
+                .as_ref()
+                .map_or_else(String::new, |v| format!("{v} · "));
+            format!("[{}] {name}{}", source[usize::from(h.project)], h.command)
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 impl S {
+    pub(super) fn removing(&self, id: ProjectId) -> bool {
+        let op = self.pending_git.get(&id).map(|p| &p.1);
+        matches!(
+            op,
+            Some(A::InspectRemoval | A::WorktreeHooks { .. } | A::Worktree(_))
+        )
+    }
+    pub(super) fn creating(&self, id: ProjectId) -> Option<&str> {
+        let A::Worktree(intent) = &self.pending_git.get(&id)?.1 else {
+            return None;
+        };
+        intent.options.as_ref()?.name.as_deref()
+    }
     pub(super) fn approve_git(&mut self, q: Confirmation, checked: bool, out: &mut Effects) {
         let Confirmation(epoch, _, id, mut action, next, head) = q;
         if self.project_target(id).is_none_or(|t| t.0 != epoch) {
@@ -265,14 +278,15 @@ impl Form {
     }
     fn body(&self, s: &S, win: Win, k: &Kit, id: ProjectId) -> El {
         let gap = k.ext::<Metrics>().space_8();
-        let input = |i: usize, label: &str| {
-            TextInput::new(
-                format!("git-{i}"),
-                &self.inputs[i],
-                move |d: &mut Desktop| &mut form(d, win).inputs[i],
-            )
-            .on_change(move |d, tx| validate(d, win, tx))
-            .in_field(k, Field::new(label))
+        let mut fields = Vec::new();
+        let mut input = |i: usize, label: &str| {
+            fields.push(i);
+            let key = format!("git-{i}");
+            let edit = TextInput::new(key, &self.inputs[i], move |d: &mut Desktop| {
+                &mut form(d, win).inputs[i]
+            });
+            edit.on_change(move |d, tx| validate(d, win, tx))
+                .in_field(k, Field::new(label))
         };
         let segments =
             |name, labels: &[std::borrow::Cow<'_, str>], index, update: fn(&mut Form, usize)| {
@@ -337,7 +351,21 @@ impl Form {
                     .on_press(move |d: &mut Desktop| form(d, win).setup ^= true),
             );
         }
-        body
+        body.on_key_preview(move |d: &mut Desktop, event, tx| {
+            if event.key != rune::Key::Tab {
+                return false;
+            }
+            let inputs = &form(d, win).inputs;
+            let len = fields.len();
+            let index = fields.iter().position(|&i| inputs[i].focused);
+            let next = if event.mods.shift {
+                index.unwrap_or(0) + len - 1
+            } else {
+                index.map_or(0, |i| i + 1)
+            };
+            tx.focus(format!("git-{}", fields[next % len]), true);
+            true
+        })
     }
 
     fn choose(&mut self, rows: Vec<PickerRow>, tx: &mut Tx) {

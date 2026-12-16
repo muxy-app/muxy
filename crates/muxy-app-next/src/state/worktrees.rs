@@ -17,40 +17,38 @@ fn reconcile(
         return vec![];
     };
     let resolve = |path: PathBuf| {
-        if local {
-            muxy_core::files::canonicalize(&path).unwrap_or(path)
-        } else {
-            path
-        }
+        let real = local.then(|| muxy_core::files::canonicalize(&path).ok());
+        real.flatten().unwrap_or(path)
     };
     let own = resolve(path);
-    for tree in &list {
-        if tree.registered.is_none()
-            && listed(tree)
-            && resolve(tree.directory.as_path().to_owned()) != own
-        {
-            let action = WorktreeAction::Register {
-                project: ProjectId::new(),
-                directory: tree.directory.clone(),
-            };
-            let _ = client.git_add_worktree(
-                root,
-                WorktreeIntent {
-                    operation: OperationId::new(),
-                    action,
-                    options: None,
-                },
-            );
+    for tree in list.iter().filter(|w| listed(w) && w.registered.is_none()) {
+        if resolve(tree.directory.as_path().to_owned()) == own {
+            continue;
         }
+        let project = ProjectId::new();
+        let directory = tree.directory.clone();
+        let action = WorktreeAction::Register { project, directory };
+        let operation = OperationId::new();
+        let request = WorktreeIntent {
+            operation,
+            action,
+            options: None,
+        };
+        let _ = client.git_add_worktree(root, request);
     }
-    children.retain(|(id,dir)| {
-        if list.iter().any(|w| (listed(w)||w.locked) && (w.registered==Some(*id)||w.directory==ServerPath::from(dir))) {
+    children.retain(|(id, dir)| {
+        let same = |w: &GitWorktree| w.registered == Some(*id) || w.directory.as_path() == dir;
+        if list.iter().any(|w| (listed(w) || w.locked) && same(w)) {
             return false;
         }
-        let gone=if local { matches!(dir.try_exists(),Ok(false)) } else {
-            matches!(client.file_info(*id, ServerPath(vec![])),Err(ClientError::Server(e)) if e.code==ErrorCode::BadPath)
+        let gone = if local {
+            matches!(dir.try_exists(), Ok(false))
+        } else {
+            let info = client.file_info(*id, ServerPath(vec![]));
+            matches!(info,Err(ClientError::Server(e)) if e.code==ErrorCode::BadPath)
         };
-        gone && client.project_sessions(*id,None,None).is_ok_and(|p|p.sessions.is_empty() && p.next.is_none())
+        let empty = |p: muxy_protocol::ProjectSessions| p.sessions.is_empty() && p.next.is_none();
+        gone && client.project_sessions(*id, None, None).is_ok_and(empty)
     });
     children
 }
@@ -60,6 +58,16 @@ fn listed(w: &GitWorktree) -> bool {
 }
 
 impl S {
+    pub(crate) fn children_of(
+        &self,
+        id: ProjectId,
+    ) -> impl Iterator<Item = &muxy_app_core::Project> {
+        self.state
+            .projects()
+            .iter()
+            .filter(move |p| p.parent_id == Some(id))
+    }
+
     pub(super) fn scan_all(&mut self, id: ServerId, out: &mut Effects) {
         let roots = self
             .state
@@ -92,10 +100,8 @@ impl S {
             return;
         }
         let children = self
-            .state
-            .projects()
-            .iter()
-            .filter(|p| p.parent_id == Some(root) && p.tabs.is_empty())
+            .children_of(root)
+            .filter(|p| p.tabs.is_empty())
             .map(|p| (p.id, p.directory.clone()))
             .collect();
         let scan = move |c: &Client| reconcile(c, id.is_local(), (root, path), children);

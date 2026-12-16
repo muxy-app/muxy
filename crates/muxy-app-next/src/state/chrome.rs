@@ -312,12 +312,7 @@ impl S {
     }
     pub(crate) fn tracks_worktrees(&self, id: ProjectId) -> bool {
         !self.state.server_requires_project(id)
-            && (self.status.non_repository != Some(id)
-                || self
-                    .state
-                    .projects()
-                    .iter()
-                    .any(|p| p.parent_id == Some(id)))
+            && (self.status.non_repository != Some(id) || self.children_of(id).next().is_some())
     }
 
     pub(crate) fn server_controls(&self, id: ServerId) -> (bool, bool) {

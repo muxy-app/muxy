@@ -436,8 +436,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
             .into_iter()
             .filter(|p| focus.is_none_or(|id| p.id == id))
         {
-            let projects = s.state.projects();
-            let children = || projects.iter().filter(|c| c.parent_id == Some(p.id));
+            let children = || s.children_of(p.id);
             let trees = p.status() == ProjectStatus::Available
                 && s.trees_visible(p.id)
                 && children().next().is_some();

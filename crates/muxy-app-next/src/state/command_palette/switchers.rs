@@ -25,12 +25,8 @@ impl CommandPalette {
             }
             Some(Page::Worktrees(parent)) => {
                 let missing: Vec<_> = s
-                    .state
-                    .projects()
-                    .iter()
-                    .filter(|p| {
-                        p.parent_id == Some(parent) && p.status() != ProjectStatus::Available
-                    })
+                    .children_of(parent)
+                    .filter(|p| p.status() != ProjectStatus::Available)
                     .map(|p| p.id)
                     .collect();
                 picker.trailing = Some(Box::new(move |k, r| {
@@ -172,12 +168,7 @@ impl S {
         let current = self.state.current_project_id();
         let a = &self.settings.appearance;
         let root = self.state.project(parent).into_iter();
-        let children = self
-            .state
-            .projects()
-            .iter()
-            .filter(|p| p.parent_id == Some(parent));
-        let mut projects: Vec<_> = root.chain(children).collect();
+        let mut projects: Vec<_> = root.chain(self.children_of(parent)).collect();
         if a.worktree_recent_order {
             projects.sort_by_key(|p| {
                 let index = a.worktree_recent.iter().position(|&id| p.id == id);
@@ -211,6 +202,12 @@ impl S {
                 });
                 r
             })
+            .chain(self.creating(parent).map(|name| {
+                let mut row = PickerRow::new("creating", name);
+                row.disabled = true;
+                row.detail = Some(tr!("Creating worktree").into());
+                row
+            }))
             .collect()
     }
 
@@ -218,7 +215,7 @@ impl S {
         use muxy_protocol::ProjectMutation::{Create, Delete, DeleteIfIdle, PruneWorktree};
         if id == parent {
             return None;
-        } else if self.pending_git.contains_key(&id) {
+        } else if self.removing(id) {
             return Some(tr!("Removing worktree").into_owned());
         }
         self.state
