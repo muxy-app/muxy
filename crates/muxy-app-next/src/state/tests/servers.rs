@@ -228,3 +228,29 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart() {
     );
     assert!(!sent!(h, Work::References(_)));
 }
+
+#[test]
+fn failed_restore_save_after_reclaiming_an_alias_allows_reattachment() {
+    let alias = ServerId::new();
+    let mut state = empty();
+    state
+        .apply_local_catalog(&page(1, 1), false)
+        .expect("local");
+    let (mut catalog, project) = remote_catalog();
+    catalog.projects[0].directory = directory().as_path().into();
+    state
+        .apply_provisional_catalog(alias, &catalog)
+        .expect("alias");
+    state.open_terminal_tab(project).expect("tab");
+    let pane = active(&state);
+    bind(&mut state, pane, 42);
+    let mut h = Harness::new(remote_boot(state, vec![entry(alias)]));
+    h.local(Update::Connected(vec![]));
+    h.local(Update::Catalog(Ok(catalog)));
+    assert!(sent!(h, Work::ReadRestoreSessions));
+    h.fail_next_save();
+    h.local(Update::RestoreSessions(Ok(vec![info(project, 42)])));
+    assert!(h.desktop.model.problems.error.is_some());
+    h.session(SessionCmd::Attach(pane, SIZE));
+    assert!(sent!(h, Work::Attach { session: Some(id), .. } if id == session(42)));
+}

@@ -190,37 +190,41 @@ impl S {
             return;
         };
         server.catalog.identified = true;
+        let can_move = server.features.contains(&Feature::SESSION_MOVE);
+        let restore = server
+            .catalog
+            .restore
+            .take_if(|_| self.state.project_intents(id).is_empty());
         if id.is_local() {
             self.refresh_unidentified(out);
         }
-        if let Some(live) = &self.servers[&id].catalog.restore {
-            let ids = live.iter().map(|s| s.id).collect();
-            if self.state.project_intents(id).is_empty() {
-                let live = live.clone();
-                let can_move = self.servers[&id].features.contains(&Feature::SESSION_MOVE);
-                out.push(Effect::edit(move |next| {
-                    next.retain_dismissed(id, &ids);
-                    next.settle_session_moves(id, &live);
-                    let mut plan = restore::plan(next, id, &live);
-                    if !can_move {
-                        for (moved, _) in plan.moves.drain(..) {
-                            plan.close.extend(
-                                next.session_panes(id, moved.session)
-                                    .map(|p| (p, moved.session)),
-                            );
-                        }
+        if let Some(live) = restore {
+            out.push(Effect::edit(move |next| {
+                next.retain_dismissed(id, &live.iter().map(|s| s.id).collect());
+                next.settle_session_moves(id, &live);
+                let mut plan = restore::plan(next, id, &live);
+                if !can_move {
+                    for (moved, _) in plan.moves.drain(..) {
+                        plan.close.extend(
+                            next.session_panes(id, moved.session)
+                                .map(|p| (p, moved.session)),
+                        );
                     }
-                    for &(pane, _) in &plan.close {
-                        next.close_ended_pane(pane)?;
-                    }
-                    next.prepare_closes(id);
-                    Ok(Then::Restored(epoch, Box::new(plan)))
-                }));
-                return;
-            }
-            if self.state.retain_dismissed(id, &ids) {
-                out.push(Effect::save());
-            }
+                }
+                for &(pane, _) in &plan.close {
+                    next.close_ended_pane(pane)?;
+                }
+                next.prepare_closes(id);
+                Ok(Then::Restored(epoch, Box::new(plan)))
+            }));
+            return;
+        }
+        if let Some(live) = &self.servers[&id].catalog.restore
+            && self
+                .state
+                .retain_dismissed(id, &live.iter().map(|s| s.id).collect())
+        {
+            out.push(Effect::save());
         }
         self.replay(id, out);
         self.catalog_ready(id, out);
@@ -228,10 +232,9 @@ impl S {
 
     pub(super) fn restored(&mut self, epoch: Epoch, plan: restore::RestorePlan, out: &mut Effects) {
         let id = epoch.server;
-        let Some(server) = self.server(epoch) else {
+        if self.server(epoch).is_none() {
             return;
-        };
-        server.catalog.restore = None;
+        }
         for (moved, _) in plan.moves {
             out.push(epoch.send(Work::MoveSession(moved.session, moved.project)));
         }
