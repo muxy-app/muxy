@@ -110,6 +110,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if let Some(ui) = d.model.windows.get(&Win::Main) {
         dialogs(&d.model, ui, Win::Main, k, &mut stack);
     }
+    d.model.tip(k, &mut stack);
     stack.toasts(
         &d.model.problems.toasts,
         |d| &mut d.model.problems.toasts,

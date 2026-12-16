@@ -82,6 +82,7 @@ impl S {
                 Some(Id::ReloadConfiguration) if self.quitting == Quitting::Idle => {
                     out.push(Effect::Reload(None));
                 }
+                Some(Id::ShowTip) => self.show_tip(out),
                 Some(Id::NewBrowserTab) => {
                     if let Some(id) = self.state.current_project_id() {
                         let b = &self.settings.browser;

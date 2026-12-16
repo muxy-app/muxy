@@ -179,6 +179,9 @@ impl S {
                 let previous = self
                     .system_dark
                     .map(|dark| crate::terminal::server_colors(self, dark));
+                if !settings.appearance.tips_visible {
+                    self.tip_action(super::tips::Action::Dismiss, out);
+                }
                 self.settings = settings;
                 self.set_peek(super::sidebar_peek::Peek::Hidden, out);
                 self.sync_visible(out);

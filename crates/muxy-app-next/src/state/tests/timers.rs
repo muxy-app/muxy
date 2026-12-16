@@ -130,3 +130,66 @@ fn replacing_a_notice_restarts_only_its_deadline_and_dismissal_is_message_specif
     p.configure(Some("invalid key".into()));
     assert!(p.problem().is_some());
 }
+
+#[test]
+fn periodic_tips_wait_for_focus_and_menus_then_pause_for_hover_and_rotate() {
+    use crate::state::tips::{FIRST_TIP_DELAY, TIP_DURATION, TIP_INTERVAL, TIP_RETRY};
+    let mut h = super::input::focused();
+    h.rt.window_focus(false);
+    h.frame(FIRST_TIP_DELAY);
+    assert!(h.rt.find("tip-toast").is_none());
+    h.rt.window_focus(true);
+    super::chrome::command(
+        &mut h,
+        muxy_core::shortcuts::ShortcutId::ToggleCommandPalette,
+    );
+    h.frame(TIP_RETRY);
+    assert!(h.rt.find("tip-toast").is_none());
+    super::input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
+    h.frame(TIP_RETRY);
+    h.frame(Duration::from_secs(1));
+    let first = h.rt.state.model.tips.index;
+    let (x, y) = h.rt.find("tip-toast").expect("tip");
+    h.rt.pointer_move(x, y);
+    h.frame(Duration::ZERO);
+    h.frame(TIP_DURATION * 2);
+    assert!(h.rt.find("tip-toast").is_some());
+    h.rt.pointer_move(1., 1.);
+    h.frame(Duration::ZERO);
+    h.frame(TIP_DURATION / 2);
+    assert!(h.rt.find("tip-toast").is_some());
+    h.frame(TIP_DURATION / 2);
+    h.frame(Duration::from_secs(1));
+    assert!(h.rt.find("tip-toast").is_none());
+    h.frame(TIP_INTERVAL - TIP_DURATION * 3 - Duration::from_secs(2));
+    h.frame(Duration::from_secs(1));
+    assert_ne!(h.rt.state.model.tips.index, first);
+    h.click("tip-got-it");
+    h.frame(Duration::from_secs(1));
+    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    assert!(!h.rt.state.model.tips.visible);
+}
+
+#[test]
+fn disabling_tips_persists_keeps_terminal_focus_and_applies_on_reload() {
+    use muxy_core::shortcuts::ShortcutId::ShowTip;
+    let mut h = super::input::focused();
+    super::chrome::command(&mut h, ShowTip);
+    h.frame(Duration::from_secs(1));
+    h.click("tip-turn-off");
+    h.frame(Duration::from_secs(1));
+    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let settings = muxy_app_core::settings::Settings::load(&path).expect("preference");
+    assert!(!settings.appearance.tips_visible);
+    assert!(h.rt.state.model.problems.toasts.get("notice").is_some());
+    h.frame(crate::state::tips::TIP_INTERVAL);
+    assert!(!h.rt.state.model.tips.visible);
+    h.rt.state.model.settings.appearance.tips_visible = true;
+    super::chrome::command(&mut h, ShowTip);
+    assert!(h.rt.state.model.tips.visible);
+    let terminal = h.rt.state.model.terminal.clone();
+    h.post(Msg::Reloaded(None, Ok(Box::new((settings, terminal)))));
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.tips.visible);
+}

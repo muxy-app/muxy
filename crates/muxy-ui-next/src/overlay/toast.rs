@@ -227,3 +227,53 @@ impl<S: 'static> OverlayStack<'_, S> {
         );
     }
 }
+
+impl<S: 'static> OverlayStack<'_, S> {
+    pub fn tip(
+        &mut self,
+        title: &str,
+        message: &str,
+        footer: bool,
+        actions: [El; 2],
+        hover: impl Fn(&mut S, bool, &mut Tx) + 'static,
+    ) {
+        let k = self.k;
+        let m = k.ext::<Metrics>();
+        let base = if footer { m.control() } else { 0.0 };
+        let bulb = row()
+            .size(m.control_small(), m.control_small())
+            .center()
+            .radius(k.radius.md)
+            .fill(k.ext::<crate::theme::Colors>().accent_soft)
+            .child(Icon::Lightbulb.glyph(m.icon_xs(), k.c.text_accent));
+        let heading = text(title)
+            .font(rune::TextStyle::new(m.space_10(), 700.0))
+            .color(k.c.text_accent);
+        let card = col()
+            .key("tip-toast")
+            .role("status")
+            .label(title)
+            .description(message)
+            .pin(None, None, Some(m.space_12()), Some(m.space_12() + base))
+            .w(m.tip_width().min(self.cx.window_width() - m.space_16()))
+            .fill(k.c.bg_base)
+            .radius(k.radius.lg)
+            .border(m.stroke(), k.c.border_base)
+            .gap(m.space_10())
+            .px(m.space_16() + m.stroke())
+            .py(m.space_16() + m.stroke())
+            .on_hover_change(hover)
+            .child(row().center_y().gap(m.space_6()).child(bulb).child(heading))
+            .child(text(message).font(k.ty.body).color(k.c.text_base).wrap())
+            .child(
+                row()
+                    .justify_end()
+                    .flex_wrap()
+                    .gap(m.space_6())
+                    .children(actions),
+            )
+            .transition(Transition::offset(0.0, m.space_8()).combined(Transition::opacity()));
+        self.layer
+            .push(Token::Standard.apply(k.elevate(card, &k.elevation.floating), self.cx));
+    }
+}

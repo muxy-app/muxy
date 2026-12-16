@@ -10,6 +10,8 @@ pub(crate) enum TimerKey {
     Modal(super::Win),
     Folders(super::Win),
     FolderLoading(super::Win),
+    OfferTip,
+    HideTip,
     Notice,
     Peek,
     AgentSwitch,

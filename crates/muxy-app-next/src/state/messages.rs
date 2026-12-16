@@ -71,6 +71,7 @@ pub(crate) enum Msg {
     Server(ServerCmd),
     Tab(Win, super::tabs::TabCmd),
     #[allow(dead_code, reason = "Dismissed by problem banners")]
+    Tip(super::tips::Action),
     DismissProblem,
     Session(Win, SessionCmd),
     Project(Win, ProjectCmd),

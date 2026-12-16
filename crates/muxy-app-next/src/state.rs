@@ -46,6 +46,7 @@ pub(crate) mod sidebar_peek;
 mod socket;
 pub(crate) mod tabs;
 pub(crate) mod timers;
+pub(crate) mod tips;
 pub(crate) mod window;
 mod worktrees;
 
@@ -117,6 +118,7 @@ pub(crate) struct S {
     close_request: Option<CloseRequest>,
     flushing: HashSet<ServerId>,
     quitting: Quitting,
+    tips: tips::Tips,
     pub(crate) problems: Problems,
 }
 
@@ -240,6 +242,7 @@ impl S {
             close_request: None,
             flushing: HashSet::new(),
             quitting: Quitting::Idle,
+            tips: tips::Tips::default(),
             problems: Problems {
                 configuration: boot.import_message,
                 ..Problems::default()
@@ -340,6 +343,8 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::OfferTip => s.offer_tip(out),
+        TimerKey::HideTip => s.tip_action(tips::Action::Dismiss, out),
         TimerKey::Notice => out.extend([Effect::DismissNotice, Effect::RedrawShared]),
         TimerKey::Icons(server) => s.retry_icons(server, out),
         TimerKey::Folders(win) => s.folder_search(win, out),
@@ -401,6 +406,10 @@ fn start(s: &mut S, out: &mut Effects) {
     }
     s.sync_visible(out);
     s.agent_clock(out);
+    out.push(Effect::Timer(
+        TimerKey::OfferTip,
+        Some(tips::FIRST_TIP_DELAY),
+    ));
     out.push(Effect::save());
     out.push(Effect::diagnostics_timer());
     s.start_servers(out);
@@ -469,6 +478,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Project(win, cmd) => s.project_command(win, cmd, out),
         Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),
         Msg::Answer(win, key, answer) => s.answer(win, key, answer, out),
+        Msg::Tip(action) => s.tip_action(action, out),
         Msg::DismissProblem => s.problems.dismiss(),
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, out),
         Msg::Session(win, cmd) => s.session_command(win, cmd, out),

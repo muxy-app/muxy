@@ -16,7 +16,7 @@ use crate::desktop::{Desktop, dispatch};
 
 #[derive(Default)]
 pub(super) struct Layouts {
-    owner: Option<(Epoch, ProjectId, u64)>,
+    pub(super) owner: Option<(Epoch, ProjectId, u64)>,
     directory: PathBuf,
     listed: Vec<Descriptor>,
     loading: Option<Descriptor>,
