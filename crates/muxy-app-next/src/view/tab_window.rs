@@ -4,9 +4,14 @@ use rune::{CloseResponse, SharedWindowSpec, Tx};
 use super::{Cx, Desktop, El, Kit, Msg, OverlayStack, Tab, TabCmd, Win, dispatch};
 use crate::desktop;
 
-pub(crate) fn open(model: &super::S, id: TabWindowId, tx: &mut Tx) {
+pub(crate) fn open(
+    model: &super::S,
+    id: TabWindowId,
+    app: Option<rune::AppHandle<Desktop>>,
+    tx: &mut Tx,
+) {
     if let Some((_, tab, w)) = model.state.tab_window(id) {
-        tx.open_shared_window(spec(&model.state, tab, w, &model.settings));
+        tx.open_shared_window(spec(&model.state, tab, w, &model.settings, app));
     }
 }
 
@@ -15,6 +20,7 @@ pub(crate) fn spec(
     tab: &Tab,
     w: &TabWindow,
     settings: &muxy_app_core::settings::Settings,
+    app: Option<rune::AppHandle<Desktop>>,
 ) -> SharedWindowSpec<Desktop> {
     let launch = crate::launch(w.bounds, settings.window.default_size, None);
     let spec = SharedWindowSpec::new(
@@ -24,6 +30,7 @@ pub(crate) fn spec(
         super::view,
     )
     .titlebar(super::Metrics::new(settings.appearance.interface_size.multiplier()).titlebar(1.0))
+    .on_ready(crate::state::window::parent(Win::Tab(w.id), app))
     .on_focus(desktop::on_focus)
     .on_placement(desktop::on_placement)
     .on_ime(crate::state::input::ime)

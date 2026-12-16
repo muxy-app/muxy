@@ -140,8 +140,16 @@ fn app(
             .or_default()
             .popup = Some(request);
     });
+    let handle = app.handle();
+    app = app.on_window(state::window::parent(Win::Main, Some(handle.clone())));
     for (_, tab, w) in state.tab_windows().filter(|w| !w.2.is_floating()) {
-        app.shared_window(view::tab_window::spec(state, tab, w, settings));
+        app.shared_window(view::tab_window::spec(
+            state,
+            tab,
+            w,
+            settings,
+            Some(handle.clone()),
+        ));
     }
     let app = launch::install(commands::menu::install(app, &settings.keymap));
     #[cfg(feature = "grid-profile")]

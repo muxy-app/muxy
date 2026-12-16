@@ -4,7 +4,7 @@ use muxy_app_core::settings::CloseBehavior;
 use muxy_app_core::{PaneId, ProjectStatus, ServerId, Tab, TabId, TabWindowId};
 use muxy_desktop_core::boot::CloseCheckId;
 use muxy_protocol::{SessionId, SessionStatus};
-use muxy_ui_next::{Dialog, DialogAnswer, DialogState, tr};
+use muxy_ui_next::DialogState;
 
 use super::messages::{Changed, Effect, Msg, WindowCmd};
 use super::{Effects, S};
@@ -70,7 +70,7 @@ pub(crate) struct WindowUi {
     pub(super) presented_tab: Option<DialogId>,
     pub(crate) route: DialogState<Desktop>,
     pub(crate) apps: muxy_ui_next::MenuState,
-    pub(crate) background: DialogState<Desktop>,
+    pub(super) parent: Option<(rune::WindowHandle, rune::AppHandle<Desktop>)>,
     pub(crate) popup: Option<rune::PopupMenuRequest>,
     pub(crate) server_popup: Option<ServerId>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],
@@ -144,13 +144,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
                 out.push(Effect::save_soon());
             }
         }
-        WindowCmd::BackgroundAnswer(open) => {
-            if open {
-                out.push(Effect::OpenLoginItems);
-            }
-            return Changed::Focus;
-        }
-        WindowCmd::DismissRoute => return Changed::Focus,
+        WindowCmd::RefreshFocus => return Changed::Focus,
         WindowCmd::Close => {
             s.windows.remove(&win);
             out.extend([Effect::save(), Effect::RedrawShared]);
@@ -192,25 +186,6 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
 }
 
 impl WindowUi {
-    pub(super) fn explain_background_stop(&mut self) -> Result<(), String> {
-        let prompt = Dialog::confirm(
-            tr!("Allow Muxy to Run in the Background?"),
-            tr!(
-                "macOS ended your terminals when Muxy quit, because Muxy isn't allowed to run in the background. To keep them running, allow Muxy to run in the background in Login Items settings."
-            ),
-            tr!("Open Login Items"),
-            tr!("Not Now"),
-        );
-        self.background.open(prompt, |d, answer, tx| {
-            let open = matches!(answer, DialogAnswer::Chosen { index: 0, .. });
-            dispatch(
-                d,
-                Msg::Window(Win::Main, WindowCmd::BackgroundAnswer(open)),
-                tx,
-            );
-        })
-    }
-
     pub(crate) fn modal(&self) -> bool {
         self.palette.is_open() || self.overlay.is_some() || self.hides_overlay_webviews()
     }
@@ -232,7 +207,7 @@ impl WindowUi {
         self.modal() || self.composer == Some(Composer::Floating)
     }
     pub(super) fn hides_overlay_webviews(&self) -> bool {
-        self.route.is_open() || self.background.is_open() || !self.prompts.is_empty()
+        self.route.is_open() || !self.prompts.is_empty()
     }
     pub(super) fn hides_spinners(&self) -> bool {
         self.palette.is_open()
@@ -310,5 +285,25 @@ impl S {
             return SessionStatus::Starting;
         }
         SessionStatus::Live
+    }
+}
+
+pub(crate) fn parent(
+    win: Win,
+    app: Option<rune::AppHandle<Desktop>>,
+) -> impl FnMut(&rune::WindowHandle) + Send {
+    move |handle| {
+        if let Some(app) = &app
+            && cfg!(target_os = "macos")
+            && !rune::is_headless()
+        {
+            let parent = (handle.clone(), app.clone());
+            app.update(move |d, tx| {
+                if let Some(ui) = d.model.windows.get_mut(&win) {
+                    ui.parent = Some(parent);
+                    dispatch(d, Msg::Window(win, WindowCmd::RefreshFocus), tx);
+                }
+            });
+        }
     }
 }

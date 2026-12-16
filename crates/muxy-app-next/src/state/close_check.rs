@@ -187,7 +187,12 @@ impl S {
         };
         ui.prompts.retain(|(_,p)| !matches!(p,Prompt::Remove(id) | Prompt::ProjectName(id) if self.state.project(*id).is_none()));
         let front = ui.prompts.front();
-        if ui.presented_tab == front.map(|(key, _)| *key) || ui.background.is_open() {
+        if ui.presented_tab == front.map(|(key, _)| *key)
+            || (cfg!(target_os = "macos")
+                && !cfg!(test)
+                && !rune::is_headless()
+                && ui.parent.is_none())
+        {
             return;
         }
         if ui.presented_tab.take().is_some() {
@@ -197,6 +202,14 @@ impl S {
             return;
         };
         let dialog = match prompt {
+            Prompt::Background => Dialog::confirm(
+                tr!("Allow Muxy to Run in the Background?"),
+                tr!(
+                    "macOS ended your terminals when Muxy quit, because Muxy isn't allowed to run in the background. To keep them running, allow Muxy to run in the background in Login Items settings."
+                ),
+                tr!("Open Login Items"),
+                tr!("Not Now"),
+            ),
             Prompt::Layout(change) => Dialog::confirm(
                 tr!("Apply Layout?"),
                 change.message.clone(),
@@ -208,7 +221,11 @@ impl S {
                 let Some(p) = self.state.project(*id) else {
                     return;
                 };
-                Dialog::confirm(tr!("Remove Project?"),tr!("Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
+                if p.parent_id.is_some() && p.status() != ProjectStatus::Available {
+                    Dialog::confirm(tr!("Remove Worktree?"),tr!("Remove “%@” from every client? Its folder is already gone. All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
+                } else {
+                    Dialog::confirm(tr!("Remove Project?"),tr!("Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
+                }
             }
             Prompt::Server(id, restart) => {
                 server_dialog(self.settings.server(*id).map(|e| e.name.as_str()), *restart)
@@ -252,13 +269,21 @@ impl S {
             Prompt::Recovery => return,
         };
         ui.presented_tab = Some(key);
-        if let Err(error) = ui.tab_dialog.open(dialog, move |d, answer, tx| {
+        let parent = ui.parent.as_ref().filter(|_| dialog.input.is_none());
+        if let Err(error) = ui.tab_dialog.present(dialog, parent, move |d, answer, tx| {
+            if d.model.windows.get(&win).and_then(|ui| ui.presented_tab) != Some(key) {
+                return;
+            }
             let reply = match answer {
                 DialogAnswer::Chosen {
                     input: Some(name), ..
                 } => Answer::Name(name),
                 DialogAnswer::Chosen { checked, .. } => {
                     if checked
+                        && d.model
+                            .close_request
+                            .as_ref()
+                            .is_some_and(|r| r.window == win && r.dialog == Some(key))
                         && let Err(error) = d.model.settings.set_confirm_running_process(
                             false,
                             &d.runner.state_path.with_file_name("settings.toml"),
@@ -279,11 +304,13 @@ impl S {
 }
 
 fn server_dialog(name: Option<&str>, restart: bool) -> muxy_ui_next::Dialog {
-    let (title, action) = if restart {
-        (tr!("Restart Server?"), tr!("Restart"))
-    } else {
-        (tr!("Stop Server?"), tr!("Stop"))
+    let title = match (restart, name) {
+        (true, None) => tr!("Restart Server?"),
+        (false, None) => tr!("Stop Server?"),
+        (true, Some(name)) => tr!("Restart the Server on %@?", name),
+        (false, Some(name)) => tr!("Stop the Server on %@?", name),
     };
+    let action = if restart { tr!("Restart") } else { tr!("Stop") };
     let message = match name {
         Some(name) => tr!(
             "All running terminal sessions on %@ will end. Saved terminal output and settings will remain.",

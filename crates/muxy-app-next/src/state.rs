@@ -366,14 +366,8 @@ fn changes_focus(msg: &Msg) -> bool {
 }
 
 fn start(s: &mut S, out: &mut Effects) {
-    if std::mem::take(&mut s.stopped_in_background)
-        && let Err(error) = s
-            .windows
-            .entry(Win::Main)
-            .or_default()
-            .explain_background_stop()
-    {
-        s.fail(error, out);
+    if std::mem::take(&mut s.stopped_in_background) {
+        s.ask(Win::Main, projects::Prompt::Background);
     }
     s.sync_visible(out);
     out.push(Effect::save());

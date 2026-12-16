@@ -119,12 +119,6 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             |d| &mut d.model.windows.entry(Win::Main).or_default().route,
             None,
         );
-        stack.dialog(
-            "background-stop",
-            &ui.background,
-            |d| &mut d.model.windows.entry(Win::Main).or_default().background,
-            None,
-        );
     }
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack

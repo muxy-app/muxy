@@ -441,7 +441,9 @@ impl Runner {
             ),
             Effect::AnimateLayout => tx.animated(),
             Effect::Activate(win) => win.activate(tx),
-            Effect::OpenWindow(id) => crate::view::tab_window::open(model, id, tx),
+            Effect::OpenWindow(id) => {
+                crate::view::tab_window::open(model, id, self.handle.clone(), tx)
+            }
             Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }
         None

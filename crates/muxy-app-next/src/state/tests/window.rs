@@ -277,3 +277,33 @@ fn launch_stays_quiet_when_terminals_kept_running() {
     let h = Harness::new(stub_boot(empty()));
     assert!(!h.desktop.model.windows[&Win::Main].modal());
 }
+
+#[test]
+fn queued_confirmations_coalesce_and_cancel_without_answering_the_next_question() {
+    use crate::state::sidebar::Action;
+    let mut h = ready(terminal().0, &[42]).into_headless((900.0, 600.0), rune::Env::default());
+    h.rt.window_focus(true);
+    for restart in [true, true, false, false] {
+        h.post(Msg::Sidebar(Action::ConfirmServer(LOCAL, restart)));
+    }
+    h.frame(Duration::from_millis(350));
+    let prompts = &h.rt.state.model.windows[&Win::Main].prompts;
+    assert_eq!(prompts.len(), 2);
+    let stale = prompts[0].0;
+    h.key(rune::Key::Escape.into());
+    h.frame(Duration::from_millis(350));
+    h.post(Msg::Answer(Win::Main, stale, Answer::Confirm));
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.servers[&LOCAL].stopping);
+    h.key(rune::Key::Enter.into());
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.windows[&Win::Main].modal());
+    let sent = h.requests.borrow()[&LOCAL]
+        .try_iter()
+        .filter_map(|(_, work)| match work {
+            Work::StopServer { restart } => Some(restart),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(sent, [false]);
+}

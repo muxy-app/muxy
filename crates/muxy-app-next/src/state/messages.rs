@@ -99,8 +99,7 @@ impl Msg {
 pub(crate) enum WindowCmd {
     Activate(bool),
     Bounds(WindowBounds),
-    BackgroundAnswer(bool),
-    DismissRoute,
+    RefreshFocus,
     Close,
 }
 

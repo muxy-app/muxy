@@ -10,6 +10,7 @@ use super::window::DialogId;
 use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
+    Background,
     Layout(Box<super::layouts::Replacement>),
     Rename(muxy_app_core::TabId, String),
     Close,
@@ -229,6 +230,14 @@ impl S {
 
     pub(super) fn ask(&mut self, win: Win, prompt: Prompt) -> DialogId {
         let ui = self.windows.entry(win).or_default();
+        if let Prompt::Server(id, restart) = &prompt
+            && let Some((key, _)) = ui
+                .prompts
+                .iter()
+                .find(|(_, p)| matches!(p,Prompt::Server(owner,mode) if owner==id && mode==restart))
+        {
+            return *key;
+        }
         ui.next_dialog += 1;
         let id = DialogId(ui.next_dialog);
         ui.prompts.push_back((id, prompt));
@@ -236,11 +245,14 @@ impl S {
     }
 
     pub(super) fn answer(&mut self, win: Win, key: DialogId, answer: Answer, out: &mut Effects) {
-        let ui = self.windows.entry(win).or_default();
+        let Some(ui) = self.windows.get_mut(&win) else {
+            return;
+        };
         let Some((_, prompt)) = ui.prompts.pop_front_if(|(id, _)| *id == key) else {
             return;
         };
         match (prompt, answer) {
+            (Prompt::Background, Answer::Confirm) => out.push(Effect::OpenLoginItems),
             (Prompt::Layout(change), Answer::Confirm) => self.apply_layout(*change, out),
             (Prompt::Close, answer) => {
                 if let Some(r) = self

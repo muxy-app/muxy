@@ -122,7 +122,7 @@ impl S {
         if ui
             .route
             .open(dialog, |d, _, tx| {
-                crate::desktop::dispatch(d, Msg::Window(Win::Main, WindowCmd::DismissRoute), tx);
+                crate::desktop::dispatch(d, Msg::Window(Win::Main, WindowCmd::RefreshFocus), tx);
             })
             .is_ok()
         {

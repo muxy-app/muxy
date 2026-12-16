@@ -154,12 +154,12 @@ fn edit_menu_targets_the_focused_field_over_the_terminal() {
             .windows
             .entry(crate::state::window::Win::Main)
             .or_default()
-            .background
+            .route
             .open(dialog, |_, _, _| {})
             .expect("dialog");
     });
     h.frame(Duration::from_millis(300));
-    h.rt.update(|_, tx| tx.focus("background-stop-input", false));
+    h.rt.update(|_, tx| tx.focus("placeholder-input", false));
     h.frame(Duration::ZERO);
     pick(&mut h, Id::SelectAll);
     pick(&mut h, Id::Copy);
