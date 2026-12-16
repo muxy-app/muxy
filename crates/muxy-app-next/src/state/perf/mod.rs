@@ -39,6 +39,7 @@ fn measure() -> Result<()> {
     }
     let stream = Stream::new(match name.as_str() {
         "idle" | "rebuild" => "emoji",
+        "divider" => "htop",
         other => other,
     })?;
     let mut terminals = channels
@@ -49,6 +50,19 @@ fn measure() -> Result<()> {
     let warmup = 60;
     let rss = || procwatch::memory_usage().resident.ok_or("missing RSS");
     for tick in 0..warmup + samples {
+        if name == "divider" {
+            let tab = bench.runtime().state.model.main_tab().ok_or("no tab")?.id;
+            let offset = f32::from(u16::try_from(tick % 120)?.abs_diff(60)) - 30.0;
+            handle.update(move |d, tx| {
+                assert!(
+                    d.model
+                        .state
+                        .set_ratio(tab, &[], 0.5 + offset / 300.0)
+                        .is_ok()
+                );
+                tx.instant();
+            });
+        }
         match name.as_str() {
             "idle" if tick >= warmup => {}
             "rebuild" if tick >= warmup => handle.update(|_, _| {}),

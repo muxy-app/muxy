@@ -9,7 +9,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENARIOS = ("yes", "cat", "htop", "emoji", "key", "idle", "rebuild", "memory")
+SCENARIOS = ("yes", "cat", "htop", "emoji", "key", "idle", "rebuild", "memory", "divider")
 
 
 def build(command, package, *flags):
@@ -64,6 +64,8 @@ def main():
     parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--panes", type=int, choices=(1, 4, 9))
     args = parser.parse_args()
+    if args.scenario == "divider" and args.panes not in (None, 4):
+        parser.error("divider requires four panes")
     (ROOT / "target").mkdir(exist_ok=True)
     server = build("build", "muxy-server", "--bin", "muxy-server")
     bench = build("test", "muxy-app-next", "--bin", "muxy-next", "--features", "grid-profile", "--no-run")
@@ -73,6 +75,8 @@ def main():
     for name in (args.scenario,) if args.scenario else SCENARIOS:
         count = (600 if args.quick else 72000) if name == "memory" else (100 if args.quick else 500)
         for side in (1, 2, 3):
+            if name == "divider" and side != 2:
+                continue
             if args.panes and args.panes != side * side:
                 continue
             start, end, columns = run(server, bench, name, side, count)
