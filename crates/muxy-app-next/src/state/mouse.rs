@@ -209,8 +209,9 @@ pub(crate) fn bind(host: El, win: Win, id: PaneId, [cw, ch]: [f32; 2]) -> El {
 
 impl S {
     pub(crate) fn terminal_menu(&mut self, id: PaneId, at: rune::PointerPress, row: Option<isize>) {
-        let win = self.state.pane_window(id).map_or(Win::Main, Win::Tab);
-        if let Some(ui) = self.windows.get_mut(&win) {
+        if let Some(win) = super::pane_runtime::host(&self.state, id)
+            && let Some(ui) = self.windows.get_mut(&win)
+        {
             ui.pane_context = Some((id, row));
             ui.pane_menu.open(Some(at));
         }

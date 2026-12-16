@@ -51,8 +51,10 @@ impl Command {
             | I::FocusPaneUp
             | I::FocusPaneDown
             | I::FocusNextPane
-            | I::FocusPreviousPane
-            | I::MovePaneToNewTab => present && tab.is_some_and(|t| t.panes.len() >= 2),
+            | I::FocusPreviousPane => present && tab.is_some_and(|t| t.panes.len() >= 2),
+            I::MovePaneToNewTab => {
+                present && tab.is_some_and(|t| t.detached() || t.panes.len() >= 2)
+            }
             I::NextProject | I::PreviousProject => s.navigation_projects().len() >= 2,
             I::NextTab | I::PreviousTab => s.navigation_tabs().len() >= 2,
             I::NewWorktree | I::SwitchWorktree | I::ToggleWorktrees => {

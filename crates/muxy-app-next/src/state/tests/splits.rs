@@ -512,3 +512,55 @@ fn unchanged_split_frames_are_acknowledged_without_repainting_either_grid() {
     );
     assert_eq!(h.rt.retained_stats().regions_rebuilt, before);
 }
+
+#[test]
+fn terminal_menu_routes_clipboard_to_the_clicked_split_and_respects_mouse_reporting() {
+    let (mut h, left, right) = attached_split();
+    h.event(
+        LOCAL,
+        ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame: row_frame(1, 0, "split output"),
+        },
+    );
+    let mut h = window(h);
+    let board = rune::clipboard::memory();
+    h.rt.use_clipboard(&board);
+    let (x, y) = h.rt.find(&format!("grid-{left}")).expect("split");
+    let open = |h: &mut Headless| {
+        h.rt.secondary_down(x, y);
+        h.rt.secondary_up(x, y);
+        h.frame(Duration::from_millis(350));
+        h.rt.state.model.windows[&Win::Main].pane_menu.is_open()
+    };
+    assert!(open(&mut h));
+    h.click(Id::SelectAll.name());
+    h.frame(Duration::from_millis(350));
+    let s = &h.rt.state.model;
+    assert_eq!(s.active(Win::Main), Some(left));
+    assert!(s.pane_runtime[&right].selection.is_none());
+    key(&mut h, Id::Copy, Key::Command('c'));
+    assert!(board.text().is_some_and(|t| t.contains("split output")));
+    board.set_text("paste target");
+    assert!(open(&mut h));
+    h.click(Id::Paste.name());
+    h.frame(Duration::from_millis(350));
+    assert!(
+        h.requests.borrow()[&LOCAL]
+            .try_iter()
+            .any(|(_, w)| matches!(w,Work::Input(ChannelId(1),b) if b==b"paste target"))
+    );
+    input::modes(
+        &mut h,
+        muxy_protocol::InputModes {
+            mouse_tracking: true,
+            ..Default::default()
+        },
+    );
+    assert!(!open(&mut h));
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(rune::Mods::SHIFT));
+    assert!(open(&mut h));
+    h.key(Key::Escape.into());
+    h.frame(Duration::from_millis(350));
+    h.rt.update(move |_, tx| assert_eq!(tx.focused(), Some(format!("pane-{left}").as_str())));
+}

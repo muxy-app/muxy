@@ -454,7 +454,11 @@ fn actions(k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
 pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>) {
     use muxy_app_core::{ProjectStatus, TabPlace};
     use muxy_core::shortcuts::ShortcutId as Id;
-    use muxy_ui_next::{Menu, MenuEntry::Item, MenuItem};
+    use muxy_ui_next::{
+        Menu,
+        MenuEntry::{Item, Separator},
+        MenuItem,
+    };
     let Some(ui) = model.windows.get(&win).filter(|ui| ui.pane_menu.is_open()) else {
         return;
     };
@@ -468,60 +472,97 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
         return;
     };
     let split = tab.panes.len() > 1;
-    let closable = !tab.pinned || split || tab.detached();
-    let mut entries: Vec<_> = [
-        Id::Copy,
-        Id::Paste,
-        Id::SelectAll,
-        Id::SelectCommandOutput,
-        Id::SplitRight,
-        Id::SplitDown,
-    ]
-    .into_iter()
-    .chain(split.then_some(Id::ToggleZoomPane))
-    .chain(split.then_some(Id::EqualizeSplits))
-    .chain(split.then_some(Id::MovePaneToNewTab))
-    .chain(
-        [
-            Id::FloatPane,
-            Id::ShowFloatingTerminalInAllProjects,
-            Id::ShowFloatingTerminalInItsProject,
-            Id::DockFloatingTerminal,
-            Id::MovePaneToNewWindow,
+    let missing = owner.status() == ProjectStatus::Missing;
+    let item = |action: Id, title: std::borrow::Cow<'_, str>, enabled: bool| {
+        let mut item = MenuItem::new(action.name(), title);
+        item.disabled = !enabled || !model.pane_action(id, action);
+        item.shortcut = model.pane_shortcut(action);
+        Item(item)
+    };
+    let zoom = if tab.zoomed == Some(id) {
+        tr!("Restore Pane")
+    } else {
+        tr!("Maximize Pane")
+    };
+    let mut entries = vec![
+        item(Id::Copy, tr!("Copy"), true),
+        item(Id::Paste, tr!("Paste"), true),
+        item(Id::SelectAll, tr!("Select All"), true),
+        item(Id::SelectCommandOutput, tr!("Select Command Output"), true),
+        Separator,
+        item(Id::SplitRight, tr!("Split Right"), !missing),
+        item(Id::SplitDown, tr!("Split Down"), !missing),
+        item(Id::ToggleZoomPane, zoom, split || tab.zoomed.is_some()),
+        item(
+            Id::EqualizeSplits,
+            tr!("Equalize Splits"),
+            !missing && split,
+        ),
+        Separator,
+    ];
+    let float = tab.window.as_ref().and_then(|w| w.floating());
+    if tab.detached() {
+        entries.push(item(
             Id::MoveTabToMainWindow,
-        ]
-        .into_iter()
-        .filter(|id| {
-            crate::commands::all().any(|c| c.shortcut == Some(*id) && c.available(model, win))
-        }),
-    )
-    .chain(closable.then_some(Id::ClosePane))
-    .filter_map(|id| crate::commands::all().find(|c| c.id() == id.name()))
-    .map(|c| {
-        let title = match c.shortcut {
-            Some(Id::MoveTabToMainWindow) => tr!("Move to Main Window"),
-            Some(Id::MovePaneToNewWindow) => tr!("Move to New Window"),
-            Some(Id::MovePaneToNewTab) => tr!("Move to New Tab"),
-            _ => c.title(),
-        };
-        Item(MenuItem::new(c.id(), title))
-    })
-    .collect();
-    let mut projects = MenuItem::new("projects", tr!("Move to Project"));
-    projects.submenu = model
-        .state
-        .projects()
-        .iter()
-        .filter(|p| {
-            p.id != owner.id
-                && p.server_id == owner.server_id
-                && p.status() == ProjectStatus::Available
-        })
-        .map(|p| Item(MenuItem::new(p.id.to_string(), &p.name)))
-        .collect();
-    if !projects.submenu.is_empty() {
-        entries.push(Item(projects));
+            if float.is_some() {
+                tr!("Dock as Tab")
+            } else {
+                tr!("Move to Main Window")
+            },
+            true,
+        ));
+        entries.push(Separator);
     }
+    entries.push(item(
+        Id::MovePaneToNewTab,
+        tr!("Move to New Tab"),
+        !missing && (split || tab.detached()),
+    ));
+    entries.push(item(
+        Id::MovePaneToNewWindow,
+        tr!("Move to New Window"),
+        !missing && (split || !tab.detached() || float.is_some()),
+    ));
+    entries.push(match float.map(|f| f.scope) {
+        None => item(Id::FloatPane, tr!("Float Pane"), !missing),
+        Some(FloatScope::Project) => item(
+            Id::ShowFloatingTerminalInAllProjects,
+            tr!("Show in All Projects"),
+            true,
+        ),
+        Some(FloatScope::AllProjects) => item(
+            Id::ShowFloatingTerminalInItsProject,
+            tr!("Show Only in %@", &owner.name),
+            true,
+        ),
+    });
+    if !missing {
+        entries.extend(super::tab_menu::destinations(model, owner, "projects"));
+    }
+    let proxy = model.state.pane(id).is_some_and(|p| p.proxy);
+    let setup = !proxy && model.proxy.is_none();
+    let mut restart = MenuItem::new(
+        "proxy",
+        if setup {
+            tr!("Set Up Proxy…")
+        } else if proxy {
+            tr!("Remove Proxy")
+        } else {
+            tr!("Apply Proxy")
+        },
+    );
+    restart.disabled = !setup && !model.can_detach(id, Some(!proxy));
+    entries.extend([
+        Separator,
+        Item(restart),
+        item(Id::DetachTerminal, tr!("Detach Terminal"), true),
+        item(
+            Id::ClosePane,
+            tr!("Close Pane"),
+            !missing && (!tab.pinned || split),
+        ),
+    ]);
+    let floating = float.is_some();
     let menu = Menu {
         key: "pane-menu",
         name: &tr!("Terminal"),
@@ -536,7 +577,16 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
         move |d, action, tx| {
             if d.model.active(win) == Some(id) {
                 tx.focus(format!("pane-{id}"), false);
-                if action == Id::SelectCommandOutput.name() {
+                if action == "proxy" {
+                    let msg = if setup {
+                        Msg::Route(tr!("Proxy").into_owned())
+                    } else {
+                        Msg::Session(win, SessionCmd::Restart(id, !proxy))
+                    };
+                    dispatch(d, msg, tx);
+                } else if floating && action == Id::MoveTabToMainWindow.name() {
+                    tx.dispatch_action(Id::DockFloatingTerminal.name());
+                } else if action == Id::SelectCommandOutput.name() {
                     let cmd = SessionCmd::SelectOutput(id, row);
                     dispatch(d, Msg::Session(win, cmd), tx);
                 } else if let Ok(p) = action.parse() {

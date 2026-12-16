@@ -9,6 +9,50 @@ use super::{
 use crate::commands::Command;
 
 impl S {
+    pub(crate) fn pane_action(&self, pane: PaneId, id: Id) -> bool {
+        let runtime = self.pane_runtime.get(&pane);
+        match id {
+            Id::Copy => runtime.is_some_and(|p| p.selection.is_some()),
+            Id::SelectAll => runtime.is_some_and(|p| p.displayed().is_some()),
+            Id::Paste | Id::SelectCommandOutput => runtime.is_some_and(|p| p.live().is_some()),
+            Id::DetachTerminal => self.can_detach(pane, None),
+            _ => true,
+        }
+    }
+
+    pub(crate) fn pane_shortcut(&self, id: Id) -> Option<String> {
+        let action = match id {
+            Id::Copy => Some(TerminalAction::Copy),
+            Id::Paste => Some(TerminalAction::Paste),
+            Id::SelectAll => Some(TerminalAction::SelectAll),
+            Id::MovePaneToNewTab
+            | Id::ShowFloatingTerminalInAllProjects
+            | Id::ShowFloatingTerminalInItsProject => return None,
+            _ => None,
+        };
+        let keys = &self.settings.keymap;
+        let bindings = &self.terminal.keybindings;
+        keys.chord(id)
+            .filter(|key| {
+                bindings
+                    .bindings
+                    .get(*key)
+                    .is_none_or(|v| Some(v) == action.as_ref())
+            })
+            .or_else(|| {
+                bindings.chords_for_action(action.as_ref()?).find(|key| {
+                    bindings.bindings.contains_key(*key)
+                        || (keys.action(key).is_none()
+                            && !self
+                                .settings
+                                .commands
+                                .iter()
+                                .any(|c| keys.binding(&c.shortcut_id()) == Some(*key)))
+                })
+            })
+            .map(ToString::to_string)
+    }
+
     pub(super) fn command(&mut self, win: Win, command: Command, out: &mut Effects) -> Changed {
         if self
             .windows

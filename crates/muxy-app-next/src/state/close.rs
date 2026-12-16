@@ -7,6 +7,24 @@ use muxy_desktop_core::boot::Work;
 use muxy_protocol::Feature;
 
 impl S {
+    pub(crate) fn can_detach(&self, pane: PaneId, restart: Option<bool>) -> bool {
+        let Some((id, _)) = self.state.pane_session(pane) else {
+            return false;
+        };
+        self.quitting == Quitting::Idle
+            && self.close_request.is_none()
+            && self.windows.values().all(|ui| ui.prompts.is_empty())
+            && self.state.pane_tab(pane).is_some()
+            && restart.is_none_or(|proxy| {
+                self.servers.get(&id).is_some_and(|s| {
+                    s.ready()
+                        && (!proxy
+                            || self.proxy.is_some()
+                                && s.features.contains(&Feature::SESSION_ENVIRONMENT))
+                })
+            })
+    }
+
     pub(super) fn terminal_close(
         &mut self,
         win: Win,
@@ -14,24 +32,14 @@ impl S {
         restart: Option<bool>,
         out: &mut Effects,
     ) {
-        let target = self.state.pane_tab(pane).zip(self.state.pane_session(pane));
-        let Some((tab, (id, _))) = target else { return };
-        if self.quitting != Quitting::Idle
-            || self.close_request.is_some()
-            || self.windows.values().any(|ui| !ui.prompts.is_empty())
+        if self.can_detach(pane, restart)
+            && let Some(tab) = self.state.pane_tab(pane)
         {
-            return;
-        }
-        if let Some(proxy) = restart {
-            if let Some(s) = self.servers.get(&id)
-                && s.ready()
-                && (!proxy
-                    || self.proxy.is_some() && s.features.contains(&Feature::SESSION_ENVIRONMENT))
-            {
+            if restart.is_some() {
                 self.begin_close(win, vec![tab], Some(pane), restart, out);
+            } else {
+                Self::detach(vec![pane], out);
             }
-        } else {
-            Self::detach(vec![pane], out);
         }
     }
 

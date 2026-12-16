@@ -1,6 +1,6 @@
 use crate::state::moves::{Destination, Moving};
 use muxy_app_core::{PROJECT_COLORS, Project, TabCloseScope, TabPlace, TabSide};
-use muxy_core::{l10n::translate, shortcuts::ShortcutId};
+use muxy_core::{l10n::translate, shortcuts::ShortcutId as Id};
 use muxy_ui_next::{
     Menu,
     MenuEntry::{self, Item, Separator},
@@ -77,18 +77,7 @@ fn items(s: &S, project: &Project, tab: &Tab) -> Vec<MenuEntry> {
         Separator,
         Item(window),
     ];
-    let mut destinations = MenuItem::new("move", tr!("Move to Project"));
-    for p in s.state.projects().iter().filter(|p| {
-        p.id != project.id
-            && p.status() == ProjectStatus::Available
-            && s.state.can_move_into(project.id, p.id)
-    }) {
-        let item = MenuItem::new(p.id.to_string(), &p.name);
-        destinations.submenu.push(Item(item));
-    }
-    if !destinations.submenu.is_empty() {
-        entries.push(Item(destinations));
-    }
+    entries.extend(destinations(s, project, "move"));
     entries.extend([Separator, Item(MenuItem::new("rename", tr!("Rename Tab")))]);
     if tab.custom_title.is_some() {
         entries.push(Item(MenuItem::new("reset", tr!("Reset Title"))));
@@ -119,13 +108,7 @@ fn items(s: &S, project: &Project, tab: &Tab) -> Vec<MenuEntry> {
         Separator,
     ]);
     if !tab.pinned {
-        let mut close = MenuItem::new("close", tr!("Close Tab"));
-        close.shortcut = s
-            .settings
-            .keymap
-            .chord(ShortcutId::CloseTab)
-            .map(|c| c.as_str().to_owned());
-        entries.push(Item(close));
+        entries.push(Item(MenuItem::new("close", tr!("Close Tab"))));
     }
     for (key, label, scope) in [
         ("others", tr!("Close Other Tabs"), TabCloseScope::Other),
@@ -140,5 +123,45 @@ fn items(s: &S, project: &Project, tab: &Tab) -> Vec<MenuEntry> {
         item.disabled = project.closable_tabs(tab.id, scope).is_empty();
         entries.push(Item(item));
     }
+    let active = s.command_tab(Win::Main).is_some_and(|t| t.id == tab.id);
+    for entry in &mut entries {
+        let Item(item) = entry else { continue };
+        let id = match item.id.as_str() {
+            "close" => Id::CloseTab,
+            _ if !active => continue,
+            "new-left" => Id::NewTabToTheLeft,
+            "new-right" => Id::NewTabToTheRight,
+            "detach" => Id::MoveTabToNewWindow,
+            "rename" => Id::RenameTab,
+            "reset" => Id::ResetTabTitle,
+            "pin" => Id::ToggleTabPin,
+            "others" => Id::CloseOtherTabs,
+            "left" => Id::CloseTabsToTheLeft,
+            "right" => Id::CloseTabsToTheRight,
+            _ => continue,
+        };
+        item.shortcut = s.settings.keymap.chord(id).map(ToString::to_string);
+    }
     entries
+}
+
+pub(super) fn destinations(s: &S, project: &Project, key: &str) -> Option<MenuEntry> {
+    let mut menu = MenuItem::new(key, tr!("Move to Project"));
+    let mut seen = std::collections::HashSet::new();
+    for p in s
+        .navigation_projects()
+        .into_iter()
+        .filter_map(|id| s.state.project(id))
+        .chain(s.state.projects())
+        .filter(|p| {
+            p.id != project.id
+                && p.status() == ProjectStatus::Available
+                && s.state.can_move_into(project.id, p.id)
+                && seen.insert(p.id)
+        })
+    {
+        menu.submenu
+            .push(Item(MenuItem::new(p.id.to_string(), &p.name)));
+    }
+    (!menu.submenu.is_empty()).then_some(Item(menu))
 }

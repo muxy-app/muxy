@@ -76,7 +76,7 @@ impl PaneRuntime {
     }
 }
 
-fn host(state: &AppState, id: PaneId) -> Option<Win> {
+pub(super) fn host(state: &AppState, id: PaneId) -> Option<Win> {
     Some(match state.placed_pane(id)?.tab {
         None => Win::Quick,
         Some(tab) => match &tab.window {
