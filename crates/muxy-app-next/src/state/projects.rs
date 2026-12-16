@@ -15,6 +15,9 @@ pub(super) enum Prompt {
     Create(PathBuf),
     Remove(ProjectId),
     Recovery,
+    Folder(ServerId),
+    Server(ServerId, bool),
+    ProjectName(ProjectId),
 }
 
 impl S {
@@ -225,6 +228,25 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
+            (Prompt::ProjectName(id), Answer::Name(name)) => {
+                self.project_command(win, ProjectCmd::Edit(id, ProjectPatch::Name(name)), out);
+            }
+            (Prompt::Server(id, restart), Answer::Confirm) => {
+                use super::messages::ServerCmd;
+                self.server_command(
+                    if restart {
+                        ServerCmd::Restart(id)
+                    } else {
+                        ServerCmd::Stop(id)
+                    },
+                    out,
+                );
+            }
+            (Prompt::Folder(id), Answer::Name(name))
+                if name.starts_with('/') && self.settings.server(id).is_some() =>
+            {
+                self.project_command(win, ProjectCmd::Add(id, name.into()), out);
+            }
             (Prompt::Rename(id, _), Answer::Name(name)) => {
                 self.tab_command(
                     win,

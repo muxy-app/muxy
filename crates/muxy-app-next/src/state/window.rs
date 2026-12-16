@@ -51,7 +51,7 @@ pub(crate) struct WindowUi {
     pub(super) next_dialog: u64,
     pub(super) prompts: VecDeque<(DialogId, super::projects::Prompt)>,
     pub(super) logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
-    active: bool,
+    pub(super) active: bool,
     pub(super) option: [bool; 2],
     pub(super) swipe: super::mouse::Swipe,
     pub(super) composition: super::input::Composition,
@@ -88,6 +88,9 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
             ui.active = active;
             if !active {
                 ui.option = [false; 2];
+                if win == Win::Main {
+                    s.set_peek(super::sidebar_peek::Peek::Hidden, out);
+                }
             }
             if active {
                 out.push(Effect::ReloadTerminal);

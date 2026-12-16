@@ -180,3 +180,22 @@ impl S {
         }
     }
 }
+
+impl S {
+    pub(crate) fn project_badge(&self, id: muxy_app_core::ProjectId, children: bool) -> Badge {
+        self.state
+            .projects()
+            .iter()
+            .filter(|p| p.id == id || (children && p.parent_id == Some(id)))
+            .flat_map(|p| &p.tabs)
+            .map(|tab| self.badge(&tab.panes))
+            .max_by_key(|badge| match badge {
+                Badge::Waiting => 4,
+                Badge::Error(_) => 3,
+                Badge::Running(_) | Badge::Paused(_) => 2,
+                Badge::Done => 1,
+                Badge::None => 0,
+            })
+            .unwrap_or_default()
+    }
+}

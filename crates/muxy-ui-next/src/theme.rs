@@ -123,3 +123,7 @@ impl ColorScheme {
         kit
     }
 }
+
+pub fn tile_ink(color: Color) -> Color {
+    legible_on_all(Color::BLACK, &[color], 4.5)
+}

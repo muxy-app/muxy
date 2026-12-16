@@ -1,14 +1,12 @@
 mod activity;
 mod pane_header;
+mod sidebar;
 mod splits;
 mod status_bar;
 mod tab_menu;
 mod tab_strip;
 
-use muxy_app_core::{
-    PaneContent, PaneId, ProjectStatus, ServerId, Tab,
-    settings::{Appearance, SidebarCollapsedStyle},
-};
+use muxy_app_core::{PaneContent, PaneId, ProjectStatus, ServerId, Tab};
 use muxy_protocol::SessionStatus;
 use muxy_ui_next::{
     Button, ButtonKind, ContentState, Divider, Icon, Kit, OverlayStack, Text, help_look, motion,
@@ -43,29 +41,19 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     cx.set_titlebar(m.titlebar(cx.env().scale));
     cx.caption_color(k.c.text_base);
     let insets = cx.chrome_insets();
-    let width =
-        sidebar_width(a, m).min((cx.window_width() - insets.trailing - m.control_large()).max(0.0));
-    if width > 0.0 {
-        root = root
-            .child(
-                col()
-                    .key("sidebar")
-                    .w(width - m.stroke())
-                    .h_full()
-                    .fill(k.c.layer_03)
-                    .child(row().w_full().h(m.control_large()).window_drag()),
-            )
-            .child(Divider::vertical().build(k));
-    }
     let mut stack = OverlayStack::new(k, cx);
+    let (width, panel) = sidebar::build(&d.model, k, cx, &mut stack);
+    root = root.child(col().w(width).h_full().fill(k.c.bg_base).window_drag());
     let header = row()
         .key("titlebar")
         .fill(k.c.bg_base)
         .window_drag()
         .w_full()
         .h(m.control_large())
-        .pl((insets.leading - width).max(0.0))
+        .pl((insets.leading + m.space_12() - width).max(0.0))
         .pr(insets.trailing)
+        .items_center()
+        .child(sidebar::toggle(k))
         .child(tab_strip::build(&d.model, k, cx, None, &mut stack));
     let mut body = col()
         .grow(1.0)
@@ -124,23 +112,8 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
     stack
-        .mount(root.child(body))
+        .mount(root.child(body).children(panel))
         .on_paste_content(crate::state::input::paste)
-}
-
-fn sidebar_width(a: &Appearance, m: Metrics) -> f32 {
-    if a.sidebar_auto_hide {
-        0.0
-    } else if a.sidebar_expanded {
-        a.sidebar_expanded_width
-            .filter(|w| w.is_finite())
-            .map_or_else(|| m.sidebar_expanded(), |w| m.scaled(w))
-            .clamp(m.sidebar_min(), m.sidebar_max())
-    } else if a.sidebar_collapsed_style == SidebarCollapsedStyle::Icons {
-        m.sidebar_collapsed()
-    } else {
-        0.0
-    }
 }
 
 fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {

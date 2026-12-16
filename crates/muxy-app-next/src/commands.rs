@@ -266,6 +266,7 @@ impl Command {
             I::SelectCommandOutput => {
                 return Some(session(SessionCmd::SelectOutput(pane()?, None)));
             }
+            I::ToggleSidebar => return Some(Msg::Sidebar(crate::state::sidebar::Action::Toggle)),
             I::ToggleProjectFocus => {
                 return Some(Msg::Sidebar(crate::state::sidebar::Action::Focus(
                     if s.settings.appearance.sidebar_focus {

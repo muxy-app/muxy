@@ -278,6 +278,24 @@ impl Runner {
         }))
     }
 
+    fn create_folder(&self, win: Win, path: PathBuf) -> Option<Msg> {
+        let create = move || {
+            let result = std::fs::create_dir_all(&path)
+                .map(|()| Some(path))
+                .map_err(|error| tr!("Could not create folder: %@", error.to_string()).to_string());
+            Msg::Picked(win, Picker::Folder, result)
+        };
+        if let Some(handle) = self.handle.clone() {
+            std::thread::spawn(move || {
+                let msg = create();
+                handle.update(move |d, tx| crate::desktop::dispatch(d, msg, tx));
+            });
+        } else {
+            return Some(create());
+        }
+        None
+    }
+
     fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
@@ -345,25 +363,7 @@ impl Runner {
                     Picker::Logo(_) => tx.open_file(options, on_answer),
                 }
             }
-            Effect::CreateFolder(win, path) => {
-                let create = move || {
-                    let result =
-                        std::fs::create_dir_all(&path)
-                            .map(|()| Some(path))
-                            .map_err(|error| {
-                                tr!("Could not create folder: %@", error.to_string()).to_string()
-                            });
-                    Msg::Picked(win, Picker::Folder, result)
-                };
-                if let Some(handle) = self.handle.clone() {
-                    std::thread::spawn(move || {
-                        let msg = create();
-                        handle.update(move |d, tx| crate::desktop::dispatch(d, msg, tx));
-                    });
-                } else {
-                    return Some(create());
-                }
-            }
+            Effect::CreateFolder(win, path) => return self.create_folder(win, path),
             Effect::Appearance(previous) => {
                 return opened(
                     model

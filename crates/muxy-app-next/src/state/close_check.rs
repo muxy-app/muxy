@@ -180,6 +180,7 @@ impl S {
         let Some(ui) = self.windows.get_mut(&win) else {
             return;
         };
+        ui.prompts.retain(|(_,p)| !matches!(p,Prompt::Remove(id) | Prompt::ProjectName(id) if self.state.project(*id).is_none()));
         let front = ui.prompts.front();
         if ui.presented_tab == front.map(|(key, _)| *key) || ui.background.is_open() {
             return;
@@ -191,9 +192,36 @@ impl S {
             return;
         };
         let dialog = match prompt {
-            Prompt::Rename(_, title) => {
-                let mut form = Dialog::form(tr!("Rename Tab"), tr!("Save"), tr!("Cancel"));
-                form.input = Some((title.clone(), String::new()));
+            Prompt::Remove(id) => {
+                let Some(p) = self.state.project(*id) else {
+                    return;
+                };
+                Dialog::confirm(tr!("Remove Project?"),tr!("Remove “%@” from every client? All of its terminal sessions will end, including those displayed in other clients, and their saved output will be discarded. The folder and its files will stay on disk.",&p.name),tr!("Remove"),tr!("Cancel")).danger()
+            }
+            Prompt::Server(id, restart) => {
+                server_dialog(self.settings.server(*id).map(|e| e.name.as_str()), *restart)
+            }
+            Prompt::ProjectName(_) | Prompt::Folder(_) | Prompt::Rename(..) => {
+                let (label, title) = match prompt {
+                    Prompt::ProjectName(id) => (
+                        tr!("Rename Project"),
+                        self.state
+                            .project(*id)
+                            .map(|p| p.name.clone())
+                            .unwrap_or_default(),
+                    ),
+                    Prompt::Folder(id) => (
+                        tr!("Add Project"),
+                        self.state
+                            .server_home_directory(*id)
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_default(),
+                    ),
+                    Prompt::Rename(_, title) => (tr!("Rename Tab"), title.clone()),
+                    _ => return,
+                };
+                let mut form = Dialog::form(label, tr!("Save"), tr!("Cancel"));
+                form.input = Some((title, String::new()));
                 out.push(Effect::FocusField("tab-dialog-input".into()));
                 form
             }
@@ -234,4 +262,22 @@ impl S {
             self.fail(error, out);
         }
     }
+}
+
+fn server_dialog(name: Option<&str>, restart: bool) -> muxy_ui_next::Dialog {
+    let (title, action) = if restart {
+        (tr!("Restart Server?"), tr!("Restart"))
+    } else {
+        (tr!("Stop Server?"), tr!("Stop"))
+    };
+    let message = match name {
+        Some(name) => tr!(
+            "All running terminal sessions on %@ will end. Saved terminal output and settings will remain.",
+            name
+        ),
+        None => tr!(
+            "All running terminal sessions on this computer will end. Saved terminal output and settings will remain."
+        ),
+    };
+    muxy_ui_next::Dialog::confirm(title, message, action, tr!("Cancel")).danger()
 }

@@ -25,6 +25,7 @@ pub(crate) mod selection;
 mod servers;
 mod session_links;
 pub(crate) mod sidebar;
+pub(crate) mod sidebar_peek;
 mod socket;
 pub(crate) mod tabs;
 pub(crate) mod timers;
@@ -261,6 +262,7 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Peek => s.peek_elapsed(out),
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
         TimerKey::Images(id) => s.refresh_images(id, out),

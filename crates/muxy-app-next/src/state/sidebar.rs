@@ -1,4 +1,15 @@
+use super::sidebar_peek::Peek;
+use muxy_app_core::settings::SidebarCollapsedStyle;
 use std::collections::HashSet;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MenuTarget {
+    Project(ProjectId, bool),
+    Server(ServerId),
+    Add(ServerId),
+    Sort,
+    Workspace,
+}
 
 use muxy_app_core::{
     Project, ProjectId, ProjectStatus, ServerId, WorkspaceId,
@@ -12,6 +23,13 @@ use super::{
 
 #[derive(Default)]
 pub(crate) struct Sidebar {
+    pub peek: Peek,
+    pub menu: muxy_ui_next::MenuState,
+    pub target: Option<MenuTarget>,
+    pub filter: bool,
+    pub dragging: bool,
+    pub drop_target: Option<ProjectId>,
+    pub resize: Option<f32>,
     pub expanded: HashSet<ProjectId>,
     last: Option<ProjectId>,
     started: bool,
@@ -19,6 +37,13 @@ pub(crate) struct Sidebar {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
+    Hover(bool, bool),
+    Dismiss,
+    Folder(ServerId),
+    ConfirmServer(ServerId, bool),
+    Rename(ProjectId),
+    Toggle,
+    Resize(f32),
     Filter(HostFilter),
     Server(ServerId),
     Sort(ProjectOrder),
@@ -30,6 +55,10 @@ pub(crate) enum Action {
 }
 
 impl S {
+    pub(crate) fn server_error(&self, id: ServerId) -> Option<&str> {
+        self.servers.get(&id)?.error.as_deref()
+    }
+
     pub(crate) fn known_servers(&self) -> Vec<ServerId> {
         let entries = &self.settings.servers;
         let mut remotes: Vec<_> = entries.iter().collect();
@@ -81,7 +110,7 @@ impl S {
             ProjectOrder::Manual => {}
             ProjectOrder::Name => projects.sort_by(|l, r| natural_compare(&l.name, &r.name)),
             ProjectOrder::NameDescending => {
-                projects.sort_by(|l, r| natural_compare(&r.name, &l.name))
+                projects.sort_by(|l, r| natural_compare(&r.name, &l.name));
             }
             ProjectOrder::RecentlyActive => projects.sort_by_cached_key(|p| {
                 a.project_recent
@@ -138,9 +167,44 @@ impl S {
         if self.quitting != Quitting::Idle {
             return;
         }
+        if let Action::Hover(edge, inside) = action {
+            return self.peek_hover(edge, inside, out);
+        }
         let previous = self.settings.appearance.clone();
         let select = |id| Msg::Project(Win::Main, ProjectCmd::Select(id)).dispatch();
         match action {
+            Action::Hover(..) => return,
+            Action::Folder(id) => {
+                self.ask(Win::Main, super::projects::Prompt::Folder(id));
+            }
+            Action::Rename(id) => {
+                self.ask(Win::Main, super::projects::Prompt::ProjectName(id));
+            }
+            Action::ConfirmServer(id, restart) => {
+                self.ask(Win::Main, super::projects::Prompt::Server(id, restart));
+            }
+            Action::Dismiss => self.set_peek(Peek::Hidden, out),
+            Action::Resize(width) => self.settings.appearance.sidebar_expanded_width = Some(width),
+            Action::Toggle => {
+                if previous.sidebar_auto_hide {
+                    if previous.sidebar_collapsed_style == SidebarCollapsedStyle::Hidden {
+                        self.settings.appearance.sidebar_expanded = true;
+                    }
+                    self.set_peek(
+                        if self.sidebar.peek.open() {
+                            Peek::Hidden
+                        } else {
+                            Peek::Pinned
+                        },
+                        out,
+                    );
+                } else {
+                    self.settings.appearance.sidebar_expanded = !previous.sidebar_expanded;
+                    out.push(Effect::AnimateLayout);
+                }
+                self.sidebar.menu.close();
+                self.sidebar.filter = false;
+            }
             Action::Filter(filter) => self.settings.appearance.sidebar_hosts = filter,
             Action::Server(id) => {
                 let show = !self.server_shown(id);
@@ -178,6 +242,11 @@ impl S {
                         out.push(select(id));
                     }
                 }
+            }
+            Action::Expand(id) if !previous.sidebar_expanded => {
+                self.settings.appearance.sidebar_expanded = true;
+                self.sidebar.expanded.insert(id);
+                out.push(Effect::AnimateLayout);
             }
             Action::Expand(id) => {
                 if !self.sidebar.expanded.remove(&id) {

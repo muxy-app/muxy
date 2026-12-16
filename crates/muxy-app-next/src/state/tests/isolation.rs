@@ -379,3 +379,33 @@ fn typing_and_echo_skip_chrome_and_activity_reads() {
     assert_eq!(h.row_builds(Win::Main, id), rows + 1);
     assert_eq!(h.rt.stats.rebuilds, builds);
 }
+
+#[test]
+fn sidebar_collapse_reuses_both_terminal_regions_during_motion() {
+    let (h, a, b) = attached_split();
+    let mut h = h.into_headless((1000.0, 760.0), rune::Env::default());
+    settle(&mut h);
+    for expanded in [true, false] {
+        h.click("toggle-sidebar");
+        settle(&mut h);
+        assert_eq!(
+            h.rt.state.model.settings.appearance.sidebar_expanded,
+            expanded
+        );
+        let counts = |h: &Headless| [a, b].map(|p| h.row_builds(Win::Main, p));
+        let before = counts(&h);
+        let rows = [a, b].map(|id| h.rt.state.paint[&(Win::Main, id)].row(0));
+        for _ in 0..20 {
+            h.frame(Duration::from_millis(16));
+        }
+        assert_eq!(counts(&h), before);
+        for (row, id) in rows.iter().zip([a, b]) {
+            assert!(Rc::ptr_eq(row, &h.rt.state.paint[&(Win::Main, id)].row(0)));
+        }
+        assert!(
+            !settle(&mut h)
+                .iter()
+                .any(|w| matches!(w, Work::Resize(..) | Work::Detach(..)))
+        );
+    }
+}
