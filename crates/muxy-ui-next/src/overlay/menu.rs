@@ -58,8 +58,9 @@ impl MenuItem {
         let m = k.ext::<Metrics>();
         let mut item = headless::MenuItem::new(&self.id, &self.name).disabled(self.disabled);
         let mut line = row()
-            .h(m.control())
-            .px(m.space_8())
+            .h(m.control_compact())
+            .pl(m.space_12())
+            .pr(m.space_6())
             .center_y()
             .gap(m.space_8())
             .radius(k.radius.sm);
@@ -161,7 +162,7 @@ fn rows<S: 'static>(
                     .truncated(k, title)
                     .role("heading")
                     .color(k.c.text_muted)
-                    .px(k.ext::<Metrics>().space_8())
+                    .px(k.ext::<Metrics>().space_12())
                     .py(k.ext::<Metrics>().space_4()),
             ),
             MenuEntry::Separator => Entry::Separator,
