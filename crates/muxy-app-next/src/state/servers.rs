@@ -37,6 +37,7 @@ pub(super) struct Server {
     pub references: Option<Vec<SessionId>>,
     pub shown: Option<BTreeSet<SessionId>>,
     pub names_asked: BTreeMap<SessionId, Option<String>>,
+    pub moving: HashMap<SessionId, (muxy_app_core::ProjectId, bool)>,
     pub discarding: HashSet<SessionId>,
     pub activity: super::activity::Activity,
     pub agents: HashSet<SessionId>,
@@ -152,6 +153,7 @@ impl S {
         server.generation = generation;
         server.connection = ConnectionState::Connecting;
         server.restarting = None;
+        server.moving.clear();
         server.discarding.clear();
         server.catalog.cancelling.clear();
         server.catalog.cleanup_failure = None;

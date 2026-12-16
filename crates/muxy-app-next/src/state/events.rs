@@ -60,13 +60,7 @@ impl S {
                 self.cleanup_result(id, Cleanup::Discard(session), result, out);
             }
             Update::SessionLocated { session, result } => self.located(epoch, session, result, out),
-            Update::SessionMoved {
-                session,
-                result: Ok(()),
-            } => {
-                self.state.settle_session_move(id, session);
-                out.push(Effect::save());
-            }
+            Update::SessionMoved { session, result } => self.moved(epoch, session, result, out),
             Update::SessionNamed {
                 session,
                 name,

@@ -203,6 +203,11 @@ impl Runner {
             Ok(then) => then,
             Err(error) => return Msg::EditFailed(error),
         };
+        if let Then::Moved(moves) = &mut then
+            && let Err(error) = model.prepare_moves(&mut candidate, moves)
+        {
+            return Msg::EditFailed(super::EditError::Change(error));
+        }
         if let Then::Import(current, legacy) = &mut then
             && let Err(error) = super::projects::keep_preferences(
                 &self.state_path.with_file_name("settings.toml"),

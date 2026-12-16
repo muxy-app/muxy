@@ -15,6 +15,7 @@ pub(crate) mod input;
 pub(crate) mod links;
 pub(crate) mod messages;
 pub(crate) mod mouse;
+pub(crate) mod moves;
 mod pane_runtime;
 mod paths;
 mod project_icons;
@@ -377,6 +378,10 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::SendFailed(epoch, work, startup) => {
             if let Some(server) = s.server(epoch) {
                 server.worker_available = false;
+                if let Work::MoveSession(session, _) = *work {
+                    let origin = server.moving.remove(&session);
+                    s.undo_move(epoch, session, origin, out);
+                }
                 if let Some((pane, command)) = startup
                     && s.state.set_startup_command(pane, &command).is_ok()
                 {
@@ -451,6 +456,17 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             out.push(Effect::shown(incoming, pane));
         }
         Then::Changed => s.sync_visible(out),
+        Then::Moved(moves) => {
+            for m in moves {
+                if let Some(p) = previous
+                    .session_panes(m.server, m.session)
+                    .find_map(|pane| previous.pane_project(pane))
+                {
+                    s.send_move(m, p.id, out);
+                }
+            }
+            s.sync_visible(out);
+        }
         Then::Navigate(index) => {
             let held = s.history.hold();
             let connect = s

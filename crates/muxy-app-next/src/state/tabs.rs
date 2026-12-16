@@ -8,8 +8,8 @@ use muxy_desktop_core::boot::Work;
 
 use super::{Effect, Effects, Msg, Quitting, RemoteIntent, S, Then, Win, active::tab_project};
 use TabCmd::{
-    Beside, Close, CloseAround, Cycle, DropPane, DropTab, Equalize, Focus, Home, In, Move,
-    Neighbor, New, Open, Pin, Resize, Select, Split, Title, Zoom,
+    Beside, Close, CloseAround, Cycle, Drop, DropTab, Equalize, Focus, Home, In, Move, Neighbor,
+    New, Open, Pin, Resize, Select, Split, Title, Zoom,
 };
 
 #[derive(Clone, Copy)]
@@ -59,7 +59,7 @@ pub(crate) enum TabCmd {
     Divider(SplitOwner, Vec<Branch>, f32),
     EndResize,
     DropTab(TabId, TabDrop, Option<TabId>),
-    DropPane(PaneId, PaneId, Option<(Direction, usize)>),
+    Drop(super::moves::Moving, super::moves::Destination),
 }
 
 #[allow(dead_code, reason = "Tab strip drop destinations")]
@@ -150,7 +150,8 @@ impl S {
                     self.begin_close(win, p.closable_tabs(t, scope), None, None, out);
                 }
             }
-            Split(..) | DropPane(..) | DropTab(..) if self.close_request.is_some() => {}
+            Split(..) | Drop(..) | DropTab(..) if self.close_request.is_some() => {}
+            Drop(source, target) => source.apply(target, out),
             Split(pane, edge) => {
                 let Some(p) = self.state.pane_project(pane) else {
                     return;
@@ -314,8 +315,6 @@ impl S {
                 TabCmd::Color(t, color) => s.set_tab_color(t, color),
                 Title(t, title) => s.set_tab_title(t, title),
                 Resize(edge) if let Some(p) = pane => s.resize_pane(p, edge, 0.05).map(drop),
-                DropPane(id, target, None) => s.move_pane(id, target, None),
-                DropPane(id, target, Some((edge, level))) => s.dock_pane(id, target, edge, level),
                 DropTab(t, drop, previous) => {
                     match drop {
                         TabDrop::Split(beside, edge) => s.split_tab(t, beside, edge)?,

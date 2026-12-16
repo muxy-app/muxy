@@ -235,8 +235,8 @@ impl S {
         if self.server(epoch).is_none() {
             return;
         }
-        for (moved, _) in plan.moves {
-            out.push(epoch.send(Work::MoveSession(moved.session, moved.project)));
+        for (moved, origin) in plan.moves {
+            self.send_move(moved, origin, out);
         }
         self.discard_pending(id, out);
         self.pending.retain(|_, p| p.owner.server != id);

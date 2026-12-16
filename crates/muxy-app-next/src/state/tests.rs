@@ -15,6 +15,7 @@ mod images;
 mod input;
 mod isolation;
 mod links;
+mod moves;
 mod projects;
 #[cfg(unix)]
 mod remote_parity;

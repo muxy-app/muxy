@@ -161,6 +161,7 @@ pub(crate) enum Damage {
 }
 
 pub(crate) enum Then {
+    Moved(Vec<muxy_app_core::SessionMove>),
     Shown(Call, PaneId),
     Quit,
     Detached(Vec<PaneId>),
