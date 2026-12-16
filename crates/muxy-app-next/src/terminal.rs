@@ -1,5 +1,6 @@
 mod colors;
 mod font;
+mod padding;
 mod rows;
 mod shapes;
 #[cfg(test)]
@@ -22,6 +23,7 @@ use crate::state::{
 };
 use colors::Palette;
 use font::Font;
+pub(crate) use padding::Frame;
 use rows::{Line, Row, Rows};
 use shapes::Cells;
 
@@ -34,25 +36,37 @@ pub(crate) fn smoothing(settings: &TerminalSettings) -> rune::FontSmoothing {
 }
 
 #[derive(Default)]
-pub(crate) struct WindowStyle(RefCell<Option<Rc<Appearance>>>);
+pub(crate) struct WindowStyle(RefCell<Vec<Rc<Appearance>>>);
 
 impl WindowStyle {
-    pub(crate) fn get(&self, model: &S, env: Option<Env>) -> Rc<Appearance> {
+    pub(crate) fn get(&self, model: &S, id: PaneId, env: Option<Env>) -> Rc<Appearance> {
         let mut cached = self.0.borrow_mut();
-        if let Some(style) = &*cached
-            && env.is_none_or(|env| {
-                style.dark == env.system_dark && style.scale == env.scale.to_bits()
-            })
+        let size = model.font_size(id);
+        if let Some(env) = env {
+            cached.retain(|a| a.dark == env.system_dark && a.scale == env.scale.to_bits());
+        }
+        if let Some(style) = cached
+            .iter()
+            .find(|a| a.font.style.size.to_bits() == size.to_bits())
         {
             return style.clone();
         }
-        let env = env.unwrap_or_default();
+        let env = env
+            .or_else(|| {
+                cached
+                    .first()
+                    .map(|a| Env::new(a.dark, f32::from_bits(a.scale)))
+            })
+            .unwrap_or_default();
+        cached.retain(|a| Rc::strong_count(a) > 1);
         let scheme = ColorScheme::named(
             model.settings.appearance.theme(env.system_dark),
             env.system_dark,
         );
-        let style = Rc::new(Appearance::new(&model.terminal, &scheme, env));
-        *cached = Some(style.clone());
+        let mut settings = model.terminal.clone();
+        settings.font_size = size;
+        let style = Rc::new(Appearance::new(&settings, &scheme, env));
+        cached.push(style.clone());
         style
     }
 }
@@ -108,6 +122,7 @@ impl Appearance {
 struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
+    frame: Option<Frame>,
     #[cfg(test)]
     builds: usize,
 }
@@ -126,6 +141,7 @@ impl PanePaint {
             cache: RefCell::new(Cache {
                 appearance,
                 rows: Rows::default(),
+                frame: None,
                 #[cfg(test)]
                 builds: 0,
             }),
@@ -165,7 +181,7 @@ impl PanePaint {
         self.cache.borrow().rows.0[index].text.clone()
     }
 
-    fn view(&self, key: (Win, PaneId), appearance: &Rc<Appearance>) -> El {
+    fn view(&self, key: (Win, PaneId), appearance: &Rc<Appearance>, frame: Frame) -> El {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
             cache.appearance = appearance.clone();
@@ -178,22 +194,16 @@ impl PanePaint {
             }
             self.region.invalidate();
         }
-        let (cw, ch) = (appearance.font.width, appearance.font.height);
-        let w = f32::from(self.size.cols) * cw;
-        let h = f32::from(self.size.rows) * ch;
+        if cache.frame.replace(frame) != Some(frame) {
+            self.region.invalidate();
+        }
         self.region
             .view(format!("screen-{}", key.1), move |d: &Desktop, _| {
-                let pane = &d.paint[&key];
-                pane.cache.borrow().rows.draw(
-                    pane.size.cols,
-                    cw,
-                    ch,
-                    Some(format!("grid-{}", key.1)),
-                    el().size(w, h),
-                    None,
-                )
+                let cache = d.paint[&key].cache.borrow();
+                frame.draw(&cache.rows, &cache.appearance, format!("grid-{}", key.1))
             })
-            .size(w, h)
+            .size(frame.width, frame.height)
+            .absolute(0.0, 0.0)
     }
 }
 
@@ -202,17 +212,40 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
     let Some(ui) = d.model.windows.get(&win) else {
         return host;
     };
-    let appearance = ui.terminal.get(&d.model, Some(env));
-    let mut host = host.fill(appearance.palette.background);
-    if !d.model.has_viewport(id) {
-        let appearance = appearance.clone();
-        host = host.on_layout_tx(move |d: &mut Desktop, [_, _, width, height], tx| {
-            let size = appearance.font.viewport(width, height);
-            dispatch(d, Msg::Session(win, SessionCmd::Viewport(id, size)), tx);
+    let appearance = ui.terminal.get(&d.model, id, Some(env));
+    let cell = [appearance.font.width, appearance.font.height];
+    let opts = &d.model.terminal.options;
+    let key = format!(
+        "viewport-{id}-{cell:?}-{:?}-{:?}-{}-{:?}",
+        opts.padding_x, opts.padding_y, opts.padding_balance, opts.padding_color
+    );
+    let measure = el()
+        .key(key)
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_layout_tx(move |d: &mut Desktop, bounds, tx| {
+            let frame = Frame::new(bounds, cell, env.scale, &d.model.terminal.options);
+            dispatch(d, Msg::Session(win, SessionCmd::Viewport(id, frame)), tx);
         });
-    }
+    let mut host = host.fill(appearance.palette.background).child(measure);
+    let reclaim = move |d: &mut Desktop, tx: &mut rune::Tx| {
+        if !crate::state::effects::dispatch(d, Msg::Session(win, SessionCmd::Reclaim(id)), tx) {
+            tx.live_only();
+        }
+    };
+    host = host
+        .on_pointer_move_local(move |d, _, tx| reclaim(d, tx))
+        .on_press(reclaim)
+        .press_on_down()
+        .role("group");
     if let Some(paint) = d.paint.get(&(win, id)) {
-        return host.child(paint.view((win, id), &appearance));
+        let frame = d
+            .model
+            .frame(id)
+            .or_else(|| paint.cache.borrow().frame)
+            .unwrap_or_else(|| Frame::fitting(paint.size, cell, env.scale, opts));
+        host = host.child(paint.view((win, id), &appearance, frame));
     }
     host
 }

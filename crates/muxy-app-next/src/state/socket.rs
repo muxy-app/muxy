@@ -157,6 +157,11 @@ impl S {
                 let (mut settings, terminal) = *loaded;
                 settings.servers = std::mem::take(&mut self.settings.servers);
                 self.settings = settings;
+                if self.terminal.font_size.to_bits() != terminal.font_size.to_bits() {
+                    for pane in self.pane_runtime.values_mut() {
+                        pane.zoom = None;
+                    }
+                }
                 self.terminal = terminal;
                 for ui in self.windows.values_mut() {
                     ui.terminal = crate::terminal::WindowStyle::default();

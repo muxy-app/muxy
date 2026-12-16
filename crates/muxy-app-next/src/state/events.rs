@@ -160,6 +160,7 @@ impl S {
                 if let Some((id, pane)) = self.channel(epoch, channel)
                     && let Some(Screen::Live(_, terminal)) = &mut pane.screen
                 {
+                    pane.session_size = Some(frame.size);
                     let damage = if frame.reset || frame.size != terminal.grid.size {
                         Damage::All
                     } else {

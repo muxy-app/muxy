@@ -224,10 +224,14 @@ impl S {
             return;
         }
         let r = self.pane_runtime.entry(pane).or_default();
-        if let Some(size) = r.viewport.filter(|s| *s != a.terminal.grid.size) {
-            out.push(epoch.send(Work::Resize(channel, size)));
-            a.terminal.grid.resize(size);
+        if let Some(frame) = r.viewport {
+            if frame.size != a.terminal.grid.size {
+                out.push(epoch.send(Work::Resize(channel, frame.size)));
+                a.terminal.grid.resize(frame.size);
+            }
+            out.push(epoch.send(Work::CellSize(channel, frame.cell)));
         }
+        r.session_size = Some(a.terminal.grid.size);
         let title = muxy_app_core::title::derive(&a.title, a.process.as_ref(), &a.directory);
         let _ = self.state.set_pane_title(pane, title);
         r.server_input = a.server_input;

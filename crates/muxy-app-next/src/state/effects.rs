@@ -328,10 +328,9 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                 && let (Some(win), Some(grid)) = (pane.window, pane.grid())
                 && let Some(ui) = d.model.windows.get(&win)
             {
-                let paint = d
-                    .paint
-                    .entry((win, id))
-                    .or_insert_with(|| PanePaint::new(grid.size, ui.terminal.get(&d.model, None)));
+                let paint = d.paint.entry((win, id)).or_insert_with(|| {
+                    PanePaint::new(grid.size, ui.terminal.get(&d.model, id, None))
+                });
                 redraw |= !paint.patch(grid, &damage);
                 redraw |= mounted.replace(win).is_some_and(|previous| previous != win);
             }

@@ -67,7 +67,7 @@ fn terminal_writes(toml: &str) -> Vec<Vec<u8>> {
     fake.boot.terminal = TerminalSettings::load_native(&path).expect("terminal bindings");
     let mut h = Harness::new(fake);
     h.identify(vec![info(second, 42)]);
-    h.session(Viewport(pane, SIZE));
+    h.session(viewport(pane));
     h.attached(LOCAL, pane, session(42), false);
     h.take_work(LOCAL);
     let mut h = h.into_headless((900.0, 600.0), Env::default());

@@ -6,7 +6,7 @@ mod tests;
 
 use std::borrow::Cow;
 
-use muxy_app_core::{Direction, ServerId, TabCloseScope, TabSide};
+use muxy_app_core::{Direction, ServerId, TabCloseScope, TabSide, settings::TerminalAction};
 use muxy_core::{
     capability::{Capabilities, Capability, Feature},
     l10n,
@@ -243,6 +243,14 @@ impl Command {
         let select = |id| Msg::Project(Win::Main, ProjectCmd::Select(id));
         let session = |cmd| Msg::Session(win, cmd);
         let cmd = match id {
+            I::IncreaseFontSize | I::DecreaseFontSize | I::ResetFontSize => {
+                let action = match id {
+                    I::IncreaseFontSize => TerminalAction::IncreaseFontSize(1.0),
+                    I::DecreaseFontSize => TerminalAction::DecreaseFontSize(1.0),
+                    _ => TerminalAction::ResetFontSize,
+                };
+                return Some(Msg::TerminalBinding(win, pane()?, action));
+            }
             I::NewTab => TabCmd::New,
             I::NewHomeTab => TabCmd::Home(ServerId::local(), None),
             I::CloseTab => TabCmd::Close(tab()?),

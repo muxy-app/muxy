@@ -5,16 +5,17 @@ use muxy_protocol::{ChannelId, ExitReason, ForegroundProcess, MetadataEvent, Ser
 
 use super::messages::Damage;
 use super::{Effect, Effects, Epoch, Pending, Quitting, Request, S, Win};
+use crate::terminal::Frame;
 
 #[derive(Default)]
 pub(super) struct PaneRuntime {
     pub completed: bool,
     pub screen: Option<Screen>,
     pub window: Option<Win>,
-    pub viewport: Option<Size>,
+    pub viewport: Option<Frame>,
+    pub session_size: Option<Size>,
     pub retained: bool,
     pub exit: Option<Result<Option<ExitReason>, ()>>,
-    #[allow(dead_code, reason = "Terminal font zoom survives hidden snapshots")]
     pub zoom: Option<f32>,
     pub title: String,
     pub process: Option<ForegroundProcess>,
@@ -71,10 +72,8 @@ impl S {
     }
 
     pub(super) fn size(&self, pane: PaneId) -> Size {
-        self.pane_runtime
-            .get(&pane)
-            .and_then(|r| r.viewport)
-            .unwrap_or(Size { cols: 80, rows: 24 })
+        self.frame(pane)
+            .map_or(Size { cols: 80, rows: 24 }, |f| f.size)
     }
 
     pub(super) fn write(
@@ -97,20 +96,54 @@ impl S {
         }
     }
 
-    pub(super) fn viewport(&mut self, id: PaneId, size: Size, out: &mut Effects) {
+    pub(crate) fn frame(&self, id: PaneId) -> Option<Frame> {
+        self.pane_runtime.get(&id)?.viewport
+    }
+
+    pub(crate) fn font_size(&self, id: PaneId) -> f32 {
+        self.pane_runtime
+            .get(&id)
+            .and_then(|r| r.zoom)
+            .unwrap_or(self.terminal.font_size)
+    }
+
+    pub(super) fn viewport(&mut self, id: PaneId, frame: Frame, out: &mut Effects) {
         if !self.visible_panes().contains(&id) {
             return;
         }
         let r = self.pane_runtime.entry(id).or_default();
-        if r.viewport.replace(size) == Some(size) {
-            return;
+        let old = r.viewport.replace(frame);
+        let resized = old.is_none_or(|f| f.size != frame.size);
+        if r.live().is_some() {
+            if resized {
+                self.resize(id, frame.size, out);
+            }
+            if old.is_none_or(|f| f.cell != frame.cell) {
+                self.write(id, |c, _| Some(Work::CellSize(c, frame.cell)), out);
+            }
+        } else if resized {
+            out.extend(self.request_attach(id, frame.size));
         }
-        if let Some(Screen::Live(_, t)) = &mut r.screen {
+    }
+
+    pub(super) fn reclaim_size(&mut self, id: PaneId, out: &mut Effects) {
+        if let Some(r) = self.pane_runtime.get(&id)
+            && !r.retained
+            && let Some(frame) = r.viewport
+            && r.session_size.is_some_and(|s| s != frame.size)
+        {
+            self.resize(id, frame.size, out);
+        }
+    }
+
+    fn resize(&mut self, id: PaneId, size: Size, out: &mut Effects) {
+        if let Some(r) = self.pane_runtime.get_mut(&id)
+            && let Some(Screen::Live(_, t)) = &mut r.screen
+        {
+            r.session_size = Some(size);
             t.grid.resize(size);
             out.push(Effect::Rows(id, Damage::All));
             self.write(id, |c, _| Some(Work::Resize(c, size)), out);
-        } else {
-            out.extend(self.request_attach(id, size));
         }
     }
 
@@ -156,9 +189,9 @@ impl S {
                     out.push(owner.send(Work::ReadSaved { pane, session }));
                 }
             } else if r.live().is_none()
-                && let Some(size) = r.viewport
+                && let Some(frame) = r.viewport
             {
-                out.push(Effect::attach(pane, size));
+                out.push(Effect::attach(pane, frame.size));
             }
         }
     }

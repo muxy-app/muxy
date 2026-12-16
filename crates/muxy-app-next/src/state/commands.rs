@@ -58,7 +58,7 @@ impl S {
     }
 
     pub(super) fn binding(
-        &self,
+        &mut self,
         win: Win,
         pane: PaneId,
         action: TerminalAction,
@@ -71,6 +71,21 @@ impl S {
             match action {
                 TerminalAction::Text(bytes) => {
                     out.push(Msg::Session(win, SessionCmd::Bytes(pane, bytes)).dispatch());
+                }
+                TerminalAction::IncreaseFontSize(_)
+                | TerminalAction::DecreaseFontSize(_)
+                | TerminalAction::ResetFontSize => {
+                    let mut settings = self.terminal.clone();
+                    settings.font_size = self.font_size(pane);
+                    match action {
+                        TerminalAction::IncreaseFontSize(n) => settings.zoom(n),
+                        TerminalAction::DecreaseFontSize(n) => settings.zoom(-n),
+                        _ => settings.font_size = self.terminal.font_size,
+                    }
+                    self.pane_runtime.entry(pane).or_default().zoom =
+                        (settings.font_size.to_bits() != self.terminal.font_size.to_bits())
+                            .then_some(settings.font_size);
+                    out.push(Effect::RedrawShared);
                 }
                 TerminalAction::Reload => out.push(Effect::Reload(None)),
                 _ => {}

@@ -63,15 +63,20 @@ impl S {
     pub(super) fn session_command(&mut self, win: super::Win, cmd: SessionCmd, out: &mut Effects) {
         match cmd {
             SessionCmd::Attach(pane, size) => out.extend(self.request_attach(pane, size)),
-            SessionCmd::Viewport(pane, size) => self.viewport(pane, size, out),
+            SessionCmd::Viewport(pane, frame) => self.viewport(pane, frame, out),
+            SessionCmd::Reclaim(pane) => self.reclaim_size(pane, out),
             SessionCmd::Bytes(pane, bytes) => {
+                self.reclaim_size(pane, out);
                 self.write(pane, |c, _| Some(Work::Input(c, bytes)), out);
             }
-            SessionCmd::Input(pane, input) => self.write(
-                pane,
-                |c, server| server.then_some(Work::TerminalInput(c, input)),
-                out,
-            ),
+            SessionCmd::Input(pane, input) => {
+                self.reclaim_size(pane, out);
+                self.write(
+                    pane,
+                    |c, server| server.then_some(Work::TerminalInput(c, input)),
+                    out,
+                );
+            }
             SessionCmd::Close(pane) => {
                 if let Some(tab) = self.state.pane_tab(pane) {
                     self.begin_close(win, vec![tab], Some(pane), None, out);

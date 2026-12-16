@@ -37,7 +37,7 @@ use super::messages::{Answer, Msg, ProjectCmd, ServerCmd, SessionCmd, WindowCmd}
 use super::window::{DialogId, Win};
 use super::{Screen, tabs::TabCmd};
 use crate::test_support::{Harness, remote_boot, stub_boot};
-use SessionCmd::{Close, Viewport};
+use SessionCmd::Close;
 use muxy_app_core::restore::{RestorePlan, plan};
 
 fn entry(id: ServerId) -> ServerEntry {
@@ -207,6 +207,20 @@ impl Harness {
 }
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
+
+fn viewport(pane: PaneId) -> SessionCmd {
+    let cell = muxy_protocol::CellSize::default();
+    let (w, h) = (f32::from(cell.width), f32::from(cell.height));
+    SessionCmd::Viewport(
+        pane,
+        crate::terminal::Frame::fitting(
+            SIZE,
+            [w, h],
+            1.0,
+            &muxy_app_core::settings::TerminalOptions::default(),
+        ),
+    )
+}
 
 fn run(text: &str) -> muxy_protocol::Run {
     muxy_protocol::Run {
@@ -477,7 +491,7 @@ fn session_status_changes_preserve_the_final_rows_in_the_viewport() {
     saved.rows[23].runs.push(run("final"));
     saved.reason = Some(Exited(0));
     h.desktop.model.pane_runtime.entry(p).or_default().retained = true;
-    h.session(Viewport(p, SIZE));
+    h.session(viewport(p));
     h.project(ProjectCmd::Refresh);
     assert!(sent!(h, Work::ReadSaved { pane, .. } if pane == p));
     h.local(Update::Saved {
@@ -486,7 +500,7 @@ fn session_status_changes_preserve_the_final_rows_in_the_viewport() {
     });
     let check = |h: &Harness| {
         let r = h.runtime(p);
-        assert_eq!(r.viewport, Some(SIZE));
+        assert_eq!(r.viewport.map(|f| f.size), Some(SIZE));
         assert!(
             matches!(&r.screen, Some(Screen::Snapshot(g)) if g.size == SIZE && g.row_text(23) == "final")
         );
@@ -585,7 +599,7 @@ fn attached_split() -> (Harness, PaneId, PaneId) {
     let (s, left, right) = split();
     let mut h = ready(s, &[42, 43]);
     for (pane, channel, id) in [(left, 1, 42), (right, 2, 43)] {
-        h.session(Viewport(pane, SIZE));
+        h.session(viewport(pane));
         h.local(attached(pane, session(id), channel, false));
     }
     h.take_work(LOCAL);
@@ -681,7 +695,7 @@ fn reconnect_surviving_session_and_failed_end_all_preserve_tabs() {
     h.local(Update::ConnectFailed("offline".into(), None));
     h.send(Msg::Server(ServerCmd::Connect(LOCAL)));
     h.identify(vec![info(h.current().id, 42)]);
-    h.session(Viewport(p, SIZE));
+    h.session(viewport(p));
     h.attached(LOCAL, p, session(42), false);
     let stale = ClientEvent::SessionEnded {
         session: session(42),
@@ -724,7 +738,7 @@ fn failed_binding_save_keeps_the_session_for_reattachment() {
             directory: None,
         }));
         let pane = h.active();
-        h.session(Viewport(pane, SIZE));
+        h.session(viewport(pane));
         assert!(sent!(h, Work::Attach { session: None, .. }));
         h.fail_next_save();
         h.attached(LOCAL, pane, session(42), true);
@@ -786,7 +800,7 @@ fn late_creations_after_disconnect_are_bound_or_discarded_on_reconnect() {
                 assert!(discarded(&mut h, session(42)));
                 h.pending_cleanup();
             } else {
-                h.session(Viewport(pane, SIZE));
+                h.session(viewport(pane));
                 assert!(sent!(h, Work::Attach { session: Some(id), .. } if id == session(42)));
                 assert_eq!(h.saved().pending_discards(LOCAL), []);
             }

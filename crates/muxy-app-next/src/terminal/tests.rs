@@ -290,3 +290,80 @@ fn scrolling_rebuilds_shades_only_when_the_pattern_shifts() {
         assert!(Rc::ptr_eq(&joint, &pane.row(3 - shift)));
     }
 }
+
+#[test]
+fn balanced_padding_and_glyphs_land_on_device_pixels() {
+    let mut settings = TerminalSettings::default();
+    settings.options.padding_balance = true;
+    settings.options.padding_x = [2.3, 5.2];
+    settings.options.padding_y = [1.1, 4.3];
+    for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
+        let env = Env::new(true, scale);
+        let style = Appearance::new(&settings, &ColorScheme::named("Muxy", true), env);
+        let cell = [style.font.width, style.font.height];
+        let bounds = [10.25, 20.25, 301.7, 203.9];
+        let frame = Frame::new(bounds, cell, scale, &settings.options);
+        let on_pixel = |x: f32| (x * scale - (x * scale).round()).abs() < 1e-3;
+        assert!(on_pixel(bounds[0] + frame.x) && on_pixel(bounds[1] + frame.y));
+        assert!(on_pixel(cell[0]) && on_pixel(cell[1]));
+        let x = (bounds[2] - cell[0] * f32::from(frame.size.cols) + 2.3 - 5.2) / 2.0;
+        assert!((frame.x - x).abs() * scale <= 0.501);
+        let rows = Rows(vec![style.row(0, &[run("M", 1)], false)]);
+        let mut rt = Runtime::new(
+            (style, rows, frame, bounds),
+            |(style, rows, frame, bounds), _| {
+                frame
+                    .draw(rows, style, "grid".into())
+                    .absolute(bounds[0], bounds[1])
+            },
+            (400.0, 300.0),
+            env,
+        );
+        rt.set_font_smoothing(rune::FontSmoothing::Off);
+        rt.frame(0.0);
+        let glyph = rt.instances().last().expect("rasterized glyph");
+        assert!(
+            glyph.rect[1].fract().abs() < 1e-3,
+            "{scale}: {:?}",
+            glyph.rect
+        );
+    }
+}
+
+#[test]
+fn header_uses_a_strict_majority_of_visible_edge_backgrounds() {
+    let a = Appearance::new(
+        &TerminalSettings::default(),
+        &ColorScheme::named("Muxy", true),
+        Env::default(),
+    );
+    let mut blue = run("  ", 2);
+    blue.style.bg = Ink::Indexed(4);
+    let mut red = run("  ", 2);
+    red.style.fg = Ink::Rgb(180, 0, 0);
+    red.style.inverse = true;
+    let bg = |cols, lines: &[&[Run]]| {
+        let rows = Rows(
+            lines
+                .iter()
+                .enumerate()
+                .map(|(i, r)| a.row(i, r, false))
+                .collect(),
+        );
+        rows.header_background(
+            Size {
+                cols,
+                rows: u16::MAX,
+            },
+            &a.palette,
+        )
+    };
+    let panel = [blue.clone(), red.clone(), blue.clone()];
+    let split = [blue.clone(), red.clone()];
+    let blue_ink = a.palette.style(blue.style).1;
+    assert_eq!(bg(6, &[&panel, &panel, &[]]), Some(blue_ink));
+    assert_eq!(bg(2, &[&[red.clone()]]), Some(a.palette.style(red.style).1));
+    assert_eq!(bg(4, &[&split]), None);
+    assert_eq!(bg(6, &[&panel, &[]]), None);
+    assert_eq!(bg(2, &[&split]), Some(blue_ink));
+}

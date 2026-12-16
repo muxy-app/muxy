@@ -1,7 +1,7 @@
 use std::ops::RangeInclusive;
 
 use muxy_app_core::settings::TerminalSettings;
-use muxy_protocol::{MAX_COLS, MAX_ROWS, Run, Size};
+use muxy_protocol::Run;
 use muxy_ui_next::theme::terminal;
 use rune::{Color, Family, TextStyle, text};
 
@@ -83,16 +83,6 @@ impl Font {
             faces,
             maps,
             fixed,
-        }
-    }
-
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    pub(super) fn viewport(&self, width: f32, height: f32) -> Size {
-        Size {
-            cols: (width / self.width).floor().clamp(1.0, f32::from(MAX_COLS)) as u16,
-            rows: (height / self.height)
-                .floor()
-                .clamp(1.0, f32::from(MAX_ROWS)) as u16,
         }
     }
 

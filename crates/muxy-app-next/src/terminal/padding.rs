@@ -1,0 +1,184 @@
+use muxy_app_core::settings::{PaddingColor, TerminalOptions};
+use muxy_protocol::{CellSize, MAX_COLS, MAX_ROWS, Run, Size};
+use rune::{Color, El, Shape, canvas, el};
+
+use super::{Appearance, Palette, Rows};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Frame {
+    pub size: Size,
+    pub cell: CellSize,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) width: f32,
+    pub(super) height: f32,
+    color: PaddingColor,
+}
+
+impl Frame {
+    pub(crate) fn fitting(size: Size, cell: [f32; 2], scale: f32, opts: &TerminalOptions) -> Self {
+        let w = cell[0] * f32::from(size.cols) + opts.padding_x.iter().sum::<f32>();
+        let h = cell[1] * f32::from(size.rows) + opts.padding_y.iter().sum::<f32>();
+        Self {
+            size,
+            ..Self::new([0.0, 0.0, w, h], cell, scale, opts)
+        }
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub(crate) fn new(
+        [left, top, width, height]: [f32; 4],
+        [cw, ch]: [f32; 2],
+        scale: f32,
+        options: &TerminalOptions,
+    ) -> Self {
+        let axis = |origin: f32, space: f32, [start, end]: [f32; 2], cell: f32, limit| {
+            let available = (space - start - end).max(0.0);
+            let count = (available / cell).floor().clamp(1.0, f32::from(limit)) as u16;
+            let spare = if options.padding_balance {
+                (available - cell * f32::from(count)).max(0.0) / 2.0
+            } else {
+                0.0
+            };
+            let pos = ((origin + start + spare) * scale).round() / scale - origin;
+            (pos, count, (cell * scale).round().clamp(1.0, 4096.0) as u16)
+        };
+        let (x, cols, w) = axis(left, width, options.padding_x, cw, MAX_COLS);
+        let (y, rows, h) = axis(top, height, options.padding_y, ch, MAX_ROWS);
+        Self {
+            size: Size { cols, rows },
+            cell: CellSize {
+                width: w,
+                height: h,
+            },
+            x,
+            y,
+            width,
+            height,
+            color: options.padding_color,
+        }
+    }
+
+    pub(super) fn draw(self, rows: &Rows, style: &Appearance, key: String) -> El {
+        let (cw, ch) = (style.font.width, style.font.height);
+        let grid = el()
+            .absolute(self.x, self.y)
+            .size(
+                cw * f32::from(self.size.cols),
+                ch * f32::from(self.size.rows),
+            )
+            .clip_rounded(0.0);
+        let mut pane = el().size(self.width, self.height);
+        if self.color != PaddingColor::Background {
+            pane = pane.child(
+                canvas(self.padding(rows, style))
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full(),
+            );
+        }
+        pane.child(rows.draw(self.size.cols, cw, ch, Some(key), grid, None))
+    }
+
+    fn padding(self, rows: &Rows, style: &Appearance) -> Shape {
+        let palette = &style.palette;
+        let (cw, ch) = (style.font.width, style.font.height);
+        let Size { cols, rows: height } = self.size;
+        let right = self.x + cw * f32::from(cols);
+        let bottom = self.y + ch * f32::from(height);
+        let mut shape = Shape::default();
+        for (i, row) in (0..height).zip(&rows.0) {
+            let vertical = (i == 0 || i + 1 == height)
+                && (self.color == PaddingColor::ExtendAlways || extend(&row.runs, cols, palette));
+            let (mut col, y) = (0u16, self.y + ch * f32::from(i));
+            for run in &*row.runs {
+                let start = col;
+                col = col.saturating_add(run.width).min(cols);
+                if col == start || (!vertical && start != 0 && col != cols) {
+                    continue;
+                }
+                let (fg, bg) = palette.style(run.style);
+                let ink = if run.text.starts_with('█') { fg } else { bg };
+                if ink == palette.background {
+                    continue;
+                }
+                let mut fill = |rect: [f32; 4]| {
+                    if rect[2] > 0.0 && rect[3] > 0.0 {
+                        shape = std::mem::take(&mut shape).rect(rect, ink);
+                    }
+                };
+                if start == 0 {
+                    fill([0.0, y, self.x, ch]);
+                }
+                if col == cols {
+                    fill([right, y, self.width - right, ch]);
+                }
+                if vertical {
+                    let x = if start == 0 {
+                        0.0
+                    } else {
+                        self.x + cw * f32::from(start)
+                    };
+                    let end = if col == cols {
+                        self.width
+                    } else {
+                        self.x + cw * f32::from(col)
+                    };
+                    if i == 0 {
+                        fill([x, 0.0, end - x, self.y]);
+                    }
+                    if i + 1 == height {
+                        fill([x, bottom, end - x, self.height - bottom]);
+                    }
+                }
+            }
+        }
+        shape
+    }
+}
+
+fn extend(runs: &[Run], cols: u16, palette: &Palette) -> bool {
+    let mut width = 0u16;
+    for run in runs.iter().filter(|r| r.width != 0) {
+        if palette.resolve(run.style.bg, palette.background) == palette.background
+            || run.text.chars().any(|c| matches!(c, '\u{e0b0}'..='\u{e0c8}' | '\u{e0ca}' | '\u{e0cc}'..='\u{e0d2}' | '\u{e0d4}'))
+        {
+            return false;
+        }
+        width = width.saturating_add(run.width);
+        if width >= cols {
+            return true;
+        }
+    }
+    false
+}
+
+impl Rows {
+    #[allow(dead_code, reason = "Pane headers use the dominant edge colour in P09")]
+    pub(super) fn header_background(&self, size: Size, palette: &Palette) -> Option<Color> {
+        let rows = &self.0[..self.0.len().min(usize::from(size.rows))];
+        let mut counts = Vec::new();
+        for row in rows {
+            for col in [0, size.cols.saturating_sub(1)] {
+                let mut end = 0u16;
+                let ink = row
+                    .runs
+                    .iter()
+                    .find(|r| {
+                        end = end.saturating_add(r.width);
+                        end > col
+                    })
+                    .map_or(palette.background, |r| palette.style(r.style).1);
+                if let Some((_, n)) = counts.iter_mut().find(|(color, _)| *color == ink) {
+                    *n += 1;
+                } else {
+                    counts.push((ink, 1));
+                }
+            }
+        }
+        counts
+            .into_iter()
+            .find(|&(c, n)| n > rows.len() && c != palette.background)
+            .map(|(c, _)| c)
+    }
+}

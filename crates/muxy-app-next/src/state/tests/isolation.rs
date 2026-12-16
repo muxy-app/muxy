@@ -3,6 +3,16 @@ use std::rc::Rc;
 use super::*;
 use crate::test_support::Headless;
 
+fn settle(h: &mut Headless) -> Vec<Work> {
+    for _ in 0..3 {
+        h.frame(Duration::ZERO);
+    }
+    h.requests.borrow()[&LOCAL]
+        .try_iter()
+        .map(|(_, work)| work)
+        .collect()
+}
+
 fn rendered_row(h: &Headless, pane: PaneId, index: usize) -> String {
     let tree = h.rt.accessibility_tree();
     let key = format!("grid-{pane}");
@@ -20,20 +30,30 @@ fn rendered_row(h: &Headless, pane: PaneId, index: usize) -> String {
 fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
     let (h, a, b) = attached_split();
     let mut h = h.into_headless((900.0, 1100.0), rune::Env::default());
-    h.frame(Duration::ZERO);
+    let initial = settle(&mut h);
+    for (pane, channel) in [(a, ChannelId(1)), (b, ChannelId(2))] {
+        let frame = h.rt.state.model.frame(pane).expect("measured");
+        assert!(
+            initial.iter().any(
+                |w| matches!(w, Work::Resize(c, size) if *c == channel && *size == frame.size)
+            )
+        );
+    }
     assert_eq!(h.rt.retained_stats().mounted, 2);
     for (pane, sibling, channel, text) in [(a, b, 1, "left output"), (b, a, 2, "right output")] {
         let before = h.rt.retained_stats();
         let builds = h.row_builds(Win::Main, pane);
         let other = h.row_builds(Win::Main, sibling);
         let paint = |id| &h.rt.state.paint[&(Win::Main, id)];
-        let before_rows: Vec<_> = (0..SIZE.rows)
+        let size = h.rt.state.model.size(pane);
+        let before_rows: Vec<_> = (0..size.rows)
             .map(|i| paint(pane).row(usize::from(i)))
             .collect();
         let idle = paint(sibling).row(1);
         assert_ne!(rendered_row(&h, pane, 3), text);
         let channel = ChannelId(channel);
-        let frame = row_frame(7, 3, text);
+        let mut frame = row_frame(7, 3, text);
+        frame.size = size;
         let event = ClientEvent::Frame { channel, frame };
         h.post(Msg::ingress(LOCAL, 1, Update::Event(event)));
         h.frame(Duration::from_millis(16));
@@ -97,5 +117,126 @@ fn scrolling_reuses_moved_rows_without_shifting_undamaged_rows() {
     assert_eq!(after.builds(), builds + 1);
     for (row, index) in rows.iter().zip([0, 1, 3]) {
         assert!(Rc::ptr_eq(row, &after.row(index)));
+    }
+}
+
+#[test]
+fn revealing_a_detached_pane_displays_its_rows_before_the_reply() {
+    let (mut h, pane, _) = attached_split();
+    let tab = h.state().pane_tab(pane).expect("tab");
+    h.event(
+        LOCAL,
+        ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame: row_frame(1, 2, "cached output"),
+        },
+    );
+    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    settle(&mut h);
+    let builds = h.row_builds(Win::Main, pane);
+    h.post(Msg::Tab(Win::Main, TabCmd::New));
+    assert!(
+        settle(&mut h)
+            .iter()
+            .any(|w| matches!(w, Work::Detach(ChannelId(1))))
+    );
+    assert!(h.rt.find(&format!("grid-{pane}")).is_none());
+    h.post(Msg::Tab(Win::Main, TabCmd::Select(tab)));
+    h.frame(Duration::ZERO);
+    assert_eq!(rendered_row(&h, pane, 2), "cached output");
+    assert!(
+        settle(&mut h)
+            .iter()
+            .any(|w| matches!(w, Work::Attach { pane: p, .. } if *p == pane))
+    );
+    assert_eq!(h.row_builds(Win::Main, pane), builds);
+}
+
+#[test]
+fn local_activity_reclaims_a_remote_resize_once() {
+    let (mut h, pane, _) = attached_split();
+    let remote = |h: &mut Harness, seq| {
+        let mut frame = row_frame(seq, 0, "phone");
+        frame.size = Size { cols: 8, rows: 2 };
+        frame.reset = true;
+        h.event(
+            LOCAL,
+            ClientEvent::Frame {
+                channel: ChannelId(1),
+                frame,
+            },
+        );
+    };
+    remote(&mut h, 1);
+    assert!(!sent!(h, Work::Resize(..)));
+    h.session(SessionCmd::Reclaim(pane));
+    h.session(SessionCmd::Reclaim(pane));
+    remote(&mut h, 2);
+    h.session(SessionCmd::Bytes(pane, vec![b'x']));
+    remote(&mut h, 3);
+    h.tab(TabCmd::Focus(pane));
+    h.send(Msg::Window(Win::Main, WindowCmd::Activate(true)));
+    remote(&mut h, 4);
+    h.tab(TabCmd::New);
+    h.session(SessionCmd::Reclaim(pane));
+    let resizes = h.sent(LOCAL).filter_map(|w| match w {
+        Work::Resize(ChannelId(1), size) => Some(size),
+        _ => None,
+    });
+    assert!(resizes.eq([SIZE; 3]));
+}
+
+#[test]
+fn resize_zoom_and_live_font_changes_reach_the_owning_channels() {
+    use muxy_app_core::settings::TerminalAction;
+    let (h, left, right) = attached_split();
+    let path = h.profile.path().join("terminal.toml");
+    let mut h = h.into_headless((960.0, 600.0), rune::Env::default());
+    settle(&mut h);
+    let layout = |h: &Headless, id| h.rt.state.model.frame(id).expect("measured");
+    let old = layout(&h, left);
+    h.rt.set_viewport((1120.0, 660.0), 1.0);
+    let work = settle(&mut h);
+    let new = layout(&h, left);
+    assert!(new.size.cols > old.size.cols && new.size.rows > old.size.rows);
+    assert!(!work.iter().any(|w| matches!(w, Work::CellSize(..))));
+    let normal = layout(&h, right);
+    h.post(Msg::TerminalBinding(
+        Win::Main,
+        right,
+        TerminalAction::IncreaseFontSize(4.0),
+    ));
+    let work = settle(&mut h);
+    assert_eq!(layout(&h, left), new);
+    assert!(layout(&h, right).size.cols < normal.size.cols);
+    assert!(work.iter().any(
+        |w| matches!(w, Work::CellSize(ChannelId(2), cell) if *cell == layout(&h, right).cell)
+    ));
+    h.post(Msg::TerminalBinding(
+        Win::Main,
+        right,
+        TerminalAction::ResetFontSize,
+    ));
+    settle(&mut h);
+    assert_eq!(layout(&h, right), normal);
+    std::fs::write(
+        &path,
+        "font_size = 19.0\n[font]\nthicken = true\n[options]\npadding_x = [15.0, 7.0]\n",
+    )
+    .expect("settings");
+    h.post(Msg::Reloaded(None, super::super::socket::load(&path)));
+    let work = settle(&mut h);
+    assert_eq!(h.rt.font_smoothing(), rune::FontSmoothing::On);
+    assert!(layout(&h, left).cell.height > new.cell.height);
+    for (pane, ch) in [(left, ChannelId(1)), (right, ChannelId(2))] {
+        let f = layout(&h, pane);
+        assert!(
+            work.iter()
+                .any(|w| matches!(w, Work::Resize(c, s) if *c == ch && *s == f.size))
+        );
+        assert!(
+            work.iter()
+                .any(|w| matches!(w, Work::CellSize(c, cell) if *c == ch && *cell == f.cell))
+        );
     }
 }

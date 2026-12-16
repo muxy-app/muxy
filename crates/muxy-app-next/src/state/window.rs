@@ -104,7 +104,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
     Changed::None
 }
 
-pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Effects) {
+pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
     if *changed != Changed::Focus {
         return;
     }
@@ -114,9 +114,13 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Effects) {
             pane.completed = false;
         }
         let ui = s.windows.entry(win).or_default();
+        let previous = ui.focused_pane();
         ui.focus = active
             .filter(|_| ui.active && !ui.modal())
             .map_or(Target::Root, Target::Terminal);
+        if let Some(id) = ui.focused_pane().filter(|id| Some(*id) != previous) {
+            s.reclaim_size(id, out);
+        }
     }
 }
 
@@ -216,12 +220,6 @@ impl S {
             Some(s) if !s.disconnected() => ServerStatus::Connecting,
             _ => ServerStatus::Disconnected,
         }
-    }
-
-    pub(crate) fn has_viewport(&self, id: PaneId) -> bool {
-        self.pane_runtime
-            .get(&id)
-            .is_some_and(|p| p.viewport.is_some())
     }
 
     pub(crate) fn session_status(&self, id: PaneId) -> SessionStatus {
