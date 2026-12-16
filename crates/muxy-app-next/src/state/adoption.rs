@@ -87,15 +87,8 @@ impl S {
             SessionCmd::Restart(pane, proxy) => {
                 self.terminal_close(win, pane, Some(proxy), effects);
             }
-            SessionCmd::EndAll => {
-                let id = ServerId::local();
-                if self.quitting == Quitting::Idle && self.servers[&id].ready() {
-                    let mut sessions = self.state.session_references(id);
-                    sessions.extend(self.state.pending_discards(id));
-                    self.quitting = Quitting::EndAll;
-                    effects.push(self.servers[&id].epoch(id).send(Work::EndAll(sessions)));
-                }
-            }
+            SessionCmd::EndAll => self.quit(true, effects),
+            SessionCmd::Quit => self.quit(false, effects),
             SessionCmd::Refresh(project) => {
                 self.existing_sessions.entry(project).or_default().revision = None;
                 self.request_sessions(project, effects);

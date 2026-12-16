@@ -96,6 +96,8 @@ impl S {
                 }
             }
             Update::Error(error) => self.server_problem(id, error, effects),
+            Update::Flushed => self.flushed(epoch, effects),
+            Update::CloseSessionPanes(session) => self.ended(id, session, effects),
             update if server.ready() => self.pane_update(epoch, update, effects),
             _ => {}
         }
@@ -108,12 +110,10 @@ impl S {
             | Update::AttachFailed { .. }
             | Update::Saved { .. }
             | Update::EndReason { .. } => self.attachment_reply(epoch, update, effects),
-            Update::CloseSessionPanes(session) => self.ended(id, session, effects),
             Update::EndedAll(result) if id.is_local() && self.quitting == Quitting::EndAll => {
-                self.quitting = Quitting::Idle;
                 match result {
                     Ok(()) => self.transact(
-                        Then::Changed,
+                        Then::Quit,
                         |state| {
                             state.clear_terminal_panes(id)?;
                             for session in state.pending_discards(id).to_vec() {
@@ -123,7 +123,13 @@ impl S {
                         },
                         effects,
                     ),
-                    Err(error) => self.fail(error.to_string(), effects),
+                    Err(error) => {
+                        self.cancel_quit(effects);
+                        self.fail(
+                            tr!("Could not end all sessions: %@", error.to_string()).to_string(),
+                            effects,
+                        );
+                    }
                 }
             }
             Update::CloseChecked {

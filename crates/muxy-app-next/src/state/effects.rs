@@ -175,6 +175,8 @@ impl Runner {
             }
             Effect::Send(epoch, work) => return self.send(epoch, work),
             Effect::ForgetPassword(id) => self.passwords.forget(id),
+            Effect::Quit => tx.quit(),
+            Effect::CancelQuit => tx.cancel_quit(),
             Effect::Copy(text) => tx.copy(text),
             Effect::Dispatch(msg) => return Some(*msg),
             Effect::Pick(win, picker, directory) => {

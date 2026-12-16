@@ -293,7 +293,6 @@ impl S {
         }
         self.state.forget_remote_statuses(id);
         self.forget_requests(id);
-        self.flushing.remove(&id);
         self.forget_listings(id);
         if identifying {
             self.refresh_unidentified(effects);

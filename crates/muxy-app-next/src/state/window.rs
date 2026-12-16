@@ -36,12 +36,23 @@ pub(super) struct WindowUi {
     pub prompt: Option<(DialogId, super::projects::Prompt)>,
     pub logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
     active: bool,
-    focus: Focus,
+    focus: Target,
+    pub overlay: Option<Overlay>,
+    pub composer: Option<Composer>,
 }
 
-#[derive(Default)]
-struct Focus {
-    current: Target,
+#[allow(dead_code, reason = "Overlay coverage is set by the workspace")]
+#[derive(PartialEq)]
+pub(super) enum Overlay {
+    Marked,
+    Unmarked,
+}
+#[allow(dead_code, reason = "Composer coverage is set by the workspace")]
+#[derive(PartialEq)]
+pub(super) enum Composer {
+    Floating,
+    Closing,
+    Loose,
 }
 
 #[derive(Default)]
@@ -62,9 +73,14 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, effects: &mut Vec<Effe
             return Changed::Focus;
         }
         WindowCmd::Bounds(bounds) => {
-            if s.state.window().bounds != Some(bounds)
-                && s.state.set_window_bounds(Some(bounds)).is_ok()
-            {
+            let saved = match win {
+                Win::Main if s.state.window().bounds != Some(bounds) => {
+                    s.state.set_window_bounds(Some(bounds))
+                }
+                Win::Tab(id) => s.state.set_tab_window_bounds(id, Some(bounds)),
+                _ => return Changed::None,
+            };
+            if saved.is_ok() {
                 effects.push(Effect::save_soon());
             }
         }
@@ -83,17 +99,40 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Vec<Effect>)
             pane.completed = false;
         }
         let ui = s.windows.entry(win).or_default();
-        ui.focus.current = active
-            .filter(|_| ui.active && ui.prompt.is_none())
+        ui.focus = active
+            .filter(|_| ui.active && !ui.modal())
             .map_or(Target::Root, Target::Terminal);
     }
 }
 
 impl WindowUi {
+    pub(super) fn modal(&self) -> bool {
+        self.overlay.is_some() || self.prompt.is_some()
+    }
+
     pub(super) fn focused_pane(&self) -> Option<PaneId> {
-        match self.focus.current {
+        match self.focus {
             Target::Terminal(id) => Some(id),
             Target::Root => None,
         }
+    }
+}
+
+#[allow(dead_code, reason = "Workspace layers consult these coverage rules")]
+impl WindowUi {
+    pub(super) fn hides_terminal_scroll(&self) -> bool {
+        self.modal() || self.composer.is_some()
+    }
+    pub(super) fn hides_webviews(&self) -> bool {
+        self.modal() || self.composer == Some(Composer::Floating)
+    }
+    pub(super) fn hides_overlay_webviews(&self) -> bool {
+        self.prompt.is_some()
+    }
+    pub(super) fn hides_spinners(&self) -> bool {
+        self.overlay == Some(Overlay::Unmarked) || self.composer == Some(Composer::Floating)
+    }
+    pub(super) fn blocks_pane_drag(&self) -> bool {
+        self.hides_webviews() || self.composer == Some(Composer::Closing)
     }
 }

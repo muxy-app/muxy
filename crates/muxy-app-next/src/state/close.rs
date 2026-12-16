@@ -1,5 +1,7 @@
-use super::{CloseRequest, Effect, Quitting, S, Then, Win};
-use muxy_app_core::{PaneId, settings::CloseBehavior};
+use super::{CloseRequest, Effect, Epoch, Quitting, S, Then, Win};
+use muxy_app_core::{PaneId, ServerId, settings::CloseBehavior};
+use muxy_core::tr;
+use muxy_desktop_core::boot::Work;
 use muxy_protocol::Feature;
 
 impl S {
@@ -77,5 +79,62 @@ impl S {
             }
             Err(e) => self.fail(e.to_string(), effects),
         }
+    }
+}
+
+impl S {
+    pub(super) fn quit(&mut self, all: bool, effects: &mut Vec<Effect>) {
+        if self.quitting != Quitting::Idle {
+            return;
+        }
+        let local = ServerId::local();
+        if all {
+            if !self.servers[&local].ready() {
+                return self.fail(
+                    tr!("Connect to the server before ending all sessions").into_owned(),
+                    effects,
+                );
+            }
+            self.quitting = Quitting::EndAll;
+            let mut sessions = self.state.session_references(local);
+            sessions.extend(self.state.pending_discards(local));
+            effects.push(
+                self.servers[&local]
+                    .epoch(local)
+                    .send(Work::EndAll(sessions)),
+            );
+        } else {
+            self.quitting = Quitting::Preserve;
+            for (&id, server) in &self.servers {
+                if id.is_local() || server.ready() {
+                    self.flushing.insert(id);
+                    effects.push(server.epoch(id).send(Work::Flush));
+                }
+            }
+        }
+    }
+
+    pub(super) fn flushed(&mut self, epoch: Epoch, effects: &mut Vec<Effect>) {
+        let id = epoch.server;
+        if !self.flushing.contains(&id) {
+            return;
+        }
+        if self.pending.values().any(|p| p.owner == epoch)
+            || !self.servers[&id].discarding.is_empty()
+        {
+            effects.push(epoch.send(Work::Flush));
+        } else {
+            self.flushing.remove(&id);
+            if self.flushing.is_empty() {
+                effects.push(Effect::Save(Box::new(self.state.clone()), Then::Quit));
+            }
+        }
+    }
+
+    pub(super) fn cancel_quit(&mut self, effects: &mut Vec<Effect>) {
+        self.quitting = Quitting::Idle;
+        self.flushing.clear();
+        effects.push(Effect::CancelQuit);
+        self.sync_screens(effects);
     }
 }

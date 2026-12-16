@@ -69,6 +69,8 @@ pub(super) enum Effect {
     Save(Box<AppState>, Then),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
+    Quit,
+    CancelQuit,
     RedrawShared,
 }
 
@@ -79,6 +81,7 @@ pub(super) enum Damage {
 }
 
 pub(crate) enum Then {
+    Quit,
     Detached(Vec<PaneId>),
     Start(PaneId, Size),
     Bound(Epoch, PaneId, Box<muxy_client::Attachment>),
@@ -142,6 +145,7 @@ pub(crate) enum SessionCmd {
     Close(PaneId),
     Restart(PaneId, bool),
     EndAll,
+    Quit,
     Refresh(ProjectId),
 }
 

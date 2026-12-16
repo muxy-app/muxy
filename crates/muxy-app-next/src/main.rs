@@ -36,6 +36,17 @@ fn run() -> Result<(), String> {
         .keyboard_dispatch(KeyboardDispatch::Immediate)
         .on_focus(desktop::on_focus)
         .on_placement(desktop::on_placement)
+        .on_quit_request(|d, tx| {
+            desktop::dispatch(
+                d,
+                state::messages::Msg::Session(
+                    state::window::Win::Main,
+                    state::messages::SessionCmd::Quit,
+                ),
+                tx,
+            );
+            rune::QuitResponse::Defer
+        })
         .on_quit(desktop::on_quit);
     let handle = app.handle();
     let headless = rune::is_headless();

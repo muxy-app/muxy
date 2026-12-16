@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use muxy_app_core::settings::{Settings, TerminalSettings};
 use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ServerId};
 use muxy_core::tr;
-use muxy_desktop_core::boot::Boot;
+use muxy_desktop_core::boot::{Boot, Work};
 use muxy_protocol::{OperationId, ProjectSession, SessionId, SessionInfo};
 
 use crate::desktop::Updates;
@@ -179,7 +179,12 @@ impl S {
         let mut next = Box::new(self.state.clone());
         match edit(&mut next) {
             Ok(()) => effects.push(Effect::Save(next, then)),
-            Err(error) => self.fail(error.to_string(), effects),
+            Err(error) => {
+                if matches!(then, Then::Quit) {
+                    self.cancel_quit(effects);
+                }
+                self.fail(error.to_string(), effects);
+            }
         }
     }
 
@@ -261,10 +266,14 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
         Msg::SendFailed(epoch, work) => {
             if let Some(server) = s.server(epoch) {
                 server.worker_available = false;
-                if matches!(*work, muxy_desktop_core::boot::Work::EndAll(_)) {
-                    s.quitting = Quitting::Idle;
-                }
                 s.disconnect(epoch.server, effects);
+                if matches!(*work, Work::Flush | Work::EndAll(_)) {
+                    if epoch.server.is_local() {
+                        s.cancel_quit(effects);
+                    } else {
+                        s.flushed(epoch, effects);
+                    }
+                }
                 s.server_problem(
                     epoch.server,
                     tr!("The server connection worker stopped").to_string(),
@@ -272,7 +281,10 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
                 );
             }
         }
-        Msg::Boot(epoch, update) => s.receive(epoch, *update, effects),
+        Msg::Boot(epoch, update) => {
+            s.receive(epoch, *update, effects);
+            return Changed::Focus;
+        }
         Msg::Client(epoch, event) => s.receive_event(epoch, event, effects),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, effects),
         Msg::Timer(TimerKey::Save) => effects.push(s.save()),
@@ -287,9 +299,11 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             return stored(s, *candidate, then, effects);
         }
         Msg::Stored(_, then, Err(error)) => {
+            if matches!(then, Then::Quit) {
+                s.cancel_quit(effects);
+            }
             if let Then::Bound(epoch, _, a) = &then {
-                effects
-                    .push(epoch.send(muxy_desktop_core::boot::Work::Detach(a.terminal.channel())));
+                effects.push(epoch.send(Work::Detach(a.terminal.channel())));
             }
             if let Then::Catalog(epoch, ..) = then
                 && epoch.server.is_local()
@@ -313,6 +327,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, effects: &mut Vec<Effect>)
     let previous = std::mem::replace(&mut s.state, candidate);
     match then {
         Then::SaveOnly => {}
+        Then::Quit => effects.push(Effect::Quit),
         Then::Changed => s.sync_visible(effects),
         Then::Project(connect) => s.project_saved(&previous, connect, effects),
         Then::Removed(id) => {
@@ -364,7 +379,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, effects: &mut Vec<Effect>)
         Then::Start(pane, size) => {
             s.sync_visible(effects);
             if let Some(id) = s.state.pane_server(pane) {
-                s.connect(id, muxy_desktop_core::boot::Work::Connect, effects);
+                s.connect(id, Work::Connect, effects);
                 s.discard_pending(id, effects);
                 effects.push(Effect::attach(pane, size));
             }
