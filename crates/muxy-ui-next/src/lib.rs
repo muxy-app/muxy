@@ -3,6 +3,7 @@ mod icon;
 mod input;
 mod keybinding;
 pub mod motion;
+mod overlay;
 mod status;
 mod text;
 pub mod theme;
@@ -12,7 +13,8 @@ pub use icon::Icon;
 pub use input::TextInput;
 pub use keybinding::keybinding;
 pub use muxy_core::tr;
-pub use rune_kit::Divider;
+pub use overlay::{OverlayStack, Popover};
+pub use rune_kit::{Divider, Placement};
 pub use status::{ContentState, Status};
 pub use text::{Text, help_look};
 

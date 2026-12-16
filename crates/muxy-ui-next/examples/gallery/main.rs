@@ -1,4 +1,5 @@
 mod capture;
+mod overlays;
 
 use std::{env, error::Error, path::Path};
 
@@ -37,6 +38,7 @@ struct Gallery {
     theme: &'static str,
     kit: Kit,
     size: usize,
+    samples: overlays::Samples,
     picker: SelectState,
     edits: [TextEdit; FIELDS.len()],
 }
@@ -50,6 +52,7 @@ impl Gallery {
             theme,
             size,
             kit,
+            samples: overlays::Samples::default(),
             picker: SelectState::default(),
             edits,
         })
@@ -403,7 +406,9 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
         .pt(0.0)
         .gap(m.space_24())
         .child(swatches(k));
+    let mut stack = muxy_ui_next::OverlayStack::new(k, cx);
     for (title, section) in [
+        ("Overlays", overlays::samples(s, &mut stack)),
         ("Controls", controls(k)),
         ("Sizes and icons", sizes_and_icons(k)),
         ("Text input", inputs(s)),
@@ -434,9 +439,11 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
         .scroll_xy()
         .child(sheet)
         .scroll_bars_xy(k);
-    root.child(header(s, &mut layer))
-        .child(viewport)
-        .children(layer)
+    stack.mount(
+        root.child(header(s, &mut layer))
+            .child(viewport)
+            .children(layer),
+    )
 }
 
 fn main() -> Result<()> {
@@ -450,6 +457,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         (Some(flag), Some(dir), None) if flag == "--render" => capture::render(Path::new(&dir)),
-        _ => Err("Usage: gallery [--render DIRECTORY]".into()),
+        (Some(flag), Some(dir), None) if flag == "--overlays" => capture::overlays(Path::new(&dir)),
+        _ => Err("Usage: gallery [--render DIRECTORY | --overlays DIRECTORY]".into()),
     }
 }

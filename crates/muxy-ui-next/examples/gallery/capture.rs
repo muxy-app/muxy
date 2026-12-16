@@ -203,3 +203,24 @@ fn strips(dir: &Path, gpu: &Gpu) -> Result<()> {
     rt.frame(0.0);
     save(gpu, &mut rt, w, h, &dir.join("motion.png"))
 }
+
+pub(super) fn overlays(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let gpu = Gpu::try_new(Gpu::instance(), None)?;
+    let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 / 2);
+    for key in ["Below", "Above", "Left"] {
+        let state = Gallery::new("Muxy", 0)?;
+        let mut rt = Runtime::new(
+            state,
+            super::overlays::preview,
+            (w.into(), h.into()),
+            Env::default(),
+        );
+        rt.frame(0.0);
+        rt.click(key);
+        rt.frame(0.0);
+        rt.frame(0.35);
+        save(&gpu, &mut rt, w, h, &dir.join(format!("{key}.png")))?;
+    }
+    Ok(())
+}
