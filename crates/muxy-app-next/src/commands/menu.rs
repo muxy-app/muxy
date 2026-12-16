@@ -34,7 +34,12 @@ pub(crate) fn refresh(
     keys: &Keymap,
     caps: &Capabilities,
 ) -> Result<(), rune::MenuError> {
-    muxy_ui_next::menu_bar::replace(handle, Channel::current().app_name(), items(keys, caps))
+    muxy_ui_next::menu_bar::replace(
+        handle,
+        Channel::current().app_name(),
+        items(keys, caps),
+        action(keys, Id::DockFloatingTerminal),
+    )
 }
 
 fn edit(tx: &mut Tx, id: Id, key: char) {

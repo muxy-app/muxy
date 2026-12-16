@@ -6,7 +6,8 @@ use rune::{AppHandle, MenuError, MenuItem, MenuLocation};
 pub fn replace<S: 'static>(
     handle: &AppHandle<S>,
     title: &str,
-    items: Vec<MenuItem<S>>,
+    mut items: Vec<MenuItem<S>>,
+    shortcut: Option<MenuItem<S>>,
 ) -> Result<(), MenuError> {
     let Some(mtm) = MainThreadMarker::new() else {
         return Err(MenuError::Backend("AppKit needs the main thread".into()));
@@ -32,9 +33,16 @@ pub fn replace<S: 'static>(
         top.setSubmenu(Some(&menu));
         bar.addItem(&top);
     }
+    let hidden = shortcut
+        .filter(|item| item.key_equivalent_shortcut().is_some())
+        .map(|item| {
+            let name = item.title().to_owned();
+            items.push(item.menu("Window"));
+            name
+        });
     handle.set_menu(items)?;
     app.setMainMenu(Some(&bar));
-    handle.update_if(|_, _| {
+    handle.update_if(move |_, _| {
         if let Some(mtm) = MainThreadMarker::new() {
             let app = NSApplication::sharedApplication(mtm);
             if let Some(bar) = app.mainMenu() {
@@ -47,7 +55,16 @@ pub fn replace<S: 'static>(
                     services.setAutoenablesItems(true);
                     app.setServicesMenu(Some(&services));
                 }
-                app.setWindowsMenu(submenu(&bar, "Window").as_deref());
+                let window = submenu(&bar, "Window");
+                if let Some(name) = &hidden
+                    && let Some(item) = window
+                        .as_ref()
+                        .and_then(|m| m.itemWithTitle(&NSString::from_str(name)))
+                {
+                    item.setHidden(true);
+                    item.setAllowsKeyEquivalentWhenHidden(true);
+                }
+                app.setWindowsMenu(window.as_deref());
             }
         }
         false
