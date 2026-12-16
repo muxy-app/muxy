@@ -93,17 +93,13 @@ fn chords_preserve_modifier_order_shift_and_a_literal_minus() {
 }
 
 pub fn shortcut_badge(k: &Kit, label: &str, size: f32) -> El {
-    let factor = if label.chars().count() > 1 { 0.4 } else { 0.7 };
+    let (radius, font) = crate::theme::Metrics::shortcut_style(size, label.chars().count() > 1);
     rune::row()
         .size(size, size)
         .center()
         .fill(k.c.bg_accent)
-        .radius(size * 0.25)
-        .child(
-            rune::text(label)
-                .font(rune::TextStyle::new(size * factor, 700.0))
-                .color(k.c.bg_base),
-        )
+        .radius(radius)
+        .child(rune::text(label).font(font).color(k.c.bg_base))
         .a11y_hidden()
 }
 

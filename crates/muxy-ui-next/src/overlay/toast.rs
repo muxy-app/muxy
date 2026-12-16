@@ -247,7 +247,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             .fill(k.ext::<crate::theme::Colors>().accent_soft)
             .child(Icon::Lightbulb.glyph(m.icon_xs(), k.c.text_accent));
         let heading = text(title)
-            .font(rune::TextStyle::new(m.space_10(), 700.0))
+            .font(Metrics::bold(m.space_10()))
             .color(k.c.text_accent);
         let card = col()
             .key("tip-toast")

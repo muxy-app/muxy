@@ -214,12 +214,20 @@ impl Metrics {
         }
     }
 
+    pub const fn bold(size: f32) -> TextStyle {
+        TextStyle::new(size, 700.0)
+    }
+
+    pub const fn shortcut_style(size: f32, wide: bool) -> (f32, TextStyle) {
+        (size * 0.25, Self::bold(size * if wide { 0.4 } else { 0.7 }))
+    }
+
     pub const fn micro(self) -> TextStyle {
-        TextStyle::new(self.space_8(), 700.0)
+        Self::bold(self.space_8())
     }
 
     pub const fn mark(self) -> TextStyle {
-        TextStyle::new(self.space_13(), 700.0)
+        Self::bold(self.space_13())
     }
 
     pub const fn emoji(self) -> TextStyle {
