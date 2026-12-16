@@ -25,6 +25,7 @@ mod images;
 pub(crate) mod input;
 mod layouts;
 pub(crate) mod links;
+mod logo;
 pub(crate) mod messages;
 pub(crate) mod mouse;
 pub(crate) mod moves;
@@ -485,6 +486,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Modifiers(held) => s.modifiers(held, out),
         Msg::Tip(action) => s.tip_action(action, out),
         Msg::DismissProblem => s.problems.dismiss(),
+        Msg::Logo(win, id, token, image) => s.loaded_logo(win, id, token, image, out),
         Msg::Picked(win, picker, result) => s.picked(win, picker, result, out),
         Msg::Session(win, cmd) => s.session_command(win, cmd, out),
         Msg::Server(cmd) => s.server_command(cmd, out),

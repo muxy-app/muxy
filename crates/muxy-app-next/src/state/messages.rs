@@ -53,6 +53,7 @@ pub(crate) enum Msg {
         std::sync::Arc<super::links::Candidate>,
         (muxy_app_core::opener::Target, usize),
     ),
+    Logo(Win, ProjectId, u64, Result<image::RgbaImage, String>),
     Icons(u64, Result<Vec<(ProjectId, Option<rune::Pixels>)>, Epoch>),
     Pixels(
         PaneId,

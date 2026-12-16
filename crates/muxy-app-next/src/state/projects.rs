@@ -362,7 +362,7 @@ impl S {
                 Picker::Folder => {
                     self.project_command(win, ProjectCmd::Add(ServerId::local(), path), out);
                 }
-                Picker::Logo(id) => self.windows.entry(win).or_default().logo = Some((id, path)),
+                Picker::Logo(id) => self.load_logo(win, id, path, out),
             },
             Err(error) => self.fail(error, out),
             Ok(None) => {}

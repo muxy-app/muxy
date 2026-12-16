@@ -443,7 +443,15 @@ impl Form {
 impl WindowUi {
     pub(crate) fn git_dialog(&self, s: &S, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
         let f = &self.git;
-        if let Some((action, project)) = &f.provider {
+        if let Some(crop) = &self.logo {
+            stack.dialog_with_width(
+                "logo",
+                &self.route,
+                move |d| &mut d.model.windows.entry(win).or_default().route,
+                Some(crop.body(k, win)),
+                k.ext::<Metrics>().tip_width(),
+            );
+        } else if let Some((action, project)) = &f.provider {
             f.provider_menu(s, win, stack, *action, project.clone());
         } else if f.picking {
             let pick = move |d: &mut Desktop, accept: bool, tx: &mut Tx| {

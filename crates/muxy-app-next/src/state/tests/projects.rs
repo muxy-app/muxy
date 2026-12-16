@@ -8,7 +8,7 @@ use muxy_protocol::ProjectMutation;
 const LOGO: &[u8] = include_bytes!("../../../../muxy-protocol/tests/fixtures/project-logo.png");
 
 #[test]
-fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo() {
+fn logo_picker_cancels_without_changes_and_applies_to_the_target_project() {
     let (mut state, a, b, ..) = two_projects();
     state.set_project_logo(a, Some(LOGO.into())).expect("logo");
     let mut h = Harness::new(stub_boot(state.clone()));
@@ -21,6 +21,18 @@ fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo() {
     assert_eq!(h.current().id, b);
     assert_eq!(h.state(), &state);
     assert!(h.desktop.model.windows[&Win::Main].logo.is_none());
+    let path = h.profile.path().join("logo.png");
+    fs::write(&path, LOGO).unwrap();
+    let mut h = h.into_headless((900.0, 620.0), rune::Env::default());
+    h.frame(Duration::ZERO);
+    h.post(Msg::Picked(Win::Main, Picker::Logo(b), Ok(Some(path))));
+    h.frame(Duration::ZERO);
+    h.frame(Duration::ZERO);
+    h.click("logo-action-0");
+    h.frame(Duration::ZERO);
+    let state = &h.rt.state.model.state;
+    assert!(state.project(b).unwrap().logo.is_some());
+    assert_eq!(state.project(a).unwrap().logo.as_deref(), Some(LOGO));
 }
 
 #[test]
