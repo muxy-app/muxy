@@ -29,6 +29,10 @@ rune = { workspace = true, features = ["png"] }
 regex = "1"
 serde_json.workspace = true
 url = "2"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.4", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_System_Console"] }
@@ -37,7 +41,6 @@ windows = { version = "0.62", features = ["Win32_System_Console"] }
 muxy-desktop-core = { path = "../muxy-desktop-core", features = ["test-support"] }
 muxy-terminal = { path = "../muxy-terminal" }
 procwatch = { git = "https://github.com/anomalyco/rune", rev = "0dedb5283e48ad569c500814c9ad8050afffd8c0" }
-tempfile = "3"
 
 [lints]
 workspace = true
