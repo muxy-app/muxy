@@ -60,7 +60,15 @@ pub(super) fn attach(
         } else {
             trigger
                 .cursor(Cursor::Pointer)
-                .on_press(move |d: &mut Desktop| open(d, target, None))
+                .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
+                    let point = match target {
+                        MenuTarget::Sort | MenuTarget::Workspace => {
+                            tx.press_point().map(|p| p.window())
+                        }
+                        _ => None,
+                    };
+                    open(d, target, point);
+                })
         };
     }
     let origin = s.sidebar.menu.origin();
@@ -216,7 +224,7 @@ impl Actions<'_> {
                 items.push(Separator);
                 for (name, icon) in [
                     (tr!("Add Server…"), Icon::Plus),
-                    (tr!("Pair with Link…"), Icon::Network),
+                    (tr!("Pair with Link…"), Icon::Globe),
                     (tr!("Copy My Pair Link"), Icon::Overlap),
                     (tr!("Manage Servers…"), Icon::Settings),
                 ] {
@@ -231,7 +239,7 @@ impl Actions<'_> {
                     (HostFilter::Online, tr!("Online Servers"), Icon::Activity),
                 ] {
                     let mut row = self.item(name, Sidebar(A::Filter(id)));
-                    row.mark = Some(MenuMark::Check(a.sidebar_hosts == id));
+                    row.mark = Some(MenuMark::TrailingCheck(a.sidebar_hosts == id));
                     row.icon = Some(icon);
                     items.push(Item(row));
                 }

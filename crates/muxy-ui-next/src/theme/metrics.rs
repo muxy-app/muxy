@@ -90,6 +90,7 @@ impl Metrics {
         tab_max = 200.0;
         tab_with_title = 80.0;
         sidebar_collapsed = 44.0;
+        sidebar_item = 34.0;
         sidebar_expanded = 270.0;
         sidebar_min = 180.0;
         sidebar_max = 480.0;
@@ -186,7 +187,7 @@ impl Metrics {
         TextStyle::new(self.scaled(10.0), 400.0)
     }
 
-    pub(crate) const fn semibold(font: TextStyle) -> TextStyle {
+    pub const fn semibold(font: TextStyle) -> TextStyle {
         TextStyle {
             weight: 600.0,
             ..font

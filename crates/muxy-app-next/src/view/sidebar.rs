@@ -235,10 +235,18 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(m.space_4())
-                .h(m.control())
+                .h(m.control_medium())
+                .px(m.space_8())
                 .hover_fill(k.c.hover)
                 .radius(k.radius.sm)
-                .child(Text::Body.truncated(k, label.as_ref()).shrink())
+                .child(
+                    Text::Caption
+                        .truncated(k, label.as_ref())
+                        .font(Metrics::semibold(k.caption()))
+                        .color(k.c.text_muted)
+                        .grow(1.0)
+                        .shrink(),
+                )
                 .child(Icon::ChevronDown.build(k, Size::Compact, k.c.icon_muted))
                 .label(label)
                 .role("button")
@@ -248,6 +256,7 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         let mut header = if wide { row() } else { col() }
             .items_center()
             .px(m.space_6())
+            .gap(m.space_4())
             .w_full()
             .child(menus::attach(s, stack, trigger, MenuTarget::Workspace));
         if a.sidebar_header_visible {
@@ -262,7 +271,7 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
                     s,
                     k,
                     ShortcutId::ToggleAgentsPanel,
-                    Icon::Activity,
+                    Icon::Grid,
                     tr!("Show agents panel"),
                 ));
         }
@@ -330,17 +339,23 @@ fn footer(
 ) -> El {
     let m = k.ext::<Metrics>();
     let wide = s.settings.appearance.sidebar_expanded;
+    let size = if wide {
+        m.control_large()
+    } else {
+        m.sidebar_item()
+    };
     let mut footer = if wide {
         row().w_full().px(m.space_6()).gap(m.space_2())
     } else {
-        col().gap(m.space_12()).pb(m.space_6())
+        col().gap(m.space_6())
     }
+    .pb(m.space_2())
     .items_center();
     if !s.settings.servers.is_empty() {
         footer.push_child(menus::attach(
             s,
             stack,
-            icon(k, Icon::Filter, tr!("Servers")),
+            icon(k, Icon::Filter, tr!("Servers")).size(size, size),
             MenuTarget::Hosts,
         ));
     }
@@ -360,7 +375,12 @@ fn footer(
         k,
         cx,
     );
-    footer.push_child(menus::attach(s, stack, extensions, MenuTarget::Extensions));
+    footer.push_child(menus::attach(
+        s,
+        stack,
+        extensions.size(size, size),
+        MenuTarget::Extensions,
+    ));
     if s.capabilities
         .supports(muxy_core::capability::Feature::SshRemotes)
     {
@@ -377,7 +397,12 @@ fn footer(
             (connecting > 0).then_some(Status::Warning)
         };
         let servers = marked(icon(k, Icon::Globe, name), dot, k, cx);
-        footer.push_child(menus::attach(s, stack, servers, MenuTarget::Servers));
+        footer.push_child(menus::attach(
+            s,
+            stack,
+            servers.size(size, size),
+            MenuTarget::Servers,
+        ));
     }
     footer.child(
         super::titlebar::button(
@@ -387,7 +412,8 @@ fn footer(
             Icon::Settings,
             tr!("Settings"),
         )
-        .key("settings-button"),
+        .key("settings-button")
+        .size(size, size),
     )
 }
 

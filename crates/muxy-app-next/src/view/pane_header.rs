@@ -518,7 +518,9 @@ fn pane_items(
     let item = |action: Id, title: std::borrow::Cow<'_, str>, enabled: bool| {
         let mut item = MenuItem::new(action.name(), title);
         item.disabled = !enabled || !model.pane_action(id, action);
-        item.shortcut = model.pane_shortcut(action);
+        if action != Id::SelectAll {
+            item.shortcut = model.pane_shortcut(action);
+        }
         Item(item)
     };
     let can_equalize = !missing && split;
