@@ -18,7 +18,9 @@ use muxy_desktop_core::{
         session::{InputMode, LoadState, Session},
     },
 };
-use muxy_ui_next::{Button, ButtonKind, ContentState, PickerTab, Size, Text, theme::Metrics};
+use muxy_ui_next::{
+    Button, ButtonKind, ContentState, PickerTab, Size, State, Text, theme::Metrics,
+};
 use rune::{El, row};
 
 use super::{
@@ -196,18 +198,21 @@ impl CommandPalette {
                     .color(k.c.text_muted)
             });
             let event = [PickerEvent::Confirm, PickerEvent::SecondaryConfirm][i];
+            let disabled = self.picker.status.is_some()
+                || target.is_none() && session.confirmation_path().is_none();
             footer.push_child(
                 Button::new(ButtonKind::Secondary, title)
+                    .state(if disabled {
+                        State::Disabled
+                    } else {
+                        State::Rest
+                    })
                     .size(Size::Compact)
                     .build(k)
                     .px(m.space_6())
                     .gap(m.space_4())
                     .children(hint)
                     .key(ACTIONS[i].name())
-                    .disabled(
-                        self.picker.status.is_some()
-                            || target.is_none() && session.confirmation_path().is_none(),
-                    )
                     .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
                         dispatch(d, Msg::Palette(win, Some(event)), tx);
                     }),

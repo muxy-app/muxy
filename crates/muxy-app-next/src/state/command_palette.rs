@@ -341,6 +341,15 @@ impl WindowUi {
             key: "command-palette",
             max_rows: Some(10),
             compact_footer: self.palette.folder.is_some(),
+            empty: Some(match self.palette.page {
+                Some(Page::Sessions(_)) if self.palette.picker.query().is_empty() => {
+                    tr!("No other terminals in this project")
+                }
+                Some(Page::Sessions(_)) => tr!("No matching terminals"),
+                Some(Page::Folders) => tr!("No matching folders"),
+                Some(Page::Worktrees(_)) => tr!("No matching worktrees"),
+                _ => tr!("No matching commands"),
+            }),
             name,
             ..Default::default()
         };

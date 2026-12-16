@@ -111,10 +111,12 @@ impl PickerRow {
             .px(layout.inset(m))
             .gap(m.space_6());
         if self.heading {
+            if !layout.popover {
+                line = line.border_sides([0.0, 0.0, m.stroke(), 0.0], c.border_base);
+            }
             return line
                 .items_end()
                 .pb(m.space_4())
-                .border_sides([0.0, 0.0, m.stroke(), 0.0], c.border_base)
                 .role("heading")
                 .label(&self.title)
                 .child(Text::Button.truncated(k, &self.title).color(c.text_muted));
@@ -462,6 +464,7 @@ pub struct Picker<'a> {
     pub preview: Option<El>,
     pub footer: Option<El>,
     pub compact_footer: bool,
+    pub empty: Option<std::borrow::Cow<'static, str>>,
 }
 
 impl fmt::Debug for Picker<'_> {
@@ -776,7 +779,10 @@ impl Picker<'_> {
             header = header.pb(m.space_4()).children(tabs);
         } else {
             body.extend_children(tabs);
-            header = header.border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base);
+            header = header
+                .pl(m.space_9())
+                .gap(m.space_8())
+                .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base);
         }
         if state.can_go_back {
             let back = notify.clone();
@@ -809,7 +815,11 @@ impl Picker<'_> {
                 ContentState::Empty(_) => band,
             }
         } else if state.visible.is_empty() {
-            layout.status(k, &tr!("No matches"), k.c.text_muted)
+            layout.status(
+                k,
+                &self.empty.unwrap_or_else(|| tr!("No matches")),
+                k.c.text_muted,
+            )
         } else {
             self.list(layout, k, state, access, notify)
         };
@@ -880,7 +890,11 @@ impl Picker<'_> {
                     }
                     if item.enabled() {
                         if highlighted || on == Some(true) {
-                            line = line.fill(kit.ext::<Colors>().surface);
+                            line = line.fill(if layout.popover {
+                                kit.c.hover
+                            } else {
+                                kit.ext::<Colors>().surface
+                            });
                         } else {
                             line = line.hover_fill(kit.c.hover);
                         }

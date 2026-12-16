@@ -39,6 +39,7 @@ impl<T: Copy + 'static> FontPicker<T> {
     ) -> El {
         Picker {
             key: "font-browser",
+            empty: Some(tr!("No fonts found")),
             name: &tr!("Search fonts…"),
             ..Default::default()
         }

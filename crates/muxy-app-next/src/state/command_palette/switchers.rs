@@ -48,8 +48,9 @@ impl CommandPalette {
             picker.footer = Some(
                 row().w_full().justify_end().child(
                     Button::new(ButtonKind::Secondary, tr!("New Worktree…"))
-                        .icon(Icon::Plus)
                         .build(k)
+                        .gap(k.ext::<muxy_ui_next::theme::Metrics>().space_6())
+                        .child(Icon::Plus.build(k, muxy_ui_next::Size::Compact, k.c.text_muted))
                         .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
                             dispatch(d, Msg::Worktree(win, parent, Id::NewWorktree), tx);
                         }),
