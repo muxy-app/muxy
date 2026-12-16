@@ -151,9 +151,18 @@ fn entries(s: &S, k: &Kit, cx: &Cx<Desktop>, rows: &[Entry<'_>]) -> (El, f32) {
                 row
             } else {
                 let icon = provider(entry.provider);
-                row.avatar(icon.sized(side, icon.brand(k.c.text_base)))
+                let size = if compact { m.icon_xs() } else { m.icon_md() };
+                let glyph = icon.sized(size, icon.brand(k.c.text_base));
+                row.avatar(if detail.is_some() {
+                    glyph.mt(m.space_14())
+                } else {
+                    glyph
+                })
             }
         });
+        if selected && s.agents.focused {
+            line = line.fill(k.c.hover).focus_highlight(k.c.hover.alpha(0.0));
+        }
         if settings.agents_panel_project_colors && settings.agents_panel_colors_apply() {
             let color = theme::parse_hex(root.color.as_str()).unwrap_or(k.c.bg_accent);
             let y = Some(m.space_4());
@@ -275,7 +284,7 @@ pub(super) fn act(action: Action) -> impl Fn(&mut Desktop, &mut Tx) + Clone {
 }
 fn button(k: &Kit, icon: Icon, name: Cow<'static, str>, key: &str, action: Action) -> El {
     let m = k.ext::<Metrics>();
-    Button::toolbar(k, icon, name, m.control_small(), m.icon_sm())
+    Button::toolbar(k, icon, name, m.control_small(), m.icon_xs())
         .key(key)
         .on_press(act(action))
 }
