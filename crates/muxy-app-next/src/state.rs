@@ -292,19 +292,21 @@ fn transact(
 fn update(s: &mut S, msg: Msg) -> Effects {
     let mut out = Vec::new();
     let changed = reduce(s, msg, &mut out);
+    if changed == Changed::Focus {
+        s.refresh_switchers();
+    }
     if changed == Changed::Focus || s.close_request.is_some() {
         s.sync_tab_dialog(&mut out);
     }
     sync_pane_focus(s, &changed, &mut out);
     s.sync_paths(&mut out);
     s.sync_blink(&mut out);
-    update_worktree_switcher(s, &changed, &mut out);
+
     schedule_extension_events(s, &changed, &mut out);
     sync_onboarding(s, &changed, &mut out);
     out
 }
 
-fn update_worktree_switcher(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
@@ -378,6 +380,10 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Request(incoming) => s.request(incoming, out),
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
+        Msg::Worktree(win, id, action) => {
+            s.worktree_action(win, id, action, out);
+            return Changed::Focus;
+        }
         Msg::Palette(win, event) => s.palette_event(win, event, out),
         Msg::Command(win, command) => return s.command(win, command, out),
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),

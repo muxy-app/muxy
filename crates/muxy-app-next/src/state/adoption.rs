@@ -195,7 +195,12 @@ impl S {
     }
 
     pub(super) fn refresh_sessions(&mut self, out: &mut Effects) {
-        if let Some(project) = self.state.current_project_id() {
+        let open = self
+            .windows
+            .values()
+            .filter_map(|ui| ui.palette.sessions())
+            .collect::<Vec<_>>();
+        for project in self.state.current_project_id().into_iter().chain(open) {
             self.request_sessions(project, out);
         }
         let id = ServerId::local();

@@ -112,7 +112,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     pane_header::menu(&d.model, Win::Main, &mut stack);
     if let Some(ui) = d.model.windows.get(&Win::Main) {
-        dialogs(ui, Win::Main, k, &mut stack);
+        dialogs(&d.model, ui, Win::Main, k, &mut stack);
         stack.dialog(
             "placeholder",
             &ui.route,
@@ -137,13 +137,13 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .on_paste_content(crate::state::input::paste)
 }
 
-fn dialogs(ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
+fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
     if let Some(request) = &ui.popup {
         stack.popup_menu(request, move |d: &mut Desktop| {
             d.model.windows.entry(win).or_default().popup = None;
         });
     }
-    ui.palette_dialog(win, k, stack);
+    ui.palette_dialog(s, win, k, stack);
     stack.dialog(
         "tab-dialog",
         &ui.tab_dialog,

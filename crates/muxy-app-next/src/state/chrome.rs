@@ -144,22 +144,35 @@ impl S {
     }
 
     pub(crate) fn existing_count(&self) -> usize {
-        let Some(p) = self.state.current_project() else {
-            return 0;
-        };
-        let Some(entries) = self
+        self.state
+            .current_project_id()
+            .map_or(0, |id| self.available_sessions(id).count())
+    }
+
+    pub(super) fn available_sessions(
+        &self,
+        project: ProjectId,
+    ) -> impl Iterator<Item = &muxy_protocol::ProjectSession> {
+        let listing = self
             .existing_sessions
-            .get(&p.id)
-            .filter(|l| !l.entries.is_empty())
-        else {
-            return 0;
-        };
-        let refs = self.state.session_references(p.server_id);
-        entries
-            .entries
-            .iter()
-            .filter(|e| !e.attached && !refs.contains(&e.info.id))
-            .count()
+            .get(&project)
+            .filter(|l| !l.entries.is_empty());
+        let refs = listing
+            .and_then(|_| self.state.project_server(project))
+            .map(|server| self.state.session_references(server))
+            .unwrap_or_default();
+        listing
+            .into_iter()
+            .flat_map(|l| &l.entries)
+            .filter(move |e| {
+                !e.attached
+                    && e.info.project == project
+                    && !refs.contains(&e.info.id)
+                    && matches!(
+                        e.status,
+                        muxy_protocol::SessionStatus::Live | muxy_protocol::SessionStatus::Starting
+                    )
+            })
     }
 }
 

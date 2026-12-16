@@ -19,6 +19,7 @@ mod isolation;
 mod layouts;
 mod links;
 mod moves;
+mod pickers;
 mod projects;
 #[cfg(unix)]
 mod remote_parity;

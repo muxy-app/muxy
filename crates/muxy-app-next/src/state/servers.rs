@@ -231,6 +231,7 @@ impl S {
             out.push(epoch.send(Work::Colors(crate::terminal::server_colors(self, dark))));
         }
         self.forget_listings(id);
+        self.refresh_switchers();
         self.sync_status(out);
         if id.is_local() || self.problems.error == failure {
             self.problems.error = None;
@@ -311,6 +312,7 @@ impl S {
         self.state.forget_remote_statuses(id);
         self.forget_requests(id);
         self.forget_listings(id);
+        self.refresh_switchers();
         if !self.server_shown(id)
             && self
                 .state

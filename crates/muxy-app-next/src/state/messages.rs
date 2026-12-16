@@ -33,6 +33,7 @@ pub(crate) enum Msg {
         Option<muxy_app_core::session_link::SessionLink>,
         Vec<PathBuf>,
     ),
+    Worktree(Win, ProjectId, muxy_core::shortcuts::ShortcutId),
     Palette(Win, Option<muxy_ui_next::PickerEvent>),
     Command(Win, crate::commands::Command),
     Resolved(

@@ -139,7 +139,7 @@ impl S {
         self.settings.browser.enabled && self.capabilities.supports(Feature::BrowserPanes)
     }
 
-    fn command_project(&self, win: Win) -> Option<&muxy_app_core::Project> {
+    pub(crate) fn command_project(&self, win: Win) -> Option<&muxy_app_core::Project> {
         match self.surface(win) {
             Win::Tab(id) => self.state.tab_window(id).map(|w| w.0),
             _ => self.state.current_project(),

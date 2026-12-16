@@ -1,6 +1,8 @@
+mod switchers;
+
 use std::borrow::Cow;
 
-use muxy_app_core::{ProjectStatus, ServerId};
+use muxy_app_core::{ProjectId, ProjectStatus, ServerId};
 use muxy_core::{capability::Feature, shortcuts::ShortcutId as Id, tr};
 use muxy_ui_next::{
     Icon, Kit, OverlayStack, Picker, PickerEvent, PickerFilter, PickerRow, PickerState,
@@ -21,6 +23,8 @@ use crate::{
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
+    Sessions(ProjectId),
+    Worktrees(ProjectId),
     Commands,
     Projects,
     Workspaces,
@@ -43,6 +47,8 @@ impl Page {
 
     fn rows(self, s: &S, win: Win) -> Vec<PickerRow> {
         match self {
+            Self::Sessions(id) => s.session_rows(id),
+            Self::Worktrees(id) => s.worktree_rows(id),
             Self::Commands => commands(s, win),
             Self::Projects => projects(s),
             Self::Workspaces => {
@@ -81,6 +87,17 @@ impl Page {
     fn choose(self, s: &S, win: Win, row: &PickerRow) -> Option<Choice> {
         let key = row.id.as_str();
         let msg = match self {
+            Self::Sessions(project) => s.pick_session(project, key)?,
+            Self::Worktrees(parent) => {
+                let id = key.parse().ok()?;
+                let p = s.state.project(id)?;
+                if (id != parent && p.parent_id != Some(parent))
+                    || p.status() != ProjectStatus::Available
+                {
+                    return None;
+                }
+                Msg::Project(Win::Main, ProjectCmd::Select(id))
+            }
             Self::Commands => {
                 if let Some(id) = key.strip_prefix("command.") {
                     Msg::CustomCommand(win, id.to_owned())
@@ -376,30 +393,44 @@ impl CommandPalette {
             ));
         }
         self.title = title;
-        self.picker = PickerState::new(PickerFilter::Words, rows);
+        let filter = match page {
+            Page::Sessions(_) | Page::Worktrees(_) => PickerFilter::Substring,
+            _ => PickerFilter::Words,
+        };
+        self.picker = PickerState::new(filter, rows);
         self.picker.can_go_back = !self.parents.is_empty();
     }
 }
 
 impl WindowUi {
-    pub(crate) fn palette_dialog(&self, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
+    pub(crate) fn palette_dialog(
+        &self,
+        s: &S,
+        win: Win,
+        k: &Kit,
+        stack: &mut OverlayStack<Desktop>,
+    ) {
         if !self.palette.is_open() {
             return;
         }
         let name = &self.palette.title;
-        let body = Picker {
+        let mut picker = Picker {
             key: "command-palette",
             max_rows: Some(10),
             name,
             ..Default::default()
-        }
-        .build(
+        };
+        self.palette.configure(&mut picker, s, win, k);
+        let body = picker.build(
             k,
             &self.palette.picker,
             move |d: &mut Desktop| &mut d.model.windows.entry(win).or_default().palette.picker,
             move |d, event, tx| dispatch(d, Msg::Palette(win, Some(event)), tx),
         );
-        let pages = commands::all().filter(|c| Page::for_command(*c).is_some());
+        let pages = commands::all().filter(|c| {
+            Page::for_command(*c).is_some()
+                || matches!(c.shortcut, Some(Id::ExistingTerminals | Id::SwitchWorktree))
+        });
         let body = commands::keymap::bind_commands(body, win, pages);
         stack.picker_dialog("commands", name, body, move |d, tx| {
             dispatch(d, Msg::Palette(win, None), tx);
@@ -417,7 +448,12 @@ impl S {
         let Some(ui) = self.windows.get(&win) else {
             return false;
         };
-        let Some(page) = Page::for_command(command) else {
+        let page = match command.shortcut {
+            Some(Id::ExistingTerminals) => self.command_project(win).map(|p| Page::Sessions(p.id)),
+            Some(Id::SwitchWorktree) => self.current_parent().map(Page::Worktrees),
+            _ => Page::for_command(command),
+        };
+        let Some(page) = page else {
             return ui.palette.is_open();
         };
         if self.quitting != Quitting::Idle
@@ -434,12 +470,21 @@ impl S {
         }
         let mut palette = CommandPalette::default();
         if !close {
-            let title = if page == Page::Commands {
-                tr!("Search commands…")
-            } else {
-                command.title()
+            let title = match page {
+                Page::Commands => tr!("Search commands…"),
+                Page::Sessions(id) => {
+                    self.session_command(win, super::messages::SessionCmd::Refresh(id), out);
+                    tr!("Filter terminals or owners…")
+                }
+                Page::Worktrees(_) => tr!("Search worktrees…"),
+                _ => command.title(),
             };
             palette.show(page, title.into_owned(), page.rows(self, win));
+            if let Page::Worktrees(_) = page
+                && let Some(id) = self.state.current_project_id()
+            {
+                palette.picker.highlight(&id.to_string());
+            }
             out.push(Effect::FocusField("command-palette-query".into()));
         }
         self.windows.entry(win).or_default().palette = palette;

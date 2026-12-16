@@ -81,8 +81,8 @@ impl S {
                     | Id::OpenSettings
                     | Id::ManageExtensions
                     | Id::CreateExtension
+                    | Id::NewWorktree
                     | Id::NewBrowserTab
-                    | Id::ExistingTerminals
                     | Id::CheckForUpdates,
                 ) => out.push(Msg::Route(command.title().into_owned()).dispatch()),
                 Some(Id::Minimize) => out.push(Effect::Minimize),

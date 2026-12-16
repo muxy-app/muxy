@@ -196,6 +196,7 @@ impl S {
             ClientEvent::SessionsChanged { revision } => {
                 server.sessions_revision = server.sessions_revision.max(revision);
                 self.refresh_sessions(out);
+                self.refresh_switchers();
             }
             ClientEvent::CatalogChanged { revision } => {
                 server.catalog.dirty = server.catalog.dirty.max(revision);

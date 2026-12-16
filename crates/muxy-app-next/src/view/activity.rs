@@ -36,7 +36,7 @@ pub(super) fn decorate(icon: El, badge: Badge, k: &Kit, cx: &Cx<Desktop>) -> El 
 }
 
 impl Badge {
-    pub(super) fn description(self) -> Option<std::borrow::Cow<'static, str>> {
+    pub(crate) fn description(self) -> Option<std::borrow::Cow<'static, str>> {
         use muxy_ui_next::tr;
         Some(match self {
             Self::Waiting => tr!("An agent is waiting for your attention."),
