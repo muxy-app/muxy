@@ -188,7 +188,7 @@ impl S {
         });
     }
 
-    pub(super) fn split_transition(&mut self, previous: &AppState, out: &mut Effects) {
+    pub(super) fn layout_transition(&mut self, previous: &AppState, out: &mut Effects) {
         let tab = self.main_tab();
         let old = tab.and_then(|t| {
             previous
@@ -208,11 +208,24 @@ impl S {
                         .is_some_and(|p| previous.visible_tabs(p).contains(&a.id))
             })
             .map(|(_, t)| t.id);
-        if animate.is_some() {
-            out.push(Effect::AnimateSplit);
+        let tabs_changed = previous
+            .current_project()
+            .zip(self.state.current_project())
+            .is_some_and(|(a, b)| {
+                a.id == b.id
+                    && a.listed_tabs()
+                        .map(|t| t.id)
+                        .ne(b.listed_tabs().map(|t| t.id))
+            });
+        if animate.is_some() || tabs_changed {
+            out.push(Effect::AnimateLayout);
         }
         if let Some(ui) = self.windows.get_mut(&Win::Main) {
             ui.animate_split = animate;
+            ui.animate_tabs = tabs_changed;
+            if tabs_changed {
+                ui.settle_tab = None;
+            }
         }
     }
 

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use muxy_app_core::{
     Pane, ServerId,
     activity::{ActivityIndicator, effective_progress, indicator},
@@ -30,20 +32,47 @@ impl From<TerminalProgress> for Badge {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Activity {
+    snapshot: ActivitySnapshot,
+    pub revision: u64,
+    acknowledging: HashSet<u64>,
+    ack_failed: bool,
+    reading: bool,
+    ended_during_read: HashSet<SessionId>,
+}
+
+impl Activity {
+    pub(super) fn acknowledged(&mut self, ids: &[u64], success: bool) {
+        if success {
+            self.snapshot.events.retain(|e| !ids.contains(&e.id));
+        } else {
+            self.ack_failed = true;
+        }
+        self.acknowledging.retain(|n| !ids.contains(n));
+    }
+}
+
 impl Server {
     pub(super) fn read_activity(&mut self, id: ServerId, out: &mut Effects) {
-        if !self.reading_activity {
-            self.reading_activity = true;
+        if !self.activity.reading {
+            self.activity.reading = true;
             out.push(self.epoch(id).send(Work::ReadActivity));
         }
     }
 
     pub(super) fn forget_activity(&mut self, session: SessionId) {
         self.agents.remove(&session);
-        self.activity.agents.retain(|a| a.session != session);
-        self.activity.events.retain(|e| e.session != session);
-        if self.reading_activity {
-            self.ended_during_read.insert(session);
+        self.activity
+            .snapshot
+            .agents
+            .retain(|a| a.session != session);
+        self.activity
+            .snapshot
+            .events
+            .retain(|e| e.session != session);
+        if self.activity.reading {
+            self.activity.ended_during_read.insert(session);
         }
     }
 }
@@ -52,19 +81,21 @@ impl S {
     pub(super) fn activity_received(
         &mut self,
         id: ServerId,
-        mut snapshot: ActivitySnapshot,
+        result: Result<ActivitySnapshot, muxy_client::ClientError>,
         out: &mut Effects,
     ) {
         let Some(server) = self.servers.get_mut(&id) else {
             return;
         };
+        server.activity.reading = false;
+        let Ok(mut snapshot) = result else { return };
         snapshot
             .agents
-            .retain(|a| !server.ended_during_read.contains(&a.session));
+            .retain(|a| !server.activity.ended_during_read.contains(&a.session));
         snapshot
             .events
-            .retain(|e| !e.read && !server.ended_during_read.contains(&e.session));
-        server.ended_during_read.clear();
+            .retain(|e| !e.read && !server.activity.ended_during_read.contains(&e.session));
+        server.activity.ended_during_read.clear();
         server.agents = snapshot.agents.iter().map(|a| a.session).collect();
         for session in &server.agents {
             for pane in self.state.session_panes(id, *session) {
@@ -73,9 +104,9 @@ impl S {
                 }
             }
         }
-        server.activity_ack_failed = false;
-        server.activity = snapshot;
-        if server.activity.revision < server.activity_revision {
+        server.activity.ack_failed = false;
+        server.activity.snapshot = snapshot;
+        if server.activity.snapshot.revision < server.activity.revision {
             server.read_activity(id, out);
         }
     }
@@ -87,15 +118,16 @@ impl S {
         let Some(server) = self
             .servers
             .get_mut(&id)
-            .filter(|s| s.ready() && !s.activity_ack_failed)
+            .filter(|s| s.ready() && !s.activity.ack_failed)
         else {
             return;
         };
         let ids: Vec<_> = server
             .activity
+            .snapshot
             .events
             .iter()
-            .filter(|e| e.session == session && server.acknowledging.insert(e.id))
+            .filter(|e| e.session == session && server.activity.acknowledging.insert(e.id))
             .map(|e| e.id)
             .collect();
         if !ids.is_empty() {
@@ -108,6 +140,7 @@ impl S {
         self.servers
             .get(&id)?
             .activity
+            .snapshot
             .agents
             .iter()
             .find(|a| a.session == session)
@@ -122,7 +155,7 @@ impl S {
         else {
             return Badge::None;
         };
-        let snapshot = &server.activity;
+        let snapshot = &server.activity.snapshot;
         let activity = indicator(snapshot, |s| panes.iter().any(|p| p.session() == Some(s)));
         if activity == ActivityIndicator::Blocked {
             return Badge::Waiting;

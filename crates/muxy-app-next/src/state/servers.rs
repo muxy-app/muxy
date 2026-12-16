@@ -37,12 +37,7 @@ pub(super) struct Server {
     pub shown: Option<BTreeSet<SessionId>>,
     pub names_asked: BTreeMap<SessionId, Option<String>>,
     pub discarding: HashSet<SessionId>,
-    pub activity: muxy_protocol::ActivitySnapshot,
-    pub activity_revision: u64,
-    pub acknowledging: HashSet<u64>,
-    pub activity_ack_failed: bool,
-    pub reading_activity: bool,
-    pub ended_during_read: HashSet<SessionId>,
+    pub activity: super::activity::Activity,
     pub agents: HashSet<SessionId>,
     pub progress: HashMap<SessionId, SessionProgress>,
 }
@@ -224,8 +219,7 @@ impl S {
         server.catalog.restore = Some(sessions);
         server.agents.clear();
         let failure = server.error.take();
-        server.reading_activity = false;
-        server.activity_revision = 0;
+        server.activity = super::activity::Activity::default();
         server.read_activity(id, out);
         if let Some(dark) = self.system_dark {
             out.push(epoch.send(Work::Colors(crate::terminal::server_colors(self, dark))));
@@ -289,9 +283,7 @@ impl S {
         let identifying = id.is_local() && !server.disconnected() && !server.catalog.identified;
         server.connection = ConnectionState::Disconnected;
         server.discarding.clear();
-        server.activity = muxy_protocol::ActivitySnapshot::default();
-        server.acknowledging.clear();
-        server.ended_during_read.clear();
+        server.activity = super::activity::Activity::default();
         server.agents.clear();
         for value in server.progress.values_mut() {
             value.progress = None;

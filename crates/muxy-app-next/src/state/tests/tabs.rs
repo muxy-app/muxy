@@ -104,7 +104,7 @@ fn reset_after_reconnect_clears_only_names_the_server_accepted() {
         h.reconnect();
         h.identify((42..=44).map(|id| info(project, id)).collect());
     };
-    assert!(names(&mut h).is_empty());
+    assert_eq!(names(&mut h), []);
     let name = Some("API server".to_owned());
     h.tab(TabCmd::Title(tab, name.clone()));
     let asked = names(&mut h);
@@ -116,12 +116,12 @@ fn reset_after_reconnect_clears_only_names_the_server_accepted() {
         result: Ok(()),
     });
     h.tab(TabCmd::Title(tab, name.clone()));
-    assert!(names(&mut h).is_empty());
+    assert_eq!(names(&mut h), []);
     reconnect(&mut h);
     assert_eq!(names(&mut h), asked);
     h.event(LOCAL, ClientEvent::Disconnected);
     h.tab(TabCmd::Title(tab, None));
-    assert!(names(&mut h).is_empty());
+    assert_eq!(names(&mut h), []);
     assert_eq!(
         h.saved().given_session_names(LOCAL).get(&session(42)),
         name.as_ref()
@@ -136,7 +136,7 @@ fn reset_after_reconnect_clears_only_names_the_server_accepted() {
             result,
         });
         h.tab(TabCmd::Title(tab, None));
-        assert!(names(&mut h).is_empty());
+        assert_eq!(names(&mut h), []);
     }
     assert!(h.saved().given_session_names(LOCAL).is_empty());
 }
@@ -208,7 +208,7 @@ fn closing_tabs_preserves_background_focus_then_selects_the_next_or_previous() {
     middle(&mut h, c);
     assert_eq!(selected(&h), Some(last));
     middle(&mut h, last);
-    assert!(order(&h).is_empty());
+    assert_eq!(order(&h), []);
 }
 
 #[test]
@@ -367,4 +367,76 @@ fn tab_edits_and_bulk_close_roll_back_when_saving_fails() {
         h.tab(cmd);
         assert_eq!(h.desktop.model.state, previous);
     }
+}
+
+#[test]
+fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
+    let (h, [first_tab, second]) = fixture();
+    let mut h = window(h);
+    let (x, y) = h.rt.find(&format!("tab-cell-{first_tab}")).expect("first");
+    let (next, _) = h.rt.find(&format!("tab-cell-{second}")).expect("second");
+    let edge = x.midpoint(next);
+    h.rt.pointer_down(x, y);
+    h.frame(Duration::ZERO);
+    let mut step = |at, expected| {
+        h.rt.pointer_move(at, y);
+        h.frame(Duration::from_millis(16));
+        assert_eq!(order(&h), expected);
+        assert_eq!(
+            h.rt.state.model.windows[&Win::Main]
+                .tab_drag
+                .map(|(t, _)| t),
+            Some(first_tab)
+        );
+    };
+    step(edge + 4.0, [first_tab, second]);
+    step(next + 4.0, [second, first_tab]);
+    for dx in [-4.0, 4.0, -8.0] {
+        step(edge + dx, [second, first_tab]);
+    }
+    step(x - 4.0, [first_tab, second]);
+    step(next + 4.0, [second, first_tab]);
+    h.rt.pointer_up(next + 4.0, y);
+    h.frame(Duration::from_millis(350));
+    assert!(h.rt.state.model.windows[&Win::Main].tab_drag.is_none());
+    assert_eq!(h.rt.state.model.main_tab().expect("selected").id, first_tab);
+    assert_eq!(
+        muxy_app_core::store::load(&h.rt.state.runner.state_path).expect("saved"),
+        h.rt.state.model.state
+    );
+    assert!(h.rt.dispatch_action(ShortcutId::MoveTabLeft.name()));
+    h.frame(Duration::from_millis(350));
+    assert_eq!(order(&h), [first_tab, second]);
+}
+
+#[test]
+fn dropping_over_its_own_terminal_or_cancelling_preserves_tab_order() {
+    let (h, [first_tab, second]) = fixture();
+    let mut h = window(h);
+    let (x, y) = h.rt.find(&format!("tab-cell-{second}")).expect("second");
+    h.rt.pointer_down(x, y);
+    h.rt.pointer_move(x, y + 12.0);
+    h.frame(Duration::from_millis(16));
+    h.rt.pointer_move(420.0, 300.0);
+    h.rt.pointer_up(420.0, 300.0);
+    h.frame(Duration::from_millis(350));
+    assert_eq!(order(&h), [first_tab, second]);
+    assert!(
+        h.rt.state
+            .model
+            .state
+            .current_project()
+            .expect("home")
+            .groups()
+            .is_none()
+    );
+    let (first, _) = h.rt.find(&format!("tab-cell-{first_tab}")).expect("first");
+    h.rt.pointer_down(x, y);
+    h.rt.pointer_move(first - 4.0, y);
+    h.frame(Duration::from_millis(16));
+    assert_eq!(order(&h), [second, first_tab]);
+    h.key(Key::Escape.into());
+    h.frame(Duration::from_millis(350));
+    assert_eq!(order(&h), [first_tab, second]);
+    assert!(h.rt.state.model.windows[&Win::Main].tab_drag.is_none());
 }

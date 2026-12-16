@@ -277,15 +277,19 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     }
 }
 
-fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
-    let focus = matches!(
+fn changes_focus(msg: &Msg) -> bool {
+    matches!(
         msg,
         Msg::Start
             | Msg::Project(..)
             | Msg::Answer(..)
             | Msg::Boot(..)
             | Msg::Tab(_, tabs::TabCmd::Rename(_))
-    );
+    )
+}
+
+fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
+    let focus = changes_focus(&msg);
     match msg {
         Msg::Start => {
             if std::mem::take(&mut s.stopped_in_background)
@@ -391,7 +395,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
     }
     let previous = std::mem::replace(&mut s.state, candidate);
     if !matches!(then, Then::Attach(..) | Then::Bound(..)) {
-        s.split_transition(&previous, out);
+        s.layout_transition(&previous, out);
     }
     match then {
         Then::SaveOnly => {}

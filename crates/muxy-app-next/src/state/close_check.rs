@@ -185,7 +185,7 @@ impl S {
             return;
         }
         if ui.presented_tab.take().is_some() {
-            ui.tab_dialog = Default::default();
+            ui.tab_dialog = muxy_ui_next::DialogState::default();
         }
         let Some(&(key, ref prompt)) = front else {
             return;

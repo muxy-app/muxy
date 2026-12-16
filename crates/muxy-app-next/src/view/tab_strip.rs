@@ -4,7 +4,9 @@ use muxy_ui_next::{
     Size, Tooltip,
     theme::{parse_hex, tinted_surface},
 };
-use rune::{Color, Cursor, Tx, el, memo};
+use rune::{Color, Cursor, Drag, Phase, Tx, el, memo};
+
+use muxy_ui_next::motion::Token;
 
 use super::{
     Button, ButtonKind, Cx, Desktop, El, Icon, Kit, Metrics, Msg, PaneContent, ProjectStatus, S,
@@ -60,14 +62,42 @@ pub(super) fn build(
         .shrink()
         .scroll_x()
         .scroll_x_wheel(true);
-    for tab in tabs {
-        let slot =
-            row()
-                .w(cell)
-                .h_full()
-                .child(cell_view(s, k, cx, tab, cell, Some(tab.id) == selected));
-        list.push_child(super::tab_menu::attach(s, project, tab, slot, stack));
+    let mut track = row().w(count * cell).h_full();
+    let ui = &s.windows[&Win::Main];
+    let mut lifted = None;
+    for (i, tab) in tabs.into_iter().enumerate() {
+        let home = position(i, cell);
+        let id = tab.id;
+        let drag = ui.tab_drag.filter(|(t, _)| *t == id);
+        let left = drag.map_or(home, |(_, x)| x);
+        let slot = row().w(cell).h_full().absolute(left, 0.0).child(cell_view(
+            s,
+            k,
+            cx,
+            tab,
+            cell,
+            Some(id) == selected,
+        ));
+        let slot = super::tab_menu::attach(s, project, tab, slot, stack);
+        if drag.is_some() {
+            track.push_child(
+                el().absolute(home, 0.0)
+                    .w(cell)
+                    .h_full()
+                    .fill(k.c.hover)
+                    .inert(),
+            );
+            lifted = Some(Token::Instant.apply(slot, cx));
+        } else if ui.settle_tab == Some(id) {
+            track.push_child(Token::Emphasized.apply(slot, cx));
+        } else if ui.animate_tabs {
+            track.push_child(Token::Standard.apply(slot, cx));
+        } else {
+            track.push_child(slot);
+        }
     }
+    track.extend_children(lifted);
+    list.push_child(track);
     let anchor = group.and_then(|g| g.tabs().last()).copied();
     let mut help = Tooltip::new(tr!("New Tab"));
     if let Some(chord) = s.settings.keymap.chord(ShortcutId::NewTab) {
@@ -135,24 +165,7 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
         } else {
             k.c.text_muted
         };
-        let icon = if let Some(agent) = agent.filter(|_| !tab.pinned) {
-            activity::provider(agent)
-        } else if bell {
-            Icon::Bell
-        } else if tab.pinned {
-            Icon::Pin
-        } else if settings {
-            Icon::Settings
-        } else if tab.uses_proxy() {
-            Icon::Network
-        } else {
-            Icon::Terminal
-        };
-        let tint = if matches!(icon, Icon::Bell | Icon::Network) {
-            k.c.text_accent
-        } else {
-            ink
-        };
+        let (icon, tint) = symbol(k, tab, agent, bell, settings, ink);
         let mut glyph = badge.glyph(icon.build(k, Size::Default, tint), k, cx);
         if compact && !tab.pinned {
             glyph = glyph.group_opacity(1.0, 0.0);
@@ -170,6 +183,7 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
             .focusable(false)
             .on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Select(id), tx))
             .press_on_down()
+            .on_drag(move |d: &mut Desktop, drag, tx| reorder(d, id, drag, tx))
             .on_middle_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx));
         if let Some(color) = color.and_then(parse_hex) {
             cell = cell.fill(tinted_surface(k.c.bg_base, color, selected));
@@ -203,24 +217,58 @@ fn cell_view(s: &S, k: &Kit, cx: &Cx<Desktop>, tab: &Tab, width: f32, selected: 
         if !tab.pinned {
             cell = cell.child(close(k, id, title, ink, selected, compact, width));
         }
+        edges(cell, k, focused, width)
+    })
+}
+
+fn symbol(
+    k: &Kit,
+    tab: &Tab,
+    agent: Option<muxy_protocol::AgentProvider>,
+    bell: bool,
+    settings: bool,
+    ink: Color,
+) -> (Icon, Color) {
+    let icon = if let Some(agent) = agent.filter(|_| !tab.pinned) {
+        activity::provider(agent)
+    } else if bell {
+        Icon::Bell
+    } else if tab.pinned {
+        Icon::Pin
+    } else if settings {
+        Icon::Settings
+    } else if tab.uses_proxy() {
+        Icon::Network
+    } else {
+        Icon::Terminal
+    };
+    let tint = if matches!(icon, Icon::Bell | Icon::Network) {
+        k.c.text_accent
+    } else {
+        ink
+    };
+    (icon, tint)
+}
+
+fn edges(mut cell: El, k: &Kit, focused: bool, width: f32) -> El {
+    let m = k.ext::<Metrics>();
+    cell = cell.child(
+        el().absolute(width - m.stroke(), 0.0)
+            .w(m.stroke())
+            .h_full()
+            .fill(k.c.border_muted)
+            .inert(),
+    );
+    if focused {
         cell = cell.child(
-            el().absolute(width - m.stroke(), 0.0)
-                .w(m.stroke())
-                .h_full()
-                .fill(k.c.border_muted)
+            el().absolute(0.0, m.control_large() - m.focus_width())
+                .w_full()
+                .h(m.focus_width())
+                .fill(k.c.bg_accent)
                 .inert(),
         );
-        if focused {
-            cell = cell.child(
-                el().absolute(0.0, m.control_large() - m.focus_width())
-                    .w_full()
-                    .h(m.focus_width())
-                    .fill(k.c.bg_accent)
-                    .inert(),
-            );
-        }
-        cell
-    })
+    }
+    cell
 }
 
 fn close(
@@ -248,4 +296,66 @@ fn close(
         close = close.group_opacity(0.0, 1.0);
     }
     close
+}
+
+fn position(index: usize, width: f32) -> f32 {
+    f32::from(u16::try_from(index).unwrap_or(u16::MAX)) * width
+}
+
+fn reorder(d: &mut Desktop, id: TabId, drag: &mut Drag, tx: &mut Tx) {
+    let ui = d.model.windows.entry(Win::Main).or_default();
+    let Some(project) = d
+        .model
+        .state
+        .current_project()
+        .filter(|p| p.status() == ProjectStatus::Available)
+    else {
+        ui.tab_drag = None;
+        return;
+    };
+    let tabs = project.group_tabs(id);
+    let Some(i) = tabs.iter().position(|t| *t == id) else {
+        ui.tab_drag = None;
+        return;
+    };
+    let width = drag.w;
+    match drag.phase {
+        Phase::Down => {
+            drag.data = position(i, width);
+            ui.settle_tab = None;
+        }
+        Phase::Move => {
+            if ui.tab_drag.is_none() && drag.dx.hypot(drag.dy) < 4.0 {
+                return;
+            }
+            let left = drag.data + drag.dx;
+            ui.tab_drag = Some((id, left.clamp(0.0, position(tabs.len() - 1, width))));
+            let x = left + drag.start_x;
+            if (0.0..drag.h).contains(&(drag.start_y + drag.dy))
+                && let Some((_, &to)) = tabs.iter().enumerate().find(|(j, _)| {
+                    let offset = x - position(*j, width);
+                    (0.0..width).contains(&offset)
+                        && (i < *j && offset >= width * 0.5 || i > *j && offset <= width * 0.5)
+                })
+            {
+                act(d, TabCmd::Move(id, to), tx);
+            }
+            tx.animated();
+        }
+        Phase::Up => {
+            if ui.tab_drag.take().is_none() {
+                return;
+            }
+            if drag.cancelled()
+                && let Some((_, &to)) = tabs
+                    .iter()
+                    .enumerate()
+                    .find(|(j, _)| (position(*j, width) - drag.data).abs() < 0.5 && *j != i)
+            {
+                act(d, TabCmd::Move(id, to), tx);
+            }
+            d.model.windows.entry(Win::Main).or_default().settle_tab = Some(id);
+            tx.animated();
+        }
+    }
 }

@@ -69,15 +69,7 @@ impl S {
                 name,
                 result,
             } => {
-                let name = match result {
-                    Ok(()) => name,
-                    Err(e) if missing_session(&e) => None,
-                    _ => return,
-                };
-                if self.state.given_session_names(id).get(&session) != name.as_ref() {
-                    self.state.record_session_name(id, session, name);
-                    out.push(Effect::save());
-                }
+                self.session_named(id, session, name, result, out);
             }
             Update::ReferencesSynced(Err(error)) => {
                 self.disconnect(id, out);
@@ -96,18 +88,10 @@ impl S {
                 result,
             } if server.ready() => self.checked(epoch, check, session, result, out),
             Update::Activity(result) if server.ready() => {
-                server.reading_activity = false;
-                if let Ok(snapshot) = result {
-                    self.activity_received(id, snapshot, out);
-                }
+                self.activity_received(id, result, out);
             }
             Update::ActivityAcknowledged { ids, result } if server.ready() => {
-                if result.is_ok() {
-                    server.activity.events.retain(|e| !ids.contains(&e.id));
-                } else {
-                    server.activity_ack_failed = true;
-                }
-                server.acknowledging.retain(|n| !ids.contains(n));
+                server.activity.acknowledged(&ids, result.is_ok());
             }
             Update::ImageFrames { .. } if server.ready() => self.image_reply(epoch, update, out),
             Update::History { pane, .. } | Update::Search { pane, .. } if server.ready() => {
@@ -120,6 +104,25 @@ impl S {
                 self.attachment_reply(epoch, update, out);
             }
             _ => {}
+        }
+    }
+
+    fn session_named(
+        &mut self,
+        id: ServerId,
+        session: SessionId,
+        name: Option<String>,
+        result: Result<(), ClientError>,
+        out: &mut Effects,
+    ) {
+        let name = match result {
+            Ok(()) => name,
+            Err(e) if missing_session(&e) => None,
+            _ => return,
+        };
+        if self.state.given_session_names(id).get(&session) != name.as_ref() {
+            self.state.record_session_name(id, session, name);
+            out.push(Effect::save());
         }
     }
 
@@ -156,7 +159,7 @@ impl S {
                 out.push(Effect::RedrawShared);
             }
             ClientEvent::ActivityChanged { revision } if server.ready() => {
-                server.activity_revision = revision;
+                server.activity.revision = revision;
                 server.read_activity(id, out);
             }
             ClientEvent::Progress { session, progress } => {

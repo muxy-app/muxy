@@ -35,6 +35,9 @@ pub(super) struct CloseRequest {
 
 #[derive(Default)]
 pub(crate) struct WindowUi {
+    pub(crate) tab_drag: Option<(TabId, f32)>,
+    pub(crate) settle_tab: Option<TabId>,
+    pub(crate) animate_tabs: bool,
     pub(crate) animate_split: Option<TabId>,
     pub(crate) terminal: crate::terminal::WindowStyle,
     pub(crate) menu_tab: Option<TabId>,

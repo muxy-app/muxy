@@ -15,6 +15,7 @@ use muxy_protocol::DeviceCredential;
 use rune::{AppHandle, Tx};
 
 use super::messages::{Effect, Epoch, FileJob, Msg, Picker, Then};
+use super::socket::reload_terminal;
 use super::timers::{Clock, TimerKey, Timers};
 use super::window::Win;
 use super::{PaneRuntime, S};
@@ -305,9 +306,7 @@ impl Runner {
             #[cfg(target_os = "macos")]
             Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
             Effect::Reply(incoming, reply) => incoming.reply(reply),
-            Effect::ReloadTerminal => {
-                return super::socket::reload_terminal(&self.state_path, model);
-            }
+            Effect::ReloadTerminal => return reload_terminal(&self.state_path, model),
             Effect::Reload(incoming) => {
                 let loaded = super::socket::load(&self.state_path);
                 return Some(Msg::Reloaded(incoming, loaded));
@@ -375,7 +374,8 @@ impl Runner {
                     snapshot.project, snapshot.active
                 ),
             ),
-            Effect::AnimateSplit | Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
+            Effect::AnimateLayout => tx.animated(),
+            Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared => {}
         }
         None
     }
@@ -520,10 +520,6 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             && crate::desktop::primary(tx)
         {
             tx.focus(format!("pane-{id}"), false);
-        }
-        if matches!(effect, Effect::AnimateSplit) {
-            tx.animated();
-            continue;
         }
         if matches!(effect, Effect::Quit) {
             d.paint.clear();
