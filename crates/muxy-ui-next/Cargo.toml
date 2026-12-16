@@ -1,5 +1,6 @@
 [package]
 name = "muxy-ui-next"
+build = "src/bundle.rs"
 description = "Reusable Rune components for Muxy"
 version.workspace = true
 edition.workspace = true
