@@ -11,6 +11,8 @@ pub(crate) enum TimerKey {
     Folders(super::Win),
     FolderLoading(super::Win),
     Peek,
+    AgentSwitch,
+    AgentClock,
     Icons(muxy_app_core::ServerId),
     Cursor,
     Images(muxy_app_core::PaneId),

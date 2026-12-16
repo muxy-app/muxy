@@ -20,6 +20,7 @@ pub(crate) struct Epoch {
 pub(crate) enum Msg {
     Start,
     ToggleRail,
+    Agent(super::agents::Action),
     Folders(
         Win,
         std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -136,6 +137,7 @@ pub(super) enum Effect {
     SaveQuickTheme,
     SaveWorktrees,
     FocusField(String),
+    FocusRow(String),
     Files(Epoch, FileJob),
     ResolveLink(std::sync::Arc<super::links::Candidate>),
     OpenLink(Box<muxy_app_core::opener::OpenRequest>, [f32; 2]),

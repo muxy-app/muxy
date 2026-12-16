@@ -399,6 +399,7 @@ impl Runner {
                 return opened(model.settings.quick_terminal.save(&settings_path()));
             }
             Effect::FocusField(key) => tx.focus(key, false),
+            Effect::FocusRow(key) => tx.focus(key, true),
             Effect::Copy(text) => tx.copy(text),
             Effect::Primary(id) => primary(id, None, tx),
             Effect::PastePrimary(id, epoch, channel) => primary(id, Some((epoch, channel)), tx),

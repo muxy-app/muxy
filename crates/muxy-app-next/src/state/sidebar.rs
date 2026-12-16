@@ -114,12 +114,18 @@ impl S {
     }
 
     pub(crate) fn parents(&self, server: ServerId) -> Vec<&Project> {
+        self.agent_projects(server)
+            .into_iter()
+            .filter(|p| self.state.is_listed(p))
+            .collect()
+    }
+    pub(super) fn agent_projects(&self, server: ServerId) -> Vec<&Project> {
         let a = &self.settings.appearance;
         let mut projects: Vec<_> = self
             .state
             .projects()
             .iter()
-            .filter(|p| p.server_id == server && p.parent_id.is_none() && self.state.is_listed(p))
+            .filter(|p| p.server_id == server && p.parent_id.is_none())
             .collect();
         match a.sidebar_project_order {
             ProjectOrder::Manual => {}

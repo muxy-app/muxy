@@ -34,7 +34,8 @@ impl From<TerminalProgress> for Badge {
 
 #[derive(Default)]
 pub(super) struct Activity {
-    snapshot: ActivitySnapshot,
+    pub(super) snapshot: ActivitySnapshot,
+    pub(super) finished: std::collections::HashMap<SessionId, u64>,
     pub revision: u64,
     acknowledging: HashSet<u64>,
     ack_failed: bool,
@@ -63,6 +64,7 @@ impl Server {
 
     pub(super) fn forget_activity(&mut self, session: SessionId) {
         self.agents.remove(&session);
+        self.activity.finished.remove(&session);
         self.activity
             .snapshot
             .agents
@@ -96,6 +98,23 @@ impl S {
             .events
             .retain(|e| !e.read && !server.activity.ended_during_read.contains(&e.session));
         server.activity.ended_during_read.clear();
+        let finished = &mut server.activity.finished;
+        finished.extend(
+            snapshot
+                .events
+                .iter()
+                .filter(|e| e.kind == muxy_protocol::ActivityKind::Completed)
+                .map(|e| (e.session, e.timestamp)),
+        );
+        finished.retain(|id, _| {
+            snapshot.agents.iter().any(|a| {
+                a.session == *id
+                    && !matches!(
+                        a.state,
+                        muxy_protocol::AgentState::Blocked | muxy_protocol::AgentState::Working
+                    )
+            })
+        });
         server.agents = snapshot.agents.iter().map(|a| a.session).collect();
         for session in &server.agents {
             for pane in self.state.session_panes(id, *session) {
@@ -109,6 +128,7 @@ impl S {
         if server.activity.snapshot.revision < server.activity.revision {
             server.read_activity(id, out);
         }
+        out.push(super::Effect::RedrawShared);
     }
 
     pub(super) fn acknowledge_activity(&mut self, pane: muxy_app_core::PaneId, out: &mut Effects) {
@@ -197,32 +217,5 @@ impl S {
                 Badge::None => 0,
             })
             .unwrap_or_default()
-    }
-}
-
-impl S {
-    pub(crate) fn dock_agents(&self) -> impl Iterator<Item = &muxy_protocol::AgentActivity> {
-        self.servers
-            .iter()
-            .filter(|(id, _)| self.server_shown(**id))
-            .flat_map(|(_, s)| &s.activity.snapshot.agents)
-    }
-
-    pub(crate) fn agent_status(&self) -> Option<muxy_ui_next::Status> {
-        use muxy_protocol::AgentState;
-        use muxy_ui_next::Status;
-        let mut status = None;
-        for a in self
-            .servers
-            .values()
-            .flat_map(|s| &s.activity.snapshot.agents)
-        {
-            match a.state {
-                AgentState::Blocked => return Some(Status::Warning),
-                AgentState::Working => status = Some(Status::Accent),
-                _ => {}
-            }
-        }
-        status
     }
 }

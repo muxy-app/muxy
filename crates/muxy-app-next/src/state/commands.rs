@@ -142,9 +142,9 @@ impl S {
                 Some(id @ (Id::ToggleTopBarButtons | Id::ToggleStatusBar)) => {
                     self.toggle_bar(Some(id), out);
                 }
+                Some(Id::ToggleAgentsPanel) => self.agent(super::agents::Action::Toggle, out),
                 Some(
-                    Id::ToggleAgentsPanel
-                    | Id::ToggleAgentSessions
+                    Id::ToggleAgentSessions
                     | Id::OpenSettings
                     | Id::ManageExtensions
                     | Id::CreateExtension

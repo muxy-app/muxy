@@ -1,6 +1,7 @@
 mod active;
 pub(crate) mod activity;
 mod adoption;
+pub(crate) mod agents;
 mod attach;
 mod catalog;
 mod chrome;
@@ -79,6 +80,7 @@ pub(crate) struct S {
     pub(crate) apps: Vec<muxy_desktop_core::opener::ProjectApp>,
     pub(crate) app_icons: HashMap<String, rune::Pixels>,
     icons: project_icons::Icons,
+    pub(crate) agents: agents::Agents,
     pub(crate) sidebar: sidebar::Sidebar,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) terminal: TerminalSettings,
@@ -265,6 +267,7 @@ impl S {
             apps: Vec::new(),
             app_icons: HashMap::new(),
             icons: project_icons::Icons::default(),
+            agents: agents::Agents::default(),
             sidebar: sidebar::Sidebar::default(),
             capabilities: crate::commands::backends(),
             terminal: boot.terminal,
@@ -405,6 +408,11 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
                 ui.flush_query();
             }
         }
+        TimerKey::AgentSwitch => {
+            s.agents.switching = None;
+            out.push(Effect::RedrawShared);
+        }
+        TimerKey::AgentClock => s.agent_clock(out),
         TimerKey::Peek => s.peek_elapsed(out),
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
@@ -451,6 +459,7 @@ fn start(s: &mut S, out: &mut Effects) {
         s.ask(Win::Main, projects::Prompt::Background);
     }
     s.sync_visible(out);
+    s.agent_clock(out);
     out.push(Effect::save());
     out.push(Effect::diagnostics_timer());
     s.start_servers(out);
@@ -475,6 +484,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     let focus = changes_focus(&msg);
     match msg {
         Msg::Start => start(s, out),
+        Msg::Agent(action) => s.agent(action, out),
         Msg::Scanned(epoch, root, prune) => s.scanned(epoch, root, prune, out),
         Msg::RetryPr => s.retry_pr(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
@@ -591,6 +601,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
         Then::Enter(pane) => {
             s.enter(Some(pane));
             s.sync_visible(out);
+            s.send_switch(pane, out);
             out.push(Effect::Activate(s.foreground));
         }
         Then::Shown(incoming, pane) => {

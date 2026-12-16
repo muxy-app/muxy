@@ -242,5 +242,6 @@ impl S {
         r.directory = Some(a.directory);
         r.title = a.title;
         self.set_screen(pane, Screen::Live(epoch, a.terminal), out);
+        self.send_switch(pane, out);
     }
 }

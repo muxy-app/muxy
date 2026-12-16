@@ -1,4 +1,5 @@
 mod activity;
+mod agents;
 mod floating;
 pub(crate) mod move_drag;
 mod pane_header;
@@ -116,10 +117,15 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         |_, _, _| {},
         |d, _, tx| dispatch(d, Msg::DismissProblem, tx),
     );
-    let root = crate::commands::keymap::workspace(root, &d.model, Win::Main);
+    let mut root = crate::commands::keymap::workspace(root, &d.model, Win::Main)
+        .child(body)
+        .children(panel);
+    if d.model.agents.popup && a.agents_panel_visible && !a.sidebar_expanded {
+        root.push_child(agents::live(&d.model, k, cx));
+    }
     stack
         .mount(move_drag::overlay(
-            floating::mount(root.child(body).children(panel), d, k, cx),
+            floating::mount(root, d, k, cx),
             &d.model,
             k,
             cx,

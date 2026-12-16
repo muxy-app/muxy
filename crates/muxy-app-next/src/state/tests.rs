@@ -6,6 +6,7 @@ macro_rules! sent {
     };
 }
 
+mod agents;
 mod backdrop;
 mod chrome;
 mod command_palette;

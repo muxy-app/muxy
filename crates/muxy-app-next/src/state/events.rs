@@ -92,6 +92,7 @@ impl S {
             }
             Update::ActivityAcknowledged { ids, result } if server.ready() => {
                 server.activity.acknowledged(&ids, result.is_ok());
+                out.push(Effect::RedrawShared);
             }
             Update::ImageFrames { .. } if server.ready() => self.image_reply(epoch, update, out),
             Update::History { pane, .. } | Update::Search { pane, .. } if server.ready() => {
