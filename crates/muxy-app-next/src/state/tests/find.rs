@@ -91,37 +91,70 @@ fn edits_ignore_old_results_and_refresh_only_after_a_delayed_reply() {
 
 #[test]
 fn empty_pages_continue_and_a_stale_search_restarts_once() {
+    let mut f = super::super::find::Find::default();
+    let page = SearchPage {
+        matches: vec![],
+        next: Some(HistoryCursor(42)),
+        total_rows: 900,
+        scanned_rows: 200,
+    };
+    assert_eq!(f.accept(true, Ok(page)), Some(HistoryCursor(42)));
+    let stale = || Err(rejected(ErrorCode::StaleHistoryCursor));
+    assert_eq!(f.accept(false, stale()), Some(HistoryCursor(0)));
+    assert_eq!(f.accept(true, stale()), None);
+}
+
+#[test]
+fn saved_regex_includes_visible_wide_cells_and_older_pages() {
+    use muxy_ui_next::FindEvent;
     let mut h = input::focused();
     let pane = active(&h.rt.state.model.state);
+    let mut grid = muxy_client::RunGrid::from_saved(screen());
+    let mut wide = run("界");
+    wide.width = 2;
+    grid.rows[0] = vec![wide, run(" A1 a2")];
+    let rows = history::page(898, 2, 0);
+    grid.replace_history(rows.clone());
+    let p = runtime(&mut h);
+    p.screen = Some(Screen::Snapshot(grid));
+    p.exit = Some(Ok(None));
     tap(&mut h, Key::Command('f'), shortcut(Id::Find));
-    h.rt.paste("needle");
+    h.rt.paste("界|a[0-9]|899");
+    h.post(Msg::Find(pane, FindEvent::Regex));
+    h.post(Msg::Find(pane, FindEvent::Case));
     h.frame(Duration::ZERO);
-    let mut next = |result| {
-        let request = request(&h);
-        let before = request.before.0;
-        h.post(Msg::ingress(
-            LOCAL,
-            1,
-            Update::Search {
-                pane,
+    let request = h.requests.borrow()[&LOCAL]
+        .try_iter()
+        .filter_map(|(_, work)| match work {
+            Work::History {
+                channel: None,
                 request,
-                result,
-            },
-        ));
-        h.frame(Duration::ZERO);
-        before
+                ..
+            } => Some(request),
+            _ => None,
+        })
+        .last()
+        .expect("saved history");
+    h.post(Msg::ingress(
+        LOCAL,
+        1,
+        Update::History {
+            pane,
+            request,
+            result: Ok(rows),
+        },
+    ));
+    h.frame(Duration::ZERO);
+    let p = runtime(&mut h);
+    let row = |index| {
+        p.find
+            .as_ref()
+            .expect("open")
+            .highlights(p.grid().expect("screen"), index)
+            .into_iter()
+            .map(|(m, current)| (m.start..m.end, current))
+            .collect::<Vec<_>>()
     };
-    assert_eq!(
-        next(Ok(SearchPage {
-            matches: vec![],
-            next: Some(HistoryCursor(42)),
-            total_rows: 900,
-            scanned_rows: 200
-        })),
-        0
-    );
-    for expected in [42, 0] {
-        assert_eq!(next(Err(rejected(ErrorCode::StaleHistoryCursor))), expected);
-    }
-    assert!(h.requests.borrow()[&LOCAL].try_iter().next().is_none());
+    assert_eq!(row(2), [(6..8, true), (0..2, false)]);
+    assert_eq!(row(1), [(0..3, false)]);
 }

@@ -31,26 +31,34 @@ pub(crate) struct Find {
     error: Option<String>,
 }
 
-fn scan(pattern: &regex::Regex, runs: &[Run], row: u64) -> Vec<SearchMatch> {
-    let mut text = String::new();
-    let mut columns = Vec::new();
-    for (range, value) in cells(runs) {
-        text.push_str(value);
-        columns.extend(std::iter::repeat_n(range, value.len()));
-    }
-    let mut found = Vec::new();
-    for m in pattern.find_iter(&text).filter(|m| !m.is_empty()) {
-        let start = columns[m.start()].start;
-        let end = columns[m.end() - 1].end;
-        if start < end && found.last().is_none_or(|f: &SearchMatch| f.start != start) {
-            found.push(SearchMatch { row, start, end });
-        }
-    }
-    found.reverse();
-    found
-}
-
 impl Find {
+    fn scan(&self, runs: &[Run], row: u64) -> Vec<SearchMatch> {
+        let Some(pattern) = &self.pattern else {
+            return vec![];
+        };
+        let fold = !self.options.regex && !self.options.case_sensitive;
+        let mut text = String::new();
+        let mut columns = Vec::new();
+        for (range, value) in cells(runs) {
+            if fold {
+                text.extend(value.chars().flat_map(char::to_lowercase));
+            } else {
+                text.push_str(value);
+            }
+            columns.resize(text.len(), range);
+        }
+        let mut found = Vec::new();
+        for m in pattern.find_iter(&text).filter(|m| !m.is_empty()) {
+            let start = columns[m.start()].start;
+            let end = columns[m.end() - 1].end;
+            if start < end && found.last().is_none_or(|f: &SearchMatch| f.start != start) {
+                found.push(SearchMatch { row, start, end });
+            }
+        }
+        found.reverse();
+        found
+    }
+
     pub(crate) fn highlights(&self, grid: &RunGrid, index: usize) -> Vec<(SearchMatch, bool)> {
         if self.total != grid.history_total {
             return vec![];
@@ -61,46 +69,43 @@ impl Find {
             return vec![];
         }
         let runs = grid.content_row(index).unwrap_or_default();
-        let actual = self.pattern.as_ref().map(|p| scan(p, runs, row));
+        let mut current = self.scan(runs, row).into_iter().peekable();
         self.matches[start..]
             .iter()
             .take_while(|m| m.row == row)
             .enumerate()
             .filter_map(|(i, &m)| {
-                let valid = if let Some(matches) = &actual {
-                    matches.contains(&m)
-                } else {
-                    let text: String = cells(runs)
-                        .take_while(|(c, _)| c.start < m.end)
-                        .filter(|(c, _)| c.end > m.start)
-                        .map(|(_, s)| s)
-                        .collect();
-                    if self.options.case_sensitive {
-                        text.contains(&self.edit.text)
-                    } else {
-                        let fold =
-                            |s: &str| s.chars().flat_map(char::to_lowercase).collect::<String>();
-                        fold(&text).contains(&fold(&self.edit.text))
-                    }
-                };
-                valid.then_some((m, self.current == start + i))
+                while current.peek().is_some_and(|v| v.start > m.start) {
+                    current.next();
+                }
+                (current.peek() == Some(&m)).then_some((m, self.current == start + i))
             })
             .collect()
     }
 
-    fn regex_page(&mut self, page: HistoryPage) -> SearchPage {
+    fn regex_page(
+        &mut self,
+        page: HistoryPage,
+        first: bool,
+        screen: Option<&super::Screen>,
+    ) -> SearchPage {
         let total_rows = page.total_rows;
         let mut matches = Vec::new();
-        if let Some(pattern) = &self.pattern {
+        if first {
+            self.remaining = total_rows;
             if let Some(screen) = page.screen {
                 for row in screen.rows.iter().rev() {
-                    matches.extend(scan(pattern, &row.runs, total_rows + u64::from(row.index)));
+                    matches.extend(self.scan(&row.runs, total_rows + u64::from(row.index)));
+                }
+            } else if let Some(super::Screen::Snapshot(grid)) = screen {
+                for (i, runs) in grid.rows.iter().enumerate().rev() {
+                    matches.extend(self.scan(runs, total_rows + i as u64));
                 }
             }
-            for row in page.rows.iter().rev() {
-                self.remaining = self.remaining.saturating_sub(1);
-                matches.extend(scan(pattern, &row.runs, self.remaining));
-            }
+        }
+        for row in page.rows.iter().rev() {
+            self.remaining = self.remaining.saturating_sub(1);
+            matches.extend(self.scan(&row.runs, self.remaining));
         }
         SearchPage {
             matches,
@@ -127,12 +132,15 @@ impl Find {
         self.matches.clear();
         self.pending = None;
         self.current = 0;
-        self.error = None;
     }
 
-    fn accept(&mut self, first: bool, result: Reply<SearchPage>) -> Option<HistoryCursor> {
+    pub(super) fn accept(
+        &mut self,
+        first: bool,
+        reply: Reply<SearchPage>,
+    ) -> Option<HistoryCursor> {
         self.pending = None;
-        match result {
+        match reply {
             Ok(page) if first || self.total == page.total_rows => {
                 self.total = page.total_rows;
                 self.matches.extend(page.matches);
@@ -161,6 +169,7 @@ impl Find {
 impl PaneRuntime {
     pub(super) fn schedule_find(&mut self, id: PaneId, out: &mut Effects) {
         if let Some(f) = &mut self.find
+            && f.error.is_none()
             && !f.edit.text.is_empty()
             && !std::mem::replace(&mut f.refresh, true)
         {
@@ -181,40 +190,38 @@ impl S {
                 .binding(key.name())
                 .map_or("", |k| k.as_str())
         });
-        Some(
-            FindBar {
-                key: format!("find-{id}"),
-                name: &tr!("Find in terminal…"),
-                counter: f.counter(),
-                options: Some(f.options),
-                shortcuts: keys,
-            }
-            .build(
-                k,
-                &f.edit,
-                move |d: &mut Desktop| {
-                    &mut d
-                        .model
-                        .pane_runtime
-                        .entry(id)
-                        .or_default()
-                        .find
-                        .get_or_insert_with(Default::default)
-                        .edit
-                },
-                move |d, event, tx| {
-                    if !matches!(event, FindEvent::Close) {
-                        tx.focus(format!("find-{id}"), false);
-                    }
-                    dispatch(d, Msg::Find(id, event), tx);
-                },
-            ),
-        )
+        let bar = FindBar {
+            key: format!("find-{id}"),
+            name: &tr!("Find in terminal…"),
+            counter: f.counter(),
+            options: Some(f.options),
+            shortcuts: keys,
+        };
+        Some(bar.build(
+            k,
+            &f.edit,
+            move |d: &mut Desktop| d.model.find_edit(id),
+            move |d, event, tx| {
+                if !matches!(event, FindEvent::Close) {
+                    tx.focus(format!("find-{id}"), false);
+                }
+                dispatch(d, Msg::Find(id, event), tx);
+            },
+        ))
+    }
+
+    fn find_edit(&mut self, id: PaneId) -> &mut TextEdit {
+        let p = self.pane_runtime.entry(id).or_default();
+        &mut p.find.get_or_insert_default().edit
     }
 
     pub(super) fn open_find(&mut self, id: PaneId, out: &mut Effects) {
-        if let Some(p) = self.pane_runtime.get_mut(&id).filter(|p| p.scrollable()) {
-            let edit = &mut p.find.get_or_insert_with(Default::default).edit;
+        if self
+            .pane_runtime
+            .get(&id)
+            .is_some_and(PaneRuntime::scrollable)
+        {
+            let edit = self.find_edit(id);
             edit.set_selection(0, edit.text.len());
             out.extend([Effect::FocusFind(id), Effect::RedrawShared]);
         }
@@ -245,6 +252,7 @@ impl S {
             FindEvent::Change => {}
         }
         f.refresh = false;
+        f.error = None;
         f.reveal = true;
         f.retry = false;
         f.reset();
@@ -255,27 +263,32 @@ impl S {
             f.error = Some(tr!("Query is too long").into());
             return;
         }
-        f.pattern = None;
-        if f.options.regex {
-            match regex::RegexBuilder::new(&f.edit.text)
+        let query = &f.edit.text;
+        let pattern = if f.options.regex {
+            regex::RegexBuilder::new(query)
                 .case_insensitive(!f.options.case_sensitive)
                 .build()
-            {
-                Ok(re) => f.pattern = Some(re),
-                Err(e) => {
-                    f.error = Some(e.to_string());
-                    return;
-                }
+        } else if f.options.case_sensitive {
+            regex::Regex::new(&regex::escape(query))
+        } else {
+            let folded: String = query.chars().flat_map(char::to_lowercase).collect();
+            regex::Regex::new(&regex::escape(&folded))
+        };
+        match pattern {
+            Ok(re) => f.pattern = Some(re),
+            Err(e) => {
+                f.error = Some(e.to_string());
+                return;
             }
         }
-        self.search(id, HistoryCursor(0), out);
+        self.request_page(id, HistoryCursor(0), true, out);
     }
 
     pub(super) fn refresh_find(&mut self, id: PaneId, out: &mut Effects) {
         let Some(p) = self.pane_runtime.get_mut(&id) else {
             return;
         };
-        let Some(f) = p.find.as_mut().filter(|f| f.refresh) else {
+        let Some(f) = p.find.as_mut().filter(|f| f.refresh && f.error.is_none()) else {
             return;
         };
         f.refresh = false;
@@ -285,16 +298,20 @@ impl S {
         if f.pending.is_some() {
             return p.schedule_find(id, out);
         }
-        if f.error.is_none() {
-            f.reset();
-            f.retry = false;
-            f.reveal = false;
-            out.extend([Effect::RedrawShared, Effect::Rows(id, Damage::All)]);
-            self.search(id, HistoryCursor(0), out);
-        }
+        f.reset();
+        f.retry = false;
+        f.reveal = false;
+        out.extend([Effect::RedrawShared, Effect::Rows(id, Damage::All)]);
+        self.request_page(id, HistoryCursor(0), true, out);
     }
 
-    fn search(&mut self, id: PaneId, before: HistoryCursor, out: &mut Effects) {
+    pub(super) fn request_page(
+        &mut self,
+        id: PaneId,
+        before: HistoryCursor,
+        search: bool,
+        out: &mut Effects,
+    ) {
         let Some((server, session)) = self.state.pane_session(id) else {
             return;
         };
@@ -305,30 +322,37 @@ impl S {
             return;
         };
         let channel = p.live().map(|(_, c)| c);
-        let Some(f) = &mut p.find else { return };
         let request = HistoryRequest::new(before);
-        f.pending = Some(request);
-        out.push(owner.epoch(server).send(if f.options.regex {
-            Work::History {
-                pane: id,
-                session,
-                channel,
-                request,
+        let history = Work::History {
+            pane: id,
+            session,
+            channel,
+            request,
+        };
+        let work = if search {
+            let Some(f) = &mut p.find else { return };
+            f.pending = Some(request);
+            if f.options.regex {
+                history
+            } else {
+                let source = channel.map_or(SearchSource::Saved(session), SearchSource::Live);
+                let request = SearchRequest {
+                    token: request.token,
+                    before,
+                    query: f.edit.text.clone(),
+                    ignore_case: !f.options.case_sensitive,
+                };
+                Work::Search {
+                    pane: id,
+                    source,
+                    request,
+                }
             }
         } else {
-            let source = channel.map_or(SearchSource::Saved(session), SearchSource::Live);
-            let request = SearchRequest {
-                token: request.token,
-                before,
-                query: f.edit.text.clone(),
-                ignore_case: !f.options.case_sensitive,
-            };
-            Work::Search {
-                pane: id,
-                source,
-                request,
-            }
-        }));
+            p.scroll.pending = Some(request);
+            history
+        };
+        out.push(owner.epoch(server).send(work));
     }
 
     pub(super) fn page_reply(
@@ -344,41 +368,32 @@ impl S {
         let Some(pane) = self.pane_runtime.get_mut(&id).filter(|p| p.scrollable()) else {
             return;
         };
-        let pending = pane.find.as_mut().and_then(|f| Some((f.pending?, f)));
-        let (f, first, result) = match (update, pending) {
-            (
-                Update::Search {
-                    request, result, ..
-                },
-                Some((r, f)),
-            ) if !f.options.regex && request.token == r.token => (f, r.before.0 == 0, result),
-            (
-                Update::History {
-                    request, result, ..
-                },
-                Some((r, f)),
-            ) if f.options.regex && request == r => {
-                let first = r.before.0 == 0;
-                let result = result.map(|page| {
-                    if first {
-                        f.remaining = page.total_rows;
-                    }
-                    f.regex_page(page)
-                });
-                (f, first, result)
+        let update = match update {
+            Update::History {
+                request, result, ..
+            } if pane.scroll.pending == Some(request) => {
+                return self.history(id, request, result, out);
             }
-            (
-                Update::History {
-                    request, result, ..
-                },
-                _,
-            ) => return self.history(server, id, request, result, out),
+            other => other,
+        };
+        let Some(f) = &mut pane.find else { return };
+        let Some(pending) = f.pending else { return };
+        let first = pending.before.0 == 0;
+        let result = match update {
+            Update::Search {
+                request, result, ..
+            } if !f.options.regex && request.token == pending.token => result,
+            Update::History {
+                request, result, ..
+            } if f.options.regex && request == pending => {
+                result.map(|page| f.regex_page(page, first, pane.screen.as_ref()))
+            }
             _ => return,
         };
         let next = f.accept(first, result);
         let reveal = !f.matches.is_empty() && std::mem::take(&mut f.reveal);
         if let Some(next) = next {
-            self.search(id, next, out);
+            self.request_page(id, next, true, out);
         }
         out.extend([Effect::RedrawShared, Effect::Rows(id, Damage::All)]);
         if reveal {
@@ -414,21 +429,4 @@ impl S {
         }
         self.scroll_to(id, offset as f64, out);
     }
-}
-
-#[cfg(test)]
-#[allow(clippy::expect_used, reason = "Test pattern")]
-#[test]
-fn regex_uses_cell_boundaries_and_newest_first_order() {
-    let pattern = regex::Regex::new("界|a[0-9]").expect("valid regex");
-    let run = |text: &str, width| Run {
-        text: text.into(),
-        width,
-        style: muxy_protocol::Style::default(),
-    };
-    let hits = scan(&pattern, &[run("界", 2), run(" A1 a2", 6)], 42);
-    assert_eq!(
-        hits.iter().map(|m| m.start..m.end).collect::<Vec<_>>(),
-        [6..8, 0..2]
-    );
 }

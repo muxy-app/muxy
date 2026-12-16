@@ -91,7 +91,7 @@ pub(crate) struct Highlights<'a> {
     pub find: Option<&'a crate::state::find::Find>,
 }
 
-#[derive(Default, PartialEq, Clone)]
+#[derive(Default, PartialEq)]
 struct Marks {
     link: Option<Range<u16>>,
     selected: Range<u16>,
@@ -116,6 +116,7 @@ impl Appearance {
         )
     }
 
+    #[cfg(test)]
     fn row(&self, index: usize, runs: &[Run], split: bool) -> Row {
         self.highlight(index, runs, split, &Marks::default())
     }
@@ -199,7 +200,7 @@ impl Appearance {
 struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
-    selected: Vec<Marks>,
+    marks: Vec<Marks>,
     frame: Option<Frame>,
     page: Option<f64>,
     slide: slide::Slide,
@@ -223,7 +224,7 @@ impl PanePaint {
             cache: RefCell::new(Cache {
                 appearance,
                 rows: Rows::default(),
-                selected: Vec::new(),
+                marks: Vec::new(),
                 frame: None,
                 page: None,
                 slide: slide::Slide::default(),
@@ -270,18 +271,14 @@ impl PanePaint {
             {
                 cache.builds += 1;
             }
-            if *selected == Marks::default() {
-                cache.appearance.row(index, runs, false)
-            } else {
-                cache.appearance.highlight(index, runs, false, selected)
-            }
+            cache.appearance.highlight(index, runs, false, selected)
         };
-        if page.is_some() || marked || !cache.selected.is_empty() {
+        if page.is_some() || marked || !cache.marks.is_empty() {
             let (start, height, offset) =
                 page.unwrap_or((grid.history.len(), grid.rows.len(), 0.0));
             let previous = cache.page.unwrap_or_default().ceil() as usize;
             cache.page = page.map(|(_, _, offset)| offset);
-            let old_selection = std::mem::take(&mut cache.selected);
+            let old_marks = std::mem::take(&mut cache.marks);
             let back = offset.ceil() as usize;
             let old = &cache.rows.0;
             cache.rows.0 = (0..height + usize::from(offset.fract() != 0.0))
@@ -294,7 +291,7 @@ impl PanePaint {
                             Some(s.columns(row, crate::state::selection::borrowed(grid)))
                         })
                         .unwrap_or_default();
-                    let selected = Marks {
+                    let marks = Marks {
                         link: links
                             .iter()
                             .find(|(row, _)| {
@@ -304,19 +301,20 @@ impl PanePaint {
                         selected,
                         matches: find.map_or_else(Vec::new, |f| f.highlights(grid, start + i)),
                     };
-                    if marked {
-                        cache.selected.push(selected.clone());
-                    }
                     let source = (i + previous)
                         .checked_sub(back)
-                        .filter(|&j| old_selection.get(j).unwrap_or(&Marks::default()) == &selected)
+                        .filter(|&j| old_marks.get(j).unwrap_or(&Marks::default()) == &marks)
                         .and_then(|j| old.get(j));
-                    source
+                    let row = source
                         .filter(|row| {
                             row.runs.as_ref() == runs
                                 && (!row.alternating_shade || previous % 2 == back % 2)
                         })
-                        .map_or_else(|| build(i, runs, &selected), Clone::clone)
+                        .map_or_else(|| build(i, runs, &marks), Clone::clone);
+                    if marked {
+                        cache.marks.push(marks);
+                    }
+                    row
                 })
                 .collect();
         } else {
@@ -359,13 +357,13 @@ impl PanePaint {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
             cache.appearance = appearance.clone();
-            let Cache { rows, selected, .. } = &mut *cache;
+            let Cache { rows, marks, .. } = &mut *cache;
             for (i, row) in rows.0.iter_mut().enumerate() {
                 *row = appearance.highlight(
                     i,
                     &row.runs,
                     false,
-                    selected.get(i).unwrap_or(&Marks::default()),
+                    marks.get(i).unwrap_or(&Marks::default()),
                 );
             }
             #[cfg(test)]

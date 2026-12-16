@@ -1,6 +1,5 @@
 use muxy_app_core::{PaneId, terminal::HistoryRequest};
 use muxy_client::{ClientError, RunGrid};
-use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ErrorCode, HistoryCursor, HistoryPage};
 
 use super::{Effect, Effects, PaneRuntime, Reply, S, Screen, messages::Damage};
@@ -289,37 +288,19 @@ impl S {
         pane.validate_selection();
         if let Some(before) = before
             && pane.scroll.pending.is_none()
-            && let Some((server, session)) = self.state.pane_session(id)
-            && let Some(owner) = self.servers.get(&server).filter(|s| s.ready())
         {
-            let request = HistoryRequest::new(before);
-            pane.scroll.pending = Some(request);
-            let channel = pane.live().map(|(_, c)| c);
-            out.push(owner.epoch(server).send(Work::History {
-                pane: id,
-                session,
-                channel,
-                request,
-            }));
+            self.request_page(id, before, false, out);
         }
     }
 
     pub(super) fn history(
         &mut self,
-        server: muxy_app_core::ServerId,
         id: PaneId,
         request: HistoryRequest,
         result: Reply<HistoryPage>,
         out: &mut Effects,
     ) {
-        if self.state.pane_server(id) != Some(server) {
-            return;
-        }
-        let Some(pane) = self
-            .pane_runtime
-            .get_mut(&id)
-            .filter(|p| p.scrollable() && p.scroll.pending == Some(request))
-        else {
+        let Some(pane) = self.pane_runtime.get_mut(&id) else {
             return;
         };
         pane.scroll.pending = None;
