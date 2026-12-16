@@ -121,6 +121,7 @@ fn app(
         .font_smoothing(terminal::smoothing(terminal))
         .keymap(commands::keymap::build(settings, &terminal.keybindings))
         .keyboard_dispatch(KeyboardDispatch::Immediate)
+        .on_ime(state::input::ime)
         .on_focus(desktop::on_focus)
         .on_placement(desktop::on_placement)
         .on_quit_request(|d, tx| {

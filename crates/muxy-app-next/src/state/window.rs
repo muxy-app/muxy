@@ -43,6 +43,7 @@ pub(crate) struct WindowUi {
     pub(super) logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
     active: bool,
     pub(super) option: [bool; 2],
+    pub(super) composition: super::input::Composition,
     focus: Target,
     pub(super) overlay: Option<Overlay>,
     pub(super) composer: Option<Composer>,
@@ -126,6 +127,7 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
             .map_or(Target::Root, Target::Terminal);
         let current = ui.focused_pane();
         if current != previous {
+            ui.composition.cancel();
             if let Some(id) = previous {
                 s.release_keys(win, id, out);
             }

@@ -1,8 +1,105 @@
 use muxy_app_core::{PaneId, settings::OptionAsAlt};
 use muxy_protocol::{KeyAction, KeyEvent, KeyModifiers as M, Modes, TerminalInput};
-use rune::{Key, KeyEvent as Event, Mods, PhysicalKeyCode, StrokeRef, Tx};
+use rune::{Ime, Key, KeyEvent as Event, Mods, PhysicalKeyCode, StrokeRef, Tx};
 
-use super::{Effects, Quitting, S, Win, messages::SessionCmd};
+use super::{Effects, Epoch, Msg, Quitting, S, Win, effects, messages::SessionCmd};
+use crate::desktop::Desktop;
+
+#[derive(Default)]
+pub(super) enum Composition {
+    #[default]
+    Idle,
+    Marked {
+        channel: (Epoch, muxy_protocol::ChannelId),
+        text: String,
+        anchor: usize,
+    },
+    Cancelled,
+}
+
+impl Composition {
+    pub(super) fn cancel(&mut self) {
+        if matches!(self, Self::Marked { .. }) {
+            *self = Self::Cancelled;
+        }
+    }
+}
+
+impl S {
+    pub(crate) fn preedit(&self, win: Win, pane: PaneId) -> Option<(&str, &str)> {
+        let ui = self.windows.get(&win)?;
+        let Composition::Marked {
+            channel,
+            text,
+            anchor,
+        } = &ui.composition
+        else {
+            return None;
+        };
+        (ui.focused_pane() == Some(pane) && self.pane_runtime.get(&pane)?.live()? == *channel)
+            .then(|| text.split_at(*anchor))
+    }
+}
+
+pub(crate) fn ime(d: &mut Desktop, event: &Ime, tx: &mut Tx) -> bool {
+    let win = Win::Main;
+    let Some(ui) = d.model.windows.get_mut(&win) else {
+        return false;
+    };
+    let target = ui.focused_pane().and_then(|id| {
+        let channel = d.model.pane_runtime.get(&id)?.live()?;
+        (tx.focused() == Some(&format!("pane-{id}"))).then_some((id, channel))
+    });
+    let composition = &mut ui.composition;
+    match event {
+        Ime::Disabled => return matches!(std::mem::take(composition), Composition::Marked { .. }),
+        Ime::Enabled | Ime::Select(_) => return false,
+        Ime::Preedit(text, ..) if text.is_empty() => {
+            let Composition::Marked { channel, .. } = composition else {
+                return false;
+            };
+            *composition = if target.is_some_and(|(_, current)| current == *channel) {
+                Composition::Idle
+            } else {
+                Composition::Cancelled
+            };
+        }
+        Ime::Preedit(text, cursor, clauses) => {
+            let Some((_, channel)) = target else {
+                return false;
+            };
+            let caret = cursor.map_or(text.len(), |(a, b)| a.min(b));
+            let anchor = clauses
+                .iter()
+                .find(|c| c.is_target() && text.get(c.range()).is_some())
+                .map_or(caret, |c| c.range().start);
+            *composition = Composition::Marked {
+                channel,
+                text: text.clone(),
+                anchor: text.floor_char_boundary(anchor),
+            };
+        }
+        Ime::Commit(text) => {
+            let previous = std::mem::take(composition);
+            let Some((id, channel)) = target else {
+                return false;
+            };
+            let redraw = match previous {
+                Composition::Idle => false,
+                Composition::Marked { channel: owner, .. } if owner == channel => true,
+                _ => return false,
+            };
+            if text.is_empty() {
+                return redraw;
+            }
+            let msg = Msg::Session(win, SessionCmd::Bytes(id, text.as_bytes().to_vec()));
+            if !effects::dispatch(d, msg, tx) && !redraw {
+                tx.live_only();
+            }
+        }
+    }
+    true
+}
 
 pub(crate) fn option_mode(setting: OptionAsAlt) -> rune::OptionAsAlt {
     match setting {
@@ -14,7 +111,7 @@ pub(crate) fn option_mode(setting: OptionAsAlt) -> rune::OptionAsAlt {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn modifier(d: &mut crate::desktop::Desktop, ev: &Event, tx: &mut Tx) -> bool {
+pub(crate) fn modifier(d: &mut Desktop, ev: &Event, tx: &mut Tx) -> bool {
     let Key::Modifier { modifier, pressed } = ev.key else {
         return false;
     };

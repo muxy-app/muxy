@@ -186,8 +186,11 @@ fn send(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn terminal(mut host: El, pane: PaneId, win: Win, bindings: &TerminalBindings) -> El {
-    let focused =
-        move |d: &Desktop, tx: &Tx| tx.key_on_focused() && d.model.active(win) == Some(pane);
+    let accepts_keys = move |d: &Desktop, tx: &Tx| {
+        tx.key_on_focused()
+            && d.model.active(win) == Some(pane)
+            && d.model.preedit(win, pane).is_none()
+    };
     if !bindings.bindings.is_empty() {
         let custom: Vec<_> = bindings
             .bindings
@@ -201,7 +204,7 @@ pub(crate) fn terminal(mut host: El, pane: PaneId, win: Win, bindings: &Terminal
             })
             .collect();
         host = host.on_key_preview(move |d: &mut Desktop, ev, tx| {
-            focused(d, tx)
+            accepts_keys(d, tx)
                 && tx.pending_key_sequence().is_none()
                 && custom.iter().any(|(chord, id, key)| {
                     rune::StrokeRef::from_tx(ev, tx).matches(chord, tx.key_platform())
@@ -222,7 +225,7 @@ pub(crate) fn terminal(mut host: El, pane: PaneId, win: Win, bindings: &Terminal
             true
         })
         .on_key(move |d: &mut Desktop, ev, tx| {
-            focused(d, tx)
+            accepts_keys(d, tx)
                 && (default_chord(ev).is_some_and(|key| {
                     !d.model.terminal.keybindings.bindings.contains_key(&key)
                         && apply_binding(d, win, pane, &key, tx)

@@ -262,6 +262,7 @@ pub(crate) fn pane(d: &Desktop, id: PaneId, host: El, env: Env) -> El {
                 &paint.cache.borrow(),
                 frame,
                 focus,
+                d.model.preedit(win, id),
                 &d.model.terminal,
             ));
         }

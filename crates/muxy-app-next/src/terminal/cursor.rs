@@ -1,7 +1,7 @@
 use muxy_app_core::settings::TerminalSettings;
 use muxy_client::RunGrid;
 use muxy_protocol::{Cursor, CursorShape, Run};
-use rune::{El, ImePurpose, Live, el, grid};
+use rune::{El, ImePurpose, Live, el, grid, row, text};
 
 use super::{Cache, Font, Frame, Line};
 
@@ -63,6 +63,7 @@ impl Overlay {
         cache: &Cache,
         frame: Frame,
         focus: Option<&Live<f32>>,
+        preedit: Option<(&str, &str)>,
         settings: &TerminalSettings,
     ) -> El {
         let Some(c) = self.cursor else { return el() };
@@ -77,15 +78,32 @@ impl Overlay {
             .live_offset(&self.offset)
             .a11y_hidden();
         if focus.is_some() {
-            layer = layer.child(
-                el().absolute(0.0, 0.0)
-                    .size(scale.recip(), h)
-                    .ime_cursor()
-                    .ime_option_as_alt_mode(crate::state::input::option_mode(
-                        settings.macos_option_as_alt,
-                    ))
-                    .ime_purpose(ImePurpose::Terminal),
-            );
+            let anchor = el()
+                .size(scale.recip(), h)
+                .ime_cursor()
+                .ime_option_as_alt_mode(crate::state::input::option_mode(
+                    settings.macos_option_as_alt,
+                ))
+                .ime_purpose(ImePurpose::Terminal);
+            if let Some((prefix, suffix)) = preedit {
+                let (ink, background) = a.palette.style(muxy_protocol::Style::default());
+                let marked = |s: &str| {
+                    text(s.to_owned())
+                        .font(a.font.style.tracking(0.0))
+                        .color(ink)
+                        .text_decoration(text::TextDecoration::underline(0..s.len()).color(ink))
+                };
+                let mut line = row().absolute(0.0, 0.0).h(h).fill(background);
+                if !prefix.is_empty() {
+                    line = line.child(marked(prefix));
+                }
+                line = line.child(anchor.fill(ink));
+                if !suffix.is_empty() {
+                    line = line.child(marked(suffix));
+                }
+                return layer.child(line);
+            }
+            layer = layer.child(anchor.absolute(0.0, 0.0));
         }
         if !c.visible {
             return layer;

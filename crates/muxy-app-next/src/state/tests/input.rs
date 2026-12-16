@@ -1,14 +1,24 @@
 use muxy_protocol::{KeyAction, KeyEvent as SentKey, TerminalInput};
 use muxy_terminal::Terminal;
-use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode as Code};
+use rune::{Clause, Env, Ime, Key, KeyEvent, Mods, PhysicalKeyCode as Code};
 
 use super::*;
 use crate::test_support::Headless;
 use KeyAction::{Press, Release, Repeat};
 
 fn focused() -> Headless {
+    with_bindings("")
+}
+
+fn with_bindings(config: &str) -> Headless {
     let (state, pane) = terminal();
     let mut h = ready(state, &[42]);
+    if !config.is_empty() {
+        let path = h.profile.path().join("terminal.toml");
+        std::fs::write(&path, config).expect("bindings");
+        h.desktop.model.terminal =
+            muxy_app_core::settings::TerminalSettings::load_native(&path).expect("terminal");
+    }
     h.session(viewport(pane));
     let mut reply = attached(pane, session(42), 1, false);
     if let Update::Attached { attachment, .. } = &mut reply {
@@ -32,7 +42,12 @@ fn writes(h: &Headless) -> Vec<Work> {
             matches!(
                 w,
                 Work::Input(..)
-                    | Work::TerminalInput(_, TerminalInput::Key(_) | TerminalInput::ClearScreen)
+                    | Work::TerminalInput(
+                        _,
+                        TerminalInput::Key(_)
+                            | TerminalInput::ClearScreen
+                            | TerminalInput::Paste(_)
+                    )
             )
         })
         .collect()
@@ -58,6 +73,96 @@ fn tap(h: &mut Headless, key: Key, mods: Mods) {
     h.frame(Duration::ZERO);
     h.rt.key_up(event(key, mods));
     h.frame(Duration::ZERO);
+}
+
+#[test]
+fn composition_suppresses_bindings_and_keys_until_cancelled() {
+    let mut h = with_bindings("keybindings = ['ctrl+y=text:override']");
+    let chord = muxy_core::shortcuts::ShortcutId::NewTab.definition().keys[0];
+    let mods = crate::commands::keymap::menu_shortcut(chord)
+        .expect("shortcut")
+        .modifiers();
+    let pane = active(&h.rt.state.model.state);
+    h.rt.ime(Ime::Preedit("に".into(), None, vec![]));
+    tap(&mut h, Key::Command('y'), Mods::CTRL);
+    tap(&mut h, Key::Command('t'), mods);
+    tap(&mut h, Key::Left, Mods::CMD);
+    tap(&mut h, Key::Up, Mods::NONE);
+    tap(&mut h, Key::Enter, Mods::NONE);
+    assert_eq!(active(&h.rt.state.model.state), pane);
+    h.rt.ime(Ime::Preedit(String::new(), None, vec![]));
+    h.rt.finish_composition();
+    h.frame(Duration::ZERO);
+    assert!(writes(&h).is_empty());
+    tap(&mut h, Key::Command('y'), Mods::CTRL);
+    assert!(matches!(&writes(&h)[..], [Work::Input(_, bytes)] if bytes == b"override"));
+}
+
+#[test]
+fn composition_commits_once_without_a_key_or_paste() {
+    let mut h = focused();
+    for clear in [true, false] {
+        h.rt.ime(Ime::Preedit("😀に".into(), None, vec![]));
+        if clear {
+            h.rt.ime(Ime::Preedit(String::new(), None, vec![]));
+        }
+        h.rt.ime(Ime::Commit("😀日本".into()));
+        h.rt.finish_composition();
+        h.rt.key_up(Key::Enter.into());
+        h.frame(Duration::ZERO);
+        assert!(
+            matches!(&writes(&h)[..], [Work::Input(ChannelId(1), bytes)] if bytes == "😀日本".as_bytes())
+        );
+    }
+}
+
+#[test]
+fn hidden_cursor_anchors_the_active_clause_only_in_the_focused_pane() {
+    let (mut h, left, _) = attached_split();
+    let mut frame = row_frame(7, 0, "input");
+    frame.cursor.visible = false;
+    frame.cursor.col = 5;
+    h.event(
+        LOCAL,
+        ClientEvent::Frame {
+            channel: ChannelId(2),
+            frame,
+        },
+    );
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
+    h.rt.window_focus(true);
+    for _ in 0..3 {
+        h.frame(Duration::ZERO);
+    }
+    let anchor = |h: &Headless| h.rt.ime_area().expect("IME anchor")[0];
+    let start = anchor(&h);
+    let text = "😀日本語";
+    let end = Some((text.len(), text.len()));
+    h.rt.ime(Ime::Preedit(text.into(), end, vec![]));
+    h.frame(Duration::ZERO);
+    let last = anchor(&h);
+    h.rt.ime(Ime::Preedit(
+        text.into(),
+        end,
+        vec![Clause::new(4..10).target()],
+    ));
+    h.frame(Duration::ZERO);
+    assert!(start < anchor(&h) && anchor(&h) < last);
+    let clause = anchor(&h);
+    h.rt.ime(Ime::Preedit(text.into(), Some((4, 10)), vec![]));
+    h.frame(Duration::ZERO);
+    assert_eq!(h.rt.ime_area().map(|r| r[0]), Some(clause));
+    h.post(Msg::Tab(Win::Main, TabCmd::Focus(left)));
+    h.frame(Duration::ZERO);
+    h.frame(Duration::ZERO);
+    assert!(anchor(&h) < start);
+    h.rt.ime(Ime::Preedit(String::new(), None, vec![]));
+    h.rt.ime(Ime::Commit(text.into()));
+    h.frame(Duration::ZERO);
+    assert!(writes(&h).is_empty());
+    h.rt.window_focus(false);
+    h.frame(Duration::ZERO);
+    assert!(h.rt.ime_area().is_none());
 }
 
 #[test]
