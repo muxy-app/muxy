@@ -205,7 +205,9 @@ impl S {
                 Ok(json!({"reloaded": true}))
             }
             Err(error) => {
-                self.problems.configure(Some(error.clone()));
+                self.problems.configure(Some(
+                    tr!("Could not reload configuration: %@", &error).into_owned(),
+                ));
                 Err(error)
             }
         };

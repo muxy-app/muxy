@@ -90,21 +90,35 @@ impl Toast {
         let c = k.c;
         let m = k.ext::<Metrics>();
         let problem = matches!(self.status, Status::Warning | Status::Danger);
-        let (icon, ink) = match self.status {
-            Status::Warning => (Icon::TriangleAlert, c.warning.icon),
-            Status::Danger => (Icon::OctagonX, c.danger.icon),
-            _ => (Icon::Check, c.success.icon),
+        let (icon, symbol, ink) = match self.status {
+            Status::Warning => (
+                Icon::TriangleAlert,
+                "exclamationmark.triangle.fill",
+                c.warning.icon,
+            ),
+            Status::Danger => (Icon::OctagonX, "xmark.octagon.fill", c.danger.icon),
+            _ => (Icon::CircleCheck, "checkmark.circle.fill", c.success.icon),
         };
-        let mut copy = col().shrink().gap(m.space_2()).max_w(m.toast_text()).child(
-            text(&self.title)
-                .font(if problem { k.ty.body_medium } else { k.ty.body })
-                .color(c.text_base)
-                .wrap_anywhere()
-                .max_lines(if problem { 3 } else { 1 }),
-        );
+        let width = if problem {
+            m.toast_problem()
+        } else {
+            m.toast_text()
+        };
+        let mut copy = col()
+            .shrink()
+            .min_w(0.0)
+            .gap(m.space_2())
+            .max_w(width)
+            .child(
+                text(self.title.replace(['\r', '\n'], " "))
+                    .font(m.popover_text(k.ty.body))
+                    .color(c.text_base)
+                    .wrap()
+                    .max_lines(if problem { 3 } else { 1 }),
+            );
         if !self.message.is_empty() {
             let body = text(&self.message)
-                .font(k.caption())
+                .font(m.popover_text(k.caption()))
                 .color(c.text_muted)
                 .wrap_anywhere();
             copy.push_child(if problem {
@@ -117,24 +131,19 @@ impl Toast {
                 body.max_lines(2)
             });
         }
-        let glyph = if problem {
-            icon.sized(m.icon_sm(), ink)
+        let glyph = icon.symbol_glyph(symbol, m.icon_sm(), ink);
+        let card = if problem || !self.message.is_empty() {
+            row().items_start()
         } else {
-            row()
-                .size(m.icon_sm(), m.icon_sm())
-                .radius(m.radius_full())
-                .fill(ink)
-                .center()
-                .child(icon.sized(m.icon_xs(), c.bg_base))
+            row().center_y()
         };
-        let card = row()
+        let card = card
             .role(if self.status == Status::Danger {
                 "alert"
             } else {
                 "status"
             })
             .label(&self.title)
-            .center_y()
             .max_w_full()
             .px(m.space_14() + m.stroke())
             .py(m.space_8() + m.stroke())
@@ -144,9 +153,7 @@ impl Toast {
             .child(copy)
             .transition(Transition::offset(0.0, -m.space_12()).combined(Transition::opacity()));
         if problem {
-            card.radius(k.radius.lg)
-                .max_w(m.toast_problem())
-                .border(m.stroke(), ink)
+            card.radius(k.radius.lg).border(m.stroke(), ink)
         } else {
             card.radius(m.radius_full())
                 .border(m.stroke(), c.border_base)
@@ -199,10 +206,7 @@ impl<S: 'static> OverlayStack<'_, S> {
                 let key = entry.key.clone();
                 let dismiss = dismiss.clone();
                 surface.push_child(
-                    Button::icon_only(ButtonKind::Ghost, Icon::X, tr!("Dismiss"))
-                        .size(Size::Compact)
-                        .build(k)
-                        .size(m.control_small(), m.control_small())
+                    Button::toolbar(k, Icon::X, tr!("Dismiss"), m.control_small(), m.icon_sm())
                         .key(format!("dismiss-{key}"))
                         .tab_always(true)
                         .press_on_return()

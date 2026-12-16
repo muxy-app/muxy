@@ -181,6 +181,16 @@ impl Icon {
     pub fn glyph(self, points: f32, color: Color) -> El {
         #[cfg(target_os = "macos")]
         if let Some(name) = self.symbol() {
+            return self.symbol_glyph(name, points, color);
+        }
+        self.sized(points, color)
+    }
+
+    pub(crate) fn symbol_glyph(self, name: &'static str, points: f32, color: Color) -> El {
+        #[cfg(not(target_os = "macos"))]
+        let _ = name;
+        #[cfg(target_os = "macos")]
+        {
             type Cache = std::collections::HashMap<(&'static str, u32), Option<rune::Pixels>>;
             thread_local! { static CACHE: std::cell::RefCell<Cache> = std::cell::RefCell::default(); }
             let image = CACHE.with_borrow_mut(|cache| {

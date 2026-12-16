@@ -49,7 +49,10 @@ impl Problems {
 
     pub(crate) fn sync(&mut self, runner: &mut Runner, tx: &mut Tx) -> bool {
         let problem = self.problem().map(|(status, text)| {
-            let (title, body) = text.trim().split_once('\n').unwrap_or((text, ""));
+            let (title, body) = match status {
+                Status::Danger => text.trim().split_once('\n').unwrap_or((text, "")),
+                _ => (text, ""),
+            };
             (status, title, body.trim())
         });
         let visible = self
