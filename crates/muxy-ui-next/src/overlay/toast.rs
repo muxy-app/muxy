@@ -84,11 +84,11 @@ impl Toast {
         let (icon, ink) = match self.status {
             Status::Warning => (Icon::TriangleAlert, c.warning.icon),
             Status::Danger => (Icon::OctagonX, c.danger.icon),
-            _ => (Icon::Check, c.success.icon),
+            _ => (Icon::CircleCheck, c.success.icon),
         };
         let mut copy = col().shrink().gap(m.space_2()).max_w(m.toast_text()).child(
             text(&self.title)
-                .font(k.ty.body_medium)
+                .font(if problem { k.ty.body_medium } else { k.ty.body })
                 .color(c.text_base)
                 .wrap_anywhere()
                 .max_lines(if problem { 3 } else { 1 }),
