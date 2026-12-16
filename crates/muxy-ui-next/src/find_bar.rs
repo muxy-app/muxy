@@ -91,7 +91,7 @@ impl FindBar<'_> {
             ));
         if let Some(options) = self.options {
             for (text, name, checked, action) in [
-                ("Aa", tr!("Ignore Case"), !options.case_sensitive, Case),
+                ("Aa", tr!("Match Case"), options.case_sensitive, Case),
                 (".*", tr!("Regex"), options.regex, Regex),
             ] {
                 let button = Button::new(Ghost, text)

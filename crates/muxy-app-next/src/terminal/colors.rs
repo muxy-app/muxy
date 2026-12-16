@@ -10,6 +10,7 @@ pub(super) struct Palette {
     cursor: CellColor,
     text: CellColor,
     selection: [CellColor; 2],
+    tint_selection: bool,
     colors: [Color; 256],
     bold_is_bright: bool,
     minimum: f32,
@@ -53,6 +54,8 @@ impl Palette {
                 scheme.cursor_text,
                 CellColor::Rgb(background),
             ),
+            tint_selection: options.selection_background.is_none()
+                && scheme.selection_background.is_none(),
             selection: [
                 cell(
                     options.selection_foreground,
@@ -62,7 +65,7 @@ impl Palette {
                 cell(
                     options.selection_background,
                     scheme.selection_background,
-                    CellColor::Rgb(background.mix(colors[4], terminal::SELECTION)),
+                    CellColor::Background,
                 ),
             ],
             colors,
@@ -76,7 +79,11 @@ impl Palette {
     }
 
     pub(super) fn selected(&self, style: Style) -> [Color; 2] {
-        self.pair(style, self.selection)
+        let [fg, mut bg] = self.pair(style, self.selection);
+        if self.tint_selection {
+            bg = terminal::selection(bg, self.colors[4]);
+        }
+        [fg, bg]
     }
 
     fn pair(&self, style: Style, pair: [CellColor; 2]) -> [Color; 2] {

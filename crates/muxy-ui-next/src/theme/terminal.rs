@@ -4,9 +4,21 @@ use super::contrast::rgb8;
 
 pub const BLINK: std::time::Duration = std::time::Duration::from_millis(530);
 pub const SEARCH: [f32; 2] = [0.25, 0.65];
-pub const SELECTION: f32 = 0.35;
+const SELECTION: f32 = 0.35;
 pub const FAINT: f32 = 0.5;
 pub const BOLD: f32 = 700.0;
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn selection(bg: Color, accent: Color) -> Color {
+    let channel = |a, b| {
+        ((srgb_encode(a) * (1.0 - SELECTION) + srgb_encode(b) * SELECTION) * 255.0).round() as u8
+    };
+    Color::srgb_u8(
+        channel(bg.r, accent.r),
+        channel(bg.g, accent.g),
+        channel(bg.b, accent.b),
+    )
+}
 
 pub fn text(size: f32) -> TextStyle {
     TextStyle::new(size, 400.0)
