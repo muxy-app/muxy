@@ -116,7 +116,7 @@ fn app(
     let app = App::new(spec)
         .window_options(
             WindowOptions::default()
-                .transparent(!cfg!(windows))
+                .transparent(terminal::transparent(terminal))
                 .min_size(MIN_WINDOW_SIZE),
         )
         .titlebar(metrics.titlebar(1.0))

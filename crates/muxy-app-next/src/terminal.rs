@@ -42,6 +42,14 @@ pub(crate) fn smoothing(settings: &TerminalSettings) -> rune::FontSmoothing {
     }
 }
 
+pub(crate) fn transparent(settings: &TerminalSettings) -> bool {
+    if cfg!(target_os = "macos") {
+        settings.options.background_opacity.is_some_and(|a| a < 1.0)
+    } else {
+        !cfg!(windows)
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct WindowStyle(RefCell<Vec<Rc<Appearance>>>);
 

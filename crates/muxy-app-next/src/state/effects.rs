@@ -226,6 +226,21 @@ impl Runner {
         Msg::Stored(candidate, then, result)
     }
 
+    fn refresh_bindings(&self, model: &S, tx: &mut Tx) -> Option<Msg> {
+        tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
+        tx.set_keymap(crate::commands::keymap::build(
+            &model.settings,
+            &model.terminal.keybindings,
+        ));
+        #[cfg(target_os = "macos")]
+        {
+            tx.set_window_transparent(crate::terminal::transparent(&model.terminal));
+            self.refresh_menu(model)
+        }
+        #[cfg(not(target_os = "macos"))]
+        None
+    }
+
     #[cfg(target_os = "macos")]
     fn refresh_menu(&self, model: &S) -> Option<Msg> {
         if rune::is_headless() {
@@ -368,15 +383,7 @@ impl Runner {
             Effect::Reload(call) => {
                 return Some(Msg::Reloaded(call, super::socket::load(&self.state_path)));
             }
-            Effect::RefreshBindings => {
-                tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
-                tx.set_keymap(crate::commands::keymap::build(
-                    &model.settings,
-                    &model.terminal.keybindings,
-                ));
-                #[cfg(target_os = "macos")]
-                return self.refresh_menu(model);
-            }
+            Effect::RefreshBindings => return self.refresh_bindings(model, tx),
             Effect::Raise => self.raise(),
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
