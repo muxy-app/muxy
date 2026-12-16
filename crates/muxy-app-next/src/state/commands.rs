@@ -60,6 +60,25 @@ impl S {
                         );
                     }
                 }
+                Some(id @ (Id::NavigateBack | Id::NavigateForward)) => {
+                    self.go(id == Id::NavigateForward, out)
+                }
+                Some(Id::OpenProjectInDefaultApp) => self.launch(None, out),
+                Some(id @ (Id::ToggleTopBarButtons | Id::ToggleStatusBar)) => {
+                    self.toggle_bar(Some(id), out)
+                }
+                Some(
+                    Id::ToggleAgentsPanel
+                    | Id::ToggleAgentSessions
+                    | Id::OpenSettings
+                    | Id::ManageExtensions
+                    | Id::CreateExtension
+                    | Id::ShowServers
+                    | Id::NewBrowserTab
+                    | Id::ExistingTerminals
+                    | Id::ApplyLayout
+                    | Id::CheckForUpdates,
+                ) => out.push(Msg::Route(command.title().into_owned()).dispatch()),
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
                 Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),

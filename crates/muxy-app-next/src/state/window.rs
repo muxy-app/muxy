@@ -45,6 +45,8 @@ pub(crate) struct WindowUi {
     pub(crate) tab_menu: muxy_ui_next::MenuState,
     pub(crate) tab_dialog: DialogState<Desktop>,
     pub(super) presented_tab: Option<DialogId>,
+    pub(crate) route: DialogState<Desktop>,
+    pub(crate) apps: muxy_ui_next::MenuState,
     pub(crate) background: DialogState<Desktop>,
     pub(crate) popup: Option<rune::PopupMenuRequest>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],
@@ -117,6 +119,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
             }
             return Changed::Focus;
         }
+        WindowCmd::DismissRoute => return Changed::Focus,
         WindowCmd::Close => {
             s.windows.remove(&win);
             out.extend([Effect::save(), Effect::RedrawShared]);
@@ -198,7 +201,7 @@ impl WindowUi {
         self.modal() || self.composer == Some(Composer::Floating)
     }
     pub(super) fn hides_overlay_webviews(&self) -> bool {
-        self.background.is_open() || !self.prompts.is_empty()
+        self.route.is_open() || self.background.is_open() || !self.prompts.is_empty()
     }
     pub(super) fn hides_spinners(&self) -> bool {
         self.overlay == Some(Overlay::Unmarked) || self.composer == Some(Composer::Floating)

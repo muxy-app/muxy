@@ -31,7 +31,11 @@ fn icon(k: &Kit, icon: Icon, name: impl Into<String>) -> El {
     Button::icon_only(ButtonKind::Ghost, icon, name).build(k)
 }
 
-fn appearance<'a>(s: &'a S, k: &Kit, cx: &Cx<Desktop>) -> impl std::hash::Hash + use<'a> {
+pub(super) fn appearance<'a>(
+    s: &'a S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+) -> impl std::hash::Hash + use<'a> {
     (
         s.settings.appearance.theme(cx.system_dark()),
         k.ext::<Metrics>().multiplier().to_bits(),
@@ -39,13 +43,6 @@ fn appearance<'a>(s: &'a S, k: &Kit, cx: &Cx<Desktop>) -> impl std::hash::Hash +
             .as_ref()
             .map(std::sync::Arc::as_ptr),
     )
-}
-
-pub(super) fn toggle(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
-    memo("toggle-sidebar", appearance(s, k, cx), || {
-        icon(k, Icon::PanelLeft, tr!("Toggle Sidebar"))
-            .on_press(|d: &mut Desktop, tx: &mut Tx| act(d, Action::Toggle, tx))
-    })
 }
 
 fn width(s: &S, m: Metrics) -> f32 {

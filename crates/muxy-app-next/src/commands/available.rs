@@ -90,7 +90,10 @@ impl Command {
             }
             I::ToggleFloatingTerminals => s.state.floating_tabs().next().is_some(),
             I::NewBrowserTab => present && s.browser_enabled(),
-            I::NavigateBack | I::NavigateForward | I::OpenProjectInDefaultApp => false,
+            I::NavigateBack | I::NavigateForward => {
+                s.history_step(id == I::NavigateForward).is_some()
+            }
+            I::OpenProjectInDefaultApp => s.project_app().is_some(),
             I::SwitchWorkspace => !s.state.workspaces().is_empty(),
             I::ResetTabTitle => tab.is_some_and(|t| t.custom_title.is_some()),
             I::ToggleTabPin | I::NewTabToTheLeft | I::NewTabToTheRight => listed,
@@ -134,7 +137,7 @@ impl S {
             })
     }
 
-    fn browser_enabled(&self) -> bool {
+    pub(crate) fn browser_enabled(&self) -> bool {
         self.settings.browser.enabled && self.capabilities.supports(Feature::BrowserPanes)
     }
 

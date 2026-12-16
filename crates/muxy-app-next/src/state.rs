@@ -3,6 +3,7 @@ pub(crate) mod activity;
 mod adoption;
 mod attach;
 mod catalog;
+mod chrome;
 mod close;
 mod close_check;
 mod commands;
@@ -55,6 +56,9 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
+    history: crate::navigation::Navigation,
+    pub(crate) apps: Vec<muxy_desktop_core::opener::ProjectApp>,
+    pub(crate) app_icons: HashMap<String, rune::Pixels>,
     icons: project_icons::Icons,
     pub(crate) sidebar: sidebar::Sidebar,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
@@ -160,6 +164,9 @@ impl S {
         let model = Self {
             state: boot.state,
             settings: boot.settings,
+            history: crate::navigation::Navigation::default(),
+            apps: Vec::new(),
+            app_icons: HashMap::new(),
             icons: project_icons::Icons::default(),
             sidebar: sidebar::Sidebar::default(),
             capabilities: crate::commands::backends(),
@@ -203,6 +210,9 @@ impl S {
             ui.prompts.retain(|(key, _)| Some(*key) != r.dialog);
         }
         self.settle_selection(out);
+        if let Some(location) = self.location() {
+            self.history.record(location);
+        }
         self.sync_icons(out);
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
@@ -293,6 +303,7 @@ fn changes_focus(msg: &Msg) -> bool {
     matches!(
         msg,
         Msg::Start
+            | Msg::Route(_)
             | Msg::Sidebar(_)
             | Msg::Project(..)
             | Msg::Answer(..)
@@ -318,6 +329,13 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             out.push(Effect::save());
             out.push(Effect::diagnostics_timer());
             s.start_servers(out);
+        }
+        Msg::Route(name) => s.placeholder(name, out),
+        Msg::Launch(app) => s.launch(Some(app), out),
+        Msg::DefaultApp(app) => s.settings.openers.project_target = Some(app),
+        Msg::LaunchFailed(error) => {
+            s.apps.retain(|a| a.is_file_manager() || a.path.exists());
+            s.fail(tr!("Could not open project: %@", error), out);
         }
         Msg::Request(incoming) => s.request(incoming, out),
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
@@ -420,6 +438,19 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             out.push(Effect::shown(incoming, pane));
         }
         Then::Changed => s.sync_visible(out),
+        Then::Navigate(index) => {
+            let held = s.history.hold();
+            let connect = s
+                .state
+                .current_project()
+                .map(|p| p.server_id)
+                .filter(|id| !id.is_local());
+            s.project_saved(&previous, connect, out);
+            s.history.release(held);
+            if let Some(location) = s.location() {
+                s.history.arrive(index, location);
+            }
+        }
         Then::Project(connect) => s.project_saved(&previous, connect, out),
         Then::Removed(id) => {
             s.project_saved(&previous, None, out);

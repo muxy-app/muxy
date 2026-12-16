@@ -6,6 +6,7 @@ macro_rules! sent {
     };
 }
 
+mod chrome;
 mod commands;
 mod detach;
 mod find;

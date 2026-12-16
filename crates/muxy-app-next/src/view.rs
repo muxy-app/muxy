@@ -5,6 +5,7 @@ mod splits;
 mod status_bar;
 mod tab_menu;
 mod tab_strip;
+mod titlebar;
 
 use muxy_app_core::{PaneContent, PaneId, ProjectStatus, ServerId, Tab};
 use muxy_protocol::SessionStatus;
@@ -30,7 +31,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let dark = cx.system_dark();
     let scheme = ColorScheme::named(a.theme(dark), dark);
     let k = &scheme.kit(m);
-    let mut root = motion::root(row(), cx, false)
+    let mut root = motion::root(col(), cx, false)
         .key(crate::desktop::MAIN)
         .w_full()
         .h_full();
@@ -43,24 +44,24 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let insets = cx.chrome_insets();
     let mut stack = OverlayStack::new(k, cx);
     let (width, panel) = sidebar::build(&d.model, k, cx, &mut stack);
-    root = root.child(col().w(width).h_full().fill(k.c.bg_base).window_drag());
     let header = row()
         .key("titlebar")
         .fill(k.c.bg_base)
         .window_drag()
         .w_full()
         .h(m.control_large())
-        .pl((insets.leading + m.space_12() - width).max(0.0))
         .pr(insets.trailing)
         .items_center()
-        .child(sidebar::toggle(&d.model, k, cx))
-        .child(tab_strip::build(&d.model, k, cx, None, &mut stack));
-    let mut body = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .child(header)
-        .child(Divider::horizontal().build(k));
+        .child(titlebar::navigation(&d.model, k, cx, width))
+        .child(
+            tab_strip::build(&d.model, k, cx, None, &mut stack)
+                .min_w(0.0)
+                .grow(1.0)
+                .flex_basis(0.0),
+        )
+        .child(titlebar::actions(&d.model, k, width, &mut stack));
+    root = root.child(header).child(Divider::horizontal().build(k));
+    let mut body = col().grow(1.0).min_w(0.0).flex_basis(0.0).ml(width);
     let problems = &d.model.problems;
     for message in [&problems.configuration, &problems.error]
         .into_iter()
@@ -97,6 +98,12 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
                 d.model.windows.entry(Win::Main).or_default().popup = None;
             });
         }
+        stack.dialog(
+            "placeholder",
+            &ui.route,
+            |d| &mut d.model.windows.entry(Win::Main).or_default().route,
+            None,
+        );
         stack.dialog(
             "tab-dialog",
             &ui.tab_dialog,

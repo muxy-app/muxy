@@ -6,6 +6,8 @@ mod commands;
 mod console;
 mod desktop;
 mod launch;
+#[path = "../../muxy-app/src/navigation.rs"]
+mod navigation;
 mod state;
 mod terminal;
 #[cfg(any(test, feature = "tooling"))]

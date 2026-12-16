@@ -1,0 +1,110 @@
+use super::*;
+use crate::test_support::Headless;
+use muxy_core::shortcuts::ShortcutId as Id;
+use muxy_desktop_core::opener::ProjectApp;
+
+fn show(mut h: Harness) -> Headless {
+    h.desktop.model.apps = ["com.apple.finder", "Zed", "Code"]
+        .map(|id| ProjectApp {
+            id: id.into(),
+            name: id.into(),
+            path: h.profile.path().join(id),
+        })
+        .into();
+    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    h.rt.window_focus(true);
+    for _ in 0..3 {
+        h.frame(Duration::ZERO);
+    }
+    h
+}
+
+fn click(h: &mut Headless, key: &str) {
+    h.click(key);
+    h.frame(Duration::from_millis(350));
+}
+
+fn command(h: &mut Headless, id: Id) {
+    let c = crate::commands::all()
+        .find(|c| c.shortcut == Some(id))
+        .expect("command");
+    h.post(c.message(Win::Main));
+    h.frame(Duration::ZERO);
+}
+
+#[test]
+fn the_launcher_persists_only_explicit_choices_and_keeps_working_when_hidden() {
+    let mut h = show(Harness::new(stub_boot(terminal().0)));
+    let dir =
+        h.rt.state
+            .model
+            .state
+            .current_project()
+            .expect("project")
+            .directory
+            .clone();
+    click(&mut h, "open-in-ide-primary");
+    assert_eq!(
+        h.rt.state.runner.project_launches,
+        [(dir.clone(), "Zed".into())]
+    );
+    assert!(h.rt.state.model.settings.openers.project_target.is_none());
+    click(&mut h, "open-in-ide-menu");
+    click(&mut h, "Code");
+    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let saved = muxy_app_core::settings::Settings::load(&path).expect("settings");
+    assert_eq!(saved.openers.project_target.as_deref(), Some("Code"));
+    command(&mut h, Id::ToggleTopBarButtons);
+    assert!(h.rt.find("open-in-ide-primary").is_none());
+    command(&mut h, Id::OpenProjectInDefaultApp);
+    assert_eq!(
+        &h.rt.state.runner.project_launches[1..],
+        [(dir.clone(), "Code".into()), (dir, "Code".into())]
+    );
+}
+
+#[test]
+fn a_failed_preference_write_still_launches_and_missing_editors_are_forgotten() {
+    let h = Harness::new(stub_boot(terminal().0));
+    let path = h.profile.path().join("settings.toml");
+    if path.exists() {
+        std::fs::remove_file(&path).expect("clear");
+    }
+    std::fs::create_dir(&path).expect("block");
+    let mut h = show(h);
+    h.post(Msg::Launch("Code".into()));
+    h.frame(Duration::ZERO);
+    let d = &mut h.rt.state;
+    assert_eq!(d.runner.project_launches[0].1, "Code");
+    assert!(d.model.settings.openers.project_target.is_none());
+    assert!(d.model.problems.error.is_some());
+    d.model.apps[2].path = path;
+    h.post(Msg::LaunchFailed("uninstalled".into()));
+    h.frame(Duration::ZERO);
+    assert_eq!(
+        h.rt.state.model.project_app().expect("remaining").id,
+        "Code"
+    );
+}
+
+#[test]
+fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
+    let remote = ServerId::new();
+    let (page, id) = remote_catalog();
+    let (mut state, pane) = terminal();
+    state.apply_catalog(remote, &page).expect("remote");
+    let mut h = show(Harness::new(remote_boot(state, vec![entry(remote)])));
+    h.post(Msg::Project(Win::Main, ProjectCmd::Select(id)));
+    h.frame(Duration::ZERO);
+    h.post(Msg::Launch("Code".into()));
+    command(&mut h, Id::OpenProjectInDefaultApp);
+    assert!(h.rt.state.runner.project_launches.is_empty());
+    assert!(h.rt.find("open-in-ide-menu").is_none());
+    h.rt.state.runner.fail_next_save = true;
+    click(&mut h, "nav-back");
+    assert_eq!(h.rt.state.model.state.current_project_id(), Some(id));
+    click(&mut h, "nav-back");
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
+    click(&mut h, "nav-forward");
+    assert_eq!(h.rt.state.model.state.current_project_id(), Some(id));
+}

@@ -305,10 +305,11 @@ impl S {
         }
         let available = |p: &Project| self.server_shown(p.server_id) && self.state.is_listed(p);
         if self.state.current_project().is_none_or(|p| !available(p)) {
-            let target = previous
-                .worktree_recent
-                .iter()
-                .copied()
+            let target = self
+                .history
+                .recent()
+                .map(|l| l.project)
+                .chain(previous.worktree_recent.iter().copied())
                 .find(|id| {
                     self.state.project(*id).is_some_and(|p| {
                         available(p)

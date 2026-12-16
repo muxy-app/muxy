@@ -38,6 +38,8 @@ pub(crate) struct Runner {
     #[cfg(test)]
     pub(crate) raises: usize,
     #[cfg(test)]
+    pub(super) project_launches: Vec<(PathBuf, String)>,
+    #[cfg(test)]
     pub(super) links: Vec<OpenRequest>,
     #[cfg(test)]
     pub(crate) fail_next_save: bool,
@@ -80,6 +82,8 @@ impl Runner {
             launches: None,
             #[cfg(test)]
             raises: 0,
+            #[cfg(test)]
+            project_launches: Vec::new(),
             #[cfg(test)]
             links: Vec::new(),
             #[cfg(test)]
@@ -350,6 +354,31 @@ impl Runner {
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
             Effect::ToggleFullScreen => tx.toggle_full_screen(),
+            Effect::DefaultApp(app) => {
+                let mut next = model.settings.clone();
+                next.openers.project_target = Some(app.clone());
+                return Some(
+                    match next.save_openers(&self.state_path.with_file_name("settings.toml")) {
+                        Ok(()) => Msg::DefaultApp(app),
+                        Err(e) => Msg::EditFailed(super::EditError::Change(
+                            tr!("Could not save the default app: %@", e.to_string()).into_owned(),
+                        )),
+                    },
+                );
+            }
+            Effect::Launch(path, app) => {
+                if cfg!(test) || rune::is_headless() {
+                    #[cfg(test)]
+                    self.project_launches.push((path, app));
+                    return None;
+                }
+                let handle = self.handle.clone()?;
+                return opened(rune::task::spawn_background("open-project", move || {
+                    if let Err(e) = muxy_desktop_core::opener::open_project(&path, &app) {
+                        crate::desktop::post(&handle, Msg::LaunchFailed(e.to_string()));
+                    }
+                }));
+            }
             Effect::OpenLoginItems => {
                 let url = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
                 return opened(tx.open_url(url));

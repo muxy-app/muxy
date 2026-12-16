@@ -44,6 +44,22 @@ impl Desktop {
         };
         if let Some(handle) = handle {
             desktop.runner.handle = Some(handle.clone());
+            let found = handle.clone();
+            let _ = rune::task::spawn_background("project-apps", move || {
+                let apps = muxy_desktop_core::opener::project_apps();
+                #[cfg(target_os = "macos")]
+                let icons = apps
+                    .iter()
+                    .filter_map(|a| Some((a.id.clone(), muxy_ui_next::application_icon(&a.path)?)))
+                    .collect();
+                found.update(move |d, _| {
+                    d.model.apps = apps;
+                    #[cfg(target_os = "macos")]
+                    {
+                        d.model.app_icons = icons;
+                    }
+                });
+            });
             handle.update(|d, tx| dispatch(d, Msg::Start, tx));
             desktop.runner.bridge = Some(Bridge::start(
                 updates,

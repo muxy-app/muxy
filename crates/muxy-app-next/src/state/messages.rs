@@ -19,6 +19,10 @@ pub(crate) struct Epoch {
 
 pub(crate) enum Msg {
     Start,
+    Route(String),
+    Launch(String),
+    DefaultApp(String),
+    LaunchFailed(String),
     Request(Call),
     Reloaded(Option<Call>, super::socket::Reload),
     Open(
@@ -83,6 +87,7 @@ pub(crate) enum WindowCmd {
     Activate(bool),
     Bounds(WindowBounds),
     BackgroundAnswer(bool),
+    DismissRoute,
     Close,
 }
 
@@ -126,6 +131,8 @@ pub(super) enum Effect {
     PastePrimary(PaneId, Epoch, ChannelId),
     Reveal(PathBuf),
     OpenLoginItems,
+    Launch(PathBuf, String),
+    DefaultApp(String),
     #[cfg(target_os = "macos")]
     Visibility(muxy_core::shortcuts::ShortcutId),
     Reload(Option<Call>),
@@ -162,6 +169,7 @@ pub(crate) enum Then {
     Catalog(Epoch, muxy_app_core::LocalCatalog, Option<ServerId>),
     Restored(Epoch, Box<muxy_app_core::restore::RestorePlan>),
     Changed,
+    Navigate(usize),
     Project(Option<ServerId>),
     Removed(ServerId),
     Import(Box<Settings>, Box<Settings>),
