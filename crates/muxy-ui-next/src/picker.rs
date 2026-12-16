@@ -483,6 +483,14 @@ pub struct PickerLayout {
 }
 
 impl PickerLayout {
+    fn highlight(self, k: &Kit) -> rune::Color {
+        if self.popover {
+            k.c.hover
+        } else {
+            k.ext::<Colors>().surface
+        }
+    }
+
     pub fn actions(self, k: &Kit) -> El {
         let m = *k.ext::<Metrics>();
         let base = if self.popover {
@@ -890,11 +898,7 @@ impl Picker<'_> {
                     }
                     if item.enabled() {
                         if highlighted || on == Some(true) {
-                            line = line.fill(if layout.popover {
-                                kit.c.hover
-                            } else {
-                                kit.ext::<Colors>().surface
-                            });
+                            line = line.fill(layout.highlight(&kit));
                         } else {
                             line = line.hover_fill(kit.c.hover);
                         }

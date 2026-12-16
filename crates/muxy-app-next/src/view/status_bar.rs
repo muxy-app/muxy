@@ -80,7 +80,7 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .key("status-right")
         .items_center()
         .h_full()
-        .gap(m.space_6())
+        .gap(m.space_8())
         .shrink();
     if let Some((label, failed)) = &s.update_status {
         let color = if *failed {
@@ -116,9 +116,10 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .child(divider(k))
         .child(
             chip(k, &proxy)
+                .gap(m.space_5())
                 .key("proxy-status")
                 .expanded(s.proxy_form.is_some())
-                .child(Icon::Network.build(
+                .child(Icon::Globe.build(
                     k,
                     Size::Compact,
                     if global {
@@ -144,7 +145,7 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .w_full()
         .h(m.control() - m.stroke())
         .items_center()
-        .px(m.space_8())
+        .px(m.space_10())
         .gap(m.space_8())
         .child(append(left, s, k, Bar::Status(Side::Left)))
         .child(append(right, s, k, Bar::Status(Side::Right)))
@@ -253,7 +254,7 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
 }
 
 fn divider(k: &Kit) -> El {
-    Divider::vertical().build(k).h(k.ext::<Metrics>().icon_sm())
+    Divider::vertical().build(k).h_full()
 }
 
 fn chip(k: &Kit, name: &str) -> El {
@@ -315,6 +316,7 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
         .get(&Win::Main)
         .is_some_and(|ui| ui.server_popup == Some(id));
     let trigger = chip(k, &name)
+        .gap(k.ext::<Metrics>().space_6())
         .shrink()
         .child(color.dot(k, cx))
         .child(

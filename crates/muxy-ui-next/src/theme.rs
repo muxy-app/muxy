@@ -13,6 +13,9 @@ pub const THEMES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/themes.r
 pub const MIN_WINDOW_SIZE: (f32, f32) = (640.0, 400.0);
 pub const DEFAULT_WINDOW_SIZE: (u16, u16) = (1200, 800);
 
+pub(crate) fn claude() -> Color {
+    Color::srgb(0xd9_77_57)
+}
 pub(crate) const TRANSPARENT: Color = Color::TRANSPARENT;
 pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
     over(color.alpha(if selected { 0.18 } else { 0.04 }), base)

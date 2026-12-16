@@ -52,6 +52,7 @@ struct Columns {
     swatch: bool,
     icon: bool,
     trailing: bool,
+    choice: bool,
 }
 
 impl Columns {
@@ -95,7 +96,14 @@ impl Columns {
             if let Some(image) = &item.image {
                 slot = slot.pixels_fit(image, rune::SurfaceFit::Fit);
             } else if let Some(icon) = item.icon {
-                slot.push_child(icon.sized(m.icon_md(), k.c.text_muted));
+                let color = if icon == Icon::Claude {
+                    crate::theme::claude()
+                } else if self.choice {
+                    k.c.text_base
+                } else {
+                    k.c.text_muted
+                };
+                slot.push_child(icon.sized(m.icon_md(), color));
             }
             lead.push_child(slot);
         }
@@ -143,7 +151,11 @@ impl MenuItem {
                     .shrink()
                     .min_w(0.0),
             )
-            .child(el().grow(1.0).mr(-m.space_6()));
+            .child(el().grow(1.0).mr(if columns.choice {
+                m.space_1()
+            } else {
+                -m.space_6()
+            }));
         if let Some(chord) = &self.shortcut {
             item = item.shortcut(chord);
             line.push_child(keybinding(k, chord).color(muted).a11y_hidden());
@@ -154,7 +166,8 @@ impl MenuItem {
             Some(MenuMark::TrailingCheck(on)) => {
                 item = item.radio(on);
                 if on {
-                    trailing.push_child(Icon::Check.sized(m.icon_xs(), muted));
+                    let color = if columns.choice { k.c.bg_accent } else { muted };
+                    trailing.push_child(Icon::Check.sized(m.icon_md(), color));
                 }
             }
             Some(MenuMark::Checkbox(on)) => {
@@ -327,6 +340,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         let columns = Columns {
             icon: true,
             trailing: true,
+            choice: true,
             ..Default::default()
         };
         for (i, item) in items.into_iter().enumerate() {
