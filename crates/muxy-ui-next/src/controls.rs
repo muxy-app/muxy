@@ -19,7 +19,7 @@ pub enum State {
 }
 
 impl State {
-    fn preview(self) -> rune_kit::State {
+    pub(crate) fn preview(self) -> rune_kit::State {
         match self {
             Self::Hover => rune_kit::State::Hover,
             Self::Pressed => rune_kit::State::Pressed,
@@ -47,7 +47,7 @@ impl State {
     }
 }
 
-fn overlay() -> El {
+pub(crate) fn overlay() -> El {
     let edge = Some(0.0);
     row().pin(edge, edge, edge, edge).a11y_hidden()
 }

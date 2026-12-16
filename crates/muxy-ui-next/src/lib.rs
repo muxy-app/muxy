@@ -1,11 +1,13 @@
 mod controls;
 mod icon;
+mod input;
 pub mod motion;
 mod text;
 pub mod theme;
 
 pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, toggle};
 pub use icon::Icon;
+pub use input::TextInput;
 pub use muxy_core::tr;
 pub use text::{Text, help_look};
 
