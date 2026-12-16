@@ -84,7 +84,7 @@ impl Toast {
         let (icon, ink) = match self.status {
             Status::Warning => (Icon::TriangleAlert, c.warning.icon),
             Status::Danger => (Icon::OctagonX, c.danger.icon),
-            _ => (Icon::CircleCheck, c.success.icon),
+            _ => (Icon::Check, c.success.icon),
         };
         let mut copy = col().shrink().gap(m.space_2()).max_w(m.toast_text()).child(
             text(&self.title)
@@ -108,6 +108,16 @@ impl Toast {
                 body.max_lines(2)
             });
         }
+        let glyph = if problem {
+            icon.sized(m.icon_sm(), ink)
+        } else {
+            row()
+                .size(m.icon_sm(), m.icon_sm())
+                .radius(m.radius_full())
+                .fill(ink)
+                .center()
+                .child(icon.sized(m.icon_xs(), c.bg_base))
+        };
         let card = row()
             .role(if self.status == Status::Danger {
                 "alert"
@@ -121,7 +131,7 @@ impl Toast {
             .py(m.space_8() + m.stroke())
             .gap(m.space_6())
             .fill(c.bg_base)
-            .child(icon.sized(m.icon_sm(), ink))
+            .child(glyph)
             .child(copy)
             .transition(Transition::offset(0.0, -m.space_12()).combined(Transition::opacity()));
         if problem {
