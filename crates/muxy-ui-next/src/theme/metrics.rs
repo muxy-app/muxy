@@ -101,6 +101,7 @@ impl Metrics {
         menu_check_border = 1.5;
         tab_menu_width = 230.0;
         menu_width = 180.0;
+        choice_menu_width = 230.0;
         server_width = 360.0;
         proxy_width = 380.0;
         port_width = 96.0;

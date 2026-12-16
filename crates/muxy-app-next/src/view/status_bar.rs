@@ -346,7 +346,7 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) 
         .build(k)
         .key("close-server")
         .on_press(|d: &mut Desktop| {
-            d.model.windows.entry(Win::Main).or_default().server_popup = None
+            d.model.windows.entry(Win::Main).or_default().server_popup = None;
         });
     let line = |value: &str, color| {
         rune::text(value)
@@ -493,7 +493,12 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
         let choose = tr!("Choose Provider for %@", name.as_ref());
         let action = route(k, key, Icon::Sparkles, &name, &name, muted, can_run);
         let arrow = item(provider, Icon::ChevronDown, "", &choose, k.c.icon_muted);
-        row().h_full().items_center().child(action).child(arrow)
+        row()
+            .key(format!("{key}-trigger"))
+            .h_full()
+            .items_center()
+            .child(action)
+            .child(arrow)
     };
     let title = tr!("Branch: %@", &branch);
     let branch = item("git-branch-status", Icon::GitBranch, &branch, &title, muted);

@@ -401,19 +401,55 @@ fn validate(d: &mut Desktop, win: Win, _tx: &mut Tx) {
     }
 }
 
+impl Form {
+    fn provider_menu(
+        &self,
+        s: &S,
+        win: Win,
+        stack: &mut OverlayStack<Desktop>,
+        action: Action,
+        project: String,
+    ) {
+        let title = muxy_core::l10n::translate(action.settings_title());
+        let configured = s
+            .settings
+            .ai
+            .providers
+            .get(action.key())
+            .map_or("", String::as_str);
+        let commit = action == Action::Commit;
+        let key = if commit {
+            "ai-commit-status"
+        } else {
+            "ai-create-pr-status"
+        };
+        let items = provider_rows(&self.installed, configured, commit);
+        stack.choice_menu(key, &title, items, move |d, key, tx| {
+            *form(d, win) = Form::default();
+            if let Some(key) = key {
+                provider_choice(
+                    d,
+                    tx,
+                    action,
+                    project.clone(),
+                    if key == "auto" { "" } else { key },
+                );
+            }
+        });
+    }
+}
+
 impl WindowUi {
     pub(crate) fn git_dialog(&self, s: &S, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
         let f = &self.git;
-        if f.picking {
+        if let Some((action, project)) = &f.provider {
+            f.provider_menu(s, win, stack, *action, project.clone());
+        } else if f.picking {
             let pick = move |d: &mut Desktop, accept: bool, tx: &mut Tx| {
                 let f = form(d, win);
                 f.picking = false;
                 let selected = f.picker.active().filter(|_| accept);
-                if let Some((action, project)) = f.provider.take() {
-                    if let Some(key) = selected.map(|r| r.id.clone()) {
-                        provider_choice(d, tx, action, project, &key);
-                    }
-                } else if let Some((epoch, id, branches)) = f.list.take() {
+                if let Some((epoch, id, branches)) = f.list.take() {
                     if let Some(r) = selected.filter(|r| branches && !r.current) {
                         let switch = A::SwitchBranch(r.id.clone());
                         dispatch(d, run(epoch, id, switch), tx);
@@ -426,9 +462,7 @@ impl WindowUi {
                     validate(d, win, tx);
                 }
             };
-            let name = if f.provider.is_some() {
-                tr!("AI Provider")
-            } else if f.picker.multiple {
+            let name = if f.picker.multiple {
                 tr!("Search changes…")
             } else {
                 tr!("Search branches…")
@@ -1006,10 +1040,9 @@ impl S {
         let f = &mut ui.git;
         if select {
             f.provider = Some((action, project));
-            let rows = provider_rows(&installed, configured, commit);
-            f.picker = PickerState::new(PickerFilter::Substring, rows);
+            f.installed = installed;
             f.picking = true;
-            return out.push(Effect::FocusField("git-picker-query".into()));
+            return out.push(Effect::RedrawShared);
         }
         let Some(provider) = ai::selected(&installed, configured) else {
             return self.fail(
@@ -1124,18 +1157,53 @@ impl S {
         self.problems.notice = Some((notice, None));
     }
 }
-fn provider_rows(installed: &[Provider], configured: Option<&str>, commit: bool) -> Vec<PickerRow> {
-    let mut rows = vec![PickerRow::new("", tr!("Auto"))];
-    rows[0].current = configured.is_none();
+fn provider_rows(
+    installed: &[Provider],
+    configured: &str,
+    commit: bool,
+) -> Vec<muxy_ui_next::MenuItem> {
+    use muxy_ui_next::{Icon, MenuItem, MenuMark};
+    let selected = if configured.is_empty() {
+        installed.first().copied()
+    } else {
+        ai::provider(configured)
+    };
+    let title = selected.map_or_else(|| tr!("Auto"), |p| tr!("Auto · %@", p.name));
+    let mut auto = MenuItem::new("auto", title);
+    auto.icon = Some(Icon::Sparkles);
+    auto.mark = Some(MenuMark::TrailingCheck(configured.is_empty()));
+    let mut rows = vec![auto];
     for p in ai::PROVIDERS {
-        let mut row = PickerRow::new(p.id, p.name);
-        row.disabled = !installed.contains(p);
-        row.current = Some(p.id) == configured;
-        row.detail = row.disabled.then(|| tr!("Not installed").into());
+        let disabled = !installed.contains(p);
+        let title = if disabled {
+            tr!("%@ · Not installed", p.name)
+        } else {
+            p.name.into()
+        };
+        let mut row = MenuItem::new(p.id, title);
+        row.disabled = disabled;
+        row.mark = Some(MenuMark::TrailingCheck(p.id == configured));
+        row.icon = Some(match p.id {
+            "claude" => Icon::Claude,
+            "codex" => Icon::Codex,
+            "opencode" => Icon::OpenCode,
+            "copilot" => Icon::Copilot,
+            "cursor" => Icon::Cursor,
+            "droid" => Icon::Factory,
+            "grok" => Icon::Grok,
+            "kiro" => Icon::Kiro,
+            "pi" => Icon::Pi,
+            "xal" => Icon::Xal,
+            "antigravity" => Icon::Antigravity,
+            "omp" => Icon::Omp,
+            _ => Icon::Terminal,
+        });
         rows.push(row);
     }
     if !commit {
-        rows.push(PickerRow::new("prompt", tr!("Edit Project Prompt…")));
+        let mut edit = MenuItem::new("prompt", tr!("Edit Project Prompt…"));
+        edit.icon = Some(Icon::Pencil);
+        rows.push(edit);
     }
     rows
 }

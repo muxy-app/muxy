@@ -296,6 +296,42 @@ fn rows<S: 'static>(
 }
 
 impl<S: 'static> OverlayStack<'_, S> {
+    pub fn choice_menu(
+        &mut self,
+        key: &str,
+        title: &str,
+        items: Vec<MenuItem>,
+        choose: impl Fn(&mut S, Option<&str>, &mut Tx) + Clone + 'static,
+    ) {
+        let k = self.k;
+        let m = k.ext::<Metrics>();
+        let cancel = choose.clone();
+        let mut menu = KitMenu::new(key)
+            .label(title)
+            .open(true)
+            .placement(rune_kit::Placement::TopStart)
+            .min_width(m.choice_menu_width())
+            .custom(Popover::header(k, title))
+            .on_close_tx(move |s, tx| cancel(s, None, tx));
+        let columns = Columns {
+            icon: true,
+            trailing: true,
+            ..Default::default()
+        };
+        for (i, item) in items.into_iter().enumerate() {
+            if i == 1 || item.mark.is_none() {
+                menu = menu.custom(el().h(m.space_1())).custom(Popover::divider(k));
+            }
+            let mut line = item.row(k, &columns);
+            if !item.disabled {
+                let choose = choose.clone();
+                line = line.on_press(move |s: &mut S, tx: &mut Tx| choose(s, Some(&item.id), tx));
+            }
+            menu = menu.custom(el().h(m.space_1())).custom(line);
+        }
+        self.present_menu(menu, |el, _| el);
+    }
+
     pub fn menu(
         &mut self,
         menu: Menu<'_>,
