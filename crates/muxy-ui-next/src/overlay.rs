@@ -40,7 +40,7 @@ impl<'a> Popover<'a> {
         let m = k.ext::<Metrics>();
         let inset = m.space_4() + m.stroke();
         Self::sections(k)
-            .max_h((window_height - m.control() - m.space_16() - inset * 2.0).max(0.0))
+            .max_h((window_height - m.control() - m.space_16() - inset - inset).max(0.0))
             .scroll(rune::ScrollSpec::default())
     }
 
