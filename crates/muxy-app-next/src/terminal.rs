@@ -1,6 +1,7 @@
 mod colors;
 mod cursor;
 mod font;
+mod images;
 mod padding;
 mod rows;
 mod shapes;
@@ -28,6 +29,7 @@ use crate::state::{
 use colors::Palette;
 pub(crate) use colors::server_colors;
 use font::Font;
+pub(crate) use images::Picture;
 pub(crate) use padding::Frame;
 use rows::{Line, Row, Rows};
 use shapes::Cells;
@@ -87,6 +89,7 @@ pub(crate) struct Appearance {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Highlights<'a> {
     pub links: &'a [crate::state::links::Span],
+    pub pictures: &'a [Picture],
     pub selection: Option<Selection>,
     pub find: Option<&'a crate::state::find::Find>,
 }
@@ -200,6 +203,7 @@ impl Appearance {
 struct Cache {
     appearance: Rc<Appearance>,
     rows: Rows,
+    pictures: Vec<Picture>,
     marks: Vec<Marks>,
     frame: Option<Frame>,
     page: Option<f64>,
@@ -224,6 +228,7 @@ impl PanePaint {
             cache: RefCell::new(Cache {
                 appearance,
                 rows: Rows::default(),
+                pictures: Vec::new(),
                 marks: Vec::new(),
                 frame: None,
                 page: None,
@@ -244,6 +249,7 @@ impl PanePaint {
         highlights: Highlights<'_>,
     ) -> bool {
         let Highlights {
+            pictures,
             selection,
             find,
             links,
@@ -264,6 +270,7 @@ impl PanePaint {
                 animate.filter(|_| page.is_none()),
             );
         }
+        let split = cache.place(pictures, grid, page);
         let overlay_changed = (page.is_none() && self.cursor.update(grid, cache))
             || page.is_some() != cache.page.is_some();
         let build = &mut |index, runs: &[Run], selected: &Marks| {
@@ -271,7 +278,7 @@ impl PanePaint {
             {
                 cache.builds += 1;
             }
-            cache.appearance.highlight(index, runs, false, selected)
+            cache.appearance.highlight(index, runs, split, selected)
         };
         if page.is_some() || marked || !cache.marks.is_empty() {
             let (start, height, offset) =
@@ -357,12 +364,13 @@ impl PanePaint {
         let mut cache = self.cache.borrow_mut();
         if cache.appearance != *appearance {
             cache.appearance = appearance.clone();
+            let split = cache.pictures.iter().any(Picture::middle);
             let Cache { rows, marks, .. } = &mut *cache;
             for (i, row) in rows.0.iter_mut().enumerate() {
                 *row = appearance.highlight(
                     i,
                     &row.runs,
-                    false,
+                    split,
                     marks.get(i).unwrap_or(&Marks::default()),
                 );
             }
@@ -388,6 +396,7 @@ impl PanePaint {
                     &cache.appearance,
                     format!("grid-{}", key.1),
                     shift - shift.ceil(),
+                    &cache.pictures,
                 );
                 if let Some(thumb) = d.model.scrollbar(key.1, colors) {
                     pane = pane.child(thumb);

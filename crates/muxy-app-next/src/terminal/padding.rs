@@ -59,7 +59,14 @@ impl Frame {
         }
     }
 
-    pub(super) fn draw(self, rows: &Rows, style: &Appearance, key: String, shift: f32) -> El {
+    pub(super) fn draw(
+        self,
+        rows: &Rows,
+        style: &Appearance,
+        key: String,
+        shift: f32,
+        pictures: &[super::Picture],
+    ) -> El {
         let (cw, ch) = (style.font.width, style.font.height);
         let grid = el()
             .absolute(self.x, self.y)
@@ -78,11 +85,11 @@ impl Frame {
             );
         }
         if shift == 0.0 {
-            pane.child(rows.draw(self.size.cols, cw, ch, Some(key), grid, None))
+            pane.child(rows.composite(grid, self.size.cols, [cw, ch], key, pictures))
         } else {
             let visible = f32::from(self.size.rows) + 1.0;
             let layer = el().absolute(0.0, shift * ch).w_full().h(visible * ch);
-            pane.child(grid.child(rows.draw(self.size.cols, cw, ch, Some(key), layer, None)))
+            pane.child(grid.child(rows.composite(layer, self.size.cols, [cw, ch], key, pictures)))
         }
     }
 

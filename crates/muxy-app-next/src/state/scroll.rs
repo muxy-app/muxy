@@ -265,6 +265,7 @@ impl S {
             && (pane.glide.take().is_some() || pane.scroll.view.is_some())
         {
             pane.scroll = Scroll::default();
+            pane.sync_images(id, self.frame_time, out);
             pane.validate_selection();
             out.push(Effect::Rows(id, Damage::All));
         }
@@ -281,6 +282,7 @@ impl S {
             } else {
                 pane.scroll.resolve(pane.height())
             };
+        pane.sync_images(id, self.frame_time, out);
         if let Some((start, end)) = pane.scroll.output.take() {
             pane.select_lines(start, end);
             pane.reveal(id, out);
@@ -314,6 +316,7 @@ impl S {
             self.resolve_scroll(id, out);
             self.extend_drag(id, out);
         } else {
+            pane.sync_images(id, self.frame_time, out);
             pane.stop_drag();
             pane.validate_selection();
             out.push(Effect::Rows(id, Damage::All));

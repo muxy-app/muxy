@@ -192,9 +192,10 @@ impl Rows {
         };
         if let Some(image) = image {
             pane = pane
-                .child(layer(
-                    self.0.iter().filter_map(|row| row.fills.clone()).collect(),
-                ))
+                .child(
+                    layer(self.0.iter().filter_map(|row| row.fills.clone()).collect())
+                        .a11y_hidden(),
+                )
                 .child(image);
         }
         let mut text = layer(self.0.iter().map(|row| row.text.clone()).collect());

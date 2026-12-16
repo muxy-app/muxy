@@ -8,6 +8,7 @@ const WAKE: WakeKey = WakeKey::new(1);
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum TimerKey {
     Cursor,
+    Images(muxy_app_core::PaneId),
     Slide(muxy_app_core::PaneId),
     Find(muxy_app_core::PaneId),
     Glide(muxy_app_core::PaneId),

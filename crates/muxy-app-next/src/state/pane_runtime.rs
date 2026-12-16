@@ -33,6 +33,7 @@ pub(super) struct PaneRuntime {
     pub drag: Option<super::selection::Drag>,
     pub link: Option<super::links::Hover>,
     pub find: Option<Box<super::find::Find>>,
+    pub images: Option<Box<super::images::Images>>,
     pub scroll: super::scroll::Scroll,
     pub modes: Option<muxy_protocol::InputModes>,
 }
@@ -101,6 +102,7 @@ impl S {
             &screen,
             self.terminal.options.scroll_on_output,
         );
+        pane.images = None;
         pane.screen = Some(screen);
         pane.window = host(&self.state, id);
         if let Some(f) = &mut pane.find {
@@ -235,6 +237,7 @@ impl S {
             r.glide = None;
             r.scroll = super::scroll::Scroll::default();
             t.grid.resize(size);
+            r.sync_images(id, self.frame_time, out);
             r.validate_selection();
             out.push(Effect::Rows(id, Damage::All));
             self.write(id, |c, _| Some(Work::Resize(c, size)), out);

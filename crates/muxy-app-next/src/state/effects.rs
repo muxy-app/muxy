@@ -258,6 +258,7 @@ impl Runner {
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
+            Effect::ReadPixels(id, batch) => return batch.start(id, self.handle.clone()),
             Effect::ResolveLink(c) => return super::links::resolve(self.handle.clone(), c),
             Effect::OpenLink(request) => return self.open_link(*request, model),
             Effect::FocusFind(id) => tx.focus(format!("find-{id}"), false),
@@ -432,6 +433,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                     page,
                     animate.then_some(d.model.frame_time),
                     crate::terminal::Highlights {
+                        pictures: pane.images.as_ref().map_or(&[], |i| &i.pictures),
                         links: pane.link.as_ref().map_or(&[], super::links::Hover::spans),
                         selection: pane.selection,
                         find: pane.find.as_deref(),

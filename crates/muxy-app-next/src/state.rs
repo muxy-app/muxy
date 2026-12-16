@@ -8,6 +8,7 @@ mod commands;
 pub(crate) mod effects;
 mod events;
 pub(crate) mod find;
+mod images;
 pub(crate) mod input;
 pub(crate) mod links;
 pub(crate) mod messages;
@@ -250,6 +251,7 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
+        TimerKey::Images(id) => s.refresh_images(id, out),
         TimerKey::Find(id) => s.refresh_find(id, out),
         TimerKey::Glide(id) => s.glide(id, out),
         TimerKey::Selection(id) => s.scroll_selection(id, out),
@@ -294,6 +296,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Command(win, command) => s.command(win, command, out),
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
+        Msg::Pixels(id, batch, frames) => s.pixels(id, &batch, frames, out),
         Msg::Find(id, event) => s.find(id, event, out),
         Msg::CustomCommand(win, id) => s.custom_command(win, &id, out),
         Msg::TerminalBinding(win, pane, action) => s.binding(win, pane, action, out),

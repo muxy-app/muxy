@@ -98,6 +98,7 @@ impl S {
             Update::Activity(Ok(activity)) if server.ready() => {
                 server.agents = activity.agents.into_iter().map(|a| a.session).collect();
             }
+            Update::ImageFrames { .. } if server.ready() => self.image_reply(epoch, update, out),
             Update::History { pane, .. } | Update::Search { pane, .. } if server.ready() => {
                 self.page_reply(id, pane, update, out);
             }
@@ -227,6 +228,7 @@ impl S {
         out: &mut Effects,
     ) {
         let follow = self.terminal.options.scroll_on_output;
+        let now = self.frame_time;
         if let Some((id, pane)) = self.channel(epoch, channel)
             && let Some(Screen::Live(_, terminal)) = &mut pane.screen
         {
@@ -238,11 +240,17 @@ impl S {
                 pane.glide = None;
                 pane.scroll = super::scroll::Scroll::default();
             }
-            out.push(epoch.send(Work::Ack(channel, terminal.apply(frame))));
+            let seq = terminal.apply(frame);
             let growth = pane
                 .history_before
                 .take()
                 .and_then(|n| terminal.grid.history_total.checked_sub(n));
+            if frame.graphics.is_some() || reset || (!following && pane.scroll.view.is_none()) {
+                pane.sync_images(id, now, out);
+            }
+            if !pane.wait_for_pixels(seq) {
+                out.push(epoch.send(Work::Ack(channel, seq)));
+            }
             if pane.scroll.view.is_some() {
                 return;
             }

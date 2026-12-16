@@ -111,7 +111,10 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) {
 }
 
 pub(crate) fn post(handle: &AppHandle<Desktop>, msg: Msg) {
-    if matches!(msg, Msg::Client(_, ClientEvent::Frame { .. })) {
+    if matches!(
+        msg,
+        Msg::Client(_, ClientEvent::Frame { .. }) | Msg::Pixels(..)
+    ) {
         handle.update_if(move |d, tx| effects::dispatch(d, msg, tx));
     } else {
         handle.update(move |d, tx| dispatch(d, msg, tx));

@@ -8,7 +8,7 @@ pub(super) struct Slide {
     started: f64,
     from: f64,
     pub shift: f32,
-    outgoing: Vec<Row>,
+    pub(super) outgoing: Vec<Row>,
 }
 
 impl Slide {

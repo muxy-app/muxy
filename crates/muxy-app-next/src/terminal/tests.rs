@@ -327,7 +327,7 @@ fn balanced_padding_and_glyphs_land_on_device_pixels() {
             (style, rows, frame, bounds),
             |(style, rows, frame, bounds), _| {
                 frame
-                    .draw(rows, style, "grid".into(), 0.0)
+                    .draw(rows, style, "grid".into(), 0.0, &[])
                     .absolute(bounds[0], bounds[1])
             },
             (400.0, 300.0),
