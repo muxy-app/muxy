@@ -304,20 +304,13 @@ impl Pane {
         {
             self.rows.drain(..shift);
         }
+        let split = self.image.is_some();
         for (index, runs) in grid.rows.iter().enumerate() {
-            if self.rows.get(index).is_some_and(|row| row.runs == *runs) {
-                continue;
-            }
-            let row = Row::new(
-                runs,
-                self.cell,
-                (self.placement)(index),
-                self.image.is_some(),
-            );
-            if let Some(old) = self.rows.get_mut(index) {
-                *old = row;
-            } else {
-                self.rows.push(row);
+            let make = || Row::new(runs, self.cell, (self.placement)(index), split);
+            match self.rows.get_mut(index) {
+                Some(row) if row.runs == *runs => {}
+                Some(row) => *row = make(),
+                None => self.rows.push(make()),
             }
         }
         self.region.invalidate();
