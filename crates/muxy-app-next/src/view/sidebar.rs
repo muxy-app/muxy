@@ -149,30 +149,35 @@ pub(super) fn build(
                     .fill(k.c.border_base),
             );
         if a.sidebar_expanded {
-            let hit = m.resize_handle_hit_area();
-            dock = dock.child(
-                el().key("sidebar-grip")
-                    .absolute(width - hit, 0.0)
-                    .w(hit)
-                    .h_full()
-                    .cursor(Cursor::ResizeEw)
-                    .on_drag(move |d: &mut Desktop, drag, tx| match drag.phase {
-                        Phase::Down => drag.data = width,
-                        Phase::Move => d.model.sidebar.resize = Some(drag.data + drag.dx),
-                        Phase::Up => {
-                            d.model.sidebar.resize = None;
-                            if !drag.cancelled() {
-                                let resized = (drag.data + drag.dx)
-                                    .min(max)
-                                    .clamp(m.sidebar_min(), m.sidebar_max());
-                                act(d, Action::Resize(resized / m.multiplier()), tx);
-                            }
-                        }
-                    }),
-            );
+            dock = resize(dock, width, max, m);
         }
     }
     (width, Some(Token::Standard.apply(dock, cx)))
+}
+
+fn resize(mut dock: El, width: f32, max: f32, m: Metrics) -> El {
+    let hit = m.resize_handle_hit_area();
+    dock = dock.child(
+        el().key("sidebar-grip")
+            .absolute(width - hit, 0.0)
+            .w(hit)
+            .h_full()
+            .cursor(Cursor::ResizeEw)
+            .on_drag(move |d: &mut Desktop, drag, tx| match drag.phase {
+                Phase::Down => drag.data = width,
+                Phase::Move => d.model.sidebar.resize = Some(drag.data + drag.dx),
+                Phase::Up => {
+                    d.model.sidebar.resize = None;
+                    if !drag.cancelled() {
+                        let resized = (drag.data + drag.dx)
+                            .min(max)
+                            .clamp(m.sidebar_min(), m.sidebar_max());
+                        act(d, Action::Resize(resized / m.multiplier()), tx);
+                    }
+                }
+            }),
+    );
+    dock
 }
 
 pub(super) fn server_name(s: &S, id: ServerId) -> Cow<'_, str> {
@@ -228,6 +233,69 @@ fn agents_button(s: &S, k: &Kit, cx: &Cx<Desktop>) -> Option<El> {
     None
 }
 
+fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> El {
+    let a = &s.settings.appearance;
+    let m = k.ext::<Metrics>();
+    let label = if focused {
+        tr!("Focused Project")
+    } else {
+        s.state
+            .active_workspace()
+            .map_or_else(|| tr!("All Projects"), |w| Cow::Borrowed(w.name.as_str()))
+    };
+    let surface = k.ext::<Colors>().surface;
+    let trigger = row()
+        .items_center()
+        .grow(1.0)
+        .min_w(0.0)
+        .h(m.control_medium())
+        .px(m.space_8())
+        .fill(surface)
+        .hover_fill(k.c.hover)
+        .radius(k.radius.md)
+        .child(
+            Text::Caption
+                .truncated(k, label.as_ref())
+                .font(Metrics::semibold(m.caption()))
+                .color(k.c.text_muted)
+                .grow(1.0)
+                .shrink(),
+        )
+        .child(Icon::ChevronDown.glyph(m.icon_xs(), k.c.icon_muted))
+        .label(tr!("Workspace Filter: %@", label.as_ref()))
+        .role("button");
+    let control = |icon, name| {
+        Button::toolbar(k, icon, name, m.control_medium(), m.icon_sm())
+            .radius(k.radius.md)
+            .fill(surface)
+    };
+    let agents = if a.agents_panel_visible {
+        tr!("Hide agents panel")
+    } else {
+        tr!("Show agents panel")
+    };
+    row()
+        .items_center()
+        .pt(m.space_4())
+        .px(m.space_6())
+        .gap(m.space_4())
+        .w_full()
+        .child(menus::attach(s, stack, trigger, MenuTarget::Workspace))
+        .child(menus::attach(
+            s,
+            stack,
+            control(Icon::ArrowUpDown, tr!("Sort Projects")),
+            MenuTarget::Sort,
+        ))
+        .child(
+            control(Icon::Grid, agents)
+                .key("agents-panel-toggle")
+                .on_press(|d: &mut Desktop, tx: &mut Tx| {
+                    super::titlebar::command(d, ShortcutId::ToggleAgentsPanel, tx);
+                }),
+        )
+}
+
 fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, width: f32) -> El {
     let m = *k.ext::<Metrics>();
     let a = &s.settings.appearance;
@@ -249,64 +317,7 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         panel = panel.pt(m.space_4());
     }
     if wide && a.sidebar_header_visible {
-        let label = if focus.is_some() {
-            tr!("Focused Project")
-        } else {
-            s.state
-                .active_workspace()
-                .map_or_else(|| tr!("All Projects"), |w| Cow::Borrowed(w.name.as_str()))
-        };
-        let surface = k.ext::<Colors>().surface;
-        let trigger = row()
-            .items_center()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(m.control_medium())
-            .px(m.space_8())
-            .fill(surface)
-            .hover_fill(k.c.hover)
-            .radius(k.radius.md)
-            .child(
-                Text::Caption
-                    .truncated(k, label.as_ref())
-                    .font(Metrics::semibold(m.caption()))
-                    .color(k.c.text_muted)
-                    .grow(1.0)
-                    .shrink(),
-            )
-            .child(Icon::ChevronDown.glyph(m.icon_xs(), k.c.icon_muted))
-            .label(tr!("Workspace Filter: %@", label.as_ref()))
-            .role("button");
-        let control = |icon, name| {
-            Button::toolbar(k, icon, name, m.control_medium(), m.icon_sm())
-                .radius(k.radius.md)
-                .fill(surface)
-        };
-        let agents = if a.agents_panel_visible {
-            tr!("Hide agents panel")
-        } else {
-            tr!("Show agents panel")
-        };
-        let header = row()
-            .items_center()
-            .pt(m.space_4())
-            .px(m.space_6())
-            .gap(m.space_4())
-            .w_full()
-            .child(menus::attach(s, stack, trigger, MenuTarget::Workspace))
-            .child(menus::attach(
-                s,
-                stack,
-                control(Icon::ArrowUpDown, tr!("Sort Projects")),
-                MenuTarget::Sort,
-            ))
-            .child(
-                control(Icon::Grid, agents)
-                    .key("agents-panel-toggle")
-                    .on_press(|d: &mut Desktop, tx: &mut Tx| {
-                        super::titlebar::command(d, ShortcutId::ToggleAgentsPanel, tx)
-                    }),
-            );
+        let header = filter(s, k, stack, focus.is_some());
         panel = panel.child(header);
     }
     panel = panel.child(projects(s, k, cx, stack));
@@ -352,15 +363,20 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
 fn agents_dock(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
     use muxy_protocol::AgentState;
     let m = k.ext::<Metrics>();
-    let a = &s.settings.appearance;
-    let compact = a.agents_panel_density == muxy_app_core::settings::AgentsPanelDensity::Compact;
+    let settings = &s.settings.appearance;
+    let compact =
+        settings.agents_panel_density == muxy_app_core::settings::AgentsPanelDensity::Compact;
     let mut list = col().w_full().gap(m.space_2()).pb(m.space_4());
     let (mut blocked, mut working, mut count) = (0, 0, 0_u16);
     for agent in s.dock_agents() {
-        let Some(p) = s.state.project(agent.project) else {
+        let Some(project) = s.state.project(agent.project) else {
             continue;
         };
-        let Some(id) = s.state.session_panes(p.server_id, agent.session).next() else {
+        let Some(id) = s
+            .state
+            .session_panes(project.server_id, agent.session)
+            .next()
+        else {
             continue;
         };
         let Some(pane) = s.state.pane(id) else {
@@ -381,7 +397,11 @@ fn agents_dock(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
         let (height, side) = if compact {
             (m.control_medium(), m.icon_sm())
         } else {
-            text.push_child(Text::Caption.truncated(k, &p.name).color(k.c.text_faint));
+            text.push_child(
+                Text::Caption
+                    .truncated(k, &project.name)
+                    .color(k.c.text_faint),
+            );
             (m.control_large() + m.space_4(), m.icon_lg())
         };
         let mut entry = row()
@@ -423,6 +443,19 @@ fn agents_dock(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
         );
     }
     let header = agents_header(k, blocked, working);
+    dock_frame(s, k, cx, header, list, compact, count)
+}
+
+fn dock_frame(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    header: El,
+    list: El,
+    compact: bool,
+    count: u16,
+) -> El {
+    let m = k.ext::<Metrics>();
     let list_height = if count == 0 {
         m.control()
     } else {
@@ -445,7 +478,12 @@ fn agents_dock(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
                 .role("tree")
                 .shrink(),
         );
-    if let Some(h) = a.agents_panel_docked_height.filter(|h| h.is_finite()) {
+    if let Some(h) = s
+        .settings
+        .appearance
+        .agents_panel_docked_height
+        .filter(|h| h.is_finite())
+    {
         let limit = (cx.window_height() * 0.7).max(m.agents_min());
         dock = dock.h(m.scaled(h).clamp(m.agents_min(), limit));
     } else {
@@ -600,6 +638,65 @@ fn footer(
     )
 }
 
+fn server_heading(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, id: ServerId) -> El {
+    let m = k.ext::<Metrics>();
+    let name = server_name(s, id);
+    let heading = row()
+        .w_full()
+        .items_center()
+        .h(m.control_small())
+        .gap(m.space_4())
+        .pl(m.space_4())
+        .hover_group_pointer()
+        .role("heading")
+        .label(name.as_ref())
+        .description(s.remote_label(id))
+        .child(Icon::Server.glyph(m.icon_sm(), k.c.icon_muted))
+        .child(
+            Text::Caption
+                .truncated(k, name)
+                .font(Metrics::semibold(k.caption()))
+                .color(k.c.text_muted)
+                .group_color(k.c.text_base)
+                .min_w(0.0)
+                .grow(1.0),
+        )
+        .child(
+            row()
+                .size(m.control_small(), m.control_small())
+                .center()
+                .child(Icon::Ellipsis.glyph(m.icon_sm(), k.c.icon_muted))
+                .group_opacity(0.0, 1.0),
+        );
+    menus::attach(s, stack, heading, MenuTarget::Server(id))
+}
+
+fn new_worktree(k: &Kit, id: ProjectId) -> El {
+    let m = k.ext::<Metrics>();
+    let label = tr!("New Worktree");
+    row()
+        .items_center()
+        .px(m.space_4())
+        .h(m.control())
+        .gap(m.space_6())
+        .role("button")
+        .label(label.clone())
+        .cursor(Cursor::Pointer)
+        .press_on_return()
+        .tab_always(true)
+        .hover_group_pointer()
+        .child(
+            row()
+                .w(m.control_small())
+                .center()
+                .child(Icon::Plus.glyph(m.icon_xs(), k.c.text_base)),
+        )
+        .child(Text::Button.truncated(k, label).group_color(k.c.bg_accent))
+        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+            dispatch(d, Msg::Worktree(Win::Main, id, ShortcutId::NewWorktree), tx);
+        })
+}
+
 fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
     let m = *k.ext::<Metrics>();
     let wide = s.settings.appearance.sidebar_expanded;
@@ -618,35 +715,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
             continue;
         }
         if headings {
-            let name = server_name(s, id);
-            let heading = row()
-                .w_full()
-                .items_center()
-                .h(m.control_small())
-                .gap(m.space_4())
-                .pl(m.space_4())
-                .hover_group_pointer()
-                .role("heading")
-                .label(name.as_ref())
-                .description(s.remote_label(id))
-                .child(Icon::Server.glyph(m.icon_sm(), k.c.icon_muted))
-                .child(
-                    Text::Caption
-                        .truncated(k, name)
-                        .font(Metrics::semibold(k.caption()))
-                        .color(k.c.text_muted)
-                        .group_color(k.c.text_base)
-                        .min_w(0.0)
-                        .grow(1.0),
-                )
-                .child(
-                    row()
-                        .size(m.control_small(), m.control_small())
-                        .center()
-                        .child(Icon::Ellipsis.glyph(m.icon_sm(), k.c.icon_muted))
-                        .group_opacity(0.0, 1.0),
-                );
-            let heading = menus::attach(s, stack, heading, MenuTarget::Server(id));
+            let heading = server_heading(s, k, stack, id);
             rows.push(if index > 0 {
                 heading.mt(m.space_6())
             } else {
@@ -673,29 +742,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                 for child in std::iter::once(p).chain(children()) {
                     nested.push_child(project(s, k, cx, stack, child, None));
                 }
-                let id = p.id;
-                let label = tr!("New Worktree");
-                let new = row()
-                    .items_center()
-                    .px(m.space_4())
-                    .h(m.control())
-                    .gap(m.space_6())
-                    .role("button")
-                    .label(label.clone())
-                    .cursor(Cursor::Pointer)
-                    .press_on_return()
-                    .tab_always(true)
-                    .hover_group_pointer()
-                    .child(
-                        row()
-                            .w(m.control_small())
-                            .center()
-                            .child(Icon::Plus.glyph(m.icon_xs(), k.c.text_base)),
-                    )
-                    .child(Text::Button.truncated(k, label).group_color(k.c.bg_accent))
-                    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                        dispatch(d, Msg::Worktree(Win::Main, id, ShortcutId::NewWorktree), tx)
-                    });
+                let new = new_worktree(k, p.id);
                 parent = col().w_full().child(parent).child(nested.child(new));
             }
             rows.push(parent);
@@ -778,6 +825,58 @@ fn add_project(k: &Kit, wide: bool) -> El {
     }
 }
 
+fn collapsed(
+    mut item: El,
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    p: &Project,
+    active: bool,
+    badge: Badge,
+) -> El {
+    let m = k.ext::<Metrics>();
+    item = item
+        .size(m.sidebar_item(), m.sidebar_item())
+        .center()
+        .help(&p.name)
+        .child(tile(p, k, false, s.project_image(p.id)));
+    if active {
+        item = item
+            .radius(m.space_9())
+            .border(m.menu_check_border(), k.c.bg_accent);
+    }
+    if let Some(progress) = badge.progress(k, m.icon_lg()) {
+        item.push_child(
+            row()
+                .absolute(m.space_3(), m.space_3())
+                .size(m.icon_xxl(), m.icon_xxl())
+                .radius(k.radius.md)
+                .fill(k.c.bg_base.alpha(theme::BUSY_TILE))
+                .center()
+                .child(progress),
+        );
+    } else if let Some(dot) = project_mark(badge, k, cx, m.icon_sm()) {
+        item.push_child(dot.pin(None, Some(-m.space_3()), Some(-m.space_3()), None));
+    }
+    item
+}
+
+fn highlight(mut item: El, k: &Kit, selected: bool, child: bool, marker: bool) -> El {
+    let m = k.ext::<Metrics>();
+    if selected {
+        let fill = if child {
+            k.c.hover
+        } else {
+            k.ext::<Colors>().surface
+        };
+        item = item.fill(fill).hover_fill(fill);
+    }
+    if marker {
+        item = item.border(m.focus_width(), k.c.border_focus);
+    }
+    item
+}
+
 fn project(
     s: &S,
     k: &Kit,
@@ -851,17 +950,7 @@ fn project(
         if trees {
             item = item.expanded(open);
         }
-        if active && wide {
-            let fill = if child {
-                k.c.hover
-            } else {
-                k.ext::<Colors>().surface
-            };
-            item = item.fill(fill).hover_fill(fill);
-        }
-        if marker {
-            item = item.border(m.focus_width(), k.c.border_focus);
-        }
+        item = highlight(item, k, active && wide, child, marker);
         if wide {
             item = item.px(m.space_4()).gap(m.space_6());
             if child {
@@ -876,29 +965,7 @@ fn project(
             }
             item = details(item, p, k, cx, group, badge);
         } else {
-            item = item
-                .size(m.sidebar_item(), m.sidebar_item())
-                .center()
-                .help(&p.name)
-                .child(tile(p, k, wide, image));
-            if active {
-                item = item
-                    .radius(m.space_9())
-                    .border(m.menu_check_border(), k.c.bg_accent);
-            }
-            if let Some(progress) = badge.progress(k, m.icon_lg()) {
-                item.push_child(
-                    row()
-                        .absolute(m.space_3(), m.space_3())
-                        .size(m.icon_xxl(), m.icon_xxl())
-                        .radius(k.radius.md)
-                        .fill(k.c.bg_base.alpha(theme::BUSY_TILE))
-                        .center()
-                        .child(progress),
-                );
-            } else if let Some(dot) = project_mark(badge, k, cx, m.icon_sm()) {
-                item.push_child(dot.pin(None, Some(-m.space_3()), Some(-m.space_3()), None));
-            }
+            item = collapsed(item, s, k, cx, p, active, badge);
         }
         if missing {
             item = item.layer_opacity(theme::MISSING_OPACITY).child(
@@ -1001,7 +1068,7 @@ fn details(
             )
             .group_opacity(0.0, 1.0)
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                menus::open(d, target, tx.press_point().map(|p| p.window()))
+                menus::open(d, target, tx.press_point().map(|p| p.window()));
             }),
     )
 }
