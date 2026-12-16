@@ -4,7 +4,9 @@ use rune_kit::{Kit, Placement};
 use crate::{motion::Token, theme::Metrics};
 
 mod menu;
+mod toast;
 pub use menu::{Menu, MenuEntry, MenuItem, MenuMark, MenuState, in_window_popup_menus};
+pub use toast::{Toast, ToastRegion};
 
 #[cfg(test)]
 mod tests;

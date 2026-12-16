@@ -451,8 +451,9 @@ fn main() -> Result<()> {
     match (args.next(), args.next(), args.next()) {
         (None, None, None) => {
             let (w, h) = DEFAULT_WINDOW_SIZE;
-            let app = AppSpec::without_init("Muxy gallery", (w.into(), h.into()), gallery)
-                .with_state(Gallery::new(THEMES_TO_RENDER[0], 0)?);
+            let mut spec = AppSpec::without_init("Muxy gallery", (w.into(), h.into()), gallery);
+            spec.poll = Some(|s, now, tx| s.samples.notices.poll(now, tx));
+            let app = spec.with_state(Gallery::new(THEMES_TO_RENDER[0], 0)?);
             muxy_ui_next::in_window_popup_menus(app, |s, req, _| s.samples.popup = Some(req))
                 .try_run()?;
             Ok(())

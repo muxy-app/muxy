@@ -208,7 +208,15 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let gpu = Gpu::try_new(Gpu::instance(), None)?;
     let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 * 3 / 4);
-    for key in ["Below", "Above", "Left", "Menu", "Right-click", "Tooltip"] {
+    for key in [
+        "Below",
+        "Above",
+        "Left",
+        "Menu",
+        "Right-click",
+        "Tooltip",
+        "Toasts",
+    ] {
         let state = Gallery::new("Muxy", 0)?;
         let mut rt = Runtime::new(
             state,
@@ -216,6 +224,7 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
             (w.into(), h.into()),
             Env::default(),
         );
+        rt.poll = Some(|s, now, tx| s.samples.notices.poll(now, tx));
         rt.frame(0.0);
         if key == "Tooltip" {
             rt.update(|_, tx| tx.focus("Tooltip", true));
@@ -238,7 +247,26 @@ pub(super) fn overlays(dir: &Path) -> Result<()> {
         }
         rt.frame(0.0);
         rt.frame(0.35);
-        save(&gpu, &mut rt, w, h, &dir.join(format!("{key}.png")))?;
+        let target = Offscreen::new(&gpu.device, w.into(), h.into());
+        let mut renderer = Renderer::new(&gpu.device, target.format());
+        let mut capture = |rt: &mut Runtime<Gallery>, name: &str| {
+            renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
+            write_png(
+                &dir.join(format!("{name}.png")),
+                w.into(),
+                h.into(),
+                &target.read(&gpu.device),
+            )
+        };
+        capture(&mut rt, key)?;
+        if key == "Toasts" {
+            rt.frame(motion::NOTICE_TIMEOUT.as_secs_f64());
+            rt.frame(0.35);
+            rt.click_by_role("button", "Retry");
+            rt.frame(0.0);
+            rt.frame(0.35);
+            capture(&mut rt, "Retry")?;
+        }
     }
     Ok(())
 }
