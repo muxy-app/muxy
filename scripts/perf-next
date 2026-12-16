@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENARIOS = ("yes", "cat", "htop", "emoji", "key", "idle", "rebuild", "memory")
+
+
+def build(command, package, *flags):
+    args = ["cargo", command, "--locked", "--release", "--message-format=json-render-diagnostics",
+            "-p", package, *flags]
+    output = subprocess.check_output(args, cwd=ROOT, text=True)
+    binaries = [m["executable"] for m in map(json.loads, output.splitlines())
+                if m.get("executable") and m["target"]["kind"] == ["bin"]]
+    binary, = binaries
+    return binary
+
+
+def run(server, bench, scenario, side, count):
+    with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="perf-") as tmp:
+        profile = Path(tmp)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MUXY_")}
+        env.update(HOME=tmp, TMPDIR=tmp, ZDOTDIR=tmp, MUXY_DIR=tmp, MUXY_SERVER_BIN=server,
+                   MUXY_PERF_SCENARIO=scenario, MUXY_PERF_SIDE=str(side), MUXY_PERF_FRAMES=str(count))
+        (profile / "perf-next").touch()
+        (profile / "settings.toml").write_text("[appearance]\nonboarding_completed = true\n")
+        (profile / "terminal.toml").write_text('font_families = ["Menlo"]\nfont_size = 11.0\n')
+        socket = profile / "server.sock"
+        proc = subprocess.Popen([server, "--socket", socket, "--settings", profile / "settings.json",
+                                 "--log", profile / "server.log"], env=env, cwd=profile)
+        try:
+            for _ in range(500):
+                if socket.is_socket() or proc.poll() is not None:
+                    break
+                time.sleep(.01)
+            if not socket.is_socket() or proc.poll() is not None:
+                raise RuntimeError("private muxy-server failed to start")
+            result = subprocess.run([bench, "--ignored", "--nocapture", "--exact", "state::effects::perf::measure"],
+                                    env=env, cwd=profile, capture_output=True, text=True, timeout=600)
+            if result.returncode or "GPU error" in result.stderr or not (profile / "samples").is_file():
+                raise RuntimeError(result.stdout + result.stderr)
+            start, *frames, end = (profile / "samples").read_text().splitlines()
+            if len(frames) != count:
+                raise RuntimeError(f"received {len(frames)} of {count} samples")
+            return int(start), int(end), list(zip(*(map(float, row.split()) for row in frames)))
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Profile muxy-next offscreen at 120 Hz, 200×60 per pane.")
+    parser.add_argument("--quick", action="store_true", help="100 frames and a 600-frame memory stream")
+    parser.add_argument("--scenario", choices=SCENARIOS)
+    parser.add_argument("--panes", type=int, choices=(1, 4, 9))
+    args = parser.parse_args()
+    (ROOT / "target").mkdir(exist_ok=True)
+    server = build("build", "muxy-server", "--bin", "muxy-server")
+    bench = build("test", "muxy-app-next", "--bin", "muxy-next", "--features", "grid-profile", "--no-run")
+    print("Release 1× · ms/frame through submission · UI thread CPU ms · RSS MiB · phases at p95")
+    print("| Workload | Panes | Frames | p50 | p95 | p99 | CPU p95 | RSS start | RSS end | Layout | Text | Paint | Encode | Shapes | Rebuilds |")
+    print("|---|" + "---:|" * 14)
+    for name in (args.scenario,) if args.scenario else SCENARIOS:
+        count = (600 if args.quick else 72000) if name == "memory" else (100 if args.quick else 500)
+        for side in (1, 2, 3):
+            if args.panes and args.panes != side * side:
+                continue
+            start, end, columns = run(server, bench, name, side, count)
+
+            def percentile(column, rank=95):
+                return sorted(columns[column])[(count * rank - 1) // 100]
+
+            times = [percentile(0, p) for p in (50, 95, 99)] + [percentile(1)]
+            phases = [percentile(i) for i in range(2, 6)]
+            values = [name, side * side, count, *(f"{v:.4f}" for v in times),
+                      *(f"{v / 2**20:.2f}" for v in (start, end)), *(f"{v:.4f}" for v in phases),
+                      int(sum(columns[6])), int(sum(columns[7]))]
+            print("| " + " | ".join(map(str, values)) + " |", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))

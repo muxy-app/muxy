@@ -363,3 +363,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
     }
     redraw
 }
+
+#[cfg(all(test, feature = "grid-profile"))]
+#[path = "perf/mod.rs"]
+mod perf;

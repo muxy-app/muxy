@@ -24,6 +24,7 @@ pub(super) enum Stream {
 impl Stream {
     pub(super) fn new(name: &str) -> Result<Self> {
         match name {
+            "key" => Ok(Self::Yes(vec![b'x'])),
             "yes" => Ok(Self::Yes(b"y\r\n".repeat(1000))),
             "cat" => Ok(Self::Cat(cat_file()?)),
             "htop" | "still" | "motion" => Ok(Self::Htop),
@@ -103,8 +104,8 @@ pub(super) fn frame(terminal: &mut Terminal, tick: usize) -> Result<ScreenFrame>
 }
 
 fn cat_file() -> Result<Vec<u8>> {
-    let path = std::env::current_exe()?.with_file_name("grid-spike-cat.txt");
-    let mut file = BufWriter::new(std::fs::File::create(&path)?);
+    let path = tempfile::NamedTempFile::new()?;
+    let mut file = BufWriter::new(path.as_file());
     for line in 0..500_000 {
         writeln!(
             file,
@@ -113,7 +114,7 @@ fn cat_file() -> Result<Vec<u8>> {
         )?;
     }
     file.flush()?;
-    let bytes = std::fs::read(path)?;
+    let bytes = std::fs::read(&path)?;
     if bytes.len() != FRAMES * CHUNK {
         return Err("wrong cat file length".into());
     }
