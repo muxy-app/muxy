@@ -36,19 +36,18 @@ impl FindBar<'_> {
         access: impl Fn(&mut S) -> &mut TextEdit + 'static,
         notify: impl Fn(&mut S, FindEvent, &mut Tx) + Copy + 'static,
     ) -> El {
-        use FindEvent::{Case, Change, Close, Regex, Step};
+        use FindEvent::{Case, Change, Close, Step};
         let m = k.ext::<Metrics>();
         let send = move |event| move |s: &mut S, tx: &mut Tx| notify(s, event, tx);
         let input = TextInput::new(self.key, edit, access)
             .label(self.name)
             .placeholder(self.name)
-            .icon(Icon::Search)
+            .inline_search()
             .on_change(send(Change))
             .on_submit(move |s, tx| notify(s, Step(tx.mods().shift), tx))
             .on_cancel(send(Close))
             .build(k)
             .key_context("TerminalSearchInput")
-            .flex_basis(0.0)
             .grow(1.0)
             .min_w(0.0);
         let icon = |glyph, name: String, key: &str, action| {
@@ -69,12 +68,23 @@ impl FindBar<'_> {
             .gap(m.space_4())
             .padding(m.space_4())
             .fill(k.c.layer_01)
-            .child(input)
+            .h(m.control_medium() + m.space_8() + m.stroke())
+            .pb(m.space_4() + m.stroke())
+            .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base)
+            .child(
+                row()
+                    .px(m.space_4())
+                    .min_w(0.0)
+                    .flex_basis(0.0)
+                    .grow(1.0)
+                    .child(input),
+            )
             .child(
                 Text::Caption
                     .truncated(k, self.counter)
                     .color(k.c.text_muted)
-                    .max_w(m.notice_width())
+                    .font(m.caption())
+                    .max_w(m.find_counter_width())
                     .shrink(),
             )
             .child(icon(
@@ -90,18 +100,24 @@ impl FindBar<'_> {
                 Step(false),
             ));
         if let Some(options) = self.options {
-            for (text, name, checked, action) in [
-                ("Aa", tr!("Match Case"), options.case_sensitive, Case),
-                (".*", tr!("Regex"), options.regex, Regex),
-            ] {
-                let button = Button::new(Ghost, text)
-                    .size(Size::Compact)
-                    .selected(checked)
-                    .build(k)
-                    .label(name.as_ref())
-                    .on_press(send(action));
-                bar = bar.child(Tooltip::new(name).build(button));
-            }
+            let ignore = !options.case_sensitive;
+            let name = tr!("Ignore Case");
+            let button = rune::text("Aa")
+                .key("find-ignore-case")
+                .role("switch")
+                .label(name.as_ref())
+                .checked(ignore)
+                .cursor(rune::Cursor::Pointer)
+                .focusable(true)
+                .px(m.space_4())
+                .font(k.ty.body)
+                .color(if ignore {
+                    k.c.bg_accent
+                } else {
+                    k.c.text_muted
+                })
+                .on_press(send(Case));
+            bar = bar.child(Tooltip::new(name).build(button));
         }
         bar.child(icon(Icon::X, tr!("Close search").into(), close, Close))
     }

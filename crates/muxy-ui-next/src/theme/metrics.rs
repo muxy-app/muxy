@@ -103,6 +103,7 @@ impl Metrics {
         menu_width = 180.0;
         server_width = 360.0;
         notice_width = 320.0;
+        find_counter_width = 140.0;
         prompt_width = 520.0;
         prompt_height = 480.0;
         toast_top = 40.0;
