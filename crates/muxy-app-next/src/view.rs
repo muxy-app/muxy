@@ -311,13 +311,14 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
             .h_full()
             .clip_rounded(k.radius.lg)
             .border(m.stroke(), k.c.border_base)
+            .padding(m.stroke())
             .child(pane(id));
         return root
             .key(owner.key())
             .w_full()
             .h_full()
-            .padding(m.space_12())
-            .child(zoom);
+            .padding(m.space_16())
+            .child(k.elevate(zoom, &k.elevation.floating));
     }
     splits::tree(root, owner, &tab.layout, k, cx, pane)
 }

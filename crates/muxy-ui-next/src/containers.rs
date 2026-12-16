@@ -328,6 +328,7 @@ impl FloatingPanel {
             .key(key)
             .absolute(x, y)
             .size(panel_w, panel_h)
+            .padding(m.stroke())
             .hit()
             .instant_changes()
             .fill(k.c.bg_base)

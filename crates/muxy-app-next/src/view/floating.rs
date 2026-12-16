@@ -1,5 +1,5 @@
 use muxy_app_core::{TabWindow, TabWindowId};
-use muxy_ui_next::{FloatingPanel, Size};
+use muxy_ui_next::FloatingPanel;
 use rune::{Drag, Phase, Tx};
 
 use super::{
@@ -92,7 +92,7 @@ pub(super) fn mount(mut root: El, d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El 
             let provider = tab
                 .displayed_pane(window.active_pane())
                 .and_then(|p| s.provider(p));
-            let icon = provider.map_or(Icon::TerminalWindow, super::activity::provider);
+            let icon = provider.map_or(Icon::Terminal, super::activity::provider);
             let pill = row()
                 .key(format!("restore-{id}"))
                 .role("button")
@@ -110,15 +110,15 @@ pub(super) fn mount(mut root: El, d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El 
                 .label(tr!("Restore Pane: %@", title))
                 .h(m.control_large())
                 .w(m.floating_pill())
-                .px(m.space_12())
+                .px(m.space_10())
                 .gap(m.space_8())
                 .items_center()
-                .fill(k.c.layer_02)
-                .hover(k.c.layer_03)
-                .border(m.stroke(), k.c.border_strong)
-                .radius(m.radius_full())
+                .fill(k.c.bg_base)
+                .hover_fill(k.c.layer_01)
+                .border(m.stroke(), k.c.border_base)
+                .radius(k.radius.md)
                 .focus_ring(m.focus_width(), -m.focus_width(), k.c.border_focus)
-                .child(icon.build(k, Size::Default, k.c.text_base))
+                .child(icon.glyph(m.icon_md(), k.c.text_base))
                 .child(Text::Body.truncated(k, title).shrink())
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, Action::Restore(id), tx));
             pills.push(pill);
@@ -137,7 +137,7 @@ pub(super) fn mount(mut root: El, d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El 
         }
     }
     if !pills.is_empty() {
-        let bottom = m.space_16()
+        let bottom = m.space_12()
             + if s.settings.appearance.status_bar_visible {
                 m.control()
             } else {
@@ -146,9 +146,9 @@ pub(super) fn mount(mut root: El, d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El 
         root.push_child(
             row()
                 .key("minimized")
-                .pin(None, None, Some(m.space_16()), Some(bottom))
+                .pin(None, None, Some(m.space_12()), Some(bottom))
                 .gap(m.space_8())
-                .max_w((width - m.space_32()).max(0.0))
+                .max_w((width - m.space_24()).max(0.0))
                 .scroll_x()
                 .scroll_x_wheel(true)
                 .children(pills),
