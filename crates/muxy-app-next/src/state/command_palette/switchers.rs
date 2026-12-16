@@ -129,15 +129,29 @@ impl S {
         None
     }
 
+    fn picker_path(&self, project: ProjectId, path: &std::path::Path) -> String {
+        self.state
+            .project_server(project)
+            .and_then(|id| self.state.server_home_directory(id))
+            .map_or_else(
+                || path.display().to_string(),
+                |home| {
+                    muxy_core::paths::shorten_home(path, &home)
+                        .display()
+                        .to_string()
+                },
+            )
+    }
+
     pub(super) fn session_rows(&self, project: ProjectId) -> Vec<PickerRow> {
         self.available_sessions(project)
             .map(|s| {
                 let id = s.info.id.get();
                 let mut r = PickerRow::new(id.to_string(), tr!("Terminal %lld", id));
                 r.icon = Some(Icon::Terminal);
-                let path = String::from_utf8_lossy(&s.info.directory.0).into_owned();
-                r.keywords = path.clone();
-                r.detail = Some(path);
+                let path = s.info.directory.as_path();
+                r.keywords = path.display().to_string();
+                r.detail = Some(self.picker_path(project, &path));
                 r.badge = s
                     .owner
                     .map_or_else(|| tr!("No owner"), |o| tr!("Owner: %@", o.to_string()))
@@ -193,13 +207,14 @@ impl S {
                     Icon::GitBranch
                 });
                 r.keywords = p.directory.display().to_string();
+                let display = self.picker_path(p.id, &p.directory);
                 let status = self.project_badge(p.id, false).description();
                 r.detail = Some(if p.status() == ProjectStatus::Missing {
                     tr!("Folder missing").into_owned()
                 } else if let Some(status) = status {
-                    format!("{status} · {}", r.keywords)
+                    format!("{status} · {display}")
                 } else {
-                    r.keywords.clone()
+                    display
                 });
                 r
             })
