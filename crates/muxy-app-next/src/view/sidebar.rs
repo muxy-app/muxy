@@ -104,9 +104,10 @@ pub(super) fn build(
                     }),
             );
         if peek.open() {
-            let card = panel(s, k, cx, stack, width)
+            let card = col()
+                .w(width)
                 .padding(m.stroke())
-                .pt(m.space_4() + m.stroke())
+                .child(panel(s, k, cx, stack, width).pt(m.space_4()))
                 .key("sidebar")
                 .absolute(margin, margin)
                 .h((height - margin - margin).max(0.0))
@@ -357,15 +358,109 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
     panel
 }
 
+fn agent_text(
+    k: &Kit,
+    name: &str,
+    provider: &str,
+    state: muxy_protocol::AgentState,
+    location: Option<&str>,
+    compact: bool,
+) -> El {
+    use muxy_protocol::AgentState;
+    let m = k.ext::<Metrics>();
+    let title = Text::Body
+        .truncated(k, name)
+        .font(m.popover_text(k.ty.body));
+    let mut text = col().grow(1.0).min_w(0.0).child(title);
+    if !compact {
+        let status = match state {
+            AgentState::Working => tr!("Working"),
+            AgentState::Blocked => tr!("Needs input"),
+            _ => tr!("Idle"),
+        };
+        let details = [
+            location,
+            (name != provider).then_some(provider),
+            Some(status.as_ref()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        text.push_child(
+            Text::Button
+                .truncated(k, details)
+                .font(m.popover_text(k.caption()))
+                .color(k.c.text_faint),
+        );
+    }
+    text
+}
+
+fn agent_row(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    pane: &muxy_app_core::Pane,
+    agent: &muxy_protocol::AgentActivity,
+    name: &str,
+    location: Option<&str>,
+) -> (El, f32) {
+    let m = k.ext::<Metrics>();
+    let provider = agent.provider.name();
+    let id = pane.id;
+    let compact = s.settings.appearance.agents_panel_density
+        == muxy_app_core::settings::AgentsPanelDensity::Compact;
+    let text = agent_text(k, name, provider, agent.state, location, compact);
+    let (height, side) = if compact {
+        (m.control_medium(), m.icon_sm())
+    } else {
+        (m.control_large() + m.space_4(), m.icon_lg())
+    };
+
+    let mut entry = row()
+        .w_full()
+        .h(height)
+        .gap(m.space_6())
+        .items_center()
+        .pl(m.space_8())
+        .pr(m.space_4())
+        .role("treeitem")
+        .label(name)
+        .cursor(Cursor::Pointer)
+        .radius(k.radius.md)
+        .hover_fill(k.c.hover)
+        .child(super::activity::provider(agent.provider).sized(side, k.c.text_base))
+        .child(text)
+        .children(project_mark(
+            s.badge(std::slice::from_ref(pane)),
+            k,
+            cx,
+            m.icon_sm(),
+        ))
+        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+            crate::state::input::focus(d, id, tx);
+        });
+    if s.active(Win::Main) == Some(id) {
+        entry = entry.fill(k.ext::<Colors>().surface);
+    }
+    (entry, height)
+}
+
 fn agents_dock(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
     use muxy_protocol::AgentState;
     let m = k.ext::<Metrics>();
     let settings = &s.settings.appearance;
-    let compact =
-        settings.agents_panel_density == muxy_app_core::settings::AgentsPanelDensity::Compact;
     let mut list = col().w_full().gap(m.space_2()).pb(m.space_4());
-    let (mut blocked, mut working, mut count) = (0, 0, 0_u16);
-    for agent in s.dock_agents() {
+    let (mut blocked, mut working, mut list_height) = (0, 0, m.space_2());
+    let headings = settings.agents_panel_grouped
+        && settings.agents_panel_grouping == muxy_app_core::settings::AgentsPanelGrouping::Agents;
+    let mut previous = None;
+    let mut agents = s.dock_agents().collect::<Vec<_>>();
+    if headings {
+        agents.sort_by_key(|a| a.project);
+    }
+    for agent in agents {
         let Some(project) = s.state.project(agent.project) else {
             continue;
         };
@@ -379,57 +474,55 @@ fn agents_dock(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
         let Some(pane) = s.state.pane(id) else {
             continue;
         };
-        count = count.saturating_add(1);
+        let location = project
+            .parent_id
+            .and_then(|id| s.state.project(id))
+            .map_or_else(
+                || project.name.clone(),
+                |p| format!("{} › {}", p.name, project.name),
+            );
+        if headings && previous != Some(project.id) {
+            list.push_child(
+                row()
+                    .h(m.control_medium())
+                    .pl(m.space_8())
+                    .items_center()
+                    .child(
+                        Text::Button
+                            .truncated(k, &location)
+                            .font(m.popover_text(k.caption()))
+                            .color(k.c.text_muted),
+                    ),
+            );
+            list_height += m.control_medium() + m.space_2();
+        }
+        previous = Some(project.id);
         blocked += i32::from(agent.state == AgentState::Blocked);
         working += i32::from(agent.state == AgentState::Working);
-        let name = agent
-            .title
-            .as_deref()
+        let custom = project
+            .tabs
+            .iter()
+            .find(|t| t.layout.contains(id))
+            .and_then(|t| t.custom_title.as_deref());
+        let provider = agent.provider.name();
+        let name = custom
+            .or(agent.title.as_deref())
             .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| agent.provider.name());
-        let mut text = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .child(Text::Body.truncated(k, name));
-        let (height, side) = if compact {
-            (m.control_medium(), m.icon_sm())
-        } else {
-            text.push_child(
-                Text::Caption
-                    .truncated(k, &project.name)
-                    .color(k.c.text_faint),
-            );
-            (m.control_large() + m.space_4(), m.icon_lg())
-        };
-        let mut entry = row()
-            .w_full()
-            .h(height)
-            .gap(m.space_6())
-            .items_center()
-            .pl(m.space_8())
-            .pr(m.space_4())
-            .role("treeitem")
-            .label(name)
-            .cursor(Cursor::Pointer)
-            .radius(k.radius.md)
-            .hover_fill(k.c.hover)
-            .child(super::activity::provider(agent.provider).sized(side, k.c.text_base))
-            .child(text)
-            .children(project_mark(
-                s.badge(std::slice::from_ref(pane)),
-                k,
-                cx,
-                m.icon_sm(),
-            ))
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                crate::state::input::focus(d, id, tx);
-            });
-        if s.active(Win::Main) == Some(id) {
-            entry = entry.fill(k.ext::<Colors>().surface);
-        }
+            .unwrap_or(provider);
+        let (entry, height) = agent_row(
+            s,
+            k,
+            cx,
+            pane,
+            agent,
+            name,
+            (!headings).then_some(location.as_str()),
+        );
+        list_height += height + m.space_2();
         list.push_child(entry);
     }
-    if count == 0 {
+    if previous.is_none() {
+        list_height = m.space_13() + m.space_16();
         list.push_child(
             Text::Caption
                 .truncated(k, tr!("No agents running"))
@@ -440,29 +533,11 @@ fn agents_dock(s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
         );
     }
     let header = agents_header(k, blocked, working);
-    dock_frame(s, k, cx, header, list, compact, count)
+    dock_frame(s, k, cx, header, list, list_height)
 }
 
-fn dock_frame(
-    s: &S,
-    k: &Kit,
-    cx: &Cx<Desktop>,
-    header: El,
-    list: El,
-    compact: bool,
-    count: u16,
-) -> El {
+fn dock_frame(s: &S, k: &Kit, cx: &Cx<Desktop>, header: El, list: El, list_height: f32) -> El {
     let m = k.ext::<Metrics>();
-    let list_height = if count == 0 {
-        m.space_13() + m.space_16()
-    } else {
-        let row_height = if compact {
-            m.control_medium()
-        } else {
-            m.control_large() + m.space_4()
-        };
-        (row_height + m.space_2()) * f32::from(count) + m.space_2()
-    };
     let mut dock = col()
         .w_full()
         .px(m.space_6())
