@@ -61,7 +61,7 @@ impl S {
                 result: Ok(()),
             } => {
                 self.state.settle_session_move(id, session);
-                out.push(self.save());
+                out.push(Effect::save());
             }
             Update::SessionNamed {
                 session,
@@ -75,7 +75,7 @@ impl S {
                 };
                 if self.state.given_session_names(id).get(&session) != name.as_ref() {
                     self.state.record_session_name(id, session, name);
-                    out.push(self.save());
+                    out.push(Effect::save());
                 }
             }
             Update::ReferencesSynced(Err(error)) => {
@@ -197,7 +197,7 @@ impl S {
 
     pub(super) fn ended(&mut self, id: ServerId, session: SessionId, out: &mut Effects) {
         if self.state.session_panes(id, session).next().is_some() {
-            self.transact(out, Then::Changed, |state| {
+            super::transact(out, Then::Changed, move |state| {
                 if id.is_local()
                     && state
                         .quick_terminal()

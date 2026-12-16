@@ -31,50 +31,49 @@ impl S {
                 self.begin_close(win, vec![tab], Some(pane), restart, out);
             }
         } else {
-            self.detach(vec![pane], out);
+            Self::detach(vec![pane], out);
         }
     }
 
-    fn detach(&mut self, panes: Vec<PaneId>, out: &mut Effects) {
-        self.transact(out, Then::Detached(panes.clone()), |s| {
+    fn detach(panes: Vec<PaneId>, out: &mut Effects) {
+        super::transact(out, Then::Detached(panes.clone()), move |s| {
             panes.into_iter().try_for_each(|id| s.detach_pane(id))
         });
     }
 
     pub(super) fn close(&mut self, r: CloseRequest, out: &mut Effects) {
         if r.behavior == CloseBehavior::Detach {
-            return self.detach(r.panes, out);
+            return Self::detach(r.panes, out);
         }
         let pane = r.panes[0];
         let Some(p) = tab_project(&self.state, r.tabs[0]) else {
             return;
         };
-        let mut next = Box::new(self.state.clone());
-        let then = if let Some(proxy) = r.restart {
+        let (project, server) = (p.id, p.server_id);
+        let restart = r.restart.map(|proxy| {
             let directory = self.directory(pane).unwrap_or_else(|| p.directory.clone());
-            next.restart_terminal(pane).map(|id| {
+            (proxy, directory, self.size(pane))
+        });
+        out.push(Effect::edit(move |next| {
+            let then = if let Some((proxy, directory, size)) = restart {
+                let id = next.restart_terminal(pane)?;
                 next.plan_creation(id, Some(&directory), Some(proxy));
-                Then::Start(id, self.size(pane))
-            })
-        } else {
-            let closed = if r.whole_tab {
-                r.tabs
-                    .into_iter()
-                    .try_for_each(|tab| next.close_tab(p.id, tab))
+                Then::Start(id, size)
             } else {
-                next.close_pane(pane)
-            };
-            closed.map(|()| Then::Removed(p.server_id))
-        };
-        match then {
-            Ok(then) => {
-                for (_, server, session) in r.ending {
-                    next.queue_discard(server, session);
+                if r.whole_tab {
+                    for tab in r.tabs {
+                        next.close_tab(project, tab)?;
+                    }
+                } else {
+                    next.close_pane(pane)?;
                 }
-                out.push(Effect::Save(next, then));
+                Then::Removed(server)
+            };
+            for (_, server, session) in r.ending {
+                next.queue_discard(server, session);
             }
-            Err(e) => self.fail(e.to_string(), out),
-        }
+            Ok(then)
+        }));
     }
 
     pub(super) fn quit(&mut self, all: bool, out: &mut Effects) {
@@ -109,7 +108,7 @@ impl S {
         }
         let id = ServerId::local();
         match result {
-            Ok(()) => self.transact(out, Then::Quit, |state| {
+            Ok(()) => super::transact(out, Then::Quit, move |state| {
                 state.clear_terminal_panes(id)?;
                 for session in state.pending_discards(id).to_vec() {
                     state.complete_discard(id, session);
@@ -136,7 +135,7 @@ impl S {
         } else {
             self.flushing.remove(&id);
             if self.flushing.is_empty() {
-                out.push(Effect::Save(Box::new(self.state.clone()), Then::Quit));
+                out.push(Effect::edit(|_| Ok(Then::Quit)));
             }
         }
     }

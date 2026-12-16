@@ -94,7 +94,7 @@ impl S {
                 if !id.is_local() {
                     self.pending_remote = None;
                 }
-                self.transact(out, Then::Project(Some(id)), |s| {
+                super::transact(out, Then::Project(Some(id)), move |s| {
                     s.open_home_tab(id)?;
                     if let Some(dir) = path
                         && let Some(pane) = s.window().active_pane
@@ -130,14 +130,11 @@ impl S {
                     Axis::Vertical => &mut size.rows,
                 };
                 *n = (*n / 2).max(1);
-                let mut next = Box::new(self.state.clone());
-                match next.split_pane(pane, edge) {
-                    Ok(new) => {
-                        next.plan_creation(new, Some(&directory), proxy);
-                        out.push(Effect::Save(next, Then::Start(new, size)));
-                    }
-                    Err(e) => self.fail(e.to_string(), out),
-                }
+                out.push(Effect::edit(move |next| {
+                    let new = next.split_pane(pane, edge)?;
+                    next.plan_creation(new, Some(&directory), proxy);
+                    Ok(Then::Start(new, size))
+                }));
             }
             _ => self.navigate(win, cmd, out),
         }
@@ -146,7 +143,7 @@ impl S {
     fn open(&mut self, t: OpenTerminal, beside: Option<(TabId, TabSide)>, out: &mut Effects) {
         let project = t.project;
         let then = Then::Project(self.state.project_server(project));
-        self.transact(out, then, |s| {
+        super::transact(out, then, move |s| {
             let tab = match beside {
                 Some((t, side)) => s.open_terminal_tab_adjacent(project, t, side)?,
                 None => s.open_terminal_tab(project)?,
@@ -179,7 +176,7 @@ impl S {
                 }
                 let (id, server) = (p.id, p.server_id);
                 let then = Then::Project((!server.is_local()).then_some(server));
-                self.transact(out, then, |s| s.select_tab(id, t));
+                super::transact(out, then, move |s| s.select_tab(id, t));
             }
             Cycle(forward) if win == Win::Main => {
                 if let (Some(p), Some(t)) = (project, tab) {
@@ -192,7 +189,7 @@ impl S {
             }
             Neighbor(edge) => {
                 if let Some(id) = pane.and_then(|p| self.state.neighbor(p, edge)) {
-                    self.transact(out, Then::Changed, |s| s.focus_pane(id));
+                    super::transact(out, Then::Changed, move |s| s.focus_pane(id));
                 } else if let Some(groups) = project.and_then(muxy_app_core::Project::groups)
                     && let Some(g) = tab.and_then(|t| groups.group_of(t))
                     && let Some(next) = groups
@@ -207,11 +204,11 @@ impl S {
             Move(from, to) if win == Win::Main => {
                 let Some(p) = project else { return };
                 let (id, tabs) = (p.id, p.group_tabs(from));
-                self.transact(out, Then::Changed, |s| {
+                super::transact(out, Then::Changed, move |s| {
                     s.move_visible_tab(id, from, to, &tabs)
                 });
             }
-            _ => self.transact(out, Then::Changed, |s| match cmd {
+            _ => super::transact(out, Then::Changed, move |s| match cmd {
                 Focus(id) => s.focus_pane(id),
                 Zoom(id) => s.toggle_zoom(id),
                 Equalize(id) => s.equalize_splits(id),

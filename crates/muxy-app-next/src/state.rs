@@ -26,7 +26,7 @@ use muxy_protocol::{OperationId, ProjectSession, SessionId, SessionInfo};
 
 use crate::desktop::Updates;
 use effects::Runner;
-use messages::{Changed, Effect, Epoch, Msg, Snapshot, Then};
+use messages::{Changed, EditError, Effect, Epoch, Msg, Snapshot, Then};
 use pane_runtime::{PaneRuntime, Screen};
 use servers::Server;
 use timers::{Clock, TimerKey};
@@ -157,24 +157,6 @@ impl S {
         (model, runner, boot.updates)
     }
 
-    fn transact(
-        &mut self,
-        out: &mut Effects,
-        then: Then,
-        edit: impl FnOnce(&mut AppState) -> Result<(), AppError>,
-    ) {
-        let mut next = Box::new(self.state.clone());
-        match edit(&mut next) {
-            Ok(()) => out.push(Effect::Save(next, then)),
-            Err(error) => {
-                if matches!(then, Then::Quit) {
-                    self.cancel_quit(out);
-                }
-                self.fail(error.to_string(), out);
-            }
-        }
-    }
-
     fn sync_visible(&mut self, out: &mut Effects) {
         if let Some(r) = self
             .close_request
@@ -192,14 +174,37 @@ impl S {
         out.push(Effect::RedrawShared);
     }
 
-    fn save(&self) -> Effect {
-        Effect::Save(Box::new(self.state.clone()), Then::SaveOnly)
-    }
-
     fn fail(&mut self, message: impl Into<String>, out: &mut Effects) {
         self.problems.error = Some(message.into());
         out.push(Effect::RedrawShared);
     }
+}
+
+impl Effect {
+    fn save() -> Self {
+        Self::edit(|_| Ok(Then::SaveOnly))
+    }
+
+    fn edit(edit: impl FnOnce(&mut AppState) -> Result<Then, EditError> + 'static) -> Self {
+        Self::Save(Box::new(edit))
+    }
+}
+
+fn transact(
+    out: &mut Effects,
+    then: Then,
+    edit: impl FnOnce(&mut AppState) -> Result<(), AppError> + 'static,
+) {
+    out.push(Effect::edit(move |state| {
+        if let Err(error) = edit(state) {
+            return Err(if matches!(then, Then::Quit) {
+                EditError::Quit(error.to_string())
+            } else {
+                error.into()
+            });
+        }
+        Ok(then)
+    }));
 }
 
 fn update(s: &mut S, msg: Msg) -> Effects {
@@ -224,7 +229,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
     match msg {
         Msg::Start => {
             s.sync_visible(out);
-            out.push(s.save());
+            out.push(Effect::save());
             out.push(Effect::diagnostics_timer());
             s.start_servers(out);
         }
@@ -243,7 +248,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
                 if let Some((pane, command)) = startup
                     && s.state.set_startup_command(pane, &command).is_ok()
                 {
-                    out.push(s.save());
+                    out.push(Effect::save());
                 }
                 s.disconnect(epoch.server, out);
                 if matches!(*work, Work::Flush | Work::EndAll(_)) {
@@ -260,7 +265,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Boot(epoch, update) => s.receive(epoch, *update, out),
         Msg::Client(epoch, event) => s.receive_event(epoch, event, out),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
-        Msg::Timer(TimerKey::Save) => out.push(s.save()),
+        Msg::Timer(TimerKey::Save) => out.push(Effect::save()),
         Msg::Timer(TimerKey::Diagnostics) => {
             out.push(Effect::Trace(Snapshot {
                 project: s.state.current_project_id(),
@@ -268,6 +273,14 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             }));
             out.push(Effect::diagnostics_timer());
         }
+        Msg::EditFailed(error) => match error {
+            EditError::Change(message) => s.fail(message, out),
+            EditError::Quit(message) => {
+                s.cancel_quit(out);
+                s.fail(message, out);
+            }
+            EditError::Catalog(id, error) => s.catalog_failed(id, &error, out),
+        },
         Msg::Stored(next, then, Ok(())) => return stored(s, *next, then, out),
         Msg::Stored(_, then, Err(error)) => {
             match then {

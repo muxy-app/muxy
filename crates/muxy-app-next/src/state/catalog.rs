@@ -93,27 +93,29 @@ impl S {
             return;
         }
         let kept = id.is_local() && server.kept_catalog().is_some();
-        let mut next = Box::new(self.state.clone());
-        let applied = if id.is_local() {
-            next.apply_local_catalog(&page, kept)
-        } else if known.is_none() && !self.servers[&ServerId::local()].catalog.identified {
-            next.apply_provisional_catalog(id, &page)
-                .map(|()| LocalCatalog::Applied)
-        } else {
-            next.apply_catalog(id, &page)
-                .map(|()| LocalCatalog::Applied)
-        };
-        match applied {
-            Ok(outcome) => out.push(Effect::Save(next, Then::Catalog(epoch, outcome, alias))),
-            Err(error) => {
-                let message = matches!(error, AppError::ServerChanged(_))
-                    .then(|| self.unreadable_message(id))
-                    .flatten();
-                self.server_problem(id, message.unwrap_or_else(|| error.to_string()), out);
-                if id.is_local() && !self.servers[&id].catalog.identified {
-                    self.refresh_unidentified(out);
-                }
-            }
+        let provisional = known.is_none() && !self.servers[&ServerId::local()].catalog.identified;
+        out.push(Effect::edit(move |next| {
+            let applied = if id.is_local() {
+                next.apply_local_catalog(&page, kept)
+            } else if provisional {
+                next.apply_provisional_catalog(id, &page)
+                    .map(|()| LocalCatalog::Applied)
+            } else {
+                next.apply_catalog(id, &page)
+                    .map(|()| LocalCatalog::Applied)
+            };
+            let outcome = applied.map_err(|error| super::EditError::Catalog(id, error))?;
+            Ok(Then::Catalog(epoch, outcome, alias))
+        }));
+    }
+
+    pub(super) fn catalog_failed(&mut self, id: ServerId, error: &AppError, out: &mut Effects) {
+        let message = matches!(error, AppError::ServerChanged(_))
+            .then(|| self.unreadable_message(id))
+            .flatten();
+        self.server_problem(id, message.unwrap_or_else(|| error.to_string()), out);
+        if id.is_local() && !self.servers[&id].catalog.identified {
+            self.refresh_unidentified(out);
         }
     }
 
@@ -192,32 +194,32 @@ impl S {
             self.refresh_unidentified(out);
         }
         if let Some(live) = &self.servers[&id].catalog.restore {
-            let mut next = Box::new(self.state.clone());
             let ids = live.iter().map(|s| s.id).collect();
-            let pruned = next.retain_dismissed(id, &ids);
-            if next.project_intents(id).is_empty() {
-                next.settle_session_moves(id, live);
-                let mut plan = restore::plan(&next, id, live);
-                if !self.servers[&id].features.contains(&Feature::SESSION_MOVE) {
-                    for (moved, _) in plan.moves.drain(..) {
-                        plan.close.extend(
-                            next.session_panes(id, moved.session)
-                                .map(|p| (p, moved.session)),
-                        );
+            if self.state.project_intents(id).is_empty() {
+                let live = live.clone();
+                let can_move = self.servers[&id].features.contains(&Feature::SESSION_MOVE);
+                out.push(Effect::edit(move |next| {
+                    next.retain_dismissed(id, &ids);
+                    next.settle_session_moves(id, &live);
+                    let mut plan = restore::plan(next, id, &live);
+                    if !can_move {
+                        for (moved, _) in plan.moves.drain(..) {
+                            plan.close.extend(
+                                next.session_panes(id, moved.session)
+                                    .map(|p| (p, moved.session)),
+                            );
+                        }
                     }
-                }
-                for &(pane, _) in &plan.close {
-                    if let Err(error) = next.close_ended_pane(pane) {
-                        return self.fail(error.to_string(), out);
+                    for &(pane, _) in &plan.close {
+                        next.close_ended_pane(pane)?;
                     }
-                }
-                next.prepare_closes(id);
-                out.push(Effect::Save(next, Then::Restored(epoch, Box::new(plan))));
+                    next.prepare_closes(id);
+                    Ok(Then::Restored(epoch, Box::new(plan)))
+                }));
                 return;
             }
-            if pruned {
-                self.state = *next;
-                out.push(self.save());
+            if self.state.retain_dismissed(id, &ids) {
+                out.push(Effect::save());
             }
         }
         self.replay(id, out);
@@ -255,7 +257,7 @@ impl S {
             && std::mem::take(&mut self.fresh_launch)
             && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
         {
-            self.transact(out, Then::Project(Some(id)), |s| {
+            super::transact(out, Then::Project(Some(id)), move |s| {
                 s.open_home_tab(id).map(drop)
             });
         } else {
@@ -312,7 +314,7 @@ impl S {
                 return self.fail(tr!("Project edit is pending: %@", error.to_string()), out);
             }
         }
-        self.transact(out, Then::Mutation(epoch), |state| {
+        super::transact(out, Then::Mutation(epoch), move |state| {
             state.complete_project_intent(id, operation, accepted)
         });
     }
@@ -336,9 +338,10 @@ impl S {
             .iter()
             .any(|&s| self.state.close_operation(id, s).is_none())
         {
-            let mut next = Box::new(self.state.clone());
-            next.prepare_closes(id);
-            out.push(Effect::Save(next, Then::Cleanup(id)));
+            super::transact(out, Then::Cleanup(id), move |state| {
+                state.prepare_closes(id);
+                Ok(())
+            });
             return;
         }
         if let Some(server) = self.servers.get_mut(&id) {
@@ -367,7 +370,7 @@ impl S {
             Cleanup::Cancel(op) => server.catalog.cancelling.remove(&op),
         };
         match result {
-            Ok(()) => self.transact(out, Then::Cleaned(id), |state| {
+            Ok(()) => super::transact(out, Then::Cleaned(id), move |state| {
                 match item {
                     Cleanup::Discard(session) => state.complete_discard(id, session),
                     Cleanup::Cancel(op) => state.complete_cancellation(id, op),

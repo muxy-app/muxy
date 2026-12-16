@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use muxy_app_core::settings::{PairingTokens, ProxySettings, ServerEntry};
-use muxy_app_core::{PaneId, ServerId, store};
+use muxy_app_core::{AppState, PaneId, ServerId, store};
 use muxy_client::{ProxyCommand, RemoteEndpoint, SshTarget};
 use muxy_core::tr;
 use muxy_desktop_core::askpass::Passwords;
@@ -161,7 +161,7 @@ impl Runner {
         None
     }
 
-    fn run(&mut self, effect: Effect, tx: &mut Tx) -> Option<Msg> {
+    fn run(&mut self, effect: Effect, state: &AppState, tx: &mut Tx) -> Option<Msg> {
         match effect {
             Effect::StartWorker(epoch, entry) => {
                 let result = self
@@ -213,7 +213,12 @@ impl Runner {
                     return Some(create());
                 }
             }
-            Effect::Save(candidate, mut then) => {
+            Effect::Save(edit) => {
+                let mut candidate = Box::new(state.clone());
+                let mut then = match edit(&mut candidate) {
+                    Ok(then) => then,
+                    Err(error) => return Some(Msg::EditFailed(error)),
+                };
                 if let Then::Import(current, legacy) = &mut then
                     && let Err(error) = super::projects::keep_preferences(
                         &self.state_path.with_file_name("settings.toml"),
@@ -271,7 +276,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             d.paint.clear();
         }
         redraw |= matches!(effect, Effect::RedrawShared);
-        if let Some(reply) = d.runner.run(effect, tx) {
+        if let Some(reply) = d.runner.run(effect, &d.model.state, tx) {
             effects.extend(super::update(&mut d.model, reply).into_iter().rev());
         }
     }

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use muxy_app_core::settings::{ServerEntry, Settings};
-use muxy_app_core::{AppState, PaneId, ProjectId, ServerId, WindowBounds};
+use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ServerId, WindowBounds};
 use muxy_client::ClientEvent;
 use muxy_desktop_core::boot::{Update, Work};
 use muxy_protocol::{ChannelId, SessionId, Size, TerminalInput};
@@ -34,6 +34,7 @@ pub(crate) enum Msg {
     Timer(TimerKey),
     WorkerReady(Epoch, Result<(), String>),
     SendFailed(Epoch, Box<Work>, Option<(PaneId, String)>),
+    EditFailed(EditError),
     Stored(Box<AppState>, Then, Result<(), String>),
 }
 
@@ -58,6 +59,20 @@ pub(crate) enum WindowCmd {
     Close,
 }
 
+pub(crate) enum EditError {
+    Change(String),
+    Quit(String),
+    Catalog(ServerId, AppError),
+}
+
+impl From<AppError> for EditError {
+    fn from(error: AppError) -> Self {
+        Self::Change(error.to_string())
+    }
+}
+
+type Edit = Box<dyn FnOnce(&mut AppState) -> Result<Then, EditError>>;
+
 pub(super) enum Effect {
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),
@@ -68,7 +83,7 @@ pub(super) enum Effect {
     Pick(Win, Picker, Option<PathBuf>),
     CreateFolder(Win, PathBuf),
     Copy(String),
-    Save(Box<AppState>, Then),
+    Save(Edit),
     Timer(TimerKey, Option<Duration>),
     Trace(Snapshot),
     Quit,

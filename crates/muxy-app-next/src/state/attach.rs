@@ -33,43 +33,46 @@ impl S {
         {
             return None;
         }
-        let mut next = Box::new(self.state.clone());
         let quick = self.active(Win::Quick).filter(|&p| p == pane);
         let home = quick.and_then(|p| self.state.pane_home(p));
-        let path = home.as_ref().unwrap_or(&project.directory);
-        let directory = next.prepare_creation(pane, path).into();
+        let path = home.unwrap_or_else(|| project.directory.clone());
         let proxy = self.proxy.as_ref().filter(|p| {
             let default = id.is_local() && p.global;
             session.is_none()
-                && next.starting_proxy(pane).unwrap_or(default)
+                && self.state.starting_proxy(pane).unwrap_or(default)
                 && server.features.contains(&Feature::SESSION_ENVIRONMENT)
         });
-        if session.is_none() {
-            next.set_pane_proxy(pane, proxy.is_some()).ok()?;
-        }
+        let epoch = server.epoch(id);
+        let project = project.id;
+        let use_proxy = proxy.is_some();
         let environment = proxy.map(ProxySettings::environment).unwrap_or_default();
-        let work = Work::Attach {
-            tag: attach_tag(),
-            pane,
-            project: project.id,
-            session,
-            directory,
-            size,
-            environment,
-            colors: None,
-            resume_from: next.resume_source(pane).filter(|_| session.is_none()),
-        };
-        let then = Then::Attach(server.epoch(id), pane, Box::new(work));
-        Some(Effect::Save(next, then))
+        Some(Effect::edit(move |next| {
+            let directory = next.prepare_creation(pane, &path).into();
+            if session.is_none() {
+                next.set_pane_proxy(pane, use_proxy)?;
+            }
+            let work = Work::Attach {
+                tag: attach_tag(),
+                pane,
+                project,
+                session,
+                directory,
+                size,
+                environment,
+                colors: None,
+                resume_from: next.resume_source(pane).filter(|_| session.is_none()),
+            };
+            Ok(Then::Attach(epoch, pane, Box::new(work)))
+        }))
     }
 
     fn renew(&mut self, pane: PaneId, last: bool, out: &mut Effects) {
         let local = self.state.pane_server(pane) == Some(muxy_app_core::ServerId::local());
-        let mut next = Box::new(self.state.clone());
-        match next.renew_ended_terminal(pane, |path| last && (!local || path.is_dir())) {
-            Ok(id) => out.push(Effect::Save(next, Then::Start(id, self.size(pane)))),
-            Err(e) => self.fail(e.to_string(), out),
-        }
+        let size = self.size(pane);
+        out.push(Effect::edit(move |next| {
+            let id = next.renew_ended_terminal(pane, |path| last && (!local || path.is_dir()))?;
+            Ok(Then::Start(id, size))
+        }));
     }
 
     pub(super) fn attachment_reply(&mut self, epoch: Epoch, update: Update, out: &mut Effects) {
@@ -125,17 +128,18 @@ impl S {
             }
             if let (Some(session), Some(detached)) = (session, detached) {
                 if created && !detached {
-                    let mut next = Box::new(self.state.clone());
-                    next.queue_discard(id, session);
-                    out.push(Effect::Save(next, Then::Cleanup(id)));
+                    super::transact(out, Then::Cleanup(id), move |state| {
+                        state.queue_discard(id, session);
+                        Ok(())
+                    });
                 } else if id.is_local() && self.state.dismiss_sessions(id, [session]) {
-                    out.push(self.save());
+                    out.push(Effect::save());
                 }
             }
             return;
         }
         match result {
-            Ok(a) => self.transact(out, Then::Bound(epoch, pane, Box::new(a)), |s| {
+            Ok(a) => super::transact(out, Then::Bound(epoch, pane, Box::new(a)), move |s| {
                 s.forget_starting_proxy(pane);
                 s.take_startup_command(pane);
                 s.set_pane_session(pane, session)
@@ -144,7 +148,7 @@ impl S {
                 if session.is_some() {
                     self.state.forget_starting_proxy(pane);
                     let _ = self.state.set_pane_session(pane, session);
-                    out.push(self.save());
+                    out.push(Effect::save());
                 }
                 if matches!(&error, ClientError::Server(e) if e.code == ErrorCode::BadPath)
                     && self.state.pane_session(pane).is_none()

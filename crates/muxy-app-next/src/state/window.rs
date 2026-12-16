@@ -85,7 +85,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
         }
         WindowCmd::Close => {
             s.windows.remove(&win);
-            out.extend([s.save(), Effect::RedrawShared]);
+            out.extend([Effect::save(), Effect::RedrawShared]);
         }
     }
     Changed::None

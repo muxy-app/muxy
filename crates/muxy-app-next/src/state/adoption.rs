@@ -19,7 +19,7 @@ impl S {
                         .state
                         .dismiss_sessions(id, previous.difference(&shown).copied())
                 {
-                    out.push(Effect::Save(Box::new(self.state.clone()), Then::SaveOnly));
+                    out.push(Effect::save());
                 }
                 server.shown = Some(shown);
             }
@@ -115,7 +115,7 @@ impl S {
         if listed.info.project != project {
             self.fail(tr!("Session belongs to a different project"), out);
         } else if matches!(listed.status, SessionStatus::Live | SessionStatus::Starting) {
-            self.transact(out, Then::Changed, |state| {
+            super::transact(out, Then::Changed, move |state| {
                 open_tab(state, project, session, opening)
             });
         }
@@ -208,7 +208,7 @@ impl S {
             }
         }
         if !adopt.is_empty() {
-            self.transact(out, Then::Changed, |state| {
+            super::transact(out, Then::Changed, move |state| {
                 for (project, session) in adopt {
                     open_tab(state, project, session, Opening::Background)?;
                 }

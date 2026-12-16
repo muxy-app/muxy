@@ -33,7 +33,7 @@ impl S {
                     && self.state.select_project(project).is_ok()
                 {
                     self.state.reveal_current_project();
-                    out.push(self.save());
+                    out.push(Effect::save());
                     self.sync_visible(out);
                     if !id.is_local() {
                         self.connect(id, Work::Connect, out);
@@ -63,21 +63,25 @@ impl S {
             Recovery => self.ask(win, Prompt::Recovery),
             Restore(index) => {
                 if let Some(removed) = self.state.removed_projects().get(index) {
-                    self.transact(out, Then::Project(Some(removed.server_id)), |state| {
+                    super::transact(out, Then::Project(Some(removed.server_id)), move |state| {
                         let id = state.restore_removed_project(index)?;
                         state.open_terminal_tab(id).map(drop)
                     });
                 }
             }
-            Edit(id, patch) => self.transact(out, Then::Project(None), |state| match patch {
-                ProjectPatch::Name(name) => state.rename_project(id, &name),
-                ProjectPatch::Icon(icon) => state.set_project_icon(id, icon),
-                ProjectPatch::Logo(logo) => state.set_project_logo(id, logo),
-                ProjectPatch::Color(color) => state.set_project_color(id, color.parse()?),
-            }),
+            Edit(id, patch) => {
+                super::transact(out, Then::Project(None), move |state| match patch {
+                    ProjectPatch::Name(name) => state.rename_project(id, &name),
+                    ProjectPatch::Icon(icon) => state.set_project_icon(id, icon),
+                    ProjectPatch::Logo(logo) => state.set_project_logo(id, logo),
+                    ProjectPatch::Color(color) => state.set_project_color(id, color.parse()?),
+                });
+            }
             Move(from, to) => {
                 if let Some(index) = self.state.projects().iter().position(|p| p.id == to) {
-                    self.transact(out, Then::Project(None), |s| s.move_project(from, index));
+                    super::transact(out, Then::Project(None), move |s| {
+                        s.move_project(from, index)
+                    });
                 }
             }
             PickFolder => {
@@ -94,15 +98,18 @@ impl S {
                     out.push(Effect::Pick(win, Picker::Logo(id), start));
                 }
             }
-            Import(import) => match import.state.merge_configuration(&self.state) {
-                Ok(merged) => {
+            Import(import) => {
+                let settings = Box::new(self.settings.clone());
+                out.push(Effect::edit(move |state| {
+                    *state = import
+                        .state
+                        .merge_configuration(state)
+                        .map_err(|error| super::EditError::Change(error.to_string()))?;
                     let prefs =
-                        backup::remap_project_settings(import.settings, &import.state, &merged);
-                    let then = Then::Import(Box::new(self.settings.clone()), Box::new(prefs));
-                    out.push(Effect::Save(Box::new(merged), then));
-                }
-                Err(error) => self.fail(error.to_string(), out),
-            },
+                        backup::remap_project_settings(import.settings, &import.state, state);
+                    Ok(Then::Import(settings, Box::new(prefs)))
+                }));
+            }
         }
     }
 
@@ -139,7 +146,7 @@ impl S {
             .map(|p| p.id);
         let select = !launch && exact.is_some();
         let connect = (!select || !id.is_local()).then_some(id);
-        self.transact(out, Then::Project(connect), |state| {
+        super::transact(out, Then::Project(connect), move |state| {
             let project = if let Some(project) = matched {
                 state.refresh_project_statuses();
                 state.join_active_workspace(project);
@@ -207,7 +214,7 @@ impl S {
             }
             (Prompt::Remove(project), Answer::Confirm) => {
                 if let Some(id) = self.state.project_server(project) {
-                    self.transact(out, Then::Removed(id), |state| {
+                    super::transact(out, Then::Removed(id), move |state| {
                         for session in state.remove_project(project)? {
                             state.queue_discard(id, session);
                         }
