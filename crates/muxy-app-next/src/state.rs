@@ -16,6 +16,7 @@ pub(crate) mod messages;
 pub(crate) mod mouse;
 mod pane_runtime;
 mod paths;
+mod project_icons;
 mod projects;
 mod reconnect;
 mod remote;
@@ -54,6 +55,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) settings: Settings,
+    icons: project_icons::Icons,
     pub(crate) sidebar: sidebar::Sidebar,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) terminal: TerminalSettings,
@@ -158,6 +160,7 @@ impl S {
         let model = Self {
             state: boot.state,
             settings: boot.settings,
+            icons: project_icons::Icons::default(),
             sidebar: sidebar::Sidebar::default(),
             capabilities: crate::commands::backends(),
             terminal: boot.terminal,
@@ -200,6 +203,7 @@ impl S {
             ui.prompts.retain(|(key, _)| Some(*key) != r.dialog);
         }
         self.settle_selection(out);
+        self.sync_icons(out);
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
         self.sync_references(out);
@@ -262,6 +266,7 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Icons(server) => s.retry_icons(server, out),
         TimerKey::Peek => s.peek_elapsed(out),
         TimerKey::Retry(id) => s.retry_now(id, out),
         TimerKey::Slide(id) => out.push(Effect::Rows(id, messages::Damage::Rows(Vec::new()))),
@@ -319,6 +324,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Command(win, command) => s.command(win, command, out),
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
+        Msg::Icons(request, result) => s.icons_loaded(request, result, out),
         Msg::Pixels(id, batch, frames) => s.pixels(id, &batch, frames, out),
         Msg::Path(event) => s.path(event, out),
         Msg::Listed(tag, result) => s.paths.listed(tag, result, out),

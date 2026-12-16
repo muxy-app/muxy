@@ -61,6 +61,7 @@ impl S {
                 }
             }
             Refresh => {
+                self.icons.revision += 1;
                 self.state.refresh_project_statuses();
                 self.sync_visible(out);
             }

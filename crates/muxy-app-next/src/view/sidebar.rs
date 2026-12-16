@@ -470,8 +470,15 @@ fn project(
     let target = MenuTarget::Project(id, child);
     let manual = !child && s.settings.appearance.sidebar_project_order == ProjectOrder::Manual;
     let marker = s.sidebar.drop_target == Some(id) && !child;
+    let image = s.project_image(id);
     let version = (
-        (&p.name, p.color.as_str(), &p.icon, remote.as_deref()),
+        (
+            &p.name,
+            p.color.as_str(),
+            &p.icon,
+            remote.as_deref(),
+            image.map(rune::Pixels::signature),
+        ),
         group,
         active,
         missing,
@@ -521,7 +528,7 @@ fn project(
         let tile = if child {
             Icon::GitBranch.build(k, Size::Compact, k.c.icon_muted)
         } else {
-            tile(p, k, wide, missing)
+            tile(p, k, wide, missing, image)
         };
         if wide {
             item = details(item.child(tile), p, k, cx, group, badge);
@@ -621,7 +628,7 @@ fn details(
     item
 }
 
-fn tile(p: &Project, k: &Kit, wide: bool, missing: bool) -> El {
+fn tile(p: &Project, k: &Kit, wide: bool, missing: bool, image: Option<&rune::Pixels>) -> El {
     let m = *k.ext::<Metrics>();
     let size = if wide {
         m.control_compact()
@@ -636,6 +643,28 @@ fn tile(p: &Project, k: &Kit, wide: bool, missing: bool) -> El {
         .fill(color);
     if missing {
         return tile.child(Icon::CircleAlert.build(k, Size::Default, k.c.text_base));
+    }
+    if let Some(image) = image {
+        if p.logo.is_some() {
+            return el()
+                .size(size, size)
+                .clip_rounded(k.radius.md)
+                .pixels_fit(image, rune::SurfaceFit::Fit);
+        }
+        return tile.child(
+            el().size(m.icon_md(), m.icon_md())
+                .pixels_fit(image, rune::SurfaceFit::Fit),
+        );
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(name) = p.icon.as_deref().and_then(|v| v.strip_prefix("sf:"))
+        && let Some(symbol) = muxy_ui_next::system_symbol(name, m.icon_md())
+    {
+        return tile.child(
+            el().size(m.icon_md(), m.icon_md())
+                .pixels_fit(&symbol, rune::SurfaceFit::Fit)
+                .pixels_tint(muxy_ui_next::theme::tile_ink(color)),
+        );
     }
     let label = p
         .icon

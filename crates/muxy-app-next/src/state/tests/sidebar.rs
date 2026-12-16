@@ -1,6 +1,8 @@
 use super::*;
 use crate::state::sidebar::Action;
-use muxy_app_core::settings::{Appearance, HostFilter, ProjectOrder};
+use crate::test_support::Headless;
+use muxy_app_core::settings::{Appearance, HostFilter, ProjectOrder, SidebarCollapsedStyle};
+use muxy_core::shortcuts::ShortcutId;
 
 #[test]
 fn hiding_servers_preserves_tabs_and_reveals_explicit_destinations() {
@@ -92,10 +94,6 @@ fn filtered_reorder_preserves_manual_order_and_stable_legacy_dates() {
         assert_eq!(h.desktop.model.navigation_projects(), order);
     }
 }
-
-use crate::test_support::Headless;
-use muxy_app_core::settings::SidebarCollapsedStyle;
-use muxy_core::shortcuts::ShortcutId;
 
 fn show(mut fake: crate::test_support::FakeBoot, auto: bool, wide: bool) -> Headless {
     let a = &mut fake.boot.settings.appearance;
@@ -203,6 +201,8 @@ fn drag_moves_a_project_without_selecting_it_and_context_targets_its_own_row() {
     let selected = state.current_project_id();
     let mut h = show(stub_boot(state), false, true);
     let key = |id| format!("project-{id}-false");
+    assert!(h.rt.find("workspace-filter").is_none());
+    assert!(h.rt.find("server-filter").is_none());
     let (x, y) = h.rt.find(&key(first)).expect("source");
     let (_, to) = h.rt.find(&key(second)).expect("target");
     h.rt.pointer_move(x, y);
@@ -214,6 +214,8 @@ fn drag_moves_a_project_without_selecting_it_and_context_targets_its_own_row() {
     wait(&mut h, 300);
     assert_eq!(h.rt.state.model.navigation_projects(), [second, first]);
     assert_eq!(h.rt.state.model.state.current_project_id(), selected);
+    assert!(h.rt.find("workspace-filter").is_none());
+    assert!(h.rt.find("server-filter").is_none());
     let (x, y) = h.rt.find(&key(first)).expect("moved");
     h.rt.secondary_down(x, y);
     h.rt.secondary_up(x, y);
@@ -222,4 +224,202 @@ fn drag_moves_a_project_without_selecting_it_and_context_targets_its_own_row() {
     h.click("new-terminal");
     wait(&mut h, 100);
     assert_eq!(h.rt.state.model.state.current_project_id(), Some(first));
+}
+
+#[test]
+fn discovery_refreshes_on_activation_and_discards_late_and_overridden_icons() {
+    let root = directory();
+    let mut state = empty();
+    let id = state.add_project(LOCAL, root.clone()).expect("project");
+    let mut h = Harness::new(stub_boot(state));
+    let path = root.join("favicon.svg");
+    std::fs::write(&path, r#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="14"/></svg>"#).expect("image");
+    h.project(ProjectCmd::Select(id));
+    assert!(h.desktop.model.project_image(id).is_none());
+    h.send(Msg::Window(Win::Main, WindowCmd::Activate(true)));
+    assert!(h.desktop.model.project_image(id).is_some());
+    let mut effects = vec![];
+    h.desktop.model.icons.revision += 1;
+    h.desktop.model.sync_icons(&mut effects);
+    let Some(super::super::Effect::ReadIcons(job)) = effects.pop() else {
+        panic!("no refresh")
+    };
+    let late = job();
+    std::fs::write(path, "invalid").expect("replace");
+    h.project(ProjectCmd::Refresh);
+    h.send(late);
+    assert!(h.desktop.model.project_image(id).is_none());
+    h.project(ProjectCmd::Edit(id, ProjectPatch::Icon(Some("🌱".into()))));
+    h.desktop.model.icons.revision += 1;
+    h.desktop.model.sync_icons(&mut effects);
+    assert!(effects.is_empty());
+    let logo = include_bytes!("../../../../muxy-protocol/tests/fixtures/project-logo.png");
+    h.project(ProjectCmd::Edit(
+        id,
+        ProjectPatch::Logo(Some(logo.as_slice().into())),
+    ));
+    assert!(h.desktop.model.project_image(id).is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn remote_icon_client_failure_backs_off_until_retry_or_reconnect() {
+    let (mut h, id, _) = remote_project();
+    let requested = |h: &mut Harness| h.sent(id).any(|w| matches!(w, Work::ExtensionClient(_)));
+    assert!(requested(&mut h));
+    let fail = |h: &mut Harness| {
+        let epoch = h.desktop.model.servers[&id].epoch(id);
+        h.desktop.model.icons = super::super::project_icons::Icons::default();
+        let mut effects = vec![];
+        h.desktop.model.sync_icons(&mut effects);
+        let Some(super::super::Effect::Files(_, job)) = effects.pop() else {
+            panic!("missing client request")
+        };
+        h.send(job(Err(String::new())).expect("reply"));
+        epoch
+    };
+    fail(&mut h);
+    h.project(ProjectCmd::Refresh);
+    h.advance(Duration::from_secs(29));
+    assert!(!requested(&mut h));
+    h.advance(Duration::from_secs(1));
+    assert!(requested(&mut h));
+    let epoch = fail(&mut h);
+    h.desktop.model.server(epoch).expect("server").generation += 1;
+    h.project(ProjectCmd::Refresh);
+    assert!(requested(&mut h));
+}
+
+#[test]
+fn worktree_switching_restores_tabs_and_hidden_children_survive() {
+    let remote = ServerId::new();
+    let (mut catalog, parent) = remote_catalog();
+    let mut child = ProjectDescriptor::new(ServerPath::from("/home/dev/review"), []);
+    child.parent_id = Some(parent);
+    child.kind = Some(muxy_protocol::ProjectKind::Worktree);
+    let branch = child.id;
+    catalog.projects.push(child);
+    let mut state = empty();
+    state.apply_catalog(remote, &catalog).expect("catalog");
+    let primary = state.open_terminal_tab(parent).expect("primary");
+    let review = state.open_terminal_tab(branch).expect("review");
+    let local = state.add_project(LOCAL, directory()).expect("local");
+    state.open_terminal_tab(local).expect("local");
+    let mut fake = remote_boot(state, vec![entry(remote)]);
+    fake.boot.settings.appearance.sidebar_header_visible = true;
+    let mut h = show(fake, false, true);
+    let key = |id| format!("project-{id}-true");
+    let heading = format!("server-{LOCAL}");
+    assert!(h.rt.find(&heading).is_some());
+    h.post(Msg::Sidebar(Action::Focus(Some(local))));
+    wait(&mut h, 300);
+    assert!(h.rt.find(&heading).is_none());
+    assert!(h.rt.find(&format!("project-{parent}-false")).is_none());
+    h.post(Msg::Sidebar(Action::Focus(None)));
+    wait(&mut h, 300);
+    h.click("workspace-filter");
+    wait(&mut h, 100);
+    assert!(h.rt.state.model.sidebar.menu.is_open());
+    input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
+    wait(&mut h, 300);
+    h.click(&format!("project-{parent}-false"));
+    wait(&mut h, 300);
+    h.click(&key(branch));
+    wait(&mut h, 100);
+    let tab = |h: &Headless| h.rt.state.model.main_tab().map(|t| t.id);
+    assert_eq!(tab(&h), Some(review));
+    for action in [
+        ShortcutId::PreviousProject,
+        ShortcutId::NextProject,
+        ShortcutId::PROJECTS[0],
+        ShortcutId::PROJECTS[1],
+    ] {
+        assert!(h.rt.dispatch_action(action.name()));
+        wait(&mut h, 100);
+        if matches!(action, ShortcutId::PreviousProject) || action == ShortcutId::PROJECTS[0] {
+            assert_eq!(h.rt.state.model.state.current_project_id(), Some(local));
+        } else {
+            assert_eq!(tab(&h), Some(review));
+        }
+    }
+    h.post(Msg::Sidebar(Action::Worktrees(parent)));
+    wait(&mut h, 300);
+    assert_eq!(tab(&h), Some(primary));
+    assert!(h.rt.find(&key(branch)).is_none());
+    h.post(Msg::Sidebar(Action::Worktrees(parent)));
+    h.post(Msg::Sidebar(Action::Expand(parent)));
+    wait(&mut h, 300);
+    assert!(h.rt.find(&key(branch)).is_some());
+    for id in [branch, parent] {
+        h.rt.state
+            .model
+            .state
+            .set_remote_project_status(id, muxy_app_core::ProjectStatus::Missing)
+            .expect("missing");
+        h.post(Msg::Sidebar(Action::Sort(ProjectOrder::Name)));
+        wait(&mut h, 100);
+        let tree = h.rt.accessibility_tree();
+        let row = format!("project-{id}-{}", id == branch);
+        let description = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(&row))
+            .and_then(|(_, n)| n.description())
+            .expect("state");
+        assert!(description.contains("box") && description.contains("missing"));
+    }
+    h.post(Msg::Sidebar(Action::Server(remote)));
+    wait(&mut h, 300);
+    assert!(h.rt.find(&heading).is_none());
+    assert_eq!(h.rt.state.model.state.current_project_id(), Some(local));
+}
+
+#[test]
+fn peek_stays_up_during_a_drag_and_closes_after_release() {
+    let (state, first, ..) = two_projects();
+    let mut h = show(stub_boot(state), true, true);
+    h.rt.pointer_move(5.0, 100.0);
+    wait(&mut h, 120);
+    wait(&mut h, 350);
+    let (x, y) =
+        h.rt.find(&format!("project-{first}-false"))
+            .expect("project");
+    h.rt.pointer_move(x, y);
+    h.rt.pointer_down(x, y);
+    h.rt.pointer_move(550.0, 200.0);
+    wait(&mut h, 900);
+    assert!(open(&h));
+    h.rt.pointer_up(550.0, 200.0);
+    wait(&mut h, 500);
+    assert!(!open(&h));
+}
+
+#[test]
+fn collapsed_project_reports_failed_background_work() {
+    use muxy_protocol::{ProgressState, SessionProgress, TerminalProgress};
+    let (mut h, ..) = attached_split();
+    let key = format!("project-{}-false", h.current().id);
+    h.event(
+        LOCAL,
+        ClientEvent::Progress {
+            session: session(42),
+            progress: SessionProgress {
+                completed: 0,
+                progress: Some(TerminalProgress {
+                    state: ProgressState::Error,
+                    percent: None,
+                }),
+            },
+        },
+    );
+    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    wait(&mut h, 100);
+    let tree = h.rt.accessibility_tree();
+    let description = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.author_id() == Some(&key))
+        .and_then(|(_, n)| n.description())
+        .expect("accessible progress");
+    assert!(description.contains("error"));
 }

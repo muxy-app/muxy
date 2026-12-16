@@ -30,6 +30,7 @@ pub(crate) enum Msg {
         std::sync::Arc<super::links::Candidate>,
         (muxy_app_core::opener::Target, usize),
     ),
+    Icons(u64, Result<Vec<(ProjectId, Option<rune::Pixels>)>, Epoch>),
     Pixels(
         PaneId,
         std::sync::Arc<super::images::Batch>,
@@ -108,6 +109,7 @@ pub(super) enum Effect {
     ForgetPassword(ServerId),
     Send(Epoch, Box<Work>),
     Startup(Epoch, PaneId, ChannelId, String),
+    ReadIcons(Box<dyn FnOnce() -> Msg + Send>),
     ReadPixels(PaneId, std::sync::Arc<super::images::Batch>),
     Rows(PaneId, Damage),
     Focus(Win, PaneId),
