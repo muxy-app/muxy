@@ -1,3 +1,5 @@
+mod adoption;
+mod catalog;
 pub(crate) mod effects;
 mod events;
 pub(crate) mod messages;
@@ -10,11 +12,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use muxy_app_core::settings::{Settings, TerminalSettings};
-use muxy_app_core::{AppState, PaneId, ProjectId, ServerId};
-use muxy_client::ClientError;
+use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ServerId};
 use muxy_core::tr;
-use muxy_desktop_core::boot::{Boot, Work};
-use muxy_protocol::{CatalogPage, ProjectSession, SessionId, SessionInfo, UnreadableFile};
+use muxy_desktop_core::boot::Boot;
+use muxy_protocol::{OperationId, ProjectSession, SessionId, SessionInfo};
 
 use crate::desktop::Updates;
 use effects::Runner;
@@ -23,13 +24,13 @@ use servers::Server;
 use timers::{Clock, TimerKey};
 use window::{CloseRequest, Win, WindowUi, sync_pane_focus};
 
-#[expect(
-    dead_code,
-    reason = "The restore, folder and close reducers consume the remaining launch state"
-)]
 pub(crate) struct S {
     pub(crate) state: AppState,
     settings: Settings,
+    #[expect(
+        dead_code,
+        reason = "Terminal settings are applied when attaching panes"
+    )]
     terminal: TerminalSettings,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
@@ -39,7 +40,15 @@ pub(crate) struct S {
     pending: HashMap<PaneId, Pending>,
     pane_runtime: HashMap<PaneId, PaneRuntime>,
     existing_sessions: HashMap<ProjectId, Listing>,
+    #[expect(
+        dead_code,
+        reason = "Queued launch folders resume after local identification"
+    )]
     pending_folders: Vec<PathBuf>,
+    #[expect(
+        dead_code,
+        reason = "Remote pickers defer their destination until connection"
+    )]
     pending_remote: Option<RemoteIntent>,
     windows: HashMap<Win, WindowUi>,
     close_request: Option<CloseRequest>,
@@ -93,10 +102,6 @@ struct PaneRuntime {
 }
 
 #[derive(Default)]
-#[expect(
-    dead_code,
-    reason = "Project session listings are populated by adoption"
-)]
 struct Listing {
     pending: bool,
     revision: Option<u64>,
@@ -107,6 +112,7 @@ struct Listing {
 #[derive(Default)]
 pub(crate) struct Problems {
     pub(crate) error: Option<String>,
+    notice: Option<(String, Option<String>)>,
     pub(crate) configuration: Option<String>,
 }
 
@@ -116,6 +122,9 @@ struct Catalog {
     dirty: u64,
     identified: bool,
     restore: Option<Vec<SessionInfo>>,
+    replaying: bool,
+    cancelling: HashSet<OperationId>,
+    cleanup_failure: Option<String>,
 }
 
 impl S {
@@ -148,67 +157,25 @@ impl S {
         (model, runner, boot.updates)
     }
 
-    fn refresh_catalog(&mut self, epoch: Epoch, effects: &mut Vec<Effect>) {
-        if epoch.server.is_local()
-            && let Some(server) = self.server(epoch)
-            && server.ready()
-            && !server.catalog.pending
-        {
-            server.catalog.pending = true;
-            effects.push(Effect::Send(epoch, Box::new(Work::ReadCatalog)));
+    fn transact(
+        &mut self,
+        then: Then,
+        edit: impl FnOnce(&mut AppState) -> Result<(), AppError>,
+        effects: &mut Vec<Effect>,
+    ) {
+        let mut next = Box::new(self.state.clone());
+        match edit(&mut next) {
+            Ok(()) => effects.push(Effect::Save(next, then)),
+            Err(error) => self.fail(error.to_string(), effects),
         }
     }
 
-    fn catalog(
-        &mut self,
-        epoch: Epoch,
-        result: Result<CatalogPage, ClientError>,
-        effects: &mut Vec<Effect>,
-    ) {
-        let id = epoch.server;
-        let Some(server) = self.servers.get_mut(&id) else {
-            return;
-        };
-        server.catalog.pending = false;
-        let page = match result {
-            Ok(page) => page,
-            Err(ClientError::Disconnected) => return,
-            Err(error) => {
-                self.fail(
-                    tr!("Could not refresh projects: %@", error.to_string()).to_string(),
-                    effects,
-                );
-                return;
-            }
-        };
-        let kept = server
-            .info
-            .as_ref()
-            .is_some_and(|info| info.unreadable.iter().any(UnreadableFile::is_catalog));
-        let catalog = &mut server.catalog;
-        if self
-            .state
-            .server_identity(id)
-            .is_some_and(|known| known != page.server)
-        {
-            catalog.dirty = 0;
-        } else if page.revision < self.state.catalog_revision(id) {
-            return;
-        }
-        if page.revision < catalog.dirty
-            || self
-                .state
-                .provisional_alias(page.server)
-                .is_some_and(|alias| self.state.catalog_revision(alias) > page.revision)
-        {
-            self.refresh_catalog(epoch, effects);
-            return;
-        }
-        let mut next = Box::new(self.state.clone());
-        match next.apply_local_catalog(&page, kept) {
-            Ok(_) => effects.push(Effect::Save(next, Then::Catalog(epoch))),
-            Err(error) => self.fail(error.to_string(), effects),
-        }
+    fn sync_visible(&mut self, effects: &mut Vec<Effect>) {
+        self.existing_sessions
+            .retain(|&id, _| self.state.project(id).is_some());
+        self.sync_references(effects);
+        self.refresh_sessions(effects);
+        effects.push(Effect::RedrawShared);
     }
 
     fn save(&self) -> Effect {
@@ -238,11 +205,13 @@ fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Vec<Effect>) {}
 fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
     match msg {
         Msg::Start => {
+            s.sync_visible(effects);
             effects.push(s.save());
             effects.push(Effect::diagnostics_timer());
             s.start_servers(effects);
             return Changed::Focus;
         }
+        Msg::Session(_, cmd) => s.session_command(cmd, effects),
         Msg::Server(cmd) => s.server_command(cmd, effects),
         Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, effects),
         Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, effects),
@@ -269,16 +238,46 @@ fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
             effects.push(Effect::diagnostics_timer());
         }
         Msg::Stored(candidate, then, Ok(())) => {
-            s.state = *candidate;
-            if let Then::Catalog(epoch) = then
-                && let Some(server) = s.server(epoch)
-            {
-                server.catalog.identified = true;
-                effects.push(Effect::RedrawShared);
-                return Changed::Focus;
+            if let Then::Catalog(epoch, _, Some(alias)) = then {
+                s.retire(alias, effects);
+                s.forget_listings(epoch.server);
             }
+            let previous = std::mem::replace(&mut s.state, *candidate);
+            match then {
+                Then::SaveOnly => return Changed::None,
+                Then::Changed => {
+                    for id in s.servers.keys().copied().collect::<Vec<_>>() {
+                        s.replay(id, effects);
+                    }
+                    s.sync_visible(effects);
+                }
+                Then::Catalog(epoch, outcome, alias) => {
+                    s.catalog_saved(
+                        epoch,
+                        outcome,
+                        alias,
+                        previous.server_identity(epoch.server).is_none(),
+                        effects,
+                    );
+                }
+                Then::Mutation(epoch) => {
+                    if s.state.project_intents(epoch.server).is_empty() {
+                        s.refresh_catalog(epoch, effects);
+                    } else {
+                        s.replay(epoch.server, effects);
+                    }
+                }
+                Then::Cleanup(id) => s.discard_pending(id, effects),
+                Then::Cleaned(id) => s.settle_cleanup(id),
+            }
+            return Changed::Focus;
         }
-        Msg::Stored(_, _, Err(error)) => {
+        Msg::Stored(_, then, Err(error)) => {
+            if let Then::Catalog(epoch, ..) = then
+                && epoch.server.is_local()
+            {
+                s.refresh_unidentified(effects);
+            }
             s.fail(tr!("Could not save tabs: %@", error).to_string(), effects);
         }
     }

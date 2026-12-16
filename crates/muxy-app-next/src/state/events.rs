@@ -2,6 +2,7 @@ use muxy_client::{ClientError, ClientEvent};
 use muxy_core::tr;
 use muxy_desktop_core::boot::{Update, Work};
 
+use super::catalog::Cleanup;
 use super::{Effect, Epoch, S};
 
 impl S {
@@ -40,8 +41,47 @@ impl S {
                     ),
                 }
             }
-            Update::Catalog(result) if id.is_local() && server.ready() => {
-                self.catalog(epoch, result, effects);
+            Update::Catalog(result) => self.catalog(epoch, result, effects),
+            Update::RestoreSessions(result) if id.is_local() => {
+                self.restore_sessions(epoch, result, effects);
+            }
+            Update::ProjectMutated { operation, result } => {
+                self.mutated(epoch, operation, result, effects);
+            }
+            Update::ProjectSessions { project, result } => {
+                self.session_page(epoch, project, result, effects);
+            }
+            Update::CreationCancelled { operation, result } => {
+                self.cleanup_result(id, Cleanup::Cancel(operation), result, effects);
+            }
+            Update::Discarded { session, result } => {
+                self.cleanup_result(id, Cleanup::Discard(session), result, effects);
+            }
+            Update::SessionMoved {
+                session,
+                result: Ok(()),
+            } => {
+                self.state.settle_session_move(id, session);
+                effects.push(self.save());
+            }
+            Update::SessionNamed {
+                session,
+                name,
+                result,
+            } => {
+                let name = match result {
+                    Ok(()) => name,
+                    Err(ClientError::Server(error))
+                        if error.code == muxy_protocol::ErrorCode::UnknownSession =>
+                    {
+                        None
+                    }
+                    _ => return,
+                };
+                if self.state.given_session_names(id).get(&session) != name.as_ref() {
+                    self.state.record_session_name(id, session, name);
+                    effects.push(self.save());
+                }
             }
             Update::ReferencesSynced(Err(error)) => {
                 self.disconnect(id, effects);
@@ -69,6 +109,10 @@ impl S {
             return;
         };
         match event {
+            ClientEvent::SessionsChanged { revision } => {
+                server.sessions_revision = server.sessions_revision.max(*revision);
+                self.refresh_sessions(effects);
+            }
             ClientEvent::CatalogChanged { revision } => {
                 server.catalog.dirty = server.catalog.dirty.max(*revision);
                 self.refresh_catalog(epoch, effects);

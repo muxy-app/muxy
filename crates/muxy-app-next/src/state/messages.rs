@@ -4,6 +4,7 @@ use muxy_app_core::settings::ServerEntry;
 use muxy_app_core::{AppState, PaneId, ProjectId, ServerId, WindowBounds};
 use muxy_client::ClientEvent;
 use muxy_desktop_core::boot::{Update, Work};
+use muxy_protocol::SessionId;
 
 use super::timers::TimerKey;
 use super::window::Win;
@@ -20,6 +21,11 @@ pub(crate) enum Msg {
     Client(Epoch, ClientEvent),
     #[allow(dead_code, reason = "Server controls are wired by the server page")]
     Server(ServerCmd),
+    #[allow(
+        dead_code,
+        reason = "Session picker actions are wired by the workspace"
+    )]
+    Session(Win, SessionCmd),
     Window(Win, WindowCmd),
     Timer(TimerKey),
     WorkerReady(Epoch, Result<(), String>),
@@ -55,7 +61,11 @@ pub(super) enum Effect {
 
 pub(crate) enum Then {
     SaveOnly,
-    Catalog(Epoch),
+    Catalog(Epoch, muxy_app_core::LocalCatalog, Option<ServerId>),
+    Changed,
+    Mutation(Epoch),
+    Cleanup(ServerId),
+    Cleaned(ServerId),
 }
 
 pub(super) struct Snapshot {
@@ -82,4 +92,14 @@ impl Epoch {
     pub(super) fn send(self, work: Work) -> Effect {
         Effect::Send(self, Box::new(work))
     }
+}
+
+#[allow(
+    dead_code,
+    reason = "Session picker actions are wired by the workspace"
+)]
+#[derive(Clone, Copy)]
+pub(crate) enum SessionCmd {
+    Open(ProjectId, SessionId),
+    Refresh(ProjectId),
 }
