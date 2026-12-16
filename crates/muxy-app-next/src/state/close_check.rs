@@ -91,11 +91,8 @@ impl S {
     }
 
     fn ask_close(&mut self, mut r: CloseRequest) {
-        self.ask(r.window, Prompt::Close);
-        if let Some((id, Prompt::Close)) = &self.windows[&r.window].prompt {
-            r.dialog = Some(*id);
-            self.close_request = Some(r);
-        }
+        r.dialog = Some(self.ask(r.window, Prompt::Close));
+        self.close_request = Some(r);
     }
 
     pub(super) fn checked(
@@ -132,7 +129,6 @@ impl S {
         let pane = (!r.whole_tab).then_some(r.panes[0]);
         if self.quitting == Quitting::Idle
             && self.targets(&r.tabs, pane, r.restart.is_some()).as_ref() == Some(&r.panes)
-            && self.state.sessions_ended_by_closing(&r.panes) == r.ending
         {
             self.close(r, out);
         }

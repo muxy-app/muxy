@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use muxy_app_core::settings::CloseBehavior;
 use muxy_app_core::{PaneId, ServerId, TabId, TabWindowId};
 use muxy_desktop_core::boot::CloseCheckId;
@@ -32,7 +34,7 @@ pub(super) struct CloseRequest {
 #[derive(Default)]
 pub(super) struct WindowUi {
     pub next_dialog: u64,
-    pub prompt: Option<(DialogId, super::projects::Prompt)>,
+    pub prompts: VecDeque<(DialogId, super::projects::Prompt)>,
     pub logo: Option<(muxy_app_core::ProjectId, std::path::PathBuf)>,
     active: bool,
     focus: Target,
@@ -109,7 +111,7 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Effects) {
 
 impl WindowUi {
     pub(super) fn modal(&self) -> bool {
-        self.overlay.is_some() || self.prompt.is_some()
+        self.overlay.is_some() || !self.prompts.is_empty()
     }
 
     pub(super) fn focused_pane(&self) -> Option<PaneId> {
@@ -129,7 +131,7 @@ impl WindowUi {
         self.modal() || self.composer == Some(Composer::Floating)
     }
     pub(super) fn hides_overlay_webviews(&self) -> bool {
-        self.prompt.is_some()
+        !self.prompts.is_empty()
     }
     pub(super) fn hides_spinners(&self) -> bool {
         self.overlay == Some(Overlay::Unmarked) || self.composer == Some(Composer::Floating)

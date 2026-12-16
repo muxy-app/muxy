@@ -18,7 +18,7 @@ impl S {
         let Some((tab, (id, _))) = target else { return };
         if self.quitting != Quitting::Idle
             || self.close_request.is_some()
-            || self.windows.values().any(|ui| ui.prompt.is_some())
+            || self.windows.values().any(|ui| !ui.prompts.is_empty())
         {
             return;
         }
@@ -55,6 +55,7 @@ impl S {
             (proxy, directory, self.size(pane))
         });
         out.push(Effect::edit(move |next| {
+            let ending = next.sessions_ended_by_closing(&r.panes);
             let then = if let Some((proxy, directory, size)) = restart {
                 let id = next.restart_terminal(pane)?;
                 next.plan_creation(id, Some(&directory), Some(proxy));
@@ -69,7 +70,7 @@ impl S {
                 }
                 Then::Removed(server)
             };
-            for (_, server, session) in r.ending {
+            for (_, server, session) in ending {
                 next.queue_discard(server, session);
             }
             Ok(then)

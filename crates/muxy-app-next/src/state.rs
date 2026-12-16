@@ -163,7 +163,7 @@ impl S {
             .take_if(|r| r.panes.iter().any(|&p| self.state.pane_tab(p).is_none()))
             && let Some(ui) = self.windows.get_mut(&r.window)
         {
-            ui.prompt.take_if(|(key, _)| Some(*key) == r.dialog);
+            ui.prompts.retain(|(key, _)| Some(*key) != r.dialog);
         }
         self.settle_selection();
         self.existing_sessions
@@ -329,8 +329,8 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
         Then::Mutation(epoch) => {
             if previous.removed_projects() != s.state.removed_projects() {
                 for ui in s.windows.values_mut() {
-                    ui.prompt
-                        .take_if(|(_, p)| matches!(p, projects::Prompt::Recovery));
+                    ui.prompts
+                        .retain(|(_, p)| !matches!(p, projects::Prompt::Recovery));
                 }
             }
             if s.state.project_intents(epoch.server).is_empty() {

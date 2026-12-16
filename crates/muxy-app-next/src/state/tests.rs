@@ -151,8 +151,8 @@ impl Harness {
         self.state().current_project().expect("current project")
     }
     fn prompt(&self) -> DialogId {
-        let prompt = &self.desktop.model.windows[&Win::Main].prompt;
-        prompt.as_ref().expect("prompt").0
+        let prompts = &self.desktop.model.windows[&Win::Main].prompts;
+        prompts.front().expect("prompt").0
     }
     fn answer(&mut self, answer: Answer) {
         self.send(Msg::Answer(Win::Main, self.prompt(), answer));
@@ -808,4 +808,63 @@ fn answering_a_close_prompt_during_a_failed_quit_allows_another_close() {
         h.answer(Answer::Confirm);
         assert!(discarded(&mut h, session(42)));
     }
+}
+
+#[test]
+fn close_confirmation_waits_behind_an_open_project_prompt() {
+    let (state, pane) = terminal();
+    let mut h = ready(state, &[42]);
+    h.session(Close(pane));
+    let (check, session) = h.close_check();
+    h.project(ProjectCmd::Remove(h.current().id));
+    let first = h.prompt();
+    h.local(Update::CloseChecked {
+        check,
+        session,
+        result: Ok(Some(program())),
+    });
+    h.answer(Answer::Cancel);
+    h.send(Msg::Answer(Win::Main, first, Answer::Confirm));
+    assert!(h.state().pane(pane).is_some());
+    h.answer(Answer::Confirm);
+    assert!(h.saved().pane(pane).is_none());
+    assert!(discarded(&mut h, session));
+}
+
+#[test]
+fn confirmed_close_discards_sessions_bound_while_the_prompt_was_open() {
+    let (state, left) = terminal();
+    let mut h = ready(state, &[42]);
+    h.tab(TabCmd::Split(left, Right));
+    let right = h.active();
+    h.tab(TabCmd::Close(h.current().tabs[0].id));
+    h.check_running();
+    h.attached(LOCAL, right, session(43), true);
+    h.answer(Answer::Confirm);
+    let saved = h.saved();
+    assert_eq!(saved.session_references(LOCAL), []);
+    assert_eq!(saved.pending_discards(LOCAL), [session(42), session(43)]);
+    assert_eq!(
+        h.sent(LOCAL)
+            .filter(|w| matches!(w, Work::Discard(..)))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn confirmed_close_keeps_a_session_acquired_by_another_pane() {
+    let (state, left) = terminal();
+    let mut h = ready(state, &[42]);
+    h.tab(TabCmd::Split(left, Right));
+    let right = h.active();
+    h.session(Close(left));
+    h.check_running();
+    h.attached(LOCAL, right, session(42), false);
+    h.answer(Answer::Confirm);
+    let saved = h.saved();
+    assert!(saved.pane(left).is_none());
+    assert_eq!(saved.pane_session(right), Some((LOCAL, session(42))));
+    assert_eq!(saved.pending_discards(LOCAL), []);
+    assert!(!sent!(h, Work::Discard(..)));
 }

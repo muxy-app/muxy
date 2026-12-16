@@ -24,9 +24,10 @@ fn each_layer_hides_and_blocks_what_it_covers() {
     ui.overlay = Some(Unmarked);
     assert_eq!(answers(&ui), [true, true, true, false, true, true]);
     ui.overlay = None;
-    ui.prompt = Some((DialogId(1), crate::state::projects::Prompt::Close));
+    ui.prompts
+        .push_back((DialogId(1), crate::state::projects::Prompt::Close));
     assert_eq!(answers(&ui), [true, true, true, true, false, true]);
-    ui.prompt = None;
+    ui.prompts.clear();
     ui.composer = Some(Floating);
     assert_eq!(answers(&ui), [false, true, true, false, true, true]);
     ui.composer = Some(Closing);

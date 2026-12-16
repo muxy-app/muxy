@@ -55,12 +55,16 @@ impl S {
             OpenFolder(path) => self.open_folder(local, path, true, out),
             Add(id, path) => self.open_folder(id, path, false, out),
             CreateFolder(path) if path.exists() => self.open_folder(local, path, false, out),
-            CreateFolder(path) => self.ask(win, Prompt::Create(path)),
+            CreateFolder(path) => {
+                self.ask(win, Prompt::Create(path));
+            }
             Remove(project) if self.state.project(project).is_some() => {
                 self.ask(win, Prompt::Remove(project));
             }
             Remove(_) => {}
-            Recovery => self.ask(win, Prompt::Recovery),
+            Recovery => {
+                self.ask(win, Prompt::Recovery);
+            }
             Restore(index) => {
                 if let Some(removed) = self.state.removed_projects().get(index) {
                     super::transact(out, Then::Project(Some(removed.server_id)), move |state| {
@@ -180,17 +184,17 @@ impl S {
         self.sync_visible(out);
     }
 
-    pub(super) fn ask(&mut self, win: Win, prompt: Prompt) {
+    pub(super) fn ask(&mut self, win: Win, prompt: Prompt) -> DialogId {
         let ui = self.windows.entry(win).or_default();
-        if ui.prompt.is_none() {
-            ui.next_dialog += 1;
-            ui.prompt = Some((DialogId(ui.next_dialog), prompt));
-        }
+        ui.next_dialog += 1;
+        let id = DialogId(ui.next_dialog);
+        ui.prompts.push_back((id, prompt));
+        id
     }
 
     pub(super) fn answer(&mut self, win: Win, key: DialogId, answer: Answer, out: &mut Effects) {
         let ui = self.windows.entry(win).or_default();
-        let Some((_, prompt)) = ui.prompt.take_if(|(id, _)| *id == key) else {
+        let Some((_, prompt)) = ui.prompts.pop_front_if(|(id, _)| *id == key) else {
             return;
         };
         match (prompt, answer) {
