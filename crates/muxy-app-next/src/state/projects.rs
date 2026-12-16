@@ -110,19 +110,7 @@ impl S {
                     });
                 }
             }
-            PickFolder => {
-                if let Some(root) = self
-                    .windows
-                    .get(&win)
-                    .and_then(|ui| ui.palette.browse_root())
-                {
-                    self.palette_event(win, None, out);
-                    out.push(Effect::Pick(win, Picker::Project, Some(root)));
-                    return;
-                }
-                let root = self.settings.projects.search_root.clone();
-                out.push(Effect::Pick(win, Picker::Folder, root));
-            }
+            PickFolder => self.pick_folder(win, out),
             PickLogo(id) => {
                 if let Some(p) = self
                     .state
@@ -148,6 +136,19 @@ impl S {
         }
     }
 
+    fn pick_folder(&mut self, win: Win, out: &mut Effects) {
+        if let Some(root) = self
+            .windows
+            .get(&win)
+            .and_then(|ui| ui.palette.browse_root())
+        {
+            self.palette_event(win, None, out);
+            out.push(Effect::Pick(win, Picker::Project, Some(root)));
+            return;
+        }
+        let root = self.settings.projects.search_root.clone();
+        out.push(Effect::Pick(win, Picker::Folder, root));
+    }
     pub(super) fn resume_folders(&mut self, out: &mut Effects) {
         for path in self.pending_folders.drain(..) {
             let cmd = Msg::Project(Win::Main, ProjectCmd::OpenFolder(path));
@@ -266,7 +267,7 @@ impl S {
                 );
             }
             (Prompt::CreatePicked(path, token), answer) => {
-                self.create_picked(win, path, token, matches!(answer, Answer::Confirm), out)
+                self.create_picked(win, path, &token, matches!(answer, Answer::Confirm), out);
             }
             (Prompt::Rename(id, _), Answer::Name(name)) => {
                 self.tab_command(

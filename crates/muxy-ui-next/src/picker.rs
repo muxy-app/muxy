@@ -60,7 +60,7 @@ pub struct PickerRow {
     pub disabled: bool,
     pub current: bool,
     pub heading: bool,
-    pub external: bool,
+    pub filter: Option<PickerFilter>,
 }
 
 impl PickerRow {
@@ -147,7 +147,7 @@ impl PickerFilter {
     }
 
     fn rank(self, item: &PickerRow, terms: &[String]) -> Option<Rank> {
-        if item.external || self == Self::External || terms.is_empty() {
+        if self == Self::External || terms.is_empty() {
             return Some(Rank::Exact);
         }
         let title = self.normalize(&item.title);
@@ -287,7 +287,7 @@ impl PickerState {
         for (i, item) in self.rows.iter().enumerate() {
             if item.heading {
                 heading = Some(i);
-            } else if let Some(rank) = self.filter.rank(item, &terms) {
+            } else if let Some(rank) = item.filter.unwrap_or(self.filter).rank(item, &terms) {
                 if let Some(index) = heading.take() {
                     section = index;
                     order.push((section, Rank::Exact, index));
@@ -408,7 +408,8 @@ impl Picker<'_> {
             memo::layout_size_in(self.key, "viewport").map_or(height, |r| r[1]),
             m.control(),
         );
-        TextInput::new(format!("{}-query", self.key), &state.edit, move |s| {
+        let confirm = notify.clone();
+        let mut body = TextInput::new(format!("{}-query", self.key), &state.edit, move |s| {
             &mut access(s).edit
         })
         .label(self.name)
@@ -447,7 +448,29 @@ impl Picker<'_> {
             };
             notify(s, event, tx);
             true
-        })
+        });
+        if let Some(actions) = state.confirm_actions {
+            for (id, event) in actions
+                .into_iter()
+                .zip([PickerEvent::Confirm, PickerEvent::SecondaryConfirm])
+            {
+                let confirm = confirm.clone();
+                body = body.on_action_id(id, move |s: &mut S, tx| {
+                    let picker = access(s);
+                    if picker.edit.preedit().is_some() {
+                        return false;
+                    }
+                    if !matches!(
+                        picker.status,
+                        Some((ContentState::Loading | ContentState::Error, ..))
+                    ) {
+                        confirm(s, event, tx);
+                    }
+                    true
+                });
+            }
+        }
+        body
     }
 
     pub fn build<S: 'static>(
@@ -475,7 +498,6 @@ impl Picker<'_> {
             field
         };
         let highlighted = notify.clone();
-        let confirm = notify.clone();
         let content = if let Some((status, title, message)) = &state.status {
             status.build(k, title, message, None)
         } else if state.visible.is_empty() {
@@ -550,27 +572,6 @@ impl Picker<'_> {
             .child(content);
         if let Some(footer) = self.footer {
             body = body.child(Divider::horizontal().build(k)).child(footer);
-        }
-        if let Some(actions) = state.confirm_actions {
-            for (id, event) in actions
-                .into_iter()
-                .zip([PickerEvent::Confirm, PickerEvent::SecondaryConfirm])
-            {
-                let confirm = confirm.clone();
-                body = body.on_action_id(id, move |s: &mut S, tx| {
-                    let picker = access(s);
-                    if picker.edit.preedit().is_some() {
-                        return false;
-                    }
-                    if !matches!(
-                        picker.status,
-                        Some((ContentState::Loading | ContentState::Error, ..))
-                    ) {
-                        confirm(s, event, tx)
-                    }
-                    true
-                });
-            }
         }
         body.key_context("Picker").unset_key_context("TerminalPane")
     }

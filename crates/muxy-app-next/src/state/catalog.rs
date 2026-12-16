@@ -256,6 +256,7 @@ impl S {
     }
 
     fn catalog_ready(&mut self, id: ServerId, out: &mut Effects) {
+        use super::RemoteIntent::{AddProject, HomeTab, NewTab};
         if id.is_local()
             && std::mem::take(&mut self.fresh_launch)
             && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
@@ -266,7 +267,6 @@ impl S {
         } else {
             self.sync_visible(out);
         }
-        use super::RemoteIntent::*;
         match self.pending_remote {
             Some(HomeTab(owner))
                 if owner == id && self.state.server_home_directory(id).is_some() =>

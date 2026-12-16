@@ -320,9 +320,9 @@ impl Runner {
         None
     }
 
-    fn openers(&self, model: &S, settings: Box<muxy_app_core::settings::OpenerSettings>) -> Msg {
+    fn openers(&self, model: &S, settings: muxy_app_core::settings::OpenerSettings) -> Msg {
         let mut next = model.settings.clone();
-        next.openers = *settings;
+        next.openers = settings;
         match next.save_openers(&self.state_path.with_file_name("settings.toml")) {
             Ok(()) => Msg::Openers(Box::new(next.openers)),
             Err(e) => Msg::EditFailed(super::EditError::Change(
@@ -396,7 +396,7 @@ impl Runner {
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
             Effect::ToggleFullScreen => tx.toggle_full_screen(),
-            Effect::Openers(settings) => return Some(self.openers(model, settings)),
+            Effect::Openers(settings) => return Some(self.openers(model, *settings)),
             Effect::Launch(path, app) => return self.launch(path, app),
             Effect::OpenLoginItems => {
                 let url = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";

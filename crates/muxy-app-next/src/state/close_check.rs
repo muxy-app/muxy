@@ -249,7 +249,7 @@ impl S {
                 };
                 r.confirmation()
             }
-            _ => return,
+            Prompt::Recovery => return,
         };
         ui.presented_tab = Some(key);
         if let Err(error) = ui.tab_dialog.open(dialog, move |d, answer, tx| {

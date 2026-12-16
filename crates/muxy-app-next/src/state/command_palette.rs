@@ -87,6 +87,7 @@ impl Page {
                 let id = key.parse().ok()?;
                 let p = s.state.project(id)?;
                 if (id != parent && p.parent_id != Some(parent))
+                    || s.worktree_pending(id, parent).is_some()
                     || p.status() != ProjectStatus::Available
                 {
                     return None;
@@ -423,7 +424,12 @@ impl WindowUi {
             picker.trailing = Some(Box::new(themes::swatches));
         }
         if let Some(file) = &self.palette.file {
-            picker.footer = Some(file.footer(k, win));
+            picker.footer = Some(
+                rune::row()
+                    .w_full()
+                    .justify_end()
+                    .child(file.footer(k, win)),
+            );
         }
         if self.palette.folder.is_some() {
             picker.footer = Some(self.palette.folder_footer(k, s, win));
@@ -604,7 +610,7 @@ impl S {
                         let file = self.windows.entry(win).or_default().palette.file.take();
                         self.palette_event(win, None, out);
                         if let Some(file) = file {
-                            self.route_file(*file, Some(id), out)
+                            self.route_file(*file, Some(id), out);
                         }
                         return;
                     }

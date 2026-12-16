@@ -77,7 +77,7 @@ fn cancel_or_remember_and_reuse_a_handler_in_the_source_project() {
             .len(),
         1
     );
-    assert!(h.rt.state.model.settings.openers.file_rules.is_empty());
+    assert_eq!(h.rt.state.model.settings.openers.file_rules, []);
     choose(&mut h, &r);
     h.click("remember-file");
     h.frame(Duration::ZERO);
@@ -128,7 +128,7 @@ fn confirmation_rechecks_extensions_and_closed_source_panes() {
     assert!(
         matches!(&s.state.pane(active(&s.state)).expect("viewer").content,PaneContent::Webview(v) if v.owner=="files")
     );
-    assert!(s.settings.openers.file_rules.is_empty());
+    assert_eq!(s.settings.openers.file_rules, []);
     h.rt.state
         .model
         .extensions
@@ -152,7 +152,7 @@ fn confirmation_rechecks_extensions_and_closed_source_panes() {
             .len(),
         1
     );
-    assert!(h.rt.state.model.settings.openers.file_rules.is_empty());
+    assert_eq!(h.rt.state.model.settings.openers.file_rules, []);
 }
 
 #[test]
@@ -165,10 +165,10 @@ fn custom_file_rules_preserve_priority_after_renaming_and_replacing_a_pattern() 
                 pattern: pattern.into(),
                 opener: "files:open".into(),
             },
-        ))
+        ));
     };
     for pattern in ["*", "*.custom", "*.md", "Dockerfile"] {
-        change(&mut h, None, pattern)
+        change(&mut h, None, pattern);
     }
     change(&mut h, Some("*.custom"), " *.MD ");
     change(&mut h, Some("Dockerfile"), "Makefile");

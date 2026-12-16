@@ -603,7 +603,7 @@ fn detached_history_visits_both_windows_and_saves_placement_separately() {
             Some(tab)
         );
     }
-    assert!(h.desktop.model.foreground == Win::Tab(id));
+    assert_eq!(h.desktop.model.foreground, Win::Tab(id));
 }
 
 #[test]

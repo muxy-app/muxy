@@ -15,7 +15,7 @@ fn setup() -> (Harness, ProjectId, PathBuf) {
     });
     let folder = root.join("Needle Other");
     for path in [&saved, &folder] {
-        std::fs::create_dir(path).expect("folder")
+        std::fs::create_dir(path).expect("folder");
     }
     let project = h
         .desktop
@@ -55,7 +55,7 @@ fn saved_targets_win_before_and_after_search_and_reopening_paths_reuses_the_proj
         open(&mut h, Id::NewTabInProject);
         query(&mut h, "Needle");
         if wait {
-            search(&mut h)
+            search(&mut h);
         }
         submit(&mut h, Mods::NONE);
         assert_eq!(saved(&h).current_project_id(), Some(id));
@@ -180,14 +180,14 @@ fn switching_picker_shortcuts_does_not_send_keys_to_the_terminal() {
     );
 }
 
-fn answer(h: &mut Headless, answer: Answer) {
-    let id = h.rt.state.model.windows[&Win::Main]
-        .prompts
-        .front()
-        .expect("approval")
-        .0;
-    h.post(Msg::Answer(Win::Main, id, answer));
-    h.frame(Duration::ZERO);
+fn answer(h: &mut Headless, confirm: bool) {
+    h.frame(Duration::from_millis(300));
+    h.click(if confirm {
+        "tab-dialog-action-0"
+    } else {
+        "tab-dialog-action-1"
+    });
+    h.frame(Duration::from_millis(350));
 }
 
 #[test]
@@ -207,11 +207,11 @@ fn missing_paths_require_project_creation_and_explicit_consent() {
     open(&mut h, Id::AddProject);
     query(&mut h, &path.display().to_string());
     tap(&mut h, Key::Enter, Mods::NONE);
-    answer(&mut h, Answer::Cancel);
+    answer(&mut h, false);
     assert!(!path.exists());
     assert_eq!(h.rt.state.model.state.projects().len(), 2);
     tap(&mut h, Key::Enter, Mods::NONE);
-    answer(&mut h, Answer::Confirm);
+    answer(&mut h, true);
     assert!(path.is_dir());
     assert_eq!(saved(&h).current_project().expect("added").directory, path);
 }
@@ -326,7 +326,7 @@ fn remote_paths_use_server_checks_and_create_only_after_approval() {
     query(&mut h, "~/missing");
     tap(&mut h, Key::Enter, Mods::ALT);
     assert!(created.lock().expect("lock").is_empty());
-    answer(&mut h, Answer::Confirm);
+    answer(&mut h, true);
     assert_eq!(*created.lock().expect("lock"), ["/home/dev/missing"]);
     let state = saved(&h);
     assert_eq!(state.current_project().expect("new").server_id, server);

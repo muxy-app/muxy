@@ -156,7 +156,7 @@ impl S {
                         out.push(Effect::Dispatch(Box::new(Msg::FileRule(
                             None,
                             FileRule {
-                                pattern: file.pattern,
+                                pattern: std::mem::take(&mut file.pattern),
                                 opener: id.clone(),
                             },
                         ))));
@@ -206,6 +206,12 @@ impl S {
                 }
             }
         };
+        self.open_file_with(file, &id, out);
+    }
+
+    fn open_file_with(&self, file: FileChoice, id: &str, out: &mut Effects) {
+        let ctx = &file.request.context;
+        let relative = &file.relative;
         if id == SYSTEM {
             out.push(Effect::OpenLink(Box::new(file.request), file.at));
             return;
@@ -228,10 +234,10 @@ impl S {
         let mut data =
             serde_json::json!({"filePath":relative,"source":"terminal","replaceable":false});
         if let Some(line) = loc.line {
-            data["line"] = line.into()
+            data["line"] = line.into();
         }
         if let Some(column) = loc.column {
-            data["column"] = column.into()
+            data["column"] = column.into();
         }
         let descriptor = WebviewDescriptor {
             owner: owner.to_owned(),
@@ -248,10 +254,13 @@ impl S {
     pub(in crate::state) fn file_rule(
         &self,
         previous: Option<&str>,
-        mut rule: FileRule,
+        rule: FileRule,
         out: &mut Effects,
     ) {
-        rule.pattern = rule.pattern.trim().to_owned();
+        let rule = FileRule {
+            pattern: rule.pattern.trim().to_owned(),
+            ..rule
+        };
         if let Err(e) = rule.validate() {
             out.push(Effect::Dispatch(Box::new(Msg::EditFailed(
                 crate::state::EditError::Change(e),

@@ -19,8 +19,10 @@ impl CommandPalette {
 
     pub(super) fn configure(&self, picker: &mut Picker<'_>, s: &S, win: Win, k: &Kit) {
         match self.page {
-            Some(Page::Sessions(_)) => {
-                picker.trailing = Some(Box::new(|k, r| Some(Text::Caption.truncated(k, &r.badge))));
+            Some(Page::Sessions(_) | Page::Folders) => {
+                picker.trailing = Some(Box::new(|k, r| {
+                    (!r.badge.is_empty()).then(|| Text::Caption.truncated(k, &r.badge))
+                }));
             }
             Some(Page::Worktrees(parent)) => {
                 let missing: Vec<_> = s
@@ -44,7 +46,7 @@ impl CommandPalette {
                             .key(format!("{}-{id}", cmd.name()))
                             .disabled(cmd == Id::RenameProject && missing.contains(&id))
                             .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                                dispatch(d, Msg::Worktree(win, id, cmd), tx)
+                                dispatch(d, Msg::Worktree(win, id, cmd), tx);
                             })
                     };
                     Some(
@@ -54,12 +56,14 @@ impl CommandPalette {
                     )
                 }));
                 picker.footer = Some(
-                    Button::new(ButtonKind::Ghost, tr!("New Worktree…"))
-                        .icon(Icon::Plus)
-                        .build(k)
-                        .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                            dispatch(d, Msg::Worktree(win, parent, Id::NewWorktree), tx)
-                        }),
+                    row().w_full().justify_end().child(
+                        Button::new(ButtonKind::Secondary, tr!("New Worktree…"))
+                            .icon(Icon::Plus)
+                            .build(k)
+                            .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
+                                dispatch(d, Msg::Worktree(win, parent, Id::NewWorktree), tx);
+                            }),
+                    ),
                 );
             }
             _ => {}
@@ -151,7 +155,7 @@ impl S {
                 r.icon = Some(Icon::Terminal);
                 let path = s.info.directory.as_path();
                 r.keywords = path.display().to_string();
-                r.detail = Some(self.picker_path(project, &path));
+                r.detail = Some(self.picker_path(project, path));
                 r.badge = s
                     .owner
                     .map_or_else(|| tr!("No owner"), |o| tr!("Owner: %@", o.to_string()))
@@ -207,6 +211,11 @@ impl S {
                     Icon::GitBranch
                 });
                 r.keywords = p.directory.display().to_string();
+                if let Some(busy) = self.worktree_pending(p.id, parent) {
+                    r.disabled = true;
+                    r.detail = Some(busy);
+                    return r;
+                }
                 let display = self.picker_path(p.id, &p.directory);
                 let status = self.project_badge(p.id, false).description();
                 r.detail = Some(if p.status() == ProjectStatus::Missing {
@@ -219,6 +228,23 @@ impl S {
                 r
             })
             .collect()
+    }
+
+    pub(super) fn worktree_pending(&self, id: ProjectId, parent: ProjectId) -> Option<String> {
+        use muxy_protocol::ProjectMutation::{Create, Delete, DeleteIfIdle, PruneWorktree};
+        if id == parent {
+            return None;
+        }
+        self.state
+            .project_intents(self.state.project_server(id)?)
+            .iter()
+            .find_map(|intent| match &intent.mutation {
+                Create(p) if p.id == id => Some(tr!("Creating worktree").into_owned()),
+                Delete(p) | PruneWorktree(p) | DeleteIfIdle(p) if *p == id => {
+                    Some(tr!("Removing worktree").into_owned())
+                }
+                _ => None,
+            })
     }
 
     pub(in crate::state) fn worktree_action(
@@ -235,6 +261,9 @@ impl S {
         let Some(p) = self.state.project(id) else {
             return;
         };
+        if self.worktree_pending(id, parent).is_some() {
+            return;
+        }
         let message = match action {
             Id::NewWorktree if id == parent => {
                 let Some(command) = crate::commands::all().find(|c| c.shortcut == Some(action))

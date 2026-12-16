@@ -51,7 +51,7 @@ pub(super) struct Folders {
 
 impl Drop for Folders {
     fn drop(&mut self) {
-        self.token.store(true, Ordering::Relaxed)
+        self.token.store(true, Ordering::Relaxed);
     }
 }
 
@@ -79,7 +79,8 @@ impl Folders {
             for server in s.known_servers() {
                 let badge = if let Some(entry) = s.settings.server(server) {
                     let mut r = PickerRow::new(format!("server-{server}"), &entry.name);
-                    r.keywords = entry.destination().to_owned();
+                    entry.destination().clone_into(&mut r.keywords);
+                    r.detail = Some(String::new());
                     r.badge = tr!("Server").into_owned();
                     rows.push(r);
                     entry.name.clone()
@@ -90,7 +91,8 @@ impl Folders {
                     let mut r = PickerRow::new(p.id.to_string(), &p.name);
                     r.keywords = p.directory.to_string_lossy().into_owned();
                     r.disabled = p.status() == ProjectStatus::Missing;
-                    r.badge = badge.clone();
+                    r.detail = Some(String::new());
+                    r.badge.clone_from(&badge);
                     r
                 }));
             }
@@ -99,8 +101,8 @@ impl Folders {
             let mut r = PickerRow::new(format!("path-{i}"), title);
             r.detail = detail;
             r.icon = Some(icon);
-            r.external = true;
-            rows.push(r)
+            r.filter = Some(super::PickerFilter::External);
+            rows.push(r);
         };
         for (i, item) in session.rows.iter().enumerate() {
             if item.is_parent() {
@@ -109,9 +111,9 @@ impl Folders {
                     tr!("Parent Directory").into_owned(),
                     None,
                     Icon::ChevronLeft,
-                )
+                );
             } else {
-                path(i, item.name().to_owned(), None, Icon::Folder)
+                path(i, item.name().to_owned(), None, Icon::Folder);
             }
         }
         for (i, item) in session.search_results.iter().enumerate() {
@@ -120,7 +122,7 @@ impl Folders {
                 item.name.clone(),
                 Some(item.display_path.clone()),
                 Icon::Folder,
-            )
+            );
         }
         let hint = match session.load_state {
             LoadState::Loading {
@@ -143,9 +145,9 @@ impl Folders {
         };
         if let Some(hint) = hint {
             let mut r = PickerRow::new("notice", hint);
-            r.external = true;
+            r.filter = Some(super::PickerFilter::External);
             r.disabled = true;
-            rows.push(r)
+            rows.push(r);
         }
         rows
     }
@@ -161,7 +163,7 @@ impl CommandPalette {
     pub(super) fn folder_footer(&self, k: &Kit, s: &S, win: Win) -> El {
         let Some(f) = &self.folder else { return row() };
         let session = &f.session;
-        let target = self.picker.active().filter(|r| !r.external);
+        let target = self.picker.active().filter(|r| r.filter.is_none());
         let add = translate(session.top_right_action_title());
         let titles = match target {
             Some(r) if r.id.starts_with("server-") => {
@@ -199,7 +201,7 @@ impl CommandPalette {
                             || target.is_none() && session.confirmation_path().is_none(),
                     )
                     .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                        dispatch(d, Msg::Palette(win, Some(event)), tx)
+                        dispatch(d, Msg::Palette(win, Some(event)), tx);
                     }),
             );
         }
@@ -210,7 +212,7 @@ impl CommandPalette {
                     .build(k)
                     .key("browse-folders")
                     .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                        dispatch(d, Msg::Project(win, ProjectCmd::PickFolder), tx)
+                        dispatch(d, Msg::Project(win, ProjectCmd::PickFolder), tx);
                     }),
             );
         }
@@ -332,7 +334,7 @@ impl S {
         let picker = &mut palette.picker;
         picker.set_rows(rows);
         picker.can_go_back = f.session.input_mode() == InputMode::Path;
-        if picker.active().is_some_and(|r| r.external)
+        if picker.active().is_some_and(|r| r.filter.is_some())
             && let Some(i) = f.session.highlighted_index
         {
             picker.highlight(&format!("path-{i}"));
@@ -358,18 +360,18 @@ impl S {
         let session = &mut f.session;
         if session.input_mode() == InputMode::FolderSearch {
             if session.search_query().is_empty() {
-                session.apply_search_snapshot(Snapshot::default())
+                session.apply_search_snapshot(Snapshot::default());
             } else {
                 out.push(Effect::Timer(
                     TimerKey::Folders(win),
                     Some(Duration::from_millis(100)),
-                ))
+                ));
             }
         } else {
             let path = session.path_state();
             let dir = path.directory_path.clone();
             if let Some((_, items)) = f.cache.iter().find(|(d, _)| d == &dir) {
-                session.apply_directory_snapshot(path.directory_items(items.clone()), false)
+                session.apply_directory_snapshot(path.directory_items(items.clone()), false);
             } else {
                 let remote = f.remote.clone();
                 out.push(Effect::Background(Box::new(move || {
@@ -396,7 +398,7 @@ impl S {
             && matches!(f.session.load_state, LoadState::Loading { .. })
         {
             f.session.show_loading_message();
-            self.sync_folders(win, out)
+            self.sync_folders(win, out);
         }
     }
 
@@ -487,11 +489,11 @@ impl S {
                                 f.cache.pop_front();
                             }
                         }
-                        session.apply_directory_snapshot(path.directory_items(items), false)
+                        session.apply_directory_snapshot(path.directory_items(items), false);
                     }
                     Err(e) => {
                         f.error = Some(e);
-                        session.apply_directory_snapshot(path.directory_read_failure_items(), true)
+                        session.apply_directory_snapshot(path.directory_read_failure_items(), true);
                     }
                 }
             }
@@ -502,7 +504,7 @@ impl S {
                         if home && self.project_at(id, &path).0.is_none() {
                             self.tab_command(win, TabCmd::Home(id, Some(path)), out);
                         } else {
-                            self.open_folder(id, path, true, out)
+                            self.open_folder(id, path, true, out);
                         }
                     }
                     TypedPathState::Missing if !home && session.input_mode() == InputMode::Path => {
@@ -524,14 +526,14 @@ impl S {
                 return;
             }
         }
-        self.sync_folders(win, out)
+        self.sync_folders(win, out);
     }
 
     pub(in crate::state) fn create_picked(
         &mut self,
         win: Win,
         path: PathBuf,
-        token: Token,
+        token: &Token,
         confirm: bool,
         out: &mut Effects,
     ) {
@@ -539,12 +541,12 @@ impl S {
             .windows
             .get(&win)
             .and_then(|ui| ui.palette.folder.as_ref())
-            .is_some_and(|f| Arc::ptr_eq(&token, &f.token))
+            .is_some_and(|f| Arc::ptr_eq(token, &f.token))
         {
             return;
         }
         if confirm {
-            self.check_folder(win, path, false, true, out)
+            self.check_folder(win, path, false, true, out);
         } else {
             self.sync_folders(win, out);
             out.push(Effect::FocusField("command-palette-query".into()));
@@ -564,10 +566,11 @@ impl S {
         let Some(f) = &mut p.folder else { return };
         let id = f.epoch.server;
         if !id.is_local()
-            && !self
-                .servers
-                .get(&id)
-                .is_some_and(|s| s.ready() && s.epoch(id) == f.epoch)
+            && (f.remote.is_none()
+                || !self
+                    .servers
+                    .get(&id)
+                    .is_some_and(|s| s.ready() && s.epoch(id) == f.epoch))
         {
             return self.fail(tr!("Disconnected"), out);
         }
@@ -585,13 +588,13 @@ impl S {
                 let job = JOB.fetch_add(1, Ordering::Relaxed);
                 let path = path.to_string_lossy();
                 if create {
-                    remote.create(&path, job).map(|_| Directory)
+                    remote.create(&path, job).map(|()| Directory)
                 } else {
                     remote.check(&path, job)
                 }
             } else if create {
                 std::fs::create_dir_all(&path)
-                    .map(|_| Directory)
+                    .map(|()| Directory)
                     .map_err(|e| e.to_string())
             } else if path.is_dir() {
                 Ok(Directory)
@@ -605,7 +608,7 @@ impl S {
     }
 
     pub(super) fn folder_event(&mut self, win: Win, event: PickerEvent, out: &mut Effects) {
-        use PickerEvent::*;
+        use PickerEvent::{Back, Clicked, Complete, Confirm, QueryChanged, SecondaryConfirm};
         let p = &mut self.windows.entry(win).or_default().palette;
         let Some(f) = &mut p.folder else { return };
         let picker = &mut p.picker;
@@ -613,31 +616,30 @@ impl S {
         let row = picker.active();
         let index = row.and_then(|r| r.id.strip_prefix("path-")?.parse::<usize>().ok());
         if let Some(i) = index {
-            session.select_row(i)
+            session.select_row(i);
         }
         match event {
             QueryChanged => session.set_input(picker.query()),
-            Highlighted => return,
             Back => session.go_back(),
             Complete if index.is_some() => session.complete_highlighted(),
             Clicked if index.is_some() && session.input_mode() == InputMode::Path => {
                 let Some(item) = index.and_then(|i| session.rows.get(i)).cloned() else {
                     return;
                 };
-                session.activate(&item)
+                session.activate(&item);
             }
             Confirm | SecondaryConfirm | Clicked if picker.status.is_none() => {
                 let secondary = event == SecondaryConfirm;
-                if let Some(r) = row.filter(|r| !r.external) {
+                if let Some(r) = row.filter(|r| r.filter.is_none()) {
                     if let Some(id) = r.id.strip_prefix("server-").and_then(|s| s.parse().ok()) {
                         if self.settings.server(id).is_none() {
                             return;
                         }
                         self.palette_event(win, None, out);
                         if secondary {
-                            self.tab_command(win, TabCmd::Home(id, None), out)
+                            self.tab_command(win, TabCmd::Home(id, None), out);
                         } else {
-                            self.open_folders(win, id, true, out)
+                            self.open_folders(win, id, true, out);
                         }
                     } else if let Ok(id) = r.id.parse::<ProjectId>() {
                         self.state.refresh_project_statuses();
@@ -650,7 +652,7 @@ impl S {
                                 .fail(tr!("Choose an existing folder for the terminal."), out);
                         }
                         self.palette_event(win, None, out);
-                        self.tab_command(win, TabCmd::In(id), out)
+                        self.tab_command(win, TabCmd::In(id), out);
                     }
                     return;
                 }
@@ -672,7 +674,7 @@ impl S {
         }
         if event != QueryChanged {
             picker.set_query(session.input.clone());
-            out.push(Effect::FocusField("command-palette-query".into()))
+            out.push(Effect::FocusField("command-palette-query".into()));
         }
         self.reload_folders(win, out);
     }

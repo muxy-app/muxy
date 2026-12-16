@@ -357,6 +357,9 @@ fn changes_focus(msg: &Msg) -> bool {
             | Msg::Sidebar(_)
             | Msg::Project(..)
             | Msg::Answer(..)
+            | Msg::Folders(..)
+            | Msg::File(_)
+            | Msg::Worktree(..)
             | Msg::Boot(..)
             | Msg::Tab(_, tabs::TabCmd::Rename(_))
     )
@@ -376,6 +379,21 @@ fn start(s: &mut S, out: &mut Effects) {
     out.push(Effect::save());
     out.push(Effect::diagnostics_timer());
     s.start_servers(out);
+}
+
+fn edit_failed(s: &mut S, error: EditError, out: &mut Effects) {
+    match error {
+        EditError::Show(incoming, error) => {
+            out.push(Effect::Reply(incoming, Err(error.clone())));
+            s.fail(error, out);
+        }
+        EditError::Change(message) => s.fail(message, out),
+        EditError::Quit(message) => {
+            s.cancel_quit(out);
+            s.fail(message, out);
+        }
+        EditError::Catalog(id, error) => s.catalog_failed(id, &error, out),
+    }
 }
 
 fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
@@ -398,10 +416,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Request(incoming) => s.request(incoming, out),
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
-        Msg::Worktree(win, id, action) => {
-            s.worktree_action(win, id, action, out);
-            return Changed::Focus;
-        }
+        Msg::Worktree(win, id, action) => s.worktree_action(win, id, action, out),
         Msg::Palette(win, event) => s.palette_event(win, event, out),
         Msg::Command(win, command) => return s.command(win, command, out),
         Msg::Resolved(candidate, target) => s.resolved(&candidate, target, out),
@@ -453,18 +468,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Boot(epoch, update) => s.receive(epoch, *update, out),
         Msg::Client(epoch, event) => s.receive_event(epoch, event, out),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
-        Msg::EditFailed(error) => match error {
-            EditError::Show(incoming, error) => {
-                out.push(Effect::Reply(incoming, Err(error.clone())));
-                s.fail(error, out);
-            }
-            EditError::Change(message) => s.fail(message, out),
-            EditError::Quit(message) => {
-                s.cancel_quit(out);
-                s.fail(message, out);
-            }
-            EditError::Catalog(id, error) => s.catalog_failed(id, &error, out),
-        },
+        Msg::EditFailed(error) => edit_failed(s, error, out),
         Msg::Stored(next, then, Ok(())) => return stored(s, *next, then, out),
         Msg::Stored(_, then, Err(error)) => {
             match then {
