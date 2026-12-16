@@ -280,6 +280,12 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                     )
                     .child(bar)
                     .child(host.flex_basis(0.0).grow(1.0).min_h(0.0));
+            } else if terminal {
+                host = host.on_mount(move |d: &mut Desktop, tx: &mut rune::Tx| {
+                    if d.model.windows.get(&win).and_then(|ui| ui.focused_pane()) == Some(id) {
+                        tx.focus(format!("pane-{id}"), false);
+                    }
+                });
             }
             return pane_header::frame(d, k, cx, tab, pane, host, animated);
         }

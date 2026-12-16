@@ -392,12 +392,17 @@ fn float_header_and_fallback_move_resize_minimize_restore_and_dock() {
         let pane = h.active();
         h.desktop.model.settings.appearance.pane_headers = headers;
         let mut h = window(h);
+        let check_focus = |h: &mut Headless| {
+            let key = format!("pane-{pane}");
+            h.rt.update(|_, tx| assert_eq!(tx.focused(), Some(key.as_str())));
+        };
         if headers {
             h.click(&format!("header-float-{pane}"));
         } else {
             command(&mut h, Id::FloatPane);
         }
         settle(&mut h);
+        check_focus(&mut h);
         let id = float_id(&h, pane);
         let frame = |h: &Headless| {
             h.rt.state
@@ -445,10 +450,12 @@ fn float_header_and_fallback_move_resize_minimize_restore_and_dock() {
         assert!(floating.minimized && floating.scope == FloatScope::AllProjects);
         h.click(&format!("restore-{id}"));
         settle(&mut h);
+        check_focus(&mut h);
         assert_eq!(frame(&h), resized);
         assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
         h.click(&format!("header-dock-{pane}"));
         settle(&mut h);
+        check_focus(&mut h);
         assert_eq!(h.rt.state.model.main_tab().expect("returned").id, returned);
         assert_eq!(h.rt.state.model.floats.stack, [] as [TabWindowId; 0]);
     }
