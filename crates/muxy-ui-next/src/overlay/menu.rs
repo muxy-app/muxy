@@ -288,7 +288,8 @@ fn rows<S: 'static>(
                     .lead(lead)
                     .key(&id)
                     .disabled(item.disabled)
-                    .submenu_min_width(k.ext::<Metrics>().menu_width())
+                    .submenu_min_width(m.menu_width())
+                    .submenu_gutter(m.space_1())
                     .submenu(children, open)
                     .on_submenu_tx(move |s: &mut S, on, tx| {
                         access(s).submenu(level, on.then_some(&id), tx);
