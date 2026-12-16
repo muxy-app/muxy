@@ -598,3 +598,44 @@ fn detached_history_visits_both_windows_and_saves_placement_separately() {
     }
     assert!(h.desktop.model.foreground == Win::Tab(id));
 }
+
+#[test]
+fn overflowing_minimized_terminals_restore_independently_from_the_keyboard() {
+    let (mut h, _) = fixture::<9>();
+    let mut ids = Vec::new();
+    for _ in 0..7 {
+        let pane = h.active();
+        h.tab(TabCmd::Float(Action::Float(pane)));
+        let id = h.state().pane_window(pane).expect("float");
+        h.tab(TabCmd::Float(Action::Minimize(id)));
+        ids.push((id, pane));
+    }
+    let mut h = window(h);
+    let (x, y) = h.rt.find("minimized").expect("pills");
+    h.rt.wheel_event(rune::WheelEvent::new(0., -500.).at(x, y).notch(true));
+    settle(&mut h);
+    assert!(
+        h.rt.scroll_offset_f64("minimized")
+            .is_some_and(|(x, _)| x > 0.)
+    );
+    for key in [Key::Enter, Key::Text(" ".into())] {
+        let (id, pane) = ids.pop().expect("next minimized");
+        h.rt.update(|_, tx| tx.focus(format!("restore-{id}"), true));
+        settle(&mut h);
+        h.key(key.into());
+        settle(&mut h);
+        let s = &h.rt.state.model;
+        assert_eq!(s.active(Win::Main), Some(pane));
+        assert!(ids.iter().all(|&(other, _)| s.shown_float(other, true)));
+        for action in [
+            Id::CloseOtherTabs,
+            Id::CloseTabsToTheLeft,
+            Id::CloseTabsToTheRight,
+        ] {
+            command(&mut h, action);
+        }
+        let s = &h.rt.state.model;
+        assert!(s.close_request.is_none());
+        assert_eq!(s.state.current_project().expect("home").tabs.len(), 9);
+    }
+}

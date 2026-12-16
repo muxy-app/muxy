@@ -96,6 +96,17 @@ pub(super) fn mount(mut root: El, d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El 
             let pill = row()
                 .key(format!("restore-{id}"))
                 .role("button")
+                .focusable(true)
+                .on_key(move |d: &mut Desktop, ev, tx| {
+                    if ev.mods.is_empty()
+                        && (ev.key == rune::Key::Enter
+                            || matches!(&ev.key,rune::Key::Text(text) if text==" "))
+                    {
+                        act(d, Action::Restore(id), tx);
+                        return true;
+                    }
+                    false
+                })
                 .label(tr!("Restore Pane: %@", title))
                 .h(m.control_large())
                 .w(m.floating_pill())
