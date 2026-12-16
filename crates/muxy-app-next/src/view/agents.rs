@@ -407,32 +407,27 @@ pub(super) fn panels(
             min: [min, m.panel_min_height()],
             max,
         };
-        let panel = layout
-            .wrap(
-                k,
-                &title,
-                body,
-                move |d: &mut Desktop, [panel_w, panel_h], done, tx| {
-                    resize(d, tx, done, |prefs| {
-                        if bottom {
-                            prefs.agent_sessions_height = Some(panel_h / scale);
-                        } else if saved {
-                            prefs.agent_sessions_width = Some(panel_w / scale);
-                        } else {
-                            prefs.agents_panel_right_width = Some(panel_w / scale);
-                        }
-                    });
-                },
-            )
-            .key(key);
+        let update = move |d: &mut Desktop, [w, h]: [f32; 2], done, tx: &mut Tx| {
+            resize(d, tx, done, |prefs| {
+                if bottom {
+                    prefs.agent_sessions_height = Some(h / scale);
+                } else if saved {
+                    prefs.agent_sessions_width = Some(w / scale);
+                } else {
+                    prefs.agents_panel_right_width = Some(w / scale);
+                }
+            });
+        };
+        let panel = layout.wrap(k, &title, body, update).key(key);
         host = if saved && !prefs.agent_sessions_pinned {
-            host.child(panel.pin(None, None, Some(0.0), Some(0.0)).on_any_press(
-                |d: &mut Desktop, _, p, tx| {
-                    if p.y >= 0.0 && (p.x < 0.0 || p.y > p.h || p.x > p.w) {
-                        dispatch(d, Msg::Agent(Sessions), tx);
-                    }
-                },
-            ))
+            let overlay = panel.pin(None, None, Some(0.0), Some(0.0));
+            host.child(overlay.on_any_press(move |d: &mut Desktop, _, p, tx| {
+                let outside = p.x < 0.0 || p.y < 0.0 || p.y > p.h || p.x > p.w;
+                let menu = d.model.agents.saved.menu.is_open();
+                if outside && p.window_y >= m.title_bar_height() && !menu {
+                    dispatch(d, Msg::Agent(Sessions), tx);
+                }
+            }))
         } else {
             host.child(panel)
         };

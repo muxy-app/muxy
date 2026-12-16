@@ -66,7 +66,7 @@ fn agent_keys_follow_urgency_and_switch_the_correct_terminal() {
 
 #[test]
 fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> std::io::Result<()> {
-    use muxy_app_core::agent_sessions::{Catalog, Roots};
+    use muxy_app_core::agent_sessions::{Catalog, Roots, Session};
     let mut h = input::focused();
     let home = tempfile::tempdir()?;
     let logs = home.path().join(".claude/projects/demo");
@@ -74,7 +74,9 @@ fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> s
     let directory = &h.rt.state.model.state.current_project().unwrap().directory;
     for id in 0..12 {
         let json = serde_json::json!({"type":"user","sessionId":format!("s-{id}"),"cwd":directory,"message":{"content":"review notes"}});
-        std::fs::write(logs.join(format!("{id}.jsonl")), json.to_string())?;
+        let mut file = std::fs::File::create(logs.join(format!("{id}.jsonl")))?;
+        std::io::Write::write_all(&mut file, format!("{json}\n").as_bytes())?;
+        file.set_len(1 << 20)?;
     }
     h.rt.state.model.agents.saved.roots = Some(Roots::from_home(home.path()));
     tap(&mut h, Key::Command('s'), shortcut(ToggleAgentSessions));
@@ -111,10 +113,8 @@ fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> s
     h.click("sessions-close");
     h.post(result());
     h.frame(Duration::ZERO);
-    assert_eq!(
-        h.rt.state.model.agents.saved.listing.sessions,
-        [] as [muxy_app_core::agent_sessions::Session; 0]
-    );
+    let history = &h.rt.state.model.agents.saved;
+    assert_eq!(history.listing.sessions, [] as [Session; 0]);
     Ok(())
 }
 
@@ -123,19 +123,20 @@ fn the_dock_replaces_live_agents_but_preserves_a_detached_panel() {
     let mut h = input::focused();
     tap(&mut h, Key::Command('a'), shortcut(ToggleAgentsPanel));
     h.click("agents-panel-move");
-    h.frame(Duration::ZERO);
     h.click("toggle-agent-sessions");
-    h.frame(Duration::ZERO);
     let a = &h.rt.state.model.settings.appearance;
     assert!(!a.agents_panel_visible && a.agent_sessions_visible);
     h.click("bottom");
-    h.frame(Duration::ZERO);
     h.click("pop-out");
     tap(&mut h, Key::Command('a'), shortcut(ToggleAgentsPanel));
     let a = &h.rt.state.model.settings.appearance;
     assert!(a.agents_panel_visible && a.agent_sessions_detached && a.agent_sessions_visible);
     h.click("redock");
-    h.frame(Duration::ZERO);
     let a = &h.rt.state.model.settings.appearance;
     assert!(!a.agents_panel_visible && !a.agent_sessions_detached && a.agent_sessions_visible);
+    h.click("float");
+    h.rt.pointer_down(300., 110.);
+    h.rt.pointer_up(300., 110.);
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.settings.appearance.agent_sessions_visible);
 }
