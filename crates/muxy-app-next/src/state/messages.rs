@@ -33,12 +33,15 @@ pub(crate) enum Msg {
     Window(Win, WindowCmd),
     Timer(TimerKey),
     WorkerReady(Epoch, Result<(), String>),
-    StartupFailed(Epoch, PaneId, String),
-    SendFailed(Epoch, Box<Work>),
+    SendFailed(Epoch, Box<Work>, Option<(PaneId, String)>),
     Stored(Box<AppState>, Then, Result<(), String>),
 }
 
 impl Msg {
+    pub(super) fn dispatch(self) -> Effect {
+        Effect::Dispatch(Box::new(self))
+    }
+
     pub(crate) fn ingress(server: ServerId, generation: u64, update: Update) -> Self {
         let epoch = Epoch { server, generation };
         match update {
@@ -131,10 +134,7 @@ pub(crate) enum Opening {
     Background,
 }
 
-#[allow(
-    dead_code,
-    reason = "Session picker actions are wired by the workspace"
-)]
+#[allow(dead_code, reason = "Workspace session commands")]
 pub(crate) enum SessionCmd {
     Open(ProjectId, SessionId, Opening),
     Attach(PaneId, Size),

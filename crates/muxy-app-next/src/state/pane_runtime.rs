@@ -3,7 +3,7 @@ use muxy_client::{AttachedTerminal, RunGrid};
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ChannelId, ExitReason, ForegroundProcess, MetadataEvent, ServerPath, Size};
 
-use super::{Effect, Epoch, Pending, Quitting, Request, S};
+use super::{Effect, Effects, Epoch, Pending, Quitting, Request, S};
 
 #[derive(Default)]
 pub(super) struct PaneRuntime {
@@ -55,7 +55,7 @@ impl S {
         &self,
         id: PaneId,
         work: impl FnOnce(ChannelId, bool) -> Option<Work>,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         if self.quitting == Quitting::Idle
             && let Some(runtime) = self.pane_runtime.get(&id)
@@ -67,11 +67,11 @@ impl S {
                 .is_some_and(|s| s.ready() && s.generation == epoch.generation)
             && let Some(work) = work(channel, runtime.server_input)
         {
-            effects.push(epoch.send(work));
+            out.push(epoch.send(work));
         }
     }
 
-    pub(super) fn viewport(&mut self, id: PaneId, size: Size, effects: &mut Vec<Effect>) {
+    pub(super) fn viewport(&mut self, id: PaneId, size: Size, out: &mut Effects) {
         if !self.visible_panes().contains(&id) {
             return;
         }
@@ -81,18 +81,18 @@ impl S {
         }
         if let Some(Screen::Live(_, t)) = &mut r.screen {
             t.grid.resize(size);
-            self.write(id, |c, _| Some(Work::Resize(c, size)), effects);
+            self.write(id, |c, _| Some(Work::Resize(c, size)), out);
         } else {
-            self.request_attach(id, size, effects);
+            out.extend(self.request_attach(id, size));
         }
     }
 
-    pub(super) fn sync_screens(&mut self, effects: &mut Vec<Effect>) {
+    pub(super) fn sync_screens(&mut self, out: &mut Effects) {
         let visible = self.visible_panes();
         self.pane_runtime.retain(|&id, r| {
             if !visible.contains(&id) {
                 if let Some((epoch, channel)) = r.live() {
-                    effects.push(epoch.send(Work::Detach(channel)));
+                    out.push(epoch.send(Work::Detach(channel)));
                     r.freeze();
                 }
                 r.exit = None;
@@ -121,12 +121,12 @@ impl S {
                     let owner = server.epoch(id);
                     self.pending
                         .insert(pane, Pending::new(owner, Request::Saved(session)));
-                    effects.push(owner.send(Work::ReadSaved { pane, session }));
+                    out.push(owner.send(Work::ReadSaved { pane, session }));
                 }
             } else if r.live().is_none()
                 && let Some(size) = r.viewport
             {
-                effects.push(Effect::attach(pane, size));
+                out.push(Effect::attach(pane, size));
             }
         }
     }
@@ -146,7 +146,7 @@ impl S {
         epoch: Epoch,
         channel: ChannelId,
         event: MetadataEvent,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         let Some((id, pane)) = self.channel(epoch, channel) else {
             return;
@@ -169,19 +169,19 @@ impl S {
                 terminal.grid.history_fresh = false;
                 return;
             }
-            MetadataEvent::ClipboardWrite(text) => return copy(text, effects),
+            MetadataEvent::ClipboardWrite(text) => return copy(text, out),
             _ => return,
         }
         if let Some(directory) = &pane.directory {
             let title = muxy_app_core::title::derive(&pane.title, pane.process.as_ref(), directory);
             let _ = self.state.set_pane_title(id, title);
-            effects.push(Effect::RedrawShared);
+            out.push(Effect::RedrawShared);
         }
     }
 }
 
-pub(super) fn copy(text: String, effects: &mut Vec<Effect>) {
+pub(super) fn copy(text: String, out: &mut Effects) {
     if !text.is_empty() && text.len() <= muxy_protocol::MAX_CLIPBOARD_TEXT {
-        effects.push(Effect::Copy(text));
+        out.push(Effect::Copy(text));
     }
 }

@@ -18,7 +18,7 @@ pub(crate) mod window;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
-use muxy_app_core::settings::{Settings, TerminalSettings};
+use muxy_app_core::settings::{ProxySettings, Settings, TerminalSettings};
 use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ServerId};
 use muxy_core::tr;
 use muxy_desktop_core::boot::{Boot, Work};
@@ -32,15 +32,14 @@ use servers::Server;
 use timers::{Clock, TimerKey};
 use window::{CloseRequest, Win, WindowUi, sync_pane_focus};
 
+type Effects = Vec<Effect>;
+type Reply<T> = Result<T, muxy_client::ClientError>;
+
 pub(crate) struct S {
     pub(crate) state: AppState,
     settings: Settings,
-    #[expect(
-        dead_code,
-        reason = "Terminal settings are applied when attaching panes"
-    )]
-    terminal: TerminalSettings,
-    proxy: Option<muxy_app_core::settings::ProxySettings>,
+    _terminal: TerminalSettings,
+    proxy: Option<ProxySettings>,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
     _stopped_in_background: bool,
@@ -58,10 +57,7 @@ pub(crate) struct S {
     pub(crate) problems: Problems,
 }
 
-#[expect(
-    dead_code,
-    reason = "Folder routing and Home share one pending remote destination"
-)]
+#[allow(dead_code, reason = "Remote folder picker intents")]
 enum RemoteIntent {
     AddProject(ServerId),
     NewTab(ServerId),
@@ -69,14 +65,11 @@ enum RemoteIntent {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[expect(
-    dead_code,
-    reason = "Quit continuations are installed with the close reducer"
-)]
 enum Quitting {
     Idle,
     Preserve,
     EndAll,
+    #[allow(dead_code, reason = "Updater handoff")]
     Update,
 }
 
@@ -132,15 +125,16 @@ struct Catalog {
 impl S {
     pub(crate) fn new(boot: Boot, clock: Clock) -> (Self, Runner, Updates) {
         let local = Server::local();
+        let proxy = ProxySettings::load(&boot.state_path.with_file_name("proxy.toml"))
+            .ok()
+            .flatten();
+        let path = boot.state_path;
+        let runner = Runner::new(path, boot.work, boot.workers, clock, proxy.as_ref());
         let model = Self {
             state: boot.state,
             settings: boot.settings,
-            terminal: boot.terminal,
-            proxy: muxy_app_core::settings::ProxySettings::load(
-                &boot.state_path.with_file_name("proxy.toml"),
-            )
-            .ok()
-            .flatten(),
+            _terminal: boot.terminal,
+            proxy,
             fresh_launch: boot.fresh,
             _composer: boot.composer,
             _stopped_in_background: boot.stopped_in_background,
@@ -160,35 +154,28 @@ impl S {
                 ..Problems::default()
             },
         };
-        let runner = Runner::new(
-            boot.state_path,
-            boot.work,
-            boot.workers,
-            clock,
-            model.proxy.as_ref(),
-        );
         (model, runner, boot.updates)
     }
 
     fn transact(
         &mut self,
+        out: &mut Effects,
         then: Then,
         edit: impl FnOnce(&mut AppState) -> Result<(), AppError>,
-        effects: &mut Vec<Effect>,
     ) {
         let mut next = Box::new(self.state.clone());
         match edit(&mut next) {
-            Ok(()) => effects.push(Effect::Save(next, then)),
+            Ok(()) => out.push(Effect::Save(next, then)),
             Err(error) => {
                 if matches!(then, Then::Quit) {
-                    self.cancel_quit(effects);
+                    self.cancel_quit(out);
                 }
-                self.fail(error.to_string(), effects);
+                self.fail(error.to_string(), out);
             }
         }
     }
 
-    fn sync_visible(&mut self, effects: &mut Vec<Effect>) {
+    fn sync_visible(&mut self, out: &mut Effects) {
         if let Some(r) = self
             .close_request
             .take_if(|r| r.panes.iter().any(|&p| self.state.pane_tab(p).is_none()))
@@ -199,153 +186,129 @@ impl S {
         self.settle_selection();
         self.existing_sessions
             .retain(|&id, _| self.state.project(id).is_some());
-        self.sync_references(effects);
-        self.refresh_sessions(effects);
-        self.sync_screens(effects);
-        effects.push(Effect::RedrawShared);
+        self.sync_references(out);
+        self.refresh_sessions(out);
+        self.sync_screens(out);
+        out.push(Effect::RedrawShared);
     }
 
     fn save(&self) -> Effect {
         Effect::Save(Box::new(self.state.clone()), Then::SaveOnly)
     }
 
-    fn fail(&mut self, message: String, effects: &mut Vec<Effect>) {
-        self.problems.error = Some(message);
-        effects.push(Effect::RedrawShared);
+    fn fail(&mut self, message: impl Into<String>, out: &mut Effects) {
+        self.problems.error = Some(message.into());
+        out.push(Effect::RedrawShared);
     }
 }
 
-fn update(s: &mut S, msg: Msg) -> Vec<Effect> {
-    let mut effects = Vec::new();
-    let changed = reduce(s, msg, &mut effects);
-    sync_pane_focus(s, &changed, &mut effects);
-    update_worktree_switcher(s, &changed, &mut effects);
-    schedule_extension_events(s, &changed, &mut effects);
-    sync_onboarding(s, &changed, &mut effects);
-    effects
+fn update(s: &mut S, msg: Msg) -> Effects {
+    let mut out = Vec::new();
+    let changed = reduce(s, msg, &mut out);
+    sync_pane_focus(s, &changed, &mut out);
+    update_worktree_switcher(s, &changed, &mut out);
+    schedule_extension_events(s, &changed, &mut out);
+    sync_onboarding(s, &changed, &mut out);
+    out
 }
 
-fn update_worktree_switcher(_: &mut S, _: &Changed, _: &mut Vec<Effect>) {}
-fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Vec<Effect>) {}
-fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Vec<Effect>) {}
+fn update_worktree_switcher(_: &mut S, _: &Changed, _: &mut Effects) {}
+fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
+fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
-fn reduce(s: &mut S, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
+fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
+    let focus = matches!(
+        msg,
+        Msg::Start | Msg::Project(..) | Msg::Answer(..) | Msg::Boot(..)
+    );
     match msg {
         Msg::Start => {
-            s.sync_visible(effects);
-            effects.push(s.save());
-            effects.push(Effect::diagnostics_timer());
-            s.start_servers(effects);
-            return Changed::Focus;
+            s.sync_visible(out);
+            out.push(s.save());
+            out.push(Effect::diagnostics_timer());
+            s.start_servers(out);
         }
-        Msg::Project(win, cmd) => {
-            s.project_command(win, cmd, effects);
-            return Changed::Focus;
-        }
-        Msg::Tab(win, cmd) => s.tab_command(win, cmd, effects),
-        Msg::Answer(win, key, answer) => {
-            s.answer(win, key, answer, effects);
-            return Changed::Focus;
-        }
+        Msg::Project(win, cmd) => s.project_command(win, cmd, out),
+        Msg::Tab(win, cmd) => s.tab_command(win, cmd, out),
+        Msg::Answer(win, key, answer) => s.answer(win, key, answer, out),
         Msg::DismissProblem => s.problems.error = None,
-        Msg::Picked(win, picker, result) => s.picked(win, picker, result, effects),
-        Msg::Session(win, cmd) => s.session_command(win, cmd, effects),
-        Msg::StartupFailed(epoch, pane, command) => {
-            if s.state.set_startup_command(pane, &command).is_ok() {
-                effects.push(s.save());
-            }
-            s.disconnect(epoch.server, effects);
-            s.fail(
-                tr!("The server connection worker stopped").into_owned(),
-                effects,
-            );
-        }
-        Msg::Server(cmd) => s.server_command(cmd, effects),
-        Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, effects),
-        Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, effects),
-        Msg::SendFailed(epoch, work) => {
+        Msg::Picked(win, picker, result) => s.picked(win, picker, result, out),
+        Msg::Session(win, cmd) => s.session_command(win, cmd, out),
+        Msg::Server(cmd) => s.server_command(cmd, out),
+        Msg::Timer(TimerKey::Retry(id)) => s.retry_now(id, out),
+        Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, out),
+        Msg::SendFailed(epoch, work, startup) => {
             if let Some(server) = s.server(epoch) {
                 server.worker_available = false;
-                s.disconnect(epoch.server, effects);
+                if let Some((pane, command)) = startup
+                    && s.state.set_startup_command(pane, &command).is_ok()
+                {
+                    out.push(s.save());
+                }
+                s.disconnect(epoch.server, out);
                 if matches!(*work, Work::Flush | Work::EndAll(_)) {
                     if epoch.server.is_local() {
-                        s.cancel_quit(effects);
+                        s.cancel_quit(out);
                     } else {
-                        s.flushed(epoch, effects);
+                        s.flushed(epoch, out);
                     }
                 }
-                s.server_problem(
-                    epoch.server,
-                    tr!("The server connection worker stopped").to_string(),
-                    effects,
-                );
+                let msg = tr!("The server connection worker stopped");
+                s.server_problem(epoch.server, msg.into_owned(), out);
             }
         }
-        Msg::Boot(epoch, update) => {
-            s.receive(epoch, *update, effects);
-            return Changed::Focus;
-        }
-        Msg::Client(epoch, event) => s.receive_event(epoch, event, effects),
-        Msg::Window(win, cmd) => return window::window(s, win, cmd, effects),
-        Msg::Timer(TimerKey::Save) => effects.push(s.save()),
+        Msg::Boot(epoch, update) => s.receive(epoch, *update, out),
+        Msg::Client(epoch, event) => s.receive_event(epoch, event, out),
+        Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
+        Msg::Timer(TimerKey::Save) => out.push(s.save()),
         Msg::Timer(TimerKey::Diagnostics) => {
-            effects.push(Effect::Trace(Snapshot {
+            out.push(Effect::Trace(Snapshot {
                 project: s.state.current_project_id(),
                 active: s.windows.get(&Win::Main).and_then(WindowUi::focused_pane),
             }));
-            effects.push(Effect::diagnostics_timer());
+            out.push(Effect::diagnostics_timer());
         }
-        Msg::Stored(candidate, then, Ok(())) => {
-            return stored(s, *candidate, then, effects);
-        }
+        Msg::Stored(next, then, Ok(())) => return stored(s, *next, then, out),
         Msg::Stored(_, then, Err(error)) => {
-            if matches!(then, Then::Quit) {
-                s.cancel_quit(effects);
+            match then {
+                Then::Quit => s.cancel_quit(out),
+                Then::Bound(epoch, _, a) => {
+                    out.push(epoch.send(Work::Detach(a.terminal.channel())));
+                }
+                Then::Catalog(e, ..) if e.server.is_local() => s.refresh_unidentified(out),
+                _ => {}
             }
-            if let Then::Bound(epoch, _, a) = &then {
-                effects.push(epoch.send(Work::Detach(a.terminal.channel())));
-            }
-            if let Then::Catalog(epoch, ..) = then
-                && epoch.server.is_local()
-            {
-                s.refresh_unidentified(effects);
-            }
-            s.fail(tr!("Could not save tabs: %@", error).to_string(), effects);
+            s.fail(tr!("Could not save tabs: %@", error), out);
         }
     }
-    Changed::None
+    if focus { Changed::Focus } else { Changed::None }
 }
 
-fn stored(s: &mut S, candidate: AppState, then: Then, effects: &mut Vec<Effect>) -> Changed {
+fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Changed {
     if matches!(then, Then::SaveOnly) {
         return Changed::None;
     }
     if let Then::Catalog(epoch, _, Some(alias)) = then {
-        s.retire(alias, effects);
+        s.retire(alias, out);
         s.forget_listings(epoch.server);
     }
     let previous = std::mem::replace(&mut s.state, candidate);
     match then {
         Then::SaveOnly => {}
-        Then::Quit => effects.push(Effect::Quit),
-        Then::Changed => s.sync_visible(effects),
-        Then::Project(connect) => s.project_saved(&previous, connect, effects),
+        Then::Quit => out.push(Effect::Quit),
+        Then::Changed => s.sync_visible(out),
+        Then::Project(connect) => s.project_saved(&previous, connect, out),
         Then::Removed(id) => {
-            s.project_saved(&previous, None, effects);
-            s.discard_pending(id, effects);
+            s.project_saved(&previous, None, out);
+            s.discard_pending(id, out);
         }
         Then::Import(current, _) => {
             s.settings = *current;
-            s.project_saved(&previous, None, effects);
+            s.project_saved(&previous, None, out);
         }
         Then::Catalog(epoch, outcome, alias) => {
-            s.catalog_saved(
-                epoch,
-                outcome,
-                alias,
-                previous.server_identity(epoch.server).is_none(),
-                effects,
-            );
+            let first = previous.server_identity(epoch.server).is_none();
+            s.catalog_saved(epoch, outcome, alias, first, out);
         }
         Then::Mutation(epoch) => {
             if previous.removed_projects() != s.state.removed_projects() {
@@ -355,39 +318,31 @@ fn stored(s: &mut S, candidate: AppState, then: Then, effects: &mut Vec<Effect>)
                 }
             }
             if s.state.project_intents(epoch.server).is_empty() {
-                s.refresh_catalog(epoch, effects);
+                s.refresh_catalog(epoch, out);
             } else {
-                s.replay(epoch.server, effects);
+                s.replay(epoch.server, out);
             }
         }
-        Then::Restored(epoch, plan) => s.restored(epoch, *plan, effects),
-        Then::Bound(owner, pane, attachment) => s.bound(
-            owner,
-            pane,
-            *attachment,
-            previous.startup_command(pane),
-            effects,
-        ),
+        Then::Restored(epoch, plan) => s.restored(epoch, *plan, out),
+        Then::Bound(e, p, a) => s.bound(e, p, *a, previous.startup_command(p), out),
         Then::Detached(panes) => {
-            for pane in panes {
-                if let Some(p) = s.pending.get_mut(&pane) {
-                    p.detached = true;
-                }
+            for (id, pending) in &mut s.pending {
+                pending.detached |= panes.contains(id);
             }
-            s.sync_visible(effects);
+            s.sync_visible(out);
         }
         Then::Start(pane, size) => {
-            s.sync_visible(effects);
+            s.sync_visible(out);
             if let Some(id) = s.state.pane_server(pane) {
-                s.connect(id, Work::Connect, effects);
-                s.discard_pending(id, effects);
-                effects.push(Effect::attach(pane, size));
+                s.connect(id, Work::Connect, out);
+                s.discard_pending(id, out);
+                out.push(Effect::attach(pane, size));
             }
         }
-        Then::Cleanup(id) => s.discard_pending(id, effects),
+        Then::Cleanup(id) => s.discard_pending(id, out),
         Then::Attach(owner, pane, work) => {
             s.pending.insert(pane, Pending::new(owner, Request::Attach));
-            effects.push(Effect::Send(owner, work));
+            out.push(Effect::Send(owner, work));
         }
         Then::Cleaned(id) => s.settle_cleanup(id),
     }

@@ -8,7 +8,7 @@ use muxy_protocol::{Feature, ServerInfo, SessionId, SessionInfo, SessionProgress
 
 use super::messages::ServerCmd;
 use super::reconnect::Retry;
-use super::{Catalog, Effect, Epoch, Quitting, S};
+use super::{Catalog, Effect, Effects, Epoch, Quitting, S};
 
 #[derive(Default, Eq, PartialEq)]
 enum ConnectionState {
@@ -51,12 +51,8 @@ impl Server {
     }
 
     pub(super) fn kept_catalog(&self) -> Option<String> {
-        let file = self
-            .info
-            .as_ref()?
-            .unreadable
-            .iter()
-            .find(|file| file.is_catalog())?;
+        let info = self.info.as_ref()?;
+        let file = info.unreadable.iter().find(|f| f.is_catalog())?;
         Some(file.kept_as.as_path().display().to_string())
     }
 
@@ -87,7 +83,7 @@ impl S {
             .filter(|s| s.generation == epoch.generation)
     }
 
-    pub(super) fn start_servers(&mut self, effects: &mut Vec<Effect>) {
+    pub(super) fn start_servers(&mut self, out: &mut Effects) {
         for entry in &self.settings.servers {
             let id = entry.id;
             if let Some(server) = self.servers.get_mut(&id) {
@@ -101,7 +97,7 @@ impl S {
             }
             let server = self.servers.entry(id).or_default();
             server.password_needed = entry.password_login;
-            effects.push(Effect::StartWorker(server.epoch(id), entry.clone()));
+            out.push(Effect::StartWorker(server.epoch(id), entry.clone()));
         }
     }
 
@@ -117,7 +113,7 @@ impl S {
         &mut self,
         epoch: Epoch,
         result: Result<(), String>,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         let Some(server) = self.server(epoch) else {
             return;
@@ -128,11 +124,11 @@ impl S {
         }
         server.worker_available = true;
         if let Some(work) = self.background_connection(epoch.server) {
-            self.connect(epoch.server, work, effects);
+            self.connect(epoch.server, work, out);
         }
     }
 
-    pub(super) fn connect(&mut self, id: ServerId, work: Work, effects: &mut Vec<Effect>) {
+    pub(super) fn connect(&mut self, id: ServerId, work: Work, out: &mut Effects) {
         let Some(server) = self.servers.get_mut(&id) else {
             return;
         };
@@ -148,7 +144,7 @@ impl S {
         let Some(generation) = server.generation.checked_add(1) else {
             return;
         };
-        server.cancel_retry(id, effects);
+        server.cancel_retry(id, out);
         server.retry.held = false;
         server.generation = generation;
         server.connection = ConnectionState::Connecting;
@@ -156,15 +152,15 @@ impl S {
         server.discarding.clear();
         server.catalog.cancelling.clear();
         server.catalog.cleanup_failure = None;
-        effects.push(server.epoch(id).send(work));
+        out.push(server.epoch(id).send(work));
         self.forget_requests(id);
-        effects.push(Effect::RedrawShared);
+        out.push(Effect::RedrawShared);
     }
 
-    pub(super) fn server_command(&mut self, cmd: ServerCmd, effects: &mut Vec<Effect>) {
+    pub(super) fn server_command(&mut self, cmd: ServerCmd, out: &mut Effects) {
         use ServerCmd::{Connect, Remove, Restart, Stop};
         match cmd {
-            Connect(id) => self.connect(id, Work::Connect, effects),
+            Connect(id) => self.connect(id, Work::Connect, out),
             Stop(id) | Restart(id) => {
                 if let Some(server) = self.servers.get_mut(&id)
                     && server.ready()
@@ -172,17 +168,17 @@ impl S {
                     && self.quitting == Quitting::Idle
                 {
                     server.stopping = true;
-                    effects.push(server.epoch(id).send(Work::StopServer {
+                    out.push(server.epoch(id).send(Work::StopServer {
                         restart: matches!(cmd, Restart(_)),
                     }));
                 }
             }
             Remove(id) if !id.is_local() => {
-                self.disconnect(id, effects);
+                self.disconnect(id, out);
                 if let Some(server) = self.servers.remove(&id) {
-                    effects.push(server.epoch(id).send(Work::Stop));
+                    out.push(server.epoch(id).send(Work::Stop));
                     self.settings.servers.retain(|entry| entry.id != id);
-                    self.sync_visible(effects);
+                    self.sync_visible(out);
                 }
             }
             Remove(_) => {}
@@ -193,14 +189,14 @@ impl S {
         &mut self,
         epoch: Epoch,
         sessions: Vec<SessionInfo>,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         let id = epoch.server;
         let Some(server) = self.server(epoch) else {
             return;
         };
         server.connection = ConnectionState::Ready;
-        server.cancel_retry(id, effects);
+        server.cancel_retry(id, out);
         server.retry = Retry::default();
         server.references = None;
         server.sessions_revision = 0;
@@ -216,11 +212,11 @@ impl S {
             self.problems.error = None;
         }
         if let Some(message) = self.unreadable_message(id) {
-            self.server_problem(id, message, effects);
+            self.server_problem(id, message, out);
         }
-        self.sync_references(effects);
-        self.discard_pending(id, effects);
-        self.refresh_catalog(epoch, effects);
+        self.sync_references(out);
+        self.discard_pending(id, out);
+        self.refresh_catalog(epoch, out);
     }
 
     pub(super) fn unreadable_message(&self, id: ServerId) -> Option<String> {
@@ -237,7 +233,7 @@ impl S {
         (!kept.is_empty()).then(|| self.server_message(id, &tr!("The server couldn't read saved data and started without it. Kept for recovery: %@", kept.join(", "))))
     }
 
-    pub(super) fn retire(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+    pub(super) fn retire(&mut self, id: ServerId, out: &mut Effects) {
         let Some(server) = self.servers.get_mut(&id) else {
             return;
         };
@@ -247,8 +243,8 @@ impl S {
         server.generation = generation;
         server.retry.held = true;
         server.stopping = false;
-        effects.push(server.epoch(id).send(Work::Disconnect));
-        self.disconnect(id, effects);
+        out.push(server.epoch(id).send(Work::Disconnect));
+        self.disconnect(id, out);
     }
 
     pub(super) fn forget_listings(&mut self, id: ServerId) {
@@ -258,21 +254,15 @@ impl S {
 
     fn forget_requests(&mut self, id: ServerId) {
         self.pending.retain(|_, pending| pending.owner.server != id);
-        self.close_request.take_if(|request| {
-            if request.ending.iter().any(|&(_, owner, _)| owner == id) {
-                request.check = None;
-                request.dialog.is_none()
-            } else {
-                false
-            }
-        });
+        self.close_request
+            .take_if(|r| r.dialog.is_none() && r.ending.iter().any(|&(_, owner, _)| owner == id));
     }
 
-    pub(super) fn disconnect(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+    pub(super) fn disconnect(&mut self, id: ServerId, out: &mut Effects) {
         let Some(server) = self.servers.get_mut(&id) else {
             return;
         };
-        server.cancel_retry(id, effects);
+        server.cancel_retry(id, out);
         let identifying = id.is_local() && !server.disconnected() && !server.catalog.identified;
         server.connection = ConnectionState::Disconnected;
         server.discarding.clear();
@@ -295,22 +285,17 @@ impl S {
         self.forget_requests(id);
         self.forget_listings(id);
         if identifying {
-            self.refresh_unidentified(effects);
+            self.refresh_unidentified(out);
         }
-        effects.push(Effect::RedrawShared);
+        out.push(Effect::RedrawShared);
     }
 
-    pub(super) fn server_problem(
-        &mut self,
-        id: ServerId,
-        message: String,
-        effects: &mut Vec<Effect>,
-    ) {
+    pub(super) fn server_problem(&mut self, id: ServerId, message: String, out: &mut Effects) {
         if id.is_local() {
-            self.fail(message, effects);
+            self.fail(message, out);
         } else if let Some(server) = self.servers.get_mut(&id) {
             server.error = Some(message);
-            effects.push(Effect::RedrawShared);
+            out.push(Effect::RedrawShared);
         }
     }
 

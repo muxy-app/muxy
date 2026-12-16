@@ -1,14 +1,15 @@
 use muxy_app_core::{PaneId, ProjectStatus, TabId, closing::runs_program, settings::CloseBehavior};
-use muxy_client::ClientError;
 use muxy_core::tr;
 use muxy_desktop_core::boot::{CloseCheckId, Work, missing_session};
 use muxy_protocol::{ForegroundProcess, SessionId};
 
-use super::{CloseRequest, Effect, Epoch, Quitting, S, Win, projects::Prompt};
+use super::{
+    CloseRequest, Effects, Epoch, Quitting, Reply, S, Win, active::tab_project, projects::Prompt,
+};
 
 impl S {
     fn targets(&self, tabs: &[TabId], pane: Option<PaneId>, restart: bool) -> Option<Vec<PaneId>> {
-        let p = self.tab_project(*tabs.first()?)?;
+        let p = tab_project(&self.state, *tabs.first()?)?;
         if p.status() == ProjectStatus::Missing {
             return None;
         }
@@ -18,10 +19,10 @@ impl S {
             if !restart && t.pinned && !t.detached() && (pane.is_none() || t.panes.len() == 1) {
                 return None;
             }
-            if let Some(id) = pane {
-                panes.push(pane.filter(|_| t.layout.contains(id))?);
-            } else {
-                panes.extend(t.layout.leaves());
+            match pane {
+                Some(id) if t.layout.contains(id) => panes.push(id),
+                Some(_) => return None,
+                None => panes.extend(t.layout.leaves()),
             }
         }
         Some(panes)
@@ -33,7 +34,7 @@ impl S {
         tabs: Vec<TabId>,
         pane: Option<PaneId>,
         restart: Option<bool>,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         if self.quitting != Quitting::Idle || self.close_request.is_some() {
             return;
@@ -47,24 +48,22 @@ impl S {
         } else {
             self.settings.window.close_behavior
         };
-        self.check_next(
-            CloseRequest {
-                window,
-                tabs,
-                panes,
-                whole_tab: pane.is_none(),
-                ending,
-                checking: 0,
-                check: None,
-                dialog: None,
-                behavior,
-                restart,
-            },
-            effects,
-        );
+        let request = CloseRequest {
+            window,
+            tabs,
+            panes,
+            whole_tab: pane.is_none(),
+            ending,
+            checking: 0,
+            check: None,
+            dialog: None,
+            behavior,
+            restart,
+        };
+        self.check_next(request, out);
     }
 
-    fn check_next(&mut self, mut r: CloseRequest, effects: &mut Vec<Effect>) {
+    fn check_next(&mut self, mut r: CloseRequest, out: &mut Effects) {
         if r.behavior == CloseBehavior::CloseSession && self.settings.window.confirm_running_process
         {
             while let Some(&(pane, id, session)) = r.ending.get(r.checking) {
@@ -73,7 +72,7 @@ impl S {
                     && !runtime.is_some_and(|p| p.retained)
                 {
                     let check = CloseCheckId::new();
-                    effects.push(server.epoch(id).send(Work::CheckClose {
+                    out.push(server.epoch(id).send(Work::CheckClose {
                         check,
                         session,
                         size: self.size(pane),
@@ -88,7 +87,7 @@ impl S {
                 r.checking += 1;
             }
         }
-        self.confirmed(r, effects);
+        self.confirmed(r, out);
     }
 
     fn ask_close(&mut self, mut r: CloseRequest) {
@@ -104,13 +103,12 @@ impl S {
         epoch: Epoch,
         check: CloseCheckId,
         session: SessionId,
-        result: Result<Option<ForegroundProcess>, ClientError>,
-        effects: &mut Vec<Effect>,
+        result: Reply<Option<ForegroundProcess>>,
+        out: &mut Effects,
     ) {
-        let Some(mut r) = self
-            .close_request
-            .take_if(|r| r.check == Some(check) && r.ending[r.checking].1 == epoch.server)
-        else {
+        let matches =
+            |r: &mut CloseRequest| r.check == Some(check) && r.ending[r.checking].1 == epoch.server;
+        let Some(mut r) = self.close_request.take_if(matches) else {
             return;
         };
         let (pane, id, target) = r.ending[r.checking];
@@ -121,24 +119,22 @@ impl S {
         match result {
             Ok(p) if runs_program(p.as_ref()) => return self.ask_close(r),
             Err(e) if !missing_session(&e) => {
-                return self.fail(
-                    tr!("Could not check the running process: %@", e.to_string()).to_string(),
-                    effects,
-                );
+                let msg = tr!("Could not check the running process: %@", e.to_string());
+                return self.fail(msg, out);
             }
             _ => {}
         }
         r.checking += 1;
-        self.check_next(r, effects);
+        self.check_next(r, out);
     }
 
-    pub(super) fn confirmed(&mut self, r: CloseRequest, effects: &mut Vec<Effect>) {
+    pub(super) fn confirmed(&mut self, r: CloseRequest, out: &mut Effects) {
         let pane = (!r.whole_tab).then_some(r.panes[0]);
         if self.quitting == Quitting::Idle
             && self.targets(&r.tabs, pane, r.restart.is_some()).as_ref() == Some(&r.panes)
             && self.state.sessions_ended_by_closing(&r.panes) == r.ending
         {
-            self.close(r, effects);
+            self.close(r, out);
         }
     }
 }

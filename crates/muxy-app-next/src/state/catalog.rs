@@ -4,7 +4,7 @@ use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{CatalogPage, ErrorCode, Feature, OperationId, SessionId, SessionInfo};
 
-use super::{Effect, Epoch, Pending, Request, S, Then};
+use super::{Effect, Effects, Epoch, Pending, Reply, Request, S, Then};
 
 #[derive(Clone, Copy)]
 pub(super) enum Cleanup {
@@ -13,13 +13,13 @@ pub(super) enum Cleanup {
 }
 
 impl S {
-    pub(super) fn refresh_catalog(&mut self, epoch: Epoch, effects: &mut Vec<Effect>) {
+    pub(super) fn refresh_catalog(&mut self, epoch: Epoch, out: &mut Effects) {
         if let Some(server) = self.server(epoch)
             && server.ready()
             && !server.catalog.pending
         {
             server.catalog.pending = true;
-            effects.push(epoch.send(Work::ReadCatalog));
+            out.push(epoch.send(Work::ReadCatalog));
         }
     }
 
@@ -32,7 +32,7 @@ impl S {
                 || (identifying && self.state.server_identity(id).is_none()))
     }
 
-    pub(super) fn refresh_unidentified(&mut self, effects: &mut Vec<Effect>) {
+    pub(super) fn refresh_unidentified(&mut self, out: &mut Effects) {
         let remotes: Vec<_> = self
             .epochs()
             .filter(|e| {
@@ -42,16 +42,11 @@ impl S {
             })
             .collect();
         for epoch in remotes {
-            self.refresh_catalog(epoch, effects);
+            self.refresh_catalog(epoch, out);
         }
     }
 
-    pub(super) fn catalog(
-        &mut self,
-        epoch: Epoch,
-        result: Result<CatalogPage, ClientError>,
-        effects: &mut Vec<Effect>,
-    ) {
+    pub(super) fn catalog(&mut self, epoch: Epoch, result: Reply<CatalogPage>, out: &mut Effects) {
         let id = epoch.server;
         let Some(server) = self.server(epoch) else {
             return;
@@ -66,11 +61,11 @@ impl S {
                     self.server_problem(
                         id,
                         tr!("Could not refresh projects: %@", error.to_string()).to_string(),
-                        effects,
+                        out,
                     );
                 }
                 if id.is_local() && !self.servers[&id].catalog.identified {
-                    self.refresh_unidentified(effects);
+                    self.refresh_unidentified(out);
                 }
                 return;
             }
@@ -94,7 +89,7 @@ impl S {
         if page.revision < server.catalog.dirty
             || alias.is_some_and(|a| self.state.catalog_revision(a) > page.revision)
         {
-            self.refresh_catalog(epoch, effects);
+            self.refresh_catalog(epoch, out);
             return;
         }
         let kept = id.is_local() && server.kept_catalog().is_some();
@@ -109,14 +104,14 @@ impl S {
                 .map(|()| LocalCatalog::Applied)
         };
         match applied {
-            Ok(outcome) => effects.push(Effect::Save(next, Then::Catalog(epoch, outcome, alias))),
+            Ok(outcome) => out.push(Effect::Save(next, Then::Catalog(epoch, outcome, alias))),
             Err(error) => {
                 let message = matches!(error, AppError::ServerChanged(_))
                     .then(|| self.unreadable_message(id))
                     .flatten();
-                self.server_problem(id, message.unwrap_or_else(|| error.to_string()), effects);
+                self.server_problem(id, message.unwrap_or_else(|| error.to_string()), out);
                 if id.is_local() && !self.servers[&id].catalog.identified {
-                    self.refresh_unidentified(effects);
+                    self.refresh_unidentified(out);
                 }
             }
         }
@@ -128,7 +123,7 @@ impl S {
         outcome: LocalCatalog,
         alias: Option<ServerId>,
         first: bool,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         let id = epoch.server;
         let Some(server) = self.server(epoch) else {
@@ -145,29 +140,25 @@ impl S {
             ));
         }
         if let Some(alias) = alias {
-            self.server_problem(
-                alias,
-                AppError::DuplicateServer {
-                    server: alias,
-                    existing: id,
-                }
-                .to_string(),
-                effects,
-            );
+            let error = AppError::DuplicateServer {
+                server: alias,
+                existing: id,
+            };
+            self.server_problem(alias, error.to_string(), out);
             if let Some(server) = self.server(epoch) {
                 server.catalog.pending = true;
-                effects.push(epoch.send(Work::ReadRestoreSessions));
+                out.push(epoch.send(Work::ReadRestoreSessions));
             }
         } else {
-            self.finish_catalog(epoch, effects);
+            self.finish_catalog(epoch, out);
         }
     }
 
     pub(super) fn restore_sessions(
         &mut self,
         epoch: Epoch,
-        result: Result<Vec<SessionInfo>, ClientError>,
-        effects: &mut Vec<Effect>,
+        result: Reply<Vec<SessionInfo>>,
+        out: &mut Effects,
     ) {
         let id = epoch.server;
         let Some(server) = self.server(epoch).filter(|s| s.ready()) else {
@@ -178,27 +169,27 @@ impl S {
             Ok(sessions) => {
                 server.catalog.restore = Some(sessions);
                 if self.servers[&id].catalog.dirty > self.state.catalog_revision(id) {
-                    self.refresh_catalog(epoch, effects);
+                    self.refresh_catalog(epoch, out);
                 } else {
-                    self.finish_catalog(epoch, effects);
+                    self.finish_catalog(epoch, out);
                 }
             }
             Err(error) => {
-                self.disconnect(id, effects);
-                self.fail(error.to_string(), effects);
-                self.connect(id, Work::Connect, effects);
+                self.disconnect(id, out);
+                self.fail(error.to_string(), out);
+                self.connect(id, Work::Connect, out);
             }
         }
     }
 
-    fn finish_catalog(&mut self, epoch: Epoch, effects: &mut Vec<Effect>) {
+    fn finish_catalog(&mut self, epoch: Epoch, out: &mut Effects) {
         let id = epoch.server;
         let Some(server) = self.servers.get_mut(&id) else {
             return;
         };
         server.catalog.identified = true;
         if id.is_local() {
-            self.refresh_unidentified(effects);
+            self.refresh_unidentified(out);
         }
         if let Some(live) = &self.servers[&id].catalog.restore {
             let mut next = Box::new(self.state.clone());
@@ -217,83 +208,73 @@ impl S {
                 }
                 for &(pane, _) in &plan.close {
                     if let Err(error) = next.close_ended_pane(pane) {
-                        self.fail(error.to_string(), effects);
-                        return;
+                        return self.fail(error.to_string(), out);
                     }
                 }
                 next.prepare_closes(id);
-                effects.push(Effect::Save(next, Then::Restored(epoch, Box::new(plan))));
+                out.push(Effect::Save(next, Then::Restored(epoch, Box::new(plan))));
                 return;
             }
             if pruned {
                 self.state = *next;
-                effects.push(self.save());
+                out.push(self.save());
             }
         }
-        self.replay(id, effects);
-        self.catalog_ready(id, effects);
+        self.replay(id, out);
+        self.catalog_ready(id, out);
     }
 
-    pub(super) fn restored(
-        &mut self,
-        epoch: Epoch,
-        plan: restore::RestorePlan,
-        effects: &mut Vec<Effect>,
-    ) {
+    pub(super) fn restored(&mut self, epoch: Epoch, plan: restore::RestorePlan, out: &mut Effects) {
         let id = epoch.server;
         let Some(server) = self.server(epoch) else {
             return;
         };
         server.catalog.restore = None;
         for (moved, _) in plan.moves {
-            effects.push(epoch.send(Work::MoveSession(moved.session, moved.project)));
+            out.push(epoch.send(Work::MoveSession(moved.session, moved.project)));
         }
-        self.discard_pending(id, effects);
+        self.discard_pending(id, out);
         self.pending.retain(|_, p| p.owner.server != id);
         for (pane, session) in plan.restart {
             self.pending
                 .insert(pane, Pending::new(epoch, Request::EndReason(session)));
-            effects.push(epoch.send(Work::ReadEndReason { pane, session }));
+            out.push(epoch.send(Work::ReadEndReason { pane, session }));
         }
-        self.catalog_ready(id, effects);
+        self.catalog_ready(id, out);
         let commands = plan
             .attach
             .into_iter()
             .filter_map(|(pane, _)| self.state.startup_command(pane).map(|_| pane));
         for pane in plan.create.into_iter().chain(commands) {
-            effects.push(Effect::attach(pane, self.size(pane)));
+            out.push(Effect::attach(pane, self.size(pane)));
         }
     }
 
-    fn catalog_ready(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+    fn catalog_ready(&mut self, id: ServerId, out: &mut Effects) {
         if id.is_local()
             && std::mem::take(&mut self.fresh_launch)
             && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
         {
-            self.transact(
-                Then::Project(Some(id)),
-                |s| s.open_home_tab(id).map(drop),
-                effects,
-            );
+            self.transact(out, Then::Project(Some(id)), |s| {
+                s.open_home_tab(id).map(drop)
+            });
         } else {
-            self.sync_visible(effects);
+            self.sync_visible(out);
         }
-        if matches!(self.pending_remote,Some(super::RemoteIntent::HomeTab(owner)) if owner==id)
+        if let Some(super::RemoteIntent::HomeTab(owner)) = self.pending_remote
+            && owner == id
             && self.state.server_home_directory(id).is_some()
         {
             self.pending_remote = None;
             let cmd = super::tabs::TabCmd::Home(id, None);
-            effects.push(Effect::Dispatch(Box::new(super::Msg::Tab(
-                super::Win::Main,
-                cmd,
-            ))));
+            out.push(super::Msg::Tab(super::Win::Main, cmd).dispatch());
         }
         if id.is_local() {
-            self.resume_folders(effects);
+            self.resume_folders(out);
         }
     }
 
-    pub(super) fn replay(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+    pub(super) fn replay(&mut self, id: ServerId, out: &mut Effects) {
         if let Some(server) = self.servers.get_mut(&id)
             && server.ready()
             && (id.is_local() || server.catalog.identified)
@@ -301,7 +282,7 @@ impl S {
             && let Some(intent) = self.state.project_intents(id).first()
         {
             server.catalog.replaying = true;
-            effects.push(server.epoch(id).send(Work::MutateProject(intent.clone())));
+            out.push(server.epoch(id).send(Work::MutateProject(intent.clone())));
         }
     }
 
@@ -309,16 +290,12 @@ impl S {
         &mut self,
         epoch: Epoch,
         operation: OperationId,
-        result: Result<u64, ClientError>,
-        effects: &mut Vec<Effect>,
+        result: Reply<u64>,
+        out: &mut Effects,
     ) {
         let id = epoch.server;
-        if self
-            .state
-            .project_intents(id)
-            .first()
-            .is_none_or(|i| i.operation != operation)
-        {
+        let first = self.state.project_intents(id).first();
+        if first.is_none_or(|i| i.operation != operation) {
             return;
         }
         let Some(server) = self.server(epoch) else {
@@ -329,24 +306,18 @@ impl S {
         match result {
             Ok(revision) => server.catalog.dirty = server.catalog.dirty.max(revision),
             Err(ClientError::Server(error)) if error.code != ErrorCode::PersistenceFailed => {
-                self.fail(self.server_message(id, &error.message), effects);
+                self.fail(self.server_message(id, &error.message), out);
             }
             Err(error) => {
-                self.fail(
-                    tr!("Project edit is pending: %@", error.to_string()).to_string(),
-                    effects,
-                );
-                return;
+                return self.fail(tr!("Project edit is pending: %@", error.to_string()), out);
             }
         }
-        self.transact(
-            Then::Mutation(epoch),
-            |state| state.complete_project_intent(id, operation, accepted),
-            effects,
-        );
+        self.transact(out, Then::Mutation(epoch), |state| {
+            state.complete_project_intent(id, operation, accepted)
+        });
     }
 
-    pub(super) fn discard_pending(&mut self, id: ServerId, effects: &mut Vec<Effect>) {
+    pub(super) fn discard_pending(&mut self, id: ServerId, out: &mut Effects) {
         let Some(server) = self.servers.get_mut(&id).filter(|s| s.ready()) else {
             return;
         };
@@ -356,27 +327,26 @@ impl S {
         let epoch = server.epoch(id);
         for &op in self.state.pending_cancellations(id) {
             if server.catalog.cancelling.insert(op) {
-                effects.push(epoch.send(Work::CancelCreation(op)));
+                out.push(epoch.send(Work::CancelCreation(op)));
             }
         }
-        self.sync_references(effects);
-        if self
-            .state
-            .pending_discards(id)
+        self.sync_references(out);
+        let discards = self.state.pending_discards(id);
+        if discards
             .iter()
             .any(|&s| self.state.close_operation(id, s).is_none())
         {
             let mut next = Box::new(self.state.clone());
             next.prepare_closes(id);
-            effects.push(Effect::Save(next, Then::Cleanup(id)));
+            out.push(Effect::Save(next, Then::Cleanup(id)));
             return;
         }
         if let Some(server) = self.servers.get_mut(&id) {
-            for &session in self.state.pending_discards(id) {
+            for &session in discards {
                 if let Some(op) = self.state.close_operation(id, session)
                     && server.discarding.insert(session)
                 {
-                    effects.push(epoch.send(Work::Discard(session, op)));
+                    out.push(epoch.send(Work::Discard(session, op)));
                 }
             }
         }
@@ -386,8 +356,8 @@ impl S {
         &mut self,
         id: ServerId,
         item: Cleanup,
-        result: Result<(), ClientError>,
-        effects: &mut Vec<Effect>,
+        result: Reply<()>,
+        out: &mut Effects,
     ) {
         let Some(server) = self.servers.get_mut(&id) else {
             return;
@@ -397,32 +367,26 @@ impl S {
             Cleanup::Cancel(op) => server.catalog.cancelling.remove(&op),
         };
         match result {
-            Ok(()) => self.transact(
-                Then::Cleaned(id),
-                |state| {
-                    match item {
-                        Cleanup::Discard(session) => state.complete_discard(id, session),
-                        Cleanup::Cancel(op) => state.complete_cancellation(id, op),
-                    }
-                    Ok(())
-                },
-                effects,
-            ),
+            Ok(()) => self.transact(out, Then::Cleaned(id), |state| {
+                match item {
+                    Cleanup::Discard(session) => state.complete_discard(id, session),
+                    Cleanup::Cancel(op) => state.complete_cancellation(id, op),
+                }
+                Ok(())
+            }),
             Err(ClientError::Disconnected) if matches!(item, Cleanup::Discard(_)) => {
-                self.disconnect(id, effects);
+                self.disconnect(id, out);
             }
             Err(error) if server.catalog.cleanup_failure.is_none() => {
+                let detail = error.to_string();
                 let message = if matches!(item, Cleanup::Discard(_)) {
-                    tr!(
-                        "Tab closed; server cleanup is pending: %@",
-                        error.to_string()
-                    )
+                    tr!("Tab closed; server cleanup is pending: %@", detail)
                 } else {
-                    tr!("Closed pane cleanup is pending: %@", error.to_string())
+                    tr!("Closed pane cleanup is pending: %@", detail)
                 }
                 .to_string();
                 server.catalog.cleanup_failure = Some(message.clone());
-                self.fail(message, effects);
+                self.fail(message, out);
             }
             Err(_) => {}
         }

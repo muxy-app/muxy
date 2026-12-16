@@ -1,4 +1,4 @@
-use muxy_app_core::{FloatScope, PaneId, ProjectStatus};
+use muxy_app_core::{AppState, FloatScope, PaneId, Project, ProjectStatus, TabId};
 
 use super::{S, Win};
 
@@ -7,10 +7,9 @@ impl S {
         match win {
             Win::Main => {
                 let p = self.state.current_project()?;
-                self.state.window().selected_tab.get(&p.id)?;
-                self.state
-                    .window()
-                    .active_pane
+                let w = self.state.window();
+                w.selected_tab.get(&p.id)?;
+                w.active_pane
                     .filter(|_| p.status() != ProjectStatus::Missing)
             }
             Win::Tab(id) => self.state.tab_window(id)?.2.active_pane(),
@@ -38,18 +37,15 @@ impl S {
             .chain(self.active(Win::Quick))
             .collect()
     }
-}
-
-impl S {
-    pub(super) fn tab_project(&self, tab: muxy_app_core::TabId) -> Option<&muxy_app_core::Project> {
-        self.state
-            .projects()
-            .iter()
-            .find(|p| p.tabs.iter().any(|t| t.id == tab))
-    }
 
     pub(super) fn directory(&self, id: PaneId) -> Option<std::path::PathBuf> {
         let directory = self.pane_runtime.get(&id)?.directory.as_ref()?.as_path();
         directory.is_absolute().then(|| directory.to_path_buf())
     }
+}
+
+pub(super) fn tab_project(s: &AppState, tab: TabId) -> Option<&Project> {
+    s.projects()
+        .iter()
+        .find(|p| p.tabs.iter().any(|t| t.id == tab))
 }

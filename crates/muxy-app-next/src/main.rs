@@ -12,7 +12,11 @@ use muxy_desktop_core::boot::Boot;
 use muxy_desktop_core::{askpass, proxy};
 use muxy_ui_next::DEFAULT_WINDOW_SIZE;
 use rune::{App, AppSpec, KeyboardDispatch};
-use state::timers::Clock;
+use state::{
+    messages::{Msg, SessionCmd},
+    timers::Clock,
+    window::Win,
+};
 
 fn main() -> Result<ExitCode, String> {
     let mut args = std::env::args_os().skip(1);
@@ -37,14 +41,7 @@ fn run() -> Result<(), String> {
         .on_focus(desktop::on_focus)
         .on_placement(desktop::on_placement)
         .on_quit_request(|d, tx| {
-            desktop::dispatch(
-                d,
-                state::messages::Msg::Session(
-                    state::window::Win::Main,
-                    state::messages::SessionCmd::Quit,
-                ),
-                tx,
-            );
+            desktop::dispatch(d, Msg::Session(Win::Main, SessionCmd::Quit), tx);
             rune::QuitResponse::Defer
         })
         .on_quit(desktop::on_quit);

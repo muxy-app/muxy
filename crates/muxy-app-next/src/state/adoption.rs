@@ -1,16 +1,15 @@
 use std::collections::BTreeSet;
 
 use muxy_app_core::{AppError, AppState, ProjectId, ProjectStatus, ServerId};
-use muxy_client::ClientError;
 use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ClientKind, ProjectSessions, SessionId, SessionStatus};
 
 use super::messages::{Opening, SessionCmd};
-use super::{Effect, Epoch, Quitting, S, Then};
+use super::{Effect, Effects, Epoch, Quitting, Reply, S, Then};
 
 impl S {
-    pub(super) fn sync_references(&mut self, effects: &mut Vec<Effect>) {
+    pub(super) fn sync_references(&mut self, out: &mut Effects) {
         for (&id, server) in &mut self.servers {
             let references = self.state.session_references(id);
             if id.is_local() {
@@ -20,7 +19,7 @@ impl S {
                         .state
                         .dismiss_sessions(id, previous.difference(&shown).copied())
                 {
-                    effects.push(Effect::Save(Box::new(self.state.clone()), Then::SaveOnly));
+                    out.push(Effect::Save(Box::new(self.state.clone()), Then::SaveOnly));
                 }
                 server.shown = Some(shown);
             }
@@ -32,7 +31,7 @@ impl S {
             }
             let epoch = server.epoch(id);
             if server.references.as_ref() != Some(&references) {
-                effects.push(epoch.send(Work::References(references.clone())));
+                out.push(epoch.send(Work::References(references.clone())));
                 server.references = Some(references);
             }
             if !id.is_local() && !server.catalog.identified {
@@ -51,7 +50,7 @@ impl S {
                 if server.names_asked.get(&session) != Some(&name) {
                     let replacing = given.get(&session).filter(|_| name.is_none()).cloned();
                     server.names_asked.insert(session, name.clone());
-                    effects.push(epoch.send(Work::SessionName {
+                    out.push(epoch.send(Work::SessionName {
                         session,
                         name,
                         replacing,
@@ -61,40 +60,35 @@ impl S {
         }
     }
 
-    pub(super) fn session_command(
-        &mut self,
-        win: super::Win,
-        cmd: SessionCmd,
-        effects: &mut Vec<Effect>,
-    ) {
+    pub(super) fn session_command(&mut self, win: super::Win, cmd: SessionCmd, out: &mut Effects) {
         match cmd {
-            SessionCmd::Attach(pane, size) => self.request_attach(pane, size, effects),
-            SessionCmd::Viewport(pane, size) => self.viewport(pane, size, effects),
+            SessionCmd::Attach(pane, size) => out.extend(self.request_attach(pane, size)),
+            SessionCmd::Viewport(pane, size) => self.viewport(pane, size, out),
             SessionCmd::Bytes(pane, bytes) => {
-                self.write(pane, |c, _| Some(Work::Input(c, bytes)), effects);
+                self.write(pane, |c, _| Some(Work::Input(c, bytes)), out);
             }
             SessionCmd::Input(pane, input) => self.write(
                 pane,
                 |c, server| server.then_some(Work::TerminalInput(c, input)),
-                effects,
+                out,
             ),
             SessionCmd::Close(pane) => {
                 if let Some(tab) = self.state.pane_tab(pane) {
-                    self.begin_close(win, vec![tab], Some(pane), None, effects);
+                    self.begin_close(win, vec![tab], Some(pane), None, out);
                 }
             }
-            SessionCmd::Detach(pane) => self.terminal_close(win, pane, None, effects),
+            SessionCmd::Detach(pane) => self.terminal_close(win, pane, None, out),
             SessionCmd::Restart(pane, proxy) => {
-                self.terminal_close(win, pane, Some(proxy), effects);
+                self.terminal_close(win, pane, Some(proxy), out);
             }
-            SessionCmd::EndAll => self.quit(true, effects),
-            SessionCmd::Quit => self.quit(false, effects),
+            SessionCmd::EndAll => self.quit(true, out),
+            SessionCmd::Quit => self.quit(false, out),
             SessionCmd::Refresh(project) => {
                 self.existing_sessions.entry(project).or_default().revision = None;
-                self.request_sessions(project, effects);
+                self.request_sessions(project, out);
             }
             SessionCmd::Open(project, session, opening) => {
-                self.open_session(project, session, opening, effects);
+                self.open_session(project, session, opening, out);
             }
         }
     }
@@ -104,36 +98,30 @@ impl S {
         project: ProjectId,
         session: SessionId,
         opening: Opening,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         let Some(id) = self.state.project_server(project) else {
             return;
         };
-        let Some(listed) = self
-            .existing_sessions
-            .get(&project)
-            .and_then(|l| l.entries.iter().find(|e| e.info.id == session))
-        else {
+        let Some(list) = self.existing_sessions.get(&project) else {
+            return;
+        };
+        let Some(listed) = list.entries.iter().find(|e| e.info.id == session) else {
             return;
         };
         if listed.attached || self.state.session_references(id).contains(&session) {
             return;
         }
         if listed.info.project != project {
-            self.fail(
-                tr!("Session belongs to a different project").into_owned(),
-                effects,
-            );
+            self.fail(tr!("Session belongs to a different project"), out);
         } else if matches!(listed.status, SessionStatus::Live | SessionStatus::Starting) {
-            self.transact(
-                Then::Changed,
-                |state| open_tab(state, project, session, opening),
-                effects,
-            );
+            self.transact(out, Then::Changed, |state| {
+                open_tab(state, project, session, opening)
+            });
         }
     }
 
-    fn request_sessions(&mut self, project: ProjectId, effects: &mut Vec<Effect>) {
+    fn request_sessions(&mut self, project: ProjectId, out: &mut Effects) {
         let Some(id) = self.state.project_server(project) else {
             return;
         };
@@ -141,24 +129,21 @@ impl S {
             return;
         };
         let listing = self.existing_sessions.entry(project).or_default();
-        if listing.pending
-            || listing
-                .revision
-                .is_some_and(|r| r >= server.sessions_revision)
-        {
+        let revision = server.sessions_revision;
+        if listing.pending || listing.revision.is_some_and(|r| r >= revision) {
             return;
         }
         listing.pending = true;
         listing.error = None;
-        effects.push(server.epoch(id).send(Work::ProjectSessions { project }));
+        out.push(server.epoch(id).send(Work::ProjectSessions { project }));
     }
 
     pub(super) fn session_page(
         &mut self,
         epoch: Epoch,
         project: ProjectId,
-        result: Result<ProjectSessions, ClientError>,
-        effects: &mut Vec<Effect>,
+        result: Reply<ProjectSessions>,
+        out: &mut Effects,
     ) {
         if self.state.project_server(project) != Some(epoch.server) {
             return;
@@ -179,13 +164,13 @@ impl S {
                 listing.error = Some(error.to_string());
             }
         }
-        self.request_sessions(project, effects);
-        self.refresh_sessions(effects);
+        self.request_sessions(project, out);
+        self.refresh_sessions(out);
     }
 
-    pub(super) fn refresh_sessions(&mut self, effects: &mut Vec<Effect>) {
+    pub(super) fn refresh_sessions(&mut self, out: &mut Effects) {
         if let Some(project) = self.state.current_project_id() {
-            self.request_sessions(project, effects);
+            self.request_sessions(project, out);
         }
         let id = ServerId::local();
         let server = &self.servers[&id];
@@ -207,7 +192,7 @@ impl S {
         excluded.extend(self.state.session_references(id));
         let mut adopt = Vec::new();
         for project in projects {
-            self.request_sessions(project, effects);
+            self.request_sessions(project, out);
             let Some(listing) = self.existing_sessions.get(&project).filter(|l| !l.pending) else {
                 continue;
             };
@@ -223,16 +208,12 @@ impl S {
             }
         }
         if !adopt.is_empty() {
-            self.transact(
-                Then::Changed,
-                |state| {
-                    for (project, session) in adopt {
-                        open_tab(state, project, session, Opening::Background)?;
-                    }
-                    Ok(())
-                },
-                effects,
-            );
+            self.transact(out, Then::Changed, |state| {
+                for (project, session) in adopt {
+                    open_tab(state, project, session, Opening::Background)?;
+                }
+                Ok(())
+            });
         }
     }
 }
@@ -248,10 +229,7 @@ fn open_tab(
         Opening::Selected => {
             state.open_terminal_tab(project)?;
             state.reveal_current_project();
-            state
-                .window()
-                .active_pane
-                .ok_or_else(|| AppError::InvalidState("new terminal has no pane".into()))?
+            super::tabs::new_pane(state)?
         }
     };
     state.set_pane_session(pane, Some(session))

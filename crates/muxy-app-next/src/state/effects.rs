@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use muxy_app_core::settings::{PairingTokens, ProxySettings, ServerEntry};
-use muxy_app_core::{ServerId, store};
+use muxy_app_core::{PaneId, ServerId, store};
 use muxy_client::{ProxyCommand, RemoteEndpoint, SshTarget};
 use muxy_core::tr;
 use muxy_desktop_core::askpass::Passwords;
@@ -139,9 +139,14 @@ impl Runner {
         }
     }
 
-    fn send(&self, epoch: Epoch, work: Box<Work>) -> Option<Msg> {
+    fn send(
+        &self,
+        epoch: Epoch,
+        work: Box<Work>,
+        startup: Option<(PaneId, String)>,
+    ) -> Option<Msg> {
         let Some(worker) = self.senders.get(&epoch.server) else {
-            return Some(Msg::SendFailed(epoch, work));
+            return Some(Msg::SendFailed(epoch, work, startup));
         };
         let work = match (*work, &self.proxy) {
             (Work::ConnectWithSsh(ssh), Some(proxy)) => {
@@ -150,7 +155,7 @@ impl Runner {
             (work, _) => work,
         };
         if let Err(std::sync::mpsc::SendError((_, work))) = worker.send((epoch.generation, work)) {
-            return Some(Msg::SendFailed(epoch, Box::new(work)));
+            return Some(Msg::SendFailed(epoch, Box::new(work), startup));
         }
         None
     }
@@ -165,15 +170,9 @@ impl Runner {
             }
             Effect::Startup(epoch, pane, channel, command) => {
                 let input = Work::Input(channel, format!("{command}\r").into_bytes());
-                if self
-                    .senders
-                    .get(&epoch.server)
-                    .is_none_or(|w| w.send((epoch.generation, input)).is_err())
-                {
-                    return Some(Msg::StartupFailed(epoch, pane, command));
-                }
+                return self.send(epoch, Box::new(input), Some((pane, command)));
             }
-            Effect::Send(epoch, work) => return self.send(epoch, work),
+            Effect::Send(epoch, work) => return self.send(epoch, work, None),
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),

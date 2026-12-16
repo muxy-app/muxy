@@ -3,8 +3,8 @@ use muxy_app_core::{PaneId, ServerId, TabId, TabWindowId};
 use muxy_desktop_core::boot::CloseCheckId;
 use muxy_protocol::SessionId;
 
-use super::S;
 use super::messages::{Changed, Effect, WindowCmd};
+use super::{Effects, S};
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub(crate) enum Win {
@@ -62,13 +62,13 @@ enum Target {
     Terminal(PaneId),
 }
 
-pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, effects: &mut Vec<Effect>) -> Changed {
+pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> Changed {
     match cmd {
         WindowCmd::Activate(active) => {
             s.windows.entry(win).or_default().active = active;
             if active {
-                s.project_command(win, super::messages::ProjectCmd::Refresh, effects);
-                s.reconnect_waiting(effects);
+                s.project_command(win, super::messages::ProjectCmd::Refresh, out);
+                s.reconnect_waiting(out);
             }
             return Changed::Focus;
         }
@@ -81,15 +81,15 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, effects: &mut Vec<Effe
                 _ => return Changed::None,
             };
             if saved.is_ok() {
-                effects.push(Effect::save_soon());
+                out.push(Effect::save_soon());
             }
         }
-        WindowCmd::Close => effects.push(s.save()),
+        WindowCmd::Close => out.push(s.save()),
     }
     Changed::None
 }
 
-pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Vec<Effect>) {
+pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, _: &mut Effects) {
     if *changed != Changed::Focus {
         return;
     }

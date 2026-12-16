@@ -7,7 +7,7 @@ use muxy_protocol::ProjectPatch;
 
 use super::messages::{Answer, Picker, ProjectCmd};
 use super::window::DialogId;
-use super::{Effect, Msg, Quitting, S, Then, Win};
+use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
     Close,
@@ -17,7 +17,7 @@ pub(super) enum Prompt {
 }
 
 impl S {
-    pub(super) fn project_command(&mut self, win: Win, cmd: ProjectCmd, effects: &mut Vec<Effect>) {
+    pub(super) fn project_command(&mut self, win: Win, cmd: ProjectCmd, out: &mut Effects) {
         use ProjectCmd::{
             Add, CreateFolder, Edit, Import, Move, OpenFolder, OpenFolders, PickFolder, PickLogo,
             Recovery, Refresh, Remove, Restore, Select,
@@ -33,28 +33,28 @@ impl S {
                     && self.state.select_project(project).is_ok()
                 {
                     self.state.reveal_current_project();
-                    effects.push(self.save());
-                    self.sync_visible(effects);
+                    out.push(self.save());
+                    self.sync_visible(out);
                     if !id.is_local() {
-                        self.connect(id, Work::Connect, effects);
+                        self.connect(id, Work::Connect, out);
                     }
                 }
             }
             Refresh => {
                 self.state.refresh_project_statuses();
-                self.sync_visible(effects);
+                self.sync_visible(out);
             }
             OpenFolders(paths) => {
                 self.pending_folders
                     .extend(paths.into_iter().filter(|p| p.is_dir()));
                 let server = &self.servers[&local];
                 if server.catalog.identified || server.disconnected() {
-                    self.resume_folders(effects);
+                    self.resume_folders(out);
                 }
             }
-            OpenFolder(path) => self.open_folder(local, path, true, effects),
-            Add(id, path) => self.open_folder(id, path, false, effects),
-            CreateFolder(path) if path.exists() => self.open_folder(local, path, false, effects),
+            OpenFolder(path) => self.open_folder(local, path, true, out),
+            Add(id, path) => self.open_folder(id, path, false, out),
+            CreateFolder(path) if path.exists() => self.open_folder(local, path, false, out),
             CreateFolder(path) => self.ask(win, Prompt::Create(path)),
             Remove(project) if self.state.project(project).is_some() => {
                 self.ask(win, Prompt::Remove(project));
@@ -63,40 +63,27 @@ impl S {
             Recovery => self.ask(win, Prompt::Recovery),
             Restore(index) => {
                 if let Some(removed) = self.state.removed_projects().get(index) {
-                    self.transact(
-                        Then::Project(Some(removed.server_id)),
-                        |state| {
-                            let id = state.restore_removed_project(index)?;
-                            state.open_terminal_tab(id).map(drop)
-                        },
-                        effects,
-                    );
+                    self.transact(out, Then::Project(Some(removed.server_id)), |state| {
+                        let id = state.restore_removed_project(index)?;
+                        state.open_terminal_tab(id).map(drop)
+                    });
                 }
             }
-            Edit(id, patch) => self.transact(
-                Then::Project(None),
-                |state| match patch {
-                    ProjectPatch::Name(name) => state.rename_project(id, &name),
-                    ProjectPatch::Icon(icon) => state.set_project_icon(id, icon),
-                    ProjectPatch::Logo(logo) => state.set_project_logo(id, logo),
-                    ProjectPatch::Color(color) => state.set_project_color(id, color.parse()?),
-                },
-                effects,
-            ),
+            Edit(id, patch) => self.transact(out, Then::Project(None), |state| match patch {
+                ProjectPatch::Name(name) => state.rename_project(id, &name),
+                ProjectPatch::Icon(icon) => state.set_project_icon(id, icon),
+                ProjectPatch::Logo(logo) => state.set_project_logo(id, logo),
+                ProjectPatch::Color(color) => state.set_project_color(id, color.parse()?),
+            }),
             Move(from, to) => {
                 if let Some(index) = self.state.projects().iter().position(|p| p.id == to) {
-                    self.transact(
-                        Then::Project(None),
-                        |s| s.move_project(from, index),
-                        effects,
-                    );
+                    self.transact(out, Then::Project(None), |s| s.move_project(from, index));
                 }
             }
-            PickFolder => effects.push(Effect::Pick(
-                win,
-                Picker::Folder,
-                self.settings.projects.search_root.clone(),
-            )),
+            PickFolder => {
+                let root = self.settings.projects.search_root.clone();
+                out.push(Effect::Pick(win, Picker::Folder, root));
+            }
             PickLogo(id) => {
                 if let Some(p) = self
                     .state
@@ -104,7 +91,7 @@ impl S {
                     .filter(|p| p.status() == ProjectStatus::Available)
                 {
                     let start = p.server_id.is_local().then(|| p.directory.clone());
-                    effects.push(Effect::Pick(win, Picker::Logo(id), start));
+                    out.push(Effect::Pick(win, Picker::Logo(id), start));
                 }
             }
             Import(import) => match import.state.merge_configuration(&self.state) {
@@ -112,33 +99,26 @@ impl S {
                     let prefs =
                         backup::remap_project_settings(import.settings, &import.state, &merged);
                     let then = Then::Import(Box::new(self.settings.clone()), Box::new(prefs));
-                    effects.push(Effect::Save(Box::new(merged), then));
+                    out.push(Effect::Save(Box::new(merged), then));
                 }
-                Err(error) => self.fail(error.to_string(), effects),
+                Err(error) => self.fail(error.to_string(), out),
             },
         }
     }
 
-    pub(super) fn resume_folders(&mut self, effects: &mut Vec<Effect>) {
+    pub(super) fn resume_folders(&mut self, out: &mut Effects) {
         for path in self.pending_folders.drain(..) {
             let cmd = Msg::Project(Win::Main, ProjectCmd::OpenFolder(path));
-            effects.push(Effect::Dispatch(Box::new(cmd)));
+            out.push(cmd.dispatch());
         }
     }
 
-    fn open_folder(
-        &mut self,
-        id: ServerId,
-        path: PathBuf,
-        launch: bool,
-        effects: &mut Vec<Effect>,
-    ) {
+    fn open_folder(&mut self, id: ServerId, path: PathBuf, launch: bool, out: &mut Effects) {
         if id.is_local() && !path.is_dir() {
-            self.fail(
-                tr!("Choose an existing folder, or use Create & Add Project.").into_owned(),
-                effects,
+            return self.fail(
+                tr!("Choose an existing folder, or use Create & Add Project."),
+                out,
             );
-            return;
         }
         let projects = || self.state.projects().iter().filter(|p| p.server_id == id);
         let exact = projects().find(|p| {
@@ -159,42 +139,38 @@ impl S {
             .map(|p| p.id);
         let select = !launch && exact.is_some();
         let connect = (!select || !id.is_local()).then_some(id);
-        self.transact(
-            Then::Project(connect),
-            |state| {
-                let project = if let Some(project) = matched {
-                    state.refresh_project_statuses();
-                    state.join_active_workspace(project);
-                    project
-                } else {
-                    state.add_project(id, path)?
-                };
-                if select {
-                    state.select_project(project)
-                } else {
-                    state.open_terminal_tab(project).map(drop)
-                }
-            },
-            effects,
-        );
+        self.transact(out, Then::Project(connect), |state| {
+            let project = if let Some(project) = matched {
+                state.refresh_project_statuses();
+                state.join_active_workspace(project);
+                project
+            } else {
+                state.add_project(id, path)?
+            };
+            if select {
+                state.select_project(project)
+            } else {
+                state.open_terminal_tab(project).map(drop)
+            }
+        });
     }
 
     pub(super) fn project_saved(
         &mut self,
         previous: &AppState,
         connect: Option<ServerId>,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         for id in self.servers.keys().copied().collect::<Vec<_>>() {
-            self.replay(id, effects);
+            self.replay(id, out);
             if connect == Some(id)
                 || (!id.is_local()
                     && self.state.project_intents(id).len() > previous.project_intents(id).len())
             {
-                self.connect(id, Work::Connect, effects);
+                self.connect(id, Work::Connect, out);
             }
         }
-        self.sync_visible(effects);
+        self.sync_visible(out);
     }
 
     pub(super) fn ask(&mut self, win: Win, prompt: Prompt) {
@@ -205,20 +181,9 @@ impl S {
         }
     }
 
-    pub(super) fn answer(
-        &mut self,
-        win: Win,
-        key: DialogId,
-        answer: Answer,
-        effects: &mut Vec<Effect>,
-    ) {
-        let Some((_, prompt)) = self
-            .windows
-            .entry(win)
-            .or_default()
-            .prompt
-            .take_if(|(id, _)| *id == key)
-        else {
+    pub(super) fn answer(&mut self, win: Win, key: DialogId, answer: Answer, out: &mut Effects) {
+        let ui = self.windows.entry(win).or_default();
+        let Some((_, prompt)) = ui.prompt.take_if(|(id, _)| *id == key) else {
             return;
         };
         if self.quitting != Quitting::Idle {
@@ -231,27 +196,23 @@ impl S {
                     .take_if(|r| r.window == win && r.dialog == Some(key))
                     && matches!(answer, Answer::Confirm)
                 {
-                    self.confirmed(r, effects);
+                    self.confirmed(r, out);
                 }
             }
             (Prompt::Create(path), Answer::Confirm) => {
-                effects.push(Effect::CreateFolder(win, path));
+                out.push(Effect::CreateFolder(win, path));
             }
             (Prompt::Recovery, Answer::Restore(index)) => {
-                self.project_command(win, ProjectCmd::Restore(index), effects);
+                self.project_command(win, ProjectCmd::Restore(index), out);
             }
             (Prompt::Remove(project), Answer::Confirm) => {
                 if let Some(id) = self.state.project_server(project) {
-                    self.transact(
-                        Then::Removed(id),
-                        |state| {
-                            for session in state.remove_project(project)? {
-                                state.queue_discard(id, session);
-                            }
-                            Ok(())
-                        },
-                        effects,
-                    );
+                    self.transact(out, Then::Removed(id), |state| {
+                        for session in state.remove_project(project)? {
+                            state.queue_discard(id, session);
+                        }
+                        Ok(())
+                    });
                 }
             }
             _ => {}
@@ -263,16 +224,16 @@ impl S {
         win: Win,
         picker: Picker,
         result: Result<Option<PathBuf>, String>,
-        effects: &mut Vec<Effect>,
+        out: &mut Effects,
     ) {
         match result {
             Ok(Some(path)) => match picker {
                 Picker::Folder => {
-                    self.project_command(win, ProjectCmd::Add(ServerId::local(), path), effects);
+                    self.project_command(win, ProjectCmd::Add(ServerId::local(), path), out);
                 }
                 Picker::Logo(id) => self.windows.entry(win).or_default().logo = Some((id, path)),
             },
-            Err(error) => self.fail(error, effects),
+            Err(error) => self.fail(error, out),
             Ok(None) => {}
         }
     }
