@@ -109,6 +109,10 @@ fn app(
     let title = muxy_core::release::Channel::current().app_name();
     let mut spec = AppSpec::without_init(title, size, view::view);
     spec.poll = Some(desktop::poll);
+    #[cfg(target_os = "linux")]
+    {
+        spec.families.0 = muxy_ui_next::theme::INTERFACE_FONTS;
+    }
     #[cfg(target_os = "macos")]
     {
         spec.on_key = Some(state::input::modifier);

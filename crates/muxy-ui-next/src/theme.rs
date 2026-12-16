@@ -11,6 +11,8 @@ use rune_kit::{Kit, KitExt, PaletteFocus, PaletteSeed, StateColors, legible_on_a
 
 pub const THEMES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/themes.rs"));
 pub const MIN_WINDOW_SIZE: (f32, f32) = (640.0, 400.0);
+#[cfg(target_os = "linux")]
+pub const INTERFACE_FONTS: &str = "IBM Plex Sans, Lilex, Helvetica, Segoe UI, Ubuntu, Adwaita Sans, Cantarell, Noto Sans, DejaVu Sans, Arial";
 pub const DEFAULT_WINDOW_SIZE: (u16, u16) = (1200, 800);
 
 pub(crate) fn claude() -> Color {
