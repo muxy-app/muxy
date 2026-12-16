@@ -1,4 +1,5 @@
 mod controls;
+mod forms;
 mod icon;
 mod input;
 mod keybinding;
@@ -10,6 +11,7 @@ mod text;
 pub mod theme;
 
 pub use controls::{Button, ButtonKind, State, checkbox, segmented, spinner, toggle};
+pub use forms::Field;
 pub use icon::Icon;
 pub use input::TextInput;
 pub use keybinding::keybinding;

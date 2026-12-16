@@ -1,4 +1,5 @@
 mod capture;
+mod forms;
 mod overlays;
 
 use std::{env, error::Error, path::Path};
@@ -39,6 +40,7 @@ struct Gallery {
     kit: Kit,
     size: usize,
     samples: overlays::Samples,
+    forms: forms::Samples,
     picker: SelectState,
     edits: [TextEdit; FIELDS.len()],
 }
@@ -53,6 +55,7 @@ impl Gallery {
             size,
             kit,
             samples: overlays::Samples::default(),
+            forms: forms::Samples::default(),
             picker: SelectState::default(),
             edits,
         })
@@ -410,6 +413,7 @@ fn gallery(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
     for (title, section) in [
         ("Overlays", overlays::samples(s, &mut stack)),
         ("Picker", overlays::picker(s, &mut stack)),
+        ("Forms", forms::samples(s, &mut stack)),
         ("Controls", controls(k)),
         ("Sizes and icons", sizes_and_icons(k)),
         ("Text input", inputs(s)),
@@ -471,8 +475,9 @@ fn main() -> Result<()> {
         (Some(flag), Some(dir), None) if flag == "--picker" => {
             capture::overlays::<true>(Path::new(&dir))
         }
+        (Some(flag), Some(dir), None) if flag == "--forms" => capture::forms(Path::new(&dir)),
         _ => Err(
-            "Usage: gallery [--render DIRECTORY | --overlays DIRECTORY | --picker DIRECTORY]"
+            "Usage: gallery [--render DIRECTORY | --overlays DIRECTORY | --picker DIRECTORY | --forms DIRECTORY]"
                 .into(),
         ),
     }

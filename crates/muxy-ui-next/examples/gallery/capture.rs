@@ -293,3 +293,29 @@ pub(super) fn overlays<const PICKER: bool>(dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+pub(super) fn forms(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let gpu = Gpu::try_new(Gpu::instance(), None)?;
+    let (w, h) = (SIZES[0].1, super::DEFAULT_WINDOW_SIZE.1 / 2);
+    let mut rt = Runtime::new(
+        Gallery::new("Muxy", 0)?,
+        |s, cx| {
+            let k = &s.kit;
+            let m = k.ext::<Metrics>();
+            cx.help_look(muxy_ui_next::help_look(k));
+            let root = motion::root(col(), cx, false)
+                .w_full()
+                .h_full()
+                .padding(m.space_32())
+                .fill(k.c.bg_base);
+            let mut stack = muxy_ui_next::OverlayStack::new(k, cx);
+            let form = super::forms::samples(s, &mut stack);
+            stack.mount(root.child(form))
+        },
+        (w.into(), h.into()),
+        Env::default(),
+    );
+    rt.frame(0.0);
+    save(&gpu, &mut rt, w, h, &dir.join("Forms.png"))
+}

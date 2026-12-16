@@ -28,7 +28,7 @@ impl State {
         }
     }
 
-    fn finish(self, control: El, k: &Kit, size: Size, ink: Color, cover: Color) -> El {
+    pub(crate) fn finish(self, control: El, k: &Kit, size: Size, ink: Color, cover: Color) -> El {
         let control = control.instant_changes().motion(Spring::NONE);
         match self {
             Self::Disabled => control
