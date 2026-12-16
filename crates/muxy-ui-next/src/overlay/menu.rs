@@ -127,7 +127,7 @@ impl MenuItem {
     fn row(&self, k: &Kit, columns: &Columns) -> El {
         let m = k.ext::<Metrics>();
         let mut item = headless::MenuItem::new(&self.id, &self.name).disabled(self.disabled);
-        let ink = if self.disabled {
+        let ink = if self.disabled && !columns.choice {
             k.c.text_faint
         } else {
             k.c.text_base
@@ -151,11 +151,15 @@ impl MenuItem {
                     .shrink()
                     .min_w(0.0),
             )
-            .child(el().grow(1.0).mr(if columns.choice {
-                m.space_1()
-            } else {
-                -m.space_6()
-            }));
+            .child(
+                el().grow(1.0)
+                    .min_w(if columns.choice { m.space_6() } else { 0.0 })
+                    .mr(if columns.choice {
+                        m.space_1()
+                    } else {
+                        -m.space_6()
+                    }),
+            );
         if let Some(chord) = &self.shortcut {
             item = item.shortcut(chord);
             line.push_child(keybinding(k, chord).color(muted).a11y_hidden());

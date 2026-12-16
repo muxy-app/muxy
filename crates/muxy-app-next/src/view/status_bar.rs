@@ -70,7 +70,7 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .flex_basis(0.0)
         .min_w(0.0)
         .items_center()
-        .gap(m.space_4());
+        .gap(m.space_8());
     if let Some(project) = project {
         left = folder(left, s, project, k, stack);
     }
@@ -145,7 +145,8 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .w_full()
         .h(m.control() - m.stroke())
         .items_center()
-        .px(m.space_10())
+        .pl(m.space_10())
+        .pr(m.space_8())
         .gap(m.space_8())
         .child(append(left, s, k, Bar::Status(Side::Left)))
         .child(append(right, s, k, Bar::Status(Side::Right)))
@@ -247,7 +248,10 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
         group.push_child(if index == 0 {
             trigger.shrink().min_w(0.0).clip_rounded(0.0)
         } else {
-            trigger.group_opacity(0.0, 1.0)
+            trigger
+                .pin(None, Some(0.0), Some(0.0), Some(0.0))
+                .fill(k.c.bg_base)
+                .group_opacity(0.0, 1.0)
         });
     }
     left.child(group)
@@ -284,6 +288,7 @@ fn route(
 ) -> El {
     let name = name.to_owned();
     let mut chip = chip(k, &name)
+        .gap(k.ext::<Metrics>().space_5())
         .key(key)
         .child(icon.build(k, Size::Compact, color));
     if !label.is_empty() {
@@ -398,7 +403,7 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) 
     };
     Popover::above_status(k, height)
         .child(Popover::header(k, &title).child(close))
-        .child(body.child(line(&note, k.c.text_muted)))
+        .child(body.child(line(&note, k.c.text_muted).mr(m.space_4())))
         .child(server_actions(s, k, id, status, active, update))
 }
 
