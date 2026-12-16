@@ -1,5 +1,7 @@
-use rune::{Cursor, El, col};
-use rune_kit::{Kit, shell::SidebarRow};
+use std::borrow::Cow;
+
+use rune::{Cursor, El, GrowthSpec, ScrollSpec, col};
+use rune_kit::{Kit, ScrollBar, shell::SidebarRow};
 
 use crate::{Icon, Size, motion::QUICK, theme::Metrics};
 
@@ -89,6 +91,31 @@ pub fn tree<S: 'static, T: 'static>(k: &Kit, s: &S, name: &str, tree: rune_kit::
         .min_h(0.0)
         .tab_always(true)
         .focus_ring(m.focus_width(), -m.focus_width(), k.c.border_focus)
+}
+
+pub fn virtual_list<S: 'static>(
+    k: &Kit,
+    key: &str,
+    name: &str,
+    count: usize,
+    selected: Option<&str>,
+    id: impl Fn(&S, usize) -> Cow<'_, str> + 'static,
+    build: impl Fn(&S, usize) -> El + 'static,
+) -> El {
+    let rows = group(name)
+        .key("rows")
+        .growth(GrowthSpec::default())
+        .virtual_rows(count, k.ext::<Metrics>().control_large(), id, build)
+        .virtual_overscan(0.0, 0.0)
+        .virtual_selected_row(selected)
+        .reveal_selected(true);
+    col()
+        .key(key)
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(rows)
+        .scroll_bar_styled(crate::scrollbar(k))
 }
 
 #[cfg(test)]
