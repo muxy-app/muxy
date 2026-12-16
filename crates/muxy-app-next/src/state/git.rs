@@ -210,7 +210,8 @@ use crate::desktop::{Desktop, dispatch};
 use muxy_protocol::{GitBranch, GitPullRequest as PR};
 use muxy_ui_next::{
     Button, ButtonKind, DialogAnswer, Field, Kit, OverlayStack, Picker, PickerEvent, PickerFilter,
-    PickerRow, PickerState, State, Text, TextInput, checkbox, segmented, theme::Metrics,
+    PickerLayout, PickerRow, PickerState, Placement, Popover, State, Text, TextInput, checkbox,
+    segmented, theme::Metrics,
 };
 use rune::{El, TextEdit, Tx, col};
 
@@ -445,10 +446,39 @@ impl WindowUi {
                     pick(d, true, tx);
                 }
             };
-            let body = picker.build(k, &f.picker, move |d| &mut form(d, win).picker, notify);
-            stack.picker_dialog("git-picker-dialog", &name, body, move |d, tx| {
-                pick(d, false, tx);
-            });
+            let anchor = f
+                .list
+                .filter(|_| s.settings.appearance.status_bar_visible)
+                .map(|(_, _, branches)| branches);
+            let layout = PickerLayout {
+                popover: anchor.is_some(),
+                checkmarks: anchor == Some(true),
+                compact: false,
+            };
+            let body = picker.build_with(
+                layout,
+                None,
+                k,
+                &f.picker,
+                move |d| &mut form(d, win).picker,
+                notify,
+            );
+            let dismiss = move |d: &mut Desktop, tx: &mut Tx| pick(d, false, tx);
+            if let Some(branches) = anchor {
+                let m = k.ext::<Metrics>();
+                let (key, width) = if branches {
+                    ("git-branch-status", m.dialog_width())
+                } else {
+                    ("git-changes-status", m.changes_width())
+                };
+                let popup = Popover {
+                    width: Some(width),
+                    ..Popover::picker(k, &name, Placement::TopStart, body)
+                };
+                stack.anchored_popover(key, popup, dismiss);
+            } else {
+                stack.picker_dialog("git-picker-dialog", &name, body, dismiss);
+            }
         } else {
             let body = f
                 .worktree
@@ -590,13 +620,14 @@ impl S {
                 .map(|b| {
                     let mut r = PickerRow::new(&b.name, &b.name);
                     r.current = b.current;
-                    r.detail = b.checked_out.then(|| tr!("Checked out").into_owned());
+                    r.trailing = b.checked_out.then(|| tr!("Checked out").into_owned());
                     r
                 })
                 .collect(),
             R::Changes(files) => {
                 f.files = files;
-                f.files
+                let mut files: Vec<_> = f
+                    .files
                     .iter()
                     .enumerate()
                     .map(|(i, file)| {
@@ -604,19 +635,33 @@ impl S {
                             PickerRow::new(i.to_string(), String::from_utf8_lossy(&file.path.0));
                         let state = match (file.staged(), file.unstaged()) {
                             _ if file.conflicted() => tr!("Conflict"),
+                            _ if file.untracked() => tr!("Untracked"),
                             (true, true) => tr!("Staged and unstaged"),
                             (true, _) => tr!("Staged"),
                             (_, true) => tr!("Unstaged"),
                             _ => tr!("Untracked"),
                         };
-                        r.detail = Some(state.into_owned());
-                        r.shortcut = file
+                        r.keywords = state.into_owned();
+                        r.trailing = file
                             .added
                             .zip(file.removed)
                             .map(|(a, d)| format!("+{a} −{d}"));
                         r
                     })
-                    .collect()
+                    .collect();
+                files.sort_by(|a, b| a.keywords.cmp(&b.keywords));
+                let mut rows = Vec::new();
+                let mut group = String::new();
+                for file in files {
+                    if file.keywords != group {
+                        group.clone_from(&file.keywords);
+                        let mut title = PickerRow::new(format!("group-{group}"), &group);
+                        title.heading = true;
+                        rows.push(title);
+                    }
+                    rows.push(file);
+                }
+                rows
             }
             _ => return,
         };
@@ -659,20 +704,35 @@ fn run(epoch: Epoch, id: ProjectId, action: A) -> Msg {
 
 impl Form {
     fn configure(&self, k: &Kit, epoch: Epoch, id: ProjectId, branches: bool, picker: &mut Picker) {
+        let act = move |op: A| {
+            move |d: &mut Desktop, tx: &mut Tx| {
+                *form(d, Main) = Form::default();
+                dispatch(d, run(epoch, id, op.clone()), tx);
+            }
+        };
         let button = move |k: &Kit, label: std::borrow::Cow<'_, str>, op: A| {
             let empty = matches!(&op,A::Stage(p)|A::Unstage(p) if p.is_empty());
-            let b = Button::new(ButtonKind::Ghost, label).size(muxy_ui_next::Size::Compact);
-            b.build(k)
+            Button::new(ButtonKind::Secondary, label)
+                .build(k)
                 .disabled(empty)
-                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    *form(d, Main) = Form::default();
-                    dispatch(d, run(epoch, id, op.clone()), tx);
-                })
+                .on_press(act(op))
+        };
+        let layout = PickerLayout {
+            popover: true,
+            ..Default::default()
+        };
+        let action = move |k: &Kit, name: &str, op: A| {
+            layout
+                .action(k, name, matches!(op, A::Discard(_) | A::DeleteBranch(_)))
+                .on_press(act(op))
         };
         let refresh = if branches { A::Branches } else { A::Changes };
-        let mut footer = rune::row().child(button(k, tr!("Refresh"), refresh));
+        let mut footer =
+            rune::row()
+                .gap(k.ext::<Metrics>().space_6())
+                .child(button(k, tr!("Refresh"), refresh));
         if branches {
-            let new = Button::new(ButtonKind::Ghost, tr!("New Branch…")).build(k);
+            let new = Button::new(ButtonKind::Secondary, tr!("New Branch…")).build(k);
             footer.push_child(new.on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 *form(d, Main) = Form::default();
                 let mut q = Dialog::form(tr!("New Branch"), tr!("Create"), tr!("Cancel"));
@@ -683,8 +743,13 @@ impl Form {
                 });
             }));
             picker.trailing = Some(Box::new(move |k, r| {
-                (!r.current && r.detail.is_none())
-                    .then(|| button(k, tr!("Delete"), A::DeleteBranch(r.id.clone())))
+                (!r.current && r.trailing.is_none()).then(|| {
+                    layout.actions(k).child(action(
+                        k,
+                        &tr!("Delete"),
+                        A::DeleteBranch(r.id.clone()),
+                    ))
+                })
             }));
         } else {
             let selected = self.picker.selected();
@@ -714,15 +779,15 @@ impl Form {
             let files = self.files.clone();
             picker.trailing = Some(Box::new(move |k, r| {
                 let f = files.get(r.id.parse::<usize>().ok()?)?;
-                let mut actions = rune::row();
+                let mut actions = layout.actions(k);
                 let paths = || vec![f.path.clone()];
                 if f.staged() {
-                    actions.push_child(button(k, tr!("Unstage"), A::Unstage(paths())));
+                    actions.push_child(action(k, &tr!("Unstage"), A::Unstage(paths())));
                 }
                 if f.untracked() || f.unstaged() {
-                    actions.push_child(button(k, tr!("Stage"), A::Stage(paths())));
+                    actions.push_child(action(k, &tr!("Stage"), A::Stage(paths())));
                     if !f.conflicted() {
-                        actions.push_child(button(k, tr!("Discard"), A::Discard(paths())));
+                        actions.push_child(action(k, &tr!("Discard"), A::Discard(paths())));
                     }
                 }
                 Some(actions)

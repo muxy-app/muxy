@@ -117,6 +117,7 @@ impl Metrics {
         editor_offset = 120.0;
         form_width = 460.0;
         dialog_width = 440.0;
+        changes_width = 400.0;
         picker_width = 480.0;
         picker_top = 48.0;
         picker_compact_header = 28.0;

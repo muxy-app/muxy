@@ -112,7 +112,7 @@ impl PickerRow {
         if layout.popover {
             line = line.radius(k.radius.sm);
         }
-        if let Some(on) = selected {
+        if let Some(on) = selected.filter(|_| !layout.popover) {
             line.push_child(
                 checkbox(k, &self.title, on, State::Rest)
                     .inert()
@@ -126,7 +126,7 @@ impl PickerRow {
             line.push_child(rune::el().w(m.icon_sm()));
         }
         let mut title = label.shrink().min_w(0.0);
-        if self.current || selected == Some(true) {
+        if self.current || !layout.popover && selected == Some(true) {
             title = title.font(Metrics::semibold(k.ty.body));
         }
         if self.disabled {
