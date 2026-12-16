@@ -368,17 +368,11 @@ fn header_uses_a_strict_majority_of_visible_edge_backgrounds() {
     assert_eq!(bg(2, &[&split]), Some(blue_ink));
 }
 
-#[test]
-fn updating_numeric_fields_reuses_the_layout_and_preserves_cell_positions() {
+fn check_numeric_update(before: &[Run], after: &[Run]) {
     let settings = TerminalSettings::default();
     let appearance = Appearance::new(&settings, &ColorScheme::named("Muxy", true), Env::default());
-    let row = |a: &str, b: &str| {
-        let mut runs = [run(a, 16), run(b, 18)];
-        runs[1].style.fg = Ink::Indexed(3);
-        appearance.row(0, &runs, false).text
-    };
-    let mut rt = render(&appearance, row("worker 1234     ", "queue 5678 healthy"));
-    rt.update(|s, _| s.0 = row("worker 4321     ", "queue 8765 healthy"));
+    let mut rt = render(&appearance, appearance.row(0, before, false).text);
+    rt.update(|s, _| s.0 = appearance.row(0, after, false).text);
     rt.frame(0.0);
     assert_eq!(rt.stats.shaped, 0);
     let tree = rt.accessibility_tree();
@@ -387,11 +381,32 @@ fn updating_numeric_fields_reuses_the_layout_and_preserves_cell_positions() {
         .iter()
         .find(|(_, n)| n.character_positions().is_some())
         .expect("terminal row");
-    let text = "worker 4321     queue 8765 healthy";
-    assert_eq!(line.value(), Some(text));
+    let text: String = after.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(line.value(), Some(text.as_str()));
     let expected: Vec<_> = (0_u16..)
         .zip(text.bytes())
         .map(|(i, _)| f32::from(i) * appearance.font.width)
         .collect();
     assert_eq!(line.character_positions(), Some(expected.as_slice()));
+}
+
+#[test]
+fn updating_numeric_fields_reuses_the_layout_and_preserves_cell_positions() {
+    let row = |a: &str, b: &str| {
+        let mut runs = [run(a, 16), run(b, 18)];
+        runs[1].style.fg = Ink::Indexed(3);
+        runs
+    };
+    check_numeric_update(
+        &row("worker 1234     ", "queue 5678 healthy"),
+        &row("worker 4321     ", "queue 8765 healthy"),
+    );
+}
+
+#[test]
+fn numbered_output_reuses_the_layout_and_preserves_leading_zeroes() {
+    check_numeric_update(
+        &[run("001234 compiling workspace dependencies", 39)],
+        &[run("004321 compiling workspace dependencies", 39)],
+    );
 }

@@ -55,10 +55,13 @@ impl Line {
     fn table_digits(&mut self, style: TextStyle) -> Vec<(u16, &'static str, Color)> {
         if !self.pins.is_empty()
             || !style.features.is_empty()
-            || self.spans.len() < 2
             || self.text.len() < 32
             || self.spans.iter().any(|s| s.weight.is_some() || s.italic)
         {
+            return Vec::new();
+        }
+        let single_span = self.spans.len() == 1;
+        if single_span && !self.text.as_bytes()[0].is_ascii_digit() {
             return Vec::new();
         }
         let mut digits = Vec::new();
@@ -82,7 +85,7 @@ impl Line {
                 in_number = byte.is_ascii_digit();
             }
         }
-        if fields < 2 {
+        if fields < 2 && !single_span {
             return Vec::new();
         }
         for &(col, _, _) in &digits {
