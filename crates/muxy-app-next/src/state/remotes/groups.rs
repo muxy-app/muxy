@@ -15,11 +15,8 @@ impl S {
             .filter(move |e| e.group.as_deref() == group)
     }
     pub(crate) fn listed(&self, popup: bool) -> Vec<&ServerEntry> {
-        let query = if popup {
-            String::new()
-        } else {
-            self.preferences.filter.text.to_lowercase()
-        };
+        let filter = &self.preferences.filter.text;
+        let query = if popup { "" } else { filter.as_str() }.to_lowercase();
         let groups = self.settings.server_groups();
         let mut entries = Vec::new();
         for group in groups.into_iter().map(Some).chain([None]) {
@@ -52,8 +49,8 @@ impl S {
                 }
             }
         } else if let Some(id) = id {
-            if selected.contains(&id) {
-                selected.retain(|&i| i != id);
+            if let Some(i) = selected.iter().position(|&i| i == id) {
+                selected.remove(i);
             } else {
                 selected.push(id);
             }
@@ -65,59 +62,49 @@ impl S {
         self.sidebar.anchor = id;
     }
     pub(super) fn group_action(&mut self, a: Action, out: &mut Effects) {
+        let change = |ids, group| Effect::Manage(Job::List(ids, group));
         match a {
             Batch(ids, cmd) => {
                 let mut asked = false;
                 for id in ids {
-                    if !matches!(cmd(id), ServerCmd::Disconnect(_))
+                    let command = cmd(id);
+                    if !matches!(command, ServerCmd::Disconnect(_))
                         && self.servers.get(&id).is_some_and(|s| s.password_needed)
                         && std::mem::replace(&mut asked, true)
                     {
                         continue;
                     }
-                    self.server_command(cmd(id), out);
+                    self.server_command(command, out);
                 }
             }
             Group(ids, None) => {
                 self.ask(Win::Main, Prompt::Group(ids));
             }
             Group(ids, Some(name)) => {
-                let d = Dialog::confirm(
-                    tr!("Delete Group?"),
-                    tr!("Delete “%@”? Its servers will not be removed.", name),
-                    tr!("Delete"),
-                    tr!("Cancel"),
-                );
-                self.confirm(
-                    Win::Main,
-                    d,
-                    Effect::Manage(Job::List(ids, Some(String::new()))),
-                );
+                let body = tr!("Delete “%@”? Its servers will not be removed.", name);
+                let dialog =
+                    Dialog::confirm(tr!("Delete Group?"), body, tr!("Delete"), tr!("Cancel"));
+                self.confirm(Win::Main, dialog, change(ids, Some(String::new())));
             }
-            Move(ids, name) => out.push(Effect::Manage(Job::List(ids, Some(name)))),
+            Move(ids, name) => out.push(change(ids, Some(name))),
             Forget(ids) => {
-                let (title, body) = if let [id] = ids.as_slice()
-                    && let Some(e) = self.settings.server(*id)
-                {
-                    (
-                        tr!("Forget %@?", e.name.as_str()),
-                        tr!(
-                            "Its projects and layouts leave this app; nothing on the server changes."
-                        ),
-                    )
+                let single = ids
+                    .first()
+                    .filter(|_| ids.len() == 1)
+                    .and_then(|&id| self.settings.server(id));
+                let title = match single {
+                    Some(e) => tr!("Forget %@?", e.name.as_str()),
+                    None => tr!("Forget %lld Servers?", ids.len()),
+                };
+                let body = if single.is_some() {
+                    tr!("Its projects and layouts leave this app; nothing on the server changes.")
                 } else {
-                    (
-                        tr!("Forget %lld Servers?", ids.len()),
-                        tr!(
-                            "Their projects and layouts leave this app; nothing on the servers changes."
-                        ),
+                    tr!(
+                        "Their projects and layouts leave this app; nothing on the servers changes."
                     )
                 };
-                self.confirm(
-                    Win::Main,
-                    Dialog::confirm(title, body, tr!("Forget"), tr!("Cancel")),
-                    Effect::Manage(Job::List(ids, None)),
-                );
+                let dialog = Dialog::confirm(title, body, tr!("Forget"), tr!("Cancel"));
+                self.confirm(Win::Main, dialog, change(ids, None));
             }
             _ => {}
         }

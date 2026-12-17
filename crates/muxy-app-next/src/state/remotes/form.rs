@@ -39,9 +39,8 @@ impl Form {
     }
     pub(super) fn new(e: Option<&ServerEntry>) -> Self {
         let id = e.map(|e| e.id);
-        let e = e
-            .cloned()
-            .unwrap_or_else(|| ServerEntry::new(String::new(), String::new()));
+        let blank = || ServerEntry::new(String::new(), String::new());
+        let e = e.cloned().unwrap_or_else(blank);
         let (host, user, port) = ssh::split_destination(&e.ssh);
         let automatic = e.identity_file.is_none();
         let custom = e.ssh_command.is_some();
@@ -88,48 +87,36 @@ impl Form {
         matches!(self.result, Some(NotInstalled(_) | InstallFailed(_)))
     }
     fn status(&self, k: &Kit) -> El {
-        let (message, color) = match &self.result {
-            None if self.custom => (
-                tr!(
-                    "Runs a local program with Muxy's remote command appended. It must connect without prompts or a TTY. Use an absolute program path if it isn't on Muxy's PATH."
-                ),
-                k.c.text_muted,
-            ),
-            None => (
-                tr!("Muxy uses your SSH config, keys, and agent. A password is never saved."),
-                k.c.text_muted,
-            ),
-            Some(Testing) => (tr!("Testing connection…"), k.c.text_muted),
-            Some(Installing) => (
-                tr!("Installing muxy-server, then testing connection…"),
-                k.c.text_muted,
-            ),
+        let note =
+            |message: std::borrow::Cow<str>| text(message.into_owned()).color(k.c.text_muted);
+        let status = match &self.result {
+            None if self.custom => note(tr!(
+                "Runs a local program with Muxy's remote command appended. It must connect without prompts or a TTY. Use an absolute program path if it isn't on Muxy's PATH."
+            )),
+            None => note(tr!(
+                "Muxy uses your SSH config, keys, and agent. A password is never saved."
+            )),
+            Some(Testing) => note(tr!("Testing connection…")),
+            Some(Installing) => note(tr!("Installing muxy-server, then testing connection…")),
             Some(UntrustedHost(p)) => {
-                let details = p
-                    .split("\nAre you sure you want to continue connecting")
-                    .next()
-                    .unwrap_or(p);
-                (
-                    tr!(
-                        "%@\n\nVerify this fingerprint with your server administrator before trusting it.",
-                        details
-                    ),
-                    k.c.warning.icon,
-                )
+                let question = "\nAre you sure you want to continue connecting";
+                let details = p.split_once(question).map_or(p.as_str(), |v| v.0);
+                let message = tr!(
+                    "%@\n\nVerify this fingerprint with your server administrator before trusting it.",
+                    details
+                );
+                text(message).color(k.c.warning.icon)
             }
-            Some(Failed(e)) => (e.clone().into(), k.c.danger.icon),
-            Some(InstallFailed(e)) => (tr!("Install failed: %@", e), k.c.danger.icon),
-            Some(NotInstalled(_)) => (
-                tr!("SSH connected. Install muxy-server to finish setting up this server."),
-                k.c.text_muted,
-            ),
-            Some(Succeeded(v)) => (tr!("Connection succeeded · Muxy %@", v), k.c.text_accent),
+            Some(Failed(e)) => text(e).color(k.c.danger.icon),
+            Some(InstallFailed(e)) => text(tr!("Install failed: %@", e)).color(k.c.danger.icon),
+            Some(NotInstalled(_)) => note(tr!(
+                "SSH connected. Install muxy-server to finish setting up this server."
+            )),
+            Some(Succeeded(v)) => {
+                text(tr!("Connection succeeded · Muxy %@", v)).color(k.c.text_accent)
+            }
         };
-        text(message)
-            .role("status")
-            .font(k.caption())
-            .wrap_anywhere()
-            .color(color)
+        status.role("status").font(k.caption()).wrap_anywhere()
     }
     fn field(&self, k: &Kit, i: usize, key: &'static str, label: &str, hint: &str) -> El {
         let m = k.ext::<Metrics>();
@@ -142,25 +129,22 @@ impl Form {
             .build(k);
         if i == 6 {
             let ticket = self.ticket;
-            let browse = Button::new(Secondary, tr!("Browse…")).build(k).on_press(
-                move |_: &mut Desktop, tx: &mut Tx| {
-                    tx.open_file(
-                        rune::FileDialogOptions::default(),
-                        move |d: &mut Desktop, r, tx| {
-                            if let Ok(Some(path)) = r
-                                && let Some(f) = d.model.editor().filter(|f| f.ticket == ticket)
-                            {
-                                f.fields[6] = TextEdit::new(path.display().to_string());
-                                send(Changed(6))(d, tx);
-                            }
-                        },
-                    );
-                },
-            );
+            let browse = Button::new(Secondary, tr!("Browse…")).build(k);
+            let open = move |_: &mut Desktop, tx: &mut Tx| {
+                let options = rune::FileDialogOptions::default();
+                tx.open_file(options, move |d: &mut Desktop, r, tx| {
+                    if let Ok(Some(path)) = r
+                        && let Some(f) = d.model.editor().filter(|f| f.ticket == ticket)
+                    {
+                        f.fields[6] = TextEdit::new(path.display().to_string());
+                        send(Changed(6))(d, tx);
+                    }
+                });
+            };
+            let field = input.grow(1.).min_w(0.).flex_basis(0.);
             input = row()
                 .gap(m.space_6())
-                .child(input.grow(1.).min_w(0.).flex_basis(0.))
-                .child(browse);
+                .children([field, browse.on_press(open)]);
         }
         Popover::field(k, label, input)
     }
@@ -168,26 +152,25 @@ impl Form {
         let m = k.ext::<Metrics>();
 
         let switch = |key: &str, label: &str, on: bool, custom: bool| {
-            let control = toggle(k, label, on, State::Rest).key(key).on_press(
-                move |d: &mut Desktop, tx: &mut Tx| {
-                    let f = current(d);
-                    if custom {
-                        f.custom = !on;
-                        tx.focus(f.focus_key(), false);
-                    } else {
-                        f.password = !on;
-                        if !on {
-                            tx.focus("server-password", false);
-                        }
+            let control = toggle(k, label, on, State::Rest).key(key);
+            let switch = move |d: &mut Desktop, tx: &mut Tx| {
+                let f = current(d);
+                if custom {
+                    f.custom = !on;
+                    tx.focus(f.focus_key(), false);
+                } else {
+                    f.password = !on;
+                    if !on {
+                        tx.focus("server-password", false);
                     }
-                    send(Changed(3))(d, tx);
-                },
-            );
+                }
+                send(Changed(3))(d, tx);
+            };
+            let label = text(label).font(k.caption()).color(k.c.text_base);
             row()
                 .center_y()
                 .gap(m.space_6())
-                .child(control)
-                .child(text(label).font(k.caption()).color(k.c.text_base))
+                .children([control.on_press(switch), label])
         };
         let field =
             |i, key, label: std::borrow::Cow<str>, hint: &str| self.field(k, i, key, &label, hint);
@@ -244,17 +227,13 @@ impl Form {
         let target = &self.fields[if self.custom { 3 } else { 2 }].text;
         let enabled = !target.trim().is_empty() && self.result != Some(Installing);
         let button = |key: &str, label, action, on| {
-            let kind = if matches!(action, Save) {
-                Primary
-            } else {
-                Secondary
+            let kind = match action {
+                Save => Primary,
+                _ => Secondary,
             };
             let state = if on { State::Rest } else { State::Disabled };
-            Button::new(kind, label)
-                .state(state)
-                .build(k)
-                .key(key)
-                .on_press(send(action))
+            let b = Button::new(kind, label).state(state).build(k);
+            b.key(key).on_press(send(action))
         };
         if matches!(self.result, Some(UntrustedHost(_))) {
             body.push_child(button("server-trust", tr!("Trust & Test"), Trust, true));
@@ -276,10 +255,9 @@ impl Form {
 impl WindowUi {
     pub(crate) fn server_editor(&self, k: &Kit, stack: &mut OverlayStack<Desktop>) {
         if let Some(f) = &self.server_form {
-            let title = if f.id.is_none() {
-                tr!("Add Remote Server")
-            } else {
-                tr!("Edit Remote Server")
+            let title = match f.id {
+                None => tr!("Add Remote Server"),
+                Some(_) => tr!("Edit Remote Server"),
             };
             stack.form_card("server-form", &title, f.body(k, &title), send(Cancel));
         }

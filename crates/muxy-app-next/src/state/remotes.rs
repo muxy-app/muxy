@@ -19,6 +19,7 @@ use muxy_desktop_core::{
 };
 use muxy_ui_next::Dialog;
 use rune::{TextEdit, Tx};
+use std::time::Duration;
 #[derive(Clone)]
 pub(crate) enum Action {
     Manage,
@@ -117,12 +118,9 @@ impl S {
                     }
                     if i == 6 {
                         f.automatic = false;
-                    }
-                    if (2..=5).contains(&i) {
-                        out.push(Effect::Timer(
-                            TimerKey::Identity,
-                            Some(std::time::Duration::from_millis(250)),
-                        ));
+                    } else if (2..=5).contains(&i) {
+                        let after = Some(Duration::from_millis(250));
+                        out.push(Effect::Timer(TimerKey::Identity, after));
                     }
                 }
             }
@@ -168,23 +166,15 @@ impl S {
         }
         out.push(Effect::RedrawShared);
     }
-    pub(super) fn find_identity(&self, out: &mut Effects) {
-        if let Some(f) = self.windows[&Win::Main]
-            .server_form
-            .as_ref()
-            .filter(|f| f.automatic && !f.custom)
+    pub(super) fn find_identity(&mut self, out: &mut Effects) {
+        if let Some(f) = self.editor().filter(|f| f.automatic && !f.custom)
             && let Ok(entry) = f.entry()
             && let Ok(ssh) = ssh::ssh_target(&entry, None)
         {
             let ticket = f.ticket;
             out.push(Effect::Background(Box::new(move || {
-                let path = ssh
-                    .default_identity()
-                    .ok()
-                    .flatten()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_default();
-                Msg::Remote(Identity(ticket, path))
+                let path = ssh.default_identity().ok().flatten().unwrap_or_default();
+                Msg::Remote(Identity(ticket, path.display().to_string()))
             })));
         }
     }
@@ -252,11 +242,7 @@ impl Runner {
             let run = self.workers.run();
             let probe = self.workers.probe();
             let answers = self.passwords.shared();
-            let pending = if command.is_some() {
-                Installing
-            } else {
-                Testing
-            };
+            let pending = command.as_ref().map_or(Testing, |_| Installing);
             let work = move || {
                 let mut result = match command.map(|c| run(&target, &c, None)) {
                     Some(Err(e)) => InstallFailed(e),
@@ -309,14 +295,12 @@ impl Runner {
             ));
         }
         let login = e.password_login.then(|| target.login()).transpose()?;
-        let prompt = match &f.result {
+        let approved = match &f.result {
             Some(UntrustedHost(p)) => Some(p.clone()),
             _ => None,
         };
-        let (token, askpass) = self.passwords.for_test(password, login, prompt)?;
-        Ok((
-            target.with_host_key_prompt().with_askpass(askpass),
-            Some(token),
-        ))
+        let (token, askpass) = self.passwords.for_test(password, login, approved)?;
+        let target = target.with_host_key_prompt().with_askpass(askpass);
+        Ok((target, Some(token)))
     }
 }

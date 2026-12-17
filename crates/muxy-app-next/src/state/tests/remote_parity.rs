@@ -1,4 +1,21 @@
+use super::super::remotes::Action::{Changed, Edit, Move, Probe, Save, Trust};
 use super::*;
+use crate::test_support::Headless;
+use rune::Key::{Enter, Escape};
+const POPUP: &str = "remote-servers-section";
+
+fn connects(h: &Headless, id: ServerId) -> usize {
+    h.requests.borrow()[&id]
+        .try_iter()
+        .filter(|(_, w)| matches!(w, Work::Connect))
+        .count()
+}
+fn show(boot: crate::test_support::FakeBoot) -> Headless {
+    let mut h = Harness::new(boot).into_headless((1000., 720.), rune::Env::default());
+    h.rt.window_focus(true);
+    h.frame(Duration::from_millis(350));
+    h
+}
 
 #[test]
 fn remotes_stopped_by_the_user_or_needing_a_password_wait_for_connect() {
@@ -17,14 +34,11 @@ fn remotes_stopped_by_the_user_or_needing_a_password_wait_for_connect() {
     assert_eq!(connects(&mut h), [2]);
     h.reply(id, 2, Update::Connected(vec![]));
     h.send(Msg::Server(ServerCmd::Stop(id)));
-    h.reply(
-        id,
-        2,
-        Update::ServerStopped {
-            restart: false,
-            result: Ok(()),
-        },
-    );
+    let stopped = Update::ServerStopped {
+        restart: false,
+        result: Ok(()),
+    };
+    h.reply(id, 2, stopped);
     h.reply(id, 2, Update::Event(ClientEvent::Disconnected));
     h.advance(Duration::from_secs(600));
     assert_eq!(connects(&mut h), [] as [u64; 0]);
@@ -44,15 +58,13 @@ fn password_connect_redacts_input_and_cancels_the_pending_tab() {
     let id = ServerId::new();
     let mut remote = entry(id);
     remote.password_login = true;
-    let mut h = Harness::new(remote_boot(terminal().0, vec![remote]))
-        .into_headless((900., 600.), rune::Env::default());
-    h.rt.window_focus(true);
+    let mut h = show(remote_boot(terminal().0, vec![remote]));
     h.post(Msg::Tab(Win::Main, TabCmd::Home(id, None)));
     h.frame(Duration::from_millis(350));
-    h.key(rune::Key::Enter.into());
+    h.key(Enter.into());
     h.frame(Duration::ZERO);
     assert!(h.rt.state.model.windows[&Win::Main].modal());
-    h.key(rune::Key::Escape.into());
+    h.key(Escape.into());
     h.frame(Duration::from_millis(350));
     assert!(h.rt.state.model.pending_remote.is_none());
     assert!(h.rt.state.model.servers[&id].password_needed);
@@ -60,31 +72,20 @@ fn password_connect_redacts_input_and_cancels_the_pending_tab() {
     h.frame(Duration::from_millis(350));
     h.rt.paste("temporary-secret");
     h.frame(Duration::ZERO);
-    assert!(
-        !h.rt
-            .accessibility_tree()
-            .nodes
-            .iter()
-            .any(|(_, n)| n.value().is_some_and(|v| v.contains("temporary-secret")))
-    );
-    h.key(rune::Key::Enter.into());
+    let tree = h.rt.accessibility_tree();
+    let mut values = tree.nodes.iter().filter_map(|(_, n)| n.value());
+    assert!(!values.any(|v| v.contains("temporary-secret")));
+    h.key(Enter.into());
     h.frame(Duration::ZERO);
     assert!(!h.rt.state.model.servers[&id].password_needed);
-    assert_eq!(
-        h.requests.borrow()[&id]
-            .try_iter()
-            .filter(|(_, w)| matches!(w, Work::Connect))
-            .count(),
-        1
-    );
+    assert_eq!(connects(&h, id), 1);
 }
 
 #[test]
 fn adding_a_custom_target_from_the_tour_connects_once_and_returns_to_the_tour() {
     let mut fake = stub_boot(terminal().0);
     fake.boot.show_onboarding = true;
-    let mut h = Harness::new(fake).into_headless((1000., 620.), rune::Env::default());
-    h.rt.window_focus(true);
+    let mut h = show(fake);
     for key in [
         "onboarding-dot-6",
         "onboarding-add-server",
@@ -101,13 +102,7 @@ fn adding_a_custom_target_from_the_tour_connects_once_and_returns_to_the_tour() 
     h.frame(Duration::from_secs(1));
     let entry = &h.rt.state.model.settings.servers[0];
     assert_eq!(entry.ssh_command.as_deref(), Some(command));
-    assert_eq!(
-        h.requests.borrow()[&entry.id]
-            .try_iter()
-            .filter(|(_, w)| matches!(w, Work::Connect))
-            .count(),
-        1
-    );
+    assert_eq!(connects(&h, entry.id), 1);
     assert!(h.rt.active_key_context().has_tag("Onboarding"));
 }
 
@@ -131,13 +126,11 @@ fn an_installed_upgrade_waits_for_idle_and_does_not_restart_twice() {
     assert!(h.sent(id).any(|w| matches!(w, Work::RestartIfIdle)));
     h.emit(id, Update::RestartedIfIdle(Ok(false)));
     assert!(h.desktop.model.servers[&id].ready());
-    h.event(
-        id,
-        ClientEvent::SessionEnded {
-            session: session(9),
-            reason: Exited(0),
-        },
-    );
+    let ended = ClientEvent::SessionEnded {
+        session: session(9),
+        reason: Exited(0),
+    };
+    h.event(id, ended);
     assert!(h.sent(id).any(|w| matches!(w, Work::RestartIfIdle)));
     h.emit(id, Update::RestartedIfIdle(Ok(true)));
     assert!(h.sent(id).any(|w| matches!(w, Work::Connect)));
@@ -148,7 +141,6 @@ fn an_installed_upgrade_waits_for_idle_and_does_not_restart_twice() {
 
 #[test]
 fn target_edits_drop_typed_and_cached_passwords_but_renaming_keeps_them() {
-    use super::super::remotes::Action::{Changed, Edit, Probe, Save, Trust};
     use muxy_desktop_core::remote_servers::ConnectionTest::Failed;
     let id = ServerId::new();
     let mut fake = remote_boot(empty(), vec![]);
@@ -156,9 +148,13 @@ fn target_edits_drop_typed_and_cached_passwords_but_renaming_keeps_them() {
     e.password_login = true;
     let path = fake.boot.state_path.with_file_name("settings.toml");
     fake.boot.settings.add_server(e, &path).expect("fixture");
-    fake.boot.workers = fake.boot.workers.with_probe(|_| Err("changed key".into()));
+    let (tx, rx) = std::sync::mpsc::channel();
+    fake.boot.workers = fake.boot.workers.with_probe(move |_| {
+        tx.send(()).expect("probe");
+        Err("changed key".into())
+    });
     let mut h = Harness::new(fake);
-    let result = |h: &mut Harness| h.desktop.model.editor().expect("form").result.take();
+    let result = |h: &mut Harness| h.desktop.model.editor().expect("form").result.clone();
     let edit = |h: &mut Harness, field: usize, value: &str| {
         h.desktop.model.editor().expect("form").fields[field].text = value.into();
         h.send(Msg::Remote(Changed(field)));
@@ -166,14 +162,12 @@ fn target_edits_drop_typed_and_cached_passwords_but_renaming_keeps_them() {
     h.send(Msg::Remote(Edit(Some(id))));
     edit(&mut h, 7, "temporary-secret");
     h.send(Msg::Remote(Probe));
-    h.send(Msg::Remote(Trust));
     assert_eq!(result(&mut h), Some(Failed("changed key".into())));
+    h.send(Msg::Remote(Trust));
+    assert_eq!(rx.try_iter().count(), 1);
     h.send(Msg::Remote(Save));
-    assert!(
-        !std::fs::read_to_string(path)
-            .expect("settings")
-            .contains("temporary-secret")
-    );
+    let saved = std::fs::read_to_string(path).expect("settings");
+    assert!(!saved.contains("temporary-secret"));
     h.send(Msg::Remote(Edit(Some(id))));
     edit(&mut h, 0, "Renamed");
     h.send(Msg::Remote(Save));
@@ -182,7 +176,8 @@ fn target_edits_drop_typed_and_cached_passwords_but_renaming_keeps_them() {
     edit(&mut h, 7, "second-secret");
     edit(&mut h, 2, "other");
     h.send(Msg::Remote(Probe));
-    assert_ne!(result(&mut h), Some(Failed("changed key".into())));
+    assert!(matches!(result(&mut h), Some(Failed(_))));
+    assert!(rx.try_recv().is_err());
     h.send(Msg::Remote(Save));
     assert!(!h.desktop.runner.passwords.has(id));
     assert!(h.desktop.model.servers[&id].password_needed);
@@ -198,53 +193,62 @@ fn settings_selection_never_extends_a_popover_forget_to_other_servers() {
     state.open_terminal_tab(id).expect("remote tab");
     let mut boot = stub_boot(state);
     let path = boot.boot.state_path.with_file_name("settings.toml");
+    let settings = &mut boot.boot.settings;
     for server in [remote, other] {
-        boot.boot
-            .settings
-            .add_server(entry(server), &path)
-            .expect("fixture");
+        settings.add_server(entry(server), &path).expect("fixture");
     }
-    let mut h = Harness::new(boot).into_headless((1000., 720.), rune::Env::default());
-    h.rt.window_focus(true);
-    let wait = |h: &mut crate::test_support::Headless| {
-        h.frame(Duration::from_millis(350));
-    };
-    wait(&mut h);
-    h.click("remote-servers-section");
-    wait(&mut h);
-    h.click("manage-servers");
-    wait(&mut h);
-    h.click("servers-select-all");
-    wait(&mut h);
+    let mut h = show(boot);
+    let wait = Duration::from_millis(350);
+    for key in [POPUP, "manage-servers", "servers-select-all"] {
+        h.click(key);
+        h.frame(wait);
+    }
+    let ids = h.rt.state.model.sidebar.selection.clone();
+    assert_eq!(ids, [remote, other]);
+    h.post(Msg::Remote(Move(ids, "Work".into())));
+    h.frame(wait);
+    let disk = muxy_app_core::settings::Settings::load(&path).expect("group");
+    let groups: Vec<_> = disk.servers.iter().map(|e| e.group.as_deref()).collect();
+    assert_eq!(groups, [Some("Work"); 2]);
     for popup in [false, true] {
         if popup {
-            h.click("remote-servers-section");
-            wait(&mut h);
+            h.click(POPUP);
+            h.frame(wait);
         }
         let key = if popup { "remote" } else { "servers-row" };
         let (x, y) = h.rt.find(&format!("{key}-{remote}")).expect("row");
         h.rt.secondary_down(x, y);
         h.rt.secondary_up(x, y);
-        wait(&mut h);
+        h.frame(wait);
         h.click("forget-servers");
-        wait(&mut h);
+        h.frame(wait);
         assert_eq!(h.rt.state.model.sidebar.selection, [remote, other]);
-        h.key(
-            if popup {
-                rune::Key::Enter
-            } else {
-                rune::Key::Escape
-            }
-            .into(),
-        );
-        wait(&mut h);
+        let answer = if popup { Enter } else { Escape };
+        h.key(answer.into());
+        h.frame(wait);
     }
     let s = &h.rt.state.model;
     assert!(s.state.project(id).is_none());
-    assert_eq!(s.settings.servers, [entry(other)]);
-    assert!(
-        !h.requests.borrow()[&remote]
-            .try_iter()
-            .any(|(_, w)| matches!(w, Work::StopServer { .. }))
-    );
+    assert_eq!(s.settings.servers, disk.servers[1..]);
+    let work = h.requests.borrow();
+    let mut sent = work[&remote].try_iter();
+    assert!(!sent.any(|(_, w)| matches!(w, Work::StopServer { .. })));
+}
+
+#[test]
+fn only_plain_ssh_prefixes_connect_without_a_user_action() {
+    for prefix in ["ssh box", "/usr/bin/ssh box", "other ssh box"] {
+        let id = ServerId::new();
+        let mut e = entry(id);
+        e.ssh.clear();
+        e.ssh_command = Some(prefix.into());
+        let mut h = Harness::new(remote_boot(empty(), vec![e]));
+        let work = h.take_work(id);
+        if prefix.starts_with("other") {
+            assert!(work.is_empty());
+        } else {
+            assert!(matches!(work.as_slice(), [(_, Work::ConnectWithSsh(_))]));
+        }
+        assert!(h.desktop.model.state.window().active_pane.is_none());
+    }
 }

@@ -5,7 +5,7 @@ use super::{
 use crate::state::{
     messages::ServerCmd, remotes::Action as A, sidebar::Scope, tabs::TabCmd, window::Win,
 };
-use MenuTarget::Remote;
+use MenuTarget::{Remote, Servers};
 use ServerCmd::{Connect, Disconnect};
 use muxy_ui_next::{
     ButtonKind::Secondary, Placement, Popover, State, checkbox, checkbox_state, theme::Colors,
@@ -26,7 +26,7 @@ fn run(action: A) -> impl Fn(&mut Desktop, &mut Tx) {
 }
 
 fn close(d: &mut Desktop, _: &mut Tx) {
-    if d.model.sidebar.target == Some(MenuTarget::Servers) {
+    if d.model.sidebar.target == Some(Servers) {
         d.model.sidebar.menu.close();
     }
 }
@@ -37,9 +37,8 @@ pub(super) fn popup(
     stack: &mut OverlayStack<Desktop>,
     trigger: El,
 ) -> El {
-    let open = s.sidebar.target == Some(MenuTarget::Servers) && s.sidebar.menu.is_open();
-    let trigger =
-        trigger.on_press(move |d: &mut Desktop| menus::open(d, MenuTarget::Servers, None));
+    let open = s.sidebar.target == Some(Servers) && s.sidebar.menu.is_open();
+    let trigger = trigger.on_press(|d: &mut Desktop| menus::open(d, Servers, None));
     let name = tr!("Servers");
     let content = || {
         let m = k.ext::<Metrics>();
@@ -129,16 +128,10 @@ impl S {
             return card.child(bar.child(label.on_press(tick)));
         };
         let button = |label| Button::new(Secondary, label);
-        let act = |label, cmd, enabled| {
-            let state = if enabled {
-                State::Rest
-            } else {
-                State::Disabled
-            };
-            button(label)
-                .state(state)
-                .build(k)
-                .on_press(run(A::Batch(ids.clone(), cmd)))
+        let act = |label, cmd, on| {
+            let state = if on { State::Rest } else { State::Disabled };
+            let batch = run(A::Batch(ids.clone(), cmd));
+            button(label).state(state).build(k).on_press(batch)
         };
         let active = ids.iter().any(|&id| self.can_disconnect(id));
         let group = button(tr!("Move to Group…")).build(k).key("move-servers");
@@ -192,12 +185,8 @@ impl S {
                     .font(Metrics::semibold(k.ty.body))
                     .shrink();
                 let count = caption(k, group.len().to_string()).grow(1.);
-                let head = line(m.space_8()).children([
-                    title,
-                    count,
-                    connect,
-                    actions.on_press(more(target)),
-                ]);
+                let tools = actions.on_press(more(target));
+                let head = line(m.space_8()).children([title, count, connect, tools]);
                 let section = col().gap(m.space_8());
                 list.push_child(section.children([context(head, target), panel(k).child(rows)]));
             }
@@ -214,12 +203,11 @@ impl S {
             ServerStatus::Disconnected => k.c.text_muted,
             _ => k.c.warning.icon,
         };
-        let dot = el()
-            .size(m.space_6(), m.space_6())
-            .radius(m.radius_full())
-            .fill(ink);
+        let size = m.space_6();
+        let dot = el().size(size, size).radius(m.radius_full()).fill(ink);
         let title = Text::Body.truncated(k, name).shrink();
-        let badge = caption(k, self.remote_label(id));
+        let label = self.remote_label(id);
+        let badge = caption(k, &*label);
         let icon = |i, label| super::icon(k, i, label);
         let edit = icon(Icon::Pencil, tr!("Edit %@", name)).on_press(run(A::Edit(Some(id))));
         let (key, scope) = if popup {
@@ -259,23 +247,16 @@ impl S {
             });
             let actions =
                 icon(Icon::Ellipsis, tr!("More Actions for %@", name)).on_press(more(target));
-            let tools = line(m.space_2())
-                .group_opacity(0., 1.)
-                .children([tab, edit, actions]);
-            line(m.space_10()).h(m.control_small()).children([
-                check,
-                dot,
-                title,
-                badge,
-                el().grow(1.),
-                tools,
-            ])
+            let tools = line(m.space_2()).group_opacity(0., 1.);
+            let tools = tools.children([tab, edit, actions]);
+            let main = line(m.space_10()).h(m.control_small());
+            main.children([check, dot, title, badge, el().grow(1.), tools])
         };
         let line = header
             .key(format!("{key}-{id}"))
             .hover_group()
             .label(name)
-            .description(self.remote_label(id));
+            .description(label);
         let mut item = col().child(line);
         let indent = m.icon_lg() + m.space_10() + m.space_6() + m.space_10();
         if !popup {
