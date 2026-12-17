@@ -123,7 +123,13 @@ fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
 #[test]
 fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
     use muxy_app_core::extensions::{Extension, Registry};
+    use muxy_core::capability::{Capability, Feature};
     let mut h = Harness::new(stub_boot(terminal().0));
+    h.desktop
+        .model
+        .capabilities
+        .set(Feature::ExtensionWebviews, Capability::Supported);
+    std::fs::write(h.profile.path().join("notes.html"), "Notes").expect("panel");
     let mut registry = Registry::empty(h.profile.path());
     registry.extensions.insert(
         "sample".into(),
@@ -133,7 +139,8 @@ fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
             directory: h.profile.path().into(),
             manifest: serde_json::from_value(serde_json::json!({
                 "permissions": ["panels:write"],
-                "commands": [{"id":"toggle", "title":"Toggle"}],
+                "panels": [{"id":"notes","entry":"notes.html","title":"Notes"}],
+                "commands": [{"id":"toggle", "title":"Toggle","action":{"kind":"togglePanel","panel":"notes"}}],
                 "railItems":[{"id":"notes","icon":"folder","tooltip":"Notes","command":"toggle"}],
                 "statusBarItems":[{"id":"info","icon":"folder","side":"right","command":"toggle"}]
             }))
@@ -142,6 +149,7 @@ fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
     );
     registry.set_enabled("sample", true).expect("enabled");
     h.desktop.model.items = crate::view::rail::items(&registry);
+    h.desktop.model.extensions = registry;
     let mut h = show(h);
     command(&mut h, Id::ToggleTopBarButtons);
     click(&mut h, "toggle-rail");
@@ -161,7 +169,18 @@ fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
     assert!(h.rt.find("toggle-rail").is_none());
     assert!(h.rt.find("status:sample:info").is_none());
     click(&mut h, "rail:sample:notes");
-    assert!(h.rt.state.model.windows[&Win::Main].route.is_open());
+    let panel =
+        h.rt.state
+            .model
+            .host
+            .views
+            .values()
+            .next()
+            .expect("opened panel");
+    assert_eq!(panel.descriptor.owner, "sample");
+    assert_eq!(panel.descriptor.kind, "notes");
+    click(&mut h, "rail:sample:notes");
+    assert!(h.rt.state.model.host.views.is_empty());
 }
 
 #[test]
