@@ -82,8 +82,8 @@ fn route(
     action: Option<String>,
     escape: bool,
     send: impl FnOnce(Option<String>),
+    page_edit: impl FnOnce() -> bool,
     equivalent: impl FnOnce() -> bool,
-    edit: impl FnOnce() -> bool,
 ) -> bool {
     if escape && key.key == Key::Escape {
         send(None);
@@ -92,7 +92,7 @@ fn route(
         send(action);
         true
     } else {
-        key.mods.cmd && (equivalent() || edit())
+        key.mods.cmd && (page_edit() || equivalent())
     }
 }
 
@@ -182,13 +182,13 @@ impl Monitor {
                     shortcut(&map, browser, &key),
                     escape.get(),
                     |action| handle.update(move |d, tx| deliver(d, tx, id, win, action.as_deref())),
+                    || edit(&page, &key),
                     || {
                         let handled: Bool = unsafe {
                             msg_send![super(&*page, WKWebView::class()), performKeyEquivalent: ev]
                         };
                         handled.as_bool()
                     },
-                    || edit(&page, &key),
                 )
             {
                 return ptr::null_mut();
@@ -264,7 +264,8 @@ mod tests {
     }
 
     #[test]
-    fn unbound_commands_try_webkit_before_native_editing_and_plain_input_passes_through() {
+    fn unbound_commands_try_webkit_editing_before_menu_equivalents_and_plain_input_passes_through()
+    {
         let map = bindings(&Settings::default());
         let plain = Key::Text("x".into()).into();
         let calls = Cell::new(0);

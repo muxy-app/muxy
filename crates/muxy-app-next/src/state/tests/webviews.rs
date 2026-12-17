@@ -153,3 +153,30 @@ fn overlapping_menu_and_popover_both_cut_through_the_page() {
         "{covers:?}"
     );
 }
+
+#[test]
+fn a_page_moves_to_the_detached_window_and_back_without_replacement() {
+    use crate::state::moves::{Destination, Moving};
+    let mut h = show(terminal().0);
+    chrome::command(&mut h, Id::NewBrowserTab);
+    settle(&mut h);
+    let id = active(&h.rt.state.model.state);
+    let slot = h.rt.native_views()[0].view_id;
+    let browser = h.rt.state.model.main_tab().expect("browser").id;
+    tab(
+        &mut h,
+        TabCmd::Drop(Moving::Tab(browser), Destination::Window(None)),
+    );
+    let window = h.rt.state.model.state.pane_window(id).expect("detached");
+    assert_eq!(h.rt.native_views().len(), 0);
+    h.rt.with_window(&window.to_string(), |w| {
+        w.frame(0.);
+        w.frame(0.35);
+        assert_eq!(w.native_views()[0].view_id, slot);
+        w.click(&format!("bar-return-{id}"));
+    })
+    .expect("shared window");
+    settle(&mut h);
+    assert_eq!(h.rt.shared_window_keys(), [] as [&str; 0]);
+    assert_eq!(h.rt.native_views()[0].view_id, slot);
+}

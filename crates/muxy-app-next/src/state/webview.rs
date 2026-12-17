@@ -19,7 +19,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use muxy_app_core::{PaneContent, PaneId, browser};
-use muxy_ui_next::{ContentState, Icon, Kit, TextInput, theme::Metrics, tr};
+use muxy_ui_next::{
+    ContentState, Icon, Kit, TextInput,
+    theme::{Colors, Metrics},
+    tr,
+};
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use objc2_web_kit::WKWebView;
@@ -335,10 +339,11 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
             .child(
                 row()
                     .w_full()
-                    .h(m.control_large())
+                    .h(m.control_large() + m.space_4())
                     .px(m.space_6())
                     .items_center()
-                    .fill(k.c.layer_01)
+                    .fill(k.ext::<Colors>().surface)
+                    .border_sides([0., 0., m.stroke(), 0.], k.c.border_base)
                     .child(field.grow(1.0).min_w(0.0)),
             )
             .child(rune::el().h(m.space_2()));
