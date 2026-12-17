@@ -40,7 +40,12 @@ impl<'a> Field<'a> {
                 .append_control_description(tr!("Required"));
             label.push_str(" *");
         }
-        copy.push_child(text(label).wrap().font(m.headline()).color(k.c.text_base));
+        copy.push_child(
+            text(label)
+                .wrap()
+                .font(m.form_text(m.headline()))
+                .color(k.c.text_base),
+        );
         if let Some(help) = self.help {
             copy.push_child(text(help).wrap().font(m.help()).color(k.c.text_muted));
             control = control.append_control_description(help);

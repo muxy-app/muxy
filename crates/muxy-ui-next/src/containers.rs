@@ -169,12 +169,9 @@ pub fn card(k: &Kit, name: &str, body: El) -> El {
 
 pub fn section(k: &Kit, title: &str, body: El) -> El {
     let m = k.ext::<Metrics>();
-    let heading = Text::Mono
+    let heading = Text::Body
         .truncated(k, title)
-        .font(rune::TextStyle {
-            size: k.ty.body.size,
-            ..k.ty.mono
-        })
+        .font(m.form_text(k.ty.body))
         .role("heading")
         .color(k.c.text_muted)
         .pt(m.space_20())
@@ -225,11 +222,14 @@ pub fn page_with_layout(k: &Kit, title: &str, actions: El, body: El, compact: bo
 
 pub fn settings_scrollbar(k: &Kit) -> ScrollBarStyle {
     let m = k.ext::<Metrics>();
-    let ink = k.c.text_faint.alpha(LIST_THUMB);
+    let ink = k.c.text_base.alpha(LIST_THUMB);
     ScrollBarStyle::menu_scroll(ink, ink)
         .always_visible()
         .webkit_parts(m.space_10(), m.space_2(), m.space_8())
-        .track_offset(m.settings_scroll_top() - m.space_8(), m.space_3())
+        .track_offset(
+            m.settings_scroll_top() - m.page_header() - m.space_10(),
+            m.space_3(),
+        )
         .min_thumb(m.space_24())
         .thumb_press(ink)
 }

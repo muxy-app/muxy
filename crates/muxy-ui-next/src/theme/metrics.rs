@@ -191,6 +191,10 @@ impl Metrics {
             .own_frame(true)
     }
 
+    pub const fn form_text(self, font: TextStyle) -> TextStyle {
+        font.lh(font.size * 1.3)
+    }
+
     pub const fn popover_text(self, font: TextStyle) -> TextStyle {
         font.lh(font.size * 1.2)
     }

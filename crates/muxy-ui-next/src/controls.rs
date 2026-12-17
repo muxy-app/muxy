@@ -467,7 +467,10 @@ pub fn toggle(k: &Kit, name: impl Into<String>, checked: bool, state: State) -> 
         .center_y()
         .radius(m.radius_full());
     let track = if checked {
-        track.justify_end().fill(k.c.bg_accent)
+        track
+            .justify_end()
+            .fill(k.c.bg_accent)
+            .border(m.stroke(), k.c.bg_accent)
     } else {
         track
             .fill(k.ext::<Colors>().surface)
@@ -523,9 +526,12 @@ pub fn segmented_row<S: 'static>(
     let mut kit = choice_kit(k);
     kit.ty.ui = k.caption();
     kit.segments_fit_labels = true;
-    let Some(metrics) = kit.metrics.segmented else {
+    let Some(mut metrics) = kit.metrics.segmented else {
         return segmented(k, name, labels, Some(selected), State::Rest, on_pick);
     };
+    metrics.inset = m.stroke() + m.stroke();
+    metrics.gap = m.stroke();
+    kit.metrics.segmented = Some(metrics);
     let mut width = metrics.inset + metrics.inset;
     for (i, label) in labels.iter().enumerate() {
         if i > 0 {

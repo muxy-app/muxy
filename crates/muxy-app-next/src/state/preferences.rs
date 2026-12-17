@@ -174,6 +174,9 @@ impl S {
         )
         .kit(m.times(1.15));
         controls.segments_fit_labels = true;
+        if let Some(buttons) = &mut controls.metrics.button {
+            buttons.regular.padding_x += m.stroke();
+        }
         let view = layout
             .key(scope)
             .focusable(true)
@@ -284,7 +287,7 @@ impl S {
                         .py(m.space_7())
                         .hover_fill(k.c.hover)
                         .radius(k.radius.sm)
-                        .child(text(label).font(k.ty.body).color(if selected {
+                        .child(text(label).font(m.form_text(k.ty.body)).color(if selected {
                             k.c.text_accent
                         } else {
                             k.c.text_muted
@@ -356,7 +359,7 @@ impl S {
             .child(
                 text(tr!("%@  Focus navbar", chord))
                     .color(k.c.text_faint)
-                    .font(k.caption())
+                    .font(m.form_text(k.caption()))
                     .py(m.space_14())
                     .px(m.space_8())
                     .border_sides([m.stroke(), 0., 0., 0.], k.c.border_base),
@@ -384,10 +387,10 @@ impl S {
             body.push_child(
                 text(translate(cat.label()))
                     .key(format!("heading-{}", cat.label()))
-                    .font(rune::TextStyle {
+                    .font(m.form_text(rune::TextStyle {
                         weight: m.headline().weight,
                         ..m.display()
-                    })
+                    }))
                     .pt(gap)
                     .color(k.c.text_base)
                     .role("heading"),
@@ -418,9 +421,9 @@ impl S {
             body.push_child(
                 text(footer)
                     .wrap()
-                    .font(k.ty.ui)
+                    .font(m.form_text(controls.caption()))
                     .color(k.c.text_muted)
-                    .py(m.space_16()),
+                    .py(controls.ext::<Metrics>().space_16()),
             );
         }
         let bar = self.header(k, editable);
@@ -452,7 +455,7 @@ impl S {
             };
             bar.push_child(
                 text(label)
-                    .font(m.headline())
+                    .font(m.form_text(m.headline()))
                     .color(k.c.text_accent)
                     .fill(k.ext::<Colors>().accent_soft)
                     .radius(k.radius.sm)
@@ -481,7 +484,11 @@ impl S {
                     .py(m.space_4())
                     .radius(k.radius.sm)
                     .border(m.stroke(), k.c.border_base)
-                    .child(text(label.clone()).font(k.ty.ui).color(k.c.text_muted))
+                    .child(
+                        text(label.clone())
+                            .font(m.form_text(k.ty.ui))
+                            .color(k.c.text_muted),
+                    )
                     .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                         if id == "settings-open-configuration" {
                             let path = d.runner.state_path.with_file_name(file);
