@@ -12,6 +12,8 @@ use muxy_ui_next::{
 };
 use rune::{Cx, El, TextEdit, Tx, col, row, text};
 use std::collections::{HashMap, HashSet};
+mod backup;
+pub(super) use backup::Backup;
 mod bindings;
 mod changes;
 mod editors;
@@ -48,6 +50,19 @@ categories! {
  Extensions => "Extensions", Ai => "AI", Backup => "Backup & Restore", About => "About",
 }
 
+fn action(
+    k: &Kit,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    run: impl Fn(&mut Desktop, &mut Tx) + 'static,
+) -> El {
+    editors::button(k, key, label, true).on_press(run)
+}
+fn alert(d: &mut Desktop, message: impl Into<String>) {
+    let v = muxy_ui_next::Dialog::alert(tr!("Settings"), message, tr!("OK"));
+    d.model
+        .ask(Win::Main, super::projects::Prompt::Alert(Box::new(v)));
+}
 impl Category {
     fn file(self) -> Key {
         match self {
@@ -517,24 +532,7 @@ impl S {
                     )
                     .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                         if id == "settings-open-configuration" {
-                            let path = d.runner.state_path.with_file_name(file);
-                            if let Some(handle) = d.runner.handle.clone() {
-                                std::thread::spawn(move || {
-                                    let result = std::fs::OpenOptions::new()
-                                        .create(true)
-                                        .append(true)
-                                        .open(&path)
-                                        .and_then(|_| {
-                                            muxy_desktop_core::opener::open_in_text_editor(&path)
-                                        });
-                                    if let Err(e) = result {
-                                        crate::desktop::post(
-                                            &handle,
-                                            Msg::LaunchFailed(e.to_string()),
-                                        );
-                                    }
-                                });
-                            }
+                            backup::start(d, file, tx);
                         } else {
                             dispatch(d, Msg::Route(label.clone().into_owned()), tx);
                         }
@@ -546,13 +544,22 @@ impl S {
 }
 
 impl Session {
-    pub(super) fn flush(&mut self, out: &mut Effects) {
+    pub(super) fn pending(&mut self) -> Vec<(Key, String)> {
+        let mut changes = Vec::new();
         for id in self.dirty.drain() {
-            out.push(Msg::Preference(id, self.edits[id].text.clone()).dispatch());
+            changes.push((id, self.edits[id].text.clone()));
         }
         if let Some((id, v)) = self.drag.take() {
-            out.push(Msg::Preference(id, v).dispatch());
+            changes.push((id, v));
         }
+        changes
+    }
+    pub(super) fn flush(&mut self, out: &mut Effects) {
+        out.extend(
+            self.pending()
+                .into_iter()
+                .map(|(id, v)| Msg::Preference(id, v).dispatch()),
+        );
     }
 }
 impl S {

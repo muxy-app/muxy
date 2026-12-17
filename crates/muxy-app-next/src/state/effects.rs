@@ -408,11 +408,24 @@ impl Runner {
             Effect::Reply(incoming, reply) => incoming.reply(reply),
             Effect::Modify(id, change) => return Some(change.save(id, &self.state_path, model)),
             Effect::Preference(id, v) => return Some(S::save_setting(&self.state_path, id, &v)),
-            Effect::InstallCli(win) => {
+            Effect::InstallCli(win) | Effect::CheckUpdates(win) => {
+                let cli = matches!(effect, Effect::InstallCli(_));
                 if let Some(handle) = self.handle.clone() {
                     std::thread::spawn(move || {
                         use muxy_desktop_core::cli_install::{install, installation_message};
-                        let (title, message) = installation_message(install());
+                        let (title, message) = if cli {
+                            installation_message(install())
+                        } else {
+                            use muxy_desktop_core::updater::Installation;
+                            let status = match Installation::latest() {
+                                Ok(Some(v)) if v.is_newer_than(env!("CARGO_PKG_VERSION")) => {
+                                    muxy_core::tr!("Update available: %@", v.version).into_owned()
+                                }
+                                Ok(_) => muxy_core::tr!("Muxy is up to date.").into_owned(),
+                                Err(e) => e.to_string(),
+                            };
+                            (muxy_core::tr!("Check for Updates…"), status)
+                        };
                         let dialog =
                             muxy_ui_next::Dialog::alert(title, message, muxy_core::tr!("OK"));
                         handle.update(move |d, _| {

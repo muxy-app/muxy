@@ -89,7 +89,9 @@ impl S {
         if self.quitting != Quitting::Idle {
             return;
         }
-        self.preferences.flush(out);
+        for (id, v) in self.preferences.pending() {
+            self.preference(id, v, out);
+        }
         if self.local_settings.busy.is_some() || self.servers[&ServerId::local()].stopping {
             return self.fail(
                 tr!("Wait for the server settings operation to finish before quitting"),

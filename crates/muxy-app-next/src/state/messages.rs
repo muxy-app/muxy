@@ -134,6 +134,7 @@ pub(super) type FileJob =
 
 pub(super) enum Effect {
     InstallCli(Win),
+    CheckUpdates(Win),
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),
     Send(Epoch, Box<Work>),

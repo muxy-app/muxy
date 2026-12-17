@@ -144,7 +144,8 @@ impl S {
                     | Id::OpenKeyboardShortcuts
                     | Id::ManageExtensions,
                 ) => self.open_settings(command.shortcut, out),
-                Some(Id::ShowWelcomeTour | Id::CreateExtension | Id::CheckForUpdates) => {
+                Some(Id::CheckForUpdates) => out.push(Effect::CheckUpdates(win)),
+                Some(Id::ShowWelcomeTour | Id::CreateExtension) => {
                     out.push(Msg::Route(command.title().into_owned()).dispatch());
                 }
                 Some(Id::InstallCommandLineTool) => {

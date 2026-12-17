@@ -572,6 +572,7 @@ impl S {
                 }
             }
             Kind::List => return self.list_setting(id, field, layout, k),
+            Kind::Custom if s.category == Category::Backup => self.backup.controls(k, id, &name),
             Kind::Custom if id == "server" => self.server_actions(k),
             Kind::Custom if id == "background-activity" => {
                 button(k, id, tr!("Open Login Items"), true)
@@ -592,6 +593,9 @@ impl S {
             );
         let row = field.row(layout, control, stacked);
         let note = match id {
+            "backup-restore" if !self.backup.status.is_empty() => {
+                Some(self.backup.status.clone().into())
+            }
             "server" if !self.servers[&muxy_app_core::ServerId::local()].ready() => Some(tr!(
                 "Server disconnected. App preferences still work. Connect to edit server settings."
             )),

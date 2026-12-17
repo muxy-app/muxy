@@ -281,7 +281,20 @@ impl S {
                             tr!("Stable")
                         }
                     }
-                    _ => return route(k, id, translate(label)).my(l.ext::<Metrics>().space_14()),
+                    _ => {
+                        return row().py(l.ext::<Metrics>().space_14()).child(action(
+                            k,
+                            id,
+                            translate(label),
+                            |d, tx| {
+                                if let Some(cmd) = crate::commands::all()
+                                    .find(|c| c.shortcut == Some(Id::CheckForUpdates))
+                                {
+                                    dispatch(d, cmd.message(Win::key(tx.window_key())), tx);
+                                }
+                            },
+                        ));
+                    }
                 };
                 line(l, self.preferences.compact)(
                     &translate(label),
