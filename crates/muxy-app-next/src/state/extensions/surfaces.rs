@@ -36,6 +36,7 @@ pub(crate) struct Surface {
     pub(crate) project: Option<ProjectId>,
     panel: Option<Panel>,
     anchor: Option<String>,
+    dismiss_on_outside_click: bool,
     frame: Option<[f32; 4]>,
     pub(super) order: u64,
     pub(in crate::state) focused: bool,
@@ -59,6 +60,7 @@ impl Surface {
             project: None,
             panel: None,
             anchor: None,
+            dismiss_on_outside_click: true,
             frame: None,
             order: 0,
             focused: false,
@@ -146,9 +148,16 @@ impl S {
                 data,
                 width,
                 height,
-                ..
+                dismiss_on_outside_click,
             } => {
-                self.open_modal(owner, &entry, data, [width, height], out)?;
+                self.open_modal(
+                    owner,
+                    &entry,
+                    data,
+                    [width, height],
+                    dismiss_on_outside_click,
+                    out,
+                )?;
             }
             Action::OpenPopover { popover } => {
                 let key = anchor.ok_or("popover needs a bar item")?;
@@ -210,6 +219,7 @@ impl S {
         entry: &str,
         data: V,
         size: [Option<f64>; 2],
+        dismiss_on_outside_click: bool,
         out: &mut Effects,
     ) -> Result<PaneId, String> {
         self.capabilities.check(Feature::ExtensionWebviews)?;
@@ -222,6 +232,7 @@ impl S {
         }
         let mut v = Surface::new(owner, "modal", entry, entry, data);
         v.frame = Some(dimensions(size));
+        v.dismiss_on_outside_click = dismiss_on_outside_click;
         Ok(self.add_view(v, out))
     }
 
@@ -473,8 +484,8 @@ pub(crate) fn panels(
         let page = super::super::webview::pane(d, Win::Main, id, content, k);
         let Some(p) = v.panel.as_ref() else {
             let [_, _, w, h] = v.frame.unwrap_or(Metrics::AGENTS_FRAME);
-            let page = page.h((h * scale).min(cx.window_height() - m.panel_margin()));
             if let Some(anchor) = &v.anchor {
+                let page = page.h((h * scale).min(cx.window_height() - m.panel_margin()));
                 stack.anchored_popover(
                     anchor,
                     Popover {
@@ -487,7 +498,14 @@ pub(crate) fn panels(
                     close,
                 );
             } else {
-                stack.popover_dialog(&key, &v.title, page, w * scale, close);
+                stack.page_dialog(
+                    &key,
+                    &v.title,
+                    page,
+                    [w * scale, h * scale],
+                    v.dismiss_on_outside_click,
+                    close,
+                );
             }
             continue;
         };

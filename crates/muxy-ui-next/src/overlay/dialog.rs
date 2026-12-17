@@ -586,6 +586,7 @@ enum Modal {
     Prompt,
     Picker,
     Popover(f32),
+    Page(f32, f32),
 }
 
 impl<S: 'static> OverlayStack<'_, S> {
@@ -637,6 +638,32 @@ impl<S: 'static> OverlayStack<'_, S> {
         self.modal(dialog, Modal::Picker);
     }
 
+    pub fn page_dialog(
+        &mut self,
+        key: &str,
+        name: &str,
+        page: El,
+        [width, height]: [f32; 2],
+        click_outside: bool,
+        dismiss: impl Fn(&mut S, &mut Tx) + 'static,
+    ) {
+        let m = self.k.ext::<Metrics>();
+        let top = m.page_top().min(self.cx.window_height() / 4.);
+        let width = width.min((self.cx.window_width() - m.space_20() * 2.).max(0.));
+        let height = height.min(self.cx.window_height() - top - m.space_20()) - m.stroke() * 2.;
+        let dialog = rune_kit::Dialog::new(key, name)
+            .header(false)
+            .click_outside(click_outside)
+            .preserve_focus_on_body_press(true)
+            .child(
+                page.h(height.max(0.))
+                    .radius(self.k.radius.xl - m.stroke())
+                    .clip_rounded(self.k.radius.xl - m.stroke()),
+            )
+            .on_close_tx(dismiss);
+        self.modal(dialog, Modal::Page(width, top));
+    }
+
     pub fn popover_dialog(
         &mut self,
         key: &str,
@@ -674,6 +701,13 @@ impl<S: 'static> OverlayStack<'_, S> {
         let m = self.k.ext::<Metrics>();
         let mut kit = self.k.clone();
         let (width, placement) = match kind {
+            Modal::Page(width, top) => {
+                kit.c.scrim = crate::theme::page_scrim();
+                if let Some(dm) = &mut kit.metrics.dialog {
+                    dm.radius = kit.radius.xl;
+                }
+                (width, Some((top, m.space_20())))
+            }
             Modal::Confirmation => (m.form_width(), None),
             Modal::Prompt => {
                 kit.elevation.overlay.clear();
@@ -698,7 +732,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             dm.border_width = m.stroke();
             dm.padding = if matches!(kind, Modal::Popover(_)) {
                 m.space_4() + m.stroke()
-            } else if matches!(kind, Modal::Picker) {
+            } else if matches!(kind, Modal::Picker | Modal::Page(..)) {
                 m.stroke()
             } else {
                 m.space_20() + m.stroke()

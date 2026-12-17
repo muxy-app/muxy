@@ -673,7 +673,7 @@ impl S {
             "modal.open"|"modal.feed"|"modal.finish"=>return self.picker(c),
             "modal.openWebview"=>{
                 let entry=api::text(a,"entry")?;
-                let id=self.open_modal(owner,entry,a["data"].clone(),[a["width"].as_f64(),a["height"].as_f64()],out)?;
+                let id=self.open_modal(owner,entry,a["data"].clone(),[a["width"].as_f64(),a["height"].as_f64()],a["dismissOnOutsideClick"].as_bool().unwrap_or(true),out)?;
                 self.host.modals.insert(id,Modal{owner:owner.clone(),page:c.page,script:c.script,value:None,reply:None});
                 return Ok(json!({"requestID":format!("webview:{id}")}));
             }

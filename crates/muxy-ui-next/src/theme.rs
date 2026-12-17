@@ -27,6 +27,10 @@ pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
 pub fn illustration() -> Color {
     Color::srgb(0x0e_0d_13)
 }
+pub fn page_scrim() -> Color {
+    Color::BLACK.alpha(0.3)
+}
+
 pub fn composer_scrim() -> Color {
     Color::BLACK.alpha(0.62)
 }

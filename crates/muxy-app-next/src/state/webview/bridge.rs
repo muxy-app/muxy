@@ -184,7 +184,7 @@ pub(in crate::state) fn request(s: &mut S, call: Call, out: &mut Effects) {
                 )
                 .map(drop),
             "modal" => s
-                .open_modal(&name, &kind_id, data, [None, None], out)
+                .open_modal(&name, &kind_id, data, [None, None], true, out)
                 .map(drop),
             _ => Err("invalid surface".into()),
         };

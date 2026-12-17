@@ -642,6 +642,45 @@ fn extension_background_restores_instances_and_expires_consent() {
 }
 #[cfg(not(windows))]
 #[test]
+fn extension_modal_protects_unsaved_input_when_outside_dismissal_is_disabled() {
+    let mut h = running_extension("muxy.panels.open('note');");
+    wait_extension(&mut h, |s| !s.host.views.is_empty());
+    let page = *h.rt.state.model.host.views.keys().next().expect("page");
+    for dismiss in [false, true] {
+        h.rt.update(|d, _| {
+            let result = invoke_page(
+                &mut d.model,
+                page,
+                "modal.openWebview",
+                &json!({"entry":"note.html","dismissOnOutsideClick":dismiss}),
+            );
+            assert_eq!(result["ok"], true, "{result}");
+        });
+        h.frame(Duration::ZERO);
+        let s = &h.rt.state.model;
+        let modal = *s
+            .host
+            .views
+            .iter()
+            .find(|(_, v)| v.kind == "modal")
+            .expect("child")
+            .0;
+        h.frame(Duration::from_millis(350));
+        assert!(h.rt.find(&format!("extension-{modal}-scrim")).is_some());
+        h.rt.pointer_down(120., 150.);
+        h.rt.pointer_up(120., 150.);
+        h.frame(Duration::from_millis(600));
+        assert_eq!(h.rt.state.model.host.views.contains_key(&modal), !dismiss);
+        if !dismiss {
+            h.rt.update(|d, _| d.model.close_surface(modal, Value::Null, &mut vec![]));
+            h.frame(Duration::ZERO);
+            h.frame(Duration::from_millis(350));
+        }
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
 fn extension_modal_belongs_to_its_opener_and_cancels_once() {
     let mut h = running_extension("");
     let s = &mut h.rt.state.model;

@@ -157,6 +157,7 @@ impl Metrics {
         dialog_width = 440.0;
         changes_width = 400.0;
         picker_width = 480.0;
+        page_top = 60.0;
         picker_top = 48.0;
         picker_compact_header = 28.0;
         picker_compact_status = 40.0;

@@ -280,6 +280,21 @@ pub(super) fn open(
         );
         view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         let _: () = msg_send![&*view,setValue:&*objc2_foundation::NSNumber::new_bool(false),forKey:&*NSString::from_str("drawsBackground")];
+        if d.model
+            .host
+            .views
+            .get(&pane)
+            .is_some_and(|v| v.kind == "modal")
+        {
+            let metrics = muxy_ui_next::theme::Metrics::new(
+                d.model.settings.appearance.interface_size.multiplier(),
+            );
+            parent.setWantsLayer(true);
+            if let Some(layer) = parent.layer() {
+                layer.setCornerRadius(f64::from(metrics.space_10() - metrics.stroke()));
+                layer.setMasksToBounds(true);
+            }
+        }
         parent.addSubview(&view);
         view.loadRequest(&NSURLRequest::requestWithURL(&url));
         view
