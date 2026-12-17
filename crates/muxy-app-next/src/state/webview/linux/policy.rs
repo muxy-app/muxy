@@ -19,9 +19,28 @@ pub(super) fn install(g: &Api, v: Ptr, manager: Ptr, id: usize, browser: bool, t
         listen!(g, v, id, c"show-notification", decline(Ptr, Ptr, Ptr) -> c_int);
         listen!(g, v, id, c"enter-fullscreen", fullscreen(Ptr, Ptr) -> c_int);
         listen!(g, v, id, c"context-menu", menu(Ptr, Ptr, Ptr, Ptr, Ptr) -> c_int);
-        listen!(g, v, id, c"show-option-menu", menu(Ptr, Ptr, Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"show-option-menu", options(Ptr, Ptr, Ptr, Ptr, Ptr) -> c_int);
         listen!(g, v, id, c"query-tooltip", tooltip(Ptr, c_int, c_int, c_int, Ptr, Ptr) -> c_int);
         listen!(g, v, id, c"web-process-terminated", terminated(Ptr, c_int, Ptr) -> ());
+        if browser {
+            g.webkit_settings_set_enable_developer_extras(g.webkit_web_view_get_settings(v), TRUE);
+            for name in [
+                c"notify::title",
+                c"notify::uri",
+                c"notify::estimated-load-progress",
+            ] {
+                listen!(g, v, id, name, changed(Ptr, Ptr, Ptr));
+            }
+            listen!(g, v, id, c"load-changed", load(Ptr, c_int, Ptr));
+            listen!(
+                g,
+                v,
+                id,
+                c"load-failed",
+                failed(Ptr, c_int, *const c_char, *const ffi::GError, Ptr) -> c_int
+            );
+            listen!(g, v, id, c"close", close(Ptr, Ptr));
+        }
         let world = world(browser);
         g.webkit_user_content_manager_register_script_message_handler_with_reply(
             manager,
@@ -58,15 +77,25 @@ unsafe extern "C" fn policy(_: Ptr, decision: Ptr, kind: c_int, data: Ptr) -> c_
     let g = p.g;
     unsafe {
         let allowed = match kind {
-            ffi::POLICY_NAVIGATION_ACTION => {
+            ffi::POLICY_NAVIGATION_ACTION | 1 => {
                 let action = g.webkit_navigation_policy_decision_get_navigation_action(decision);
                 let request = g.webkit_navigation_action_get_request(action);
                 let url = text(g.webkit_uri_request_get_uri(request));
                 if let Some(s) = &p.source {
-                    rules::origin(&url)
-                        .is_some_and(|(scheme, host)| rules::may_navigate(scheme, host, &s.owner))
+                    kind != 1
+                        && rules::origin(&url).is_some_and(|(scheme, host)| {
+                            rules::may_navigate(scheme, host, &s.owner)
+                        })
                 } else {
-                    browser::engine_loads(&url)
+                    let allowed = browser::engine_loads(&url);
+                    if kind == 1 && allowed {
+                        p.emit(E::NewWindowRequested { url });
+                    } else if !allowed
+                        && g.webkit_navigation_action_is_user_gesture(action) != FALSE
+                    {
+                        p.emit(E::ExternalLinkRequested { url });
+                    }
+                    kind != 1 && allowed
                 }
             }
             ffi::POLICY_RESPONSE => {
@@ -103,10 +132,6 @@ unsafe extern "C" fn terminated(_: Ptr, _: c_int, data: Ptr) {
             page.error = Some(muxy_core::tr!("Web content process terminated").to_string());
         });
     }
-}
-
-unsafe extern "C" fn menu(_: Ptr, _: Ptr, _: Ptr, _: Ptr, _: Ptr) -> c_int {
-    TRUE
 }
 
 unsafe extern "C" fn copied(_: Ptr, value: Ptr, reply: Ptr, data: Ptr) -> c_int {
@@ -362,3 +387,161 @@ macro_rules! cancel {
 cancel!(deny, webkit_permission_request_deny);
 cancel!(file, webkit_file_chooser_request_cancel);
 cancel!(color, webkit_color_chooser_request_cancel);
+
+use polybrowser::BrowserEvent as E;
+use rune::{PopupItem, PopupMenu};
+impl WebKit {
+    fn emit(&self, e: E) {
+        let (pane, id) = (self.target.pane, self.target.id);
+        self.target.handle.update(move |d, tx| {
+            if d.pages.hosts.get(&pane).is_some_and(|p| p.id == id)
+                && let Some(c) = d.pages.controls.get(&pane)
+            {
+                if let E::LoadFinished { url } = &e
+                    && let Some(h) = c.profile.as_ref().and_then(|p| p.history().ok())
+                {
+                    let _ = h.record_visit(url, d.model.browser_title(pane));
+                }
+                super::super::event(d, pane, c.token, e, tx);
+            }
+        });
+    }
+}
+unsafe extern "C" fn changed(v: Ptr, _: Ptr, data: Ptr) {
+    if let Some(p) = engine::get(data) {
+        let g = p.g;
+        unsafe {
+            let url = text(g.webkit_web_view_get_uri(v));
+            if !url.is_empty() {
+                p.emit(E::UrlChanged { url });
+            }
+            p.emit(E::TitleChanged {
+                title: text(g.webkit_web_view_get_title(v)),
+            });
+            p.emit(E::ProgressChanged {
+                progress: g.webkit_web_view_get_estimated_load_progress(v),
+            });
+            p.emit(E::NavigationStateChanged {
+                can_go_back: g.webkit_web_view_can_go_back(v) != FALSE,
+                can_go_forward: g.webkit_web_view_can_go_forward(v) != FALSE,
+            });
+        }
+    }
+}
+
+unsafe extern "C" fn load(v: Ptr, kind: c_int, data: Ptr) {
+    let Some(p) = engine::get(data) else { return };
+    let url = unsafe { text(p.g.webkit_web_view_get_uri(v)) };
+    if kind == ffi::LOAD_STARTED {
+        p.emit(E::LoadStarted { url });
+    } else if kind == ffi::LOAD_FINISHED {
+        unsafe { changed(v, ptr::null_mut(), data) };
+        p.emit(E::LoadFinished { url });
+        if let Some(b) = &p.native {
+            let weak = std::rc::Rc::downgrade(&p);
+            let _=b.run_script("return [...document.querySelectorAll('link[rel~=icon]')].at(-1)?.href || new URL('/favicon.ico',location.href).href;", Box::new(move|result|{
+                if let Ok(s)=result && let Ok(url)=serde_json::from_str(&s) && let Some(p)=weak.upgrade(){p.emit(E::FaviconChanged{url});}
+            }));
+        }
+    }
+}
+unsafe extern "C" fn close(_: Ptr, data: Ptr) {
+    if let Some(p) = engine::get(data) {
+        p.emit(E::CloseRequested);
+    }
+}
+unsafe extern "C" fn failed(
+    _: Ptr,
+    _: c_int,
+    url: *const c_char,
+    err: *const ffi::GError,
+    data: Ptr,
+) -> c_int {
+    if let Some(p) = engine::get(data) {
+        unsafe {
+            let e = &*err;
+            if !(e.domain == p.g.webkit_network_error_quark()
+                && e.code == ffi::NETWORK_ERROR_CANCELLED
+                || e.domain == p.g.webkit_policy_error_quark()
+                    && e.code == ffi::POLICY_ERROR_INTERRUPTED)
+            {
+                p.emit(E::LoadFailed {
+                    url: text(url),
+                    error: text(e.message),
+                });
+            }
+        }
+    }
+    TRUE
+}
+
+unsafe extern "C" fn menu(_: Ptr, m: Ptr, _: Ptr, _: Ptr, data: Ptr) -> c_int {
+    if let Some(p) = engine::get(data)
+        && p.native.is_some()
+        && unsafe { p.g.webkit_context_menu_get_n_items(m) } > 0
+    {
+        let id = p.target.pane;
+        p.target.update(move |_, tx| {
+            let menu =
+                PopupMenu::new().item(PopupItem::new("inspect", muxy_core::tr!("Web Inspector")));
+            tx.popup_menu(
+                menu,
+                format!("pane-{id}"),
+                move |d: &mut super::Desktop, key, tx| {
+                    if key.is_some() {
+                        super::super::perform(
+                            d,
+                            id,
+                            super::super::Action::Key(super::super::Id::BrowserInspect),
+                            tx,
+                        );
+                    }
+                },
+            );
+        });
+    }
+    TRUE
+}
+
+unsafe extern "C" fn options(_: Ptr, m: Ptr, _: Ptr, _: Ptr, data: Ptr) -> c_int {
+    let Some(p) = engine::get(data) else {
+        return TRUE;
+    };
+    let g = p.g;
+    unsafe {
+        let items: Vec<_> = (0..g.webkit_option_menu_get_n_items(m))
+            .map(|i| {
+                let item = g.webkit_option_menu_get_item(m, i);
+                PopupItem::new(
+                    i.to_string(),
+                    text(g.webkit_option_menu_item_get_label(item)),
+                )
+                .enabled(
+                    g.webkit_option_menu_item_is_enabled(item) != FALSE
+                        && g.webkit_option_menu_item_is_group_label(item) == FALSE,
+                )
+                .checked(g.webkit_option_menu_item_is_selected(item) != FALSE)
+            })
+            .collect();
+        let id = p.target.pane;
+        let address = g.g_object_ref(m) as usize;
+        p.target.handle.update(move |_, tx| {
+            tx.popup_menu(
+                PopupMenu::new().items(items),
+                format!("pane-{id}"),
+                move |_: &mut super::Desktop, key, _| {
+                    let index = key.and_then(|i| i.parse().ok());
+                    engine::post(move || {
+                        let m = address as Ptr;
+                        if let Some(i) = index {
+                            g.webkit_option_menu_activate_item(m, i);
+                        }
+                        g.webkit_option_menu_close(m);
+                        g.g_object_unref(m);
+                    });
+                },
+            );
+        });
+    }
+    TRUE
+}

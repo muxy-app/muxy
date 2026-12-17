@@ -292,6 +292,10 @@ fn pending_terminal(mut host: El, s: &S, k: &Kit, id: PaneId, title: &str) -> El
     host
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "The split tree shares its pane builder across content types"
+)]
 fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
     let win = Win::key(cx.window_key());
     let ui = d.model.windows.get(&win);
@@ -330,47 +334,24 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
             if terminal && !d.paint.contains_key(&(win, id)) {
                 host = pending_terminal(host, &d.model, k, id, &pane.title);
             } else if !terminal && !matches!(pane.content, PaneContent::Settings) {
-                let (icon, status) = match pane.content {
-                    PaneContent::Servers => (Icon::AppWindow, tr!("Servers")),
-                    PaneContent::Browser(_) => {
-                        return pane_header::frame(
-                            d,
-                            k,
-                            cx,
-                            tab,
-                            pane,
-                            host.child(ContentState::Empty(Icon::Globe).build(
-                                k,
-                                tr!("Built-in browser is disabled"),
-                                tr!("Enable it in Settings → Browser."),
-                                None,
-                            )),
-                            animated,
-                        );
-                    }
-                    PaneContent::Webview(ref w) => {
-                        return pane_header::frame(
-                            d,
-                            k,
-                            cx,
-                            tab,
-                            pane,
-                            host.child(ContentState::Empty(Icon::Globe).build(
-                                k,
-                                tr!("Extension %@ is not loaded", &w.owner),
-                                tr!("Tab type: %@", &w.kind),
-                                None,
-                            )),
-                            animated,
-                        );
-                    }
-                    _ => (Icon::Globe, tr!("Browser")),
+                let (icon, title, hint) = match &pane.content {
+                    PaneContent::Browser(_) => (
+                        Icon::Globe,
+                        tr!("Built-in browser is disabled"),
+                        tr!("Enable it in Settings → Browser."),
+                    ),
+                    PaneContent::Webview(w) => (
+                        Icon::Puzzle,
+                        tr!("Extension %@ is not loaded", &w.owner),
+                        tr!("Tab type: %@", &w.kind),
+                    ),
+                    _ => (Icon::AppWindow, pane.title.clone().into(), tr!("Servers")),
                 };
                 host = host
                     .fill(k.c.bg_base)
                     .role("group")
                     .label(&pane.title)
-                    .child(ContentState::Empty(icon).build(k, &pane.title, status, None));
+                    .child(ContentState::Empty(icon).build(k, title, hint, None));
             }
             if terminal && let Some(bar) = d.model.find_bar(id, k) {
                 host = col()

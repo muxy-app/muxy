@@ -201,6 +201,7 @@ impl S {
         }
         let page = match id {
             None => Some(Category::About),
+            Some(Id::BrowserFocusAddress) => Some(Category::Browser),
             Some(Id::ShowServers) => Some(Category::RemoteServers),
             Some(Id::ManageExtensions) => Some(Category::Extensions),
             Some(Id::OpenKeyboardShortcuts) => Some(Category::Keyboard),

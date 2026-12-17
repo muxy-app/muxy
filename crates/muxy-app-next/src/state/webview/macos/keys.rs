@@ -175,6 +175,22 @@ impl Monitor {
                             .is_some_and(|v| v.isDescendantOf(&page))
                     })
             });
+            if browser
+                && ev.r#type() == NSEventType::LeftMouseDown
+                && ev.window(page.mtm()) == page.window()
+                && !page.isHiddenOrHasHiddenAncestor()
+                && page.mouse_inRect(
+                    page.convertPoint_fromView(ev.locationInWindow(), None),
+                    page.bounds(),
+                )
+            {
+                handle.update(move |d, tx| {
+                    crate::state::input::focus(d, id, tx);
+                    if let Some(c) = d.pages.controls.get_mut(&id) {
+                        c.clicked = Some(std::time::Instant::now());
+                    }
+                });
+            }
             if owns_key
                 && let Some(key) = key_event(ev)
                 && route(
@@ -196,7 +212,10 @@ impl Monitor {
             event.as_ptr()
         });
         let token = unsafe {
-            NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &block)?
+            NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+                NSEventMask::KeyDown | NSEventMask::LeftMouseDown,
+                &block,
+            )?
         };
         Some(Self { win, token })
     }

@@ -19,6 +19,10 @@ impl Command {
         id != Id::ShowTip || s.settings.appearance.tips_visible
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep shortcut predicates in one match"
+    )]
     pub(crate) fn available(self, s: &S, win: Win) -> bool {
         use Id as I;
         if !self.visible(s) {
@@ -27,6 +31,7 @@ impl Command {
         let Some(id) = self.shortcut else { return true };
         let project = s.command_project(win);
         let present = project.is_some_and(|p| p.status() != ProjectStatus::Missing);
+
         let available = project.is_some_and(|p| p.status() == ProjectStatus::Available);
         let tab = s.command_tab(win);
         let split = present && tab.is_some_and(|t| t.panes.len() >= 2);
@@ -56,6 +61,11 @@ impl Command {
             I::NextTab | I::PreviousTab => s.navigation_tabs().len() >= 2,
             I::NewWorktree | I::SwitchWorktree | I::ToggleWorktrees => {
                 s.can_manage_worktrees(id == I::ToggleWorktrees)
+            }
+            I::Find | I::FindNext | I::FindPrevious
+                if s.browser_enabled() && matches!(content(), Some(PaneContent::Browser(_))) =>
+            {
+                true
             }
             I::Find
             | I::FindNext

@@ -250,9 +250,17 @@ impl S {
 
     pub(super) fn window_title(&self) -> String {
         let project = self.state.current_project().map_or("", |p| p.name.trim());
-        let tab = self
-            .main_tab()
-            .map_or("", |t| t.title(self.state.shown_pane(t)).trim());
+        let tab = self.main_tab().map_or("", |t| {
+            let shown = self.state.shown_pane(t);
+            t.custom_title
+                .as_deref()
+                .or_else(|| {
+                    t.displayed_pane(shown)
+                        .and_then(|p| self.browser_title(p.id))
+                })
+                .unwrap_or_else(|| t.title(shown))
+                .trim()
+        });
         match (tab, project) {
             ("", "") => muxy_core::release::Channel::current().app_name().to_owned(),
             (tab, "") => tab.to_owned(),

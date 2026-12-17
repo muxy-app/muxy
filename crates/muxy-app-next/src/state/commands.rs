@@ -61,6 +61,10 @@ impl S {
             .map(ToString::to_string)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Shortcut dispatch shares one availability check"
+    )]
     pub(super) fn command(&mut self, win: Win, command: Command, out: &mut Effects) -> Changed {
         if self.windows.get(&win).is_none_or(|ui| {
             ui.hides_overlay_webviews() || ui.overlay.is_some() && !command.during_tour()
@@ -84,6 +88,16 @@ impl S {
                 Some(Id::ShowTip) => self.show_tip(out),
                 Some(Id::NewBrowserTab) => {
                     self.browser_tab(None, out);
+                }
+                #[cfg(not(windows))]
+                Some(key)
+                    if let Some(id) = self.active(win)
+                        && self.state.browser(id).is_some()
+                        && self.browser_enabled()
+                        && (key.name().starts_with("browser.")
+                            || matches!(key, Id::Find | Id::FindNext | Id::FindPrevious)) =>
+                {
+                    out.push(Effect::Page(id, super::webview::Action::Key(key)));
                 }
                 Some(Id::NewWorktree) => {
                     if let Some(id) = self.current_parent() {

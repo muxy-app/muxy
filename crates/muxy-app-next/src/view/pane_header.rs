@@ -35,10 +35,11 @@ pub(super) fn frame(
         PaneContent::Browser(_) => tr!("Browser"),
         PaneContent::Webview(_) => tr!("Extension"),
     };
-    let name = if pane.title.is_empty() || pane.title == kind {
+    let title = d.model.browser_title(id).unwrap_or(&pane.title);
+    let name = if title.is_empty() || title == kind {
         kind
     } else {
-        tr!("%@: %@", kind.as_ref(), &pane.title)
+        tr!("%@: %@", kind.as_ref(), title)
     };
     let mut frame = col()
         .key(format!("frame-{id}"))

@@ -46,11 +46,15 @@ fn host(slot: &NativeView) -> Result<&NSView, String> {
 
 fn open_browser(
     d: &Desktop,
+    id: PaneId,
     pane: &browser::BrowserPane,
     slot: &NativeView,
 ) -> Result<Native, String> {
     let profile = super::profile(d, pane)?;
+    let handle = d.runner.handle.clone().ok_or("Missing app handle")?;
+    let token = d.pages.controls[&id].token;
     let mut builder = Browser::builder()
+        .on_event(move |event| handle.update(move |d, tx| super::event(d, id, token, event, tx)))
         .engine(Engine::WebKit)
         .profile(&profile)
         .devtools(true)
@@ -117,7 +121,12 @@ pub(crate) fn attach(d: &mut Desktop, tx: &mut Tx) -> bool {
             continue;
         }
         if let Ok(Some(native)) = &page.native {
-            if d.model.active(win) == Some(id)
+            if !d
+                .pages
+                .controls
+                .get(&id)
+                .is_some_and(|c| c.editing || c.finding)
+                && d.model.active(win) == Some(id)
                 && d.model
                     .windows
                     .get(&win)
@@ -138,7 +147,7 @@ pub(crate) fn attach(d: &mut Desktop, tx: &mut Tx) -> bool {
         }
         let slot = &page.slot;
         let native = match d.model.state.pane(id).map(|p| &p.content) {
-            Some(PaneContent::Browser(b)) => open_browser(d, b, slot),
+            Some(PaneContent::Browser(b)) => open_browser(d, id, b, slot),
             Some(PaneContent::Webview(w)) => extension::open(d, id, w, slot),
             _ => continue,
         };
@@ -227,6 +236,9 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut conten
             .native_view(&page.slot)
             .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
                 if d.model.windows.get(&win).and_then(WindowUi::focused_pane) == Some(id) {
+                    if super::toolbar::initial_focus(d, id, tx) {
+                        return;
+                    }
                     tx.focus(format!("pane-{id}"), false);
                     if !rune::is_headless() && matches!(d.runner.clock, Clock::Running(_)) {
                         d.pages.waiting.insert(id, (win, tx.clock()));
@@ -246,4 +258,53 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut conten
         }
     }
     content
+}
+
+impl Page {
+    pub(super) fn with_browser(
+        &self,
+        f: impl FnOnce(&Browser) -> polybrowser::Result<()> + Send + 'static,
+    ) -> Result<(), String> {
+        let b = self
+            .native
+            .as_ref()
+            .map_err(Clone::clone)?
+            .as_ref()
+            .and_then(|n| n.browser.as_ref())
+            .ok_or("browser engine unavailable")?;
+        f(b).map_err(|e| e.to_string())
+    }
+
+    pub(super) fn action(&self, key: Option<super::Id>, zoom: f64) -> Result<(), String> {
+        use super::Id::{BrowserBack, BrowserForward, BrowserInspect, BrowserReload, Find};
+        self.with_browser(move |b| match key {
+            Some(BrowserReload) => b.reload(),
+            Some(BrowserBack) => b.go_back(),
+            Some(BrowserForward) => b.go_forward(),
+            Some(BrowserInspect) if b.is_devtools_open() => b.close_devtools(),
+            Some(BrowserInspect) => b.open_devtools(),
+            Some(Find) => b.clear_find(),
+            None => b.stop(),
+            _ => b.set_zoom(zoom),
+        })
+    }
+}
+use objc2_app_kit::NSWorkspace;
+use objc2_foundation::{NSString, NSURL};
+pub(super) fn installed_browsers() -> Vec<(String, std::path::PathBuf)> {
+    let Some(page) = NSURL::URLWithString(&NSString::from_str("https://example.com")) else {
+        return Vec::new();
+    };
+    let mut found: Vec<_> = NSWorkspace::sharedWorkspace()
+        .URLsForApplicationsToOpenURL(&page)
+        .iter()
+        .filter_map(|app| {
+            let path = std::path::PathBuf::from(app.path()?.to_string());
+            let name = path.file_stem()?.to_string_lossy().into_owned();
+            Some((name, path))
+        })
+        .collect();
+    found.sort_by_key(|(name, _)| name.to_lowercase());
+    found.dedup_by(|a, b| a.0 == b.0);
+    found
 }

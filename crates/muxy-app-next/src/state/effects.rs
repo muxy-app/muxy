@@ -479,6 +479,8 @@ impl Runner {
             Effect::OpenWindow(id) => {
                 crate::view::tab_window::open(model, id, self.handle.clone(), tx);
             }
+            #[cfg(not(windows))]
+            Effect::Page(..) => {}
             Effect::Profile(..)
             | Effect::Rows(..)
             | Effect::Focus(..)
@@ -584,6 +586,12 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             && win == Win::key(tx.window_key())
         {
             tx.focus(format!("pane-{id}"), false);
+        }
+        #[cfg(not(windows))]
+        if let Effect::Page(id, action) = effect {
+            super::webview::perform(d, id, action, tx);
+            redraw = true;
+            continue;
         }
         if let Effect::Profile(id, delete) = effect {
             super::preferences::browser::clear(d, tx, &mut effects, id, delete);

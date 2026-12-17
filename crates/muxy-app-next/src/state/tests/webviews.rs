@@ -6,6 +6,7 @@ use rune::{Env, Key, Mods};
 
 fn show(s: AppState) -> Headless {
     let mut h = ready(s, &[42]).into_headless((960.0, 620.0), Env::default());
+    h.rt.state.model.settings.browser.home_page = "https://example.test/".into();
     h.rt.window_focus(true);
     settle(&mut h);
     h

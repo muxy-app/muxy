@@ -6,13 +6,17 @@ use muxy_app_core::browser::{
 use polybrowser::{Profile, ProfileManager};
 use serde_json::{Value, json};
 
+#[cfg_attr(
+    windows,
+    allow(dead_code, reason = "Windows restores browser placeholders only")
+)]
 #[derive(Default)]
 pub(crate) struct Info {
     pub(crate) title: String,
     pub(crate) icon: Option<rune::Pixels>,
     pub(super) history: [bool; 2],
-    pub(super) child: bool,
     pub(super) focus: bool,
+    pub(super) child: bool,
 }
 
 impl S {

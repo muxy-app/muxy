@@ -24,7 +24,19 @@ mod assets;
 #[path = "../../../muxy-ui/src/webview/rules.rs"]
 mod rules;
 
+mod toolbar;
+use super::{Then, messages::change, transact};
+use muxy_core::shortcuts::ShortcutId as Id;
+use polybrowser::BrowserEvent;
 use std::collections::HashMap;
+use toolbar::Controls;
+
+#[derive(Clone, Copy)]
+pub(super) enum Action {
+    Key(Id),
+    Load,
+    Stop,
+}
 
 use super::{Msg, S, Win, window::WindowUi};
 use crate::desktop::{Desktop, dispatch};
@@ -41,19 +53,13 @@ pub(crate) struct Pages {
     hosts: HashMap<PaneId, Page>,
     #[cfg(target_os = "macos")]
     waiting: HashMap<PaneId, (Win, f64)>,
-    addresses: HashMap<PaneId, TextEdit>,
+    controls: HashMap<PaneId, Controls>,
 }
 
 fn profile(d: &Desktop, pane: &browser::BrowserPane) -> Result<polybrowser::Profile, String> {
-    let profiles =
-        polybrowser::ProfileManager::open_at(d.runner.state_path.with_file_name("browser"))
-            .map_err(|e| e.to_string())?;
-    pane.profile
-        .iter()
-        .chain([&d.model.settings.browser.default_profile])
-        .find_map(|name| profiles.get(name.parse().ok()?).ok())
-        .map_or_else(|| profiles.get_or_create("Default"), Ok)
-        .map_err(|e| e.to_string())
+    d.model
+        .profile(pane.profile.as_deref())
+        .or_else(|_| d.model.profile(None))
 }
 
 fn source(
@@ -95,9 +101,8 @@ fn mount(d: &mut Desktop, id: PaneId, background: rune::Color) {
         return;
     };
     if let PaneContent::Browser(b) = &pane.content {
-        d.pages
-            .addresses
-            .insert(id, TextEdit::new(b.url.as_deref().unwrap_or_default()));
+        let controls = Controls::new(d, b);
+        d.pages.controls.insert(id, controls);
     }
     d.pages.hosts.insert(id, Page::new(d, id, background));
 }
@@ -133,41 +138,17 @@ impl Pages {
 
     pub(super) fn prune(&mut self, s: &S) {
         self.hosts.retain(|&id, _| available(s, id));
-        self.addresses.retain(|id, _| self.hosts.contains_key(id));
+        self.controls.retain(|id, c| {
+            if !self.hosts.contains_key(id) {
+                return false;
+            }
+            if s.state.browser(*id).is_some_and(|b| b.profile != c.saved) {
+                self.hosts.remove(id);
+                return false;
+            }
+            true
+        });
     }
-}
-
-fn submit(d: &mut Desktop, id: PaneId, tx: &mut Tx) {
-    let Some(address) = d.pages.addresses.get_mut(&id) else {
-        return;
-    };
-    let Some(url) = browser::resolve_input(&address.text, d.model.settings.browser.search_engine)
-        .filter(|url| browser::engine_loads(url))
-    else {
-        return;
-    };
-    let Some(page) = d.pages.hosts.get(&id) else {
-        return;
-    };
-    if let Err(error) = page.load(&url) {
-        dispatch(
-            d,
-            Msg::EditFailed(super::messages::EditError::Change(error)),
-            tx,
-        );
-        return;
-    }
-    *address = TextEdit::new(&url);
-    tx.focus(format!("pane-{id}"), false);
-    dispatch(
-        d,
-        super::messages::change(move |_, out| {
-            super::transact(out, super::Then::Changed, move |s| {
-                s.set_browser_url(id, Some(url)).map(drop)
-            });
-        }),
-        tx,
-    );
 }
 
 pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) -> El {
@@ -199,32 +180,197 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
             None,
         ));
     }
-    if let Some(edit) = d.pages.addresses.get(&id) {
-        let m = k.ext::<Metrics>();
-        let field = TextInput::new(format!("address-{id}"), edit, move |d: &mut Desktop| {
-            d.pages
-                .addresses
-                .entry(id)
-                .or_insert_with(|| TextEdit::new(""))
-        })
-        .label(tr!("Search or enter address"))
-        .placeholder(tr!("Search or enter address"))
-        .on_submit(move |d, tx| submit(d, id, tx))
-        .build(k);
-        body = body
-            .key_context("Browser")
-            .child(
-                row()
-                    .w_full()
-                    .h(m.control_large() + m.space_4())
-                    .px(m.space_6())
-                    .items_center()
-                    .fill(k.ext::<Colors>().surface)
-                    .border_sides([0., 0., m.stroke(), 0.], k.c.border_base)
-                    .child(field.grow(1.0).min_w(0.0)),
-            )
-            .child(rune::el().h(m.space_2()));
+    let controls = d.pages.controls.get(&id);
+    if let Some(c) = controls {
+        body = toolbar::build(body, d, id, c, k);
     }
     content = surface(d, page, id, win, content);
-    body.child(content.min_h(0.0).flex_basis(0.0).grow(1.0))
+    let body = body.child(content.min_h(0.0).flex_basis(0.0).grow(1.0));
+    if let Some(c) = controls {
+        return toolbar::cover(body, d, id, c, k);
+    }
+    body
+}
+
+fn save(d: &mut Desktop, id: PaneId, url: String, tx: &mut Tx) {
+    if d.model
+        .state
+        .browser(id)
+        .and_then(|b| b.url.as_deref())
+        .unwrap_or_default()
+        != url
+    {
+        dispatch(
+            d,
+            change(move |_, out| {
+                transact(out, Then::Changed, move |s| {
+                    s.set_browser_url(id, Some(url)).map(drop)
+                });
+            }),
+            tx,
+        );
+    }
+}
+
+fn current(d: &Desktop, id: PaneId, token: u64) -> bool {
+    d.pages.controls.get(&id).is_some_and(|c| c.token == token)
+}
+
+fn event(d: &mut Desktop, id: PaneId, token: u64, event: BrowserEvent, tx: &mut Tx) {
+    use BrowserEvent as E;
+    let Some(c) = d.pages.controls.get_mut(&id).filter(|c| c.token == token) else {
+        return;
+    };
+    let info = d.model.browsers.entry(id).or_default();
+    match event {
+        E::LoadStarted { .. } => {
+            info.title.clear();
+            info.icon = None;
+            c.loads += 1;
+            c.loading = true;
+            c.error = None;
+            c.picking = false;
+        }
+        E::LoadFinished { .. } => {
+            c.loading = false;
+            c.progress = 1.;
+        }
+        E::LoadFailed { url, error } => {
+            c.loading = false;
+            c.error = Some((url, error));
+        }
+        E::ProgressChanged { progress } => c.progress = progress,
+        E::UrlChanged { url } => {
+            let url = if browser::is_blank(&url) {
+                String::new()
+            } else {
+                url
+            };
+            if !c.editing {
+                c.address = TextEdit::new(&url);
+            }
+            save(d, id, url, tx);
+        }
+        E::TitleChanged { title } => {
+            info.title = title;
+            if d.model.active(Win::Main) == Some(id) {
+                tx.set_title(d.model.window_title());
+            }
+        }
+        E::NavigationStateChanged {
+            can_go_back,
+            can_go_forward,
+        } => info.history = [can_go_back, can_go_forward],
+        E::NewWindowRequested { url } if browser::engine_loads(&url) => {
+            let Some(p) = d.model.state.pane_project(id).map(|p| p.id) else {
+                return;
+            };
+            let pane = browser::BrowserPane::new(
+                Some(url),
+                c.profile.as_ref().map(|p| p.id().to_string()),
+            );
+            dispatch(
+                d,
+                change(move |_, out| {
+                    out.push(super::Effect::edit(move |s| {
+                        let (_, new) = s.open_browser(p, pane, true)?;
+                        Ok(Then::Browser(new, false, true))
+                    }));
+                }),
+                tx,
+            );
+        }
+        E::CloseRequested if info.child => dispatch(
+            d,
+            change(move |_, out| transact(out, Then::Changed, move |s| s.close_pane(id))),
+            tx,
+        ),
+        E::ExternalLinkRequested { url }
+            if c.clicked.is_some_and(|when| when.elapsed().as_secs() < 2) =>
+        {
+            let _ = tx.open_url(&url);
+        }
+        E::FaviconChanged { url } => {
+            let loads = c.loads;
+            if let Some(result) = muxy_desktop_core::favicon::submit(url)
+                && let Some(h) = d.runner.handle.clone()
+            {
+                std::thread::spawn(move || {
+                    if let Ok(Some(image)) = result.recv_blocking() {
+                        h.update(move |d, _| {
+                            if current(d, id, token) && d.pages.controls[&id].loads == loads {
+                                d.model.browsers.entry(id).or_default().icon =
+                                    Some(rune::Pixels::from_rgba(
+                                        image.width(),
+                                        image.height(),
+                                        image.into_raw(),
+                                    ));
+                            }
+                        });
+                    }
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn perform(d: &mut Desktop, id: PaneId, action: Action, tx: &mut Tx) {
+    let Some(c) = d.pages.controls.get_mut(&id) else {
+        return;
+    };
+    let Some(page) = d.pages.hosts.get(&id) else {
+        return;
+    };
+    let url = d
+        .model
+        .state
+        .browser(id)
+        .and_then(|b| b.url.as_deref())
+        .unwrap_or_default();
+    let result = match action {
+        Action::Load => {
+            c.address = TextEdit::new(url);
+            page.load(if url.is_empty() { browser::BLANK } else { url })
+        }
+        Action::Stop => page.action(None, c.zoom),
+        Action::Key(key) => {
+            match key {
+                Id::BrowserFocusAddress => return toolbar::focus(tx, id),
+                Id::BrowserZoomIn => c.zoom = browser::zoom_in(c.zoom),
+                Id::BrowserZoomOut => c.zoom = browser::zoom_out(c.zoom),
+                Id::BrowserZoomReset => c.zoom = 1.,
+                Id::BrowserCopyUrl => {
+                    if !url.is_empty() {
+                        tx.copy(url.to_string());
+                    }
+                    return;
+                }
+                Id::BrowserOpenExternally => {
+                    if !url.is_empty() {
+                        let _ = tx.open_url(url);
+                    }
+                    return;
+                }
+                Id::Find => {
+                    c.finding = true;
+                    tx.focus_when_shown(format!("find-page-{id}"), false);
+                    return;
+                }
+                Id::FindNext | Id::FindPrevious => {
+                    return toolbar::find(
+                        d,
+                        id,
+                        muxy_ui_next::FindEvent::Step(key == Id::FindPrevious),
+                        tx,
+                    );
+                }
+                _ => {}
+            }
+            page.action(Some(key), c.zoom)
+        }
+    };
+    if let Err(e) = result {
+        dispatch(d, Msg::EditFailed(super::EditError::Change(e)), tx);
+    }
 }

@@ -622,6 +622,10 @@ impl S {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "All save continuations run after the same atomic state change"
+)]
 fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Changed {
     if matches!(then, Then::SaveOnly) {
         return Changed::None;
@@ -655,6 +659,10 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
         }
         Then::BrowserReply(call, id) => {
             s.sync_visible(out);
+            #[cfg(not(windows))]
+            if call.request.verb == "browser.navigate" {
+                out.push(Effect::Page(id, webview::Action::Load));
+            }
             if call.request.verb == "browser.open" {
                 out.push(Effect::shown(call, id));
             } else {

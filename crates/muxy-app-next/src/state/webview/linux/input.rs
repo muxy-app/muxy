@@ -74,6 +74,9 @@ pub(super) fn bind(host: El, id: PaneId) -> El {
                 if !focus(d, id, tx) {
                     return;
                 }
+                if let Some(c) = d.pages.controls.get_mut(&id) {
+                    c.clicked = Some(std::time::Instant::now());
+                }
                 p.press_mods()
             } else {
                 tx.mods()

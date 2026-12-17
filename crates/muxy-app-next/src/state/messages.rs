@@ -165,6 +165,8 @@ pub(super) type FileJob =
 
 pub(super) enum Effect {
     PrepareAgent(super::preferences::agent::Request),
+    #[cfg(not(windows))]
+    Page(PaneId, super::webview::Action),
     Profile(polybrowser::ProfileId, bool),
     Remote(Epoch, String),
     Manage(super::remotes::Job),

@@ -55,7 +55,7 @@ unsafe extern "C" fn run(data: gpointer) -> c_int {
     FALSE
 }
 
-fn post(job: impl FnOnce() + Send + 'static) {
+pub(super) fn post(job: impl FnOnce() + Send + 'static) {
     if let Some(g) = ffi::loaded() {
         let job: Job = Box::new(job);
         unsafe {
@@ -114,7 +114,8 @@ pub(super) struct WebKit {
     pub(super) worker: Option<WorkerPool>,
     pub(super) pending: RefCell<HashMap<usize, gpointer>>,
     pub(super) token: String,
-    native: Option<polybrowser::webkitgtk::NativeView>,
+    pub(super) zoom: Cell<f64>,
+    pub(super) native: Option<polybrowser::webkitgtk::NativeView>,
     context: Rc<Context>,
 }
 
@@ -236,6 +237,7 @@ impl WebKit {
                 worker,
                 pending: RefCell::default(),
                 token,
+                zoom: Cell::new(1.),
                 native: None,
                 context,
             };
@@ -288,7 +290,7 @@ impl WebKit {
             let logical = |n: u32| c_int::try_from(n.div_ceil(unit)).unwrap_or(1);
             g.gtk_widget_set_size_request(self.view, logical(size.0), logical(size.1));
             g.gtk_window_resize(self.window, logical(size.0), logical(size.1));
-            g.webkit_web_view_set_zoom_level(self.view, factor);
+            g.webkit_web_view_set_zoom_level(self.view, factor * self.zoom.get());
         }
     }
 }

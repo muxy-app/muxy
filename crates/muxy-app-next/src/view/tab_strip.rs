@@ -193,6 +193,10 @@ fn interactive_cell(id: TabId, title: &str, width: f32, selected: bool) -> El {
         .on_middle_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx))
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Cell rendering and memo dependencies stay together"
+)]
 fn cell_view(
     s: &S,
     k: &Kit,
@@ -233,8 +237,12 @@ fn cell_view(
         k.c.danger.fg,
         k.c.warning.fg,
     ];
+    let favicon = pane
+        .and_then(|p| s.browsers.get(&p.id))
+        .and_then(|i| i.icon.as_ref())
+        .filter(|_| !tab.pinned);
     let version = (
-        title,
+        (title, favicon.map(rune::Pixels::signature)),
         color,
         width.to_bits(),
         m.multiplier().to_bits(),
@@ -254,7 +262,16 @@ fn cell_view(
         };
         let (icon, tint) = symbol(k, tab, agent, bell, content, ink);
         let mut glyph = hint.map_or_else(
-            || badge.glyph(icon.glyph(m.icon_md(), tint), k, cx),
+            || {
+                badge.glyph(
+                    favicon.map_or_else(
+                        || icon.glyph(m.icon_md(), tint),
+                        |p| el().size(m.icon_md(), m.icon_md()).pixels(p),
+                    ),
+                    k,
+                    cx,
+                )
+            },
             |label| muxy_ui_next::shortcut_badge(k, label, m.icon_md()),
         );
         if compact && !tab.pinned {

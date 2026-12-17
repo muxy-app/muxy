@@ -54,7 +54,12 @@ impl S {
     }
 
     pub(crate) fn history_step(&self, forward: bool) -> Option<Step> {
-        self.history.step(forward, false, self.location(), |mut l| {
+        let page = self
+            .active(self.foreground)
+            .and_then(|id| self.browsers.get(&id))
+            .is_some_and(|p| p.history[usize::from(forward)])
+            && self.browser_enabled();
+        self.history.step(forward, page, self.location(), |mut l| {
             let p = self.state.project(l.project)?;
             if p.status() != ProjectStatus::Available
                 || !self.state.is_listed(p)
@@ -73,6 +78,17 @@ impl S {
     }
 
     pub(super) fn go(&self, forward: bool, out: &mut Effects) {
+        #[cfg(not(windows))]
+        if matches!(self.history_step(forward), Some(Step::Page))
+            && let Some(id) = self.active(self.foreground)
+        {
+            let key = if forward {
+                Id::BrowserForward
+            } else {
+                Id::BrowserBack
+            };
+            return out.push(Effect::Page(id, super::webview::Action::Key(key)));
+        }
         if let Some(Step::Location(index, target)) = self.history_step(forward) {
             let pane = self
                 .state

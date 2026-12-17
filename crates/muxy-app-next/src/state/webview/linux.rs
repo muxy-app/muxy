@@ -161,7 +161,7 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, content: E
                     v.show(true);
                     v.focus(active);
                 });
-                if active {
+                if active && !super::toolbar::initial_focus(d, id, tx) {
                     tx.focus(format!("pane-{id}"), false);
                 }
             }
@@ -194,5 +194,53 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, content: E
         content.inert()
     } else {
         input::bind(content, id)
+    }
+}
+
+impl Page {
+    pub(super) fn with_browser(
+        &self,
+        f: impl FnOnce(&polybrowser::webkitgtk::NativeView) -> polybrowser::Result<()> + Send + 'static,
+    ) -> Result<(), String> {
+        if !self.live {
+            return Err("browser engine unavailable".into());
+        }
+        self.send(move |p| {
+            if let Some(b) = &p.native {
+                let _ = f(b);
+            }
+        });
+        Ok(())
+    }
+    pub(super) fn action(&self, key: Option<super::Id>, zoom: f64) -> Result<(), String> {
+        use super::Id::{BrowserBack, BrowserForward, BrowserInspect, BrowserReload, Find};
+        if !self.live {
+            return Err("browser engine unavailable".into());
+        }
+        self.send(move |p| unsafe {
+            let (g, v) = (p.g, p.view);
+            match key {
+                Some(BrowserReload) => g.webkit_web_view_reload(v),
+                Some(BrowserBack) => g.webkit_web_view_go_back(v),
+                Some(BrowserForward) => g.webkit_web_view_go_forward(v),
+                Some(BrowserInspect) => {
+                    g.webkit_web_inspector_show(g.webkit_web_view_get_inspector(v))
+                }
+                Some(Find) => {
+                    if let Some(b) = &p.native {
+                        let _ = b.run_script(
+                            "window.getSelection()?.removeAllRanges()",
+                            Box::new(|_| {}),
+                        );
+                    }
+                }
+                None => g.webkit_web_view_stop_loading(v),
+                _ => {
+                    p.zoom.set(zoom);
+                    g.webkit_web_view_set_zoom_level(v, p.factor.get() * zoom);
+                }
+            }
+        });
+        Ok(())
     }
 }
