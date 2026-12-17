@@ -1,18 +1,16 @@
-use super::Cow;
 use super::{
-    Button, Cx, Desktop, El, Icon, Kit, MenuTarget, Metrics, Msg, OverlayStack, S, ServerId,
-    ServerStatus, Text, Tx, col, dispatch, menus, row, tr,
+    Button, Cx, Desktop, El, Icon, Kit, MenuTarget, Metrics, Msg, OverlayStack, S, ServerStatus,
+    Text, Tx, col, dispatch, menus, row, tr,
 };
 use crate::state::{
     messages::ServerCmd, remotes::Action as A, sidebar::Scope, tabs::TabCmd, window::Win,
 };
 use MenuTarget::Remote;
-use ServerCmd::{Connect, Disconnect, Reconnect};
+use ServerCmd::{Connect, Disconnect};
 use muxy_ui_next::{
     ButtonKind::Secondary, Placement, Popover, State, checkbox, checkbox_state, theme::Colors,
 };
 use rune::{el, text};
-type Command = fn(ServerId) -> ServerCmd;
 
 fn caption(k: &Kit, label: impl Into<String>) -> El {
     text(label.into()).font(k.caption()).color(k.c.text_muted)
@@ -109,17 +107,6 @@ fn panel(k: &Kit) -> El {
         .radius(k.radius.lg)
 }
 impl S {
-    fn offline(&self, ids: &[ServerId]) -> bool {
-        ids.iter()
-            .any(|&id| self.server_status(id) == ServerStatus::Disconnected)
-    }
-    pub(super) fn connect_choice(&self, ids: &[ServerId]) -> (Cow<'static, str>, Command) {
-        if self.offline(ids) {
-            (tr!("Connect"), Connect)
-        } else {
-            (tr!("Reconnect"), Reconnect)
-        }
-    }
     fn selection_bar(&self, k: &Kit, count: usize) -> El {
         let m = k.ext::<Metrics>();
         let ids = &self.sidebar.selection;
@@ -135,7 +122,10 @@ impl S {
             .child(tick_box);
         let card = panel(k).px(m.space_12()).py(m.space_6());
         let Some(&first) = ids.first() else {
-            let label = text(all).font(k.ty.body).color(k.c.text_muted);
+            let label = text(all)
+                .font(k.ty.body)
+                .color(k.c.text_muted)
+                .ml(m.space_4());
             return card.child(bar.child(label.on_press(tick)));
         };
         let button = |label| Button::new(Secondary, label);
@@ -151,12 +141,11 @@ impl S {
                 .on_press(run(A::Batch(ids.clone(), cmd)))
         };
         let active = ids.iter().any(|&id| self.can_disconnect(id));
-        let group = button(tr!("Move to Group…")).build(k);
+        let group = button(tr!("Move to Group…")).build(k).key("move-servers");
         let remove = button(tr!("Remove…")).build(k);
+        let count = text(tr!("%lld selected", ids.len())).font(Metrics::semibold(k.ty.body));
         let bar = bar.children([
-            text(tr!("%lld selected", ids.len()))
-                .font(k.ty.body)
-                .grow(1.),
+            count.color(k.c.text_base).ml(m.space_4()).grow(1.),
             act(tr!("Connect"), Connect, self.offline(ids)),
             act(tr!("Disconnect"), Disconnect, active),
             group.on_press(more(Remote(first, Scope::Move))),
@@ -193,7 +182,7 @@ impl S {
                 list.push_child(rows.gap(m.space_1()));
             } else {
                 let all: Vec<_> = self.members(first.group.as_deref()).map(|e| e.id).collect();
-                let (label, cmd) = self.connect_choice(&all);
+                let (_, label, cmd) = self.connect_choice(&all);
                 let connect = Button::new(Secondary, label)
                     .build(k)
                     .on_press(run(A::Batch(all, cmd)));

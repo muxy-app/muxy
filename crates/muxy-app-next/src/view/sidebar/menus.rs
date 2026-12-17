@@ -229,7 +229,7 @@ impl Actions<'_> {
                     _ => return self.server(id),
                 };
                 let batch = |cmd| Run(Remote::Batch(ids.clone(), cmd));
-                let (label, cmd) = s.connect_choice(&ids);
+                let (_, label, cmd) = s.connect_choice(&ids);
                 items.push(self.row(label, batch(cmd)));
                 items.push(self.row(tr!("Disconnect"), batch(ServerCmd::Disconnect)));
                 if scope == Scope::Group
@@ -286,15 +286,15 @@ impl Actions<'_> {
         let (active, _) = s.server_controls(id);
         let control = active && status == Connected;
         let local = id.is_local();
-        let mut add = self.item(tr!("Add Project…"), Sidebar(A::Folder(id)));
-        if !local {
-            add.shortcut = None;
+        let mut rows = Vec::new();
+        for (key, label, msg) in S::server_links(id) {
+            let mut item = self.item(label, msg);
+            if !local && key == "add-project" {
+                item.shortcut = None;
+            }
+            rows.push(Item(item));
         }
-        let mut rows = vec![
-            self.row(tr!("New Tab"), Msg::Tab(Win::Main, TabCmd::Home(id, None))),
-            Item(add),
-            Separator,
-        ];
+        rows.push(Separator);
         let offline = status == Disconnected;
         if local && matches!(status, Disconnected | Connecting) {
             let mut item = self.item(tr!("Connect"), Msg::Server(ServerCmd::Connect(id)));

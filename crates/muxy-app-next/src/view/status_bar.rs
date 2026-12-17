@@ -381,7 +381,6 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) 
             .child(line(&name, k.c.text_base).grow(1.0).shrink())
             .child(line(&status.label(), ink)),
     );
-    let (active, update) = s.server_controls(id);
     if let Some(v) = s.server_version(id) {
         body.push_child(line(&tr!("Muxy %@", v), k.c.text_muted));
         if let Some(note) = s.update_note(id) {
@@ -404,66 +403,49 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) 
     Popover::above_status(k, height)
         .child(Popover::header(k, &title).child(close))
         .child(body.child(line(&note, k.c.text_muted).mr(m.space_4())))
-        .child(server_actions(s, k, id, status, active, update))
+        .child(server_actions(s, k, id, status))
 }
 
-fn server_actions(
-    s: &S,
-    k: &Kit,
-    id: ServerId,
-    status: ServerStatus,
-    active: bool,
-    update: bool,
-) -> El {
-    let action = |key: &str, title: Cow<'static, str>, enabled, cmd: fn(ServerId) -> Msg| {
-        Button::new(ButtonKind::Secondary, title)
-            .state(if enabled {
-                State::Rest
-            } else {
-                State::Disabled
-            })
-            .build(k)
+fn server_actions(s: &S, k: &Kit, id: ServerId, status: ServerStatus) -> El {
+    use crate::state::remotes::Action::Offer;
+    use ServerStatus::{Connected, Connecting, Disconnected};
+    let (active, update) = s.server_controls(id);
+    let enabled = active && matches!(status, Disconnected | Connected);
+    let state = if enabled {
+        State::Rest
+    } else {
+        State::Disabled
+    };
+    let action = |key: &str, title, cmd: fn(ServerId) -> Msg| {
+        let button = Button::new(ButtonKind::Secondary, title)
+            .state(state)
+            .build(k);
+        button
             .key(key)
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 d.model.windows.entry(Win::Main).or_default().server_popup = None;
                 dispatch(d, cmd(id), tx);
             })
     };
-    let mut buttons = Popover::footer(k);
-    if matches!(
-        status,
-        ServerStatus::Disconnected | ServerStatus::Connecting
-    ) {
-        return buttons.child(action(
-            "connect-server",
-            tr!("Connect"),
-            active && status == ServerStatus::Disconnected,
-            |i| Msg::Server(ServerCmd::Connect(i)),
-        ));
+    let mut bar = Popover::footer(k);
+    if matches!(status, Disconnected | Connecting) {
+        let connect = |i| Msg::Server(ServerCmd::Connect(i));
+        return bar.child(action("connect-server", tr!("Connect"), connect));
     }
-    let ready = active && status == ServerStatus::Connected;
     if s.settings.server(id).is_none_or(|e| e.paired.is_none()) {
         if update {
-            buttons.push_child(action(
-                "update-project-server",
-                tr!("Update Muxy…"),
-                ready,
-                |id| Msg::Remote(crate::state::remotes::Action::Offer(id)),
-            ));
+            let offer = |i| Msg::Remote(Offer(i));
+            bar.push_child(action("update-project-server", tr!("Update Muxy…"), offer));
         }
-        buttons.push_child(action(
+        let restart = |i| Msg::Sidebar(Action::ConfirmServer(i, true));
+        bar.push_child(action(
             "restart-project-server",
             tr!("Restart server…"),
-            ready,
-            |i| Msg::Sidebar(Action::ConfirmServer(i, true)),
+            restart,
         ));
     }
-    buttons.child(action(
-        "stop-project-server",
-        tr!("Stop server…"),
-        ready,
-        |i| Msg::Sidebar(Action::ConfirmServer(i, false)),
-    ))
+    let stop = |i| Msg::Sidebar(Action::ConfirmServer(i, false));
+    bar.child(action("stop-project-server", tr!("Stop server…"), stop))
 }
 
 fn git(mut left: El, s: &S, k: &Kit) -> El {

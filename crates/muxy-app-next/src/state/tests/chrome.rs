@@ -103,7 +103,7 @@ fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
     let names = |h: &Headless, id: ServerId| {
         let s = &h.rt.state.model;
         let server = s.settings.server(id).map_or("Server", |e| &e.name);
-        let value = format!("{server} · ");
+        let value = format!("{server} · {}", s.server_status(id).label());
         h.rt.accessibility_tree().nodes.iter().any(|(_, n)| {
             n.author_id() == Some("project-connection-status")
                 && n.label().is_some_and(|label| label.starts_with(&value))

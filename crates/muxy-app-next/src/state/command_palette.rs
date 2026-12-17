@@ -176,11 +176,7 @@ impl Page {
             }
             Self::Server(id) => {
                 s.settings.server(id)?;
-                match key {
-                    "new-tab" => Msg::Tab(Win::Main, TabCmd::Home(id, None)),
-                    "add-project" => Msg::Sidebar(Action::Folder(id)),
-                    _ => s.remote_commands(id).into_iter().find(|r| r.0 == key)?.2,
-                }
+                s.server_items(id).find(|r| r.0 == key)?.2
             }
         };
         Some(Choice::Run(Box::new(msg)))
@@ -292,41 +288,49 @@ fn servers(s: &S) -> Vec<PickerRow> {
     rows
 }
 
+type ServerAction = (&'static str, Cow<'static, str>, Msg);
 fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
-    let mut rows = vec![
-        PickerRow::new("new-tab", tr!("New Tab")),
-        PickerRow::new("add-project", tr!("Add Project…")),
-    ];
-    rows.extend(
-        s.remote_commands(id)
-            .into_iter()
-            .map(|(key, label, _)| PickerRow::new(key, label)),
-    );
-    rows
+    s.server_items(id)
+        .map(|(key, label, _)| PickerRow::new(key, label))
+        .collect()
 }
 
 impl S {
-    pub(crate) fn remote_commands(
+    fn server_items(&self, id: ServerId) -> impl Iterator<Item = ServerAction> {
+        Self::server_links(id)
+            .into_iter()
+            .chain(self.remote_commands(id))
+    }
+    pub(crate) fn server_links(id: ServerId) -> [ServerAction; 2] {
+        let tab = Msg::Tab(Win::Main, TabCmd::Home(id, None));
+        let add = Msg::Sidebar(Action::Folder(id));
+        [
+            ("new-tab", tr!("New Tab"), tab),
+            ("add-project", tr!("Add Project…"), add),
+        ]
+    }
+    pub(crate) fn offline(&self, ids: &[ServerId]) -> bool {
+        ids.iter()
+            .any(|&id| self.server_status(id) == ServerStatus::Disconnected)
+    }
+    pub(crate) fn connect_choice(
         &self,
-        id: ServerId,
-    ) -> Vec<(&'static str, Cow<'static, str>, Msg)> {
+        ids: &[ServerId],
+    ) -> (&'static str, Cow<'static, str>, fn(ServerId) -> ServerCmd) {
+        if self.offline(ids) {
+            ("connect", tr!("Connect"), ServerCmd::Connect)
+        } else {
+            ("reconnect", tr!("Reconnect"), ServerCmd::Reconnect)
+        }
+    }
+    pub(crate) fn remote_commands(&self, id: ServerId) -> Vec<ServerAction> {
         use Msg::{Remote as Run, Server};
         use muxy_client::RemoteReason::{Incompatible, NotInstalled};
-        let mut rows = vec![if self.server_status(id) == ServerStatus::Disconnected {
-            ("connect", tr!("Connect"), Server(ServerCmd::Connect(id)))
-        } else {
-            (
-                "reconnect",
-                tr!("Reconnect"),
-                Server(ServerCmd::Reconnect(id)),
-            )
-        }];
+        let (key, label, cmd) = self.connect_choice(&[id]);
+        let mut rows = vec![(key, label, Server(cmd(id)))];
         if self.can_disconnect(id) {
-            rows.push((
-                "disconnect",
-                tr!("Disconnect"),
-                Server(ServerCmd::Disconnect(id)),
-            ));
+            let msg = Server(ServerCmd::Disconnect(id));
+            rows.push(("disconnect", tr!("Disconnect"), msg));
         }
         rows.push(("edit", tr!("Edit…"), Run(Remote::Edit(Some(id)))));
         let offer = Run(Remote::Offer(id));
