@@ -27,7 +27,9 @@ impl S {
             && self.windows[&Win::Main].overlay.is_some()
     }
     pub(in crate::state) fn read_phone(&mut self, out: &mut Effects) {
-        if (self.mobile() || self.phone.restore) && self.servers[&LOCAL].ready() {
+        if (self.mobile() || self.phone.restore || self.local_settings.shown)
+            && self.servers[&LOCAL].ready()
+        {
             self.preference("clients", String::new(), out);
         }
     }
@@ -123,6 +125,13 @@ impl S {
     }
     pub(in crate::state) fn phone_quit(&self, out: &mut Effects) -> bool {
         let server = &self.servers[&LOCAL];
+        if server.ready()
+            && !self.local_settings.copied
+            && (self.local_settings.busy == Some("clients-show")
+                || self.local_settings.link.is_some())
+        {
+            out.push(server.epoch(LOCAL).send(Work::CancelPairing));
+        }
         if !server.ready() || !(self.mobile() || self.phone.restore) {
             return false;
         }
@@ -273,7 +282,7 @@ impl Phone {
         )
     }
 }
-fn qr(link: &str) -> Option<(Pixels, f32)> {
+pub(in crate::state) fn qr(link: &str) -> Option<(Pixels, f32)> {
     let code = QrCode::encode(link)?;
     let modules = code.size() + 2 * QUIET_ZONE;
     let n = modules * 4;

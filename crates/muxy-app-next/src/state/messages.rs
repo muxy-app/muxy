@@ -46,6 +46,7 @@ pub(crate) enum Msg {
     Request(Call),
     Modify(&'static str, Box<super::preferences::Change>),
     Preference(&'static str, String),
+    ClientChange(Epoch, &'static str, String),
     CheckUpdates(Win),
     SettingsAgents(Win),
     ChooseSettingsAgent(Win, &'static str),

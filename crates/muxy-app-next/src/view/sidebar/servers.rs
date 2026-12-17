@@ -68,7 +68,7 @@ pub(super) fn popup(
                     Icon::Plus => Msg::Remote(A::Edit(None)),
                     Icon::Settings => Msg::Remote(A::Manage),
                     Icon::Network => Msg::Remote(A::Pair(String::new())),
-                    _ => Msg::Route(label.to_string()),
+                    _ => Msg::Preference("clients-copy", String::new()),
                 };
                 close(d, tx);
                 dispatch(d, msg, tx);

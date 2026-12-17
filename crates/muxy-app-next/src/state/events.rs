@@ -185,9 +185,7 @@ impl S {
                 out.push(Effect::RedrawShared);
             }
             ClientEvent::RemoteAccessChanged { .. } if id.is_local() && server.ready() => {
-                if self.local_settings.clients.is_some() {
-                    self.preference("clients", String::new(), out);
-                }
+                self.read_phone(out);
             }
             ClientEvent::ActivityChanged { revision } if server.ready() => {
                 server.activity.revision = revision;

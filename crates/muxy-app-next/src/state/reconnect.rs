@@ -60,6 +60,17 @@ impl S {
         }
         self.cancel_remote(id);
         self.disconnect(id, effects);
+        let error = match (reason, self.settings.server(id)) {
+            (Some(reason @ (RemoteReason::Unpaired | RemoteReason::IdentityChanged)), Some(e)) => {
+                muxy_client::ClientError::Remote {
+                    reason,
+                    destination: e.name.clone(),
+                    detail: String::new(),
+                }
+                .to_string()
+            }
+            _ => error,
+        };
         self.server_problem(id, error, effects);
         self.schedule_retry(id, reason, effects);
         if reason == Some(RemoteReason::Incompatible)

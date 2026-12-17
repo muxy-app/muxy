@@ -282,3 +282,38 @@ fn quit_shortcut_preserves_an_unfinished_tour() {
     assert!(matches!(model.quitting, crate::state::Quitting::Preserve));
     assert!(!model.settings.appearance.onboarding_completed);
 }
+
+#[test]
+fn clients_only_withdraws_uncopied_links_including_late_replies() {
+    for (copy, late) in [(true, false), (false, true), (false, false)] {
+        let mut h = ready(empty(), &[]);
+        let request = |key| Msg::Preference(key, String::new());
+        h.send(request("clients"));
+        access(&mut h, true, 0);
+        h.desktop.model.local_settings.shown = true;
+        h.send(request("clients-show"));
+        assert!(sent!(h, Work::StartPairing));
+        if !late {
+            code(&mut h);
+        }
+        if copy {
+            let out = crate::state::update(&mut h.desktop.model, request("clients-copy"));
+            assert!(out.iter().any(|e|matches!(e,crate::state::Effect::Copy(v) if PairingInvite::parse_link(v).is_ok())));
+        }
+        h.desktop.model.local_settings.shown = false;
+        h.send(request("clients-leave"));
+        if late {
+            code(&mut h);
+        }
+        assert_eq!(sent!(h, Work::CancelPairing), !copy);
+        if !copy {
+            access(&mut h, true, 0);
+        }
+        h.event(LOCAL, ClientEvent::RemoteAccessChanged { revision: 2 });
+        assert!(!sent!(h, Work::ReadRemoteAccess));
+        h.send(request("clients-copy"));
+        assert!(sent!(h, Work::ReadRemoteAccess));
+        access(&mut h, true, 1);
+        assert!(sent!(h, Work::StartPairing));
+    }
+}

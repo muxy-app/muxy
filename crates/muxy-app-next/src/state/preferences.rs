@@ -18,6 +18,7 @@ pub(super) use backup::Backup;
 mod bindings;
 pub(super) mod browser;
 mod changes;
+mod clients;
 mod editors;
 mod extensions;
 mod fields;

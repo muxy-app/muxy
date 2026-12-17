@@ -362,6 +362,7 @@ fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
         TimerKey::Identity => s.find_identity(out),
+        TimerKey::ClientLink => s.expire_link(out),
         TimerKey::Pairing => s.expire_phone(out),
         TimerKey::Hints => s.reveal_hints(out),
         TimerKey::OfferTip => s.offer_tip(out),
@@ -489,6 +490,11 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::PresentDialogs => s.sync_tab_dialog(out),
         Msg::Alert(win, dialog) => {
             s.ask(win, projects::Prompt::Settings(dialog, None));
+        }
+        Msg::ClientChange(epoch, id, value) => {
+            if s.server(epoch).is_some_and(|v| v.ready()) {
+                s.preference(id, value, out);
+            }
         }
         Msg::Preference(id, value) => s.preference(id, value, out),
         Msg::PreferenceSaved(id, result) => s.saved_setting(id, result, out),

@@ -9,15 +9,19 @@ use super::{
 use crate::state::{messages::ServerCmd, projects::Prompt};
 use muxy_app_core::ServerId;
 use muxy_desktop_core::boot::{Update, Work};
-use muxy_protocol::{ListenerStatus, RemoteAccessState, ServerSettingsDoc};
-use muxy_ui_next::{Icon, State, card, toggle};
-const LOCAL: ServerId = ServerId::local();
+use muxy_protocol::{RemoteAccessState, ServerSettingsDoc};
+use muxy_ui_next::{Icon, card};
+pub(super) const LOCAL: ServerId = ServerId::local();
 const MIB: u64 = 1024 * 1024;
 
 #[derive(Default)]
 pub(in crate::state) struct Local {
     pub doc: Option<ServerSettingsDoc>,
     pub clients: Option<RemoteAccessState>,
+    pub shown: bool,
+    pub copying: bool,
+    pub copied: bool,
+    pub link: Option<(String, u64, Option<rune::Pixels>)>,
     pub busy: Option<Key>,
     pending: std::collections::VecDeque<(Key, String)>,
 }
@@ -26,7 +30,16 @@ impl Local {
     pub(super) fn work(&self, id: Key, v: &str) -> Result<Work, String> {
         match id {
             "server" => return Ok(Work::ReadServerSettings),
-            "clients-start" => return Ok(Work::StartPairing),
+            "clients-push" => return Ok(Work::SetPushNotifications(v == "true")),
+            "clients-revoke" | "clients-reset" => {
+                let device = v.parse().map_err(|_| tr!("Unknown server setting"))?;
+                return Ok(if id == "clients-reset" {
+                    Work::ResetPush(device)
+                } else {
+                    Work::RevokeDevice(device)
+                });
+            }
+            "clients-start" | "clients-show" => return Ok(Work::StartPairing),
             "clients-cancel" => return Ok(Work::CancelPairing),
             "clients" => return Ok(Work::ReadRemoteAccess),
 
@@ -92,7 +105,13 @@ impl S {
                 out,
             );
         }
+        if self.client_action(id, out) {
+            return;
+        }
         let l = &mut self.local_settings;
+        if id == "clients-show" {
+            l.copied = false;
+        }
         l.pending.retain(|p| p.0 != id);
         l.pending.push_back((id, v));
         self.advance_local(out);
@@ -132,7 +151,16 @@ impl S {
         } else if !f.dirty.contains(id) {
             f.edits.remove(id);
         }
+        if id.starts_with("clients")
+            && !self.preferences.dirty.contains("clients-port")
+            && error.is_none()
+        {
+            self.preferences.edits.remove("clients-port");
+        }
         self.advance_local(out);
+        if id.starts_with("clients") && id != "clients-start" {
+            self.link_result(code.take(), error.is_some(), out);
+        }
         if let Some(offer) = code {
             self.phone_code(&offer, out);
         } else if id.starts_with("clients") {
@@ -210,69 +238,6 @@ impl S {
         }
         let key = popup.map_or(&*stop, |_| "stop-project-server");
         bar.child(control(key, &stop, ServerCmd::Stop(id)))
-    }
-    fn clients(&self, layout: &Kit, k: &Kit) -> El {
-        let Some(a) = &self.local_settings.clients else {
-            return note(
-                k,
-                if self.servers[&LOCAL].ready() {
-                    tr!("Loading clients…")
-                } else {
-                    tr!("Connect to the local server to manage its clients.")
-                },
-            );
-        };
-        let row = line(layout, self.preferences.compact);
-        let on = a.settings.enabled;
-        let label = tr!("Allow clients");
-        let help = tr!(
-            "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
-        );
-        let toggle = toggle(k, label.clone(), on, State::Rest)
-            .key("clients-access")
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                fields::save(d, "clients-access", (!on).to_string(), tx);
-            });
-        let m = layout.ext::<Metrics>();
-        let info = col()
-            .shrink()
-            .grow(1.)
-            .child(
-                text(label.clone())
-                    .font(m.form_text(m.headline()))
-                    .color(layout.c.text_base),
-            )
-            .child(text(help).font(m.help()).wrap().color(layout.c.text_muted));
-        let access = rune::row()
-            .gap(m.space_12())
-            .center_y()
-            .child(info)
-            .child(toggle);
-        let mut body = col().pt(m.space_12()).child(card(layout, &label, access));
-        if on {
-            let label = tr!("Port");
-            let input = fields::edit(self, k, "clients-port", &label, a.settings.port.to_string());
-            body.push_child(row(
-                &label,
-                Some(&tr!("From 1024 to 65535. Press Return to save.")),
-                input,
-            ));
-            let status = match &a.status {
-                ListenerStatus::Listening => tr!("Listening on port %lld", a.settings.port),
-                ListenerStatus::Failed(e) => tr!("Not listening: %@", e),
-                _ => tr!("Starting"),
-            };
-            body.push_child(row(&tr!("Status"), None, note(k, status)));
-            body.push_child(route(k, "clients-pair", tr!("Pair a client")));
-        }
-        for device in &a.devices {
-            body.push_child(row(
-                &device.name,
-                None,
-                route(k, &device.name, tr!("Revoke…")),
-            ));
-        }
-        body
     }
 }
 
@@ -364,7 +329,13 @@ impl S {
                     .key(format!("clients-{}-{}", s.ready(), s.generation))
                     .on_mount(|d: &mut Desktop, tx| {
                         if d.model.servers[&LOCAL].ready() {
+                            d.model.local_settings.shown = true;
                             fields::save(d, "clients", String::new(), tx);
+                        }
+                    })
+                    .on_unmount(|d: &mut Desktop, tx| {
+                        if std::mem::take(&mut d.model.local_settings.shown) {
+                            fields::save(d, "clients-leave", String::new(), tx);
                         }
                     })
                     .child(self.clients(layout, k)),

@@ -11,6 +11,7 @@ pub(crate) enum TimerKey {
     Folders(super::Win),
     FolderLoading(super::Win),
     Identity,
+    ClientLink,
     Pairing,
     Hints,
     OfferTip,
