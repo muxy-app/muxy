@@ -36,6 +36,23 @@ fn update_flushes_pending_attaches_and_preserves_sessions_across_failures() {
     }
 }
 #[test]
+fn restarting_the_server_with_a_compatible_update_requires_explicit_opt_in() {
+    let mut h = ready(terminal().0, &[42]);
+    h.local(Update::ServerInfo(ServerInfo::current(), vec![]));
+    h.desktop.model.updates.ready = Some(PreparedUpdate::fixture());
+    review(&mut h, Answer::Update(0, true));
+    assert!(sent!(h, Work::Flush));
+    h.local(Update::Flushed);
+    assert!(sent!(
+        h,
+        Work::PrepareUpdate {
+            mode: EndSessions,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn a_new_download_keeps_the_schedule_and_rechecks_idle_before_install() {
     let mut h = ready(empty(), &[]);
     let server = ServerInfo::current();

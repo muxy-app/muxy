@@ -252,3 +252,76 @@ fn only_plain_ssh_prefixes_connect_without_a_user_action() {
         assert!(h.desktop.model.state.window().active_pane.is_none());
     }
 }
+
+#[test]
+fn pairing_cannot_take_another_computers_certificate_or_lose_its_token_on_forget()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::state::remotes::Action::Forget;
+    use muxy_app_core::settings::{PairedServer, PairingTokens, Settings};
+    use muxy_protocol::{DeviceId, PairingInvite};
+
+    let mut fake = stub_boot(empty());
+    let path = fake.profile.path().join("settings.toml");
+    let tokens = path.with_file_name("paired-servers.toml");
+    let mut add = |name: &str, fingerprint: &str, token| {
+        let entry = ServerEntry::paired(
+            name.into(),
+            PairedServer {
+                hosts: vec![format!("{name}.local")],
+                port: 7419,
+                fingerprint: fingerprint.repeat(32),
+                device: DeviceId::new(),
+            },
+        );
+        let id = entry.id;
+        fake.boot
+            .settings
+            .add_server(entry, &path)
+            .expect("paired server");
+        PairingTokens::set(&tokens, id, &[token; 32]).expect("token");
+        id
+    };
+    let studio = add("studio", "AB", 3);
+    let laptop = add("laptop", "cd", 4);
+    let mut h = Harness::new(fake);
+    let invite = PairingInvite {
+        hosts: vec!["studio.local".into()],
+        port: 7419,
+        fingerprint: [0xab; 32],
+        secret: [1; 16],
+    };
+    h.send(Msg::Remote(Edit(Some(laptop))));
+    let s = &mut h.desktop.model;
+    s.editor().expect("form").fields[2].text = invite.to_link();
+    let effects = crate::state::update(s, Msg::Remote(Save));
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, crate::state::Effect::Background(_)))
+    );
+    assert!(matches!(
+        s.editor().expect("form").result,
+        Some(muxy_desktop_core::remote_servers::ConnectionTest::Failed(_))
+    ));
+    h.send(Msg::Remote(crate::state::remotes::Action::Cancel));
+    let forget = |h: &mut Harness| {
+        h.send(Msg::Remote(Forget(vec![studio])));
+        h.answer(Answer::Confirm);
+    };
+    let before = h.desktop.model.settings.servers.clone();
+    for file in [&tokens, &path] {
+        let saved = std::fs::read(file)?;
+        std::fs::write(file, "damaged = [")?;
+        forget(&mut h);
+        std::fs::write(file, saved)?;
+        assert_eq!(h.desktop.model.settings.servers, before);
+        assert_eq!(Settings::load(&path)?.servers, before);
+        assert_eq!(PairingTokens::load(&tokens)?.token(studio), Some([3; 32]));
+    }
+    forget(&mut h);
+    assert!(Settings::load(&path)?.server(studio).is_none());
+    let saved = PairingTokens::load(&tokens)?;
+    assert!(saved.token(studio).is_none());
+    assert_eq!(saved.token(laptop), Some([4; 32]));
+    Ok(())
+}
