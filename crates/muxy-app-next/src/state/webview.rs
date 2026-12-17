@@ -1,7 +1,10 @@
 mod extension;
 mod keys;
 
-#[allow(unreachable_pub, reason = "The shared asset resolver is public in muxy-ui")]
+#[allow(
+    unreachable_pub,
+    reason = "The shared asset resolver is public in muxy-ui"
+)]
 #[path = "../../../muxy-ui/src/webview/assets.rs"]
 mod assets;
 #[allow(
@@ -142,6 +145,34 @@ fn mount(d: &mut Desktop, id: PaneId) {
 }
 
 impl Pages {
+    pub(crate) fn overlays(
+        &self,
+        s: &S,
+        win: Win,
+        stack: &mut muxy_ui_next::OverlayStack<Desktop>,
+    ) {
+        if !self.hosts.is_empty()
+            && s.visible_panes().into_iter().any(|id| {
+                self.hosts.contains_key(&id)
+                    && s.state
+                        .pane_window(id)
+                        .filter(|&w| {
+                            s.state
+                                .tab_window(w)
+                                .is_some_and(|(_, _, window)| !window.is_floating())
+                        })
+                        .map_or(Win::Main, Win::Tab)
+                        == win
+            })
+        {
+            stack.over_native_views(|d, tx, covered| {
+                if let Some(ui) = d.model.windows.get_mut(&Win::key(tx.window_key())) {
+                    ui.native_covered = covered;
+                }
+            });
+        }
+    }
+
     pub(super) fn prune(&mut self, s: &S) {
         self.hosts.retain(|&id, _| available(s, id));
         self.addresses.retain(|id, _| self.hosts.contains_key(id));
@@ -284,12 +315,10 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
             .child(rune::el().h(m.space_2()));
     }
     page.escape.set(d.model.gesture.is_some());
-    if !d
-        .model
-        .windows
-        .get(&win)
-        .is_some_and(WindowUi::hides_webviews)
-    {
+    let ui = d.model.windows.get(&win);
+    if ui.is_some_and(WindowUi::hides_webviews) {
+        content = rune::el().w_full();
+    } else {
         content = content
             .native_view(&page.slot)
             .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
@@ -299,6 +328,9 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
             })
             .on_focus_change(move |d, on, tx| focus(d, win, id, on, tx))
             .on_unmount(move |d, tx| focus(d, win, id, false, tx));
+        if ui.is_some_and(|ui| ui.native_covered) {
+            content = content.inert();
+        }
     }
     body.child(content.min_h(0.0).flex_basis(0.0).grow(1.0))
 }

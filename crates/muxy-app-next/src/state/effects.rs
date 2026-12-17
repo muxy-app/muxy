@@ -614,34 +614,38 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
         }
     }
     if redraw {
-        let win = Win::key(tx.window_key());
-        if matches!(win, Win::Tab(_)) && !d.model.windows.contains_key(&win) {
-            tx.focus_window(crate::desktop::MAIN);
-            tx.close_window();
-        }
-        if crate::desktop::primary(tx) {
-            tx.set_title(d.model.window_title());
-            let selected = d.model.main_tab().map(|t| t.id);
-            if let Some(ui) = d.model.windows.get_mut(&Win::Main)
-                && std::mem::replace(&mut ui.shown_tab, selected) != selected
-                && let Some(id) = selected
-            {
-                tx.scroll_into_view(format!("tab-cell-{id}"));
-            }
-        }
-        #[cfg(target_os = "macos")]
-        d.pages.prune(&d.model);
-        d.paint.retain(|&(win, id), _| {
-            d.model.windows.contains_key(&win)
-                && d.model
-                    .pane_runtime
-                    .get(&id)
-                    .is_some_and(|p| p.window == Some(win))
-        });
+        refresh_views(d, tx);
     } else if mounted == Some(Win::Main) && crate::desktop::primary(tx) {
         tx.local_only();
     }
     redraw
+}
+
+fn refresh_views(d: &mut Desktop, tx: &mut Tx) {
+    let win = Win::key(tx.window_key());
+    if matches!(win, Win::Tab(_)) && !d.model.windows.contains_key(&win) {
+        tx.focus_window(crate::desktop::MAIN);
+        tx.close_window();
+    }
+    if crate::desktop::primary(tx) {
+        tx.set_title(d.model.window_title());
+        let selected = d.model.main_tab().map(|t| t.id);
+        if let Some(ui) = d.model.windows.get_mut(&Win::Main)
+            && std::mem::replace(&mut ui.shown_tab, selected) != selected
+            && let Some(id) = selected
+        {
+            tx.scroll_into_view(format!("tab-cell-{id}"));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    d.pages.prune(&d.model);
+    d.paint.retain(|&(win, id), _| {
+        d.model.windows.contains_key(&win)
+            && d.model
+                .pane_runtime
+                .get(&id)
+                .is_some_and(|p| p.window == Some(win))
+    });
 }
 
 #[cfg(all(test, feature = "grid-profile"))]

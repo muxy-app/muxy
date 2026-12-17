@@ -444,6 +444,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         kit.ty.ui_compact = kit.ty.body;
         kit.glyph.caret_right = Icon::ChevronRight.svg();
         let trigger = menu
+            .modal(self.native_cover.is_none())
             .max_width((self.cx.window_width() - m.space_16()).max(0.0))
             .surface_fill(kit.c.bg_base)
             .padding(m.space_4() + m.stroke())

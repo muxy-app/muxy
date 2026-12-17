@@ -73,6 +73,8 @@ pub(super) fn view(d: &Desktop, cx: &Cx<Desktop>, k: &Kit, id: TabWindowId, root
         return root;
     };
     let mut stack = OverlayStack::new(k, cx);
+    #[cfg(target_os = "macos")]
+    d.pages.overlays(&d.model, win, &mut stack);
     super::pane_header::menu(&d.model, win, &mut stack);
     super::dialogs(&d.model, ui, win, k, &mut stack);
     let root = crate::commands::keymap::workspace(root, &d.model, win)

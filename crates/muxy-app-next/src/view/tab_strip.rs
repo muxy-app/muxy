@@ -218,7 +218,8 @@ fn cell_view(
         && s.active(Win::Main)
             .is_some_and(|id| tab.layout.contains(id));
     let badge = s.badge(&tab.panes);
-    let settings = pane.is_some_and(|p| p.content == PaneContent::Settings);
+    let content = pane.map(|p| &p.content);
+    let kind = content.map(std::mem::discriminant);
     let color = tab.color.as_ref().map(muxy_app_core::Color::as_str);
     let kcolors = [
         k.c.bg_base,
@@ -234,7 +235,7 @@ fn cell_view(
         width.to_bits(),
         m.multiplier().to_bits(),
         (agent, badge, bell, hint),
-        (selected, focused, tab.pinned, settings, tab.uses_proxy()),
+        (selected, focused, tab.pinned, kind, tab.uses_proxy()),
         kcolors,
         muxy_core::l10n::language()
             .as_ref()
@@ -247,7 +248,7 @@ fn cell_view(
         } else {
             k.c.text_muted
         };
-        let (icon, tint) = symbol(k, tab, agent, bell, settings, ink);
+        let (icon, tint) = symbol(k, tab, agent, bell, content, ink);
         let mut glyph = hint.map_or_else(
             || badge.glyph(icon.glyph(m.icon_md(), tint), k, cx),
             |label| muxy_ui_next::shortcut_badge(k, label, m.icon_md()),
@@ -307,7 +308,7 @@ fn symbol(
     tab: &Tab,
     agent: Option<muxy_protocol::AgentProvider>,
     bell: bool,
-    settings: bool,
+    content: Option<&PaneContent>,
     ink: Color,
 ) -> (Icon, Color) {
     let icon = if let Some(agent) = agent.filter(|_| !tab.pinned) {
@@ -316,8 +317,10 @@ fn symbol(
         Icon::Bell
     } else if tab.pinned {
         Icon::Pin
-    } else if settings {
+    } else if matches!(content, Some(PaneContent::Settings)) {
         Icon::Settings
+    } else if matches!(content, Some(PaneContent::Browser(_))) {
+        Icon::Globe
     } else if tab.uses_proxy() {
         Icon::Network
     } else {

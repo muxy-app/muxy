@@ -17,6 +17,8 @@ pub struct OverlayStack<'a, S: 'static> {
     k: &'a Kit,
     cx: &'a Cx<S>,
     layer: Vec<El>,
+    native_cover: Option<fn(&mut S, &mut Tx, bool)>,
+    covering: bool,
 }
 
 pub struct Popover<'a> {
@@ -121,14 +123,32 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
             k,
             cx,
             layer: Vec::new(),
+            native_cover: None,
+            covering: false,
         }
     }
 
-    pub fn mount(self, root: El) -> El {
+    pub fn over_native_views(&mut self, cover: fn(&mut S, &mut Tx, bool)) {
+        self.native_cover = Some(cover);
+    }
+
+    pub fn mount(self, mut root: El) -> El {
+        if self.covering
+            && let Some(cover) = self.native_cover
+        {
+            root = root.child(
+                rune::el()
+                    .absolute(0., 0.)
+                    .key("native-cover")
+                    .on_mount(move |s, tx| cover(s, tx, true))
+                    .on_unmount(move |s, tx| cover(s, tx, false)),
+            );
+        }
         root.children(self.layer)
     }
 
     fn floating(&mut self, surface: El, side: Side) {
+        self.covering = true;
         let m = self.k.ext::<Metrics>();
         let side = surface
             .key_ref()
@@ -270,12 +290,17 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         if let Some(boundary) = p.boundary {
             popup = popup.boundary(boundary);
         }
-        popup.build_overlay(self.k, &mut self.layer);
-        if let Some(surface) = self.layer.pop() {
-            self.floating(
-                surface.radius(self.k.radius.lg).modal_tx(true, close),
-                p.placement.split().0,
-            );
+        let surface = if self.native_cover.is_some() {
+            popup
+                .on_close_tx(close)
+                .build_overlay(self.k, &mut self.layer);
+            self.layer.pop()
+        } else {
+            popup.build_overlay(self.k, &mut self.layer);
+            self.layer.pop().map(|el| el.modal_tx(true, close))
+        };
+        if let Some(surface) = surface {
+            self.floating(surface.radius(self.k.radius.lg), p.placement.split().0);
         }
     }
 }

@@ -9,7 +9,10 @@ fn select(d: &mut Desktop, name: &str, tx: &mut Tx) {
     name.clone_into(&mut d.model.preferences.extension);
     tx.scroll_to_instant(BODY, 0., 0.);
 }
-fn refresh(s: &mut S) {
+fn refresh(d: &mut Desktop) {
+    let s = &mut d.model;
+    #[cfg(target_os = "macos")]
+    d.pages.prune(s);
     s.items = crate::view::rail::items(&s.extensions);
     s.apply_language();
 }
@@ -40,7 +43,7 @@ fn header(l: &Kit, k: &Kit) -> El {
         header.push_child(button.on_press(move |d: &mut Desktop, tx: &mut Tx| {
             if matches!(icon, Icon::Refresh) {
                 d.model.extensions.reload();
-                refresh(&mut d.model);
+                refresh(d);
             } else {
                 dispatch(d, Msg::Route(label.to_string()), tx);
             }
@@ -63,7 +66,7 @@ impl S {
             .key("extension-toggle")
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 match d.model.extensions.set_enabled(&owner, !enabled) {
-                    Ok(()) => refresh(&mut d.model),
+                    Ok(()) => refresh(d),
                     Err(e) => alert(d, tx, e),
                 }
             });

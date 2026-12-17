@@ -59,6 +59,8 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     let insets = cx.chrome_insets();
     let mut stack = OverlayStack::new(k, cx);
+    #[cfg(target_os = "macos")]
+    d.pages.overlays(&d.model, Win::Main, &mut stack);
     let (width, panel) = sidebar::build(&d.model, k, cx, &mut stack);
     let header = row()
         .key("titlebar")
@@ -328,20 +330,15 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
             if terminal && !d.paint.contains_key(&(win, id)) {
                 host = pending_terminal(host, &d.model, k, id, &pane.title);
             } else if !terminal && !matches!(pane.content, PaneContent::Settings) {
-                let name = &pane.title;
                 let (icon, status) = match pane.content {
-                    PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),
-                    PaneContent::Settings => (Icon::Settings, tr!("Settings")),
                     PaneContent::Servers => (Icon::AppWindow, tr!("Servers")),
-                    PaneContent::Webview(_) | PaneContent::Browser(_) => {
-                        (Icon::Globe, tr!("Browser"))
-                    }
+                    _ => (Icon::Globe, tr!("Browser")),
                 };
-                host = host.fill(k.c.bg_base);
                 host = host
+                    .fill(k.c.bg_base)
                     .role("group")
-                    .label(name)
-                    .child(ContentState::Empty(icon).build(k, name, status, None));
+                    .label(&pane.title)
+                    .child(ContentState::Empty(icon).build(k, &pane.title, status, None));
             }
             if terminal && let Some(bar) = d.model.find_bar(id, k) {
                 host = col()
