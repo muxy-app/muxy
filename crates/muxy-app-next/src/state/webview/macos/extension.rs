@@ -158,20 +158,7 @@ pub(super) fn open(
     descriptor: &WebviewDescriptor,
     slot: &NativeView,
 ) -> Result<Native, String> {
-    let ext = d
-        .model
-        .extensions
-        .enabled(&descriptor.owner)
-        .ok_or("Extension not loaded")?;
-    let tab = ext
-        .manifest
-        .tab_type(&descriptor.kind)
-        .ok_or("Unknown tab type")?;
-    let source = Source {
-        owner: descriptor.owner.clone(),
-        entry: tab.entry.clone(),
-        directory: ext.directory.clone(),
-    };
+    let source = super::super::source(d, descriptor)?;
     let url = source.entry_url().map_err(|error| error.to_string())?;
     let url = NSURL::URLWithString(&NSString::from_str(&url)).ok_or("Invalid entry URL")?;
     let parent = host(slot)?;
