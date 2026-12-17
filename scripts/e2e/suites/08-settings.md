@@ -22,6 +22,8 @@ and `$E g $VM wait 'dev@'`. Tests continue from each other in order.
 1. Run `$E g $VM config terminal.toml`. Check: a line `copy_on_select = false`
    or no `copy_on_select` line at all.
 2. Click the "Copy on select" switch: `$E click-element $VM 'Copy on select' --role toggle`.
+   On Windows use `--role button` instead of `--role toggle`. UI Automation exposes
+   this switch as a button with the Toggle pattern.
 3. **Shot** `t08-2-on`. Check: the switch is now on (blue).
 4. Run `$E g $VM config terminal.toml`. Check: a line `copy_on_select = true`.
 5. Close Settings: `$E press $VM close-window`. **Shot** `t08-2-closed`.
