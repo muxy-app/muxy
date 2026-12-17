@@ -54,12 +54,20 @@ fn window_root(s: &S, k: &Kit, cx: &mut Cx<Desktop>) -> El {
         let amount = s.terminal.options.background_vibrancy.min(100);
         if amount > 0 {
             let tint = color.alpha(color.a * (1. - f32::from(amount) / 100.));
+            let (key, scheme) = if k.dark {
+                ("terminal-material-dark", rune::ColorScheme::Dark)
+            } else {
+                ("terminal-material-light", rune::ColorScheme::Light)
+            };
             return root.system_material(rune::SystemMaterial::Popover).child(
                 col()
                     .w_full()
                     .h_full()
                     .pin(Some(0.), Some(0.), None, None)
-                    .fill(tint),
+                    .fill(tint)
+                    .key(key)
+                    .on_mount_any(move |tx| tx.set_color_scheme(scheme))
+                    .on_unmount_any(|tx| tx.set_color_scheme(rune::ColorScheme::System)),
             );
         }
     }
