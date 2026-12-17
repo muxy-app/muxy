@@ -536,10 +536,33 @@ impl S {
     }
 
     pub(super) fn settings_agents(&mut self, win: Win, out: &mut Effects) {
+        self.host.agent = None;
+        self.agent_page(win, out);
+    }
+    pub(super) fn extension_agents(
+        &mut self,
+        win: Win,
+        task: muxy_desktop_core::extensions::authoring::AgentTask,
+        out: &mut Effects,
+    ) {
+        self.host.agent = Some(task);
+        self.agent_page(win, out);
+    }
+    pub(super) fn agent_page(&mut self, win: Win, out: &mut Effects) {
+        use muxy_desktop_core::extensions::authoring::{AgentTask, clone_name};
+        let title = match self.host.agent.as_ref() {
+            Some(AgentTask::Create) => tr!("Create an extension with…"),
+            Some(AgentTask::Edit { name, .. }) => tr!("Edit %@ with…", name),
+            Some(AgentTask::Clone { name, .. }) => {
+                tr!("Clone %@ as %@ with…", name, clone_name(name))
+            }
+            Some(AgentTask::Publish { name, .. }) => tr!("Publish %@ with…", name),
+            _ => tr!("Change settings with…"),
+        };
         self.installed_ai = muxy_desktop_core::ai::Provider::installed();
         self.preferences.flush(out);
         self.windows.entry(win).or_default().palette = CommandPalette::default();
-        self.show_page(win, Page::SettingsAgent, tr!("Change settings with…"), out);
+        self.show_page(win, Page::SettingsAgent, title, out);
     }
 
     pub(super) fn project_choices(&mut self, id: ProjectId, symbols: bool, out: &mut Effects) {

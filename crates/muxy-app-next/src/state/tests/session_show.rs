@@ -382,7 +382,10 @@ fn extension_reload_preserves_running_package_and_rejects_identity_changes() {
     let load = json!({"path":dir});
     let key = json!({"name":"hello"});
     assert_eq!(h.call("extension.load", &load), Ok(key.clone()));
-    assert_eq!(h.call("extension.status", &key).expect("extension fixture")["enabled"], false);
+    assert_eq!(
+        h.call("extension.status", &key).expect("extension fixture")["enabled"],
+        false
+    );
     h.call("extension.enable", &key).expect("extension fixture");
     std::fs::write(&file, "{").expect("extension fixture");
     assert!(h.call("extension.reload", &key).is_err());
@@ -411,27 +414,35 @@ fn extension_cli_round_trip() {
     let dir = h.rt.state.runner.state_path.with_file_name("source");
     std::fs::create_dir(&dir).expect("extension fixture");
     let file = dir.join("package.json");
-    std::fs::write(&file, r#"{"name":"hello","version":"1.0.0","muxy":{}}"#).expect("extension fixture");
+    std::fs::write(&file, r#"{"name":"hello","version":"1.0.0","muxy":{}}"#)
+        .expect("extension fixture");
     let mut run = |args: &[&str]| {
-        let mut cmd = std::process::Command::new(std::env::var_os("MUXY_TEST_CLI").expect("extension fixture"));
-        cmd.env("MUXY_DIR", dir.parent().expect("extension fixture"))
+        let mut cmd = std::process::Command::new(
+            std::env::var_os("MUXY_TEST_CLI").expect("extension fixture"),
+        );
+        cmd.env_clear()
+            .env("HOME", &dir)
+            .env("MUXY_DIR", dir.parent().expect("extension fixture"))
             .env("SSH_TTY", "test")
             .arg("extension")
             .args(args);
         let client = thread::spawn(move || cmd.output().expect("extension fixture"));
         while !client.is_finished() {
             h.frame(Duration::ZERO);
-            thread::yield_now();
+            thread::sleep(Duration::from_millis(1));
         }
         let out = client.join().expect("extension fixture");
         assert!(
             out.status.success(),
-            "{}",
+            "{args:?} {}",
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8(out.stdout).expect("extension fixture")
     };
-    assert_eq!(run(&["load", dir.to_str().expect("extension fixture")]).trim(), "hello");
+    assert_eq!(
+        run(&["load", dir.to_str().expect("extension fixture")]).trim(),
+        "hello"
+    );
     assert!(run(&["list"]).contains("disabled\tunpacked"));
     run(&["enable", "hello"]);
     run(&["reload", "hello"]);

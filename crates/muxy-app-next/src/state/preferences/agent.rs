@@ -7,10 +7,11 @@ use muxy_desktop_core::{
 };
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct Request {
     win: Win,
-    tab: TabId,
+    tab: Option<TabId>,
+    task: Option<Box<AgentTask>>,
     provider: &'static str,
     install: bool,
 }
@@ -39,10 +40,13 @@ impl S {
                 return self.fail(tr!("Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again."),out);
             }
         }
-        if let Some((_, tab)) = self.state.settings_tab() {
+        let task = self.host.agent.take().map(Box::new);
+        let tab = self.state.settings_tab().map(|(_, tab)| tab);
+        if task.is_some() || tab.is_some() {
             out.push(Effect::PrepareAgent(Request {
                 win,
                 tab,
+                task,
                 provider,
                 install: false,
             }));
@@ -55,12 +59,12 @@ impl Request {
         let mut profile = path.to_owned();
         profile.pop();
         Box::new(move || {
-            let result = self.command(&profile).map(|c| c.map(|v| (profile, v)));
+            let result = self.command(&profile);
             Msg::SettingsAgentReady(self, result)
         })
     }
 
-    fn command(self, profile: &Path) -> Result<Option<String>, String> {
+    fn command(&self, profile: &Path) -> Result<Option<(PathBuf, String)>, String> {
         let provider = ai::provider(self.provider).ok_or("Unknown provider")?;
         let agent = provider
             .executable_path()
@@ -83,19 +87,28 @@ impl Request {
                 CliPlan::AskToInstall => return Ok(None),
             }
         };
-        let task = AgentTask::Settings {
+        let settings = AgentTask::Settings {
             profile: profile.to_owned(),
         };
+        let task = self.task.as_deref().unwrap_or(&settings);
+        let root = if self.task.is_none() {
+            profile.to_owned()
+        } else if cfg!(test) {
+            profile.join("extension-workspace")
+        } else {
+            muxy_core::dirs::extension_workspace().map_err(|e| e.to_string())?
+        };
+        let start = task.start(&root);
         let command = authoring::launch_line(
             provider,
             &agent,
-            &task.start(profile).prompt,
+            &start.prompt,
             directory.as_deref(),
-            Some(profile),
+            self.task.is_none().then_some(profile),
         );
         authoring::typed_safely(&command)?;
-        task.prepare(profile)?;
-        Ok(Some(command))
+        task.prepare(&root)?;
+        Ok(Some((start.directory, command)))
     }
 
     pub(in crate::state) fn finish(
@@ -105,9 +118,10 @@ impl Request {
         out: &mut Effects,
     ) {
         if s.quitting != Quitting::Idle
-            || s.state
-                .settings_tab()
-                .is_none_or(|(_, tab)| tab != self.tab)
+            || self.task.is_none()
+                && s.state
+                    .settings_tab()
+                    .is_none_or(|(_, tab)| Some(tab) != self.tab)
         {
             return;
         }
@@ -116,9 +130,15 @@ impl Request {
             Ok(None) => {
                 let dialog = muxy_ui_next::Dialog::confirm(
                     tr!("Install the muxy Command?"),
-                    tr!(
-                        "Agents use the muxy command to change settings. Muxy will link it at ~/.local/bin/muxy."
-                    ),
+                    if self.task.is_some() {
+                        tr!(
+                            "Agents use the muxy command to work on extensions. Muxy will link it at ~/.local/bin/muxy."
+                        )
+                    } else {
+                        tr!(
+                            "Agents use the muxy command to change settings. Muxy will link it at ~/.local/bin/muxy."
+                        )
+                    },
                     tr!("Install and Continue"),
                     tr!("Cancel"),
                 );
@@ -133,11 +153,15 @@ impl Request {
             }
             Ok(Some(start)) => start,
         };
+        let title = self.task.map_or_else(
+            || tr!("Muxy Settings").into_owned(),
+            |task| task.start(&directory).title,
+        );
         let local = ServerId::local();
         crate::state::transact(out, Then::Project(Some(local)), move |state| {
             let tab = state.open_home_tab(local)?;
             let pane = crate::state::tabs::new_pane(state)?;
-            state.set_tab_title(tab, Some(tr!("Muxy Settings").into_owned()))?;
+            state.set_tab_title(tab, Some(title))?;
             state.plan_creation(pane, Some(&directory), None);
             state.set_startup_command(pane, &command)?;
             state.reveal_current_project();
@@ -162,14 +186,15 @@ fn settings_agent_requires_consent_and_the_original_settings_tab()
     let req = Request {
         win: Win::Main,
         provider: "claude",
-        tab,
+        tab: Some(tab),
+        task: None,
         install: false,
     };
     let mut h = Harness::new(stub_boot(state));
     let s = &mut h.desktop.model;
     for answer in [Answer::Cancel, Answer::Confirm] {
         let install = matches!(answer, Answer::Confirm);
-        update(s, Msg::SettingsAgentReady(req, Ok(None)));
+        update(s, Msg::SettingsAgentReady(req.clone(), Ok(None)));
         let id = s.windows[&Win::Main].prompts[0].0;
         let effects = update(s, Msg::Answer(Win::Main, id, answer));
         assert_eq!(
@@ -181,8 +206,12 @@ fn settings_agent_requires_consent_and_the_original_settings_tab()
     }
 
     let profile = h.desktop.runner.state_path.with_file_name("profile");
-    let ready =
-        || Msg::SettingsAgentReady(req, Ok(Some((profile.clone(), "launch-agent".to_owned()))));
+    let ready = || {
+        Msg::SettingsAgentReady(
+            req.clone(),
+            Ok(Some((profile.clone(), "launch-agent".to_owned()))),
+        )
+    };
     let mut h = h.into_headless((900., 600.), rune::Env::default());
     h.post(ready());
     h.frame(std::time::Duration::ZERO);
@@ -203,5 +232,30 @@ fn settings_agent_requires_consent_and_the_original_settings_tab()
             .iter()
             .any(|e| matches!(e, Effect::Save(..)))
     );
+    Ok(())
+}
+
+#[test]
+fn extension_install_continues_only_the_approved_task() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{
+        state::{messages::Answer, update},
+        test_support::{Harness, stub_boot},
+    };
+    let mut h = Harness::new(stub_boot(muxy_app_core::AppState::bootstrap()?));
+    let s = &mut h.desktop.model;
+    for answer in [Answer::Cancel, Answer::Confirm] {
+        let request = Request {
+            win: Win::Main,
+            tab: None,
+            task: Some(Box::new(AgentTask::Create)),
+            provider: "codex",
+            install: false,
+        };
+        update(s, Msg::SettingsAgentReady(request, Ok(None)));
+        let id = s.windows[&Win::Main].prompts[0].0;
+        let approved = matches!(answer, Answer::Confirm);
+        let effects = update(s, Msg::Answer(Win::Main, id, answer));
+        assert_eq!(effects.iter().any(|e|matches!(e,Effect::PrepareAgent(r) if r.install&&r.task.as_deref()==Some(&AgentTask::Create))),approved);
+    }
     Ok(())
 }

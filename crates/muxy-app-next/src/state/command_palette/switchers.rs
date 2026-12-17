@@ -26,7 +26,13 @@ impl CommandPalette {
                     Button::new(ButtonKind::Secondary, tr!("Check Again"))
                         .build(k)
                         .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                            dispatch(d, Msg::SettingsAgents(win), tx);
+                            dispatch(
+                                d,
+                                super::super::messages::change(move |s, out| {
+                                    s.agent_page(win, out)
+                                }),
+                                tx,
+                            );
                         }),
                 ),
             );

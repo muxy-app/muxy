@@ -21,6 +21,7 @@ type ResultView = Result<Value, String>;
 #[derive(Default)]
 pub(crate) struct Host {
     logs: Logs,
+    pub(super) agent: Option<muxy_desktop_core::extensions::authoring::AgentTask>,
 }
 
 impl S {

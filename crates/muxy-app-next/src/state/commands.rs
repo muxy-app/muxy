@@ -160,7 +160,11 @@ impl S {
                 Some(Id::CheckForUpdates) => self.check_updates(Some(win), out),
                 Some(Id::ShowWelcomeTour) => out.push(Msg::Tour(Tour::Open).dispatch()),
                 Some(Id::CreateExtension) => {
-                    out.push(Msg::Route(command.title().into_owned()).dispatch());
+                    self.extension_agents(
+                        win,
+                        muxy_desktop_core::extensions::authoring::AgentTask::Create,
+                        out,
+                    );
                 }
                 Some(Id::InstallCommandLineTool) => {
                     self.offer_install(win);
