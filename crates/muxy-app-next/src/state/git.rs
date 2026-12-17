@@ -556,10 +556,7 @@ impl S {
         let Some((epoch, _)) = self.project_target(id) else {
             return;
         };
-        if !self.trees_visible(id)
-            || !self.tracks_worktrees(id)
-            || self.pending_git.contains_key(&id)
-        {
+        if !self.can_add_worktree(id) || self.pending_git.contains_key(&id) {
             return;
         }
         let tag = muxy_desktop_core::boot::attach_tag();
@@ -574,8 +571,7 @@ impl S {
                 let name = f.inputs[0].text.trim().to_owned();
                 if !matches!(a, DialogAnswer::Chosen { .. })
                     || !f.valid(s)
-                    || !s.trees_visible(id)
-                    || !s.tracks_worktrees(id)
+                    || !s.can_add_worktree(id)
                     || s.project_target(id).is_none_or(|t| t.0 != epoch)
                 {
                     return;

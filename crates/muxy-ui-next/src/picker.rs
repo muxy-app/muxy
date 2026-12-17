@@ -1009,7 +1009,8 @@ impl Picker<'_> {
                 move |_: &S, i| combobox_option_key(&key, &keys[indices[i]].id).into(),
                 move |_: &S, i| {
                     let item = &rows[order[i]];
-                    let label = filter.label(&kit, &item.title, &terms);
+                    let terms: &[String] = if item.disabled { &[] } else { &terms };
+                    let label = filter.label(&kit, &item.title, terms);
                     let on = selected.as_ref().map(|ids| ids.contains(&item.id));
                     let mut line = item.option(&kit, layout, label, on, trailing.as_ref());
                     let highlighted = active == Some(i);

@@ -58,7 +58,8 @@ impl Command {
             I::MovePaneToNewTab => split || present && tab.is_some_and(Tab::detached),
             I::NextProject | I::PreviousProject => s.navigation_projects().len() >= 2,
             I::NextTab | I::PreviousTab => s.navigation_tabs().len() >= 2,
-            I::NewWorktree | I::SwitchWorktree | I::ToggleWorktrees => {
+            I::NewWorktree => s.current_parent().is_some_and(|p| s.can_add_worktree(p)),
+            I::SwitchWorktree | I::ToggleWorktrees => {
                 s.can_manage_worktrees(id == I::ToggleWorktrees)
             }
             I::Find | I::FindNext | I::FindPrevious

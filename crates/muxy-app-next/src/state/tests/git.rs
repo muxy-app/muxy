@@ -134,6 +134,29 @@ fn commit_uses_the_reviewed_branch_and_keeps_staged_only_for_next_time() {
 }
 
 #[test]
+fn cached_worktrees_do_not_allow_creation_after_git_reports_no_repository() {
+    let (mut h, server, parent, _) = trees();
+    h.emit(
+        server,
+        Update::Git {
+            request: GitRequest {
+                project: parent,
+                action: A::Summary,
+            },
+            result: Ok(R::Summary(None)),
+        },
+    );
+    let mut h = pickers::show(h);
+    command_palette::run(&mut h, "new worktree");
+    assert!(h.rt.active_key_context().has_tag("Picker"));
+    input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
+    command_palette::run(&mut h, "switch worktree");
+    input::tap(&mut h, rune::Key::Down, rune::Mods::NONE);
+    input::tap(&mut h, rune::Key::Enter, rune::Mods::NONE);
+    assert_ne!(h.rt.state.model.state.current_project_id(), Some(parent));
+}
+
+#[test]
 fn creating_from_a_child_targets_the_parent_and_uses_the_edited_branch() {
     let (mut h, server, parent, catalog) = trees();
     h.project(ProjectCmd::Select(catalog.projects[1].id));

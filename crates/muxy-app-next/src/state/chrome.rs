@@ -325,6 +325,15 @@ impl S {
         (server.catalog.restore.is_none() && self.state.project_intents(p.server_id).is_empty())
             .then_some(epoch)
     }
+    pub(crate) fn can_add_worktree(&self, id: ProjectId) -> bool {
+        self.trees_visible(id)
+            && self.status.non_repository != Some(id)
+            && self
+                .state
+                .project(id)
+                .is_some_and(|p| p.status() == ProjectStatus::Available)
+    }
+
     pub(crate) fn tracks_worktrees(&self, id: ProjectId) -> bool {
         !self.state.server_requires_project(id)
             && (self.status.non_repository != Some(id) || self.children_of(id).next().is_some())
