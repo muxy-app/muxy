@@ -36,7 +36,12 @@ fn backdrop(s: &S, k: &Kit) -> rune::Color {
     let color = options
         .background
         .map_or(k.c.surface_base, rune::Color::srgb);
-    color.alpha(options.background_opacity.unwrap_or(color.a))
+    let opacity = if cfg!(target_os = "macos") && s.quick.opaque {
+        1.
+    } else {
+        options.background_opacity.unwrap_or(color.a)
+    };
+    color.alpha(opacity)
 }
 
 fn window_root(s: &S, k: &Kit, cx: &mut Cx<Desktop>) -> El {
@@ -47,13 +52,11 @@ fn window_root(s: &S, k: &Kit, cx: &mut Cx<Desktop>) -> El {
         .h_full()
         .fill(color);
     #[cfg(target_os = "macos")]
-    if Win::key(cx.window_key()) == Win::Main {
-        if s.quick.opaque {
-            return root.fill(color.alpha(1.));
-        }
+    if Win::key(cx.window_key()) == Win::Main && !s.quick.opaque {
         let amount = s.terminal.options.background_vibrancy.min(100);
         if amount > 0 {
-            let tint = color.alpha(color.a * (1. - f32::from(amount) / 100.));
+            let vibrancy = f32::from(amount) / 100.;
+            let tint_opacity = color.a * (1. - vibrancy);
             let (key, scheme) = if k.dark {
                 ("terminal-material-dark", rune::ColorScheme::Dark)
             } else {
@@ -64,7 +67,7 @@ fn window_root(s: &S, k: &Kit, cx: &mut Cx<Desktop>) -> El {
                     .w_full()
                     .h_full()
                     .pin(Some(0.), Some(0.), None, None)
-                    .fill(tint)
+                    .fill(color.alpha(tint_opacity))
                     .key(key)
                     .on_mount_any(move |tx| tx.set_color_scheme(scheme))
                     .on_unmount_any(|tx| tx.set_color_scheme(rune::ColorScheme::System)),
