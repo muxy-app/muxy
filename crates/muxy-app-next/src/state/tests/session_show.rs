@@ -262,6 +262,30 @@ fn browser_socket_only_publishes_saved_tabs_and_profiles() {
     assert_eq!(active(h.layout()), first);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn browser_profile_deletion_pins_the_current_default_and_protects_it() {
+    let mut h = listening(ready(terminal().0, &[42]));
+    let profiles = h.rt.state.model.profiles().expect("profiles");
+    let work = profiles.create("Work").expect("work");
+    let default = h.rt.state.model.profile(None).expect("default").id();
+    h.call("browser.open", &json!({"profile":"Work","url":"one.test"}))
+        .expect("open");
+    let pane = active(h.layout());
+    for id in [default, work.id()] {
+        h.post(super::super::messages::change(move |_, out| {
+            out.push(super::super::Effect::Profile(id, true));
+        }));
+        h.frame(Duration::ZERO);
+    }
+    assert!(profiles.get(default).is_ok());
+    assert!(profiles.get(work.id()).is_err());
+    assert_eq!(
+        h.layout().browser(pane).expect("pane").profile,
+        Some(default.to_string())
+    );
+}
+
 #[cfg(not(windows))]
 #[test]
 fn browser_missing_project_leaves_no_page() {

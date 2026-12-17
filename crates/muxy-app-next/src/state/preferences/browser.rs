@@ -1,6 +1,6 @@
 use super::{
-    Desktop, Effect, Effects, El, Key, Kit, Metrics, Msg, TextEdit, TextInput, Then, Tx, Win,
-    action, alert, col, dispatch,
+    Desktop, Effect, El, Key, Kit, Metrics, Msg, TextEdit, TextInput, Then, Tx, Win, action, alert,
+    col, dispatch,
     editors::{button, group, note},
     fields, row, text, tr,
 };
@@ -192,24 +192,43 @@ fn notify(h: &rune::AppHandle<Desktop>, r: polybrowser::Result<std::borrow::Cow<
 pub(in crate::state) fn clear(
     d: &mut Desktop,
     tx: &mut Tx,
-    effects: &mut Effects,
     pid: polybrowser::ProfileId,
     delete: bool,
 ) {
     let Some(h) = d.runner.handle.clone() else {
         return;
     };
-    let b = &d.model.preferences.browser;
-    if delete
-        && (b.profiles.first().is_none_or(|p| p.id() == pid)
-            || d.model.settings.browser.default_profile == pid.to_string())
-    {
+    if delete {
+        if !d.model.profile(None).is_ok_and(|p| p.id() != pid) {
+            return;
+        }
+        #[cfg(not(windows))]
+        d.pages.close_profile(pid);
+        #[cfg(target_os = "linux")]
+        {
+            if !d.pages.retiring.insert(pid.to_string()) {
+                return;
+            }
+            let done = move |result: polybrowser::Result<()>| {
+                h.update(move |d, tx| {
+                    d.pages.retiring.remove(&pid.to_string());
+                    match result {
+                        Ok(()) => finish_delete(d, tx, pid),
+                        Err(e) => alert(d, tx, e.to_string()),
+                    }
+                });
+            };
+            if !change(d, tx, |m, _| {
+                site_data(&m.get(pid)?, polybrowser::webkitgtk::SiteData::clear, done)
+            }) {
+                d.pages.retiring.remove(&pid.to_string());
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        finish_delete(d, tx, pid);
         return;
     }
-    let ok = change(d, tx, |m, _| {
-        if delete {
-            return m.delete(pid);
-        }
+    change(d, tx, |m, _| {
         let profile = m.get(pid)?;
         profile.history()?.clear()?;
         let done =
@@ -219,9 +238,18 @@ pub(in crate::state) fn clear(
         #[cfg(not(target_os = "linux"))]
         polybrowser::clear_site_data(Engine::WebKit, &profile, done)
     });
+}
 
-    if ok && delete {
-        let key = pid.to_string();
+fn finish_delete(d: &mut Desktop, tx: &mut Tx, pid: polybrowser::ProfileId) {
+    let Ok(default) = d.model.profile(None) else {
+        return;
+    };
+    if default.id() == pid || !change(d, tx, |m, _| m.delete(pid)) {
+        return;
+    }
+    let key = pid.to_string();
+    let default = default.id().to_string();
+    let msg = super::super::messages::change(move |_, effects| {
         super::super::transact(effects, Then::Changed, move |state| {
             let panes = state
                 .panes()
@@ -229,9 +257,10 @@ pub(in crate::state) fn clear(
                 .filter(|id| state.browser(*id).and_then(|b| b.profile.as_ref()) == Some(&key))
                 .collect::<Vec<_>>();
             for pane in panes {
-                state.set_browser_profile(pane, None)?;
+                state.set_browser_profile(pane, Some(default.clone()))?;
             }
             Ok(())
         });
-    }
+    });
+    dispatch(d, msg, tx);
 }

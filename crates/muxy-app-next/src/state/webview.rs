@@ -54,6 +54,8 @@ use rune::{El, TextEdit, Tx, col, row};
 #[derive(Default)]
 pub(crate) struct Pages {
     hosts: HashMap<PaneId, Page>,
+    #[cfg(target_os = "linux")]
+    pub(super) retiring: std::collections::HashSet<String>,
     #[cfg(target_os = "macos")]
     waiting: HashMap<PaneId, (Win, f64)>,
     controls: HashMap<PaneId, Controls>,
@@ -104,6 +106,13 @@ fn mount(d: &mut Desktop, id: PaneId, background: rune::Color) {
         return;
     };
     if let PaneContent::Browser(b) = &pane.content {
+        #[cfg(target_os = "linux")]
+        if b.profile
+            .as_ref()
+            .is_some_and(|p| d.pages.retiring.contains(p))
+        {
+            return;
+        }
         let controls = Controls::new(d, b);
         d.pages.controls.insert(id, controls);
     }
@@ -111,6 +120,18 @@ fn mount(d: &mut Desktop, id: PaneId, background: rune::Color) {
 }
 
 impl Pages {
+    pub(super) fn close_profile(&mut self, pid: polybrowser::ProfileId) {
+        self.controls.retain(|id, c| {
+            if c.profile.as_ref().is_some_and(|p| p.id() == pid) {
+                self.hosts.remove(id);
+                #[cfg(target_os = "macos")]
+                self.waiting.remove(id);
+                return false;
+            }
+            true
+        });
+    }
+
     pub(crate) fn overlays(
         &self,
         s: &S,
@@ -171,6 +192,15 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
     }
     let background = k.c.bg_base;
     let Some(page) = d.pages.hosts.get(&id) else {
+        #[cfg(target_os = "linux")]
+        if d.model
+            .state
+            .browser(id)
+            .and_then(|b| b.profile.as_ref())
+            .is_some_and(|p| d.pages.retiring.contains(p))
+        {
+            return body;
+        }
         return body
             .key(format!("mount-page-{id}"))
             .on_mount(move |d: &mut Desktop, _| mount(d, id, background));
