@@ -701,7 +701,12 @@ impl<S: 'static> OverlayStack<'_, S> {
                 }
                 (width, Some((top, m.space_20())))
             }
-            Modal::Confirmation => (m.form_width(), None),
+            Modal::Confirmation => {
+                if cfg!(target_os = "macos") {
+                    kit.c.scrim = crate::theme::sheet_scrim();
+                }
+                (m.form_width(), None)
+            }
             Modal::Prompt => {
                 kit.elevation.overlay.clear();
                 (m.prompt_width(), None)

@@ -31,6 +31,10 @@ pub fn page_scrim() -> Color {
     Color::BLACK.alpha(0.3)
 }
 
+pub(crate) fn sheet_scrim() -> Color {
+    Color::srgb(0xaa_aa_aa).alpha(0.6)
+}
+
 pub fn composer_scrim() -> Color {
     Color::BLACK.alpha(0.62)
 }
