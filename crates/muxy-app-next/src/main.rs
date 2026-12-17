@@ -235,6 +235,7 @@ fn run() -> Result<(), String> {
     #[cfg(windows)]
     if !headless {
         state::alerts::windows::identify_process();
+        let _ = registry::register_url_scheme();
     }
     let boot = Boot::load().map_err(|error| error.to_string())?;
     rune::try_run_windows_with(rune::RunOptions::default(), move |displays| {
@@ -262,8 +263,6 @@ fn run() -> Result<(), String> {
             }
             d.runner.listen(handle.clone());
             d.model.start_alerts(handle.clone());
-            #[cfg(windows)]
-            drop(handle.register_url_scheme(muxy_core::release::Channel::current().url_scheme()));
             #[cfg(any(target_os = "linux", windows))]
             {
                 d.runner.launches = Some(desktop::Bridge::start(urls, handle, |urls| {
