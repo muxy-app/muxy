@@ -142,7 +142,12 @@ fn initialize(d: &mut Desktop, id: PaneId) {
     let native = match d.model.state.pane(id).map(|p| &p.content) {
         Some(PaneContent::Browser(b)) => open_browser(d, id, b, slot),
         Some(PaneContent::Webview(w)) => extension::open(d, id, w, slot),
-        _ => return,
+        _ => {
+            let Some(w) = d.model.extension_descriptor(id) else {
+                return;
+            };
+            extension::open(d, id, w, slot)
+        }
     };
     if let Ok(native) = &native
         && let Ok(parent) = host(slot)
@@ -227,7 +232,7 @@ impl Page {
                 id,
                 native.view.clone(),
                 native.browser.is_some(),
-                crate::commands::keymap::build(&s.settings, &s.terminal.keybindings),
+                crate::commands::keymap::active(s),
                 handle.clone(),
                 self.escape.clone(),
             );
@@ -354,4 +359,17 @@ pub(super) fn installed_browsers() -> Vec<(String, std::path::PathBuf)> {
     found.sort_by_key(|(name, _)| name.to_lowercase());
     found.dedup_by(|a, b| a.0 == b.0);
     found
+}
+
+impl Page {
+    pub(super) fn evaluate(&self, js: &str) {
+        if let Ok(Some(n)) = &self.native {
+            unsafe {
+                n.view.evaluateJavaScript_completionHandler(
+                    &NSString::from_str(js),
+                    None,
+                );
+            }
+        }
+    }
 }

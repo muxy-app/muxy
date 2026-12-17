@@ -16,6 +16,7 @@ pub(crate) struct Item {
     bar: Bar,
     key: String,
     label: String,
+    owner: String,
     command: String,
     text: Option<String>,
     icon: Icon,
@@ -46,7 +47,8 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
                 bar,
                 key: format!("{prefix}:{}:{id}", ext.name),
                 label: tip.as_deref().unwrap_or(id).to_owned(),
-                command: format!("{} · {command}", ext.name),
+                owner: ext.name.clone(),
+                command: command.into(),
                 text,
                 icon: match icon {
                     Source::Symbol(name) => Icon::from_symbol(name),
@@ -99,6 +101,8 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
             },
         );
         let route = i.command.clone();
+        let owner = i.owner.clone();
+        let key = i.key.clone();
         let mut button = row()
             .key(&i.key)
             .center()
@@ -111,7 +115,15 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
             .radius(k.radius.sm)
             .hover_fill(k.c.hover)
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                dispatch(d, Msg::Route(route.clone()), tx);
+                dispatch(
+                    d,
+                    crate::state::extensions::surfaces::command(
+                        owner.clone(),
+                        route.clone(),
+                        Some(key.clone()),
+                    ),
+                    tx,
+                );
             })
             .child(glyph);
         if status {

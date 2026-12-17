@@ -63,6 +63,12 @@ fn priority(context: &str) -> u8 {
 }
 
 pub(crate) fn build(settings: &Settings, terminal: &TerminalBindings) -> Keymap {
+    build_with(settings, terminal, None)
+}
+pub(crate) fn active(s: &S) -> Keymap {
+    build_with(&s.settings, &s.terminal.keybindings, Some(s))
+}
+fn build_with(settings: &Settings, terminal: &TerminalBindings, s: Option<&S>) -> Keymap {
     let mut bindings = Vec::new();
     let mut add = |id: &str, scope: Option<&'static str>| {
         let context = scope.unwrap_or("true");
@@ -81,6 +87,15 @@ pub(crate) fn build(settings: &Settings, terminal: &TerminalBindings) -> Keymap 
         add(&custom.shortcut_id(), Some("WorkspaceTabs"));
     }
 
+    if let Some(s) = s {
+        for (id, _, _, key) in s.extension_keys() {
+            if let Some(seq) = key.and_then(|k| sequence(&k))
+                && !bindings.iter().any(|(_, _, other, _)| *other == seq)
+            {
+                bindings.push(("WorkspaceTabs", 0, seq, id));
+            }
+        }
+    }
     for key in terminal.bindings.keys() {
         if let Some(seq) = sequence(key.as_str()) {
             bindings.push((
@@ -144,6 +159,14 @@ pub(crate) fn workspace(root: El, s: &S, win: Win) -> El {
         let id = custom.id.clone();
         root = root.on_action_id(custom.shortcut_id(), move |d: &mut Desktop, tx| {
             dispatch(d, Msg::CustomCommand(win, id.clone()), tx);
+            true
+        });
+    }
+    for (id, _, _, _) in s.extension_keys() {
+        root = root.on_action_id(id.clone(), move |d: &mut Desktop, tx| {
+            if let Some(msg) = d.model.extension_key(&id) {
+                dispatch(d, msg, tx);
+            }
             true
         });
     }

@@ -106,12 +106,15 @@ impl Page {
                     .filter(|url| browser::engine_loads(url))
                     .unwrap_or_else(|| "about:blank".into());
             }
-            Some(PaneContent::Webview(w)) => {
-                let src = source(d, w)?;
+            _ => {
+                let w = d
+                    .model
+                    .extension_descriptor(setup.target.pane)
+                    .ok_or("Missing web pane")?;
+                let src = source(d, setup.target.pane, w)?;
                 setup.url = src.entry_url().map_err(|e| e.to_string())?;
                 setup.source = Some(src);
             }
-            _ => return Err("Missing web pane".into()),
         }
         engine::open(setup)
     }

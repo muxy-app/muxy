@@ -261,7 +261,7 @@ impl S {
                     _ => Answer::Name(name),
                 },
                 DialogAnswer::Chosen { index, checked, .. }
-                    if matches!(prompt, Prompt::Update(..)) =>
+                    if matches!(prompt, Prompt::Update(..) | Prompt::Consent(_)) =>
                 {
                     Answer::Update(index, checked)
                 }
@@ -324,7 +324,7 @@ impl S {
                 dialog
             }
             Prompt::Git(q) => q.1.clone(),
-            Prompt::Extension(dialog,_) | Prompt::Update(dialog,..) | Prompt::Settings(dialog,_) => *dialog.clone(),
+            Prompt::Consent(dialog) | Prompt::Extension(dialog,_) | Prompt::Update(dialog,..) | Prompt::Settings(dialog,_) => *dialog.clone(),
             Prompt::TerminalReset => Dialog::confirm(tr!("Reset Terminal Settings?"),tr!("Every setting on the Terminal page, including key bindings, returns to its default."),tr!("Reset"),tr!("Cancel")).danger(),
             Prompt::Background => Dialog::confirm(
                 tr!("Allow Muxy to Run in the Background?"),

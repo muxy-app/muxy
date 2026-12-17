@@ -163,7 +163,9 @@ pub(super) type Edit = Box<dyn FnOnce(&mut AppState) -> Result<Then, EditError>>
 pub(super) type FileJob =
     Box<dyn FnOnce(Result<muxy_client::Client, String>) -> Option<Msg> + Send>;
 
+pub(super) type DesktopJob = Box<dyn FnOnce(&mut crate::desktop::Desktop, &mut rune::Tx)>;
 pub(super) enum Effect {
+    Desktop(DesktopJob),
     PrepareAgent(super::preferences::agent::Request),
     #[cfg(not(windows))]
     Page(PaneId, super::webview::Action),

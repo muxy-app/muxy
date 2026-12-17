@@ -82,10 +82,7 @@ pub(super) fn view(d: &Desktop, cx: &Cx<Desktop>, k: &Kit, id: TabWindowId, root
     super::dialogs(&d.model, ui, win, k, &mut stack);
     let root = crate::commands::keymap::workspace(root, &d.model, win)
         .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
-            tx.set_keymap(crate::commands::keymap::build(
-                &d.model.settings,
-                &d.model.terminal.keybindings,
-            ));
+            tx.set_keymap(crate::commands::keymap::active(&d.model));
             if let Some(p) = d.model.active(win) {
                 tx.focus(format!("pane-{p}"), false);
             }

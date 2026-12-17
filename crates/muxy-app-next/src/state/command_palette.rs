@@ -136,7 +136,9 @@ impl Page {
                 Msg::Project(Win::Main, ProjectCmd::Select(id))
             }
             Self::Commands => {
-                if let Some(id) = key.strip_prefix("command.") {
+                if let Some(msg) = s.extension_key(key) {
+                    msg
+                } else if let Some(id) = key.strip_prefix("command.") {
                     Msg::CustomCommand(win, id.to_owned())
                 } else {
                     let command = commands::all().find(|c| c.id() == key && c.available(s, win))?;
@@ -212,6 +214,22 @@ pub(super) fn commands(s: &S, win: Win) -> Vec<PickerRow> {
             Some(row)
         })
         .collect();
+    if !cfg!(windows) {
+        for e in s.extensions.active() {
+            for c in &e.manifest.commands {
+                if matches!(
+                    c.action,
+                    muxy_app_core::extensions::Action::OpenPopover { .. }
+                ) {
+                    continue;
+                }
+                let mut row = PickerRow::new(format!("extension.{}.{}", e.name, c.id), &c.title);
+                row.keywords = format!("{} {}", e.name, c.subtitle.as_deref().unwrap_or_default());
+                row.shortcut = s.extension_keys().find(|r| r.0 == row.id).and_then(|r| r.3);
+                rows.push(row);
+            }
+        }
+    }
     rows.extend(s.settings.commands.iter().map(|custom| {
         let mut row = PickerRow::new(custom.shortcut_id(), &custom.name);
         row.keywords = format!("custom command terminal {}", custom.command);

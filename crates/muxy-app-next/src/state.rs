@@ -375,6 +375,7 @@ fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Consent(id) => s.expire_consent(id, out),
         TimerKey::Identity => s.find_identity(out),
         TimerKey::AppUpdates => s.check_updates(None, out),
         TimerKey::ServerUpdates => s.poll_update(out),

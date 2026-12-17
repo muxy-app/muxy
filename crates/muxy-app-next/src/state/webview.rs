@@ -69,6 +69,7 @@ fn profile(d: &Desktop, pane: &browser::BrowserPane) -> Result<polybrowser::Prof
 
 fn source(
     d: &Desktop,
+    id: PaneId,
     descriptor: &muxy_app_core::webview::WebviewDescriptor,
 ) -> Result<assets::Source, String> {
     let ext = d
@@ -76,18 +77,26 @@ fn source(
         .extensions
         .enabled(&descriptor.owner)
         .ok_or("Extension not loaded")?;
-    let tab = ext
-        .manifest
-        .tab_type(&descriptor.kind)
-        .ok_or("Unknown tab type")?;
+    let entry = if let Some(view) = d.model.host.views.get(&id) {
+        view.entry.clone()
+    } else {
+        ext.manifest
+            .tab_type(&descriptor.kind)
+            .ok_or("Unknown tab type")?
+            .entry
+            .clone()
+    };
     Ok(assets::Source {
         owner: descriptor.owner.clone(),
-        entry: tab.entry.clone(),
+        entry,
         directory: ext.directory.clone(),
     })
 }
 
 fn available(s: &S, id: PaneId) -> bool {
+    if s.host.views.contains_key(&id) {
+        return true;
+    }
     match s.state.pane(id).map(|p| &p.content) {
         Some(PaneContent::Browser(_)) => s.browser_enabled(),
         Some(PaneContent::Webview(w)) => s
@@ -102,10 +111,7 @@ fn mount(d: &mut Desktop, id: PaneId, background: rune::Color) {
     if d.pages.hosts.contains_key(&id) || !available(&d.model, id) {
         return;
     }
-    let Some(pane) = d.model.state.pane(id) else {
-        return;
-    };
-    if let PaneContent::Browser(b) = &pane.content {
+    if let Some(b) = d.model.state.browser(id) {
         #[cfg(target_os = "linux")]
         if b.profile
             .as_ref()
@@ -139,18 +145,19 @@ impl Pages {
         stack: &mut muxy_ui_next::OverlayStack<Desktop>,
     ) {
         if !self.hosts.is_empty()
-            && s.visible_panes().into_iter().any(|id| {
-                self.hosts.contains_key(&id)
-                    && s.state
-                        .pane_window(id)
-                        .filter(|&w| {
-                            s.state
-                                .tab_window(w)
-                                .is_some_and(|(_, _, window)| !window.is_floating())
-                        })
-                        .map_or(Win::Main, Win::Tab)
-                        == win
-            })
+            && (!s.host.views.is_empty()
+                || s.visible_panes().into_iter().any(|id| {
+                    self.hosts.contains_key(&id)
+                        && s.state
+                            .pane_window(id)
+                            .filter(|&w| {
+                                s.state
+                                    .tab_window(w)
+                                    .is_some_and(|(_, _, window)| !window.is_floating())
+                            })
+                            .map_or(Win::Main, Win::Tab)
+                            == win
+                }))
         {
             stack.over_native_views(|d, tx, covered| {
                 if let Some(ui) = d.model.windows.get_mut(&Win::key(tx.window_key())) {
@@ -429,4 +436,14 @@ pub(super) fn perform(d: &mut Desktop, id: PaneId, action: Action, tx: &mut Tx) 
 #[cfg(all(test, target_os = "macos"))]
 pub(in crate::state) fn simulate(d: &mut Desktop, id: PaneId, e: BrowserEvent) {
     event(d, id, d.pages.controls[&id].token, e, &mut Tx::default());
+}
+
+impl Pages {
+    pub(in crate::state) fn broadcast(&self, s: &S, owner: &str, js: &str) {
+        for (&id, p) in &self.hosts {
+            if s.extension_descriptor(id).is_some_and(|w| w.owner == owner) {
+                p.evaluate(js);
+            }
+        }
+    }
 }

@@ -62,6 +62,18 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     d.pages.overlays(&d.model, Win::Main, &mut stack);
     let (width, panel) = sidebar::build(&d.model, k, cx, &mut stack);
+    #[cfg(not(windows))]
+    let panel = if width > 0.
+        && let Some((&id, _)) = d.model.host.views.iter().find(|(_, v)| v.kind == "sidebar")
+    {
+        Some(
+            crate::state::webview::pane(d, Win::Main, id, col().w_full().h_full(), k)
+                .w(width)
+                .pin(Some(0.), Some(m.control_large()), None, Some(0.)),
+        )
+    } else {
+        panel
+    };
     let header = row()
         .key("titlebar")
         .fill(k.c.bg_base)
@@ -98,6 +110,12 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     let workspace = rail::content(content.child(workspace(d, k, cx, &mut stack)), &d.model, k);
     let (workspace, panels) = agents::panels(workspace, &d.model, k, cx, width, &mut stack);
+    #[cfg(not(windows))]
+    let (workspace, panels) = {
+        let (space, extra) =
+            crate::state::extensions::surfaces::panels(d, k, cx, workspace, &mut stack);
+        (space, panels.into_iter().chain(extra))
+    };
     body = body.child(workspace);
     d.model.layout_popup(k, &mut stack);
     d.model.path_popup(k, &mut stack);

@@ -191,6 +191,7 @@ impl S {
                 }
                 let translate = settings.appearance.language != self.settings.appearance.language;
                 self.settings = settings;
+                self.sync_sidebar_view();
                 if translate {
                     self.apply_language();
                 }

@@ -1,3 +1,5 @@
+mod runtime;
+pub(crate) mod surfaces;
 use super::{
     Effect, Effects, S, Win,
     messages::{Answer, job},
@@ -21,11 +23,22 @@ type ResultView = Result<Value, String>;
 #[derive(Default)]
 pub(crate) struct Host {
     logs: Logs,
+    pub(crate) views: std::collections::BTreeMap<muxy_app_core::PaneId, surfaces::Surface>,
+    scripts: std::collections::HashMap<u64, runtime::Running>,
+    next: u64,
+    waiting:
+        std::collections::HashMap<u64, (runtime::Invocation, muxy_app_core::extensions::Request)>,
+
     pub(super) agent: Option<muxy_desktop_core::extensions::authoring::AgentTask>,
 }
 
 impl S {
     pub(super) fn refresh_extensions(&mut self, out: &mut Effects) {
+        self.host
+            .views
+            .retain(|_, v| self.extensions.enabled(&v.descriptor.owner).is_some());
+        self.sync_sidebar_view();
+        self.sync_scripts(out);
         self.items = crate::view::rail::items(&self.extensions);
         self.apply_language();
         self.refresh_palettes();
@@ -60,7 +73,20 @@ impl S {
             .filter(|e| e.starts_with(&format!("{path}:")) || e.starts_with(&format!("{name}:")))
             .collect();
         v["load_errors"] = json!(errors);
-        v["waiting_prompts"] = json!(0);
+        v["waiting_prompts"] = json!(self.waiting_prompts(name));
+        if self
+            .extensions
+            .extensions
+            .get(name)
+            .is_some_and(|e| e.manifest.background.is_some())
+        {
+            v["background_running"] = json!(
+                self.host
+                    .scripts
+                    .values()
+                    .any(|r| r.owner == name && r.background)
+            );
+        }
         v["log"] = self.tail(name, 20);
         Ok(v)
     }
@@ -80,6 +106,24 @@ impl S {
                     .collect();
                 Ok(json!({"extensions":entries,"load_errors":self.extensions.errors}))
             }
+            "extension.run" => self.run_extension(
+                name,
+                args.get("command")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+                None,
+                out,
+            ),
+            "extension.emit" => self
+                .emit(
+                    name,
+                    args.get("event")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default(),
+                    args.get("payload").unwrap_or(&Value::Null),
+                    out,
+                )
+                .map(|()| Value::Null),
             "extension.status" => self.status_entry(name),
             "extension.logs" => self.entry(name).map(|_| {
                 let lines = args.get("lines").and_then(Value::as_u64).unwrap_or(100);
@@ -125,6 +169,9 @@ impl S {
             }
             _=>return Err(format!("unknown command {verb}")),
         }
+        if verb != "extension.enable" {
+            self.stop_scripts(name);
+        }
         self.refresh_extensions(out);
         Ok(Value::Null)
     }
@@ -146,6 +193,7 @@ impl S {
                 .to_string());
             }
             self.extensions.reload_one(&name)?;
+            self.stop_scripts(&name);
         } else {
             if self.extensions.unpacked_target(&path)?.new_source {
                 self.grants()?.clear(&name)?;

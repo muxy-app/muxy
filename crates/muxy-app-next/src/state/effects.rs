@@ -425,10 +425,7 @@ impl Runner {
             }
             Effect::RefreshBindings => {
                 tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
-                tx.set_keymap(crate::commands::keymap::build(
-                    &model.settings,
-                    &model.terminal.keybindings,
-                ));
+                tx.set_keymap(crate::commands::keymap::active(model));
                 #[cfg(target_os = "macos")]
                 {
                     tx.set_window_transparent(crate::terminal::transparent(&model.terminal));
@@ -481,7 +478,8 @@ impl Runner {
             }
             #[cfg(not(windows))]
             Effect::Page(..) | Effect::PageCall(..) => {}
-            Effect::Profile(..)
+            Effect::Desktop(_)
+            | Effect::Profile(..)
             | Effect::Rows(..)
             | Effect::Focus(..)
             | Effect::RedrawShared
@@ -596,6 +594,10 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
         if let Effect::Page(id, action) = effect {
             super::webview::perform(d, id, action, tx);
             redraw = true;
+            continue;
+        }
+        if let Effect::Desktop(f) = effect {
+            f(d, tx);
             continue;
         }
         if let Effect::Profile(id, delete) = effect {

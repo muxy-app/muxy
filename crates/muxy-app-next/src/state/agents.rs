@@ -306,6 +306,7 @@ impl S {
             a.agents_panel_visible = !saved;
             a.agent_sessions_visible = saved;
         }
+        let displace = right || a.agent_sessions_visible && !a.agent_sessions_detached;
         let show = !saved && a.agents_panel_visible && !matches!(action, Action::Dismiss);
         let dock = left(a);
         self.agents.popup = show && dock && !a.sidebar_expanded && matches!(action, Action::Toggle);
@@ -314,6 +315,9 @@ impl S {
         if *a != *old {
             out.push(Effect::Appearance(old));
             self.agent_clock(out);
+        }
+        if displace {
+            self.displace_extension();
         }
         self.sync_agents(out);
         if saved && self.settings.appearance.agent_sessions_visible {

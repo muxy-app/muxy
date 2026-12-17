@@ -657,7 +657,7 @@ impl S {
             .child(note(k, status))
     }
 
-    pub(super) fn extension_keys(
+    pub(crate) fn extension_keys(
         &self,
     ) -> impl Iterator<Item = (String, &str, &str, Option<String>)> {
         let map = &self.settings.keymap;
