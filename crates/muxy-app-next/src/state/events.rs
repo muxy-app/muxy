@@ -114,6 +114,9 @@ impl S {
             Update::Activity(result) if server.ready() => {
                 self.activity_received(id, result, out);
             }
+            Update::ActivityClaimed(Ok(ids)) if server.ready() => {
+                self.notify_activity(id, &ids, true, out)
+            }
             Update::ActivityAcknowledged { ids, result } if server.ready() => {
                 server.activity.acknowledged(&ids, result.is_ok());
                 out.push(Effect::RedrawShared);
@@ -219,6 +222,7 @@ impl S {
             ClientEvent::SessionEnded { session, reason } => {
                 server.progress.remove(&session);
                 server.forget_activity(session);
+                self.sync_alerts(out);
                 self.restart_if_idle(id, out);
                 if reason != ExitReason::ServerStopped {
                     self.ended(id, session, out);

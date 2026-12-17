@@ -132,6 +132,7 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
             }
             if active {
                 s.foreground = win;
+                s.alerts.refresh();
                 if let Some(l) = s.location() {
                     s.history.record(l);
                 }

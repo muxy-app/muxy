@@ -2,6 +2,7 @@ mod active;
 pub(crate) mod activity;
 mod adoption;
 pub(crate) mod agents;
+pub(crate) mod alerts;
 mod attach;
 mod banners;
 use banners::Problems;
@@ -118,6 +119,7 @@ pub(crate) struct S {
     pub(crate) status: chrome::Status,
     pub(crate) updates: updates::Updater,
     fresh_launch: bool,
+    alerts: alerts::Alerts,
     _composer: muxy_app_core::composer::ComposerStore,
     stopped_in_background: bool,
     pairing: remotes::Pairing,
@@ -254,6 +256,7 @@ impl S {
             status: chrome::Status::default(),
             updates: updates::Updater::new(&runner.state_path),
             fresh_launch: boot.fresh,
+            alerts: alerts::Alerts::default(),
             _composer: boot.composer,
             stopped_in_background: boot.stopped_in_background,
             pairing: remotes::Pairing::default(),
@@ -357,6 +360,7 @@ fn update(s: &mut S, msg: Msg) -> Effects {
     let mut out = Vec::new();
     let changed = reduce(s, msg, &mut out);
     if changed == Changed::Focus {
+        s.sync_alerts(&mut out);
         s.refresh_switchers();
     }
     if changed == Changed::Focus || s.close_request.is_some() {

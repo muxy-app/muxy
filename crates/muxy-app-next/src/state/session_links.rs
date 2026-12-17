@@ -127,7 +127,12 @@ impl S {
         out.push(Effect::Raise);
     }
 
-    fn reveal_session(&mut self, id: ServerId, session: SessionId, out: &mut Effects) -> bool {
+    pub(super) fn reveal_session(
+        &mut self,
+        id: ServerId,
+        session: SessionId,
+        out: &mut Effects,
+    ) -> bool {
         let Some(pane) = self.state.session_panes(id, session).next() else {
             return false;
         };

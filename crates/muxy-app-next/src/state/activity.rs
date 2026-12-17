@@ -44,6 +44,7 @@ pub(super) struct Activity {
     pub revision: u64,
     acknowledging: HashSet<u64>,
     ack_failed: bool,
+    pub(super) loaded: bool,
     reading: bool,
     ended_during_read: HashSet<SessionId>,
 }
@@ -115,10 +116,17 @@ impl S {
             }
         }
         server.activity.ack_failed = false;
+        let ids = muxy_app_core::activity::new_notifications(
+            server.activity.loaded.then_some(&server.activity.snapshot),
+            &snapshot,
+            None,
+        );
+        server.activity.loaded = true;
         server.activity.snapshot = snapshot;
         if server.activity.snapshot.revision < server.activity.revision {
             server.read_activity(id, out);
         }
+        self.notify_activity(id, &ids, false, out);
         out.push(super::Effect::RedrawShared);
     }
 

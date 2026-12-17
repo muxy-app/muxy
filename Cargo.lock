@@ -4849,11 +4849,13 @@ dependencies = [
  "raw-window-handle",
  "regex",
  "rune",
+ "rune-notify",
  "rustix 1.1.6",
  "serde_json",
  "tempfile",
  "url",
  "windows 0.62.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -7420,6 +7422,27 @@ dependencies = [
 name = "rune-motion"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=0dedb5283e48ad569c500814c9ad8050afffd8c0#0dedb5283e48ad569c500814c9ad8050afffd8c0"
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=0dedb5283e48ad569c500814c9ad8050afffd8c0#0dedb5283e48ad569c500814c9ad8050afffd8c0"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "block2 0.6.2",
+ "futures-lite 2.6.1",
+ "jni-sys 0.3.1",
+ "js-sys",
+ "objc2 0.6.5",
+ "rune-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "windows-registry 0.6.1",
+ "zbus",
+]
 
 [[package]]
 name = "rune-paint"

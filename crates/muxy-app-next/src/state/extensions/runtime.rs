@@ -607,7 +607,17 @@ impl S {
         match v{
             "script.finished"=>{if let Some(id)=c.script&&self.host.scripts.get(&id).is_some_and(|r|!r.background){self.host.scripts.remove(&id);}}
             "console"=>self.log(owner,format!("[{}] {}",a["level"].as_str().unwrap_or("log"),a["message"].as_str().map_or_else(||a["lines"].to_string(),str::to_owned))),
-            "toast"|"notifications.notify"=>{self.problems.notice=Some((a["title"].as_str().unwrap_or_default().into(),a["body"].as_str().or(a["message"].as_str()).map(str::to_owned)));out.push(Effect::RedrawShared);}
+            "toast"|"notifications.notify"=>{
+                let title=a["title"].as_str().unwrap_or_default();
+                let body=a["body"].as_str().or(a["message"].as_str()).unwrap_or_default();
+                if title.trim().is_empty() && body.trim().is_empty(){return Err("notification requires title or body".into());}
+                self.problems.notice=Some((title.into(),Some(body.into())));
+                self.host.next+=1;
+                self.alerts.show(&format!("extension:{owner}:{}",self.host.next),if title.is_empty(){owner}else{title},body,false);
+                let pane=a["paneID"].as_str().and_then(|v|v.parse().ok()).or_else(||self.active(Win::Main));
+                self.posted(pane,owner,title,body,out);
+                out.push(Effect::RedrawShared);
+            }
             "events.subscribe"|"events.unsubscribe"=>{
                 let event=api::text(a,"event")?;
                 if !e.allows_event(event)&&!extensions::local_event(event){return Err("undeclared event".into());}

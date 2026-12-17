@@ -24,6 +24,7 @@ use crate::state::{
 
 pub(crate) fn backends() -> Capabilities {
     let mut caps = Capabilities::default();
+    caps.set(Feature::Notifications, Capability::Unsupported);
     caps.set(Feature::Updates, muxy_desktop_core::updater::CAPABILITY);
     caps.set(
         Feature::CommandLineTool,

@@ -1,5 +1,7 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+use muxy_core::tr;
 mod commands;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
@@ -8,6 +10,10 @@ mod desktop;
 mod launch;
 #[path = "../../muxy-app/src/navigation.rs"]
 mod navigation;
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "Shared per-user toast registration")]
+#[path = "../../muxy-ui/src/registry.rs"]
+pub mod registry;
 mod state;
 mod terminal;
 #[cfg(any(test, feature = "tooling"))]
@@ -205,7 +211,7 @@ fn run() -> Result<(), String> {
     } else {
         let arguments = std::env::args_os().skip(1);
         #[cfg(windows)]
-        let arguments = arguments.filter(|arg| arg != "-Embedding");
+        let arguments = arguments.filter(|arg| arg != state::alerts::windows::ACTIVATION_ARGUMENT);
         let instance =
             muxy_desktop_core::instance::claim(arguments, &opened).map_err(|e| e.to_string())?;
         if instance.is_some()
@@ -220,6 +226,10 @@ fn run() -> Result<(), String> {
         }
         instance
     };
+    #[cfg(windows)]
+    if !headless {
+        state::alerts::windows::identify_process();
+    }
     let boot = Boot::load().map_err(|error| error.to_string())?;
     rune::try_run_windows_with(rune::RunOptions::default(), move |displays| {
         let app = app(&boot.state, &boot.settings, &boot.terminal, displays);
@@ -245,6 +255,7 @@ fn run() -> Result<(), String> {
                 return d;
             }
             d.runner.listen(handle.clone());
+            d.model.start_alerts(handle.clone());
             #[cfg(windows)]
             drop(handle.register_url_scheme(muxy_core::release::Channel::current().url_scheme()));
             #[cfg(any(target_os = "linux", windows))]
