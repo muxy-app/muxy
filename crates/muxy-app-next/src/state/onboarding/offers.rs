@@ -18,7 +18,7 @@ struct Offer {
     state: Phase,
 }
 
-enum Phase {
+pub(super) enum Phase {
     Loading,
     Ready,
     Queued,
@@ -33,6 +33,9 @@ pub(crate) enum Reply {
 }
 
 impl Offers {
+    pub(super) fn phase(&self, name: &str) -> Option<&Phase> {
+        self.list.iter().find(|o| o.name == name).map(|o| &o.state)
+    }
     fn busy(&self) -> bool {
         self.list
             .iter()

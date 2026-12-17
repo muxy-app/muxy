@@ -15,6 +15,7 @@ macro_rules! compose {
     ($container:expr; $($layer:expr),+ $(,)?) => { $container.children([$($layer),+]) };
 }
 
+mod workspaces;
 #[derive(Default)]
 pub(super) struct Art {
     region: RetainedRegion,
@@ -56,6 +57,9 @@ impl S {
                 let art = match step {
                     Step::Welcome => welcome(t),
                     Step::Server => server(t),
+                    Step::Projects => workspaces::projects(t, tour),
+                    Step::Extensions => s.extension_art(t),
+                    Step::Agents => workspaces::agents(t),
                     Step::Remote => remote(t),
                     Step::Mobile => s.mobile_art(t),
                     _ => col()
