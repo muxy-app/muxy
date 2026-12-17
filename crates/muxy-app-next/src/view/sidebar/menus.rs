@@ -52,7 +52,7 @@ pub(super) fn attach(
         _ => trigger,
     };
     let context = matches!(target, MenuTarget::Project(..));
-    let trigger = trigger.key(&key).tab_always(true).press_on_return();
+    let trigger = super::Button::keyboard_action(trigger.key(&key));
     if s.sidebar.target != Some(target) || !s.sidebar.menu.is_open() {
         let trigger =
             trigger.on_secondary_press(move |d: &mut Desktop, p, _| open(d, target, Some(p)));

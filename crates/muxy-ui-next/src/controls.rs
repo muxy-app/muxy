@@ -256,15 +256,21 @@ impl Button {
         Self::tool(k, label, size, icon.glyph(points, k.c.icon_muted))
     }
 
+    pub fn keyboard_action(control: El) -> El {
+        control
+            .focusable(true)
+            .keyboard_focus_only()
+            .tab_always(true)
+            .press_on_return()
+    }
+
     pub fn target(k: &Kit, label: impl Into<String>) -> El {
         let edge = k.ext::<Metrics>().stroke();
         let name = label.into();
-        row()
+        Self::keyboard_action(row())
             .role("button")
             .label(&name)
             .help(name)
-            .tab_always(true)
-            .press_on_return()
             .focus_ring(edge, -edge, k.c.bg_accent)
             .cursor(rune::Cursor::Pointer)
     }
@@ -684,13 +690,14 @@ fn segments(
 #[cfg(test)]
 #[test]
 fn unavailable_actions_ignore_clicks_and_leave_the_tab_order() {
-    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+    use rune::{Env, Key, Runtime};
 
     let (w, h) = crate::DEFAULT_WINDOW_SIZE;
     let mut rt = Runtime::new(
         0,
         |_, _| {
             let k = crate::theme::ColorScheme::default().kit(Metrics::new(1.0));
+            let m = k.ext::<Metrics>();
             let action = |key: &'static str, state| {
                 Button::icon_only(ButtonKind::Danger, Icon::Trash, key)
                     .state(state)
@@ -702,6 +709,8 @@ fn unavailable_actions_ignore_clicks_and_leave_the_tab_order() {
                 action("disabled", State::Disabled),
                 action("busy", State::Busy),
                 action("ready", State::Rest),
+                Button::toolbar(&k, Icon::Settings, "tool", m.control(), m.icon_md())
+                    .on_press(|n: &mut i32| *n += 10),
             ])
         },
         (w.into(), h.into()),
@@ -711,22 +720,21 @@ fn unavailable_actions_ignore_clicks_and_leave_the_tab_order() {
     rt.click("disabled");
     rt.click("busy");
     assert_eq!(rt.state, 0);
-    rt.key(KeyEvent {
-        key: Key::Tab,
-        mods: Mods::default(),
-    });
+    rt.key(Key::Tab.into());
     rt.frame(0.0);
     assert!(
         rt.find_all_by_role("button", "ready")
             .iter()
             .any(|e| e.focus_visible)
     );
-    rt.key(KeyEvent {
-        key: Key::Enter,
-        mods: Mods::default(),
-    });
+    rt.key(Key::Enter.into());
     rt.frame(0.0);
     assert_eq!(rt.state, 1);
+    rt.key(Key::Tab.into());
+    rt.frame(0.0);
+    rt.key(Key::Enter.into());
+    rt.frame(0.0);
+    assert_eq!(rt.state, 11);
     rt.click("ready");
-    assert_eq!(rt.state, 2);
+    assert_eq!(rt.state, 12);
 }

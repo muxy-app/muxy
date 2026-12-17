@@ -28,13 +28,11 @@ impl<'a> Field<'a> {
 
     pub fn picker_trigger(self, k: &Kit, key: &str, value: &str, width: f32) -> El {
         let m = k.ext::<Metrics>();
-        row()
+        Button::keyboard_action(row())
             .key(key)
             .role("combobox")
             .label(self.label)
             .a11y_value(value)
-            .tab_always(true)
-            .press_on_return()
             .cursor(rune::Cursor::Pointer)
             .center_y()
             .w(width)

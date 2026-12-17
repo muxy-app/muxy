@@ -184,10 +184,8 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
         return left.child(chip.disabled(true));
     };
     if local {
-        chip = chip
+        chip = Button::keyboard_action(chip)
             .cursor(Cursor::Pointer)
-            .tab_always(true)
-            .press_on_return()
             .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 dispatch(d, Msg::Project(Win::Main, ProjectCmd::RevealPath(id)), tx);
             });

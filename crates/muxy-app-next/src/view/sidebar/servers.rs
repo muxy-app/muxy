@@ -86,13 +86,11 @@ pub(super) fn popup(
 }
 fn popup_row(k: &Kit) -> El {
     let m = k.ext::<Metrics>();
-    line(m.space_6())
+    Button::keyboard_action(line(m.space_6()))
         .h(m.control_medium())
         .px(m.space_6())
         .radius(k.radius.sm)
         .hover_fill(k.c.hover)
-        .tab_always(true)
-        .press_on_return()
 }
 fn context(el: El, target: MenuTarget) -> El {
     el.on_secondary_press(move |d: &mut Desktop, p, _| menus::open(d, target, Some(p)))
