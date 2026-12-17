@@ -78,3 +78,35 @@ fn password_connect_redacts_input_and_cancels_the_pending_tab() {
         1
     );
 }
+
+#[test]
+fn adding_a_custom_target_from_the_tour_connects_once_and_returns_to_the_tour() {
+    let mut fake = stub_boot(terminal().0);
+    fake.boot.show_onboarding = true;
+    let mut h = Harness::new(fake).into_headless((1000., 620.), rune::Env::default());
+    h.rt.window_focus(true);
+    for key in [
+        "onboarding-dot-6",
+        "onboarding-add-server",
+        "server-custom-command",
+        "server-command",
+    ] {
+        h.frame(Duration::from_secs(1));
+        h.click(key);
+    }
+    let command = "swiftvm ssh 'my vm'";
+    h.rt.paste(command);
+    h.frame(Duration::ZERO);
+    h.click("server-save");
+    h.frame(Duration::from_secs(1));
+    let entry = &h.rt.state.model.settings.servers[0];
+    assert_eq!(entry.ssh_command.as_deref(), Some(command));
+    assert_eq!(
+        h.requests.borrow()[&entry.id]
+            .try_iter()
+            .filter(|(_, w)| matches!(w, Work::Connect))
+            .count(),
+        1
+    );
+    assert!(h.rt.active_key_context().has_tag("Onboarding"));
+}

@@ -6,7 +6,7 @@ use std::time::Duration;
 use muxy_app_core::opener::OpenRequest;
 use muxy_app_core::settings::{PairingTokens, ProxySettings, ServerEntry};
 use muxy_app_core::{PaneId, ServerId, store};
-use muxy_client::{ProxyCommand, RemoteEndpoint, SshTarget};
+use muxy_client::{ProxyCommand, RemoteEndpoint};
 use muxy_core::tr;
 use muxy_desktop_core::askpass::Passwords;
 use muxy_desktop_core::boot::{Target, Work, Worker, Workers};
@@ -26,9 +26,9 @@ use crate::terminal::PanePaint;
 pub(crate) struct Runner {
     pub(crate) state_path: PathBuf,
     listener: Option<super::socket::Listener>,
-    workers: Workers,
+    pub(super) workers: Workers,
     pub(super) passwords: Passwords,
-    proxy: Option<ProxyCommand>,
+    pub(super) proxy: Option<ProxyCommand>,
     senders: BTreeMap<ServerId, Worker>,
     pub(crate) handle: Option<AppHandle<Desktop>>,
     pub(crate) timers: Timers,
@@ -156,18 +156,7 @@ impl Runner {
                 },
             });
         }
-        let mut ssh = if let Some(command) = &entry.ssh_command {
-            SshTarget::custom_command(command)?
-        } else {
-            let mut ssh = SshTarget::new(&entry.ssh)?;
-            if let Some(identity) = &entry.identity_file {
-                ssh = ssh.with_identity(identity);
-            }
-            if let Some(proxy) = &self.proxy {
-                ssh = ssh.with_proxy(proxy.clone());
-            }
-            ssh
-        };
+        let mut ssh = muxy_desktop_core::remote_servers::ssh_target(entry, self.proxy.as_ref())?;
         if entry.password_login {
             let login = ssh.login()?;
             ssh = ssh.with_askpass(self.passwords.askpass(entry.id, login)?);
@@ -363,7 +352,7 @@ impl Runner {
         }))
     }
 
-    fn background(&self, job: Box<dyn FnOnce() -> Msg + Send>) -> Option<Msg> {
+    pub(super) fn background(&self, job: Box<dyn FnOnce() -> Msg + Send>) -> Option<Msg> {
         let Some(handle) = self.handle.clone() else {
             return Some(job());
         };
@@ -375,9 +364,11 @@ impl Runner {
     fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
         let prefs = || self.state_path.with_file_name("settings.toml");
         match effect {
+            Effect::Manage(job) => return self.manage(model, job),
             Effect::StartWorker(epoch, entry) => {
                 let result = self
                     .start(epoch, &entry)
+                    .map(|()| self.passwords.has(entry.id))
                     .map_err(|error| format!("{}: {error}", entry.destination()));
                 return Some(Msg::WorkerReady(epoch, result));
             }

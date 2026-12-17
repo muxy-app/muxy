@@ -72,6 +72,7 @@ pub(crate) struct WindowUi {
     pub(crate) tab_dialog: DialogState<Desktop>,
     pub(super) presented_tab: Option<DialogId>,
     pub(super) git: Box<super::git::Form>,
+    pub(super) server_form: Option<Box<super::remotes::Form>>,
     pub(crate) route: DialogState<Desktop>,
     pub(crate) apps: muxy_ui_next::MenuState,
     pub(super) parent: Option<(rune::WindowHandle, rune::AppHandle<Desktop>)>,
@@ -218,6 +219,7 @@ impl WindowUi {
     pub(super) fn hides_overlay_webviews(&self) -> bool {
         self.native.is_some()
             || self.git.picking
+            || self.server_form.is_some()
             || self.route.is_open()
             || !self.prompts.is_empty()
     }

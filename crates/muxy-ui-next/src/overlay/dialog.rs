@@ -654,6 +654,22 @@ impl<S: 'static> OverlayStack<'_, S> {
         self.modal(dialog, Modal::Popover(width));
     }
 
+    pub fn form_card(
+        &mut self,
+        key: &str,
+        name: &str,
+        body: El,
+        dismiss: impl Fn(&mut S, &mut Tx) + 'static,
+    ) {
+        let dialog = rune_kit::Dialog::new(key, name)
+            .header(false)
+            .body_scrollable(true)
+            .preserve_focus_on_body_press(true)
+            .child(body)
+            .on_close_tx(dismiss);
+        self.modal(dialog, Modal::Card(self.k.ext::<Metrics>().form_width()));
+    }
+
     fn modal(&mut self, dialog: rune_kit::Dialog, kind: Modal) {
         let m = self.k.ext::<Metrics>();
         let mut kit = self.k.clone();

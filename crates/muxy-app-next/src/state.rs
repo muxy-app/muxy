@@ -35,6 +35,7 @@ mod projects;
 pub(crate) mod proxy;
 mod reconnect;
 mod remote;
+pub(crate) mod remotes;
 mod scroll;
 mod scrollbar;
 pub(crate) mod selection;
@@ -358,6 +359,7 @@ fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Identity => s.find_identity(out),
         TimerKey::Pairing => s.expire_phone(out),
         TimerKey::Hints => s.reveal_hints(out),
         TimerKey::OfferTip => s.offer_tip(out),
@@ -405,6 +407,7 @@ fn changes_focus(msg: &Msg) -> bool {
             | Msg::Modal(..)
             | Msg::Tour(_)
             | Msg::Route(_)
+            | Msg::Remote(_)
             | Msg::Git(_)
             | Msg::Sidebar(_)
             | Msg::Server(_)
@@ -462,6 +465,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Git(change) => (change.0)(s, out),
         Msg::Offer(reply) => s.offer_reply(reply, out),
         Msg::Tour(action) => s.tour_action(action, out),
+        Msg::Remote(action) => s.remote_action(action, out),
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(&app), out),
         Msg::Openers(settings) => s.settings.openers = *settings,

@@ -110,7 +110,7 @@ impl S {
             }
             Action::AddServer => {
                 tour.servers = Some(self.settings.servers.iter().map(|e| e.id).collect());
-                out.push(Msg::Route(tr!("Add Server…").into_owned()).dispatch());
+                out.push(Msg::Remote(super::remotes::Action::Edit(None)).dispatch());
             }
         }
         if previous == Mobile && !self.tour.as_ref().is_some_and(|t| t.step == Mobile) {

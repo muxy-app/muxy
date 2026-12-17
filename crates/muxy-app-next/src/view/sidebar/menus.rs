@@ -2,6 +2,7 @@ use super::{
     Action as A, Cursor, Desktop, El, Icon, MenuTarget, Msg, OverlayStack, ProjectCmd,
     ProjectOrder, ProjectStatus, S, ServerId, ServerStatus, Win, dispatch, tr,
 };
+use crate::state::remotes::Action as Remote;
 use crate::state::{messages::ServerCmd, tabs::TabCmd};
 use Msg::Sidebar;
 use muxy_app_core::{PROJECT_COLORS, settings::HostFilter};
@@ -238,7 +239,11 @@ impl Actions<'_> {
                     (tr!("Copy My Pair Link"), Icon::Overlap),
                     (tr!("Manage Servers…"), Icon::Settings),
                 ] {
-                    let mut row = self.route(name);
+                    let mut row = match icon {
+                        Icon::Plus => self.item(name, Msg::Remote(Remote::Edit(None))),
+                        Icon::Settings => self.item(name, Msg::Remote(Remote::Manage)),
+                        _ => self.route(name),
+                    };
                     row.icon = Some(icon);
                     items.push(Item(row));
                 }
@@ -316,7 +321,7 @@ impl Actions<'_> {
             if s.can_disconnect(id) {
                 rows.push(self.row(tr!("Disconnect"), Msg::Server(ServerCmd::Disconnect(id))));
             }
-            rows.push(Item(self.route(tr!("Edit…"))));
+            rows.push(self.row(tr!("Edit…"), Msg::Remote(Remote::Edit(Some(id)))));
             let mut groups = MenuItem::new("groups", tr!("Move to Group"));
             for name in s.settings.server_groups() {
                 let mut row = self.route(name.into());

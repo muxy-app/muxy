@@ -167,13 +167,18 @@ impl Page {
                     s.settings.server(id)?;
                     return Some(Choice::Push(Self::Server(id)));
                 }
-                Msg::Route(row.title.clone())
+                match key {
+                    "add" => Msg::Remote(super::remotes::Action::Edit(None)),
+                    "manage" => Msg::Remote(super::remotes::Action::Manage),
+                    _ => Msg::Route(row.title.clone()),
+                }
             }
             Self::Server(id) => {
                 s.settings.server(id)?;
                 match key {
                     "new-tab" => Msg::Tab(Win::Main, TabCmd::Home(id, None)),
                     "add-project" => Msg::Sidebar(Action::Folder(id)),
+                    "edit" => Msg::Remote(super::remotes::Action::Edit(Some(id))),
                     "connect" => Msg::Server(ServerCmd::Connect(id)),
                     "reconnect" => Msg::Server(ServerCmd::Reconnect(id)),
                     "disconnect" => Msg::Server(ServerCmd::Disconnect(id)),

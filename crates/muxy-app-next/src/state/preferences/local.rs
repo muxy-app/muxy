@@ -349,7 +349,7 @@ impl S {
     }
     fn remotes(&self, layout: &Kit, k: &Kit) -> El {
         let m = layout.ext::<Metrics>();
-        let add = |id: &str| route(k, id, tr!("Add Server…"));
+        let add = |id: &str| action(k, id, tr!("Add Server…"), super::super::remotes::add);
         let header = row()
             .center_y()
             .gap(m.space_8())

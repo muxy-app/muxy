@@ -89,6 +89,12 @@ impl S {
     }
 
     pub(super) fn start_servers(&mut self, out: &mut Effects) {
+        if !self
+            .capabilities
+            .supports(muxy_core::capability::Feature::SshRemotes)
+        {
+            return;
+        }
         for entry in &self.settings.servers {
             let id = entry.id;
             if let Some(server) = self.servers.get_mut(&id) {
@@ -117,7 +123,7 @@ impl S {
     pub(super) fn worker_ready(
         &mut self,
         epoch: Epoch,
-        result: Result<(), String>,
+        result: Result<bool, String>,
         out: &mut Effects,
     ) {
         let Some(server) = self.server(epoch) else {
@@ -127,6 +133,7 @@ impl S {
             server.error = Some(error);
             return;
         }
+        server.password_needed &= result != Ok(true);
         server.worker_available = true;
         if let Some(work) = self.background_connection(epoch.server) {
             self.connect(epoch.server, work, out);
@@ -138,7 +145,10 @@ impl S {
             return;
         };
         if self.quitting != Quitting::Idle
-            || (!id.is_local() && cfg!(windows))
+            || (!id.is_local()
+                && !self
+                    .capabilities
+                    .supports(muxy_core::capability::Feature::SshRemotes))
             || !server.disconnected()
             || server.stopping
             || server.password_needed
@@ -190,6 +200,8 @@ impl S {
             Stop(id) | Restart(id) => {
                 if let Some(server) = self.servers.get_mut(&id)
                     && server.ready()
+                    && !(matches!(cmd, Restart(_))
+                        && self.settings.server(id).is_some_and(|e| e.paired.is_some()))
                     && !server.stopping
                     && (!id.is_local() || self.local_settings.busy.is_none())
                     && self.quitting == Quitting::Idle
@@ -293,6 +305,8 @@ impl S {
             return;
         };
         server.generation = generation;
+        server.error = None;
+        server.failure = None;
         server.retry.held = true;
         server.stopping = false;
         out.push(server.epoch(id).send(Work::Disconnect));
