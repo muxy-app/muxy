@@ -551,7 +551,7 @@ fn running_extension(source: &str) -> Headless {
     let dir = h.rt.state.runner.state_path.with_file_name("notes");
     std::fs::create_dir(&dir).expect("folder");
     let manifest = json!({"name":"notes","version":"1.0.0","muxy":{
-        "permissions":["panels:write","storage:read","storage:write","commands:exec","commands:read","commands:run","tabs:write","tabs:read"],
+        "permissions":["panels:write","storage:read","storage:write","commands:exec","commands:read","commands:run","tabs:write","tabs:read","panes:read","panes:write","projects:read","projects:write"],
         "railItems":[{"id":"create","icon":"star","command":"new","visible":false}],
         "commands":[{"id":"new","title":"New note"}],
         "background":"background.js",
@@ -928,5 +928,79 @@ fn extension_settings_validate_values_and_deliver_changes() {
     assert_eq!(
         invoke_page(s, page, "settings.get", json!({"key":"greeting"}))["value"],
         "hello"
+    );
+}
+
+#[cfg(not(windows))]
+fn panel_request(h: &mut Headless, verb: &str, args: Value) -> Value {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let page = *h.rt.state.model.host.views.keys().next().expect("panel");
+    let payload = json!({"verb":verb,"args":args}).to_string();
+    crate::desktop::post(
+        h.rt.state.runner.handle.as_ref().expect("runtime"),
+        crate::state::messages::change(move |s, out| {
+            s.invoke(
+                Some(page),
+                None,
+                &payload,
+                Box::new(move |result| {
+                    tx.send(result).expect("reply");
+                }),
+                out,
+            );
+        }),
+    );
+    for _ in 0..100 {
+        h.frame(Duration::from_millis(10));
+        if let Ok(result) = rx.try_recv() {
+            return serde_json::from_str(&result).expect("response");
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    panic!("no response to {verb}");
+}
+
+#[test]
+#[cfg(not(windows))]
+fn extension_tab_and_pane_controls_preserve_ids_and_reject_invalid_targets() {
+    let mut h = running_extension("muxy.panels.open('note');");
+    wait_extension(&mut h, |s| !s.host.views.is_empty());
+    let first = panel_request(&mut h, "tabs.list", json!({}))["value"][0].clone();
+    let id = &first["id"];
+    assert_eq!(
+        panel_request(&mut h, "tabs.new", json!({"beside":id,"side":"above"}))["ok"],
+        false
+    );
+    let new = panel_request(&mut h, "tabs.new", json!({"beside":id,"side":"left"}));
+    assert_eq!(new["ok"], true, "{new}");
+    let tabs = panel_request(&mut h, "tabs.list", json!({}))["value"].clone();
+    assert_eq!(tabs[0]["id"], new["value"]);
+    assert_eq!(tabs[1]["id"], *id);
+    for (verb, args) in [
+        ("tabs.dock", json!({"tabId":id})),
+        ("tabs.move", json!({"tabId":id,"index":42})),
+        ("tabs.close", json!({"tabId":id,"scope":"all"})),
+        ("panes.focus", json!({"paneID":"bad"})),
+        ("projects.sort", json!({"order":"size"})),
+        ("projects.restore", json!({"index":44})),
+    ] {
+        assert_eq!(panel_request(&mut h, verb, args)["ok"], false, "{verb}");
+    }
+    panel_request(&mut h, "tabs.pin", json!({"tabId":id}));
+    panel_request(&mut h, "tabs.rename", json!({"tabId":id,"title":"build"}));
+    let tabs = panel_request(&mut h, "tabs.list", json!({}))["value"].clone();
+    assert_eq!(tabs[0]["id"], *id);
+    assert_eq!(tabs[0]["customTitle"], "build");
+    assert_eq!(tabs[0]["isPinned"], true);
+    let pane = &first["paneIDs"][0];
+    for _ in 0..2 {
+        panel_request(&mut h, "panes.zoom", json!({"paneID":pane,"zoomed":true}));
+    }
+    let project = h.rt.state.model.state.current_project().expect("project");
+    assert_eq!(json!(project.tabs[0].zoomed), *pane);
+    panel_request(&mut h, "projects.sort", json!({"order":"nameDescending"}));
+    assert_eq!(
+        h.rt.state.model.settings.appearance.sidebar_project_order,
+        muxy_app_core::settings::ProjectOrder::NameDescending
     );
 }

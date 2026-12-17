@@ -438,6 +438,17 @@ impl S {
             .count()
     }
 
+    fn new_tab_request(&self, call: Invocation, out: &mut Effects) {
+        let args = call.args.clone();
+        let reply = Box::new(crate::state::socket::Request {
+            request: muxy_app_core::browser::api::Request::new(
+                "tabs.new",
+                serde_json::Map::default(),
+            ),
+            reply: Box::new(move |result| call.respond(result)),
+        });
+        self.extension_new_tab(&args, reply, out);
+    }
     fn approved(&mut self, call: Invocation, out: &mut Effects) {
         if !call.live(self) {
             return call.respond(Err("extension call expired".into()));
@@ -495,6 +506,7 @@ impl S {
                     },
                 );
             }))),
+            "tabs.new" => self.new_tab_request(call, out),
             "modal.await" => self.await_picker(call),
             "modal.awaitWebview" => self.await_modal(call),
             "exec" | "exec.start" | "exec.cancel" => self.execute_extension(call, out),
@@ -641,9 +653,15 @@ impl S {
             "lifecycle.ackBeforeClose"|"lifecycle.resolveBeforeClose"=>self.page_answer(c.page,v=="lifecycle.ackBeforeClose",a,out)?,
             "lifecycle.closeSelf"|"popover.close"=>{
                 let id=c.page.ok_or("not a page")?;
-                self.close_surface(id,Value::Null,out);
+                if let Some(tab)=self.state.pane_tab(id){
+                    self.tab_command(Win::Main,crate::state::tabs::TabCmd::Close(tab),out);
+                }else{self.close_surface(id,Value::Null,out);}
             }
-            "surface.focus"=>{}
+            "surface.focus"=>{
+                if let Some(id)=c.page.filter(|&id|self.state.pane(id).is_some()){
+                    self.tab_command(Win::Main,crate::state::tabs::TabCmd::Focus(id),out);
+                }
+            }
             "app.info"=>return Ok(json!({"name":"Muxy","version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"arch":std::env::consts::ARCH,"language":self.settings.appearance.language})),
             "app.openExternal"=>{let link=url::Url::parse(api::text(a,"url")?).map_err(|e|e.to_string())?;if !matches!(link.scheme(),"https"|"http"){return Err("invalid URL".into());}out.push(Effect::Desktop(Box::new(move|_,tx|{let _=tx.open_url(link.as_str());})));}
             "agents.list"=>return Ok(self.agent_data()),
@@ -666,12 +684,12 @@ impl S {
                 }
                 out.push(Effect::RedrawShared);
             }
-            "tabs.list"=>return Ok(Value::Array(self.state.projects().iter().filter(|p|Some(p.id)==c.project).flat_map(|p|p.tabs.iter().map(|t|json!({"id":t.id,"tabID":t.id,"projectID":p.id,"title":t.title(None),"pinned":t.pinned}))).collect())),
+            "tabs.list"=>return Ok(self.extension_tabs(c.project)),
             "tabs.open" if a["kind"]=="extensionWebView"=>{
                 let target=&a["extension"];
                 self.open_extension_tab(api::text(target,"id")?,api::text(target,"tabType")?,target["data"].clone(),out)?;
             }
-            "tabs.new"|"tabs.next"|"tabs.previous"|"tabs.switch"|"tabs.close"|"tabs.setColor"|"tabs.open"=>{
+            "tabs.next"|"tabs.previous"|"tabs.switch"|"tabs.close"|"tabs.setColor"|"tabs.open"=>{
                 use crate::state::tabs::TabCmd;
                 let id=|| -> Result<muxy_app_core::TabId,String>{
                     let key=api::text(a,if v=="tabs.switch"{"identifier"}else{"tabId"})?;
@@ -679,9 +697,17 @@ impl S {
                 };
                 let cmd=match v{
                     "tabs.open" if a["kind"]!="terminal"=>return Err("invalid tab type".into()),
-                    "tabs.new"|"tabs.open"=>TabCmd::New,
+                    "tabs.open"=>TabCmd::New,
                     "tabs.switch"=>TabCmd::Select(id()?),
-                    "tabs.close"=>TabCmd::Close(id()?),
+                    "tabs.close"=>match a["scope"].as_str(){
+                        None=>TabCmd::Close(id()?),
+                        Some(scope)=>TabCmd::CloseAround(id()?,match scope{
+                            "others"=>muxy_app_core::TabCloseScope::Other,
+                            "left"=>muxy_app_core::TabCloseScope::Left,
+                            "right"=>muxy_app_core::TabCloseScope::Right,
+                            _=>return Err(format!("invalid scope '{scope}'")),
+                        })
+                    },
                     "tabs.setColor"=>TabCmd::Color(id()?,a["color"].as_str().map(str::parse).transpose().map_err(|_|"invalid color")?),
                     _=>TabCmd::Cycle(v=="tabs.previous")
                 };
@@ -702,16 +728,12 @@ impl S {
                 }
             }
             "panes.list"=>return Ok(Value::Array(self.state.projects().iter().filter(|p|Some(p.id)==c.project).flat_map(|p|p.tabs.iter().flat_map(|t|t.panes.iter().map(|p|json!({"id":p.id,"paneID":p.id,"tabID":t.id,"title":p.title})))).collect())),
-            "panes.focus"|"panes.zoom"|"panes.equalize"|"agents.focus"=>{
-                use crate::state::tabs::TabCmd;
-                let id=api::text(a,"paneID")?.parse().map_err(|_|"invalid pane")?;
-                if self.state.pane(id).is_none(){return Err("unknown pane".into());}
-                self.tab_command(Win::Main,match v{"panes.zoom"=>TabCmd::Zoom(id),"panes.equalize"=>TabCmd::Equalize(id),_=>TabCmd::Focus(id)},out);
-            }
+            "agents.focus"=>return self.extension_pane("panes.focus",a,out),
+            verb if verb.starts_with("panes.")=>return self.extension_pane(verb,a,out),
             "tabs.setTitle"|"tabs.rename"|"tabs.pin"=>{
                 let tab=if v=="tabs.setTitle"{self.state.pane_tab(c.page.ok_or("missing page")?).ok_or("missing tab")?}else{api::text(a,"tabId")?.parse().map_err(|_|"invalid tab")?};
+                let t=self.state.projects().iter().flat_map(|p|&p.tabs).find(|t|t.id==tab).ok_or("missing tab")?;
                 if v=="tabs.pin"{
-                    let t=self.state.projects().iter().flat_map(|p|&p.tabs).find(|t|t.id==tab).ok_or("missing tab")?;
                     if t.pinned!=a["pinned"].as_bool().unwrap_or(true){super::super::transact(out,super::super::Then::Changed,move|s|s.toggle_tab_pin(tab));}
                 }else{
                     let title=a["title"].as_str().map(str::to_owned);

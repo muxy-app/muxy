@@ -612,7 +612,9 @@ fn send_failed(
 
 fn store_failed(s: &mut S, then: Then, error: &str, out: &mut Effects) {
     match then {
-        Then::Shown(incoming, _) | Then::BrowserReply(incoming, _) => {
+        Then::Shown(incoming, _)
+        | Then::ExtensionTab(incoming, _)
+        | Then::BrowserReply(incoming, _) => {
             out.push(Effect::Reply(incoming, Err("could not save tabs".into())));
         }
         Then::Quit => s.cancel_quit(out),
@@ -688,6 +690,15 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             } else {
                 out.push(Effect::Reply(call, Ok(serde_json::Value::Null)));
             }
+        }
+        Then::ExtensionTab(call, tab) => {
+            s.enter(None);
+            s.project_saved(
+                &previous,
+                s.state.current_project().map(|p| p.server_id),
+                out,
+            );
+            out.push(Effect::Reply(call, Ok(serde_json::json!(tab))));
         }
         Then::Shown(incoming, pane) => {
             if !muxy_app_core::browser::automation::flag(&incoming.request.args, "background") {

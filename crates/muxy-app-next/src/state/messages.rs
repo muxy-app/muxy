@@ -236,6 +236,7 @@ pub(crate) enum Then {
     Moved(Vec<muxy_app_core::SessionMove>, Option<PaneId>),
     Enter(PaneId),
     Shown(Call, PaneId),
+    ExtensionTab(Call, muxy_app_core::TabId),
     BrowserReply(Call, PaneId),
     Browser(PaneId, bool, bool),
     Quit,
