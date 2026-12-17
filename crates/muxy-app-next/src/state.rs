@@ -48,6 +48,7 @@ mod socket;
 pub(crate) mod tabs;
 pub(crate) mod timers;
 pub(crate) mod tips;
+mod updates;
 pub(crate) mod window;
 mod worktrees;
 
@@ -105,7 +106,7 @@ pub(crate) struct S {
     select_child: Option<(Epoch, ProjectId, Option<ProjectId>)>,
     layouts: layouts::Layouts,
     pub(crate) status: chrome::Status,
-    pub(crate) update_status: Option<(String, bool)>,
+    pub(crate) updates: updates::Updater,
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
     stopped_in_background: bool,
@@ -143,7 +144,6 @@ enum Quitting {
     Idle,
     Preserve,
     EndAll,
-    #[allow(dead_code, reason = "Updater handoff")]
     Update,
 }
 
@@ -239,7 +239,7 @@ impl S {
             select_child: None,
             layouts: layouts::Layouts::default(),
             status: chrome::Status::default(),
-            update_status: None,
+            updates: updates::Updater::new(&runner.state_path),
             fresh_launch: boot.fresh,
             _composer: boot.composer,
             stopped_in_background: boot.stopped_in_background,
@@ -362,6 +362,8 @@ fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
         TimerKey::Identity => s.find_identity(out),
+        TimerKey::AppUpdates => s.check_updates(None, out),
+        TimerKey::ServerUpdates => s.poll_update(out),
         TimerKey::ClientLink => s.expire_link(out),
         TimerKey::Pairing => s.expire_phone(out),
         TimerKey::Hints => s.reveal_hints(out),
@@ -411,11 +413,12 @@ fn changes_focus(msg: &Msg) -> bool {
             | Msg::Tour(_)
             | Msg::Route(_)
             | Msg::Remote(_)
-            | Msg::Git(_)
+            | Msg::Change(_)
             | Msg::Sidebar(_)
             | Msg::Server(_)
             | Msg::Project(..)
             | Msg::SettingsAgentReady(..)
+            | Msg::ReviewUpdate(_)
             | Msg::Alert(..)
             | Msg::Answer(..)
             | Msg::Folders(..)
@@ -439,6 +442,7 @@ fn start(s: &mut S, out: &mut Effects) {
     out.push(Effect::save());
     out.push(Effect::diagnostics_timer());
     s.start_servers(out);
+    s.start_updates(out);
 }
 
 fn edit_failed(s: &mut S, error: EditError, out: &mut Effects) {
@@ -466,7 +470,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::RetryPr => s.retry_pr(out),
         Msg::ProxyChanged => s.proxy_changed(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
-        Msg::Git(change) => (change.0)(s, out),
+        Msg::Change(change) => (change.0)(s, out),
         Msg::Offer(reply) => s.offer_reply(reply, out),
         Msg::Tour(action) => s.tour_action(action, out),
         Msg::RemoteResult(epoch, r) => s.remote_result(epoch, r, out),
@@ -484,7 +488,8 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         }
         Msg::Request(incoming) => s.request(incoming, out),
         Msg::Modify(id, change) => out.push(Effect::Modify(id, change)),
-        Msg::CheckUpdates(win) => out.push(preferences::check(win, false)),
+        Msg::CheckUpdates(win) => s.check_updates(Some(win), out),
+        Msg::ReviewUpdate(cancel) => s.update_action(cancel, out),
         Msg::SettingsAgents(win) => s.settings_agents(win, out),
         Msg::ChooseSettingsAgent(win, id) => s.choose_settings_agent(win, id, out),
         Msg::SettingsAgentReady(request, result) => request.finish(s, result, out),
@@ -564,7 +569,10 @@ fn send_failed(
             out.push(Effect::save());
         }
         s.disconnect(epoch.server, out);
-        if matches!(*work, Work::Flush | Work::EndAll(_)) {
+        if matches!(
+            *work,
+            Work::Flush | Work::EndAll(_) | Work::PrepareUpdate { .. }
+        ) {
             if epoch.server.is_local() {
                 s.cancel_quit(out);
             } else {
@@ -614,6 +622,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
     }
     match then {
         Then::SaveOnly => {}
+        Then::Quit if s.quitting == Quitting::Update => s.prepare_update(out),
         Then::Quit => out.push(Effect::Quit),
         Then::Enter(pane) => {
             s.enter(Some(pane));

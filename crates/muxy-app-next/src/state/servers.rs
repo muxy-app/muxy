@@ -347,6 +347,7 @@ impl S {
         if id.is_local() {
             self.local_settings = super::preferences::Local::default();
             self.phone.disconnected();
+            self.updates.replacing = false;
         }
         server.connection = ConnectionState::Disconnected;
         server.discarding.clear();

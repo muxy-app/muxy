@@ -4,8 +4,11 @@ use muxy_desktop_core::boot::{CloseCheckId, Work, missing_session};
 use muxy_protocol::{ForegroundProcess, SessionId};
 
 use super::{
-    CloseRequest, Effects, Epoch, Quitting, Reply, S, Win, active::tab_project, projects::Prompt,
+    CloseRequest, EditError, Effect, Effects, Epoch, Msg, Quitting, Reply, S, Win,
+    active::tab_project, messages::Answer, projects::Prompt,
 };
+use crate::desktop::dispatch;
+use muxy_ui_next::DialogAnswer;
 
 impl S {
     fn targets(&self, tabs: &[TabId], pane: Option<PaneId>, restart: bool) -> Option<Vec<PaneId>> {
@@ -188,9 +191,6 @@ impl S {
     }
 
     fn present_dialog(&mut self, win: Win, out: &mut Effects) {
-        use super::{EditError, Effect, Msg, messages::Answer};
-        use crate::desktop::dispatch;
-        use muxy_ui_next::DialogAnswer;
         let Some(ui) = self.windows.get_mut(&win) else {
             return;
         };
@@ -260,6 +260,11 @@ impl S {
                     },
                     _ => Answer::Name(name),
                 },
+                DialogAnswer::Chosen { index, checked, .. }
+                    if matches!(prompt, Prompt::Update(..)) =>
+                {
+                    Answer::Update(index, checked)
+                }
                 DialogAnswer::Chosen { checked: true, .. } if matches!(prompt, Prompt::Git(_)) => {
                     Answer::Checked
                 }
@@ -319,7 +324,7 @@ impl S {
                 dialog
             }
             Prompt::Git(q) => q.1.clone(),
-            Prompt::Settings(dialog,_) => *dialog.clone(),
+            Prompt::Update(dialog,..) | Prompt::Settings(dialog,_) => *dialog.clone(),
             Prompt::TerminalReset => Dialog::confirm(tr!("Reset Terminal Settings?"),tr!("Every setting on the Terminal page, including key bindings, returns to its default."),tr!("Reset"),tr!("Cancel")).danger(),
             Prompt::Background => Dialog::confirm(
                 tr!("Allow Muxy to Run in the Background?"),

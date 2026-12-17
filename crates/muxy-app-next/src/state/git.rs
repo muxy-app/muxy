@@ -9,8 +9,7 @@ use muxy_protocol::{
 };
 use muxy_ui_next::Dialog;
 
-type Update = Box<dyn FnOnce(&mut S, &mut Effects) + Send>;
-pub(crate) struct Change(pub(super) Update);
+pub(super) use super::messages::change;
 pub(super) struct Pending(pub Epoch, pub A, Option<ProjectId>, Next);
 pub(super) enum Next {
     Refresh,
@@ -248,9 +247,6 @@ pub(super) struct Form {
 
 fn form(d: &mut Desktop, win: Win) -> &mut Form {
     &mut d.model.windows.entry(win).or_default().git
-}
-pub(super) fn change(f: impl FnOnce(&mut S, &mut Effects) + Send + 'static) -> Msg {
-    Msg::Git(Change(Box::new(f)))
 }
 
 impl Form {

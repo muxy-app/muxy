@@ -72,38 +72,25 @@ impl S {
         self.ask(win, prompt);
     }
     pub(super) fn offer_install(&mut self, win: Win) {
+        use muxy_desktop_core::cli_install::{install, installation_message};
         let dialog = muxy_ui_next::Dialog::confirm(
             tr!("Install the muxy Command?"),
             tr!("Muxy will link it at ~/.local/bin/muxy."),
             tr!("Install and Continue"),
             tr!("Cancel"),
         );
-        self.confirm(win, dialog, check(win, true));
-    }
-}
-pub(super) fn check(win: Win, cli: bool) -> Effect {
-    use muxy_desktop_core::{
-        cli_install::{install, installation_message},
-        updater::Installation,
-    };
-    Effect::Background(Box::new(move || {
-        let (title, message) = if cli {
-            installation_message(install())
-        } else {
-            let status = match Installation::latest() {
-                Ok(Some(v)) if v.is_newer_than(env!("CARGO_PKG_VERSION")) => {
-                    tr!("Update available: %@", v.version).into_owned()
-                }
-                Ok(_) => tr!("Muxy is up to date.").into_owned(),
-                Err(e) => e.to_string(),
-            };
-            (tr!("Check for Updates…"), status)
-        };
-        Msg::Alert(
+        self.confirm(
             win,
-            Box::new(muxy_ui_next::Dialog::alert(title, message, tr!("OK"))),
-        )
-    }))
+            dialog,
+            Effect::Background(Box::new(move || {
+                let (title, message) = installation_message(install());
+                Msg::Alert(
+                    win,
+                    Box::new(muxy_ui_next::Dialog::alert(title, message, tr!("OK"))),
+                )
+            })),
+        );
+    }
 }
 impl Category {
     fn file(self) -> Key {

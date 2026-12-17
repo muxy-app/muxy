@@ -17,6 +17,11 @@ pub(crate) struct Epoch {
     pub(crate) generation: u64,
 }
 
+type UpdateModel = Box<dyn FnOnce(&mut super::S, &mut super::Effects) + Send>;
+pub(crate) struct Change(pub(super) UpdateModel);
+pub(super) fn change(f: impl FnOnce(&mut super::S, &mut super::Effects) + Send + 'static) -> Msg {
+    Msg::Change(Change(Box::new(f)))
+}
 pub(crate) enum Msg {
     Start,
     Offer(super::onboarding::offers::Reply),
@@ -33,7 +38,7 @@ pub(crate) enum Msg {
     File(Box<super::command_palette::FileChoice>),
     Remember(Win),
     FileRule(Option<String>, muxy_app_core::opener::FileRule),
-    Git(super::git::Change),
+    Change(Change),
     RetryPr,
     Scanned(Epoch, ProjectId, Vec<super::worktrees::Child>),
     Layouts(ProjectId),
@@ -49,6 +54,7 @@ pub(crate) enum Msg {
     Preference(&'static str, String),
     ClientChange(Epoch, &'static str, String),
     CheckUpdates(Win),
+    ReviewUpdate(bool),
     SettingsAgents(Win),
     ChooseSettingsAgent(Win, &'static str),
     SettingsAgentReady(
@@ -307,6 +313,7 @@ pub(crate) enum ProjectCmd {
 
 #[allow(dead_code, reason = "Answered by the workspace prompts")]
 pub(crate) enum Answer {
+    Update(usize, bool),
     Name(String),
     Confirm,
     Checked,

@@ -25,6 +25,9 @@ impl S {
             {
                 self.local_result(update, out);
             }
+            Update::PreparedForInstall(_) | Update::ServerChecked(_) if id.is_local() => {
+                self.update_result(update, out);
+            }
             Update::ServerInfo(info, features) => {
                 server.info = Some(info);
                 server.features = features;

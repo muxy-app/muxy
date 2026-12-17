@@ -14,6 +14,7 @@ use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 pub(super) enum Prompt {
     Background,
     TerminalReset,
+    Update(Box<muxy_ui_next::Dialog>, super::Epoch, String),
     Settings(Box<muxy_ui_next::Dialog>, Option<Box<Effect>>),
     Git(Box<super::git::Confirmation>),
     Password(super::Epoch),
@@ -287,6 +288,9 @@ impl S {
             (Prompt::Group(ids), Answer::Name(name)) if !name.trim().is_empty() => {
                 out.push(Effect::Manage(super::remotes::Job::List(ids, Some(name))));
             }
+            (Prompt::Update(_, epoch, version), Answer::Update(index, checked)) => {
+                self.choose_update(win, epoch, version, index, checked, out);
+            }
             (Prompt::Settings(_, Some(effect)), Answer::Confirm) => out.push(*effect),
             (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked)) => {
                 self.approve_git(*q, matches!(a, Answer::Checked), out);
@@ -316,13 +320,8 @@ impl S {
                 self.project_command(win, ProjectCmd::Edit(id, ProjectPatch::Name(name)), out);
             }
             (Prompt::Server(id, restart), Answer::Confirm) => {
-                use super::messages::ServerCmd;
-                let cmd = if restart {
-                    ServerCmd::Restart(id)
-                } else {
-                    ServerCmd::Stop(id)
-                };
-                self.server_command(cmd, out);
+                use super::messages::ServerCmd::{Restart, Stop};
+                self.server_command(if restart { Restart(id) } else { Stop(id) }, out);
             }
             (Prompt::CreatePicked(path, token), answer) => {
                 self.create_picked(win, path, &token, matches!(answer, Answer::Confirm), out);

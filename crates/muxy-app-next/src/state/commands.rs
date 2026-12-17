@@ -143,7 +143,7 @@ impl S {
                     | Id::OpenKeyboardShortcuts
                     | Id::ManageExtensions,
                 ) => self.open_settings(command.shortcut, out),
-                Some(Id::CheckForUpdates) => out.push(super::preferences::check(win, false)),
+                Some(Id::CheckForUpdates) => self.check_updates(Some(win), out),
                 Some(Id::ShowWelcomeTour) => out.push(Msg::Tour(Tour::Open).dispatch()),
                 Some(Id::CreateExtension) => {
                     out.push(Msg::Route(command.title().into_owned()).dispatch());

@@ -36,6 +36,8 @@ mod sidebar;
 mod splits;
 mod tabs;
 mod timers;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod updates;
 mod window;
 
 use std::time::Duration;

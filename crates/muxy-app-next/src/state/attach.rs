@@ -24,6 +24,8 @@ impl S {
             return None;
         };
         if !server.ready()
+            || server.restarting.is_some()
+            || (id.is_local() && self.updates.replacing)
             || self.quitting != Quitting::Idle
             || server.catalog.restore.is_some()
             || !self.state.project_intents(id).is_empty()
