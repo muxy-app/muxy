@@ -33,10 +33,37 @@ use crate::terminal;
 
 fn backdrop(s: &S, k: &Kit) -> rune::Color {
     let options = &s.terminal.options;
-    let background = options
+    let color = options
         .background
         .map_or(k.c.surface_base, rune::Color::srgb);
-    background.alpha(options.background_opacity.unwrap_or(background.a))
+    color.alpha(options.background_opacity.unwrap_or(color.a))
+}
+
+fn window_root(s: &S, k: &Kit, cx: &mut Cx<Desktop>) -> El {
+    let color = backdrop(s, k);
+    let root = motion::root(col(), cx, false)
+        .key(crate::desktop::MAIN)
+        .w_full()
+        .h_full()
+        .fill(color);
+    #[cfg(target_os = "macos")]
+    if Win::key(cx.window_key()) == Win::Main {
+        if s.quick.opaque {
+            return root.fill(color.alpha(1.));
+        }
+        let amount = s.terminal.options.background_vibrancy.min(100);
+        if amount > 0 {
+            let tint = color.alpha(color.a * (1. - f32::from(amount) / 100.));
+            return root.system_material(rune::SystemMaterial::Popover).child(
+                col()
+                    .w_full()
+                    .h_full()
+                    .pin(Some(0.), Some(0.), None, None)
+                    .fill(tint),
+            );
+        }
+    }
+    root
 }
 
 pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
@@ -52,28 +79,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .model
         .scheme(d.model.theme(Win::key(cx.window_key()), dark), dark);
     let k = &scheme.kit(m);
-    let mut root = motion::root(col(), cx, false)
-        .key(crate::desktop::MAIN)
-        .w_full()
-        .h_full()
-        .fill(backdrop(&d.model, k));
-    #[cfg(target_os = "macos")]
-    if Win::key(cx.window_key()) == Win::Main {
-        let amount = d.model.terminal.options.background_vibrancy.min(100);
-        if d.model.quick.opaque {
-            root = root.fill(backdrop(&d.model, k).alpha(1.));
-        } else if amount > 0 {
-            let color = backdrop(&d.model, k);
-            let tint = color.alpha(color.a * (1. - f32::from(amount) / 100.));
-            root = root.system_material(rune::SystemMaterial::Popover).child(
-                col()
-                    .w_full()
-                    .h_full()
-                    .pin(Some(0.), Some(0.), None, None)
-                    .fill(tint),
-            );
-        }
-    }
+    let mut root = window_root(&d.model, k, cx);
     cx.help_look(help_look(k));
     cx.set_titlebar(m.titlebar(cx.env().scale));
     cx.caption_color(k.c.text_base);
