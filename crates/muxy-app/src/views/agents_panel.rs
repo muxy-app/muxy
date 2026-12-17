@@ -479,11 +479,19 @@ fn rows(
             && headings
             && starts_project_group(entries, index)
         {
-            list = list.child(group_heading(agent.project, None, false, model, cx));
+            list = list.child(group_heading(agent.project, None, false, false, model, cx));
         }
         if let Entry::Group { project, counts } = entry {
-            let selected = selected == Some(entry.key());
-            list = list.child(group_heading(*project, Some(counts), selected, model, cx));
+            let is_active = active == Some(entry.key());
+            let is_selected = selected == Some(entry.key());
+            list = list.child(group_heading(
+                *project,
+                Some(counts),
+                is_active,
+                is_selected,
+                model,
+                cx,
+            ));
             continue;
         }
         let is_active = active == Some(entry.key());
@@ -1203,6 +1211,7 @@ pub(crate) fn floating(
 fn group_heading(
     project: muxy_app_core::ProjectId,
     collapsed: Option<&[usize; 4]>,
+    active: bool,
     selected: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
@@ -1220,7 +1229,7 @@ fn group_heading(
         .aria_label(location.clone())
         .aria_description(description)
         .aria_expanded(collapsed.is_none())
-        .aria_selected(selected)
+        .aria_selected(active)
         .flex()
         .flex_none()
         .w_full()
@@ -1232,6 +1241,7 @@ fn group_heading(
         .pr(m.spacing2())
         .rounded(m.radius_md())
         .cursor_pointer()
+        .when(active, |row| row.bg(theme.surface))
         .when(selected, |row| row.bg(theme.hover))
         .hover(|style| style.bg(theme.hover))
         .when(collapsed.is_some(), |row| {
