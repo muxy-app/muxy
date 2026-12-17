@@ -378,17 +378,24 @@ impl S {
             } else {
                 tr!("Try a different name or clear your search.")
             };
+            let font = m.form_text(k.ty.body);
             let body = col()
                 .items_center()
-                .py(m.space_16())
+                .padding(m.space_12())
                 .gap(m.space_12())
                 .child(Icon::Network.glyph(m.icon_xxl(), k.c.text_muted))
                 .child(
                     text(heading.clone())
-                        .font(m.form_text(m.headline()))
+                        .font(Metrics::semibold(font))
                         .color(k.c.text_base),
                 )
-                .child(text(detail).wrap().font(m.help()).color(k.c.text_muted))
+                .child(
+                    text(detail)
+                        .wrap()
+                        .align(rune::Align::Center)
+                        .font(font)
+                        .color(k.c.text_muted),
+                )
                 .children(none.then(|| add("add-first-server")));
             list.push_child(card(k, &heading, body));
         } else {

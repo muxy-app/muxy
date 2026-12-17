@@ -105,12 +105,12 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         if open {
             let popup = Popover {
                 name: &tr!("Muxy updates"),
-                placement: Placement::TopEnd,
+                placement: Placement::TopStart,
                 width: Some(m.server_width()),
                 boundary: None,
                 body: update_body(s, k, cx.window_height(), &label, &detail, action),
             };
-            stack.anchored_popover("status-right", popup, close_updates);
+            stack.anchored_popover("beta-update-status", popup, close_updates);
         }
     }
     if let Some(label) = s.exit_label() {
