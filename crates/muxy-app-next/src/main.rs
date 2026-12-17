@@ -1,6 +1,5 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
-use muxy_core::tr;
 mod commands;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
@@ -30,7 +29,6 @@ use muxy_app_core::{
     AppState, WindowBounds,
     settings::{Settings, TerminalSettings},
 };
-#[cfg(target_os = "linux")]
 use muxy_core::tr;
 use muxy_desktop_core::boot::Boot;
 use muxy_desktop_core::{askpass, proxy};

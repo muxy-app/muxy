@@ -1,6 +1,6 @@
 #[cfg(target_os = "macos")]
 use super::menu;
-use super::{ComposerPresentation, Effect, Effects, FIELD, S, Win, change, tr};
+use super::{ComposerPresentation, Effect, Effects, FIELD, S, change, tr};
 use crate::desktop::{Desktop, dispatch};
 use muxy_app_core::settings::{ComposerPosition, ComposerSettings};
 use muxy_core::shortcuts::ShortcutId as Id;
@@ -88,7 +88,11 @@ fn more(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
     let trigger = button(k, Icon::Ellipsis, name.as_ref()).key("composer-more");
     let serial = s.composer.serial;
     #[cfg(target_os = "macos")]
-    if let Some((handle, _)) = s.windows.get(&Win::Main).and_then(|u| u.parent.as_ref()) {
+    if let Some((handle, _)) = s
+        .windows
+        .get(&super::Win::Main)
+        .and_then(|u| u.parent.as_ref())
+    {
         let handle = handle.clone();
         let items = std::rc::Rc::new(items);
         return trigger.on_press(move |_: &mut Desktop, tx: &mut Tx| {

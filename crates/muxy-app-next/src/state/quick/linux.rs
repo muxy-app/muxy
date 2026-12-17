@@ -1,6 +1,6 @@
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicI32, Ordering},
 };
 use std::time::Duration;
 
@@ -251,16 +251,21 @@ impl PanelAdapter {
                 .filter(|&id| id != 0 && id != self.window);
         }
         self.visible = true;
-        self.focus_on_map.request();
+        self.focus_on_map.request(self.top - self.height);
         let _ = self.connection.map_window(self.window);
         let _ = self.connection.configure_window(
             self.window,
             &xproto::ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
         );
-        self.keep_above_on_every_desktop();
         let _ = self.connection.flush();
-        if self.is_viewable() && self.focus_on_map.take() {
-            self.activate(self.window);
+        if self.is_viewable() {
+            focus_mapped(
+                &self.connection,
+                self.root,
+                self.active_window,
+                self.window,
+                &self.focus_on_map.pending,
+            );
         }
     }
 
@@ -272,7 +277,7 @@ impl PanelAdapter {
             .is_some_and(|reply| reply.map_state == xproto::MapState::VIEWABLE)
     }
 
-    fn keep_above_on_every_desktop(&self) {
+    pub(super) fn keep_above_on_every_desktop(&self) {
         const ADD: u32 = 1;
         const NORMAL_APPLICATION: u32 = 1;
         let (Ok(state), Ok(above), Ok(sticky)) = (
@@ -294,6 +299,21 @@ impl PanelAdapter {
             EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
             message,
         );
+        if let Ok(desktop) = atom(&self.connection, b"_NET_WM_DESKTOP") {
+            let message = xproto::ClientMessageEvent::new(
+                32,
+                self.window,
+                desktop,
+                [u32::MAX, NORMAL_APPLICATION, 0, 0, 0],
+            );
+            let _ = self.connection.send_event(
+                false,
+                self.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                message,
+            );
+        }
+        let _ = self.connection.flush();
     }
 
     pub(super) fn finish_hide(&mut self, restores_focus: bool) {
@@ -327,7 +347,7 @@ impl Drop for PanelAdapter {
 struct FocusOnMap {
     connection: Arc<RustConnection>,
     wake_window: u32,
-    pending: Arc<AtomicBool>,
+    pending: Arc<AtomicI32>,
 }
 
 impl FocusOnMap {
@@ -365,7 +385,7 @@ impl FocusOnMap {
             .map_err(|error| error.to_string())?
             .check()
             .map_err(|error| error.to_string())?;
-        let pending = Arc::new(AtomicBool::new(false));
+        let pending = Arc::new(AtomicI32::new(i32::MIN));
         let listener = connection.clone();
         let requested = pending.clone();
         std::thread::Builder::new()
@@ -373,10 +393,8 @@ impl FocusOnMap {
             .spawn(move || {
                 while let Ok(event) = listener.wait_for_event() {
                     match event {
-                        Event::MapNotify(map)
-                            if map.window == window && requested.swap(false, Ordering::AcqRel) =>
-                        {
-                            activate(&listener, root, active_window, window);
+                        Event::MapNotify(map) if map.window == window => {
+                            focus_mapped(&listener, root, active_window, window, &requested);
                         }
                         Event::DestroyNotify(destroy)
                             if destroy.window == wake_window || destroy.window == window =>
@@ -395,16 +413,26 @@ impl FocusOnMap {
         })
     }
 
-    fn request(&self) {
-        self.pending.store(true, Ordering::Release);
-    }
-
-    fn take(&self) -> bool {
-        self.pending.swap(false, Ordering::AcqRel)
+    fn request(&self, y: i32) {
+        self.pending.store(y, Ordering::Release);
     }
 
     fn cancel(&self) {
-        self.pending.store(false, Ordering::Release);
+        self.pending.store(i32::MIN, Ordering::Release);
+    }
+}
+
+fn focus_mapped(
+    connection: &RustConnection,
+    root: u32,
+    active_window: u32,
+    window: u32,
+    pending: &AtomicI32,
+) {
+    let y = pending.swap(i32::MIN, Ordering::AcqRel);
+    if y != i32::MIN {
+        let _ = connection.configure_window(window, &xproto::ConfigureWindowAux::new().y(y));
+        activate(connection, root, active_window, window);
     }
 }
 

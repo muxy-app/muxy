@@ -274,6 +274,8 @@ impl S {
         if visible {
             #[cfg(target_os = "macos")]
             n.panel.sync_bounds(true);
+            #[cfg(target_os = "linux")]
+            n.panel.keep_above_on_every_desktop();
             out.push(Effect::RedrawShared);
         } else {
             n.panel.finish_hide(n.restore);
