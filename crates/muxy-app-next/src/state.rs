@@ -207,6 +207,9 @@ struct Catalog {
 }
 
 impl S {
+    pub(crate) fn window_ui(&mut self, win: Win) -> &mut WindowUi {
+        self.windows.entry(win).or_default()
+    }
     pub(crate) fn new(boot: Boot, clock: Clock) -> (Self, Runner, Updates) {
         let local = Server::local();
         let (proxy, proxy_error) =

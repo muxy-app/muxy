@@ -130,7 +130,7 @@ impl S {
         };
         let button = |label| Button::new(Secondary, label);
         let act = |label, cmd, on| {
-            let state = if on { State::Rest } else { State::Disabled };
+            let state = State::enabled(on);
             let batch = run(A::Batch(ids.clone(), cmd));
             button(label).state(state).build(k).on_press(batch)
         };

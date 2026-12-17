@@ -6,7 +6,7 @@ use muxy_app_core::settings::{ComposerPosition, ComposerSettings};
 use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_ui_next::{
     Button, ButtonKind, Icon, Kit, Menu, MenuEntry, MenuItem, MenuMark, OverlayStack, Panel,
-    PanelPlacement, Text, TextArea, Tooltip, motion::Token, theme::Metrics,
+    PanelPlacement, Text, TextArea, motion::Token, theme::Metrics,
 };
 use rune::{ClipboardContent, Cx, El, Tx, col, row};
 
@@ -421,11 +421,7 @@ fn dismiss(s: &S, k: &Kit, floating: bool) -> El {
         Panel::action(k, Icon::X, label.as_ref(), false)
     }
     .on_press(close);
-    let mut hint = Tooltip::new(label);
-    if let Some(chord) = s.settings.keymap.chord(Id::ComposerClose) {
-        hint = hint.shortcut(chord.as_str());
-    }
-    hint.build(button)
+    s.shortcut_help(Id::ComposerClose, &label, button)
 }
 
 fn metadata(s: &S, k: &Kit) -> El {

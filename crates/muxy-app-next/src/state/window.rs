@@ -188,7 +188,7 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
         if let Some(pane) = active.and_then(|id| s.pane_runtime.get_mut(&id)) {
             pane.completed = false;
         }
-        let ui = s.windows.entry(win).or_default();
+        let ui = s.window_ui(win);
         let previous = ui.focused_pane();
         ui.focus = active
             .filter(|_| ui.active && !ui.modal())

@@ -249,7 +249,7 @@ impl S {
     }
 
     pub(super) fn ask(&mut self, win: Win, prompt: Prompt) -> DialogId {
-        let ui = self.windows.entry(win).or_default();
+        let ui = self.window_ui(win);
         if let Some((key, _)) = ui.prompts.iter().find(|(_, p)| match (p, &prompt) {
             (Prompt::Server(a, x), Prompt::Server(b, y)) => a == b && x == y,
             (Prompt::Password(a), Prompt::Password(b)) => a == b,

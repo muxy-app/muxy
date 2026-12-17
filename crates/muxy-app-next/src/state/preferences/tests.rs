@@ -212,7 +212,7 @@ fn the_installer_job_requires_explicit_confirmation() -> Result<(), Box<dyn std:
 fn enhance_flushes_the_unsaved_prompt_model() -> Result<(), Box<dyn std::error::Error>> {
     let mut h = Harness::new(stub_boot(AppState::bootstrap()?));
     let s = &mut h.desktop.model;
-    s.windows.entry(Win::Main).or_default();
+    s.window_ui(Win::Main);
     s.preferences.dirty.insert("prompt-model");
     s.preferences
         .edits

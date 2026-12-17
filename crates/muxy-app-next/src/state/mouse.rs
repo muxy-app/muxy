@@ -81,7 +81,7 @@ fn swipe(d: &mut Desktop, p: &rune::WheelEvent, tx: &mut Tx) -> bool {
         && p.ticks_x.is_none()
         && p.unrouted_dy.is_none()
     {
-        let tracker = &mut d.model.windows.entry(Win::Main).or_default().swipe;
+        let tracker = &mut d.model.window_ui(Win::Main).swipe;
         if let Some(next) = tracker.feed(p) {
             effects::dispatch(d, Msg::Tab(Win::Main, super::tabs::TabCmd::Cycle(next)), tx);
             return true;

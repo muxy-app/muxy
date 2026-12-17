@@ -126,7 +126,7 @@ impl WindowUi {
                     .size(Size::Compact)
                     .build(k);
                 footer.push_child(button.on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
-                    if let Some(m) = &mut d.model.windows.entry(win).or_default().native {
+                    if let Some(m) = &mut d.model.window_ui(win).native {
                         m.options = next;
                         dispatch(d, Msg::Modal(win, Some(PickerEvent::QueryChanged)), tx);
                     }
@@ -142,7 +142,7 @@ impl WindowUi {
         .build(
             k,
             &self.modal_picker,
-            move |d: &mut Desktop| &mut d.model.windows.entry(win).or_default().modal_picker,
+            move |d: &mut Desktop| &mut d.model.window_ui(win).modal_picker,
             move |d, event, tx| dispatch(d, Msg::Modal(win, Some(event)), tx),
         );
         stack.picker_dialog("native", name, body, move |d, tx| {

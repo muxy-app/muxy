@@ -245,7 +245,7 @@ pub(super) struct Form {
 }
 
 fn form(d: &mut Desktop, win: Win) -> &mut Form {
-    &mut d.model.windows.entry(win).or_default().git
+    &mut d.model.window_ui(win).git
 }
 
 impl Form {
@@ -410,7 +410,7 @@ fn validate(d: &mut Desktop, win: Win, _tx: &mut Tx) {
     }
     f.suggested.clone_from(&f.inputs[0].text);
     let valid = d.model.windows[&win].git.valid(&d.model);
-    if let Some(q) = d.model.windows.entry(win).or_default().route.request_mut() {
+    if let Some(q) = d.model.window_ui(win).route.request_mut() {
         q.buttons[0].enabled = valid;
     }
 }
@@ -460,7 +460,7 @@ impl WindowUi {
             stack.compact_dialog(
                 "logo",
                 &self.route,
-                move |d| &mut d.model.windows.entry(win).or_default().route,
+                move |d| &mut d.model.window_ui(win).route,
                 |width, height| crop.body(k, win, width, height),
             );
         } else if let Some((action, project)) = &f.provider {
@@ -540,7 +540,7 @@ impl WindowUi {
             stack.dialog_with_popups(
                 "placeholder",
                 &self.route,
-                move |d| &mut d.model.windows.entry(win).or_default().route,
+                move |d| &mut d.model.window_ui(win).route,
                 |inner| {
                     f.worktree
                         .map(|id| f.body(s, win, k, id))
@@ -562,12 +562,12 @@ impl S {
         let tag = muxy_desktop_core::boot::attach_tag();
         let projects = &self.settings.worktrees.projects;
         let loc = projects.get(&id).cloned().unwrap_or_default();
-        let ui = self.windows.entry(win).or_default();
+        let ui = self.window_ui(win);
         let mut dialog = Dialog::form(tr!("New Worktree"), tr!("Create"), tr!("Cancel"));
         dialog.buttons[0].enabled = false;
         let opened = ui.route.open(dialog, move |d, a, tx| {
             let msg = change(move |s, out| {
-                let f = std::mem::take(&mut s.windows.entry(win).or_default().git);
+                let f = std::mem::take(&mut s.window_ui(win).git);
                 let name = f.inputs[0].text.trim().to_owned();
                 if !matches!(a, DialogAnswer::Chosen { .. })
                     || !f.valid(s)
@@ -668,7 +668,7 @@ impl Msg {
 
 impl S {
     fn git_list(&mut self, epoch: Epoch, id: ProjectId, list: R, out: &mut Effects) {
-        let ui = self.windows.entry(Main).or_default();
+        let ui = self.window_ui(Main);
         if ui.route.is_open() {
             return;
         }
@@ -985,7 +985,7 @@ fn prompt(
     q: Dialog,
     answer: impl FnOnce(&mut Desktop, String, &mut Tx) + 'static,
 ) {
-    let ui = d.model.windows.entry(Main).or_default();
+    let ui = d.model.window_ui(Main);
     let _ = ui.route.open(q, move |d, a, tx| {
         if let DialogAnswer::Chosen { input: Some(v), .. } = a {
             answer(d, v, tx);
@@ -1038,7 +1038,7 @@ impl S {
             button.enabled = enabled;
             q.buttons.push(button);
         }
-        let ui = self.windows.entry(Main).or_default();
+        let ui = self.window_ui(Main);
         let _ = ui.route.open(q, move |d, a, tx| {
             let DialogAnswer::Chosen { index, checked, .. } = a else {
                 return;

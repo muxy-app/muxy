@@ -174,11 +174,7 @@ impl Crop {
             });
         let zoom = |label, name, factor, enabled| {
             Button::new(ButtonKind::Secondary, label)
-                .state(if enabled {
-                    State::Rest
-                } else {
-                    State::Disabled
-                })
+                .state(State::enabled(enabled))
                 .build_on_card(k)
                 .label(name)
                 .on_press(move |d: &mut Desktop, _: &mut Tx| {

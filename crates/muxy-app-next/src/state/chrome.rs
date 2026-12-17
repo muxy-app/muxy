@@ -129,7 +129,7 @@ impl S {
     }
 
     pub(super) fn placeholder(&mut self, name: String, out: &mut Effects) {
-        let ui = self.windows.entry(Win::Main).or_default();
+        let ui = self.window_ui(Win::Main);
         let dialog = muxy_ui_next::Dialog::alert(
             name,
             tr!("This feature is not available yet."),
@@ -156,7 +156,7 @@ impl S {
         };
         *shown = !*shown;
         if id == Some(Id::ToggleStatusBar) {
-            self.windows.entry(Win::Main).or_default().server_popup = None;
+            self.window_ui(Win::Main).server_popup = None;
         }
         out.extend([Effect::Appearance(old), Effect::RedrawShared]);
     }
@@ -291,7 +291,7 @@ impl S {
         if self.status.owner == owner {
             return;
         }
-        self.windows.entry(Win::Main).or_default().server_popup = None;
+        self.window_ui(Win::Main).server_popup = None;
         let request = muxy_desktop_core::boot::attach_tag();
         self.status = Status {
             revision: self.status.revision.wrapping_add(1),

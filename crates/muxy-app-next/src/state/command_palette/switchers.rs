@@ -100,7 +100,7 @@ impl S {
                             .project(parent)
                             .is_none_or(|p| p.status() != ProjectStatus::Available)
                     {
-                        self.windows.entry(win).or_default().palette = CommandPalette::default();
+                        self.window_ui(win).palette = CommandPalette::default();
                         continue;
                     }
                     None
@@ -109,7 +109,7 @@ impl S {
                 _ => continue,
             };
             let rows = page.rows(self, win);
-            let picker = &mut self.windows.entry(win).or_default().palette.picker;
+            let picker = &mut self.window_ui(win).palette.picker;
             picker.set_rows(rows);
             picker.status = status.map(|(kind, label)| (kind, label, String::new()));
         }

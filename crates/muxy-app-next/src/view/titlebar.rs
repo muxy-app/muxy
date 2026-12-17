@@ -14,11 +14,13 @@ pub(super) fn command(d: &mut Desktop, id: Id, tx: &mut Tx) {
     }
 }
 
-pub(super) fn help(s: &S, id: Id, label: &str, button: El) -> El {
-    let Some(key) = s.settings.keymap.chord(id) else {
-        return button;
-    };
-    Tooltip::new(label).shortcut(key.as_str()).build(button)
+impl S {
+    pub(crate) fn shortcut_help(&self, id: Id, label: &str, button: El) -> El {
+        let Some(key) = self.settings.keymap.chord(id) else {
+            return button;
+        };
+        Tooltip::new(label).shortcut(key.as_str()).build(button)
+    }
 }
 
 pub(super) fn button(s: &S, k: &Kit, id: Id, icon: Icon, label: impl Into<String>) -> El {
@@ -35,15 +37,10 @@ pub(super) fn button(s: &S, k: &Kit, id: Id, icon: Icon, label: impl Into<String
     } else {
         Button::toolbar(k, icon, &name, m.control_medium(), m.icon_md())
     };
-    if matches!(id, Id::NavigateBack | Id::NavigateForward)
-        && s.history_step(id == Id::NavigateForward).is_none()
-    {
-        button = button
-            .disabled(true)
-            .inert()
-            .layer_opacity(muxy_ui_next::theme::NAV_DISABLED);
+    if matches!(id, Id::NavigateBack | Id::NavigateForward) {
+        button = Button::navigation(button, s.history_step(id == Id::NavigateForward).is_some());
     }
-    help(s, id, &name, button)
+    s.shortcut_help(id, &name, button)
         .key(id.name())
         .on_press(move |d: &mut Desktop, tx: &mut Tx| command(d, id, tx))
 }
@@ -275,17 +272,12 @@ fn glyph(app: &ProjectApp) -> Icon {
 fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>) -> El {
     let m = k.ext::<Metrics>();
     let name = tr!("Open Project in %@", &app.name);
-    let primary = row()
+    let primary = Button::target(name.as_ref())
         .w(m.icon_md() + m.space_16())
         .h_full()
         .center()
-        .role("button")
-        .label(name.as_ref())
         .key("open-in-ide-primary")
-        .tab_always(true)
-        .press_on_return()
         .hover_fill(k.c.hover)
-        .cursor(rune::Cursor::Pointer)
         .on_press(|d: &mut Desktop, tx: &mut Tx| command(d, Id::OpenProjectInDefaultApp, tx))
         .child(s.app_icons.get(&app.id).map_or_else(
             || glyph(app).glyph(m.icon_md(), k.c.text_base),
@@ -302,12 +294,7 @@ fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>)
         .border(m.stroke(), k.c.border_base)
         .fill(k.c.layer_01)
         .padding(m.stroke())
-        .child(help(
-            s,
-            Id::OpenProjectInDefaultApp,
-            &name,
-            primary.help(name.as_ref()),
-        ))
+        .child(s.shortcut_help(Id::OpenProjectInDefaultApp, &name, primary))
         .child(el().w(m.stroke()).h(m.icon_md()).fill(k.c.border_base));
     let name = tr!("Choose App to Open Project");
     let Some(ui) = s.windows.get(&Win::Main) else {
@@ -350,7 +337,7 @@ fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>)
         menu,
         trigger,
         &ui.apps,
-        |d| &mut d.model.windows.entry(Win::Main).or_default().apps,
+        |d| &mut d.model.window_ui(Win::Main).apps,
         |d, app, tx| dispatch(d, Msg::Launch(app.into()), tx),
     ));
     group

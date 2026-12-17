@@ -27,7 +27,7 @@ pub(super) fn attach(
         return slot
             .key(key)
             .on_secondary_press(move |d: &mut Desktop, point, _| {
-                let ui = d.model.windows.entry(Win::Main).or_default();
+                let ui = d.model.window_ui(Win::Main);
                 ui.menu_tab = Some(id);
                 ui.tab_menu.open(Some(point));
             });
@@ -44,7 +44,7 @@ pub(super) fn attach(
         muxy_ui_next::theme::Metrics::tab_menu_width,
         slot,
         &ui.tab_menu,
-        |d| &mut d.model.windows.entry(Win::Main).or_default().tab_menu,
+        |d| &mut d.model.window_ui(Win::Main).tab_menu,
         move |d, key, tx| {
             let cmd = match key {
                 "detach" => TabCmd::Drop(Moving::Tab(id), Destination::Window(None)),
@@ -69,9 +69,7 @@ pub(super) fn attach(
             act(d, cmd, tx);
             if key == "rename" {
                 d.model
-                    .windows
-                    .entry(Win::Main)
-                    .or_default()
+                    .window_ui(Win::Main)
                     .tab_dialog
                     .position_editor(origin);
             }

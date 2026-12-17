@@ -29,9 +29,7 @@ pub(in crate::state) struct Form {
 }
 fn current(d: &mut Desktop) -> &mut Form {
     d.model
-        .windows
-        .entry(Win::Main)
-        .or_default()
+        .window_ui(Win::Main)
         .server_form
         .get_or_insert_with(|| Box::new(Form::new(None)))
 }
@@ -215,13 +213,8 @@ impl Form {
             };
             let enabled = !running && (edit || !self.fields[2].text.trim().is_empty());
             let status = self.pair_status(k, running);
-            let save = Button::new(Primary, if edit { tr!("Save") } else { tr!("Pair") }).state(
-                if enabled {
-                    State::Rest
-                } else {
-                    State::Disabled
-                },
-            );
+            let save = Button::new(Primary, if edit { tr!("Save") } else { tr!("Pair") })
+                .state(State::enabled(enabled));
             return body.children([
                 field(2, "pair-link", tr!("Pairing Link"), &hint),
                 field(0, "pair-name", tr!("Name"), &name_hint),
@@ -292,7 +285,7 @@ impl Form {
                 Save => Primary,
                 _ => Secondary,
             };
-            let state = if on { State::Rest } else { State::Disabled };
+            let state = State::enabled(on);
             let b = Button::new(kind, label).state(state).build(k);
             b.key(key).on_press(send(action))
         };

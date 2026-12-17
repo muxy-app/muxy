@@ -182,20 +182,23 @@ impl PaneRuntime {
 }
 
 impl S {
-    pub(crate) fn find_bar(&self, id: PaneId, k: &Kit) -> Option<El> {
-        let f = self.pane_runtime.get(&id)?.find.as_ref()?;
-        let keys = [Id::FindPrevious, Id::FindNext, Id::TerminalCloseFind].map(|key| {
+    pub(super) fn find_shortcuts(&self) -> [&str; 3] {
+        [Id::FindPrevious, Id::FindNext, Id::TerminalCloseFind].map(|key| {
             self.settings
                 .keymap
                 .binding(key.name())
                 .map_or("", |k| k.as_str())
-        });
+        })
+    }
+
+    pub(crate) fn find_bar(&self, id: PaneId, k: &Kit) -> Option<El> {
+        let f = self.pane_runtime.get(&id)?.find.as_ref()?;
         let bar = FindBar {
             key: format!("find-{id}"),
             name: &tr!("Find in terminal…"),
             counter: f.counter(),
             options: Some(f.options),
-            shortcuts: keys,
+            shortcuts: self.find_shortcuts(),
         };
         Some(bar.build(
             k,

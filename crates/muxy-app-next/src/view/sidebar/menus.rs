@@ -101,17 +101,11 @@ pub(super) fn attach(
                 dispatch(d, msg, tx);
                 #[cfg(target_os = "macos")]
                 if symbols {
-                    d.model
-                        .windows
-                        .entry(Win::Main)
-                        .or_default()
-                        .position_symbols(origin);
+                    d.model.window_ui(Win::Main).position_symbols(origin);
                 }
                 if edit {
                     d.model
-                        .windows
-                        .entry(Win::Main)
-                        .or_default()
+                        .window_ui(Win::Main)
                         .tab_dialog
                         .position_editor(origin);
                 }

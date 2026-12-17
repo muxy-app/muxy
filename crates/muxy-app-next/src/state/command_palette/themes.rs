@@ -98,7 +98,7 @@ impl S {
     }
 
     pub(super) fn preview_theme(&mut self, win: Win, name: Option<String>, out: &mut Effects) {
-        let ui = self.windows.entry(win).or_default();
+        let ui = self.window_ui(win);
         if ui.palette.preview != name {
             ui.palette.preview = name;
             ui.terminal = crate::terminal::WindowStyle::default();

@@ -52,43 +52,28 @@ impl Text {
             .font(self.style(k))
             .color(k.c.text_base)
             .truncate();
-        Tooltip::new(value).when_truncated().build(label)
+        label.help_when_truncated(value)
     }
 }
 
 #[derive(Debug)]
 #[must_use]
-pub struct Tooltip {
-    text: String,
-    truncated: bool,
-}
+pub struct Tooltip(String);
 
 impl Tooltip {
     pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            truncated: false,
-        }
-    }
-
-    pub fn when_truncated(mut self) -> Self {
-        self.truncated = true;
-        self
+        Self(text.into())
     }
 
     pub fn shortcut(mut self, chord: &str) -> Self {
         let shortcut = crate::keybinding::shortcut(chord);
         if !shortcut.is_empty() {
-            self.text = format!("{} ({shortcut})", self.text);
+            self.0 = format!("{} ({shortcut})", self.0);
         }
         self
     }
 
     pub fn build(self, trigger: El) -> El {
-        if self.truncated {
-            trigger.help_when_truncated(self.text)
-        } else {
-            trigger.help(self.text)
-        }
+        trigger.help(self.0)
     }
 }

@@ -75,7 +75,7 @@ impl S {
             Action::Open => {}
             Action::Finish => {
                 self.tour = None;
-                self.windows.entry(Win::Main).or_default().overlay = None;
+                self.window_ui(Win::Main).overlay = None;
                 let a = &mut self.settings.appearance;
                 if !a.onboarding_completed {
                     let old = Box::new(a.clone());
@@ -324,11 +324,7 @@ fn button(
     action: Action,
     enabled: bool,
 ) -> El {
-    let state = if enabled {
-        State::Rest
-    } else {
-        State::Disabled
-    };
+    let state = State::enabled(enabled);
     Button::new(kind, label)
         .state(state)
         .build(k)

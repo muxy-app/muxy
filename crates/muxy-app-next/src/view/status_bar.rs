@@ -226,7 +226,7 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
             menu,
             trigger,
             &ui.folder_menus[index],
-            move |d| &mut d.model.windows.entry(Win::Main).or_default().folder_menus[index],
+            move |d| &mut d.model.window_ui(Win::Main).folder_menus[index],
             move |d, item, tx| {
                 let cmd = if item == "copy" {
                     ProjectCmd::CopyPath(id)
@@ -260,17 +260,11 @@ fn status_chip(k: &Kit, name: &str) -> El {
 }
 
 fn chip(k: &Kit, name: &str) -> El {
-    row()
+    Button::target(name)
         .items_center()
         .gap(k.ext::<Metrics>().space_4())
         .h_full()
         .min_w(0.0)
-        .role("button")
-        .label(name)
-        .help(name)
-        .tab_always(true)
-        .press_on_return()
-        .cursor(Cursor::Pointer)
         .hover_group_pointer()
 }
 
@@ -331,7 +325,7 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
         .shrink();
     let trigger = trigger.children([color.dot(k, cx), status_text]);
     let trigger = trigger.on_press(move |d: &mut Desktop| {
-        d.model.windows.entry(Win::Main).or_default().server_popup = (!open).then_some(id);
+        d.model.window_ui(Win::Main).server_popup = (!open).then_some(id);
     });
     let title = tr!("Server");
     let popup = open.then(|| Popover {
@@ -344,7 +338,7 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
     stack.popover("project-connection-status", trigger, popup, close_server)
 }
 fn close_server(d: &mut Desktop, _: &mut Tx) {
-    d.model.windows.entry(Win::Main).or_default().server_popup = None;
+    d.model.window_ui(Win::Main).server_popup = None;
 }
 fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) -> El {
     let m = k.ext::<Metrics>();

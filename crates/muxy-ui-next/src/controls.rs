@@ -19,6 +19,10 @@ pub enum State {
 }
 
 impl State {
+    pub fn enabled(enabled: bool) -> Self {
+        if enabled { Self::Rest } else { Self::Disabled }
+    }
+
     pub(crate) fn preview(self) -> rune_kit::State {
         match self {
             Self::Hover => rune_kit::State::Hover,
@@ -61,79 +65,20 @@ fn focus(k: &Kit, offset: f32) -> El {
         .group_motion(QUICK, QUICK)
 }
 
-#[must_use]
-pub struct ProgressCircle {
-    inner: rune_kit::ProgressCircle,
-    ink: Option<Color>,
-    track: Option<Color>,
+fn ring(k: &Kit, value: f32, ink: Color, canvas: f32, diameter: f32) -> El {
+    rune_kit::ProgressCircle::new(value.max(0.001))
+        .size(canvas)
+        .thickness((diameter / 8.0).max(1.0))
+        .color(ink)
+        .track_color(ink.alpha(ink.a * crate::theme::PROGRESS_TRACK))
+        .build(k)
 }
 
-impl std::fmt::Debug for ProgressCircle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ProgressCircle")
-            .field("ink", &self.ink)
-            .field("track", &self.track)
-            .finish_non_exhaustive()
-    }
-}
-
-impl ProgressCircle {
-    pub fn new(value: f32) -> Self {
-        Self {
-            inner: rune_kit::ProgressCircle::new(value.max(0.001)),
-            ink: None,
-            track: None,
-        }
-    }
-
-    pub fn size(mut self, side: f32) -> Self {
-        self.inner = self.inner.size(side).thickness((side / 8.0).max(1.0));
-        self
-    }
-
-    pub fn thickness(mut self, width: f32) -> Self {
-        self.inner = self.inner.thickness(width);
-        self
-    }
-
-    pub fn color(mut self, color: Color) -> Self {
-        self.ink = Some(color);
-        self
-    }
-
-    pub fn track_color(mut self, color: Color) -> Self {
-        self.track = Some(color);
-        self
-    }
-
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.inner = self.inner.label(label);
-        self
-    }
-
-    pub fn value_text(mut self, value: impl Into<String>) -> Self {
-        self.inner = self.inner.value_text(value);
-        self
-    }
-
-    pub fn build(self, k: &Kit) -> El {
-        let ink = self.ink.unwrap_or(k.c.bg_accent);
-        let track = self
-            .track
-            .unwrap_or_else(|| ink.alpha(ink.a * crate::theme::PROGRESS_TRACK));
-        self.inner.color(ink).track_color(track).build(k)
-    }
-
-    pub fn build_fitted(self, k: &Kit, diameter: f32) -> El {
-        let canvas = diameter * (8.0 / 7.0);
-        let offset = (diameter - canvas) * 0.5;
-        let ring = self
-            .size(canvas)
-            .thickness((diameter / 8.0).max(1.0))
-            .build(k);
-        el().size(diameter, diameter)
-            .child(ring.absolute(offset, offset))
-    }
+pub fn progress_circle(k: &Kit, value: f32, ink: Color, diameter: f32) -> El {
+    let canvas = diameter * (8.0 / 7.0);
+    let offset = (diameter - canvas) * 0.5;
+    el().size(diameter, diameter)
+        .child(ring(k, value, ink, canvas, diameter).absolute(offset, offset))
 }
 
 pub fn spinner(k: &Kit, size: Size, color: Color) -> El {
@@ -148,14 +93,12 @@ pub fn spinner(k: &Kit, size: Size, color: Color) -> El {
     } else {
         color
     };
-    let ring = ProgressCircle::new(0.28).size(diameter).color(ink).build(k);
+    let ring = ring(k, 0.28, ink, diameter, diameter);
     rotating_ring(diameter, ring, 0.9)
 }
 
 pub fn spinner_sized(k: &Kit, diameter: f32, color: Color) -> El {
-    let ring = ProgressCircle::new(0.28)
-        .color(color)
-        .build_fitted(k, diameter);
+    let ring = progress_circle(k, 0.28, color, diameter);
     rotating_ring(diameter, ring, 0.8)
 }
 
@@ -319,9 +262,8 @@ impl Button {
         Self::tool(k, label, size, icon.glyph(points, k.c.icon_muted))
     }
 
-    pub fn tool(k: &Kit, label: impl Into<String>, size: f32, glyph: El) -> El {
+    pub fn target(label: impl Into<String>) -> El {
         let name = label.into();
-        let m = k.ext::<Metrics>();
         row()
             .role("button")
             .label(&name)
@@ -329,6 +271,22 @@ impl Button {
             .tab_always(true)
             .press_on_return()
             .cursor(rune::Cursor::Pointer)
+    }
+
+    pub fn navigation(button: El, enabled: bool) -> El {
+        if enabled {
+            button
+        } else {
+            button
+                .disabled(true)
+                .inert()
+                .layer_opacity(crate::theme::NAV_DISABLED)
+        }
+    }
+
+    pub fn tool(k: &Kit, label: impl Into<String>, size: f32, glyph: El) -> El {
+        let m = k.ext::<Metrics>();
+        Self::target(label)
             .size(size, size)
             .center()
             .radius(k.radius.sm)
@@ -434,7 +392,7 @@ impl Button {
                     .skin(skin)
                     .control_size(size)
                     .build(k);
-                crate::Tooltip::new(self.name).build(button)
+                button.help(self.name)
             }
             Content::Label(icon) => {
                 let mut label = Text::Button.truncated(k, self.name.as_str()).color(ink);

@@ -402,7 +402,7 @@ fn presence(device: &PairedDevice, now: u64) -> std::borrow::Cow<'static, str> {
 }
 
 fn switch(k: &Kit, ready: bool, id: Key, label: &str, on: bool) -> El {
-    let state = if ready { State::Rest } else { State::Disabled };
+    let state = State::enabled(ready);
     toggle(k, label, on, state)
         .key(id)
         .on_press(move |d: &mut Desktop, tx: &mut Tx| {

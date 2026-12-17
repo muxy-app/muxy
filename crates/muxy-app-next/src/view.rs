@@ -222,7 +222,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
 fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Desktop>) {
     if let Some(request) = &ui.popup {
         stack.popup_menu(request, move |d: &mut Desktop| {
-            d.model.windows.entry(win).or_default().popup = None;
+            d.model.window_ui(win).popup = None;
         });
     }
     if s.active(win).is_some_and(|p| s.state.is_settings_pane(p)) {
@@ -235,7 +235,7 @@ fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Des
     stack.dialog(
         "tab-dialog",
         &ui.tab_dialog,
-        move |d| &mut d.model.windows.entry(win).or_default().tab_dialog,
+        move |d| &mut d.model.window_ui(win).tab_dialog,
         None,
     );
 }

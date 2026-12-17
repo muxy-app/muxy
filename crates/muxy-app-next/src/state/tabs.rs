@@ -302,7 +302,7 @@ impl S {
                     _ => return,
                 };
                 if changed.is_ok() {
-                    self.windows.entry(win).or_default().animate_split = None;
+                    self.window_ui(win).animate_split = None;
                     out.push(Effect::save_soon());
                 }
             }

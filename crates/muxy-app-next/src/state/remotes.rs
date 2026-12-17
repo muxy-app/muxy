@@ -107,7 +107,7 @@ impl S {
             }
             Edit(id) => self.open_server(id, None, out),
             Action::Pair(link) => self.open_server(None, Some(link), out),
-            Cancel => self.windows.entry(Win::Main).or_default().server_form = None,
+            Cancel => self.window_ui(Win::Main).server_form = None,
             Changed(i) => {
                 if let Some(f) = self.editor() {
                     f.invalidate();
@@ -155,7 +155,7 @@ impl S {
             }
             Listed(entries, connect, forgotten) => {
                 if connect.is_some() {
-                    self.windows.entry(Win::Main).or_default().server_form = None;
+                    self.window_ui(Win::Main).server_form = None;
                 }
                 self.refresh_servers(entries, connect, out);
                 if !forgotten.is_empty() {
@@ -179,7 +179,7 @@ impl S {
             f.fields[2] = TextEdit::new(link.unwrap_or_default());
         }
         let key = f.focus_key();
-        self.windows.entry(Win::Main).or_default().server_form = Some(Box::new(f));
+        self.window_ui(Win::Main).server_form = Some(Box::new(f));
         out.push(Effect::Activate(Win::Main));
         out.push(Effect::FocusField(key.into()));
         self.find_identity(out);

@@ -113,7 +113,7 @@ impl S {
         } else {
             Coverage::Floating
         };
-        self.windows.entry(Win::Main).or_default().composer = Some(coverage);
+        self.window_ui(Win::Main).composer = Some(coverage);
         out.extend([Effect::RedrawShared, Effect::FocusField(FIELD.into())]);
     }
     pub(super) fn displace_composer(&mut self, out: &mut Effects) {

@@ -3,7 +3,6 @@ use crate::state::moves::Moving;
 use muxy_app_core::{TabGroup, TabId, TabSide};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui_next::{
-    Tooltip,
     motion::Token,
     theme::{parse_hex, tinted_surface},
 };
@@ -127,10 +126,6 @@ pub(super) fn build(
 fn new_tab(s: &S, k: &Kit, group: Option<&TabGroup>, key: &str) -> El {
     let m = k.ext::<Metrics>();
     let anchor = group.and_then(|g| g.tabs().last()).copied();
-    let mut help = Tooltip::new(tr!("New Tab"));
-    if let Some(chord) = s.settings.keymap.chord(ShortcutId::NewTab) {
-        help = help.shortcut(chord.as_str());
-    }
     let plus = Button::toolbar(
         k,
         Icon::Plus,
@@ -143,7 +138,8 @@ fn new_tab(s: &S, k: &Kit, group: Option<&TabGroup>, key: &str) -> El {
         let cmd = anchor.map_or(TabCmd::New, |t| TabCmd::Beside(t, TabSide::Right));
         act(d, cmd, tx);
     });
-    help.build(plus).mx(m.space_4())
+    s.shortcut_help(ShortcutId::NewTab, &tr!("New Tab"), plus)
+        .mx(m.space_4())
 }
 
 pub(super) fn act(d: &mut Desktop, cmd: TabCmd, tx: &mut Tx) {
@@ -166,7 +162,7 @@ fn select(d: &mut Desktop, id: TabId, tx: &mut Tx) {
         .and_then(|p| p.groups()?.group_of(id))
         .map(TabGroup::selected)
         .or_else(|| d.model.main_tab().map(|t| t.id));
-    d.model.windows.entry(Win::Main).or_default().previous_tab = previous.filter(|t| *t != id);
+    d.model.window_ui(Win::Main).previous_tab = previous.filter(|t| *t != id);
     act(d, TabCmd::Select(id), tx);
 }
 
@@ -388,17 +384,11 @@ fn close(k: &Kit, id: TabId, title: &str, selected: bool, compact: bool, width: 
         width - m.stroke() - m.space_10() - m.icon_md()
     };
     let name = tr!("Close %@", title);
-    let mut close = row()
-        .role("button")
-        .label(name.clone())
-        .help(name)
-        .tab_always(true)
-        .press_on_return()
+    let mut close = Button::target(name)
         .absolute(x, 0.0)
         .w(m.icon_md())
         .h_full()
         .center()
-        .cursor(Cursor::Pointer)
         .child(
             row()
                 .size(m.icon_md(), m.icon_md())
@@ -479,7 +469,7 @@ fn reorder(d: &mut Desktop, id: TabId, drag: &mut Drag, tx: &mut Tx) {
             {
                 act(d, TabCmd::Move(id, to), tx);
             }
-            d.model.windows.entry(Win::Main).or_default().settle_tab = Some(id);
+            d.model.window_ui(Win::Main).settle_tab = Some(id);
             tx.animated();
         }
     }

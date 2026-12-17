@@ -212,7 +212,7 @@ pub(crate) fn modifier(d: &mut Desktop, ev: &Event, tx: &mut Tx) -> bool {
         rune::Modifier::AltRight => 1,
         _ => return false,
     };
-    d.model.windows.entry(Win::Main).or_default().option[side] = pressed;
+    d.model.window_ui(Win::Main).option[side] = pressed;
     tx.live_only();
     true
 }

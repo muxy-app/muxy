@@ -257,7 +257,7 @@ impl S {
             .and_then(|ui| ui.palette.folder.as_ref())
             .is_some_and(|f| f.tab == tab);
         self.preview_theme(win, None, out);
-        self.windows.entry(win).or_default().palette = CommandPalette::default();
+        self.window_ui(win).palette = CommandPalette::default();
         out.push(Effect::RedrawShared);
         if !id.is_local() || !matches!(self.pending_remote, Some(RemoteIntent::HomeTab(_))) {
             self.pending_remote = None;
@@ -324,7 +324,7 @@ impl S {
             ));
             (session, tr!("Enter a path on %@…", &entry.name))
         };
-        let palette = &mut self.windows.entry(win).or_default().palette;
+        let palette = &mut self.window_ui(win).palette;
         palette.show(Page::Folders, title.into_owned(), Vec::new());
         palette.picker.tab = PickerTab::Complete;
         palette.picker.confirm_actions = Some(ACTIONS.map(Id::name));
@@ -343,7 +343,7 @@ impl S {
 
     fn sync_folders(&mut self, win: Win, out: &mut Effects) {
         let rows = self.folder_rows(win);
-        let palette = &mut self.windows.entry(win).or_default().palette;
+        let palette = &mut self.window_ui(win).palette;
         let Some(f) = &palette.folder else { return };
         let picker = &mut palette.picker;
         picker.set_rows(rows);
@@ -357,7 +357,7 @@ impl S {
     }
 
     fn reload_folders(&mut self, win: Win, out: &mut Effects) {
-        let palette = &mut self.windows.entry(win).or_default().palette;
+        let palette = &mut self.window_ui(win).palette;
         let Some(f) = &mut palette.folder else { return };
         palette.picker.set_rows(Vec::new());
         if !f.epoch.server.is_local() && f.remote.is_none() {
@@ -623,7 +623,7 @@ impl S {
 
     pub(super) fn folder_event(&mut self, win: Win, event: PickerEvent, out: &mut Effects) {
         use PickerEvent::{Back, Clicked, Complete, Confirm, QueryChanged, SecondaryConfirm};
-        let p = &mut self.windows.entry(win).or_default().palette;
+        let p = &mut self.window_ui(win).palette;
         let Some(f) = &mut p.folder else { return };
         let picker = &mut p.picker;
         let session = &mut f.session;

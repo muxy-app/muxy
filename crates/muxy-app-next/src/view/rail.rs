@@ -3,7 +3,7 @@ use super::{
 };
 use muxy_app_core::extensions::{Extension, Icon as Source, Registry, Side};
 
-use rune::{Cursor, Pixels, Tx, el};
+use rune::{Pixels, Tx, el};
 
 #[derive(PartialEq, Copy, Clone)]
 pub(crate) enum Bar {
@@ -103,6 +103,20 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
     items
 }
 
+fn invoke(item: &Item) -> impl Fn(&mut Desktop, &mut Tx) + use<> {
+    let route = item.command.clone();
+    let owner = item.owner.clone();
+    let anchor = (item.bar != Bar::Header).then(|| item.key.clone());
+    move |d, tx| {
+        let msg = crate::state::extensions::surfaces::command(
+            owner.clone(),
+            route.clone(),
+            anchor.clone(),
+        );
+        dispatch(d, msg, tx);
+    }
+}
+
 fn glyph(i: &Item, k: &Kit, pixels: f32) -> El {
     i.image.as_ref().map_or_else(
         || i.icon.glyph(pixels, k.c.icon_muted),
@@ -135,19 +149,11 @@ pub(crate) fn header(s: &S, k: &Kit, owner: &str, panel: &str, button: Option<&s
     if button.is_none() {
         return Some(glyph);
     }
-    let route = item.command.clone();
-    let owner = owner.to_owned();
     Some(
         Button::tool(k, &item.label, m.control_medium(), glyph)
             .radius(k.radius.xl)
             .key(key)
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                dispatch(
-                    d,
-                    crate::state::extensions::surfaces::command(owner.clone(), route.clone(), None),
-                    tx,
-                );
-            }),
+            .on_press(invoke(item)),
     )
 }
 
@@ -172,31 +178,12 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
         let status = matches!(place, Bar::Status(_));
         let pixels = if status { m.icon_xs() } else { m.icon_md() };
         let glyph = glyph(i, k, pixels);
-        let route = i.command.clone();
-        let owner = i.owner.clone();
-        let key = i.key.clone();
-        let mut button = row()
+        let mut button = Button::target(&i.label)
             .key(&i.key)
             .center()
-            .label(&i.label)
-            .role("button")
-            .help(&i.label)
-            .tab_always(true)
-            .press_on_return()
-            .cursor(Cursor::Pointer)
             .radius(k.radius.sm)
             .hover_fill(k.c.hover)
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                dispatch(
-                    d,
-                    crate::state::extensions::surfaces::command(
-                        owner.clone(),
-                        route.clone(),
-                        Some(key.clone()),
-                    ),
-                    tx,
-                );
-            })
+            .on_press(invoke(i))
             .child(glyph);
         if status {
             button = button.h_full().gap(m.space_4()).px(m.space_4()).shrink();

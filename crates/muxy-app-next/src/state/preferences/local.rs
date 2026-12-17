@@ -214,7 +214,7 @@ impl S {
             let b = button(k, key, label, enabled);
             b.on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 let win = Win::key(tx.window_key());
-                d.model.windows.entry(win).or_default().server_popup = None;
+                d.model.window_ui(win).server_popup = None;
                 let msg = match cmd {
                     ServerCmd::Restart(_) | ServerCmd::Stop(_) => {
                         let restart = matches!(cmd, ServerCmd::Restart(_));
@@ -237,7 +237,7 @@ impl S {
             if update {
                 let b = button(k, "update-project-server", tr!("Update Muxy…"), enabled);
                 bar.push_child(b.on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    d.model.windows.entry(Win::Main).or_default().server_popup = None;
+                    d.model.window_ui(Win::Main).server_popup = None;
                     dispatch(d, Msg::Remote(Offer(id)), tx);
                 }));
             }

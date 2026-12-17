@@ -97,7 +97,7 @@ impl S {
     }
 
     pub(in crate::state) fn remember_file(&mut self, win: Win, out: &mut Effects) {
-        if let Some(file) = &mut self.windows.entry(win).or_default().palette.file {
+        if let Some(file) = &mut self.window_ui(win).palette.file {
             file.remember = !file.remember;
             out.extend([
                 Effect::FocusField("command-palette-query".into()),
@@ -201,11 +201,7 @@ impl S {
                         ..Default::default()
                     };
                     let rows = self.file_rows(win);
-                    self.windows
-                        .entry(win)
-                        .or_default()
-                        .palette
-                        .show(Page::Files, name, rows);
+                    self.window_ui(win).palette.show(Page::Files, name, rows);
                     out.extend([
                         Effect::FocusField("command-palette-query".into()),
                         Effect::RedrawShared,

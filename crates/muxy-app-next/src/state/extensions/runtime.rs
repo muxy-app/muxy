@@ -98,7 +98,7 @@ impl S {
             .as_ref()
             .is_some_and(|p| p.target.owner == owner)
         {
-            self.windows.entry(Win::Main).or_default().native = None;
+            self.window_ui(Win::Main).native = None;
             self.host.picker = None;
         }
         self.host.ready.retain(|&id|self.host.views.get(&id).is_none_or(|v|v.descriptor.owner!=owner)&& !matches!(self.state.pane(id).map(|p|&p.content),Some(muxy_app_core::PaneContent::Webview(w)) if w.owner==owner));
@@ -418,9 +418,7 @@ impl S {
     }
     pub(in crate::state) fn expire_consent(&mut self, id: u64, out: &mut Effects) {
         if let Some((call, _)) = self.host.waiting.remove(&id) {
-            self.windows
-                .entry(Win::Main)
-                .or_default()
+            self.window_ui(Win::Main)
                 .prompts
                 .retain(|(key, _)| key.0 != id);
             self.log(
@@ -1221,11 +1219,7 @@ impl S {
             options.dynamic = args["dynamic"] == true;
             let (send, result) = async_channel::bounded(1);
             let (query, queries) = async_channel::bounded(1);
-            let token = self
-                .windows
-                .entry(Win::Main)
-                .or_default()
-                .open_native(options, send, query);
+            let token = self.window_ui(Win::Main).open_native(options, send, query);
             self.host.picker = Some(Picker {
                 target: Modal {
                     owner: c.owner.clone(),
@@ -1266,10 +1260,7 @@ impl S {
                     .collect(),
             )
         };
-        self.windows
-            .entry(Win::Main)
-            .or_default()
-            .feed_native(token, items);
+        self.window_ui(Win::Main).feed_native(token, items);
         Ok(Value::Null)
     }
     fn await_picker(&mut self, c: Invocation) {

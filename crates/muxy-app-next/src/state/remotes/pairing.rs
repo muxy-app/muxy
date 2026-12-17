@@ -135,7 +135,7 @@ impl Request {
         match (saved, current) {
             (Err(e), Some(f)) => f.result = Some(Failed(e)),
             (Err(e), None) => s.fail(e, out),
-            (Ok(()), Some(_)) => s.windows.entry(Win::Main).or_default().server_form = None,
+            (Ok(()), Some(_)) => s.window_ui(Win::Main).server_form = None,
             _ => {}
         }
     }

@@ -6,7 +6,7 @@ use super::{
     browser, change, col, dispatch, perform, profile, row, save, tr, transact,
 };
 use muxy_desktop_core::opener;
-use muxy_ui_next::{Button, ButtonKind, FindBar, FindEvent, Text, Tooltip};
+use muxy_ui_next::{Button, ButtonKind, FindBar, FindEvent, Text};
 #[cfg(target_os = "linux")]
 use opener::linux::installed_browsers;
 use rune::{Key, PopupItem, PopupMenu, el, text};
@@ -194,22 +194,15 @@ pub(super) fn build(body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) ->
     let [back, forward] = info.map_or([false; 2], |i| i.history);
     let nav = |icon, name: &str, key: Option<Id>, enabled| {
         let button = Button::toolbar(k, icon, name, m.control_medium(), m.icon_md());
-        let hint = key
-            .and_then(|key| d.model.settings.keymap.chord(key))
-            .map_or("", |s| s.as_str());
-        let button = Tooltip::new(name).shortcut(hint).build(button).on_press(
-            move |d: &mut Desktop, tx: &mut Tx| {
-                perform(d, id, key.map_or(Action::Stop, Action::Key), tx);
-            },
-        );
-        if enabled {
-            button
+        let button = if let Some(key) = key {
+            d.model.shortcut_help(key, name, button)
         } else {
             button
-                .disabled(true)
-                .inert()
-                .layer_opacity(muxy_ui_next::theme::NAV_DISABLED)
-        }
+        };
+        let button = button.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+            perform(d, id, key.map_or(Action::Stop, Action::Key), tx);
+        });
+        Button::navigation(button, enabled)
     };
     let bar = row()
         .role("group")
@@ -252,13 +245,6 @@ pub(super) fn build(body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) ->
     }
     let mut body = body.key_context("Browser").child(bar).child(progress);
     if c.finding {
-        let keys = [Id::FindPrevious, Id::FindNext, Id::TerminalCloseFind].map(|key| {
-            d.model
-                .settings
-                .keymap
-                .binding(key.name())
-                .map_or("", |s| s.as_str())
-        });
         let findbar = FindBar {
             key: format!("find-page-{id}"),
             name: &tr!("Find in page…"),
@@ -268,7 +254,7 @@ pub(super) fn build(body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) ->
                 String::new()
             },
             options: None,
-            shortcuts: keys,
+            shortcuts: d.model.find_shortcuts(),
         };
         body = body.child(findbar.build(
             k,
@@ -621,7 +607,7 @@ fn actions(bar: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) -> El {
     .a11y_selected(c.picking)
     .disabled(c.error.is_some() || blank(d, id))
     .on_press(move |d: &mut Desktop, tx: &mut Tx| pick_element(d, id, &accent, tx));
-    bar.child(Tooltip::new(pick).build(picker))
+    bar.child(picker)
         .child(
             Button::toolbar(
                 k,

@@ -446,9 +446,7 @@ impl WindowUi {
                     k,
                     &self.palette.picker,
                     removable,
-                    move |d: &mut Desktop| {
-                        &mut d.model.windows.entry(win).or_default().palette.picker
-                    },
+                    move |d: &mut Desktop| &mut d.model.window_ui(win).palette.picker,
                     move |d, event, tx| dispatch(d, Msg::Palette(win, Some(event)), tx),
                 )
                 .key_context("Picker")
@@ -490,7 +488,7 @@ impl WindowUi {
             None,
             k,
             &self.palette.picker,
-            move |d: &mut Desktop| &mut d.model.windows.entry(win).or_default().palette.picker,
+            move |d: &mut Desktop| &mut d.model.window_ui(win).palette.picker,
             move |d, event, tx| dispatch(d, Msg::Palette(win, Some(event)), tx),
         );
         let pages = commands::all().filter(|c| {
@@ -579,7 +577,7 @@ impl S {
         };
         self.installed_ai = muxy_desktop_core::ai::Provider::installed();
         self.preferences.flush(out);
-        self.windows.entry(win).or_default().palette = CommandPalette::default();
+        self.window_ui(win).palette = CommandPalette::default();
         self.show_page(win, Page::SettingsAgent, title, out);
     }
 
@@ -593,7 +591,7 @@ impl S {
     }
 
     fn show_page(&mut self, win: Win, page: Page, title: Cow<'_, str>, out: &mut Effects) {
-        let current = self.windows.entry(win).or_default().palette.page;
+        let current = self.window_ui(win).palette.page;
         self.preview_theme(win, None, out);
         let close = current == Some(page)
             || (page == Page::Commands && current.is_some_and(|p| p != Page::Themes));
@@ -619,7 +617,7 @@ impl S {
             }
             out.push(Effect::FocusField("command-palette-query".into()));
         }
-        self.windows.entry(win).or_default().palette = palette;
+        self.window_ui(win).palette = palette;
         out.push(Effect::RedrawShared);
     }
 
@@ -627,12 +625,7 @@ impl S {
         for win in self.windows.keys().copied().collect::<Vec<_>>() {
             if let Some(page) = self.windows[&win].palette.page {
                 let rows = page.rows(self, win);
-                self.windows
-                    .entry(win)
-                    .or_default()
-                    .palette
-                    .picker
-                    .set_rows(rows);
+                self.window_ui(win).palette.picker.set_rows(rows);
             }
         }
     }
@@ -665,7 +658,7 @@ impl S {
         let run = match event {
             None | Some(PickerEvent::Back) => {
                 self.preview_theme(win, None, out);
-                let palette = &mut self.windows.entry(win).or_default().palette;
+                let palette = &mut self.window_ui(win).palette;
                 if let Some((parent, title, picker)) = palette.parents.pop() {
                     palette.page = Some(parent);
                     palette.title = title;
@@ -690,11 +683,7 @@ impl S {
                     Some(Choice::Push(next)) => {
                         let title = row.title.clone();
                         let rows = next.rows(self, win);
-                        self.windows
-                            .entry(win)
-                            .or_default()
-                            .palette
-                            .show(next, title, rows);
+                        self.window_ui(win).palette.show(next, title, rows);
                         out.extend([
                             Effect::FocusField("command-palette-query".into()),
                             Effect::RedrawShared,
@@ -702,7 +691,7 @@ impl S {
                         return;
                     }
                     Some(Choice::File(id)) => {
-                        let file = self.windows.entry(win).or_default().palette.file.take();
+                        let file = self.window_ui(win).palette.file.take();
                         self.palette_event(win, None, out);
                         if let Some(file) = file {
                             self.route_file(*file, Some(id), out);
@@ -719,7 +708,7 @@ impl S {
             }
             _ => return,
         };
-        self.windows.entry(win).or_default().palette = CommandPalette::default();
+        self.window_ui(win).palette = CommandPalette::default();
         super::sync_pane_focus(self, &Changed::Focus, out);
         out.push(Effect::RedrawShared);
         out.extend(run.map(Effect::Dispatch));

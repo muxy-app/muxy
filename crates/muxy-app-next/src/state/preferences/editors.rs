@@ -46,11 +46,7 @@ pub(super) fn button(
     enabled: bool,
 ) -> El {
     Button::new(ButtonKind::Secondary, label)
-        .state(if enabled {
-            State::Rest
-        } else {
-            State::Disabled
-        })
+        .state(State::enabled(enabled))
         .build(k)
         .key(key.into())
 }

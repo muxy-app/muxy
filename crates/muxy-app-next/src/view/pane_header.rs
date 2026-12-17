@@ -49,7 +49,7 @@ pub(super) fn frame(
         .h_full()
         .hover_group_pointer()
         .on_hover_change(move |d: &mut Desktop, inside, _| {
-            let ui = d.model.windows.entry(win).or_default();
+            let ui = d.model.window_ui(win);
             if inside {
                 ui.hovered_pane = Some(id);
             } else if ui.hovered_pane == Some(id) {
@@ -345,16 +345,9 @@ fn action_button(k: &Kit, icon: Icon, name: impl Into<String>, ink: Option<Color
     let Some(ink) = ink else {
         return Button::toolbar(k, icon, name, m.control_medium(), m.icon_md());
     };
-    let name = name.into();
-    row()
+    Button::target(name)
         .size(m.control_small(), m.control_small())
         .center()
-        .role("button")
-        .label(&name)
-        .help(name)
-        .cursor(rune::Cursor::Pointer)
-        .tab_always(true)
-        .press_on_return()
         .radius(k.radius.sm)
         .hover_fill(ink.alpha(ink.a * theme::ACTION_HOVER))
         .child(icon.sized(m.icon_md(), ink.alpha(ink.a * theme::PATH_OPACITY)))
@@ -526,8 +519,7 @@ fn actions(s: &S, k: &Kit, tab: &Tab, id: PaneId, ink: Color) -> El {
             "split-down" => ShortcutId::SplitDown,
             _ => ShortcutId::ToggleZoomPane,
         };
-        super::titlebar::help(
-            s,
+        s.shortcut_help(
             cmd,
             &label,
             action_button(k, icon, label.as_ref(), Some(ink)),
@@ -629,7 +621,7 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
         menu,
         rune::el(),
         &ui.pane_menu,
-        move |d| &mut d.model.windows.entry(win).or_default().pane_menu,
+        move |d| &mut d.model.window_ui(win).pane_menu,
         move |d, action, tx| {
             if d.model.active(win) == Some(id) {
                 tx.focus(format!("pane-{id}"), false);

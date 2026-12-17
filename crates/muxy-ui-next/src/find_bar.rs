@@ -123,7 +123,7 @@ impl FindBar<'_> {
                     k.c.text_muted
                 })
                 .on_press(send(Case));
-            bar = bar.child(Tooltip::new(name).build(button));
+            bar = bar.child(button.help(name));
         }
         bar.child(icon(Icon::X, tr!("Close search").into(), close, Close))
     }
