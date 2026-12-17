@@ -39,7 +39,12 @@ fn takes_parameter(action: &str) -> bool {
     )
 }
 
-fn button(k: &Kit, key: impl Into<String>, label: impl Into<String>, enabled: bool) -> El {
+pub(super) fn button(
+    k: &Kit,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    enabled: bool,
+) -> El {
     Button::new(ButtonKind::Secondary, label)
         .state(if enabled {
             State::Rest
@@ -111,12 +116,42 @@ impl Editor {
     pub(super) fn terminal(&self) -> bool {
         matches!(self.id, MAP | BIND)
     }
+    fn add(k: &Kit, id: Key, label: impl Into<String>, choice: Key, enabled: bool) -> El {
+        button(k, id, label, enabled).on_press(move |d: &mut Desktop, tx: &mut Tx| {
+            Self {
+                id,
+                choice: choice.into(),
+                ..Self::default()
+            }
+            .start(d, tx);
+        })
+    }
+
+    fn actions(self, k: &Kit, key: &str, label: &str, enabled: bool) -> El {
+        let id = self.id;
+        let edit = self.clone();
+        let mut buttons = group(k).child(
+            button(k, format!("edit-{key}"), tr!("Edit"), enabled)
+                .label(tr!("Edit %@", label))
+                .on_press(move |d: &mut Desktop, tx: &mut Tx| edit.clone().start(d, tx)),
+        );
+        if id != FILE {
+            buttons.push_child(
+                button(k, format!("delete-{key}"), tr!("Delete"), enabled)
+                    .label(tr!("Delete %@", label))
+                    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                        change(d, id, self.update(&d.model.preferences, true), tx);
+                    }),
+            );
+        }
+        buttons
+    }
     fn start(mut self, d: &mut Desktop, tx: &mut Tx) {
         let f = &mut d.model.preferences;
         f.recorder = ShortcutRecorder::default();
         let key = match self.id {
             CMD => {
-                f.select(Category::Commands, None, tx);
+                f.show(Category::Commands, None);
                 f.edits.insert("command-text", TextEdit::new(&self.second));
                 "command-name"
             }
@@ -204,10 +239,9 @@ impl S {
     fn fallbacks(&self) -> Vec<String> {
         self.terminal
             .font_families
-            .iter()
-            .skip(1)
-            .cloned()
-            .collect()
+            .get(1..)
+            .unwrap_or_default()
+            .to_vec()
     }
     fn opener_options(&self) -> Vec<PickerRow> {
         let mut rows = vec![
@@ -228,6 +262,11 @@ impl S {
     fn edit_form(&self, id: Key, l: &Kit, k: &Kit) -> Option<El> {
         let f = &self.preferences;
         let e = f.editor.as_ref().filter(|e| e.id == id)?;
+        let row = line(l, f.compact);
+        let plain = |el: El| {
+            el.border(0., l.c.border_base)
+                .pb(l.ext::<Metrics>().space_22())
+        };
         let field = |key: Key, help: Option<&str>| {
             let name = translate(catalog::control_label(key).unwrap_or(key));
             let input = TextInput::new(key, &f.edits[key], move |d: &mut Desktop| {
@@ -237,19 +276,12 @@ impl S {
             .on_submit(save)
             .build(k)
             .w(k.ext::<Metrics>().settings_field());
-            Field {
-                help,
-                ..Field::new(&name)
-            }
-            .row(l, input, f.compact)
+            plain(row(&name, help, input))
         };
         let pick = |key: Key, label: Key, rows| {
             let name = translate(label);
-            Field::new(&name).row(
-                l,
-                fields::dropdown(k, key, &name, rows, &e.choice),
-                f.compact,
-            )
+            let control = fields::dropdown(k, key, &name, rows, &e.choice);
+            plain(row(&name, None, control))
         };
         let body = match id {
             CMD => col().child(field("command-name", None)).child(field(
@@ -277,7 +309,7 @@ impl S {
             _ => {
                 let key = tr!("Key");
                 let mut body = col()
-                    .child(Field::new(&key).row(l, self.record(k, KEY, &key, &e.first), f.compact))
+                    .child(plain(row(&key, None, self.record(k, KEY, &key, &e.first))))
                     .child(pick(
                         "keybind-action",
                         tr_key!("Action"),
@@ -391,24 +423,14 @@ impl S {
             id,
             ..Editor::default()
         };
-        let actions = |index: usize, label: &str, e: Editor| {
-            let mut buttons = group(layout);
-            let edit = e.clone();
-            buttons.push_child(
-                button(k, format!("edit-{id}-{index}"), tr!("Edit"), enabled)
-                    .label(tr!("Edit %@", label))
-                    .on_press(move |d: &mut Desktop, tx: &mut Tx| edit.clone().start(d, tx)),
-            );
-            if id != FILE {
-                buttons.push_child(
-                    button(k, format!("delete-{id}-{index}"), tr!("Delete"), enabled)
-                        .label(tr!("Delete %@", label))
-                        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                            change(d, id, e.update(&d.model.preferences, true), tx);
-                        }),
-                );
-            }
-            buttons
+        let actions =
+            |i, label: &str, e: Editor| e.actions(k, &format!("{id}-{i}"), label, enabled);
+        let stroke = layout.ext::<Metrics>().stroke();
+        let files = |header: El, rows: Vec<El>| {
+            col()
+                .child(header.border(0., layout.c.border_base))
+                .children(rows)
+                .border_sides([0., 0., stroke, 0.], layout.c.border_base)
         };
         let (add, choice) = match id {
             "font-fallbacks" => {
@@ -435,9 +457,7 @@ impl S {
                 if rows.is_empty() {
                     rows.push(note(k, tr!("No enabled extensions register file types.")));
                 }
-                return col()
-                    .child(field.row(layout, row().key(id), f.compact))
-                    .children(rows);
+                return files(field.row(layout, row().key(id), f.compact), rows);
             }
             FILE => {
                 let options = self.opener_options();
@@ -504,20 +524,13 @@ impl S {
                 (tr!("Add Binding"), "text")
             }
         };
-        let add = button(k, id, add, enabled).on_press(move |d: &mut Desktop, tx: &mut Tx| {
-            Editor {
-                id,
-                choice: choice.into(),
-                ..Editor::default()
-            }
-            .start(d, tx);
-        });
+        let add = Editor::add(k, id, add, choice, enabled);
         let form = self.edit_form(id, layout, k);
         if id == FILE {
-            return col()
-                .child(field.row(layout, add, f.compact))
-                .children(form)
-                .children(rows);
+            return files(
+                field.row(layout, add, f.compact),
+                form.into_iter().chain(rows).collect(),
+            );
         }
         rows.extend(form);
         field.list_row(
@@ -576,6 +589,7 @@ impl S {
         let label = match id {
             QUICK if active => tr!("Cancel Recording"),
             QUICK => tr!("Record Shortcut…"),
+            KEY if active => tr!("Press a key…"),
             _ if active => tr!("Press a shortcut…"),
             _ if !value.is_empty() => value.into(),
             KEY => tr!("Record Key"),
@@ -638,6 +652,7 @@ impl S {
         };
         let record = self.record(k, QUICK, &tr!("Open Quick Terminal"), "");
         col()
+            .gap(l.ext::<Metrics>().space_8())
             .child(group(l).child(clear).child(record))
             .child(note(k, status))
     }
@@ -703,7 +718,7 @@ impl S {
         let mut body = col().w_full();
         let mut found = false;
         if cat == Category::Keyboard {
-            let mut rows = col().w_full();
+            let mut rows = col().w_full().child(note(k,tr!("Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first.")));
             for s in muxy_core::shortcuts::ALL {
                 let label = s.label();
                 if !matches(&label) {
@@ -739,16 +754,9 @@ impl S {
             }
         } else {
             let enabled = !f.editing(CMD);
+            body = body.gap(l.ext::<Metrics>().space_8());
             found = matches("Custom commands shell terminal shortcuts");
-            let add = button(k, CMD, tr!("Add Command"), enabled).on_press(
-                |d: &mut Desktop, tx: &mut Tx| {
-                    Editor {
-                        id: CMD,
-                        ..Editor::default()
-                    }
-                    .start(d, tx);
-                },
-            );
+            let add = Editor::add(k, CMD, tr!("Add Command"), "", enabled);
             body.push_child(note(k,tr!("Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette.")));
             body.push_child(row().child(add));
             if let Some(form) = self.edit_form(CMD, l, k) {
@@ -772,26 +780,11 @@ impl S {
                     second: c.command.clone(),
                     ..Editor::default()
                 };
-                let delete = c.clone();
+                let assigned = binding(&id);
                 let buttons = group(l)
-                    .child(self.record(k, &id, &c.name, binding(&id)))
-                    .child(reset(
-                        id.clone(),
-                        false,
-                        enabled && !binding(&id).is_empty(),
-                    ))
-                    .child(
-                        button(k, format!("edit-{id}"), tr!("Edit"), enabled).on_press(
-                            move |d: &mut Desktop, tx: &mut Tx| edit.clone().start(d, tx),
-                        ),
-                    )
-                    .child(
-                        button(k, format!("delete-{id}"), tr!("Delete"), enabled).on_press(
-                            move |d: &mut Desktop, tx: &mut Tx| {
-                                change(d, CMD, Change::Command(delete.clone(), true), tx);
-                            },
-                        ),
-                    );
+                    .child(self.record(k, &id, &c.name, assigned))
+                    .child(reset(id.clone(), false, enabled && !assigned.is_empty()))
+                    .child(edit.actions(k, &id, &c.name, enabled));
                 body.push_child(line(&c.name, Some(&c.command), buttons));
             }
         }

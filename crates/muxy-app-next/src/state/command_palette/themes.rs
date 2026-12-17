@@ -49,12 +49,16 @@ pub(in crate::state) fn rows(s: &S, quick: bool, dark: bool) -> Vec<PickerRow> {
     rows
 }
 
-pub(in crate::state) fn swatches(themes: Themes) -> impl Fn(&Kit, &PickerRow) -> Option<El> {
+pub(in crate::state) fn swatches(
+    themes: Themes,
+    compact: bool,
+) -> impl Fn(&Kit, &PickerRow) -> Option<El> {
     move |k, r| {
         if r.id == SAME {
             return None;
         }
         let m = k.ext::<Metrics>();
+        let m = if compact { m.times(0.6) } else { *m };
         let scheme = themes
             .get(&r.id)
             .cloned()

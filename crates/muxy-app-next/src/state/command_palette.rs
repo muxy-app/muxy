@@ -388,7 +388,7 @@ impl WindowUi {
             return;
         }
         if self.palette.page == Some(Page::Themes) {
-            picker.trailing = Some(Box::new(themes::swatches(s.themes.clone())));
+            picker.trailing = Some(Box::new(themes::swatches(s.themes.clone(), false)));
         }
         if let Some(file) = &self.palette.file {
             picker.footer = Some(

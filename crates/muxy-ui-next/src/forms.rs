@@ -96,7 +96,8 @@ impl<'a> Field<'a> {
         };
         let mut field = col()
             .w_full()
-            .py(m.space_22())
+            .pt(m.space_22())
+            .pb(m.space_22() + m.stroke())
             .gap(m.space_12())
             .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base)
             .child(header.child(control))

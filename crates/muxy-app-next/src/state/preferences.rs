@@ -348,7 +348,7 @@ impl S {
             .child(search);
         if compact {
             return nav.w_full().pb(m.space_12()).child(
-                list.max_h(m.space_32() * 2.)
+                list.max_h(m.settings_nav_rows())
                     .scroll(rune::ScrollSpec::default()),
             );
         }
@@ -385,7 +385,7 @@ impl S {
         let mut count = 0;
         for &cat in Category::ALL {
             let dynamic = self.dynamic(cat, k, controls);
-            let entries: Vec<_> = cat
+            let mut entries: Vec<_> = cat
                 .items()
                 .filter(|s| f.matches(s) && self.applicable(s.id))
                 .collect();
@@ -415,7 +415,12 @@ impl S {
             if let Some(content) = dynamic {
                 body.push_child(content);
             }
-            for chunk in entries.chunk_by(|x, y| x.section == y.section) {
+            if cat == Category::Composer {
+                entries.sort_by_key(|s| s.id == "composer-images");
+            }
+            for chunk in
+                entries.chunk_by(|x, y| x.section == y.section || y.id == "composer-images")
+            {
                 let mut rows = col().w_full();
                 for &s in chunk {
                     rows.push_child(self.field(s, k, controls).key(format!("row-{}", s.id)));

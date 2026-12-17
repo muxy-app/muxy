@@ -151,13 +151,15 @@ impl Metrics {
         picker_height = 360.0;
         picker_popover_width = 340.0;
         picker_compact_height = 260.0;
+        settings_gallery = 296.0;
         settings_axis = 60.0;
         settings_color = 84.0;
         settings_unit = 100.0;
         settings_field = 210.0;
         settings_value = 52.0;
         settings_nav = 248.0;
-        settings_compact = 660.0;
+        settings_nav_rows = 66.0;
+        settings_compact = 732.0;
         settings_scroll_top = 76.0;
         list_detail = 36.0;
         tree_row = 28.0;

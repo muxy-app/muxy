@@ -175,7 +175,7 @@ pub fn section(k: &Kit, title: &str, body: El) -> El {
         .role("heading")
         .color(k.c.text_muted)
         .pt(m.space_20())
-        .pb(m.space_12())
+        .pb(m.space_12() + m.stroke())
         .border_sides([0.0, 0.0, m.stroke(), 0.0], k.c.border_base);
     col()
         .role("group")

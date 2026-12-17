@@ -1,5 +1,6 @@
 use super::super::{command_palette::themes, font_picker::FontPicker};
 use super::bindings::{Choices, Control, Kind, binding};
+use super::editors::button;
 use super::{
     Category, Desktop, El, Key, Kit, Metrics, Msg, S, Setting, TextEdit, TextInput, Tx, catalog,
     col, dispatch, row, text, tr, translate,
@@ -153,7 +154,19 @@ impl S {
         let Some(id) = self.preferences.popup else {
             return;
         };
-        let name = translate(catalog::control_label(id).unwrap_or(id));
+        let theme = id.ends_with("-theme");
+        let m = *k.ext::<Metrics>();
+        let gallery = theme.then(|| {
+            let dark = self.system_dark.unwrap_or(k.dark);
+            self.scheme(self.theme(super::Win::Main, dark), dark)
+                .kit(m.times(1.15))
+        });
+        let k = gallery.as_ref().unwrap_or(k);
+        let name = if theme {
+            tr!("Change Theme…")
+        } else {
+            translate(catalog::control_label(id).unwrap_or(id))
+        };
         let body = if let Some(font) = &self.preferences.font {
             font.build(
                 k,
@@ -169,8 +182,9 @@ impl S {
             Picker {
                 key: "setting-choice",
                 name: &name,
-                trailing: if id.ends_with("-theme") {
-                    Some(Box::new(themes::swatches(self.themes.clone())))
+                max_rows: theme.then_some(9),
+                trailing: if theme {
+                    Some(Box::new(themes::swatches(self.themes.clone(), true)))
                 } else {
                     None
                 },
@@ -180,7 +194,7 @@ impl S {
                 PickerLayout {
                     compact: true,
                     popover: true,
-                    checkmarks: true,
+                    checkmarks: !theme,
                     ..Default::default()
                 },
                 None,
@@ -193,19 +207,13 @@ impl S {
                         PickerEvent::Confirm | PickerEvent::Clicked | PickerEvent::SecondaryConfirm
                     ) && let Some(item) = d.model.preferences.choices.active()
                     {
-                        let value = item.id.clone();
-                        if id.ends_with("-theme") && event == PickerEvent::SecondaryConfirm {
-                            let next = if value == themes::SAME {
-                                String::new()
-                            } else {
-                                value
-                            };
-                            save(d, id, next, tx);
-                            let rows = themes::rows(
-                                &d.model,
-                                id.starts_with("quick-"),
-                                id.ends_with("dark-theme"),
-                            );
+                        let mut value = item.id.clone();
+                        if theme && event == PickerEvent::SecondaryConfirm {
+                            if value == themes::SAME {
+                                value.clear();
+                            }
+                            save(d, id, value, tx);
+                            let rows = d.model.preference_options(id);
                             d.model.preferences.choices.set_rows(rows);
                         } else {
                             choose(d, id, value, tx);
@@ -219,7 +227,11 @@ impl S {
             Popover {
                 name: &name,
                 body,
-                width: Some(k.ext::<Metrics>().picker_popover_width()),
+                width: Some(if theme {
+                    m.settings_gallery()
+                } else {
+                    m.picker_popover_width()
+                }),
                 placement: Placement::BottomStart,
                 boundary: None,
             },
@@ -267,7 +279,7 @@ impl S {
         clippy::too_many_lines,
         reason = "Catalog control variants share their field and validation state"
     )]
-    pub(super) fn field(&self, s: &Setting, layout: &Kit, k: &Kit) -> El {
+    pub(super) fn field(&self, s: &'static Setting, layout: &Kit, k: &Kit) -> El {
         let id = s.id;
         let name = translate(s.label);
         let m = k.ext::<Metrics>();
@@ -287,25 +299,11 @@ impl S {
             field.help = Some(reason);
         }
         let reset = |label: Key| {
-            Button::new(ButtonKind::Secondary, translate(label))
-                .state(if v.is_empty() {
-                    State::Disabled
-                } else {
-                    State::Rest
-                })
-                .build(k)
+            button(k, format!("reset-{id}"), translate(label), !v.is_empty())
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| save(d, id, String::new(), tx))
         };
         let lm = layout.ext::<Metrics>();
         let group = || row().center_y().gap(lm.space_8());
-        let custom = |label: String| {
-            Button::new(ButtonKind::Secondary, label.clone())
-                .build(k)
-                .key(id)
-                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    dispatch(d, Msg::Route(label.clone()), tx);
-                })
-        };
         let control = match kind {
             Kind::Picker => {
                 let rows = self.preference_options(id);
@@ -343,19 +341,9 @@ impl S {
                     })
             }
             Kind::Custom if id == "terminal-reset" => {
-                Button::new(ButtonKind::Secondary, tr!("Reset"))
-                    .state(
-                        if self.terminal == muxy_app_core::settings::TerminalSettings::default()
-                            && self.settings.panes
-                                == muxy_app_core::settings::PaneSettings::default()
-                        {
-                            State::Disabled
-                        } else {
-                            State::Rest
-                        },
-                    )
-                    .build(k)
-                    .key(id)
+                let changed = self.terminal != muxy_app_core::settings::TerminalSettings::default()
+                    || self.settings.panes != muxy_app_core::settings::PaneSettings::default();
+                button(k, id, tr!("Reset"), changed)
                     .label(name.as_ref())
                     .on_press(|d: &mut Desktop, tx: &mut Tx| {
                         d.model.ask(
@@ -526,7 +514,11 @@ impl S {
             }
             Kind::List => return self.list_setting(id, field, layout, k),
             Kind::Custom if id == "quick-shortcut" => self.quick_record(k, layout),
-            Kind::Custom => custom(name.to_string()),
+            Kind::Custom => {
+                button(k, id, name.as_ref(), true).on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                    dispatch(d, Msg::Route(translate(s.label).into_owned()), tx);
+                })
+            }
         };
         let row = field.row(layout, control, form.compact);
         let note = match id {
@@ -570,8 +562,7 @@ impl S {
             .unwrap_or_default();
         range.min = range.min.min(value);
         range.max = range.max.max(value);
-        let terminal = id.starts_with("padding-")
-            || catalog::setting(id).is_some_and(|s| s.category == Category::Terminal);
+        let terminal = super::bindings::terminal(id);
         let change = move |d: &mut Desktop, v: f64, done, tx: &mut Tx| {
             if d.model.state.settings_tab().is_none() {
                 return;
