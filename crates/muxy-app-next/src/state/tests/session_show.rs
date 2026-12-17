@@ -555,6 +555,8 @@ fn running_extension(source: &str) -> Headless {
         "railItems":[{"id":"create","icon":"star","command":"new","visible":false}],
         "commands":[{"id":"new","title":"New note"}],
         "background":"background.js",
+        "events":["settings.changed","panel.opened","panel.closed"],
+        "settings":[{"key":"greeting","title":"Greeting","type":"string","defaultValue":"hello"}],
         "panels":[{"id":"note","entry":"note.html","mode":"detached"},{"id":"dock","entry":"note.html","mode":"pinned"}]
     }});
     for (file, text) in [
@@ -855,4 +857,76 @@ fn extension_exec_requires_valid_arguments_and_the_same_connection() {
             .any(|e| matches!(e, crate::state::Effect::Files(..)))
     );
     assert!(rx.try_recv().expect("answer").contains("expired"));
+}
+
+#[test]
+#[cfg(not(windows))]
+fn extension_scoped_instances_return_with_their_own_project() {
+    let mut h = running_extension("");
+    let s = &mut h.rt.state.model;
+    let first = s.state.current_project_id().expect("project");
+    let mut out = vec![];
+    let args = json!({"panelID":"note","options":{"scope":"project","instance":"today"}});
+    s.panel_call("notes", "panels.open", &args, &mut out)
+        .expect("first");
+    let page = *s.host.views.keys().next().expect("first note");
+    let second = s
+        .state
+        .add_project(LOCAL, s.settings_path.with_file_name("notes"))
+        .expect("project");
+    s.state.select_project(second).expect("select");
+    assert!(!s.host.views[&page].visible(s));
+    s.panel_call("notes", "panels.open", &args, &mut out)
+        .expect("second");
+    assert_eq!(s.host.views.len(), 2);
+    s.panel_call("notes", "panels.close", &args, &mut out)
+        .expect("close current");
+    s.state.select_project(first).expect("return");
+    assert!(s.host.views[&page].visible(s));
+    assert_eq!(s.host.views.len(), 1);
+}
+
+#[test]
+#[cfg(not(windows))]
+fn extension_settings_validate_values_and_deliver_changes() {
+    let mut h = running_extension(
+        "muxy.events.subscribe('settings.changed',e=>console.log('changed '+e.key));muxy.panels.open('note');",
+    );
+    wait_extension(&mut h, |s| !s.host.views.is_empty());
+    let page = *h.rt.state.model.host.views.keys().next().expect("note");
+    let s = &mut h.rt.state.model;
+    assert_eq!(
+        invoke_page(s, page, "settings.get", json!({"key":"other"}))["ok"],
+        false
+    );
+    assert_eq!(
+        invoke_page(
+            s,
+            page,
+            "settings.set",
+            json!({"key":"greeting","value":false})
+        )["ok"],
+        false
+    );
+    let mut out = vec![];
+    s.invoke(
+        Some(page),
+        None,
+        r#"{"verb":"settings.set","args":{"key":"greeting","value":"hi"}}"#,
+        Box::new(|_| {}),
+        &mut out,
+    );
+    assert_eq!(
+        invoke_page(s, page, "settings.all", json!({}))["value"]["greeting"],
+        "hi"
+    );
+    wait_extension(&mut h, |s| {
+        s.tail("notes", 10).to_string().contains("changed greeting")
+    });
+    let s = &mut h.rt.state.model;
+    invoke_page(s, page, "settings.reset", json!({"key":"greeting"}));
+    assert_eq!(
+        invoke_page(s, page, "settings.get", json!({"key":"greeting"}))["value"],
+        "hello"
+    );
 }

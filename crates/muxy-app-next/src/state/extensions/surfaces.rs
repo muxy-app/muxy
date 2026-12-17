@@ -60,7 +60,7 @@ impl Surface {
             .is_some_and(|p| p.mode != Mode::Detached)
     }
     pub(crate) fn visible(&self, s: &S) -> bool {
-        self.project.is_none() || self.project == s.state.current_project_id()
+        self.project.is_none() || self.project == s.panel_project()
     }
 }
 
@@ -225,8 +225,13 @@ impl S {
         }
     }
 
+    fn panel_project(&self) -> Option<ProjectId> {
+        self.state
+            .current_project()
+            .map(|p| p.parent_id.unwrap_or(p.id))
+    }
     pub(in crate::state) fn displace_extension(&mut self) {
-        let project = self.state.current_project_id();
+        let project = self.panel_project();
         self.host
             .views
             .retain(|_, v| !v.dock() || v.project.is_some() && v.project != project);
@@ -304,6 +309,19 @@ impl S {
         if current.is_none() && self.host.views.len() >= MAX_PANELS {
             return Err("too many open panels".into());
         }
+        let scope = options.scope.unwrap_or_else(|| {
+            current
+                .and_then(|id| self.host.views.get(&id)?.panel.as_ref().map(|p| p.scope))
+                .unwrap_or(p.scope)
+        });
+        let project = if scope == PanelScope::Project {
+            Some(
+                self.panel_project()
+                    .ok_or("a project-scoped panel requires an active project")?,
+            )
+        } else {
+            None
+        };
         let data = args
             .get("data")
             .cloned()
@@ -322,9 +340,7 @@ impl S {
             self.dock_extension(out);
         }
         v.title = p.title.clone().unwrap_or_else(|| name.into());
-        v.project = (p.scope == PanelScope::Project)
-            .then(|| self.state.current_project_id())
-            .flatten();
+        v.project = project;
         v.instance = instance;
         v.panel = Some(p);
         let id = current.unwrap_or_default();

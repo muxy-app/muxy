@@ -615,8 +615,8 @@ impl S {
                 out.push(Effect::RefreshBindings);
             }
             "shortcuts.list"=>return Ok(Value::Array(self.extension_keys().filter(|(_,name,_,_)|*name==owner).map(|(id,_,_,combo)|json!({"id":id,"combo":combo})).collect())),
-            "panels.open"|"panels.toggle"|"panels.close"|"panels.update"=>return self.panel_call(owner,v,a,out),
-            "panels.list"=>return Ok(Value::Array(self.host.views.values().filter(|p|p.kind=="panel"&&p.descriptor.owner==*owner&&p.visible(self)).map(|p|json!({"panelID":p.descriptor.kind,"instance":p.instance})).collect())),
+            "panels.open"|"panels.toggle"|"panels.close"|"panels.update"|"panels.isOpen"=>return self.panel_call(owner,v,a,out),
+            "panels.list"=>return Ok(Value::Array(self.host.views.iter().filter(|(_,p)|p.kind=="panel"&&p.descriptor.owner==*owner&&p.visible(self)).filter_map(|(&id,_)|self.panel_state(id)).collect())),
             "panel.get"|"panel.update"|"panel.raise"=>{
                 let view=c.page.and_then(|id|self.host.views.get(&id)).filter(|p|p.kind=="panel").ok_or("not a panel")?;
                 let mut args=json!({"panelID":view.descriptor.kind,"instance":view.instance});
@@ -648,7 +648,14 @@ impl S {
             "app.openExternal"=>{let link=url::Url::parse(api::text(a,"url")?).map_err(|e|e.to_string())?;if !matches!(link.scheme(),"https"|"http"){return Err("invalid URL".into());}out.push(Effect::Desktop(Box::new(move|_,tx|{let _=tx.open_url(link.as_str());})));}
             "agents.list"=>return Ok(self.agent_data()),
             "storage.get"|"storage.set"|"storage.keys"|"storage.delete"=>return extensions::Storage::new(&profile).call(e,v,a),
-            "settings.get"|"settings.set"|"settings.reset"|"settings.all"=>return setting(e,&profile,v,a),
+            "settings.get"|"settings.set"|"settings.reset"|"settings.all"=>{
+                let value=setting(e,&profile,v,a)?;
+                if matches!(v,"settings.set"|"settings.reset"){
+                    let _=self.emit(owner,"settings.changed",&json!({"key":a["key"]}),out);
+                    out.push(Effect::RedrawShared);
+                }
+                return Ok(value);
+            }
             "ui.state"=>return Ok(json!({"sidebar":self.settings.appearance.sidebar_expanded,"agentsPanel":self.settings.appearance.agents_panel_visible,"agentSessions":self.settings.appearance.agent_sessions_visible,"floatsHidden":self.state.floats_hidden()})),
             "tabs.setIcon"=>{
                 let page=c.page.filter(|&id|self.state.pane_tab(id).is_some()).ok_or("not a tab")?;
@@ -869,11 +876,21 @@ impl S {
         if owners.is_empty() {
             return;
         }
+        let changes = self.collect_events();
+        for owner in owners {
+            for (event, payload) in &changes {
+                let _ = self.emit(&owner, event, payload, out);
+            }
+        }
+    }
+
+    fn collect_events(&mut self) -> Vec<(&'static str, Value)> {
+        let mut previous = std::mem::take(&mut self.host.last);
         let agents = self.agent_data();
         let mut next = std::collections::BTreeMap::new();
         let mut changes = Vec::new();
         let mut check = |id: String, event: &'static str, data: Value| {
-            match self.host.last.remove(&id) {
+            match previous.remove(&id) {
                 Some(old) if old == data => {}
                 None if event == "tab.updated" => changes.push(("tab.created", data.clone())),
                 _ => changes.push((event, data.clone())),
@@ -900,24 +917,33 @@ impl S {
                 }
             }
         }
+        for (&page, v) in &self.host.views {
+            if v.kind == "panel" && v.visible(self) {
+                let mut payload =
+                    json!({"extensionID":v.descriptor.owner,"panelID":v.descriptor.kind});
+                if let Some(instance) = &v.instance {
+                    payload["instance"] = json!(instance);
+                }
+                check(format!("panel:{page}"), "panel.opened", payload);
+            }
+        }
         if let Value::Array(agents) = agents {
             for a in agents {
                 check(format!("agent:{}", a["paneID"]), "agent.status", a);
             }
         }
-        for (key, mut value) in std::mem::replace(&mut self.host.last, next) {
+        self.host.last = next;
+        for (key, mut value) in previous {
             if key.starts_with("tab:") {
                 changes.push(("tab.closed", value));
+            } else if key.starts_with("panel:") {
+                changes.push(("panel.closed", value));
             } else if key.starts_with("agent:") {
                 value["status"] = json!("idle");
                 changes.push(("agent.status", value));
             }
         }
-        for owner in owners {
-            for (event, payload) in &changes {
-                let _ = self.emit(&owner, event, payload, out);
-            }
-        }
+        changes
     }
     fn execute_extension(&mut self, call: Invocation, out: &mut Effects) {
         let Some(project) = call.project.and_then(|id| self.state.project(id)) else {

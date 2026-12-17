@@ -335,12 +335,17 @@ impl S {
                                 value.parse().map_err(|_| "expected a number")?,
                             ),
                         };
-                        let values = Settings::new(&s.settings_path.with_file_name(".")).set(
+                        Settings::new(&s.settings_path.with_file_name(".")).set(
                             e,
                             &key,
                             Some(value),
                         )?;
-                        let _ = s.emit(&owner, "settings.changed", &values.into(), out);
+                        let _ = s.emit(
+                            &owner,
+                            "settings.changed",
+                            &serde_json::json!({"key":key}),
+                            out,
+                        );
                         Ok(())
                     });
                 });
