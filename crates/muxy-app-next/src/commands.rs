@@ -25,7 +25,10 @@ use crate::state::{
 pub(crate) fn backends() -> Capabilities {
     let mut caps = Capabilities::default();
     caps.set(Feature::Updates, muxy_desktop_core::updater::CAPABILITY);
-    caps.set(Feature::CommandLineTool, Capability::of(cfg!(unix)));
+    caps.set(
+        Feature::CommandLineTool,
+        muxy_desktop_core::cli_install::CAPABILITY,
+    );
     caps.set(
         Feature::AppHiding,
         Capability::of(cfg!(target_os = "macos")),

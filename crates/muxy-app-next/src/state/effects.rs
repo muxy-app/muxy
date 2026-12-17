@@ -408,6 +408,20 @@ impl Runner {
             Effect::Reply(incoming, reply) => incoming.reply(reply),
             Effect::Modify(id, change) => return Some(change.save(id, &self.state_path, model)),
             Effect::Preference(id, v) => return Some(S::save_setting(&self.state_path, id, &v)),
+            Effect::InstallCli(win) => {
+                if let Some(handle) = self.handle.clone() {
+                    std::thread::spawn(move || {
+                        use muxy_desktop_core::cli_install::{install, installation_message};
+                        let (title, message) = installation_message(install());
+                        let dialog =
+                            muxy_ui_next::Dialog::alert(title, message, muxy_core::tr!("OK"));
+                        handle.update(move |d, _| {
+                            d.model
+                                .ask(win, super::projects::Prompt::Alert(Box::new(dialog)));
+                        });
+                    });
+                }
+            }
             Effect::ReloadTerminal => return reload_terminal(&self.state_path, model),
             Effect::Reload(call) => {
                 return Some(Msg::Reloaded(call, super::socket::load(&self.state_path)));

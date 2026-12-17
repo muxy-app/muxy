@@ -147,6 +147,9 @@ impl S {
                 Some(Id::ShowWelcomeTour | Id::CreateExtension | Id::CheckForUpdates) => {
                     out.push(Msg::Route(command.title().into_owned()).dispatch());
                 }
+                Some(Id::InstallCommandLineTool) => {
+                    self.ask(win, super::projects::Prompt::InstallCli);
+                }
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
                 Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),

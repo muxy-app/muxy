@@ -14,6 +14,8 @@ use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 pub(super) enum Prompt {
     Background,
     TerminalReset,
+    InstallCli,
+    Alert(Box<muxy_ui_next::Dialog>),
     Git(Box<super::git::Confirmation>),
     Password(super::Epoch),
     NewWorkspace(Option<ProjectId>),
@@ -284,6 +286,7 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
+            (Prompt::InstallCli, Answer::Confirm) => out.push(Effect::InstallCli(win)),
             (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked)) => {
                 self.approve_git(*q, matches!(a, Answer::Checked), out);
             }

@@ -133,6 +133,7 @@ pub(super) type FileJob =
     Box<dyn FnOnce(Result<muxy_client::Client, String>) -> Option<Msg> + Send>;
 
 pub(super) enum Effect {
+    InstallCli(Win),
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),
     Send(Epoch, Box<Work>),
