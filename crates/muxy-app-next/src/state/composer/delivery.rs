@@ -126,60 +126,6 @@ fn quoted(
         .ok_or_else(invalid)
 }
 
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::panic, reason = "Image fixtures")]
-    use super::*;
-
-    fn png() -> Vec<u8> {
-        let mut bytes = Vec::new();
-        image::RgbaImage::new(4, 4)
-            .write_to(
-                &mut std::io::Cursor::new(&mut bytes),
-                image::ImageFormat::Png,
-            )
-            .unwrap();
-        bytes
-    }
-
-    fn plan(filename: &str, mentions: usize) -> SubmissionPlan {
-        SubmissionPlan {
-            revision: 1,
-            segments: (0..mentions)
-                .map(|_| SubmissionSegment::CopiedImage {
-                    number: 1,
-                    filename: filename.to_owned(),
-                })
-                .collect(),
-            append_return: false,
-            image_strategy: ImageSubmissionStrategy::Clipboard,
-            target_pane_ids: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn an_image_mentioned_many_times_is_prepared_once_and_counted_each_time() {
-        let profile = tempfile::tempdir().unwrap();
-        let mut store = ComposerStore::load_from(profile.path());
-        let filename = store.image_storage().unwrap().write_source(&png()).unwrap();
-        let steps = prepare(&plan(&filename, 3), &mut store).unwrap();
-        let images: Vec<_> = steps
-            .iter()
-            .map(|step| match step {
-                Step::Image(png) => png.clone(),
-                _ => panic!("only images"),
-            })
-            .collect();
-        assert_eq!(images.len(), 3);
-        assert!(images.iter().all(|png| Arc::ptr_eq(png, &images[0])));
-
-        let error = prepare(&plan(&filename, MAX_SUBMITTED_IMAGES + 1), &mut store)
-            .err()
-            .unwrap();
-        assert!(error.contains("at most 32 images"), "{error}");
-    }
-}
-
 use rune::ClipboardContent;
 use std::time::Duration;
 
@@ -492,5 +438,59 @@ impl Delivery {
             return Ok(false);
         }
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic, reason = "Image fixtures")]
+    use super::*;
+
+    fn png() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::RgbaImage::new(4, 4)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        bytes
+    }
+
+    fn plan(filename: &str, mentions: usize) -> SubmissionPlan {
+        SubmissionPlan {
+            revision: 1,
+            segments: (0..mentions)
+                .map(|_| SubmissionSegment::CopiedImage {
+                    number: 1,
+                    filename: filename.to_owned(),
+                })
+                .collect(),
+            append_return: false,
+            image_strategy: ImageSubmissionStrategy::Clipboard,
+            target_pane_ids: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_image_mentioned_many_times_is_prepared_once_and_counted_each_time() {
+        let profile = tempfile::tempdir().unwrap();
+        let mut store = ComposerStore::load_from(profile.path());
+        let filename = store.image_storage().unwrap().write_source(&png()).unwrap();
+        let steps = prepare(&plan(&filename, 3), &mut store).unwrap();
+        let images: Vec<_> = steps
+            .iter()
+            .map(|step| match step {
+                Step::Image(png) => png.clone(),
+                _ => panic!("only images"),
+            })
+            .collect();
+        assert_eq!(images.len(), 3);
+        assert!(images.iter().all(|png| Arc::ptr_eq(png, &images[0])));
+
+        let error = prepare(&plan(&filename, MAX_SUBMITTED_IMAGES + 1), &mut store)
+            .err()
+            .unwrap();
+        assert!(error.contains("at most 32 images"), "{error}");
     }
 }

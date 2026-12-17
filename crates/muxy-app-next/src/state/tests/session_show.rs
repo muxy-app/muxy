@@ -376,7 +376,7 @@ fn extension_reload_preserves_running_package_and_rejects_identity_changes() {
             &file,
             json!({"name":name,"version":v,"muxy":{}}).to_string(),
         )
-        .expect("extension fixture")
+        .expect("extension fixture");
     };
     write("hello", "1.0.0");
     let load = json!({"path":dir});
@@ -498,14 +498,14 @@ fn extension_store_rejects_replaced_sources_and_disables_new_permissions() {
         .expect("upgrade");
     assert!(s.extensions.enabled("reader").is_none());
     assert_eq!(s.extensions.source("reader"), other);
-    let stale = stage("1.2.0", vec![]);
+    let update = stage("1.2.0", vec![]);
     assert!(
-        s.install_package(&stale, "reader", &other, Some(&old))
+        s.install_package(&update, "reader", &other, Some(&old))
             .is_err()
     );
     s.extensions.set_enabled("reader", true).expect("enable");
     let current = s.extensions.extensions["reader"].clone();
-    s.install_package(&stale, "reader", &other, Some(&current))
+    s.install_package(&update, "reader", &other, Some(&current))
         .expect("fewer permissions");
     assert_eq!(
         s.extensions
@@ -592,7 +592,7 @@ fn wait_extension(h: &mut Headless, done: impl Fn(&crate::state::S) -> bool) {
 #[test]
 fn extension_background_restores_instances_and_expires_consent() {
     let mut h = running_extension(
-        r#"
+        r"
         const show=id=>muxy.panels.open('note',{id},{instance:id});
         for (const id of muxy.storage.keys()) show(id);
         muxy.events.subscribe('command.new',()=>{
@@ -600,7 +600,7 @@ fn extension_background_restores_instances_and_expires_consent() {
             muxy.exec(['echo','pending']);
         });
         console.log('listening');
-    "#,
+    ",
     );
     let name = json!({"name":"notes"});
     wait_extension(&mut h, |s| {
@@ -707,7 +707,7 @@ fn extension_modal_belongs_to_its_opener_and_cancels_once() {
 }
 
 #[cfg(not(windows))]
-fn invoke_page(s: &mut crate::state::S, id: PaneId, verb: &str, args: Value) -> Value {
+fn invoke_page(s: &mut crate::state::S, id: PaneId, verb: &str, args: &Value) -> Value {
     let (tx, rx) = std::sync::mpsc::channel();
     s.invoke(
         Some(id),
@@ -729,7 +729,7 @@ fn extension_rail_and_commands_obey_ownership_and_disable() {
     let s = &mut h.rt.state.model;
     let id = *s.host.views.keys().next().expect("note");
     assert_eq!(s.items.len(), 1);
-    let list = invoke_page(s, id, "commands.list", json!({}));
+    let list = invoke_page(s, id, "commands.list", &json!({}));
     let commands = list["value"].as_array().expect("commands");
     assert!(commands.iter().any(|c| c["id"] == "new_tab"));
     for key in [
@@ -741,30 +741,30 @@ fn extension_rail_and_commands_obey_ownership_and_disable() {
     ] {
         assert!(!commands.iter().any(|c| c["id"] == key));
         assert_eq!(
-            invoke_page(s, id, "commands.run", json!({"id":key}))["ok"],
+            invoke_page(s, id, "commands.run", &json!({"id":key}))["ok"],
             false
         );
     }
     assert_eq!(
-        invoke_page(s, id, "rail.set", json!({"id":"missing","visible":false}))["ok"],
+        invoke_page(s, id, "rail.set", &json!({"id":"missing","visible":false}))["ok"],
         false
     );
     assert_eq!(
-        invoke_page(s, id, "rail.set", json!({"id":"create","visible":false}))["ok"],
+        invoke_page(s, id, "rail.set", &json!({"id":"create","visible":false}))["ok"],
         true
     );
     assert!(s.items.is_empty());
     assert_eq!(
-        invoke_page(s, id, "rail.set", json!({"id":"create","visible":true}))["ok"],
+        invoke_page(s, id, "rail.set", &json!({"id":"create","visible":true}))["ok"],
         true
     );
     assert_eq!(s.items.len(), 1);
     assert_eq!(
-        invoke_page(s, id, "files.read", json!({"path":"secret"}))["ok"],
+        invoke_page(s, id, "files.read", &json!({"path":"secret"}))["ok"],
         false
     );
     assert_eq!(
-        invoke_page(s, id, "tabs.pin", json!({"tabId":"bad"}))["ok"],
+        invoke_page(s, id, "tabs.pin", &json!({"tabId":"bad"}))["ok"],
         false
     );
     h.call("extension.disable", &json!({"name":"notes"}))
@@ -777,7 +777,7 @@ fn extension_rail_and_commands_obey_ownership_and_disable() {
             .visible
     );
     assert_eq!(
-        invoke_page(&mut h.rt.state.model, id, "tabs.list", json!({}))["ok"],
+        invoke_page(&mut h.rt.state.model, id, "tabs.list", &json!({}))["ok"],
         false
     );
 }
@@ -814,12 +814,12 @@ fn extension_close_veto_ignores_other_pages_and_stale_answers() {
     let token = request(s);
     let veto = json!({"callID":token.to_string(),"prevent":true});
     let resolve = "lifecycle.resolveBeforeClose";
-    assert_eq!(invoke_page(s, ids[1], resolve, veto.clone())["ok"], false);
-    assert_eq!(invoke_page(s, ids[0], resolve, veto.clone())["ok"], true);
+    assert_eq!(invoke_page(s, ids[1], resolve, &veto)["ok"], false);
+    assert_eq!(invoke_page(s, ids[0], resolve, &veto)["ok"], true);
     s.resolve_close(token, false, &mut out);
     assert_eq!(s.host.views.len(), 2);
     let next = request(s);
-    assert_eq!(invoke_page(s, ids[0], resolve, veto)["ok"], false);
+    assert_eq!(invoke_page(s, ids[0], resolve, &veto)["ok"], false);
     s.resolve_close(next, false, &mut out);
     assert!(!s.host.views.contains_key(&ids[0]) && s.host.views.contains_key(&ids[1]));
 }
@@ -837,7 +837,7 @@ fn extension_exec_requires_valid_arguments_and_the_same_connection() {
         json!({"argv":["x"],"shell":"x"}),
         json!({"argv":["x\0y"]}),
     ] {
-        assert_eq!(invoke_page(s, page, "exec", args)["ok"], false);
+        assert_eq!(invoke_page(s, page, "exec", &args)["ok"], false);
     }
     let (tx, rx) = std::sync::mpsc::channel();
     s.invoke(
@@ -903,7 +903,7 @@ fn extension_settings_validate_values_and_deliver_changes() {
     let page = *h.rt.state.model.host.views.keys().next().expect("note");
     let s = &mut h.rt.state.model;
     assert_eq!(
-        invoke_page(s, page, "settings.get", json!({"key":"other"}))["ok"],
+        invoke_page(s, page, "settings.get", &json!({"key":"other"}))["ok"],
         false
     );
     assert_eq!(
@@ -911,7 +911,7 @@ fn extension_settings_validate_values_and_deliver_changes() {
             s,
             page,
             "settings.set",
-            json!({"key":"greeting","value":false})
+            &json!({"key":"greeting","value":false})
         )["ok"],
         false
     );
@@ -924,22 +924,22 @@ fn extension_settings_validate_values_and_deliver_changes() {
         &mut out,
     );
     assert_eq!(
-        invoke_page(s, page, "settings.all", json!({}))["value"]["greeting"],
+        invoke_page(s, page, "settings.all", &json!({}))["value"]["greeting"],
         "hi"
     );
     wait_extension(&mut h, |s| {
         s.tail("notes", 10).to_string().contains("changed greeting")
     });
     let s = &mut h.rt.state.model;
-    invoke_page(s, page, "settings.reset", json!({"key":"greeting"}));
+    invoke_page(s, page, "settings.reset", &json!({"key":"greeting"}));
     assert_eq!(
-        invoke_page(s, page, "settings.get", json!({"key":"greeting"}))["value"],
+        invoke_page(s, page, "settings.get", &json!({"key":"greeting"}))["value"],
         "hello"
     );
 }
 
 #[cfg(not(windows))]
-fn panel_request(h: &mut Headless, verb: &str, args: Value) -> Value {
+fn panel_request(h: &mut Headless, verb: &str, args: &Value) -> Value {
     let (tx, rx) = std::sync::mpsc::channel();
     let page = *h.rt.state.model.host.views.keys().next().expect("panel");
     let payload = json!({"verb":verb,"args":args}).to_string();
@@ -972,15 +972,15 @@ fn panel_request(h: &mut Headless, verb: &str, args: Value) -> Value {
 fn extension_tab_and_pane_controls_preserve_ids_and_reject_invalid_targets() {
     let mut h = running_extension("muxy.panels.open('note');");
     wait_extension(&mut h, |s| !s.host.views.is_empty());
-    let first = panel_request(&mut h, "tabs.list", json!({}))["value"][0].clone();
+    let first = panel_request(&mut h, "tabs.list", &json!({}))["value"][0].clone();
     let id = &first["id"];
     assert_eq!(
-        panel_request(&mut h, "tabs.new", json!({"beside":id,"side":"above"}))["ok"],
+        panel_request(&mut h, "tabs.new", &json!({"beside":id,"side":"above"}))["ok"],
         false
     );
-    let new = panel_request(&mut h, "tabs.new", json!({"beside":id,"side":"left"}));
+    let new = panel_request(&mut h, "tabs.new", &json!({"beside":id,"side":"left"}));
     assert_eq!(new["ok"], true, "{new}");
-    let tabs = panel_request(&mut h, "tabs.list", json!({}))["value"].clone();
+    let tabs = panel_request(&mut h, "tabs.list", &json!({}))["value"].clone();
     assert_eq!(tabs[0]["id"], new["value"]);
     assert_eq!(tabs[1]["id"], *id);
     for (verb, args) in [
@@ -991,21 +991,21 @@ fn extension_tab_and_pane_controls_preserve_ids_and_reject_invalid_targets() {
         ("projects.sort", json!({"order":"size"})),
         ("projects.restore", json!({"index":44})),
     ] {
-        assert_eq!(panel_request(&mut h, verb, args)["ok"], false, "{verb}");
+        assert_eq!(panel_request(&mut h, verb, &args)["ok"], false, "{verb}");
     }
-    panel_request(&mut h, "tabs.pin", json!({"tabId":id}));
-    panel_request(&mut h, "tabs.rename", json!({"tabId":id,"title":"build"}));
-    let tabs = panel_request(&mut h, "tabs.list", json!({}))["value"].clone();
+    panel_request(&mut h, "tabs.pin", &json!({"tabId":id}));
+    panel_request(&mut h, "tabs.rename", &json!({"tabId":id,"title":"build"}));
+    let tabs = panel_request(&mut h, "tabs.list", &json!({}))["value"].clone();
     assert_eq!(tabs[0]["id"], *id);
     assert_eq!(tabs[0]["customTitle"], "build");
     assert_eq!(tabs[0]["isPinned"], true);
     let pane = &first["paneIDs"][0];
     for _ in 0..2 {
-        panel_request(&mut h, "panes.zoom", json!({"paneID":pane,"zoomed":true}));
+        panel_request(&mut h, "panes.zoom", &json!({"paneID":pane,"zoomed":true}));
     }
     let project = h.rt.state.model.state.current_project().expect("project");
     assert_eq!(json!(project.tabs[0].zoomed), *pane);
-    panel_request(&mut h, "projects.sort", json!({"order":"nameDescending"}));
+    panel_request(&mut h, "projects.sort", &json!({"order":"nameDescending"}));
     assert_eq!(
         h.rt.state.model.settings.appearance.sidebar_project_order,
         muxy_app_core::settings::ProjectOrder::NameDescending
@@ -1017,19 +1017,19 @@ fn extension_tab_and_pane_controls_preserve_ids_and_reject_invalid_targets() {
 fn extension_tab_preflight_and_singletons_do_not_leave_orphan_tabs() {
     let mut h = running_extension("muxy.panels.open('note');");
     wait_extension(&mut h, |s| !s.host.views.is_empty());
-    let before = panel_request(&mut h, "tabs.list", json!({}));
+    let before = panel_request(&mut h, "tabs.list", &json!({}));
     for args in [
         json!({"kind":"terminal","directory":"../missing/child","command":"echo"}),
         json!({"kind":"extensionWebView","extension":{"id":"missing","tabType":"bad"}}),
     ] {
-        assert_eq!(panel_request(&mut h, "tabs.open", args)["ok"], false);
+        assert_eq!(panel_request(&mut h, "tabs.open", &args)["ok"], false);
     }
-    assert_eq!(panel_request(&mut h, "tabs.list", json!({})), before);
+    assert_eq!(panel_request(&mut h, "tabs.list", &json!({})), before);
     let args = json!({"kind":"extensionWebView","extension":{"id":"notes","tabType":"reader","singleton":true,"data":{"note":"read"}}});
-    let opened = panel_request(&mut h, "tabs.open", args.clone());
+    let opened = panel_request(&mut h, "tabs.open", &args);
     assert_eq!(opened["ok"], true, "{opened}");
-    assert_eq!(panel_request(&mut h, "tabs.open", args), opened);
-    let list = panel_request(&mut h, "tabs.list", json!({}));
+    assert_eq!(panel_request(&mut h, "tabs.open", &args), opened);
+    let list = panel_request(&mut h, "tabs.list", &json!({}));
     assert_eq!(list["value"].as_array().expect("tabs").len(), 2);
     assert_eq!(list["value"][1]["kind"], "extensionWebView");
     assert_eq!(list["value"][1]["id"], opened["value"]);
@@ -1068,7 +1068,7 @@ fn extension_remembered_denial_blocks_repeated_execution() {
             .any(|e| matches!(e, crate::state::Effect::Files(..)))
     );
     assert_eq!(
-        invoke_page(s, page, "exec.start", args)["error"],
+        invoke_page(s, page, "exec.start", &args)["error"],
         "permission denied"
     );
     assert!(s.windows[&Win::Main].prompts.is_empty());
@@ -1088,7 +1088,7 @@ fn extension_panel_updates_return_the_state_of_the_calling_instance() {
         s,
         page,
         "panel.update",
-        json!({"options":{"title":"Private","movable":false,"resizable":false}}),
+        &json!({"options":{"title":"Private","movable":false,"resizable":false}}),
     );
     assert_eq!(state["value"]["title"], "Private");
     assert_eq!(state["value"]["instance"], json!(name));

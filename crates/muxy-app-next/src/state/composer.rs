@@ -336,10 +336,12 @@ impl S {
                     .map(|result| (arguments, result))
             },
             move |s, result, out| {
-                let result = result.map(|(_args, output)| {
+                let result = result.map(|(args, output)| {
+                    #[cfg(not(test))]
+                    drop(args);
                     #[cfg(test)]
                     {
-                        s.composer.submitted = Some(_args);
+                        s.composer.submitted = Some(args);
                     }
                     output
                 });

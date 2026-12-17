@@ -101,37 +101,6 @@ fn unpremultiply(pixels: &mut [u8]) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dismissal_releases_the_snapshot_and_rejects_late_frames() {
-        let mut preview = Preview::default();
-        let generation = preview.generation;
-        let image = Pixels::from_rgba(1, 1, vec![0; 4]);
-        preview.finish(generation, image.clone());
-        assert!(preview.image.is_some());
-        preview.clear();
-        preview.finish(generation, image);
-        assert!(preview.image.is_none());
-    }
-
-    #[test]
-    fn snapshots_use_straight_alpha_even_at_transparent_edges() {
-        let mut data = [
-            64, 32, 128, 128, 10, 20, 30, 0, 255, 255, 255, 255, 200, 0, 0, 100,
-        ];
-        unpremultiply(&mut data);
-        assert_eq!(
-            data,
-            [
-                128, 64, 255, 128, 0, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 100
-            ]
-        );
-    }
-}
-
 impl super::Page {
     pub(in crate::state::webview) fn screenshot(&self, tx: super::super::bridge::Sender) {
         let Ok(Some(n)) = &self.native else {
@@ -162,5 +131,36 @@ impl super::Page {
             n.view
                 .takeSnapshotWithConfiguration_completionHandler(None, &done);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dismissal_releases_the_snapshot_and_rejects_late_frames() {
+        let mut preview = Preview::default();
+        let generation = preview.generation;
+        let image = Pixels::from_rgba(1, 1, vec![0; 4]);
+        preview.finish(generation, image.clone());
+        assert!(preview.image.is_some());
+        preview.clear();
+        preview.finish(generation, image);
+        assert!(preview.image.is_none());
+    }
+
+    #[test]
+    fn snapshots_use_straight_alpha_even_at_transparent_edges() {
+        let mut data = [
+            64, 32, 128, 128, 10, 20, 30, 0, 255, 255, 255, 255, 200, 0, 0, 100,
+        ];
+        unpremultiply(&mut data);
+        assert_eq!(
+            data,
+            [
+                128, 64, 255, 128, 0, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 100
+            ]
+        );
     }
 }
