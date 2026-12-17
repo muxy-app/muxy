@@ -39,7 +39,7 @@ polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "ma
 polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false, features = ["webkit-dynamic"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.4", features = ["fs"] }
+rustix = { version = "1.1.4", features = ["fs", "system"] }
 
 [target.'cfg(windows)'.dependencies]
 polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false }
