@@ -259,6 +259,7 @@ impl S {
     }
 
     pub(super) fn publish(source: std::path::PathBuf, call: Option<Call>, out: &mut Effects) {
+        let interactive = call.is_none();
         let finish = move |s: &mut Self, r: ResultView, out: &mut Effects| {
             if let Some(c) = call {
                 out.push(Effect::Reply(c, r));
@@ -273,8 +274,23 @@ impl S {
                 }
             }
         };
+        let folder = source.clone();
         out.push(job(move||publish::plan(&LocalTools,&source),move|s,result,out|{
-            let plan=match result {Ok(p)=>p,Err(e)=>return finish(s,Err(e.describe()),out)};
+            let plan=match result {Ok(p)=>p,Err(e) if interactive && matches!(e,publish::PublishFailure::NeedsGitHub(_)|publish::PublishFailure::NotReady(_))=>{
+                if let Some(name)=s.extensions.extensions.keys().find(|name|s.extensions.source_folder(name)==Some(folder.as_path())).cloned(){
+                    let (title,action)=if matches!(e,publish::PublishFailure::NotReady(_)){
+                        (tr!("%@ Isn't Ready to Publish",&name),tr!("Fix with Agent…"))
+                    }else{(tr!("Publishing %@ Needs the GitHub CLI",&name),tr!("Continue with Agent…"))};
+                    let dialog=Dialog::confirm(title,e.describe(),action,tr!("Cancel"));
+                    s.ask(Win::Main,Prompt::Extension(Box::new(dialog),Box::new(move|s,a,out|{
+                        if matches!(a,Answer::Confirm)&&s.extensions.source_folder(&name)==Some(folder.as_path()){
+                            s.extension_agents(Win::Main,muxy_desktop_core::extensions::authoring::AgentTask::Publish{name,folder},out);
+                        }
+                    })));
+                    return;
+                }
+                return finish(s,Err(e.describe()),out);
+            },Err(e)=>return finish(s,Err(e.describe()),out)};
             let dialog=Dialog::confirm(tr!("Publish %@ %@?",&plan.readiness.name,&plan.readiness.version),plan.confirmation(),tr!("Publish"),tr!("Cancel"));
             s.ask(Win::Main,Prompt::Extension(Box::new(dialog),Box::new(move|s,a,out|{
                 if !matches!(a,Answer::Confirm){return finish(s,Err(publish::PublishFailure::Declined.describe()),out);}

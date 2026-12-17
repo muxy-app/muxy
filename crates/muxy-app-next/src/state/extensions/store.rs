@@ -29,7 +29,7 @@ pub(in crate::state) struct Store {
     pub loading: bool,
     pub images: std::collections::HashMap<Source, rune::Pixels>,
     token: u64,
-    queue: VecDeque<(String, Marketplace)>,
+    queue: VecDeque<(String, Marketplace, Option<Extension>)>,
     failed: Vec<String>,
 }
 
@@ -100,32 +100,42 @@ impl S {
                 (names, versions)
             },
             |s, (names, result), out| {
-                s.host.store.checking = false;
-                match result {
-                    Err(e) => {
-                        s.host.store.status = e;
-                        out.push(Effect::Timer(
-                            TimerKey::Market,
-                            Some(std::time::Duration::from_secs(300)),
-                        ));
-                    }
-                    Ok(mut versions) => {
-                        versions.retain(|name, v| {
-                            names.contains(&(name.clone(), s.extensions.source(name)))
-                                && !s.extensions.is_unpacked(name)
-                                && s.extensions
-                                    .extensions
-                                    .get(name)
-                                    .is_some_and(|e| market::is_update(&e.version, v))
-                        });
-                        s.extension_updates = versions.len();
-                        s.host.store.updates = versions;
-                        s.host.store.status.clear();
-                    }
-                }
-                out.push(Effect::RedrawShared);
+                s.market_result(&names, result, out);
             },
         ));
+    }
+
+    pub(in crate::state) fn market_result(
+        &mut self,
+        names: &[(String, Marketplace)],
+        result: Result<BTreeMap<String, String>, String>,
+        out: &mut Effects,
+    ) {
+        self.host.store.checking = false;
+        match result {
+            Err(e) => {
+                self.host.store.status = e;
+                out.push(Effect::Timer(
+                    TimerKey::Market,
+                    Some(std::time::Duration::from_secs(300)),
+                ));
+            }
+            Ok(mut versions) => {
+                versions.retain(|name, v| {
+                    names.contains(&(name.clone(), self.extensions.source(name)))
+                        && !self.extensions.is_unpacked(name)
+                        && self
+                            .extensions
+                            .extensions
+                            .get(name)
+                            .is_some_and(|e| market::is_update(&e.version, v))
+                });
+                self.extension_updates = versions.len();
+                self.host.store.updates = versions;
+                self.host.store.status.clear();
+            }
+        }
+        out.push(Effect::RedrawShared);
     }
 
     pub(in crate::state) fn browse_market(&mut self, query: String, page: u32, out: &mut Effects) {
@@ -222,24 +232,32 @@ impl S {
             || {
                 m.updates
                     .keys()
-                    .map(|n| (n.clone(), self.extensions.source(n)))
+                    .filter_map(|n| {
+                        Some((
+                            n.clone(),
+                            self.extensions.source(n),
+                            Some(self.extensions.extensions.get(n)?.clone()),
+                        ))
+                    })
                     .collect()
             },
-            |one| VecDeque::from([one]),
+            |(name, source)| {
+                let expected = self.extensions.extensions.get(&name).cloned();
+                VecDeque::from([(name, source, expected)])
+            },
         );
         self.next_package(out);
     }
 
     fn next_package(&mut self, out: &mut Effects) {
         let m = &mut self.host.store;
-        let Some((name, source)) = m.queue.pop_front() else {
+        let Some((name, source, expected)) = m.queue.pop_front() else {
             m.busy = false;
             m.status = m.failed.join("\n");
             out.push(Effect::RedrawShared);
             return;
         };
         m.busy = true;
-        let expected = self.extensions.extensions.get(&name).cloned();
         m.status = if expected.is_some() {
             tr!("Updating %@…", &name)
         } else {

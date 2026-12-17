@@ -520,6 +520,29 @@ fn extension_store_rejects_replaced_sources_and_disables_new_permissions() {
     out.clear();
     s.check_market(&mut out);
     assert!(out.is_empty());
+    let names = [("reader".to_owned(), other)];
+    let versions = || {
+        Ok(std::collections::BTreeMap::from([(
+            "reader".into(),
+            "1.3.0".into(),
+        )]))
+    };
+    s.market_result(&names, versions(), &mut out);
+    assert_eq!(s.extension_updates, 1);
+    s.market_result(&names, Err("offline".into()), &mut out);
+    assert_eq!(s.extension_updates, 1);
+    out.clear();
+    s.check_market(&mut out);
+    assert!(!out.is_empty());
+    s.market_result(
+        &[("reader".into(), Marketplace::official())],
+        versions(),
+        &mut out,
+    );
+    assert_eq!(s.extension_updates, 0);
+    s.manage("remove", "reader", &mut out).expect("remove");
+    s.market_result(&names, versions(), &mut out);
+    assert_eq!(s.extension_updates, 0);
 }
 
 #[cfg(not(windows))]
