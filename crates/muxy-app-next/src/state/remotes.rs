@@ -24,7 +24,6 @@ pub(crate) enum Action {
     Forget(Vec<ServerId>),
     Group(Vec<ServerId>, Option<String>),
     Move(Vec<ServerId>, String),
-    Saved(Vec<ServerEntry>, Vec<ServerId>),
     Batch(Vec<ServerId>, bool),
     Offer(ServerId),
     Install(super::Epoch),
@@ -34,8 +33,9 @@ pub(crate) enum Action {
     Changed(usize),
     Identity(ServerId, String),
     Save,
+    Probe,
     Trust,
-    Probe(bool),
+    OfferTest,
     Tested(ServerId, Test),
     Listed(Vec<ServerEntry>, Option<(ServerId, bool)>),
 }
@@ -66,16 +66,17 @@ fn same_target(a: &ServerEntry, b: &ServerEntry) -> bool {
         && a.paired == b.paired
 }
 impl S {
-    #[allow(
-        clippy::too_many_lines,
-        reason = "Dispatch server actions after checking platform and quit state"
-    )]
+    pub(super) fn editor(&mut self) -> Option<&mut Form> {
+        self.windows.get_mut(&Win::Main)?.server_form.as_deref_mut()
+    }
     pub(super) fn remote_action(&mut self, a: Action, out: &mut Effects) {
         if !self.capabilities.supports(SshRemotes) || self.quitting != Quitting::Idle {
             return;
         }
-        let ui = self.windows.entry(Win::Main).or_default();
-        let form = ui.server_form.as_deref_mut();
+        if matches!(a, Probe | Save) && self.editor().is_some_and(|f| f.result == Some(Installing))
+        {
+            return;
+        }
         match a {
             Action::Offer(id) => self.remote_install(id, false, out),
             Action::Install(epoch) => {
@@ -105,15 +106,19 @@ impl S {
                 } else {
                     "server-host"
                 };
-                ui.server_form = Some(Box::new(f));
+                self.windows.entry(Win::Main).or_default().server_form = Some(Box::new(f));
                 out.push(Effect::Activate(Win::Main));
                 out.push(Effect::FocusField(key.into()));
                 self.find_identity(out);
             }
-            Cancel => ui.server_form = None,
+            Cancel => self.windows.entry(Win::Main).or_default().server_form = None,
             Changed(i) => {
-                if let Some(f) = form {
+                if let Some(f) = self.editor() {
                     f.invalidate();
+                    if (2..=6).contains(&i) {
+                        f.fields[7] = TextEdit::new("");
+                        f.fields[7].set_secure(true);
+                    }
                     if i == 6 {
                         f.automatic = false;
                     }
@@ -126,54 +131,39 @@ impl S {
                 }
             }
             Identity(ticket, path) => {
-                if let Some(f) = form.filter(|f| f.ticket == ticket && f.automatic) {
+                if let Some(f) = self.editor().filter(|f| f.ticket == ticket && f.automatic) {
                     f.fields[6] = TextEdit::new(path);
                 }
             }
             Tested(ticket, test) => {
-                if let Some(f) = form.filter(|f| f.ticket == ticket) {
+                if let Some(f) = self.editor().filter(|f| f.ticket == ticket) {
                     f.result = Some(test);
                 }
             }
-            Action::Trust | Save | Probe(_) => {
-                let Some(f) = form.filter(|f| f.result != Some(Installing)) else {
-                    return;
-                };
-                let Ok(entry) = f.entry().map_err(|e| f.result = Some(Failed(e))) else {
-                    return;
-                };
-                let ticket = f.ticket;
-                match a {
-                    Probe(true) => {
-                        if let Some(v) = ssh::released_version()
-                            && matches!(f.result, Some(NotInstalled(_) | InstallFailed(_)))
-                        {
-                            self.confirm(
-                                Win::Main,
-                                install(entry.destination(), v),
-                                Effect::Manage(Job::Probe(ticket, true)),
-                            );
-                        }
-                    }
-                    Probe(false) | Action::Trust => {
-                        if matches!(a, Probe(false)) {
-                            f.invalidate();
-                        }
-                        out.push(Effect::Manage(Job::Probe(f.ticket, false)));
-                    }
-                    _ => out.push(Effect::Manage(Job::Save)),
+            Action::OfferTest => {
+                if let Some(v) = ssh::released_version()
+                    && let Some(f) = self.editor().filter(|f| f.installable())
+                    && let Ok(entry) = f.entry()
+                {
+                    let job = Effect::Manage(Job::Probe(f.ticket, true));
+                    self.confirm(Win::Main, install(entry.destination(), v), job);
                 }
+            }
+            Save => out.push(Effect::Manage(Job::Save)),
+            Action::Trust | Probe => {
+                let Some(f) = self.editor() else { return };
+                if matches!(a, Probe) {
+                    f.invalidate();
+                } else if !matches!(f.result, Some(UntrustedHost(_))) {
+                    return;
+                }
+                out.push(Effect::Manage(Job::Probe(f.ticket, false)));
             }
             Listed(entries, connect) => {
                 if connect.is_some() {
-                    ui.server_form = None;
+                    self.windows.entry(Win::Main).or_default().server_form = None;
                 }
-                self.refresh_servers(entries, connect.map(|v| v.0), out);
-                if let Some((id, true)) = connect
-                    && let Some(s) = self.servers.get_mut(&id)
-                {
-                    s.password_needed = false;
-                }
+                self.refresh_servers(entries, connect, out);
             }
             other => self.group_action(other, out),
         }
@@ -202,21 +192,23 @@ impl S {
     fn refresh_servers(
         &mut self,
         entries: Vec<ServerEntry>,
-        connect: Option<ServerId>,
+        connect: Option<(ServerId, bool)>,
         out: &mut Effects,
     ) {
         let old = std::mem::replace(&mut self.settings.servers, entries);
+        let mut removed = Vec::new();
         for e in old {
             let id = e.id;
             let Some(new) = self.settings.server(id) else {
+                removed.push(id);
                 self.cancel_remote(id);
                 self.server_command(ServerCmd::Remove(id), out);
-                out.push(Effect::ForgetPassword(id));
+                out.push(Effect::RevokePassword(id));
                 continue;
             };
             if !same_target(&e, new) {
-                if connect != Some(id) {
-                    out.push(Effect::ForgetPassword(id));
+                if connect.map(|v| v.0) != Some(id) {
+                    out.push(Effect::RevokePassword(id));
                 }
                 self.retire(id, out);
                 if let Some(s) = self.servers.get_mut(&id) {
@@ -224,8 +216,17 @@ impl S {
                 }
             }
         }
+        if !removed.is_empty() {
+            super::transact(out, super::Then::Changed, move |s| {
+                removed.iter().try_for_each(|&id| s.forget_server(id))
+            });
+        }
+        self.prune_selection();
         self.start_servers(out);
-        if let Some(id) = connect {
+        if let Some((id, has_password)) = connect {
+            if let Some(s) = self.servers.get_mut(&id) {
+                s.password_needed &= !has_password;
+            }
             out.push(Msg::Server(ServerCmd::Connect(id)).dispatch());
         }
         self.sync_visible(out);
@@ -234,28 +235,45 @@ impl S {
 impl Runner {
     pub(super) fn manage(&mut self, s: &S, job: Job) -> Option<Msg> {
         if let Job::List(ids, group) = job {
-            return Some(self.write_group(s, ids, group));
+            return Some(self.write_group(s, &ids, group.as_deref()));
         }
         let f = s.windows[&Win::Main].server_form.as_deref()?;
         let ticket = f.ticket;
         let error = |e| Msg::Remote(Tested(ticket, Failed(e)));
-        let entry = f.entry().ok()?;
-        if let Job::Probe(id, install) = job {
-            if id != ticket {
+        let entry = match f.entry() {
+            Ok(e) => e,
+            Err(e) => return Some(error(e)),
+        };
+        let id = entry.id;
+        let same = s
+            .settings
+            .server(id)
+            .is_some_and(|old| same_target(old, &entry));
+        let typed = &f.fields[7].text;
+        let password = entry
+            .password_login
+            .then_some(typed)
+            .filter(|p| !p.is_empty());
+        if let Job::Probe(request, install) = job {
+            if request != ticket {
                 return None;
             }
-            let test = match self.test_target(s, f, &entry) {
+            let saved = || same.then(|| self.passwords.password(id)).flatten();
+            let pass = password.cloned().or_else(saved);
+            let (target, once) = match self.test_target(f, &entry, pass) {
                 Ok(t) => t,
                 Err(e) => return Some(error(e.to_string())),
             };
-            let (target, once) = test;
             let (run, probe, answers) = (
                 self.workers.run(),
                 self.workers.probe(),
                 self.passwords.shared(),
             );
-            let command =
-                install.then(|| ssh::install_command(ssh::released_version().unwrap_or_default()));
+            let command = install
+                .then(ssh::released_version)
+                .flatten()
+                .map(ssh::install_command);
+            let pending = if install { Installing } else { Testing };
             let work = move || {
                 let mut result = match command.map(|c| run(&target, &c, None)) {
                     Some(Err(e)) => InstallFailed(e),
@@ -270,26 +288,14 @@ impl Runner {
                 }
                 Msg::Remote(Tested(ticket, result))
             };
-            return self.background(Box::new(work)).or_else(|| {
-                Some(Msg::Remote(Tested(
-                    ticket,
-                    if install { Installing } else { Testing },
-                )))
-            });
+            return self
+                .background(Box::new(work))
+                .or(Some(Msg::Remote(Tested(ticket, pending))));
         }
         let mut settings = s.settings.clone();
         let path = self.state_path.with_file_name("settings.toml");
-        let id = entry.id;
-        let keep = settings
-            .server(id)
-            .is_some_and(|old| same_target(old, &entry));
-        let password = entry
-            .password_login
-            .then_some(&f.fields[7].text)
-            .filter(|p| !p.is_empty());
-        let previous = self.passwords.password(id);
-        if let Some(p) = password
-            && let Err(e) = self.passwords.set(id, p.clone())
+        if password.is_some()
+            && let Err(e) = self.passwords.listen()
         {
             return Some(error(e.to_string()));
         }
@@ -299,15 +305,15 @@ impl Runner {
             settings.add_server(entry, &path)
         };
         if let Err(e) = result {
-            if let Some(p) = previous {
-                let _ = self.passwords.set(id, p);
-            } else {
-                self.passwords.forget(id);
-            }
             return Some(error(e.to_string()));
         }
-        if !keep && password.is_none() {
-            self.passwords.forget(id);
+        if !same {
+            self.passwords.revoke(id);
+        }
+        if let Some(p) = password
+            && let Err(e) = self.passwords.set(id, p.clone())
+        {
+            return Some(error(e.to_string()));
         }
         Some(Msg::Remote(Listed(
             settings.servers,
@@ -316,35 +322,20 @@ impl Runner {
     }
     fn test_target(
         &mut self,
-        s: &S,
         f: &Form,
         e: &ServerEntry,
+        password: Option<String>,
     ) -> std::io::Result<(muxy_client::SshTarget, Option<String>)> {
         let target = ssh::ssh_target(e, self.proxy.as_ref())?;
         if target.is_custom_command() {
             return Ok((target, None));
         }
-        let (password, login) = if e.password_login {
-            let typed = &f.fields[7].text;
-            let p = if typed.is_empty() {
-                s.settings
-                    .server(e.id)
-                    .filter(|old| same_target(old, e))
-                    .and_then(|_| self.passwords.password(e.id))
-            } else {
-                Some(typed.clone())
-            };
-            (
-                Some(p.ok_or_else(|| {
-                    std::io::Error::other(
-                        tr!("Enter the password to test logging in with it.").into_owned(),
-                    )
-                })?),
-                Some(target.login()?),
-            )
-        } else {
-            (None, None)
-        };
+        if e.password_login && password.is_none() {
+            return Err(std::io::Error::other(
+                tr!("Enter the password to test logging in with it.").into_owned(),
+            ));
+        }
+        let login = e.password_login.then(|| target.login()).transpose()?;
         let prompt = if let Some(UntrustedHost(p)) = &f.result {
             Some(p.clone())
         } else {

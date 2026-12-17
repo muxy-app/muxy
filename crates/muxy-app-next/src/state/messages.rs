@@ -152,6 +152,7 @@ pub(super) enum Effect {
     Manage(super::remotes::Job),
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),
+    RevokePassword(ServerId),
     Send(Epoch, Box<Work>),
     Startup(Epoch, PaneId, ChannelId, String),
     Background(Box<dyn FnOnce() -> Msg + Send>),

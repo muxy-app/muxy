@@ -145,3 +145,46 @@ fn an_installed_upgrade_waits_for_idle_and_does_not_restart_twice() {
     check(&mut h);
     assert!(!h.sent(id).any(|w| matches!(w, Work::RestartIfIdle)));
 }
+
+#[test]
+fn target_edits_drop_typed_and_cached_passwords_but_renaming_keeps_them() {
+    use super::super::remotes::Action::{Changed, Edit, Probe, Save, Trust};
+    use muxy_desktop_core::remote_servers::ConnectionTest::Failed;
+    let id = ServerId::new();
+    let mut fake = remote_boot(empty(), vec![]);
+    let mut e = entry(id);
+    e.password_login = true;
+    let path = fake.boot.state_path.with_file_name("settings.toml");
+    fake.boot.settings.add_server(e, &path).expect("fixture");
+    fake.boot.workers = fake.boot.workers.with_probe(|_| Err("changed key".into()));
+    let mut h = Harness::new(fake);
+    let result = |h: &mut Harness| h.desktop.model.editor().expect("form").result.take();
+    let edit = |h: &mut Harness, field: usize, value: &str| {
+        h.desktop.model.editor().expect("form").fields[field].text = value.into();
+        h.send(Msg::Remote(Changed(field)));
+    };
+    h.send(Msg::Remote(Edit(Some(id))));
+    edit(&mut h, 7, "temporary-secret");
+    h.send(Msg::Remote(Probe));
+    h.send(Msg::Remote(Trust));
+    assert_eq!(result(&mut h), Some(Failed("changed key".into())));
+    h.send(Msg::Remote(Save));
+    assert!(
+        !std::fs::read_to_string(path)
+            .expect("settings")
+            .contains("temporary-secret")
+    );
+    h.send(Msg::Remote(Edit(Some(id))));
+    edit(&mut h, 0, "Renamed");
+    h.send(Msg::Remote(Save));
+    assert!(h.desktop.runner.passwords.has(id));
+    h.send(Msg::Remote(Edit(Some(id))));
+    edit(&mut h, 7, "second-secret");
+    edit(&mut h, 2, "other");
+    h.send(Msg::Remote(Probe));
+    assert_ne!(result(&mut h), Some(Failed("changed key".into())));
+    h.send(Msg::Remote(Save));
+    assert!(!h.desktop.runner.passwords.has(id));
+    assert!(h.desktop.model.servers[&id].password_needed);
+    assert!(!h.sent(id).any(|w| matches!(w, Work::Connect)));
+}

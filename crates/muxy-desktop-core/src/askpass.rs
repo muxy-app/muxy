@@ -155,7 +155,13 @@ impl Passwords {
         Answers(Arc::clone(&self.answers))
     }
 
-    fn listen(&mut self) -> io::Result<()> {
+    pub fn revoke(&mut self, server: ServerId) {
+        if let Some(token) = self.tokens.remove(&server) {
+            self.answers().remove(&token);
+        }
+    }
+
+    pub fn listen(&mut self) -> io::Result<()> {
         if self.listening {
             return Ok(());
         }

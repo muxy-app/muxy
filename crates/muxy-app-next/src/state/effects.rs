@@ -409,6 +409,7 @@ impl Runner {
             }
             Effect::Send(epoch, work) => return self.worker_command(epoch, work),
             Effect::ForgetPassword(id) => self.passwords.forget(id),
+            Effect::RevokePassword(id) => self.passwords.revoke(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
             Effect::PrepareAgent(request) => {

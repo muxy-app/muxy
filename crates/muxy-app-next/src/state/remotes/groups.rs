@@ -1,8 +1,8 @@
 use super::{
     Action, Dialog, Effect, Effects, Job, Msg, Runner, S, ServerCmd, ServerId, Win, ssh, tr,
 };
-use crate::state::{Then, projects::Prompt, transact};
-use Action::{Batch, Forget, Group, Move, Saved};
+use crate::state::projects::Prompt;
+use Action::{Batch, Forget, Group, Listed, Move};
 impl S {
     pub(crate) fn remote_ids(&self, popup: bool) -> Vec<ServerId> {
         let query = if popup {
@@ -115,28 +115,17 @@ impl S {
                     Effect::Manage(Job::List(ids, None)),
                 );
             }
-            Saved(entries, ids) => {
-                self.refresh_servers(entries, None, out);
-                self.prune_selection();
-                if !ids.is_empty() {
-                    transact(out, Then::Changed, move |s| {
-                        ids.iter().try_for_each(|&id| s.forget_server(id))
-                    });
-                }
-            }
             _ => {}
         }
     }
 }
 impl Runner {
-    pub(super) fn write_group(&self, s: &S, mut ids: Vec<ServerId>, group: Option<String>) -> Msg {
+    pub(super) fn write_group(&self, s: &S, ids: &[ServerId], group: Option<&str>) -> Msg {
         use muxy_app_core::settings::PairingTokens;
         let mut settings = s.settings.clone();
         let path = self.state_path.with_file_name("settings.toml");
         let result = if let Some(group) = group {
-            let r = settings.set_servers_group(&ids, ssh::group_name(&group).as_deref(), &path);
-            ids.clear();
-            r
+            settings.set_servers_group(ids, ssh::group_name(group).as_deref(), &path)
         } else {
             let tokens = path.with_file_name("paired-servers.toml");
             let paired = ids
@@ -144,9 +133,9 @@ impl Runner {
                 .any(|&id| settings.server(id).is_some_and(|e| e.paired.is_some()));
             if paired {
                 PairingTokens::load(&tokens).and_then(|saved| {
-                    PairingTokens::remove(&tokens, &ids)?;
-                    settings.remove_servers(&ids, &path).inspect_err(|_| {
-                        for &id in &ids {
+                    PairingTokens::remove(&tokens, ids)?;
+                    settings.remove_servers(ids, &path).inspect_err(|_| {
+                        for &id in ids {
                             if let Some(t) = saved.token(id) {
                                 let _ = PairingTokens::set(&tokens, id, &t);
                             }
@@ -154,11 +143,11 @@ impl Runner {
                     })
                 })
             } else {
-                settings.remove_servers(&ids, &path)
+                settings.remove_servers(ids, &path)
             }
         };
         match result {
-            Ok(()) => Msg::Remote(Saved(settings.servers, ids)),
+            Ok(()) => Msg::Remote(Listed(settings.servers, None)),
             Err(e) => Msg::EditFailed(crate::state::EditError::Change(e.to_string())),
         }
     }

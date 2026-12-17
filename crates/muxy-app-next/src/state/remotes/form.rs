@@ -70,23 +70,27 @@ impl Form {
         self.result = None;
     }
     pub(super) fn entry(&self) -> Result<ServerEntry, String> {
-        let [name, group, host, command, user, port, identity, _] = &self.fields;
+        let [name, group, host, command, user, port, identity, _] =
+            self.fields.each_ref().map(|f| f.text.clone());
         ServerFields {
-            name: name.text.clone(),
-            group: group.text.clone(),
-            host: host.text.clone(),
-            ssh_command: self.custom.then(|| command.text.clone()),
-            user: user.text.clone(),
-            port: port.text.clone(),
+            name,
+            group,
+            host,
+            user,
+            port,
+            ssh_command: self.custom.then_some(command),
             identity_file: if self.automatic {
                 String::new()
             } else {
-                identity.text.clone()
+                identity
             },
             password_login: self.password,
             ..ServerFields::default()
         }
         .entry(self.id)
+    }
+    pub(super) fn installable(&self) -> bool {
+        matches!(self.result, Some(NotInstalled(_) | InstallFailed(_)))
     }
     fn status(&self, k: &Kit) -> El {
         let (message, color) = match &self.result {
@@ -149,14 +153,7 @@ impl Form {
                         rune::FileDialogOptions::default(),
                         move |d: &mut Desktop, r, tx| {
                             if let Ok(Some(path)) = r
-                                && let Some(f) = d
-                                    .model
-                                    .windows
-                                    .entry(Win::Main)
-                                    .or_default()
-                                    .server_form
-                                    .as_mut()
-                                    .filter(|f| f.ticket == ticket)
+                                && let Some(f) = d.model.editor().filter(|f| f.ticket == ticket)
                             {
                                 f.fields[6] = TextEdit::new(path.display().to_string());
                                 send(Changed(6), d, tx);
@@ -172,10 +169,6 @@ impl Form {
         }
         Popover::field(k, label, input)
     }
-    #[allow(
-        clippy::too_many_lines,
-        reason = "Keep the related form fields together"
-    )]
     fn body(&self, k: &Kit, title: &str) -> El {
         let m = k.ext::<Metrics>();
 
@@ -201,84 +194,63 @@ impl Form {
                 .child(control)
                 .child(text(label).font(k.caption()).color(k.c.text_base))
         };
+        let field =
+            |i, key, label: std::borrow::Cow<str>, hint: &str| self.field(k, i, key, &label, hint);
         let optional = tr!("optional");
-        let auto = self.automatic && !self.fields[6].text.is_empty();
-        let label = if auto {
-            tr!("Identity file (automatic)")
-        } else {
-            tr!("Identity file")
-        };
-        let inputs = [
-            ("server-name", tr!("Name"), tr!("Shown in the sidebar")),
-            ("server-group", tr!("Group"), optional.clone()),
-            (
-                "server-host",
-                tr!("SSH host"),
-                tr!("host, address, or ~/.ssh/config alias"),
-            ),
-            (
-                "server-command",
-                tr!("SSH command"),
-                "swiftvm ssh my-vm".into(),
-            ),
-            ("server-user", tr!("User"), optional),
-            ("server-port", tr!("Port"), "22".into()),
-            ("server-identity", label, tr!("Use SSH config or agent")),
-            (
-                "server-password",
-                tr!("Password"),
-                tr!("Asked when connecting if empty"),
-            ),
-        ];
-        let input = |i: usize| {
-            let (key, label, hint) = &inputs[i];
-            self.field(k, i, key, label, hint)
-        };
         let title = text(title)
             .font(Metrics::semibold(m.headline()))
             .color(k.c.text_base);
-        let custom = switch(
-            "server-custom-command",
-            &tr!("Custom command"),
-            self.custom,
-            true,
-        );
-        let mut body = col()
-            .gap(m.space_14())
-            .key_context("Form")
-            .child(title)
-            .child(input(0))
-            .child(input(1))
-            .child(custom);
+        let mut body = col().gap(m.space_14()).key_context("Form").child(title);
+        body.push_child(field(
+            0,
+            "server-name",
+            tr!("Name"),
+            &tr!("Shown in the sidebar"),
+        ));
+        body.push_child(field(1, "server-group", tr!("Group"), &optional));
+        let custom = tr!("Custom command");
+        body.push_child(switch("server-custom-command", &custom, self.custom, true));
         if self.custom {
-            body.push_child(input(3));
+            body.push_child(field(
+                3,
+                "server-command",
+                tr!("SSH command"),
+                "swiftvm ssh my-vm",
+            ));
         } else {
-            body.push_child(input(2));
+            let hint = tr!("host, address, or ~/.ssh/config alias");
+            body.push_child(field(2, "server-host", tr!("SSH host"), &hint));
+            let user = field(4, "server-user", tr!("User"), &optional);
+            let port = field(5, "server-port", tr!("Port"), "22");
             body.push_child(
                 row()
                     .gap(m.space_8())
-                    .child(input(4).grow(1.).flex_basis(0.))
-                    .child(input(5).w(m.port_width())),
+                    .child(user.grow(1.).flex_basis(0.))
+                    .child(port.w(m.port_width())),
             );
-            body.push_child(input(6));
+            let auto = self.automatic && !self.fields[6].text.is_empty();
+            let label = if auto {
+                tr!("Identity file (automatic)")
+            } else {
+                tr!("Identity file")
+            };
+            let hint = tr!("Use SSH config or agent");
+            body.push_child(field(6, "server-identity", label, &hint));
             if auto {
-                body.push_child(
-                    text(tr!(
-                        "SSH can also try your other keys. Edit or browse to use a specific key."
-                    ))
-                    .font(k.caption())
-                    .wrap()
-                    .color(k.c.text_muted),
-                );
+                let hint =
+                    tr!("SSH can also try your other keys. Edit or browse to use a specific key.");
+                body.push_child(text(hint).font(k.caption()).wrap().color(k.c.text_muted));
             }
+            let login = tr!("Log in with a password");
             body.push_child(switch(
                 "server-password-login",
-                &tr!("Log in with a password"),
+                &login,
                 self.password,
                 false,
             ));
             if self.password {
-                body.push_child(input(7));
+                let hint = tr!("Asked when connecting if empty");
+                body.push_child(field(7, "server-password", tr!("Password"), &hint));
             }
         }
         body.push_child(self.status(k));
@@ -286,49 +258,37 @@ impl Form {
     }
     fn actions(&self, k: &Kit, mut body: El) -> El {
         let m = k.ext::<Metrics>();
-        let enabled = !self.fields[if self.custom { 3 } else { 2 }]
-            .text
-            .trim()
-            .is_empty()
-            && self.result != Some(Installing);
+        let target = &self.fields[if self.custom { 3 } else { 2 }].text;
+        let enabled = !target.trim().is_empty() && self.result != Some(Installing);
         let button = |key: &str, label, kind, on| {
-            Button::new(kind, label)
-                .state(if on { State::Rest } else { State::Disabled })
-                .build(k)
-                .key(key)
+            let state = if on { State::Rest } else { State::Disabled };
+            Button::new(kind, label).state(state).build(k).key(key)
         };
         if matches!(self.result, Some(UntrustedHost(_))) {
+            let trust = button("server-trust", tr!("Trust & Test"), Secondary, true);
             body.push_child(
-                button("server-trust", tr!("Trust & Test"), Secondary, true)
-                    .on_press(|d: &mut Desktop, tx: &mut Tx| send(super::Action::Trust, d, tx)),
+                trust.on_press(|d: &mut Desktop, tx: &mut Tx| send(super::Action::Trust, d, tx)),
             );
         }
-        if matches!(self.result, Some(NotInstalled(_) | InstallFailed(_)))
-            && ssh::released_version().is_some()
-        {
+        if self.installable() && ssh::released_version().is_some() {
+            let label = tr!("Install muxy-server & Test Connection");
+            let offer = button("server-install", label, Secondary, true);
             body.push_child(
-                button(
-                    "server-install",
-                    tr!("Install muxy-server & Test Connection"),
-                    Secondary,
-                    true,
-                )
-                .on_press(|d: &mut Desktop, tx: &mut Tx| send(Probe(true), d, tx)),
+                offer
+                    .on_press(|d: &mut Desktop, tx: &mut Tx| send(super::Action::OfferTest, d, tx)),
             );
         }
+        let test = button(
+            "server-test",
+            tr!("Test Connection"),
+            Secondary,
+            enabled && self.result != Some(Testing),
+        );
         body.child(
             row()
                 .gap(m.space_6())
                 .pt(m.space_6())
-                .child(
-                    button(
-                        "server-test",
-                        tr!("Test Connection"),
-                        Secondary,
-                        enabled && self.result != Some(Testing),
-                    )
-                    .on_press(|d: &mut Desktop, tx: &mut Tx| send(Probe(false), d, tx)),
-                )
+                .child(test.on_press(|d: &mut Desktop, tx: &mut Tx| send(Probe, d, tx)))
                 .child(col().grow(1.))
                 .child(button("server-cancel", tr!("Cancel"), Secondary, true).on_press(cancel))
                 .child(button("server-save", tr!("Save"), Primary, enabled).on_press(save)),
