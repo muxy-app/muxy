@@ -54,7 +54,7 @@ pub use overlay::{
 pub use picker::{
     Picker, PickerEvent, PickerFilter, PickerLayout, PickerRow, PickerState, PickerTab,
 };
-pub use rune_kit::{Divider, Kit, NumberFieldState, Placement, ScrollBar};
+pub use rune_kit::{Divider, Kit, NumberFieldState, Placement, ScrollBar, TextArea};
 pub use status::{ContentState, Status};
 pub use text::{Text, Tooltip, help_look};
 pub use theme::DEFAULT_WINDOW_SIZE;

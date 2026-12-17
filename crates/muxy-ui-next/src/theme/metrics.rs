@@ -112,6 +112,7 @@ impl Metrics {
         sidebar_max = 480.0;
         scrollbar_width = 7.0;
         resize_handle_hit_area = 10.0;
+        text_area_height = 88.0;
         slider_width = 220.0;
         switch_width = 28.0;
         number_width = 72.0;

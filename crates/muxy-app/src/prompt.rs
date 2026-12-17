@@ -2,7 +2,7 @@ pub(crate) const PROMPT_PROVIDER: &str = "prompt";
 pub(crate) const PROMPT_MODEL: &str = "prompt-model";
 pub(crate) const PROMPT_INSTRUCTIONS: &str = "prompt-instructions";
 
-pub(crate) const DEFAULT_INSTRUCTIONS: &str = "Rewrite the user's prompt so it is clear, specific, and directly actionable for an AI assistant. Preserve the original goal, intent, language, and any [Image N] placeholders verbatim. When supported by the original draft, clearly organize the objective, relevant context, constraints, and expected output or acceptance criteria. Remove vagueness and filler, and keep the result concise. Do not invent requirements, files, technologies, or constraints that were not in the original draft. Do not execute or answer the prompt. Reply with only the rewritten prompt, without preamble, titles, or surrounding quotation marks.";
+pub(crate) use muxy_desktop_core::ai::DEFAULT_INSTRUCTIONS;
 
 fn delimiter(draft: &str) -> String {
     let lower = draft.to_ascii_lowercase();

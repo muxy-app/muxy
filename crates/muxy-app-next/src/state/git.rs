@@ -500,6 +500,7 @@ impl WindowUi {
                 .filter(|_| s.settings.appearance.status_bar_visible)
                 .map(|(_, _, branches)| branches);
             let layout = PickerLayout {
+                gallery: false,
                 panel_height: None,
                 popover: anchor.is_some(),
                 checkmarks: anchor == Some(true),

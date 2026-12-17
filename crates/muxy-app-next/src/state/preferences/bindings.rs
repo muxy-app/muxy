@@ -39,6 +39,16 @@ fn adjustment(value: CellHeight) -> Control {
     }
 }
 
+pub(super) fn instructions(id: &str) -> Key {
+    use muxy_desktop_core::repository_actions::Action;
+    match id {
+        "ai-commit-prompt" => Action::Commit.default_prompt(),
+        "ai-create-pr-prompt" => Action::CreatePullRequest.default_prompt(),
+        "prompt-instructions" => muxy_desktop_core::ai::DEFAULT_INSTRUCTIONS,
+        _ => "",
+    }
+}
+
 fn color(c: Option<TerminalColor>) -> Control {
     let v = c.map_or_else(String::new, |v| match v {
         TerminalColor::Rgb(rgb) => format!("#{rgb:06x}"),
@@ -82,11 +92,24 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
     let prompt = |key| {
         Control(
             Text,
-            a.ai.prompts.get(key).cloned().unwrap_or_default(),
+            a.ai.prompts
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| instructions(id).into()),
+            key,
+        )
+    };
+    let provider = |key| {
+        Control(
+            Kind::Picker,
+            a.ai.providers.get(key).cloned().unwrap_or_default(),
             key,
         )
     };
     match id {
+        "ai-commit-provider" => provider("commit"),
+        "ai-create-pr-provider" => provider("create_pr"),
+        "prompt-provider" => provider("prompt"),
         "close-behavior" => app!(
             options!("close_session"=>"Close sessions","detach"=>"Detach"),
             window.close_behavior
@@ -344,9 +367,13 @@ pub(super) fn write(
             {
                 Settings::save_ai_entry(
                     &app,
-                    "prompts",
+                    if matches!(kind, Kind::Picker) {
+                        "providers"
+                    } else {
+                        "prompts"
+                    },
                     key,
-                    Some(v.trim()).filter(|s| !s.is_empty()),
+                    Some(v.trim()).filter(|s| !s.is_empty() && *s != instructions(id)),
                 )?;
             } else {
                 let profile = Profile::new(app.parent().ok_or("Missing profile")?);

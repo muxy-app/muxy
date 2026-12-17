@@ -476,6 +476,7 @@ impl fmt::Debug for Picker<'_> {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PickerLayout {
     pub panel_height: Option<f32>,
+    pub gallery: bool,
     pub compact: bool,
     pub popover: bool,
     pub checkmarks: bool,
@@ -637,6 +638,8 @@ impl PickerLayout {
             }
         } else if self.panel_height.is_some() {
             m.list_detail() + m.space_1()
+        } else if self.gallery {
+            m.control_medium() + m.space_1()
         } else if self.compact || self.popover && item.detail.is_none() {
             m.control_medium()
         } else {

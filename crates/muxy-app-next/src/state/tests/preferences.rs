@@ -246,3 +246,28 @@ fn only_confirmed_reset_clears_bindings_and_pane_preferences()
     );
     Ok(())
 }
+
+#[test]
+fn the_filtered_provider_and_prompt_overrides_save_and_reset()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut h = input::focused();
+    tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
+    search(&mut h, "prompt-provider");
+    h.click("prompt-provider");
+    h.rt.paste("codex");
+    h.frame(Duration::ZERO);
+    tap(&mut h, Key::Enter, Mods::NONE);
+    let load = |h: &crate::test_support::Headless| {
+        Settings::load(&h.rt.state.runner.state_path.with_file_name("settings.toml")).map(|a| a.ai)
+    };
+    assert_eq!(load(&h)?.providers["prompt"], "codex");
+    for id in ["prompt-instructions", "prompt-model"] {
+        h.post(Msg::Preference(id, "  custom  ".into()));
+        h.frame(Duration::ZERO);
+        assert_eq!(load(&h)?.prompts[id], "custom");
+        h.post(Msg::Preference(id, String::new()));
+        h.frame(Duration::ZERO);
+        assert!(!load(&h)?.prompts.contains_key(id));
+    }
+    Ok(())
+}

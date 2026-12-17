@@ -51,6 +51,7 @@ fn catalog_controls_render_and_round_trip() -> Result<(), Box<dyn std::error::Er
             Kind::Picker => match id {
                 "app-language" => "example:de",
                 "extension-sidebar" => "example",
+                _ if id.ends_with("-provider") => "codex",
                 _ => "Custom",
             }
             .to_owned(),
@@ -85,9 +86,6 @@ fn catalog_controls_render_and_round_trip() -> Result<(), Box<dyn std::error::Er
                             | "terminal-reset"
                             | "browser-profiles"
                             | "browser-import"
-                            | "ai-commit-provider"
-                            | "ai-create-pr-provider"
-                            | "prompt-provider"
                     ) || matches!(s.category, Category::LocalServer | Category::Backup),
                     "missing binding for {id}"
                 );

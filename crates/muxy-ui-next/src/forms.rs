@@ -55,7 +55,7 @@ impl<'a> Field<'a> {
                     .shrink()
                     .min_w(0.),
             )
-            .child(crate::Icon::ChevronsUpDown.sized(m.icon_xs(), k.c.text_muted))
+            .child(crate::Icon::ChevronsUpDown.sized(m.icon_md(), k.c.text_muted))
     }
 
     pub fn row(self, k: &Kit, control: El, stacked: bool) -> El {
@@ -246,7 +246,7 @@ impl NumberRange {
             .keyboard_step(self.step as f32)
             .label(label)
             .hide_label()
-            .control_size(rune_kit::ControlSize::Mini)
+            .control_size(rune_kit::ControlSize::Small)
             .width(k.ext::<Metrics>().slider_width())
             .on_change_tx(move |s, v, done, tx| change(s, self.snap(v.into()), done, tx))
             .build(&kit)

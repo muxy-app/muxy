@@ -12,6 +12,7 @@ use muxy_ui_next::{
 };
 
 fn save(d: &mut Desktop, id: Key, value: String, tx: &mut Tx) {
+    d.model.preferences.dirty.remove(id);
     d.model.preferences.drag = None;
     d.model.preferences.numbers.remove(id);
     dispatch(d, Msg::Preference(id, value), tx);
@@ -25,27 +26,58 @@ fn submit(d: &mut Desktop, id: Key, tx: &mut Tx) {
     }
 }
 
+fn access_edit(id: Key, v: String) -> impl Fn(&mut Desktop) -> &mut TextEdit {
+    move |d| {
+        d.model
+            .preferences
+            .edits
+            .entry(id)
+            .or_insert_with(|| TextEdit::new(&v))
+    }
+}
 fn edit(s: &S, k: &Kit, id: Key, name: &str, v: String) -> El {
     let initial = TextEdit::new(&v);
-    TextInput::new(
-        id,
-        s.preferences.edits.get(id).unwrap_or(&initial),
-        move |d: &mut Desktop| {
-            d.model
-                .preferences
-                .edits
-                .entry(id)
-                .or_insert_with(|| TextEdit::new(&v))
-        },
-    )
-    .label(name)
-    .on_change(move |d, _| {
+    let edit = s.preferences.edits.get(id).unwrap_or(&initial);
+    let access = access_edit(id, v);
+    let change = move |d: &mut Desktop, _: &mut Tx| {
         d.model.preferences.dirty.insert(id);
-    })
-    .on_submit(move |d, tx| submit(d, id, tx))
-    .build(k)
-    .w(k.ext::<Metrics>().settings_field())
-    .on_focus_within_change(move |d: &mut Desktop, inside, tx| {
+    };
+    let default = super::bindings::instructions(id);
+    let input = if default.is_empty() {
+        TextInput::new(id, edit, access)
+            .label(name)
+            .on_change(change)
+            .on_submit(move |d, tx| submit(d, id, tx))
+            .build(k)
+            .w(k.ext::<Metrics>().settings_field())
+    } else {
+        let changed = edit.text.trim() != default;
+        col()
+            .gap(k.ext::<Metrics>().space_6())
+            .child(
+                muxy_ui_next::TextArea::new(edit)
+                    .label(name)
+                    .width(None)
+                    .rows(8)
+                    .max_height(k.ext::<Metrics>().text_area_height())
+                    .on_edit(access)
+                    .on_change(change)
+                    .build(k)
+                    .key(id)
+                    .key_context("TextInput")
+                    .unset_key_context("TerminalPane"),
+            )
+            .child(
+                row().child(row().grow(1.)).child(
+                    button(k, format!("{id}-restore"), tr!("Restore Default"), changed)
+                        .label(tr!("Restore Default %@", name))
+                        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                            save(d, id, String::new(), tx)
+                        }),
+                ),
+            )
+    };
+    input.on_focus_within_change(move |d: &mut Desktop, inside, tx| {
         if !inside {
             submit(d, id, tx);
         }
@@ -192,6 +224,7 @@ impl S {
             }
             .build_with(
                 PickerLayout {
+                    gallery: theme,
                     compact: true,
                     popover: true,
                     checkmarks: !theme,
@@ -240,7 +273,25 @@ impl S {
     }
 
     fn preference_options(&self, id: Key) -> Vec<PickerRow> {
-        if id == "app-language" {
+        if id.ends_with("-provider") {
+            use muxy_desktop_core::ai;
+            let auto = self.installed_ai.first().map_or_else(
+                || tr!("Auto · None installed"),
+                |v| tr!("Auto · %@", v.name),
+            );
+            let mut rows = vec![PickerRow::new("", auto)];
+            rows.extend(ai::PROVIDERS.iter().map(|p| {
+                PickerRow::new(
+                    p.id,
+                    if self.installed_ai.contains(p) {
+                        p.name.into()
+                    } else {
+                        tr!("%@ · Not installed", p.name)
+                    },
+                )
+            }));
+            rows
+        } else if id == "app-language" {
             let mut rows = vec![PickerRow::new("", tr!("English"))];
             rows.extend(
                 muxy_app_core::localization::providers(&self.extensions)
@@ -520,7 +571,13 @@ impl S {
                 })
             }
         };
-        let row = field.row(layout, control, form.compact);
+        let stacked = form.compact
+            || !super::bindings::instructions(id).is_empty()
+            || matches!(
+                id,
+                "browser-search-engine" | "browser-profiles" | "browser-import"
+            );
+        let row = field.row(layout, control, stacked);
         let note = match id {
             "quick-enabled" if !self.settings.quick_terminal.enabled => Some(tr!(
                 "The Quick Terminal shortcut listener and shell are off. Your shortcut, size, and appearance settings are preserved."
