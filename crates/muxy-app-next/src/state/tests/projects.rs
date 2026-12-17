@@ -141,6 +141,37 @@ fn one_x_projects_join_the_running_app_and_keep_what_is_there() {
 }
 
 #[test]
+fn first_launch_reuses_server_home_and_relaunch_respects_the_last_tab_closing() {
+    let mut existing = empty();
+    let home = existing.ensure_home_project(LOCAL).expect("home");
+    let mut catalog = page(1, 1);
+    catalog
+        .projects
+        .push(existing.project(home).expect("home").descriptor());
+    let mut fake = stub_boot(empty());
+    fake.boot.fresh = true;
+    let mut h = Harness::new(fake);
+    h.local(Update::Connected(vec![]));
+    h.local(Update::Catalog(Ok(catalog)));
+    assert_eq!(h.current().id, home);
+    assert_eq!(h.current().tabs.len(), 1);
+    assert!(!sent!(h, Work::MutateProject(_)));
+    let tab = h.current().tabs[0].id;
+    let mut saved = h.saved();
+    saved.close_tab(home, tab).expect("close");
+    let mut reopened = Harness::new(stub_boot(saved));
+    reopened.identify(vec![]);
+    assert!(
+        reopened
+            .state()
+            .project(home)
+            .expect("home")
+            .tabs
+            .is_empty()
+    );
+}
+
+#[test]
 fn deleted_home_stays_absent_until_a_new_home_tab_is_requested() {
     let (mut h, home) = home();
     h.remove(home);
