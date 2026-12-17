@@ -142,7 +142,9 @@ impl S {
         }
         server.password_needed &= result != Ok(true);
         server.worker_available = true;
-        if let Some(work) = self.background_connection(epoch.server) {
+        if !server.retry.held
+            && let Some(work) = self.background_connection(epoch.server)
+        {
             self.connect(epoch.server, work, out);
         }
     }

@@ -276,3 +276,36 @@ fn proxy_password_is_private_and_cancel_leaves_the_saved_profile_untouched() {
         Some(existing)
     );
 }
+
+#[test]
+fn proxy_restarts_a_pinned_terminal_in_place_and_preserves_explicit_opt_out() {
+    let (mut h, pane) = new_tab();
+    h.attached(LOCAL, pane, session(42), true);
+    let proxy = muxy_app_core::settings::ProxySettings {
+        host: "localhost".into(),
+        port: 3128,
+        global: true,
+        ..Default::default()
+    };
+    let environment = proxy.environment();
+    h.desktop.model.proxy = Some(proxy);
+    h.desktop.model.settings.window.confirm_running_process = false;
+    let tab = h.state().pane_tab(pane).expect("tab");
+    h.tab(TabCmd::Pin(tab));
+    h.take_work(LOCAL);
+    assert!(!h.desktop.model.can_detach(pane, Some(true)));
+    h.local(Update::ServerInfo(
+        muxy_protocol::ServerInfo::current(),
+        vec![muxy_protocol::Feature::SESSION_ENVIRONMENT],
+    ));
+    h.session(SessionCmd::Restart(pane, true));
+    let new = h.active();
+    assert_eq!(h.state().pane_tab(new), Some(tab));
+    assert!(
+        sent!(h,Work::Attach{environment:env,directory,..} if env==environment && directory==std::path::Path::new("/tmp"))
+    );
+    h.attached(LOCAL, new, session(43), true);
+    h.session(SessionCmd::Restart(new, false));
+    assert!(sent!(h,Work::Attach{environment:env,..} if env.is_empty()));
+    assert_eq!(h.saved().starting_proxy(h.active()), Some(false));
+}

@@ -464,6 +464,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Agent(action) => s.agent(action, out),
         Msg::Scanned(epoch, root, prune) => s.scanned(epoch, root, prune, out),
         Msg::RetryPr => s.retry_pr(out),
+        Msg::ProxyChanged => s.proxy_changed(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
         Msg::Git(change) => (change.0)(s, out),
         Msg::Offer(reply) => s.offer_reply(reply, out),

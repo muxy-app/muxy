@@ -22,6 +22,7 @@ pub(crate) enum Msg {
     Offer(super::onboarding::offers::Reply),
     Tour(super::onboarding::Action),
     ToggleRail,
+    ProxyChanged,
     Agent(super::agents::Action),
     History(Box<super::agents::Scan>),
     Folders(

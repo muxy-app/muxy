@@ -54,6 +54,7 @@ fn save(d: &mut Desktop, remove: bool, tx: &mut Tx) {
     let Some(form) = &mut d.model.proxy_form else {
         return;
     };
+    let previous = d.runner.proxy.clone();
     let settings = (!remove).then(|| form.submitted()).transpose();
     match settings.and_then(|settings| {
         d.runner.save_proxy(settings.as_ref())?;
@@ -69,6 +70,9 @@ fn save(d: &mut Desktop, remove: bool, tx: &mut Tx) {
             };
             d.model.problems.notice = Some((notice.into_owned(), None));
             close(d, tx);
+            if previous != d.runner.proxy {
+                crate::desktop::dispatch(d, super::Msg::ProxyChanged, tx);
+            }
         }
         Err(error) => form.error = Some(error),
     }
@@ -251,6 +255,27 @@ impl Form {
             );
         } else {
             stack.popover_dialog("proxy-dialog", &name, body, width, close);
+        }
+    }
+}
+
+impl S {
+    pub(super) fn proxy_changed(&mut self, out: &mut super::Effects) {
+        for entry in self.settings.servers.clone() {
+            let id = entry.id;
+            if entry.paired.is_some() || self.background_connection(id).is_none() {
+                continue;
+            }
+            let Some(server) = self.servers.get(&id) else {
+                continue;
+            };
+            let held = server.disconnected() || server.stopping;
+            self.retire(id, out);
+            if let Some(server) = self.servers.get_mut(&id) {
+                server.retry.held = held;
+                server.worker_available = false;
+                out.push(super::Effect::StartWorker(server.epoch(id), entry));
+            }
         }
     }
 }
