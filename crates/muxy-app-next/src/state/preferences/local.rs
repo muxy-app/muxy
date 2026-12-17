@@ -8,7 +8,7 @@ use super::{
 };
 use crate::state::{messages::ServerCmd, projects::Prompt};
 use muxy_app_core::ServerId;
-use muxy_desktop_core::boot::Work;
+use muxy_desktop_core::boot::{Update, Work};
 use muxy_protocol::{ListenerStatus, RemoteAccessState, ServerSettingsDoc};
 use muxy_ui_next::{Icon, State, card, toggle};
 const LOCAL: ServerId = ServerId::local();
@@ -111,31 +111,23 @@ impl S {
             }
         }
     }
-    pub(in crate::state) fn local_result(
-        &mut self,
-        update: muxy_desktop_core::boot::Update,
-        out: &mut Effects,
-    ) {
-        use muxy_desktop_core::boot::Update;
-        let error = match update {
-            Update::ServerSettings(r) => r.map(|v| self.local_settings.doc = Some(v)),
-            Update::RemoteAccess(r) => r.map(|v| self.local_settings.clients = Some(v)),
+    pub(in crate::state) fn local_result(&mut self, update: Update, out: &mut Effects) {
+        let s = &mut self.local_settings;
+        let result = match update {
+            Update::ServerSettings(r) => r.map(|v| s.doc = Some(v)),
+            Update::RemoteAccess(r) => r.map(|v| s.clients = Some(v)),
             _ => return,
+        };
+        let Some(id) = s.busy.take() else { return };
+        let f = &mut self.preferences;
+        f.errors.remove(id);
+        if let Err(e) = result {
+            f.errors.insert(id, e.to_string());
+            self.fail(e.to_string(), out);
+        } else if !f.dirty.contains(id) {
+            f.edits.remove(id);
         }
-        .err()
-        .map(|e| e.to_string());
-        if let Some(id) = self.local_settings.busy.take() {
-            if let Some(e) = error {
-                self.preferences.errors.insert(id, e.clone());
-                self.fail(e, out);
-            } else {
-                self.preferences.errors.remove(id);
-                if !self.preferences.dirty.contains(id) {
-                    self.preferences.edits.remove(id);
-                }
-            }
-            self.advance_local(out);
-        }
+        self.advance_local(out);
     }
     pub(super) fn server_control(&self, id: Key) -> Option<Control> {
         let d = self.local_settings.doc.as_ref()?;
@@ -162,32 +154,28 @@ impl S {
         let s = &self.servers[&LOCAL];
         let mut controls = group(k).key("server");
         let enabled = !s.stopping && self.local_settings.busy.is_none();
-        if s.ready() {
-            for (restart, label) in [(true, tr!("Restart Server…")), (false, tr!("Stop Server…"))]
-            {
-                controls.push_child(button(k, label.clone(), label, enabled).on_press(
-                    move |d: &mut Desktop, tx: &mut Tx| {
-                        d.model
-                            .ask(Win::key(tx.window_key()), Prompt::Server(LOCAL, restart));
-                    },
-                ));
-            }
-        } else {
-            controls.push_child(
-                button(
-                    k,
-                    "server-connect",
-                    tr!("Connect"),
-                    enabled && s.disconnected(),
-                )
-                .on_press(|d: &mut Desktop, tx: &mut Tx| {
-                    dispatch(d, Msg::Server(ServerCmd::Connect(LOCAL)), tx);
-                }),
+        if !s.ready() {
+            let connect = button(
+                k,
+                "server-connect",
+                tr!("Connect"),
+                enabled && s.disconnected(),
             );
+            return controls.child(connect.on_press(|d: &mut Desktop, tx: &mut Tx| {
+                dispatch(d, Msg::Server(ServerCmd::Connect(LOCAL)), tx);
+            }));
+        }
+        let actions = [(true, tr!("Restart Server…")), (false, tr!("Stop Server…"))];
+        for (restart, label) in actions {
+            let b = button(k, label.clone(), label, enabled);
+            controls.push_child(b.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                d.model
+                    .ask(Win::key(tx.window_key()), Prompt::Server(LOCAL, restart));
+            }));
         }
         controls
     }
-    pub(super) fn clients(&self, layout: &Kit, k: &Kit) -> El {
+    fn clients(&self, layout: &Kit, k: &Kit) -> El {
         let Some(a) = &self.local_settings.clients else {
             return note(
                 k,
@@ -297,38 +285,31 @@ impl S {
         let &(key, _) = hits.peek()?;
         if cat == Category::About {
             let channel = Channel::current();
-            let body = col().children(hits.map(|(id, label)| {
+            let version = env!("CARGO_PKG_VERSION");
+            let line = line(layout, self.preferences.compact);
+            let name = if channel == Channel::Beta {
+                tr!("Beta")
+            } else {
+                tr!("Stable")
+            };
+            return Some(col().children(hits.map(|(id, label)| {
                 let value = match id {
-                    "about-name" => channel.app_name().into(),
-                    "about-version" => env!("CARGO_PKG_VERSION").into(),
-                    "about-channel" => {
-                        if channel == Channel::Beta {
-                            tr!("Beta")
-                        } else {
-                            tr!("Stable")
-                        }
-                    }
+                    "about-name" => channel.app_name(),
+                    "about-version" => version,
+                    "about-channel" => &name,
                     _ => {
-                        return col().py(layout.ext::<Metrics>().space_16()).child(action(
-                            k,
-                            id,
-                            translate(label),
-                            |d, tx| {
-                                dispatch(d, Msg::CheckUpdates(Win::key(tx.window_key())), tx);
-                            },
-                        ));
+                        let check = action(k, id, translate(label), |d, tx| {
+                            dispatch(d, Msg::CheckUpdates(Win::key(tx.window_key())), tx);
+                        });
+                        return col().py(layout.ext::<Metrics>().space_16()).child(check);
                     }
                 };
-                line(layout, self.preferences.compact)(
-                    &translate(label),
-                    None,
-                    text(value)
-                        .key(id)
-                        .font(layout.ty.body)
-                        .color(layout.c.text_base),
-                )
-            }));
-            return Some(body);
+                let value = text(value.to_owned())
+                    .key(id)
+                    .font(layout.ty.body)
+                    .color(layout.c.text_base);
+                line(&translate(label), None, value)
+            })));
         }
         let label = match cat {
             Category::Clients => tr!("Manage Clients"),
@@ -378,11 +359,11 @@ impl S {
                 continue;
             }
             let id = e.id;
-            let (label, cmd) = if self
+            let connected = self
                 .servers
                 .get(&id)
-                .is_some_and(super::super::servers::Server::ready)
-            {
+                .is_some_and(super::super::servers::Server::ready);
+            let (label, cmd) = if connected {
                 (tr!("Disconnect"), ServerCmd::Disconnect(id))
             } else {
                 (tr!("Connect"), ServerCmd::Connect(id))

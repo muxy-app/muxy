@@ -90,21 +90,15 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
     let percent = scale(0., 100., 1., "%");
     let speed = scale(0.01, 10., 0.01, "");
     let prompt = |key| {
-        Control(
-            Text,
+        let v =
             a.ai.prompts
                 .get(key)
-                .cloned()
-                .unwrap_or_else(|| instructions(id).into()),
-            key,
-        )
+                .map_or_else(|| instructions(id), String::as_str);
+        Control(Text, v.to_owned(), key)
     };
     let provider = |key| {
-        Control(
-            Kind::Picker,
-            a.ai.providers.get(key).cloned().unwrap_or_default(),
-            key,
-        )
+        let v = a.ai.providers.get(key).cloned().unwrap_or_default();
+        Control(Kind::Picker, v, key)
     };
     match id {
         "ai-commit-provider" => provider("commit"),

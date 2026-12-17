@@ -86,35 +86,57 @@ fn run(d: &mut Desktop, key: Key, mut file: PathBuf) {
     std::thread::spawn(move || {
         let mut prepared = None;
         let mut projects = None;
-        let result=(||->muxy_app_core::backup::Result<String>{
-            Ok(match key{
-                "export"=>{
-                    if file.extension().is_none(){file.set_extension("muxy");}
-                    backup::export(&root,&file,&state)?;
+        let operation = || -> muxy_app_core::backup::Result<String> {
+            let message = match key {
+                "export" => {
+                    if file.extension().is_none() {
+                        file.set_extension("muxy");
+                    }
+                    backup::export(&root, &file, &state)?;
                     tr!("Backup exported.")
                 }
-                "projects"=>{
-                    let p=backup::installed_projects()?;
-                    let merged=p.state.merge_configuration(&state)?;
-                    let summary=p.summary(merged.projects().len()-state.projects().len(),merged.workspaces().len()-state.workspaces().len())?;
-                    projects=Some(Box::new(p));
-                    return Ok(summary)
+                "projects" => {
+                    let p = backup::installed_projects()?;
+                    let merged = p.state.merge_configuration(&state)?;
+                    let summary = p.summary(
+                        merged.projects().len() - state.projects().len(),
+                        merged.workspaces().len() - state.workspaces().len(),
+                    )?;
+                    projects = Some(Box::new(p));
+                    return Ok(summary);
                 }
-                "choose"|"legacy"=>{
-                    let p=if key=="choose"{backup::prepare(&root,&file)?}else{backup::prepare_installed(&root)?};
-                    let summary=p.summary.clone();
-                    prepared=Some(p);
-                    return Ok(summary)
+                "choose" | "legacy" => {
+                    let p = if key == "choose" {
+                        backup::prepare(&root, &file)?
+                    } else {
+                        backup::prepare_installed(&root)?
+                    };
+                    let summary = p.summary.clone();
+                    prepared = Some(p);
+                    return Ok(summary);
                 }
-                "cancel"=>{backup::cancel_pending(&root)?;tr!("Import cancelled.")}
-                "confirm"=>{backup::stage(&root,&review.ok_or("No import selected")?)?;tr!("Import ready. Quit and reopen Muxy to restore it. A recovery copy will be saved in Backups. Restart the server from Settings to apply server settings.")}
-                _=>{
-                    std::fs::OpenOptions::new().create(true).append(true).open(&file)?;
+                "cancel" => {
+                    backup::cancel_pending(&root)?;
+                    tr!("Import cancelled.")
+                }
+                "confirm" => {
+                    backup::stage(&root, &review.ok_or("No import selected")?)?;
+                    tr!(
+                        "Import ready. Quit and reopen Muxy to restore it. A recovery copy will be saved in Backups. Restart the server from Settings to apply server settings."
+                    )
+                }
+                _ => {
+                    std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&file)?;
                     muxy_desktop_core::opener::open_in_text_editor(&file)?;
-                    return Ok(String::new())
+                    return Ok(String::new());
                 }
-            }.into_owned())
-        })().map_err(|e|e.to_string());
+            };
+            Ok(message.into_owned())
+        };
+        let result = operation().map_err(|e| e.to_string());
         handle.update(move |d, tx| {
             let b = &mut d.model.backup;
             b.busy = false;

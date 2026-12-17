@@ -102,21 +102,19 @@ impl Browser {
                     continue;
                 }
                 let name = p.name().to_owned();
-                buttons.push_child(action(
-                    k,
-                    key(if delete { "delete" } else { "clear" }),
-                    label,
-                    move |d, tx| {
-                        use muxy_ui_next::Dialog;
-                        let dialog=if delete{
-                            Dialog::confirm(tr!("Delete “%@”?",&name),tr!("This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile."),tr!("Delete"),tr!("Cancel"))
-                        }else{
-                            Dialog::confirm(tr!("Clear data for “%@”?",&name),tr!("This signs out and removes all cookies, cache, history, and logins for this profile, including imported ones."),tr!("Clear Data"),tr!("Cancel"))
-                        };
-                        let effect=Effect::Profile(pid,delete);
-                        d.model.confirm(Win::key(tx.window_key()),dialog.danger(),effect);
-                    },
-                ));
+                let key = key(if delete { "delete" } else { "clear" });
+                buttons.push_child(action(k,key,label,move|d,tx|{
+                    use muxy_ui_next::Dialog;
+                    let message=if delete{
+                        tr!("This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile.")
+                    }else{
+                        tr!("This signs out and removes all cookies, cache, history, and logins for this profile, including imported ones.")
+                    };
+                    let title=if delete{tr!("Delete “%@”?",&name)}else{tr!("Clear data for “%@”?",&name)};
+                    let confirm=if delete{tr!("Delete")}else{tr!("Clear Data")};
+                    let dialog=Dialog::confirm(title,message,confirm,tr!("Cancel")).danger();
+                    d.model.confirm(Win::key(tx.window_key()),dialog,Effect::Profile(pid,delete));
+                }));
             }
             list.push_child(buttons);
         }
@@ -132,7 +130,11 @@ impl Browser {
                     .map(drop)
             });
         });
-        list.child(row().gap(k.ext::<Metrics>().space_8()).child(col().grow(1.).min_w(0.).child(name)).child(add)).child(note(k,tr!("Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar.")))
+        let entry = row()
+            .gap(k.ext::<Metrics>().space_8())
+            .child(col().grow(1.).min_w(0.).child(name))
+            .child(add);
+        list.child(entry).child(note(k,tr!("Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar.")))
     }
 }
 fn import(d: &mut Desktop, i: usize, cookies: bool) {
