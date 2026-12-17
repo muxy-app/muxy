@@ -113,7 +113,7 @@ impl Show {
 }
 
 impl S {
-    pub(super) fn request(&self, incoming: Call, out: &mut Effects) {
+    pub(super) fn request(&mut self, incoming: Call, out: &mut Effects) {
         let verb = incoming.request.verb.as_str();
         let error = if self.quitting != Quitting::Idle {
             "Muxy is closing".into()
@@ -133,7 +133,7 @@ impl S {
         } else if verb.starts_with("browser.") {
             return self.browser_request(incoming, out);
         } else if verb.starts_with("extension.") {
-            "not available yet".into()
+            return self.extension_request(incoming, out);
         } else {
             format!("unknown command {verb}")
         };

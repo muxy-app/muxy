@@ -14,6 +14,7 @@ mod command_palette;
 mod commands;
 pub(crate) mod effects;
 mod events;
+pub(crate) mod extensions;
 pub(crate) mod find;
 pub(crate) mod floating;
 pub(crate) mod font_picker;
@@ -83,6 +84,7 @@ pub(crate) struct S {
     pub(crate) state: AppState,
     pub(crate) browsers: HashMap<PaneId, browser::Info>,
     pub(crate) settings: Settings,
+    pub(crate) host: extensions::Host,
     pub(crate) extensions: muxy_app_core::extensions::Registry,
     pub(crate) gesture: Option<crate::view::move_drag::Gesture>,
     pub(crate) floats: floating::Floats,
@@ -215,10 +217,11 @@ impl S {
             state: boot.state,
             browsers: HashMap::new(),
             settings: boot.settings,
+            host: extensions::Host::default(),
             extensions: runner
                 .state_path
                 .parent()
-                .map(muxy_app_core::extensions::Registry::empty)
+                .map(muxy_app_core::extensions::Registry::load)
                 .unwrap_or_default(),
             foreground: Win::Main,
             floats: floating::Floats::default(),
@@ -441,6 +444,7 @@ fn changes_focus(msg: &Msg) -> bool {
 }
 
 fn start(s: &mut S, out: &mut Effects) {
+    s.refresh_extensions(out);
     if std::mem::take(&mut s.stopped_in_background) {
         s.ask(Win::Main, projects::Prompt::Background);
     }

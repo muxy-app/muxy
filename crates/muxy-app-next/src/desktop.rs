@@ -53,13 +53,7 @@ impl Desktop {
         if let Some(handle) = handle {
             desktop.runner.handle = Some(handle.clone());
             let found = handle.clone();
-            let path = desktop.runner.state_path.clone();
             let _ = rune::task::spawn_background("project-apps", move || {
-                let extensions = path
-                    .parent()
-                    .map(muxy_app_core::extensions::Registry::load)
-                    .unwrap_or_default();
-                let items = crate::view::rail::items(&extensions);
                 let apps = muxy_desktop_core::opener::project_apps();
                 #[cfg(target_os = "macos")]
                 let icons = apps
@@ -67,9 +61,6 @@ impl Desktop {
                     .filter_map(|a| Some((a.id.clone(), muxy_ui_next::application_icon(&a.path)?)))
                     .collect();
                 found.update(move |d, _| {
-                    d.model.extensions = extensions;
-                    d.model.apply_language();
-                    d.model.items = items;
                     d.model.apps = apps;
                     #[cfg(target_os = "macos")]
                     {

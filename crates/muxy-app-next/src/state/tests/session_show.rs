@@ -185,7 +185,7 @@ fn reload_changes_live_shortcuts_and_invalid_terminal_settings_keep_the_last_map
     press(&mut h);
     assert_eq!(
         h.call("extension.list", &json!({})),
-        Err("not available yet".into())
+        Ok(json!({"extensions":[],"load_errors":[]}))
     );
     assert_eq!(h.call("browser.list", &json!({})), Ok(json!([])));
     assert_eq!(
@@ -363,4 +363,81 @@ fn browser_cli_round_trip() {
     assert_eq!(list[0]["url"], "https://two.test");
     run(&["close", &id]);
     assert_eq!(run(&["list", "--json"]), "[]");
+}
+
+#[test]
+fn extension_reload_preserves_running_package_and_rejects_identity_changes() {
+    let mut h = listening(ready(terminal().0, &[42]));
+    let dir = h.rt.state.runner.state_path.with_file_name("dev");
+    std::fs::create_dir(&dir).expect("extension fixture");
+    let file = dir.join("package.json");
+    let write = |name: &str, v: &str| {
+        std::fs::write(
+            &file,
+            json!({"name":name,"version":v,"muxy":{}}).to_string(),
+        )
+        .expect("extension fixture")
+    };
+    write("hello", "1.0.0");
+    let load = json!({"path":dir});
+    let key = json!({"name":"hello"});
+    assert_eq!(h.call("extension.load", &load), Ok(key.clone()));
+    assert_eq!(h.call("extension.status", &key).expect("extension fixture")["enabled"], false);
+    h.call("extension.enable", &key).expect("extension fixture");
+    std::fs::write(&file, "{").expect("extension fixture");
+    assert!(h.call("extension.reload", &key).is_err());
+    write("other", "2.0.0");
+    assert!(h.call("extension.load", &load).is_err());
+    assert!(h.call("extension.reload", &key).is_err());
+    assert_eq!(
+        h.call("extension.status", &key).expect("extension fixture")["version"],
+        "1.0.0"
+    );
+    write("hello", "3.0.0");
+    h.call("extension.load", &load).expect("extension fixture");
+    let current = h.call("extension.status", &key).expect("extension fixture");
+    assert_eq!(current["enabled"], true);
+    assert_eq!(current["version"], "3.0.0");
+    assert!(h.call("extension.uninstall", &key).is_err());
+    h.call("extension.unload", &key).expect("extension fixture");
+    assert!(file.exists() && h.call("extension.status", &key).is_err());
+}
+
+#[cfg(not(windows))]
+#[test]
+#[ignore = "Requires MUXY_TEST_CLI pointing at the built CLI"]
+fn extension_cli_round_trip() {
+    let mut h = listening(ready(terminal().0, &[42]));
+    let dir = h.rt.state.runner.state_path.with_file_name("source");
+    std::fs::create_dir(&dir).expect("extension fixture");
+    let file = dir.join("package.json");
+    std::fs::write(&file, r#"{"name":"hello","version":"1.0.0","muxy":{}}"#).expect("extension fixture");
+    let mut run = |args: &[&str]| {
+        let mut cmd = std::process::Command::new(std::env::var_os("MUXY_TEST_CLI").expect("extension fixture"));
+        cmd.env("MUXY_DIR", dir.parent().expect("extension fixture"))
+            .env("SSH_TTY", "test")
+            .arg("extension")
+            .args(args);
+        let client = thread::spawn(move || cmd.output().expect("extension fixture"));
+        while !client.is_finished() {
+            h.frame(Duration::ZERO);
+            thread::yield_now();
+        }
+        let out = client.join().expect("extension fixture");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).expect("extension fixture")
+    };
+    assert_eq!(run(&["load", dir.to_str().expect("extension fixture")]).trim(), "hello");
+    assert!(run(&["list"]).contains("disabled\tunpacked"));
+    run(&["enable", "hello"]);
+    run(&["reload", "hello"]);
+    assert!(run(&["status", "hello"]).contains("enabled"));
+    run(&["logs", "hello", "--lines", "1"]);
+    run(&["disable", "hello"]);
+    run(&["unload", "hello"]);
+    assert!(!run(&["list"]).contains("hello") && file.exists());
 }

@@ -1,0 +1,203 @@
+use super::{
+    Effect, Effects, S, Win,
+    messages::{Answer, job},
+    projects::Prompt,
+    socket::Call,
+};
+use muxy_app_core::extensions::{Extension, Grants};
+use muxy_core::tr;
+use muxy_desktop_core::extensions::{
+    authoring::LocalTools,
+    logs::Logs,
+    publish::{self, GitHub},
+};
+use muxy_ui_next::Dialog;
+use serde_json::{Value, json};
+use std::path::Path;
+
+pub(super) type Response = Box<dyn FnOnce(&mut S, Answer, &mut Effects)>;
+type ResultView = Result<Value, String>;
+
+#[derive(Default)]
+pub(crate) struct Host {
+    logs: Logs,
+}
+
+impl S {
+    pub(super) fn refresh_extensions(&mut self, out: &mut Effects) {
+        self.items = crate::view::rail::items(&self.extensions);
+        self.apply_language();
+        self.refresh_palettes();
+        out.extend([Effect::RefreshBindings, Effect::RedrawShared]);
+    }
+
+    fn entry(&self, name: &str) -> ResultView {
+        let r = &self.extensions;
+        let e = r.extensions.get(name);
+        let source = r.source_folder(name);
+        let path = source
+            .or_else(|| e.map(|e| e.directory.as_path()))
+            .ok_or_else(|| tr!("%@ isn't loaded. Run muxy extension list.", name).to_string())?;
+        Ok(json!({"name":name,"version":e.map_or("",|e|&e.version),
+            "description":e.map_or("",|e|&e.manifest.description),
+            "enabled":r.enabled(name).is_some(),"unpacked":source.is_some(),
+            "path":path,"permissions":e.map(|e|&e.manifest.permissions)}))
+    }
+
+    fn tail(&self, name: &str, lines: usize) -> Value {
+        let log: Vec<_> = self.host.logs.tail(name).collect();
+        json!(log[log.len().saturating_sub(lines)..])
+    }
+
+    fn status_entry(&self, name: &str) -> ResultView {
+        let mut v = self.entry(name)?;
+        let path = v["path"].as_str().unwrap_or_default();
+        let errors: Vec<_> = self
+            .extensions
+            .errors
+            .iter()
+            .filter(|e| e.starts_with(&format!("{path}:")) || e.starts_with(&format!("{name}:")))
+            .collect();
+        v["load_errors"] = json!(errors);
+        v["waiting_prompts"] = json!(0);
+        v["log"] = self.tail(name, 20);
+        Ok(v)
+    }
+
+    pub(super) fn extension_request(&mut self, call: Call, out: &mut Effects) {
+        let verb = call.request.verb.as_str();
+        let args = &call.request.args;
+        let name = args.get("name").and_then(Value::as_str).unwrap_or_default();
+        let path = args.get("path").and_then(Value::as_str).map(Path::new);
+        let result = match verb {
+            "extension.list" => {
+                let entries: Vec<_> = self
+                    .extensions
+                    .extensions
+                    .keys()
+                    .filter_map(|n| self.entry(n).ok())
+                    .collect();
+                Ok(json!({"extensions":entries,"load_errors":self.extensions.errors}))
+            }
+            "extension.status" => self.status_entry(name),
+            "extension.logs" => self.entry(name).map(|_| {
+                let lines = args.get("lines").and_then(Value::as_u64).unwrap_or(100);
+                json!({"lines":self.tail(name,usize::try_from(lines).unwrap_or(usize::MAX))})
+            }),
+            "extension.load" => path
+                .ok_or_else(|| "expected a folder".to_string())
+                .and_then(|p| self.load_folder(p, out)),
+            "extension.validate" | "extension.publish" => {
+                let validate = verb == "extension.validate";
+                let folder = self.extensions.source_folder(name);
+                if let Some(source) = if validate { path.or(folder) } else { folder } {
+                    let source = source.to_owned();
+                    if validate {
+                        out.push(job(
+                            move || validate_source(&source),
+                            move |_, result, out| out.push(Effect::Reply(call, result)),
+                        ));
+                    } else {
+                        Self::publish(source, Some(call), out);
+                    }
+                    return;
+                }
+                Err(format!("{name} isn't an unpacked extension"))
+            }
+            "extension.enable" | "extension.disable" | "extension.unload" | "extension.reload" => {
+                self.manage(verb, name, out)
+            }
+            _ => Err(format!("unknown command {verb}")),
+        };
+        out.push(Effect::Reply(call, result));
+    }
+
+    pub(super) fn manage(&mut self, verb: &str, name: &str, out: &mut Effects) -> ResultView {
+        self.entry(name)?;
+        match verb {
+            "extension.enable"|"extension.disable"=>self.extensions.set_enabled(name,verb=="extension.enable")?,
+            "extension.reload"=>self.extensions.reload_one(name)?,
+            "extension.unload" if !self.extensions.is_unpacked(name)=>return Err(tr!("%@ isn't an unpacked extension. Remove marketplace extensions in Settings → Extensions.",name).to_string()),
+            "extension.unload"|"remove" => {
+                self.grants()?.clear(name)?;
+                self.extensions.remove(name)?;
+            }
+            _=>return Err(format!("unknown command {verb}")),
+        }
+        self.refresh_extensions(out);
+        Ok(Value::Null)
+    }
+
+    fn grants(&self) -> Result<Grants, String> {
+        Grants::load(&self.settings_path.with_file_name("."))
+    }
+
+    pub(super) fn load_folder(&mut self, path: &Path, out: &mut Effects) -> ResultView {
+        let path = path.canonicalize().map_err(|e| e.to_string())?;
+        let name = Extension::load(&path)?.name;
+        if let Some(old) = self.extensions.source_folder(&name) {
+            if old != path {
+                return Err(tr!(
+                    "An extension named %@ is already loaded from %@. Unload it first.",
+                    &name,
+                    old.display().to_string()
+                )
+                .to_string());
+            }
+            self.extensions.reload_one(&name)?;
+        } else {
+            if self.extensions.unpacked_target(&path)?.new_source {
+                self.grants()?.clear(&name)?;
+            }
+            self.extensions.load_unpacked(&path)?;
+        }
+        self.refresh_extensions(out);
+        Ok(json!({"name":name}))
+    }
+
+    pub(super) fn publish(source: std::path::PathBuf, call: Option<Call>, out: &mut Effects) {
+        let finish = move |s: &mut Self, r: ResultView, out: &mut Effects| {
+            if let Some(c) = call {
+                out.push(Effect::Reply(c, r));
+            } else {
+                match r {
+                    Err(e) => s.fail(e, out),
+                    Ok(v) => {
+                        s.problems.notice =
+                            Some((v["url"].as_str().unwrap_or_default().into(), None));
+                        out.push(Effect::RedrawShared);
+                    }
+                }
+            }
+        };
+        out.push(job(move||publish::plan(&LocalTools,&source),move|s,result,out|{
+            let plan=match result {Ok(p)=>p,Err(e)=>return finish(s,Err(e.describe()),out)};
+            let dialog=Dialog::confirm(tr!("Publish %@ %@?",&plan.readiness.name,&plan.readiness.version),plan.confirmation(),tr!("Publish"),tr!("Cancel"));
+            s.ask(Win::Main,Prompt::Extension(Box::new(dialog),Box::new(move|s,a,out|{
+                if !matches!(a,Answer::Confirm){return finish(s,Err(publish::PublishFailure::Declined.describe()),out);}
+                out.push(job(move||publish::publish(&LocalTools,plan.staged.path(),&plan.readiness,&plan.login,plan.update)
+                    .map(|r|json!({"url":r.url,"branch":r.branch,"updated":r.updated})),finish));
+            })));
+        }));
+    }
+}
+fn validate_source(source: &Path) -> ResultView {
+    let mut readiness = publish::check(source);
+    let github = publish::github_account(&LocalTools);
+    if matches!(github, GitHub::User(_)) && readiness.problems.is_empty() {
+        let published = publish::published_version(&LocalTools, &readiness.name)?;
+        publish::check_against_store(&mut readiness, published.as_ref());
+    }
+    Ok(json!({
+        "name": readiness.name,
+        "version": readiness.version,
+        "problems": readiness.problems,
+        "files": readiness.files,
+        "github": match github {
+            GitHub::Missing => "missing".to_owned(),
+            GitHub::SignedOut => "signed-out".to_owned(),
+            GitHub::Unreachable(_) => "unreachable".to_owned(),
+            GitHub::User(login) => login,
+        },
+    }))
+}
