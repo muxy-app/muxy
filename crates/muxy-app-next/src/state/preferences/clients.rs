@@ -197,13 +197,19 @@ impl S {
             }
             add(list);
         }
+        self.client_card(k, &label, body, on)
+    }
+    fn client_card(&self, k: &Kit, label: &str, body: El, on: bool) -> El {
+        let m = k.ext::<Metrics>();
         let error = self
             .preferences
             .errors
             .get("clients-port")
             .filter(|_| on && !self.preferences.dirty.contains("clients-port"))
             .map(|e| {
-                muted(e)
+                text(e.as_str())
+                    .wrap()
+                    .font(m.popover_text(k.ty.body))
                     .key("clients-port-error")
                     .role("alert")
                     .color(k.c.danger.fg)
@@ -212,7 +218,7 @@ impl S {
             .pt(m.space_8())
             .gap(m.space_8())
             .children(error)
-            .child(card(k, &label, body).key("clients-access-card"))
+            .child(card(k, label, body).key("clients-access-card"))
     }
     fn pair_code(&self, k: &Kit, ready: bool) -> El {
         let m = k.ext::<Metrics>();
