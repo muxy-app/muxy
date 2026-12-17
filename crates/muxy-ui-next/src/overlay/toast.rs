@@ -261,24 +261,30 @@ impl<S: 'static> OverlayStack<'_, S> {
         let heading = text(title)
             .font(Metrics::bold(m.space_10()))
             .color(k.c.bg_accent);
+        let body = m.popover_text(k.ty.body);
+        let trailing_space = text::measure(" ", &[], body, None).0;
+        let width = m.card_width().min(self.cx.window_width() - m.space_16());
+        let padding = m.space_16() + m.stroke();
+        let body_width = width - padding * 2.0 - trailing_space;
         let card = col()
             .key("tip-toast")
             .role("status")
             .label(title)
             .description(message)
             .pin(None, None, Some(m.space_12()), Some(m.space_12() + base))
-            .w(m.card_width().min(self.cx.window_width() - m.space_16()))
+            .w(width)
             .fill(k.c.bg_base)
             .radius(k.radius.lg)
             .border(m.stroke(), k.c.border_base)
             .gap(m.space_10())
-            .px(m.space_16() + m.stroke())
-            .py(m.space_16() + m.stroke())
+            .px(padding)
+            .py(padding)
             .on_hover_change(hover)
             .child(row().center_y().gap(m.space_6()).child(bulb).child(heading))
             .child(
                 text(message)
-                    .font(m.popover_text(k.ty.body))
+                    .font(body)
+                    .max_w(body_width.max(0.0))
                     .color(k.c.text_base)
                     .wrap(),
             )
