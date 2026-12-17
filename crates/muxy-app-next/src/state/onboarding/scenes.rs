@@ -1,4 +1,3 @@
-mod legacy;
 use super::{Cx, Desktop, El, Icon, Kit, Metrics, S, Step, Tour, Tx, col, theme, tr};
 use muxy_ui_next::{
     motion::Token,
@@ -15,6 +14,7 @@ macro_rules! compose {
     ($container:expr; $($layer:expr),+ $(,)?) => { $container.children([$($layer),+]) };
 }
 
+mod keyboard;
 mod workspaces;
 #[derive(Default)]
 pub(super) struct Art {
@@ -46,7 +46,7 @@ impl S {
         let host = tour
             .art
             .region
-            .view("tour-frame", move |d: &Desktop, cx| {
+            .view("tour-frame", move |d: &Desktop, _| {
                 let s = &d.model;
                 let Some(tour) = &s.tour else { return col() };
                 let t = if still {
@@ -62,10 +62,8 @@ impl S {
                     Step::Agents => workspaces::agents(t),
                     Step::Remote => remote(t),
                     Step::Mobile => s.mobile_art(t),
-                    _ => col()
-                        .center()
-                        .gap(m.space_20())
-                        .children(s.illustration(&s.scheme("Muxy", true).kit(m), cx, step).1),
+                    Step::Composer => s.composer_art(t),
+                    Step::Shortcuts => s.shortcuts_art(t),
                 };
                 art.instant_changes()
                     .scale(m.multiplier())

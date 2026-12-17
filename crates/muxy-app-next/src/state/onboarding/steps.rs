@@ -97,7 +97,7 @@ pub(super) fn caps(key: &str) -> Vec<String> {
 }
 
 impl S {
-    fn keys(&self, id: Id) -> Vec<String> {
+    pub(super) fn keys(&self, id: Id) -> Vec<String> {
         self.settings
             .keymap
             .chord(id)
