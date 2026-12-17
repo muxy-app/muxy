@@ -339,7 +339,7 @@ pub(super) fn perform(d: &mut Desktop, id: PaneId, action: Action, tx: &mut Tx) 
         Action::Stop => page.action(None, c.zoom),
         Action::Key(key) => {
             match key {
-                Id::BrowserFocusAddress => return toolbar::focus(tx, id),
+                Id::BrowserFocusAddress => return toolbar::focus(d, tx, id),
                 Id::BrowserZoomIn => c.zoom = browser::zoom_in(c.zoom),
                 Id::BrowserZoomOut => c.zoom = browser::zoom_out(c.zoom),
                 Id::BrowserZoomReset => c.zoom = 1.,

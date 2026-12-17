@@ -72,16 +72,16 @@ pub(super) fn initial_focus(d: &mut Desktop, id: PaneId, tx: &mut Tx) -> bool {
         .get_mut(&id)
         .is_some_and(|i| std::mem::take(&mut i.focus))
     {
-        focus(tx, id);
+        focus(d, tx, id);
         return true;
     }
     false
 }
 
-pub(super) fn focus(tx: &mut Tx, id: PaneId) {
-    let key = format!("address-{id}");
-    tx.focus_when_shown(&key, false);
-    tx.select_all_text(key);
+pub(super) fn focus(d: &mut Desktop, tx: &mut Tx, id: PaneId) {
+    let address = &mut controls(d, id).address;
+    address.set_selection(0, address.text.len());
+    tx.focus_when_shown(format!("address-{id}"), false);
 }
 
 fn submit(d: &mut Desktop, id: PaneId, input: &str, tx: &mut Tx) {
@@ -133,7 +133,7 @@ fn address(id: PaneId, c: &Controls, k: &Kit, icon: Option<&rune::Pixels>) -> El
                 super::Msg::Tab(win, crate::state::tabs::TabCmd::Focus(id)),
                 tx,
             );
-            focus(tx, id);
+            focus(d, tx, id);
         }
         let url = super::url_for(&d.model, id);
         if let Some(c) = d.pages.controls.get_mut(&id) {
@@ -337,7 +337,7 @@ pub(super) fn cover(mut body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit
                                 .color(k.c.text_faint),
                         )
                         .child(text("⌘L").font(k.ty.body).color(k.c.text_faint))
-                        .on_press(move |_: &mut Desktop, tx: &mut Tx| focus(tx, id)),
+                        .on_press(move |d: &mut Desktop, tx: &mut Tx| focus(d, tx, id)),
                 );
         }
         body = body.child(page);

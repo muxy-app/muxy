@@ -205,3 +205,27 @@ fn browser_title_and_redirect_follow_only_the_current_page() {
     super::super::webview::simulate(d, id, E::LoadStarted { url: url.into() });
     assert_ne!(d.model.browser_title(id), Some("E2E Home"));
 }
+
+#[test]
+fn address_shortcut_replaces_the_current_url() {
+    let mut h = show(terminal().0);
+    chrome::command(&mut h, Id::NewBrowserTab);
+    settle(&mut h);
+    let id = active(&h.rt.state.model.state);
+    chrome::command(&mut h, Id::BrowserFocusAddress);
+    settle(&mut h);
+    h.rt.paste("127.0.0.1:8765/next.html");
+    settle(&mut h);
+    input::tap(&mut h, Key::Enter, Mods::NONE);
+    settle(&mut h);
+    assert_eq!(
+        h.rt.state
+            .model
+            .state
+            .browser(id)
+            .expect("tab")
+            .url
+            .as_deref(),
+        Some("http://127.0.0.1:8765/next.html")
+    );
+}
