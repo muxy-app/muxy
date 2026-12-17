@@ -4,6 +4,7 @@ mod scenes;
 mod steps;
 
 use super::{Effect, Effects, Msg, S, Win, window::Overlay};
+use crate::commands::{Command, all, keymap::bind_commands};
 use crate::desktop::{Desktop, dispatch};
 use muxy_app_core::{ProjectId, ServerId};
 use muxy_core::tr;
@@ -202,36 +203,36 @@ impl S {
             .children(wide.then(|| self.scene(k, cx, step, width)))
             .child(column);
         let card = k.elevate(card, &k.elevation.overlay);
-        Some(
-            col()
-                .absolute(0., 0.)
-                .w_full()
-                .h_full()
-                .center()
-                .key("onboarding")
-                .role("dialog")
-                .label(tr!("Welcome to Muxy"))
-                .key_context("Onboarding")
-                .focusable(true)
-                .window_drag_only()
-                .fill(theme::modal_scrim())
-                .modal_tx(false, send(Action::Finish))
-                .on_mount(|_: &mut Desktop, tx| tx.focus("onboarding", false))
-                .key_layer(move |d: &mut Desktop, event, tx| {
-                    if !event.mods.is_empty() {
-                        return false;
-                    }
-                    let action = match event.key {
-                        Key::Left => Action::Go(STEPS[index.saturating_sub(1)]),
-                        Key::Right if step != Shortcuts => advance,
-                        Key::Enter => advance,
-                        _ => return false,
-                    };
-                    dispatch(d, Msg::Tour(action), tx);
-                    true
-                })
-                .child(enter(card, cx, 0., m.space_14())),
-        )
+        let modal = col()
+            .absolute(0., 0.)
+            .w_full()
+            .h_full()
+            .center()
+            .key("onboarding")
+            .role("dialog")
+            .label(tr!("Welcome to Muxy"))
+            .key_context("Onboarding")
+            .focusable(true)
+            .window_drag_only()
+            .fill(theme::modal_scrim())
+            .modal_tx(false, send(Action::Finish))
+            .on_mount(|_: &mut Desktop, tx| tx.focus("onboarding", false))
+            .key_layer(move |d: &mut Desktop, event, tx| {
+                if !event.mods.is_empty() {
+                    return false;
+                }
+                let action = match event.key {
+                    Key::Left => Action::Go(STEPS[index.saturating_sub(1)]),
+                    Key::Right if step != Shortcuts => advance,
+                    Key::Enter => advance,
+                    _ => return false,
+                };
+                dispatch(d, Msg::Tour(action), tx);
+                true
+            })
+            .child(enter(card, cx, 0., m.space_14()));
+        let allowed = all().filter(Command::during_tour);
+        Some(bind_commands(modal, Win::Main, allowed))
     }
     fn controls(&self, k: &Kit, step: Step, advance: Action) -> (El, El) {
         let index = step as usize;
@@ -318,12 +319,13 @@ fn button(
     action: Action,
     enabled: bool,
 ) -> El {
+    let state = if enabled {
+        State::Rest
+    } else {
+        State::Disabled
+    };
     Button::new(kind, label)
-        .state(if enabled {
-            State::Rest
-        } else {
-            State::Disabled
-        })
+        .state(state)
         .build(k)
         .key(format!("onboarding-{key}"))
         .no_window_drag()

@@ -69,11 +69,8 @@ impl S {
                 o.state = Ready;
             } else {
                 out.push(Effect::Background(Box::new(move || {
-                    Msg::Offer(Reply::Details(
-                        generation,
-                        i,
-                        Box::new(marketplace::detail(name)),
-                    ))
+                    let details = Box::new(marketplace::detail(name));
+                    Msg::Offer(Reply::Details(generation, i, details))
                 })));
             }
         }
@@ -91,13 +88,8 @@ impl S {
         out.push(Effect::FocusField("onboarding".into()));
     }
     fn advance_offer(&mut self, out: &mut Effects) {
-        let Some((i, o)) = self
-            .offers
-            .list
-            .iter_mut()
-            .enumerate()
-            .find(|(_, o)| matches!(o.state, Queued))
-        else {
+        let mut offers = self.offers.list.iter_mut().enumerate();
+        let Some((i, o)) = offers.find(|(_, o)| matches!(o.state, Queued)) else {
             return;
         };
         let Some(details) = o.details.clone() else {
@@ -165,13 +157,8 @@ impl S {
                 };
                 self.apply_language();
                 self.advance_offer(out);
-                if self.tour.is_none()
-                    && self
-                        .offers
-                        .list
-                        .iter()
-                        .all(|o| !o.selected || matches!(o.state, Ready))
-                {
+                let complete = |o: &Offer| !o.selected || matches!(o.state, Ready);
+                if self.tour.is_none() && self.offers.list.iter().all(complete) {
                     self.problems.notice = Some((tr!("Your extensions are ready.").into(), None));
                 }
             }

@@ -2,7 +2,7 @@ use super::{
     Action, Agents, Composer, El, Extensions, Icon, Kit, Metrics, Mobile, Projects, Remote, S,
     Secondary, Server, Shortcuts, Step, Tour, Welcome, button, col, row, text, theme, tr,
 };
-use muxy_core::shortcuts::ShortcutId as Id;
+use muxy_core::{capability::Feature::SshRemotes, shortcuts::ShortcutId as Id};
 use std::borrow::Cow;
 type Label = Cow<'static, str>;
 
@@ -128,25 +128,17 @@ impl S {
             .child(col().gap(m.space_8()).child(heading).child(description));
         if matches!(step, Projects | Remote) {
             let mut line = row().center_y().gap(m.space_12());
-            let (key, label, action, added) = if step == Projects {
-                (
-                    "add-project",
-                    tr!("Add a Project…"),
-                    Action::Project,
-                    &tour.added_project,
-                )
+            let (key, label, action) = if step == Projects {
+                ("add-project", tr!("Add a Project…"), Action::Project)
             } else {
-                (
-                    "add-server",
-                    tr!("Add a Server…"),
-                    Action::AddServer,
-                    &tour.added_server,
-                )
+                ("add-server", tr!("Add a Server…"), Action::AddServer)
             };
-            let enabled = step == Projects
-                || self
-                    .capabilities
-                    .supports(muxy_core::capability::Feature::SshRemotes);
+            let added = if step == Projects {
+                &tour.added_project
+            } else {
+                &tour.added_server
+            };
+            let enabled = step == Projects || self.capabilities.supports(SshRemotes);
             line.push_child(button(k, key, label, Secondary, action, enabled));
             if let Some(name) = added {
                 line.push_child(confirmation(k, tr!("%@ added", name)));

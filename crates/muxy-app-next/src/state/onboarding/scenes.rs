@@ -14,12 +14,13 @@ impl S {
 
         let (label, items) = self.illustration(&dark, cx, step);
         let stagger = Stagger::new(if cx.is_reduced_motion() { 0. } else { STAGGER });
+        let count = items.len();
         let scene = col()
             .center()
             .gap(m.space_20())
             .children(items.into_iter().enumerate().map(|(i, el)| {
                 let el = el.key(format!("scene-{step:?}-{i}"));
-                enter(el, cx, 0., m.space_16()).enter_delay(stagger.delay(i, 4))
+                enter(el, cx, 0., m.space_16()).enter_delay(stagger.delay(i, count))
             }));
         col()
             .key("onboarding-art")
@@ -50,8 +51,8 @@ impl S {
             Step::Welcome => {
                 let logo = row().children([c.info.icon, c.bg_accent].map(|ink| {
                     Icon::ChevronRight
-                        .sized(m.port_width(), ink)
-                        .mx(-m.space_32())
+                        .sized(m.agents_min(), ink)
+                        .mx(-m.picker_top())
                 }));
                 let web = "VITE ready in 312 ms\n→ Local: localhost:5173";
                 let tests = "Finished in 1.84s\n128 passed";
@@ -67,18 +68,20 @@ impl S {
                 tr!("Muxy's logo above terminals running side by side.")
             }
             Step::Server => {
+                let clients = |a: (Icon, &str), b: (Icon, &str)| {
+                    row().gap(m.space_24()).children(
+                        [a, b].map(|(icon, title)| tile(icon, title, "").w(m.sidebar_min())),
+                    )
+                };
+                items.push(clients(
+                    (Icon::Monitor, &tr!("Desktop app")),
+                    (Icon::Terminal, &tr!("Terminal UI")),
+                ));
                 items.push(tile(Icon::Server, "muxy-server", &tr!("Always running")));
-                let clients = [
-                    tr!("Desktop app"),
-                    tr!("Terminal UI"),
-                    tr!("muxy command"),
-                    tr!("Phone"),
-                ];
-                items.push(
-                    text(clients.join("     "))
-                        .font(k.ty.body)
-                        .color(c.text_base),
-                );
+                items.push(clients(
+                    (Icon::Terminal, "muxy command"),
+                    (Icon::Network, &tr!("Phone")),
+                ));
                 tr!(
                     "The desktop app, terminal UI, command line, and phone all connected to one server."
                 )
@@ -90,11 +93,8 @@ impl S {
                     "Home    web-app    api    docs",
                 ));
                 items.push(tile(Icon::GitBranch, "web-app", "main   /   feature/login"));
-                items.push(terminal(
-                    "feature/login",
-                    "git status",
-                    "On branch feature/login",
-                ));
+                let branch = "feature/login";
+                items.push(terminal(branch, "git status", "On branch feature/login"));
                 tr!("A sidebar of projects with their worktrees.")
             }
             Step::Extensions => {
@@ -183,8 +183,12 @@ fn terminal(k: &Kit, cx: &Cx<Desktop>, name: &str, command: &str, result: &str) 
                 .px(m.space_12())
                 .center_y()
                 .gap(m.space_6())
-                .fill(c.layer_01)
-                .child(Icon::Terminal.sized(m.icon_sm(), c.text_muted))
+                .children([c.danger.icon, c.warning.icon, c.success.icon].map(|ink| {
+                    row()
+                        .size(m.space_6(), m.space_6())
+                        .radius(k.radius.sm)
+                        .fill(ink)
+                }))
                 .child(text(name).font(k.caption()).color(c.text_base)),
         )
         .child(typing(cx, command, k).mx(m.space_12()))
@@ -214,7 +218,9 @@ fn panel(k: &Kit, icon: Icon, title: &str, detail: &str) -> El {
             col()
                 .gap(m.space_4())
                 .child(text(title).color(c.text_base).font(m.heading()))
-                .child(text(detail).font(k.ty.body).color(c.text_muted)),
+                .children(
+                    (!detail.is_empty()).then(|| text(detail).font(k.ty.body).color(c.text_muted)),
+                ),
         )
 }
 fn splits(k: &Kit) -> El {

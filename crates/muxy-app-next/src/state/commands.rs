@@ -62,11 +62,9 @@ impl S {
     }
 
     pub(super) fn command(&mut self, win: Win, command: Command, out: &mut Effects) -> Changed {
-        if self
-            .windows
-            .get(&win)
-            .is_none_or(|ui| ui.blocks_command(command.shortcut))
-        {
+        if self.windows.get(&win).is_none_or(|ui| {
+            ui.hides_overlay_webviews() || ui.overlay.is_some() && !command.during_tour()
+        }) {
             return Changed::None;
         }
         if self.palette_command(win, command, out) {
@@ -288,13 +286,11 @@ impl S {
     }
 }
 
-impl super::WindowUi {
-    fn blocks_command(&self, id: Option<Id>) -> bool {
-        self.hides_overlay_webviews()
-            || self.overlay.is_some()
-                && !matches!(
-                    id,
-                    Some(Id::Quit | Id::HideApp | Id::Minimize | Id::ToggleFullScreen | Id::Zoom)
-                )
+impl Command {
+    pub(super) fn during_tour(&self) -> bool {
+        matches!(
+            self.shortcut,
+            Some(Id::Quit | Id::HideApp | Id::Minimize | Id::ToggleFullScreen | Id::Zoom)
+        )
     }
 }

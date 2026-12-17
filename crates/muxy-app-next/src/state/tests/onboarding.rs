@@ -252,25 +252,33 @@ fn access_cleanup_survives_disconnect_and_refusal() {
 
 #[test]
 fn setup_rejects_stale_or_mismatched_details() {
-    use crate::state::{Effect, onboarding::offers::Reply, update};
+    use crate::state::{
+        Effect,
+        onboarding::{Action::*, offers::Reply},
+        update,
+    };
     let mut h = Harness::new(stub_boot(empty()));
     let s = &mut h.desktop.model;
-    for action in [
-        Action::Open,
-        Action::Go(Extensions),
-        Action::Finish,
-        Action::Open,
-        Action::Go(Extensions),
-    ] {
+    for action in [Open, Go(Extensions), Finish, Open, Go(Extensions)] {
         update(s, Msg::Tour(action));
     }
     for (g, name, accepted) in [(1, "files", false), (2, "git", false), (2, "files", true)] {
         let d = serde_json::from_value(serde_json::json!({"name":name})).expect("details");
         update(s, Msg::Offer(Reply::Details(g, 0, Box::new(Ok(d)))));
-        let out = update(s, Msg::Tour(Action::Install));
+        let out = update(s, Msg::Tour(Install));
         assert_eq!(
             out.iter().any(|e| matches!(e, Effect::Background(_))),
             accepted
         );
     }
+}
+
+#[test]
+fn quit_shortcut_preserves_an_unfinished_tour() {
+    let mut h = window(true);
+    tap(&mut h, Key::Right, Mods::NONE);
+    tap(&mut h, Key::Command('q'), shortcut(Id::Quit));
+    let model = &h.rt.state.model;
+    assert!(matches!(model.quitting, crate::state::Quitting::Preserve));
+    assert!(!model.settings.appearance.onboarding_completed);
 }
