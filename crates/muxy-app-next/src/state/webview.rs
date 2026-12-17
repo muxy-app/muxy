@@ -336,7 +336,16 @@ pub(super) fn perform(d: &mut Desktop, id: PaneId, action: Action, tx: &mut Tx) 
             c.address = TextEdit::new(url);
             page.load(if url.is_empty() { browser::BLANK } else { url })
         }
-        Action::Stop => page.action(None, c.zoom),
+        Action::Stop => {
+            c.loading = false;
+            page.action(None, c.zoom)
+        }
+        Action::Key(Id::BrowserReload) if c.error.is_some() => {
+            let Some((failed, _)) = c.error.take() else {
+                return;
+            };
+            page.load(&failed)
+        }
         Action::Key(key) => {
             match key {
                 Id::BrowserFocusAddress => return toolbar::focus(d, tx, id),

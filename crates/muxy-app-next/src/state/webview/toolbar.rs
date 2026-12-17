@@ -22,6 +22,7 @@ pub(super) struct Controls {
     pub profile: Option<polybrowser::Profile>,
     pub address: TextEdit,
     pub editing: bool,
+    address_width: f32,
     pub finding: bool,
     query: TextEdit,
     missed: bool,
@@ -139,6 +140,7 @@ fn address(id: PaneId, c: &Controls, k: &Kit, icon: Option<&rune::Pixels>) -> El
         if let Some(c) = d.pages.controls.get_mut(&id) {
             c.editing = on;
             if on {
+                c.address.set_selection(0, c.address.text.len());
                 c.suggest("");
             } else {
                 c.address = TextEdit::new(url);
@@ -162,6 +164,11 @@ fn address(id: PaneId, c: &Controls, k: &Kit, icon: Option<&rune::Pixels>) -> El
     });
     row()
         .key(format!("location-{id}"))
+        .on_layout(move |d: &mut Desktop, [_, _, width, _]| {
+            if let Some(c) = d.pages.controls.get_mut(&id) {
+                c.address_width = width;
+            }
+        })
         .min_w(0.)
         .grow(1.)
         .flex_basis(0.)
@@ -354,13 +361,13 @@ fn history(mut body: El, id: PaneId, c: &Controls, k: &Kit) -> El {
                 format!("location-{id}"),
                 rune::Side::Bottom,
                 rune::Align::Start,
-                m.space_4(),
+                m.space_2(),
             )
-            .w(m.picker_width())
+            .w(c.address_width)
             .max_h(m.picker_compact_height())
             .scroll(rune::ScrollSpec::default())
             .padding(m.space_4())
-            .fill(k.c.bg_base)
+            .fill(k.c.layer_01)
             .border(m.stroke(), k.c.border_base)
             .radius(k.radius.md);
         for (i, e) in c.entries.iter().enumerate() {
@@ -373,7 +380,7 @@ fn history(mut body: El, id: PaneId, c: &Controls, k: &Kit) -> El {
                 .radius(k.radius.sm)
                 .hover_fill(k.c.hover);
             if Some(i) == c.selected {
-                item = item.fill(k.c.hover);
+                item = item.fill(k.ext::<Colors>().accent_soft);
             }
             if let Some(title) = &e.title {
                 item = item.child(Text::Body.truncated(k, title));
@@ -383,7 +390,7 @@ fn history(mut body: El, id: PaneId, c: &Controls, k: &Kit) -> El {
                     .on_press(move |d: &mut Desktop, tx: &mut Tx| submit(d, id, &url, tx)),
             );
         }
-        body = body.child(menu);
+        body = body.child(k.elevate(menu, &k.elevation.floating));
     }
     body
 }
