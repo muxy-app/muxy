@@ -85,21 +85,35 @@ pub fn install() -> io::Result<PathBuf> {
     Ok(destination)
 }
 
+#[cfg(unix)]
+fn is_desktop_app(executable: &Path) -> bool {
+    matches!(
+        executable.file_name().and_then(|v| v.to_str()),
+        Some("muxy-app" | "muxy-next")
+    )
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
     #[cfg(target_os = "linux")]
     if let Some(root) = muxy_core::bundle::linux_root(executable) {
-        if root.join("current/muxy-app").canonicalize()? != executable {
+        let current = root.join("current");
+        if !is_desktop_app(executable)
+            || current
+                .join(executable.file_name().ok_or_else(changed)?)
+                .canonicalize()?
+                != executable
+        {
             return Err(changed());
         }
-        return Ok(root.join("current/muxy"));
+        return Ok(current.join("muxy"));
     }
     let app_name = muxy_core::release::Channel::current().app_name();
     let temporary = [Path::new("/tmp"), Path::new("/var/tmp")]
         .into_iter()
         .chain([std::env::temp_dir().as_path()])
         .any(|folder| executable.starts_with(folder));
-    if temporary || executable.file_name().is_none_or(|name| name != "muxy-app") {
+    if temporary || !is_desktop_app(executable) {
         return Err(problem(tr!(
             "Install %@ and open it from there before installing its command line tool.",
             app_name
@@ -121,7 +135,7 @@ pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
                 app_name
             ))
         })?;
-    if executable.file_name().is_none_or(|name| name != "muxy-app")
+    if !is_desktop_app(executable)
         || executable.parent() != Some(bundle.join("Contents/MacOS").as_path())
         || bundle.starts_with("/Volumes")
         || bundle.starts_with("/tmp")
@@ -262,11 +276,16 @@ mod tests {
         for folder in ["/usr/bin", "/opt/Muxy App/bin", "/home/me/.local/bin"] {
             let folder = Path::new(folder);
             assert_eq!(
+                installed_tool(&folder.join("muxy-next"))?,
+                folder.join("muxy")
+            );
+            assert_eq!(
                 installed_tool(&folder.join("muxy-app"))?,
                 folder.join("muxy")
             );
         }
         for running in [
+            "/tmp/.mount_Muxy12/usr/bin/muxy-next",
             "/tmp/.mount_Muxy12/usr/bin/muxy-app",
             "/var/tmp/build/muxy-app",
             "/usr/bin/muxy",
@@ -274,6 +293,28 @@ mod tests {
             assert!(installed_tool(Path::new(running)).is_err(), "{running}");
         }
         assert!(installed_tool(&std::env::temp_dir().join("muxy-app")).is_err());
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn both_desktops_require_a_stationary_bundle_for_cli_installation() -> io::Result<()> {
+        for app in ["muxy-app", "muxy-next"] {
+            let path = Path::new("Muxy.app/Contents/MacOS").join(app);
+            let installed = Path::new("/Applications").join(&path);
+            assert_eq!(
+                installed_tool(&installed)?,
+                installed.with_file_name("muxy")
+            );
+            for root in [
+                "/Volumes/Muxy",
+                "/private/tmp",
+                "/Users/me/AppTranslocation",
+            ] {
+                assert!(installed_tool(&Path::new(root).join(&path)).is_err());
+            }
+            assert!(installed_tool(&Path::new("/usr/bin").join(app)).is_err());
+        }
         Ok(())
     }
 }
