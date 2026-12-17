@@ -555,6 +555,7 @@ fn running_extension(source: &str) -> Headless {
         "railItems":[{"id":"create","icon":"star","command":"new","visible":false}],
         "commands":[{"id":"new","title":"New note"}],
         "background":"background.js",
+        "tabTypes":[{"id":"reader","title":"Reader","entry":"note.html"}],
         "events":["settings.changed","panel.opened","panel.closed"],
         "settings":[{"key":"greeting","title":"Greeting","type":"string","defaultValue":"hello"}],
         "panels":[{"id":"note","entry":"note.html","mode":"detached"},{"id":"dock","entry":"note.html","mode":"pinned"}]
@@ -1003,4 +1004,27 @@ fn extension_tab_and_pane_controls_preserve_ids_and_reject_invalid_targets() {
         h.rt.state.model.settings.appearance.sidebar_project_order,
         muxy_app_core::settings::ProjectOrder::NameDescending
     );
+}
+
+#[test]
+#[cfg(not(windows))]
+fn extension_tab_preflight_and_singletons_do_not_leave_orphan_tabs() {
+    let mut h = running_extension("muxy.panels.open('note');");
+    wait_extension(&mut h, |s| !s.host.views.is_empty());
+    let before = panel_request(&mut h, "tabs.list", json!({}));
+    for args in [
+        json!({"kind":"terminal","directory":"../missing/child","command":"echo"}),
+        json!({"kind":"extensionWebView","extension":{"id":"missing","tabType":"bad"}}),
+    ] {
+        assert_eq!(panel_request(&mut h, "tabs.open", args)["ok"], false);
+    }
+    assert_eq!(panel_request(&mut h, "tabs.list", json!({})), before);
+    let args = json!({"kind":"extensionWebView","extension":{"id":"notes","tabType":"reader","singleton":true,"data":{"note":"read"}}});
+    let opened = panel_request(&mut h, "tabs.open", args.clone());
+    assert_eq!(opened["ok"], true, "{opened}");
+    assert_eq!(panel_request(&mut h, "tabs.open", args), opened);
+    let list = panel_request(&mut h, "tabs.list", json!({}));
+    assert_eq!(list["value"].as_array().expect("tabs").len(), 2);
+    assert_eq!(list["value"][1]["kind"], "extensionWebView");
+    assert_eq!(list["value"][1]["id"], opened["value"]);
 }

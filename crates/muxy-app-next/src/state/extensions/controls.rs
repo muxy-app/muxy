@@ -484,3 +484,93 @@ fn key_bytes(key: &str) -> Result<&'static [u8], String> {
         _ => return Err(format!("unsupported key {key}")),
     })
 }
+
+type TabEdit = Box<
+    dyn FnOnce(
+        &mut muxy_app_core::AppState,
+    ) -> Result<muxy_app_core::TabId, muxy_app_core::AppError>,
+>;
+impl S {
+    fn extension_directory(&self, args: &Value) -> Result<Option<std::path::PathBuf>, String> {
+        let Some(relative) = args["directory"].as_str() else {
+            return Ok(None);
+        };
+        let root = self
+            .state
+            .current_project()
+            .ok_or("no project")?
+            .directory
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        let path = root
+            .join(relative.trim_start_matches('/'))
+            .canonicalize()
+            .ok()
+            .filter(|p| p.starts_with(&root) && p.is_dir())
+            .ok_or("directory must be an existing folder inside the worktree")?;
+        Ok(Some(path))
+    }
+    pub(super) fn validate_extension_tab(&self, args: &Value) -> Result<(), String> {
+        if args["kind"] == "browser" {
+            return if self.browser_enabled() {
+                Ok(())
+            } else {
+                Err("the built-in browser is disabled".into())
+            };
+        }
+        self.extension_tab_edit(args).map(drop)
+    }
+    pub(super) fn extension_tab_edit(&self, args: &Value) -> Result<TabEdit, String> {
+        let project = self
+            .state
+            .current_project_id()
+            .ok_or("no project is open")?;
+        match args["kind"].as_str() {
+            Some("terminal") => {
+                let directory = self.extension_directory(args)?;
+                let command = args["command"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                Ok(Box::new(move |s| {
+                    let tab = s.open_terminal_tab(project)?;
+                    let pane = crate::state::tabs::new_pane(s)?;
+                    s.plan_creation(pane, directory.as_deref(), None);
+                    if let Some(command) = command {
+                        s.set_startup_command(pane, &command)?;
+                    }
+                    s.reveal_current_project();
+                    Ok(tab)
+                }))
+            }
+            Some("browser") if self.browser_enabled() => {
+                let url = match args["url"].as_str().filter(|url| !url.trim().is_empty()) {
+                    Some(input) => Some(self.settings.browser.resolve(input).ok_or("invalid url")?),
+                    None => self.settings.browser.home_url(),
+                };
+                let browser = muxy_app_core::browser::BrowserPane::new(
+                    url,
+                    Some(self.profile(None)?.id().to_string()),
+                );
+                Ok(Box::new(move |s| {
+                    s.open_browser(project, browser, true).map(|p| p.0)
+                }))
+            }
+            Some("extensionWebView") => {
+                let target = &args["extension"];
+                let (desc, title) = self.extension_tab_descriptor(
+                    api::text(target, "id")?,
+                    api::text(target, "tabType")?,
+                    target["data"].clone(),
+                )?;
+                let singleton = target["singleton"] == true;
+                Ok(Box::new(move |s| {
+                    s.open_webview(project, desc, &title, singleton)
+                        .map(|p| p.0)
+                }))
+            }
+            _ => Err("invalid open tab request: unknown kind".into()),
+        }
+    }
+}

@@ -231,18 +231,13 @@ impl S {
             script,
             project: run
                 .and_then(|r| r.project)
+                .or_else(|| page.and_then(|id| self.host.views.get(&id)?.project))
                 .or_else(|| page.and_then(|id| self.state.pane_project(id).map(|p| p.id)))
                 .or_else(|| self.state.current_project_id()),
             verb: body["verb"].as_str().unwrap_or_default().into(),
             args: body["args"].clone(),
             reply,
         };
-        if let Some(p) = page
-            .and_then(|id| self.host.views.get(&id))
-            .and_then(|v| v.project)
-        {
-            call.project = Some(p);
-        }
         let Some(ext) = self.extensions.enabled(&call.owner) else {
             return call.respond(Err("extension disabled".into()));
         };
@@ -268,6 +263,11 @@ impl S {
             .and_then(|id| self.state.project(id))
             .map(|p| p.directory.display().to_string())
             .unwrap_or_default();
+        if call.verb == "tabs.open"
+            && let Err(error) = self.validate_extension_tab(&call.args)
+        {
+            return call.respond(Err(error));
+        }
         if matches!(call.verb.as_str(), "exec" | "exec.start")
             && let Err(e) = exec_request(&call, self.host.next + 1)
         {
@@ -439,6 +439,8 @@ impl S {
     }
 
     fn new_tab_request(&self, call: Invocation, out: &mut Effects) {
+        let open = call.verb == "tabs.open";
+        let call_project = call.project;
         let args = call.args.clone();
         let reply = Box::new(crate::state::socket::Request {
             request: muxy_app_core::browser::api::Request::new(
@@ -447,7 +449,21 @@ impl S {
             ),
             reply: Box::new(move |result| call.respond(result)),
         });
-        self.extension_new_tab(&args, reply, out);
+        if open {
+            if call_project != self.state.current_project_id() {
+                return reply.reply(Err("active project changed".into()));
+            }
+            let edit = match self.extension_tab_edit(&args) {
+                Ok(edit) => edit,
+                Err(error) => return reply.reply(Err(error)),
+            };
+            out.push(Effect::edit(move |state| match edit(state) {
+                Ok(id) => Ok(crate::state::Then::ExtensionTab(reply, id)),
+                Err(e) => Err(crate::state::EditError::Show(reply, e.to_string())),
+            }));
+        } else {
+            self.extension_new_tab(&args, reply, out);
+        }
     }
     fn approved(&mut self, call: Invocation, out: &mut Effects) {
         if !call.live(self) {
@@ -506,7 +522,7 @@ impl S {
                     },
                 );
             }))),
-            "tabs.new" => self.new_tab_request(call, out),
+            "tabs.new" | "tabs.open" => self.new_tab_request(call, out),
             "modal.await" => self.await_picker(call),
             "modal.awaitWebview" => self.await_modal(call),
             "exec" | "exec.start" | "exec.cancel" => self.execute_extension(call, out),
@@ -685,19 +701,13 @@ impl S {
                 out.push(Effect::RedrawShared);
             }
             "tabs.list"=>return Ok(self.extension_tabs(c.project)),
-            "tabs.open" if a["kind"]=="extensionWebView"=>{
-                let target=&a["extension"];
-                self.open_extension_tab(api::text(target,"id")?,api::text(target,"tabType")?,target["data"].clone(),out)?;
-            }
-            "tabs.next"|"tabs.previous"|"tabs.switch"|"tabs.close"|"tabs.setColor"|"tabs.open"=>{
+            "tabs.next"|"tabs.previous"|"tabs.switch"|"tabs.close"|"tabs.setColor"=>{
                 use crate::state::tabs::TabCmd;
                 let id=|| -> Result<muxy_app_core::TabId,String>{
                     let key=api::text(a,if v=="tabs.switch"{"identifier"}else{"tabId"})?;
                     self.state.current_project().and_then(|p|p.tabs.iter().find(|t|t.id.to_string()==key)).map(|t|t.id).ok_or_else(||"missing tab".into())
                 };
                 let cmd=match v{
-                    "tabs.open" if a["kind"]!="terminal"=>return Err("invalid tab type".into()),
-                    "tabs.open"=>TabCmd::New,
                     "tabs.switch"=>TabCmd::Select(id()?),
                     "tabs.close"=>match a["scope"].as_str(){
                         None=>TabCmd::Close(id()?),

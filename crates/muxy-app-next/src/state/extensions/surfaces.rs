@@ -156,13 +156,25 @@ impl S {
         data: V,
         out: &mut Effects,
     ) -> Result<(), String> {
+        let project = self.state.current_project_id().ok_or("no project")?;
+        let (desc, title) = self.extension_tab_descriptor(owner, id, data)?;
+        super::super::transact(out, Then::Changed, move |s| {
+            s.open_webview(project, desc, &title, false).map(drop)
+        });
+        Ok(())
+    }
+    pub(super) fn extension_tab_descriptor(
+        &self,
+        owner: &str,
+        id: &str,
+        data: V,
+    ) -> Result<(WebviewDescriptor, String), String> {
         self.capabilities.check(Feature::ExtensionWebviews)?;
         let tab = self
             .extensions
             .enabled(owner)
             .and_then(|e| e.manifest.tab_type(id))
             .ok_or("unknown extension tab type")?;
-        let project = self.state.current_project_id().ok_or("no project")?;
         let title = tab.title.clone();
         let desc = WebviewDescriptor {
             owner: owner.into(),
@@ -173,10 +185,7 @@ impl S {
                 data
             },
         };
-        super::super::transact(out, Then::Changed, move |s| {
-            s.open_webview(project, desc, &title, false).map(drop)
-        });
-        Ok(())
+        Ok((desc, title))
     }
 
     pub(in crate::state) fn open_modal(
