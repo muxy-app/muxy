@@ -191,6 +191,12 @@ impl S {
                         .filter(|z| z.to_bits() != terminal.font_size.to_bits());
                 }
                 self.terminal = terminal;
+                if let Some((id, v)) = &self.preferences.drag
+                    && let Some(base) = &mut self.preferences.preview
+                {
+                    (**base).clone_from(&self.terminal);
+                    let _ = self.terminal.set_preference(id, v);
+                }
                 if let Some(dark) = self.system_dark
                     && previous != Some(crate::terminal::server_colors(self, dark))
                 {

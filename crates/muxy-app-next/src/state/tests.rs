@@ -22,6 +22,7 @@ mod layouts;
 mod links;
 mod moves;
 mod pickers;
+mod preferences;
 mod projects;
 #[cfg(unix)]
 mod remote_parity;
