@@ -67,6 +67,78 @@ use crate::test_support::{Harness, remote_boot, stub_boot};
 use SessionCmd::Close;
 use muxy_app_core::restore::{RestorePlan, plan};
 
+impl Harness {
+    fn focused_window(self) -> crate::test_support::Headless {
+        let mut h = self.into_headless((900.0, 600.0), rune::Env::default());
+        h.rt.window_focus(true);
+        h.frames(3);
+        h
+    }
+}
+
+impl crate::test_support::Headless {
+    fn model(&self) -> &super::S {
+        &self.rt.state.model
+    }
+    fn model_mut(&mut self) -> &mut super::S {
+        &mut self.rt.state.model
+    }
+    fn layout(&self) -> &AppState {
+        &self.model().state
+    }
+    #[track_caller]
+    fn visible_tab(&self) -> &muxy_app_core::Tab {
+        self.model().main_tab().expect("visible tab")
+    }
+    fn settings_path(&self) -> std::path::PathBuf {
+        self.rt
+            .state
+            .runner
+            .state_path
+            .with_file_name("settings.toml")
+    }
+    fn context(&self, name: &str) -> bool {
+        self.rt.active_key_context().has_tag(name)
+    }
+    #[track_caller]
+    fn point(&self, key: &str) -> (f32, f32) {
+        self.rt.find(key).expect(key)
+    }
+    fn frames(&mut self, n: usize) {
+        for _ in 0..n {
+            self.frame(Duration::ZERO);
+        }
+    }
+    fn post_local(&self, update: Update) {
+        self.post(Msg::ingress(LOCAL, 1, update));
+    }
+    fn send_local(&mut self, update: Update) {
+        self.send(Msg::ingress(LOCAL, 1, update));
+    }
+    fn send(&mut self, msg: Msg) {
+        self.post(msg);
+        self.frame(Duration::ZERO);
+    }
+    fn paste(&mut self, text: &str) {
+        self.rt.paste(text);
+        self.frame(Duration::ZERO);
+    }
+    fn press(&mut self, event: rune::KeyEvent) {
+        self.key(event);
+        self.frame(Duration::ZERO);
+    }
+    #[track_caller]
+    fn click_now(&mut self, key: &str) {
+        self.click(key);
+        self.frame(Duration::ZERO);
+    }
+    #[track_caller]
+    fn click_and_settle(&mut self, key: &str) {
+        self.click(key);
+        self.frame(Duration::from_millis(350));
+    }
+}
+
 fn entry(id: ServerId) -> ServerEntry {
     ServerEntry {
         id,

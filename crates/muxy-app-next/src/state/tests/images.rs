@@ -316,8 +316,7 @@ fn cropped_images_follow_cell_offsets_clip_at_the_pane_and_straddle_fills_and_te
     screen.size = viewport.size;
     screen.graphics = Some(graphics);
     screen.rows[0].runs[0].style.bg = muxy_protocol::Color::Indexed(4);
-    h.post(event(screen));
-    h.frame(Duration::ZERO);
+    h.send(event(screen));
     let scene = h.rt.instances();
     let images: Vec<_> = scene
         .iter()

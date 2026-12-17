@@ -25,12 +25,10 @@ fn logo_picker_cancels_without_changes_and_applies_to_the_target_project() {
     fs::write(&path, LOGO).unwrap();
     let mut h = h.into_headless((900.0, 620.0), rune::Env::default());
     h.frame(Duration::ZERO);
-    h.post(Msg::Picked(Win::Main, Picker::Logo(b), Ok(Some(path))));
+    h.send(Msg::Picked(Win::Main, Picker::Logo(b), Ok(Some(path))));
     h.frame(Duration::ZERO);
-    h.frame(Duration::ZERO);
-    h.click("logo-action-0");
-    h.frame(Duration::ZERO);
-    let state = &h.rt.state.model.state;
+    h.click_now("logo-action-0");
+    let state = h.layout();
     assert!(state.project(b).unwrap().logo.is_some());
     assert_eq!(state.project(a).unwrap().logo.as_deref(), Some(LOGO));
 }

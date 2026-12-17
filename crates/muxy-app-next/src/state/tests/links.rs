@@ -132,8 +132,8 @@ fn terminal_url_uses_the_browser_only_when_both_settings_allow_it() {
         let mut h = focused();
         let url = "https://example.test";
         selection::show(&mut h, 1, &[url]);
-        h.rt.state.model.settings.browser.enabled = enabled;
-        h.rt.state.model.settings.browser.open_terminal_links = links;
+        h.model_mut().settings.browser.enabled = enabled;
+        h.model_mut().settings.browser.open_terminal_links = links;
         let (x, y) = grid_origin(&h);
         h.rt.physical_input(PhysicalInput::Modifiers(Mods::CMD));
         h.rt.pointer_move(x + 2.0, y + 3.0);

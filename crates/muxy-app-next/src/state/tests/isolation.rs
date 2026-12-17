@@ -4,9 +4,7 @@ use super::*;
 use crate::test_support::Headless;
 
 fn settle(h: &mut Headless) -> Vec<Work> {
-    for _ in 0..3 {
-        h.frame(Duration::ZERO);
-    }
+    h.frames(3);
     h.requests.borrow()[&LOCAL]
         .try_iter()
         .map(|(_, work)| work)
@@ -38,11 +36,7 @@ fn first_viewport_uses_the_configured_font_before_async_fallbacks_arrive() {
         _ => None,
     });
     assert_eq!(first, Some(expected));
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        attached(pane, session(42), 1, false),
-    ));
+    h.post_local(attached(pane, session(42), 1, false));
     let resizes = settle(&mut h).into_iter().filter_map(|work| match work {
         Work::Resize(ChannelId(1), size) => Some(size),
         _ => None,
@@ -57,7 +51,7 @@ fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
     let mut h = h.into_headless((900.0, 1100.0), rune::Env::default());
     let initial = settle(&mut h);
     for (pane, channel) in [(a, ChannelId(1)), (b, ChannelId(2))] {
-        let frame = h.rt.state.model.frame(pane).expect("measured");
+        let frame = h.model().frame(pane).expect("measured");
         assert!(
             initial.iter().any(
                 |w| matches!(w, Work::Resize(c, size) if *c == channel && *size == frame.size)
@@ -70,7 +64,7 @@ fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
         let builds = h.row_builds(Win::Main, pane);
         let other = h.row_builds(Win::Main, sibling);
         let paint = |id| &h.rt.state.paint[&(Win::Main, id)];
-        let size = h.rt.state.model.size(pane);
+        let size = h.model().size(pane);
         let before_rows: Vec<_> = (0..size.rows)
             .map(|i| paint(pane).row(usize::from(i)))
             .collect();
@@ -81,7 +75,7 @@ fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
         frame.size = size;
         frame.cursor.row = 3;
         let event = ClientEvent::Frame { channel, frame };
-        h.post(Msg::ingress(LOCAL, 1, Update::Event(event)));
+        h.post_local(Update::Event(event));
         h.frame(Duration::from_millis(16));
         assert_eq!(rendered_row(&h, pane, 3), text);
         let tree = h.rt.accessibility_tree();
@@ -190,8 +184,7 @@ fn revealing_a_detached_pane_displays_its_rows_before_the_reply() {
             .any(|w| matches!(w, Work::Detach(ChannelId(1))))
     );
     assert!(h.rt.find(&format!("grid-{pane}")).is_none());
-    h.post(Msg::Tab(Win::Main, TabCmd::Select(tab)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Tab(Win::Main, TabCmd::Select(tab)));
     assert_eq!(rendered_row(&h, pane, 2), "cached output");
     assert!(
         settle(&mut h)
@@ -242,7 +235,7 @@ fn resize_zoom_and_live_font_changes_reach_the_owning_channels() {
     let path = h.profile.path().join("terminal.toml");
     let mut h = h.into_headless((960.0, 600.0), rune::Env::default());
     settle(&mut h);
-    let layout = |h: &Headless, id| h.rt.state.model.frame(id).expect("measured");
+    let layout = |h: &Headless, id| h.model().frame(id).expect("measured");
     let old = layout(&h, left);
     h.rt.set_viewport((1120.0, 660.0), 1.0);
     let work = settle(&mut h);
@@ -347,7 +340,7 @@ fn cursor_blinks_without_rebuilding_and_hidden_cursor_still_moves_the_ime_anchor
     h.frame(BLINK);
     assert_eq!(visible(&h), painted);
     let mut frame = row_frame(8, 0, "input");
-    frame.size = h.rt.state.model.size(pane);
+    frame.size = h.model().size(pane);
     frame.cursor.visible = false;
     frame.cursor.col = 5;
     h.post(post(ClientEvent::Frame {
@@ -370,22 +363,18 @@ fn cursor_blinks_without_rebuilding_and_hidden_cursor_still_moves_the_ime_anchor
 #[test]
 fn typing_and_echo_skip_chrome_and_activity_reads() {
     let mut h = input::focused();
-    let id = h.rt.state.model.active(Win::Main).expect("focused");
+    let id = h.model().active(Win::Main).expect("focused");
     settle(&mut h);
     let builds = h.rt.stats.rebuilds;
     let rows = h.row_builds(Win::Main, id);
     input::tap(&mut h, rune::Key::Text("x".into()), rune::Mods::NONE);
     let mut frame = row_frame(7, 0, "x");
-    frame.size = h.rt.state.model.size(id);
+    frame.size = h.model().size(id);
     frame.cursor.col = 1;
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::Frame {
-            channel: ChannelId(1),
-            frame,
-        }),
-    ));
+    h.post_local(Update::Event(ClientEvent::Frame {
+        channel: ChannelId(1),
+        frame,
+    }));
     let work = settle(&mut h);
     assert!(
         work.iter()
@@ -399,16 +388,12 @@ fn typing_and_echo_skip_chrome_and_activity_reads() {
     let end = h.rt.ime_area().expect("after the echoed character");
     input::tap(&mut h, rune::Key::Left, rune::Mods::NONE);
     let mut frame = row_frame(8, 0, "x");
-    frame.size = h.rt.state.model.size(id);
+    frame.size = h.model().size(id);
     frame.rows.clear();
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::Frame {
-            channel: ChannelId(1),
-            frame,
-        }),
-    ));
+    h.post_local(Update::Event(ClientEvent::Frame {
+        channel: ChannelId(1),
+        frame,
+    }));
     settle(&mut h);
     assert!(h.rt.ime_area().expect("over the character")[0] < end[0]);
     assert_eq!(rendered_row(&h, id, 0), "x");
@@ -424,10 +409,7 @@ fn sidebar_collapse_reuses_both_terminal_regions_during_motion() {
     for expanded in [true, false] {
         h.click("toggle-sidebar");
         settle(&mut h);
-        assert_eq!(
-            h.rt.state.model.settings.appearance.sidebar_expanded,
-            expanded
-        );
+        assert_eq!(h.model().settings.appearance.sidebar_expanded, expanded);
         let counts = |h: &Headless| [a, b].map(|p| h.row_builds(Win::Main, p));
         let before = counts(&h);
         let rows = [a, b].map(|id| h.rt.state.paint[&(Win::Main, id)].row(0));

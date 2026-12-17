@@ -78,20 +78,14 @@ fn quick_terminal_accessible_hide_keeps_the_live_session() {
     let mut h = h.into_headless((800., 480.), rune::Env::new(true, 1.));
     h.rt.set_window_key(Some("quick"));
     h.rt.window_focus(true);
-    for _ in 0..3 {
-        h.frame(Duration::ZERO);
-    }
+    h.frames(3);
     let tree = h.rt.accessibility_tree();
     assert!(tree.nodes.iter().any(|(_, node)| node.author_id()
         == Some(format!("pane-{id}").as_str())
         && node.is_read_only()));
-    h.click("quick-terminal-close");
-    h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.quick.visible);
-    assert_eq!(
-        h.rt.state.model.state.pane_session(id),
-        Some((LOCAL, session(701)))
-    );
+    h.click_now("quick-terminal-close");
+    assert!(!h.model().quick.visible);
+    assert_eq!(h.layout().pane_session(id), Some((LOCAL, session(701))));
 }
 
 #[test]

@@ -149,12 +149,7 @@ use muxy_core::shortcuts::ShortcutId;
 use rune::{Key, KeyEvent, Mods, PointerButton};
 
 pub(super) fn window(h: Harness) -> Headless {
-    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
-    h.rt.window_focus(true);
-    for _ in 0..3 {
-        h.frame(Duration::ZERO);
-    }
-    h
+    h.focused_window()
 }
 
 pub(super) fn fixture<const N: usize>() -> (Harness, [TabId; N]) {
@@ -173,9 +168,7 @@ pub(super) fn fixture<const N: usize>() -> (Harness, [TabId; N]) {
 }
 
 fn order(h: &Headless) -> Vec<TabId> {
-    h.rt.state
-        .model
-        .state
+    h.layout()
         .current_project()
         .expect("home")
         .listed_tabs()
@@ -184,7 +177,7 @@ fn order(h: &Headless) -> Vec<TabId> {
 }
 
 fn middle(h: &mut Headless, id: TabId) {
-    let (x, y) = h.rt.find(&format!("tab-cell-{id}")).expect("tab");
+    let (x, y) = h.point(&format!("tab-cell-{id}"));
     h.rt.button_down(x, y, PointerButton::Middle);
     h.rt.button_up(x, y, PointerButton::Middle);
     h.frame(Duration::from_millis(350));
@@ -194,18 +187,15 @@ fn middle(h: &mut Headless, id: TabId) {
 fn closing_tabs_preserves_background_focus_then_selects_the_next_or_previous() {
     let (h, [a, b, c]) = fixture();
     let mut h = window(h);
-    let selected = |h: &Headless| h.rt.state.model.main_tab().map(|t| t.id);
-    h.click("tab-strip-new");
-    h.frame(Duration::from_millis(350));
+    let selected = |h: &Headless| h.model().main_tab().map(|t| t.id);
+    h.click_and_settle("tab-strip-new");
     let last = selected(&h).expect("new tab");
     assert_eq!(order(&h), [a, b, c, last]);
-    h.click(&format!("tab-cell-{b}"));
-    h.frame(Duration::ZERO);
+    h.click_now(&format!("tab-cell-{b}"));
     middle(&mut h, a);
     assert_eq!(selected(&h), Some(b));
     assert_eq!(order(&h), [b, c, last]);
-    h.click(&format!("close-tab-{b}"));
-    h.frame(Duration::from_millis(350));
+    h.click_and_settle(&format!("close-tab-{b}"));
     assert_eq!(selected(&h), Some(c));
     middle(&mut h, c);
     assert_eq!(selected(&h), Some(last));
@@ -217,7 +207,7 @@ fn closing_tabs_preserves_background_focus_then_selects_the_next_or_previous() {
 fn title_changes_follow_the_shown_pane_and_leave_both_grids_intact() {
     let (h, left, right) = attached_split();
     let mut h = window(h);
-    let tab = h.rt.state.model.main_tab().expect("tab").id;
+    let tab = h.visible_tab().id;
     let key = format!("tab-cell-{tab}");
     let title = |h: &Headless| {
         h.rt.accessibility_tree()
@@ -228,40 +218,30 @@ fn title_changes_follow_the_shown_pane_and_leave_both_grids_intact() {
             .expect("title")
             .to_owned()
     };
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::Metadata {
-            channel: ChannelId(1),
-            event: muxy_protocol::MetadataEvent::ForegroundProcess {
-                name: "omp".into(),
-                is_shell: false,
-            },
-        }),
-    ));
+    h.post_local(Update::Event(ClientEvent::Metadata {
+        channel: ChannelId(1),
+        event: muxy_protocol::MetadataEvent::ForegroundProcess {
+            name: "omp".into(),
+            is_shell: false,
+        },
+    }));
     for (channel, text) in [(1, "π Worker"), (2, "Tests")] {
         let event = muxy_protocol::MetadataEvent::Title(text.into());
-        h.post(Msg::ingress(
-            LOCAL,
-            1,
-            Update::Event(ClientEvent::Metadata {
-                channel: ChannelId(channel),
-                event,
-            }),
-        ));
+        h.post_local(Update::Event(ClientEvent::Metadata {
+            channel: ChannelId(channel),
+            event,
+        }));
     }
     h.frame(Duration::ZERO);
     assert_eq!(title(&h), "Tests");
-    h.post(Msg::Tab(Win::Main, TabCmd::Focus(left)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Tab(Win::Main, TabCmd::Focus(left)));
     assert_eq!(title(&h), "Worker");
     let before = [left, right].map(|p| h.row_builds(Win::Main, p));
     let regions = h.rt.retained_stats().regions_rebuilt;
-    h.post(Msg::Tab(
+    h.send(Msg::Tab(
         Win::Main,
         TabCmd::Title(tab, Some("π special".into())),
     ));
-    h.frame(Duration::ZERO);
     assert_eq!(title(&h), "π special");
     assert_eq!([left, right].map(|p| h.row_builds(Win::Main, p)), before);
     assert_eq!(h.rt.retained_stats().regions_rebuilt, regions);
@@ -278,42 +258,37 @@ fn numbered_and_reverse_navigation_reach_scrolled_tabs() {
     {
         assert!(h.rt.dispatch_action(cmd.name()));
         h.frame(Duration::ZERO);
-        assert_eq!(h.rt.state.model.main_tab().expect("number").id, ids[index]);
+        assert_eq!(h.visible_tab().id, ids[index]);
     }
     h.key(KeyEvent {
         key: Key::Tab,
         mods: Mods::CTRL | Mods::SHIFT,
     });
     h.frame(Duration::from_millis(350));
-    assert_eq!(h.rt.state.model.main_tab().expect("previous").id, ids[21]);
-    let (x, _) =
-        h.rt.find(&format!("tab-cell-{}", ids[21]))
-            .expect("visible");
+    assert_eq!(h.visible_tab().id, ids[21]);
+    let (x, _) = h.point(&format!("tab-cell-{}", ids[21]));
     assert!(x < 900.0);
-    h.key(KeyEvent {
+    h.press(KeyEvent {
         key: Key::Tab,
         mods: Mods::CTRL,
     });
-    h.frame(Duration::ZERO);
-    assert_eq!(h.rt.state.model.main_tab().expect("next").id, ids[0]);
+    assert_eq!(h.visible_tab().id, ids[0]);
     #[cfg(target_os = "macos")]
     for (key, index) in [(']', 1), ('[', 0)] {
-        h.key(KeyEvent {
+        h.press(KeyEvent {
             key: Key::Command(key),
             mods: Mods::CMD,
         });
-        h.frame(Duration::ZERO);
-        assert_eq!(h.rt.state.model.main_tab().expect("bracket").id, ids[index]);
+        assert_eq!(h.visible_tab().id, ids[index]);
     }
 }
 
 pub(super) fn choose(h: &mut Headless, tab: TabId, action: &str) {
-    let (x, y) = h.rt.find(&format!("tab-cell-{tab}")).expect("tab");
+    let (x, y) = h.point(&format!("tab-cell-{tab}"));
     h.rt.secondary_down(x, y);
     h.rt.secondary_up(x, y);
     h.frame(Duration::from_millis(350));
-    h.click(action);
-    h.frame(Duration::from_millis(350));
+    h.click_and_settle(action);
 }
 
 #[test]
@@ -324,7 +299,7 @@ fn menu_edits_its_background_tab_and_scoped_close_skips_pins() {
     h.rt.paste("build");
     h.key(Key::Enter.into());
     h.frame(Duration::from_millis(350));
-    let state = &h.rt.state.model;
+    let state = h.model();
     assert_eq!(state.main_tab().expect("active").id, c);
     assert!(
         state.state.current_project().expect("home").tabs[1]
@@ -334,7 +309,7 @@ fn menu_edits_its_background_tab_and_scoped_close_skips_pins() {
     );
     choose(&mut h, b, "reset");
     assert!(
-        h.rt.state.model.state.current_project().expect("home").tabs[1]
+        h.layout().current_project().expect("home").tabs[1]
             .custom_title
             .is_none()
     );
@@ -342,17 +317,17 @@ fn menu_edits_its_background_tab_and_scoped_close_skips_pins() {
     middle(&mut h, b);
     assert_eq!(order(&h), [b, a, c]);
     choose(&mut h, a, "new-right");
-    let added = h.rt.state.model.main_tab().expect("new right").id;
+    let added = h.visible_tab().id;
     assert_eq!(order(&h), [b, a, added, c]);
     choose(&mut h, added, "new-left");
-    let left = h.rt.state.model.main_tab().expect("new left").id;
+    let left = h.visible_tab().id;
     assert_eq!(order(&h), [b, a, left, added, c]);
     choose(&mut h, left, "right");
     assert_eq!(order(&h), [b, a, left]);
     choose(&mut h, left, "left");
     assert_eq!(order(&h), [b, left]);
     choose(&mut h, left, "new-left");
-    let a = h.rt.state.model.main_tab().expect("new anchor").id;
+    let a = h.visible_tab().id;
     choose(&mut h, a, "others");
     assert_eq!(order(&h), [b, a]);
 }
@@ -375,15 +350,14 @@ fn bulk_close_asks_once_and_cancel_preserves_all_running_sessions() {
         ));
         h.check_running();
         let mut h = window(h);
-        h.click(if confirm {
+        h.click_and_settle(if confirm {
             "tab-dialog-action-0"
         } else {
             "tab-dialog-action-1"
         });
-        h.frame(Duration::from_millis(350));
-        assert!(h.rt.state.model.close_request.is_none());
+        assert!(h.model().close_request.is_none());
         assert_eq!(order(&h).len(), if confirm { 1 } else { 4 });
-        assert_eq!(h.rt.state.model.main_tab().expect("active").id, keep);
+        assert_eq!(h.visible_tab().id, keep);
     }
 }
 
@@ -405,8 +379,8 @@ fn tab_edits_and_bulk_close_roll_back_when_saving_fails() {
 fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
     let (h, [first_tab, second]) = fixture();
     let mut h = window(h);
-    let (x, y) = h.rt.find(&format!("tab-cell-{first_tab}")).expect("first");
-    let (next, _) = h.rt.find(&format!("tab-cell-{second}")).expect("second");
+    let (x, y) = h.point(&format!("tab-cell-{first_tab}"));
+    let (next, _) = h.point(&format!("tab-cell-{second}"));
     let edge = x.midpoint(next);
     h.rt.pointer_down(x, y);
     h.frame(Duration::ZERO);
@@ -415,9 +389,7 @@ fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
         h.frame(Duration::from_millis(16));
         assert_eq!(order(&h), expected);
         assert_eq!(
-            h.rt.state.model.windows[&Win::Main]
-                .tab_drag
-                .map(|(t, _)| t),
+            h.model().windows[&Win::Main].tab_drag.map(|(t, _)| t),
             Some(first_tab)
         );
     };
@@ -430,11 +402,11 @@ fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
     step(next + 4.0, [second, first_tab]);
     h.rt.pointer_up(next + 4.0, y);
     h.frame(Duration::from_millis(350));
-    assert!(h.rt.state.model.windows[&Win::Main].tab_drag.is_none());
-    assert_eq!(h.rt.state.model.main_tab().expect("selected").id, first_tab);
+    assert!(h.model().windows[&Win::Main].tab_drag.is_none());
+    assert_eq!(h.visible_tab().id, first_tab);
     assert_eq!(
         muxy_app_core::store::load(&h.rt.state.runner.state_path).expect("saved"),
-        h.rt.state.model.state
+        h.model().state
     );
     assert!(h.rt.dispatch_action(ShortcutId::MoveTabLeft.name()));
     h.frame(Duration::from_millis(350));
@@ -445,7 +417,7 @@ fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
 fn dropping_over_its_own_terminal_or_cancelling_preserves_tab_order() {
     let (h, [first_tab, second]) = fixture();
     let mut h = window(h);
-    let (x, y) = h.rt.find(&format!("tab-cell-{second}")).expect("second");
+    let (x, y) = h.point(&format!("tab-cell-{second}"));
     h.rt.pointer_down(x, y);
     h.rt.pointer_move(x, y + 12.0);
     h.frame(Duration::from_millis(16));
@@ -454,15 +426,13 @@ fn dropping_over_its_own_terminal_or_cancelling_preserves_tab_order() {
     h.frame(Duration::from_millis(350));
     assert_eq!(order(&h), [first_tab, second]);
     assert!(
-        h.rt.state
-            .model
-            .state
+        h.layout()
             .current_project()
             .expect("home")
             .groups()
             .is_none()
     );
-    let (first, _) = h.rt.find(&format!("tab-cell-{first_tab}")).expect("first");
+    let (first, _) = h.point(&format!("tab-cell-{first_tab}"));
     h.rt.pointer_down(x, y);
     h.rt.pointer_move(first - 4.0, y);
     h.frame(Duration::from_millis(16));
@@ -470,5 +440,5 @@ fn dropping_over_its_own_terminal_or_cancelling_preserves_tab_order() {
     h.key(Key::Escape.into());
     h.frame(Duration::from_millis(350));
     assert_eq!(order(&h), [first_tab, second]);
-    assert!(h.rt.state.model.windows[&Win::Main].tab_drag.is_none());
+    assert!(h.model().windows[&Win::Main].tab_drag.is_none());
 }

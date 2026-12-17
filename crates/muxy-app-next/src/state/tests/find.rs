@@ -26,7 +26,7 @@ fn request(h: &Headless) -> SearchRequest {
 #[test]
 fn edits_ignore_old_results_and_refresh_only_after_a_delayed_reply() {
     let mut h = input::focused();
-    let pane = active(&h.rt.state.model.state);
+    let pane = active(h.layout());
     tap(&mut h, Key::Command('f'), shortcut(Id::Find));
     let mut edit = |c: &str| {
         tap(&mut h, Key::Text(c.into()), Mods::NONE);
@@ -50,16 +50,11 @@ fn edits_ignore_old_results_and_refresh_only_after_a_delayed_reply() {
         matches: vec![found(3), found(0)],
     };
     let post = |h: &mut Headless, request, result| {
-        h.post(Msg::ingress(
-            LOCAL,
-            1,
-            Update::Search {
-                pane,
-                request,
-                result,
-            },
-        ));
-        h.frame(Duration::ZERO);
+        h.send_local(Update::Search {
+            pane,
+            request,
+            result,
+        });
     };
     post(&mut h, old, Ok(reply.clone()));
     let results = |h: &mut Headless| {
@@ -108,7 +103,7 @@ fn empty_pages_continue_and_a_stale_search_restarts_once() {
 fn saved_regex_includes_visible_wide_cells_and_older_pages() {
     use muxy_ui_next::FindEvent;
     let mut h = input::focused();
-    let pane = active(&h.rt.state.model.state);
+    let pane = active(h.layout());
     let mut grid = muxy_client::RunGrid::from_saved(screen());
     let mut wide = run("界");
     wide.width = 2;
@@ -121,8 +116,7 @@ fn saved_regex_includes_visible_wide_cells_and_older_pages() {
     tap(&mut h, Key::Command('f'), shortcut(Id::Find));
     h.rt.paste("界|a[0-9]|899");
     h.post(Msg::Find(pane, FindEvent::Regex));
-    h.post(Msg::Find(pane, FindEvent::Case));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Find(pane, FindEvent::Case));
     let request = h.requests.borrow()[&LOCAL]
         .try_iter()
         .filter_map(|(_, work)| match work {
@@ -135,16 +129,11 @@ fn saved_regex_includes_visible_wide_cells_and_older_pages() {
         })
         .last()
         .expect("saved history");
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::History {
-            pane,
-            request,
-            result: Ok(rows),
-        },
-    ));
-    h.frame(Duration::ZERO);
+    h.send_local(Update::History {
+        pane,
+        request,
+        result: Ok(rows),
+    });
     let p = runtime(&mut h);
     let row = |index| {
         p.find

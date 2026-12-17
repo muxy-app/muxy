@@ -50,14 +50,11 @@ fn install() -> (Headless, OpenRequest) {
 
 fn choose(h: &mut Headless, request: &OpenRequest) {
     let mut out = vec![];
-    h.rt.state
-        .model
-        .open_link(request.clone(), [0.; 2], &mut out);
+    h.model().open_link(request.clone(), [0.; 2], &mut out);
     let Some(Effect::Background(job)) = out.pop() else {
         panic!("resolve project file")
     };
-    h.post(job());
-    h.frame(Duration::ZERO);
+    h.send(job());
     h.frame(Duration::from_millis(300));
 }
 
@@ -67,35 +64,17 @@ fn cancel_or_remember_and_reuse_a_handler_in_the_source_project() {
     let project = r.context.project;
     choose(&mut h, &r);
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert_eq!(
-        h.rt.state
-            .model
-            .state
-            .project(project)
-            .expect("project")
-            .tabs
-            .len(),
-        1
-    );
-    assert_eq!(h.rt.state.model.settings.openers.file_rules, []);
+    assert_eq!(h.layout().project(project).expect("project").tabs.len(), 1);
+    assert_eq!(h.model().settings.openers.file_rules, []);
     choose(&mut h, &r);
-    h.click("remember-file");
-    h.frame(Duration::ZERO);
+    h.click_now("remember-file");
     h.rt.paste("preview");
     tap(&mut h, Key::Enter, Mods::NONE);
-    let saved = Settings::load(&h.rt.state.runner.state_path.with_file_name("settings.toml"))
-        .expect("reload");
+    let saved = Settings::load(&h.settings_path()).expect("reload");
     assert_eq!(saved.openers.file_rules[0].opener, "preview:open");
     choose(&mut h, &r);
-    let tabs = &h
-        .rt
-        .state
-        .model
-        .state
-        .project(project)
-        .expect("source")
-        .tabs;
-    assert!(!h.rt.state.model.windows[&Win::Main].palette.is_open());
+    let tabs = &h.layout().project(project).expect("source").tabs;
+    assert!(!h.model().windows[&Win::Main].palette.is_open());
     assert_eq!(tabs.len(), 2);
     for tab in &tabs[1..] {
         let PaneContent::Webview(view) = &tab.panes[0].content else {
@@ -106,9 +85,9 @@ fn cancel_or_remember_and_reuse_a_handler_in_the_source_project() {
         assert_eq!(view.data["line"], 12);
         assert_eq!(view.data["column"], 3);
     }
-    h.rt.state.model.settings.openers.always_ask = true;
+    h.model_mut().settings.openers.always_ask = true;
     choose(&mut h, &r);
-    assert!(h.rt.state.model.windows[&Win::Main].palette.is_open());
+    assert!(h.model().windows[&Win::Main].palette.is_open());
 }
 
 #[test]
@@ -116,43 +95,30 @@ fn confirmation_rechecks_extensions_and_closed_source_panes() {
     let (mut h, r) = install();
     choose(&mut h, &r);
     h.rt.paste("preview");
-    h.post(Msg::Remember(Win::Main));
-    h.frame(Duration::ZERO);
-    h.rt.state
-        .model
+    h.send(Msg::Remember(Win::Main));
+    h.model_mut()
         .extensions
         .set_enabled("preview", false)
         .expect("disable");
     tap(&mut h, Key::Enter, Mods::NONE);
-    let s = &h.rt.state.model;
+    let s = h.model();
     assert!(
         matches!(&s.state.pane(active(&s.state)).expect("viewer").content,PaneContent::Webview(v) if v.owner=="files")
     );
     assert_eq!(s.settings.openers.file_rules, []);
-    h.rt.state
-        .model
+    h.model_mut()
         .extensions
         .set_enabled("preview", true)
         .expect("enable");
     choose(&mut h, &r);
-    h.post(Msg::Remember(Win::Main));
-    h.frame(Duration::ZERO);
-    let state = &mut h.rt.state.model.state;
+    h.send(Msg::Remember(Win::Main));
+    let state = &mut h.model_mut().state;
     let project = r.context.project;
     let tab = state.project(project).expect("source").tabs[0].id;
     state.close_tab(project, tab).expect("close");
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert_eq!(
-        h.rt.state
-            .model
-            .state
-            .project(project)
-            .expect("source")
-            .tabs
-            .len(),
-        1
-    );
-    assert_eq!(h.rt.state.model.settings.openers.file_rules, []);
+    assert_eq!(h.layout().project(project).expect("source").tabs.len(), 1);
+    assert_eq!(h.model().settings.openers.file_rules, []);
 }
 
 #[test]

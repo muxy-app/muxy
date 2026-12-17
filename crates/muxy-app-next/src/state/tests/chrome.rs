@@ -11,47 +11,34 @@ fn show(mut h: Harness) -> Headless {
             path: h.profile.path().join(id),
         })
         .into();
-    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
-    h.rt.window_focus(true);
-    for _ in 0..3 {
-        h.frame(Duration::ZERO);
-    }
-    h
-}
-
-fn click(h: &mut Headless, key: &str) {
-    h.click(key);
-    h.frame(Duration::from_millis(350));
+    h.focused_window()
 }
 
 pub(super) fn command(h: &mut Headless, id: Id) {
     let c = crate::commands::all()
         .find(|c| c.shortcut == Some(id))
         .expect("command");
-    h.post(c.message(Win::Main));
-    h.frame(Duration::ZERO);
+    h.send(c.message(Win::Main));
 }
 
 #[test]
 fn the_launcher_persists_only_explicit_choices_and_keeps_working_when_hidden() {
     let mut h = show(Harness::new(stub_boot(terminal().0)));
-    let dir =
-        h.rt.state
-            .model
-            .state
-            .current_project()
-            .expect("project")
-            .directory
-            .clone();
-    click(&mut h, "open-in-ide-primary");
+    let dir = h
+        .layout()
+        .current_project()
+        .expect("project")
+        .directory
+        .clone();
+    h.click_and_settle("open-in-ide-primary");
     assert_eq!(
         h.rt.state.runner.project_launches,
         [(dir.clone(), "Zed".into())]
     );
-    assert!(h.rt.state.model.settings.openers.project_target.is_none());
-    click(&mut h, "open-in-ide-menu");
-    click(&mut h, "Code");
-    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    assert!(h.model().settings.openers.project_target.is_none());
+    h.click_and_settle("open-in-ide-menu");
+    h.click_and_settle("Code");
+    let path = h.settings_path();
     let saved = muxy_app_core::settings::Settings::load(&path).expect("settings");
     assert_eq!(saved.openers.project_target.as_deref(), Some("Code"));
     command(&mut h, Id::ToggleTopBarButtons);
@@ -72,19 +59,14 @@ fn a_failed_preference_write_still_launches_and_missing_editors_are_forgotten() 
     }
     std::fs::create_dir(&path).expect("block");
     let mut h = show(h);
-    h.post(Msg::Launch("Code".into()));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Launch("Code".into()));
     let d = &mut h.rt.state;
     assert_eq!(d.runner.project_launches[0].1, "Code");
     assert!(d.model.settings.openers.project_target.is_none());
     assert!(d.model.problems.error.is_some());
     d.model.apps[2].path = path;
-    h.post(Msg::LaunchFailed("uninstalled".into()));
-    h.frame(Duration::ZERO);
-    assert_eq!(
-        h.rt.state.model.project_app().expect("remaining").id,
-        "Code"
-    );
+    h.send(Msg::LaunchFailed("uninstalled".into()));
+    assert_eq!(h.model().project_app().expect("remaining").id, "Code");
 }
 
 #[test]
@@ -94,14 +76,13 @@ fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
     let (mut state, pane) = terminal();
     state.apply_catalog(remote, &catalog).expect("remote");
     let mut h = show(Harness::new(remote_boot(state, vec![entry(remote)])));
-    h.post(Msg::Project(Win::Main, ProjectCmd::Select(id)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Project(Win::Main, ProjectCmd::Select(id)));
     h.post(Msg::Launch("Code".into()));
     command(&mut h, Id::OpenProjectInDefaultApp);
     assert_eq!(h.rt.state.runner.project_launches.len(), 0);
     assert!(h.rt.find("open-in-ide-menu").is_none());
     let names = |h: &Headless, id: ServerId| {
-        let s = &h.rt.state.model;
+        let s = h.model();
         let server = s.settings.server(id).map_or("Server", |e| &e.name);
         let value = format!("{server} · {}", s.server_status(id).label());
         h.rt.accessibility_tree().nodes.iter().any(|(_, n)| {
@@ -111,13 +92,13 @@ fn history_skips_failed_saves_and_changing_server_revokes_local_launches() {
     };
     assert!(names(&h, remote));
     h.rt.state.runner.fail_next_save = true;
-    click(&mut h, "nav-back");
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(id));
-    click(&mut h, "nav-back");
-    assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
+    h.click_and_settle("nav-back");
+    assert_eq!(h.layout().current_project_id(), Some(id));
+    h.click_and_settle("nav-back");
+    assert_eq!(h.model().active(Win::Main), Some(pane));
     assert!(names(&h, LOCAL));
-    click(&mut h, "nav-forward");
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(id));
+    h.click_and_settle("nav-forward");
+    assert_eq!(h.layout().current_project_id(), Some(id));
 }
 
 #[test]
@@ -156,8 +137,8 @@ fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
     });
     h.frame(Duration::ZERO);
     command(&mut h, Id::ToggleTopBarButtons);
-    click(&mut h, "toggle-rail");
-    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    h.click_and_settle("toggle-rail");
+    let path = h.settings_path();
     assert!(
         muxy_app_core::settings::Settings::load(&path)
             .expect("settings")
@@ -165,34 +146,26 @@ fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
             .rail_expanded
     );
     assert!(h.rt.find("rail:sample:notes").is_some());
-    click(&mut h, "toggle-rail");
+    h.click_and_settle("toggle-rail");
     assert!(h.rt.find("rail:sample:notes").is_none());
     assert!(h.rt.find("status:sample:info").is_some());
-    h.rt.state.model.settings.appearance.rail_enabled = false;
+    h.model_mut().settings.appearance.rail_enabled = false;
     command(&mut h, Id::ToggleStatusBar);
     assert!(h.rt.find("toggle-rail").is_none());
     assert!(h.rt.find("status:sample:info").is_none());
-    click(&mut h, "rail:sample:notes");
-    let panel =
-        h.rt.state
-            .model
-            .host
-            .views
-            .values()
-            .next()
-            .expect("opened panel");
+    h.click_and_settle("rail:sample:notes");
+    let panel = h.model().host.views.values().next().expect("opened panel");
     assert_eq!(panel.descriptor.owner, "sample");
     assert_eq!(panel.descriptor.kind, "notes");
-    click(&mut h, "rail:sample:notes");
-    assert!(h.rt.state.model.host.views.is_empty());
+    h.click_and_settle("rail:sample:notes");
+    assert!(h.model().host.views.is_empty());
     h.key(rune::KeyEvent {
         key: rune::Key::Function(8),
         mods: rune::Mods::NONE,
     });
     h.frame(Duration::from_millis(350));
     assert!(
-        h.rt.state
-            .model
+        h.model()
             .host
             .views
             .values()
@@ -262,16 +235,16 @@ fn status_exposes_the_active_folder_branch_changes_and_checks_and_rejects_late_r
             "{key} should include {value}"
         );
     }
-    click(&mut h, "git-pr-status");
-    assert!(h.rt.state.model.windows[&Win::Main].route.is_open());
+    h.click_and_settle("git-pr-status");
+    assert!(h.model().windows[&Win::Main].route.is_open());
 }
 
 #[test]
 fn server_stop_requires_confirmation_for_the_selected_server() {
     let mut h = show(ready(terminal().0, &[42]));
-    click(&mut h, "project-connection-status");
-    click(&mut h, "stop-project-server");
-    let s = &h.rt.state.model;
+    h.click_and_settle("project-connection-status");
+    h.click_and_settle("stop-project-server");
+    let s = h.model();
     assert!(!s.servers[&LOCAL].stopping);
     assert!(matches!(
         s.windows[&Win::Main].prompts.front(),
@@ -291,11 +264,10 @@ fn proxy_password_is_private_and_cancel_leaves_the_saved_profile_untouched() {
         ..Default::default()
     };
     existing.save(&path).expect("fixture");
-    h.rt.state.model.proxy = Some(existing.clone());
-    click(&mut h, "proxy-status");
-    click(&mut h, "proxy-password");
-    h.rt.paste("new-proxy-secret");
-    h.frame(Duration::ZERO);
+    h.model_mut().proxy = Some(existing.clone());
+    h.click_and_settle("proxy-status");
+    h.click_and_settle("proxy-password");
+    h.paste("new-proxy-secret");
     let secure = h.rt.accessibility_tree();
     assert!(
         !secure
@@ -305,8 +277,8 @@ fn proxy_password_is_private_and_cancel_leaves_the_saved_profile_untouched() {
     );
     h.key(rune::Key::Escape.into());
     h.frame(Duration::from_millis(350));
-    assert!(h.rt.state.model.proxy_form.is_none());
-    assert_eq!(h.rt.state.model.proxy.as_ref(), Some(&existing));
+    assert!(h.model().proxy_form.is_none());
+    assert_eq!(h.model().proxy.as_ref(), Some(&existing));
     assert_eq!(
         muxy_app_core::settings::ProxySettings::load(&path).expect("profile"),
         Some(existing)

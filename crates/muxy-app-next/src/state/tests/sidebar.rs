@@ -112,7 +112,7 @@ fn wait(h: &mut Headless, ms: u64) {
 }
 
 fn open(h: &Headless) -> bool {
-    h.rt.state.model.sidebar.peek.open()
+    h.model().sidebar.peek.open()
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn pinned_hidden_sidebar_ignores_outside_motion_and_dismisses_on_press_or_toggle
         assert!(h.rt.dispatch_action(ShortcutId::ToggleSidebar.name()));
         wait(&mut h, 400);
         assert!(open(&h));
-        assert!(h.rt.state.model.settings.appearance.sidebar_expanded);
+        assert!(h.model().settings.appearance.sidebar_expanded);
         if press {
             h.rt.pointer_down(550.0, 120.0);
             h.rt.pointer_up(550.0, 120.0);
@@ -178,18 +178,18 @@ fn filter_holds_peek_and_supports_multiple_changes_without_dismissing() {
     wait(&mut h, 350);
     h.click("server-filter");
     wait(&mut h, 350);
-    assert!(h.rt.state.model.sidebar.menu.is_open());
+    assert!(h.model().sidebar.menu.is_open());
     h.rt.pointer_move(700.0, 100.0);
     wait(&mut h, 500);
     assert!(open(&h));
     for id in [remote, LOCAL] {
         h.click(&format!("host-{id}"));
         wait(&mut h, 50);
-        assert!(!h.rt.state.model.server_shown(id));
+        assert!(!h.model().server_shown(id));
     }
-    assert!(h.rt.state.model.state.current_project().is_none());
+    assert!(h.layout().current_project().is_none());
     input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
-    assert!(!h.rt.state.model.sidebar.menu.is_open());
+    assert!(!h.model().sidebar.menu.is_open());
     h.rt.pointer_leave();
     wait(&mut h, 500);
     assert!(!open(&h));
@@ -208,27 +208,14 @@ fn accessible_project_actions_open_the_target_without_selecting_it() {
             .expect("actions")
     );
     wait(&mut h, 350);
-    assert!(h.rt.state.model.sidebar.menu.is_open());
-    assert_eq!(h.rt.state.model.state.current_project_id(), selected);
-    let count =
-        h.rt.state
-            .model
-            .state
-            .project(first)
-            .expect("target")
-            .tabs
-            .len();
+    assert!(h.model().sidebar.menu.is_open());
+    assert_eq!(h.layout().current_project_id(), selected);
+    let count = h.layout().project(first).expect("target").tabs.len();
     assert!(h.rt.accessibility_action("new-terminal", Accessible::Click, None));
     wait(&mut h, 100);
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(first));
+    assert_eq!(h.layout().current_project_id(), Some(first));
     assert_eq!(
-        h.rt.state
-            .model
-            .state
-            .project(first)
-            .expect("target")
-            .tabs
-            .len(),
+        h.layout().project(first).expect("target").tabs.len(),
         count + 1
     );
 }
@@ -241,27 +228,27 @@ fn drag_moves_a_project_without_selecting_it_and_context_targets_its_own_row() {
     let key = |id| format!("project-{id}-false");
     assert!(h.rt.find("workspace-filter").is_none());
     assert!(h.rt.find("server-filter").is_none());
-    let (x, y) = h.rt.find(&key(first)).expect("source");
-    let (_, to) = h.rt.find(&key(second)).expect("target");
+    let (x, y) = h.point(&key(first));
+    let (_, to) = h.point(&key(second));
     h.rt.pointer_move(x, y);
     h.rt.pointer_down(x, y);
     h.rt.pointer_move(x, to);
     wait(&mut h, 16);
-    assert_eq!(h.rt.state.model.sidebar.drop_target, Some(second));
+    assert_eq!(h.model().sidebar.drop_target, Some(second));
     h.rt.pointer_up(x, to);
     wait(&mut h, 300);
-    assert_eq!(h.rt.state.model.navigation_projects(), [second, first]);
-    assert_eq!(h.rt.state.model.state.current_project_id(), selected);
+    assert_eq!(h.model().navigation_projects(), [second, first]);
+    assert_eq!(h.layout().current_project_id(), selected);
     assert!(h.rt.find("workspace-filter").is_none());
     assert!(h.rt.find("server-filter").is_none());
-    let (x, y) = h.rt.find(&key(first)).expect("moved");
+    let (x, y) = h.point(&key(first));
     h.rt.secondary_down(x, y);
     h.rt.secondary_up(x, y);
     wait(&mut h, 350);
-    assert!(h.rt.state.model.sidebar.menu.is_open());
+    assert!(h.model().sidebar.menu.is_open());
     h.click("new-terminal");
     wait(&mut h, 100);
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(first));
+    assert_eq!(h.layout().current_project_id(), Some(first));
 }
 
 #[test]
@@ -357,14 +344,14 @@ fn worktree_switching_restores_tabs_and_hidden_children_survive() {
     wait(&mut h, 300);
     h.click("workspace-filter");
     wait(&mut h, 100);
-    assert!(h.rt.state.model.sidebar.menu.is_open());
+    assert!(h.model().sidebar.menu.is_open());
     input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
     wait(&mut h, 300);
     h.click(&format!("project-{parent}-false"));
     wait(&mut h, 300);
     h.click(&key(branch));
     wait(&mut h, 100);
-    let tab = |h: &Headless| h.rt.state.model.main_tab().map(|t| t.id);
+    let tab = |h: &Headless| h.model().main_tab().map(|t| t.id);
     assert_eq!(tab(&h), Some(review));
     for action in [
         ShortcutId::PreviousProject,
@@ -375,7 +362,7 @@ fn worktree_switching_restores_tabs_and_hidden_children_survive() {
         assert!(h.rt.dispatch_action(action.name()));
         wait(&mut h, 100);
         if matches!(action, ShortcutId::PreviousProject) || action == ShortcutId::PROJECTS[0] {
-            assert_eq!(h.rt.state.model.state.current_project_id(), Some(local));
+            assert_eq!(h.layout().current_project_id(), Some(local));
         } else {
             assert_eq!(tab(&h), Some(review));
         }
@@ -389,8 +376,7 @@ fn worktree_switching_restores_tabs_and_hidden_children_survive() {
     wait(&mut h, 300);
     assert!(h.rt.find(&key(branch)).is_some());
     for id in [branch, parent] {
-        h.rt.state
-            .model
+        h.model_mut()
             .state
             .set_remote_project_status(id, muxy_app_core::ProjectStatus::Missing)
             .expect("missing");
@@ -409,7 +395,7 @@ fn worktree_switching_restores_tabs_and_hidden_children_survive() {
     h.post(Msg::Sidebar(Action::Server(remote)));
     wait(&mut h, 300);
     assert!(h.rt.find(&heading).is_none());
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(local));
+    assert_eq!(h.layout().current_project_id(), Some(local));
 }
 
 #[test]
@@ -419,9 +405,7 @@ fn peek_stays_up_during_a_drag_and_closes_after_release() {
     h.rt.pointer_move(5.0, 100.0);
     wait(&mut h, 120);
     wait(&mut h, 350);
-    let (x, y) =
-        h.rt.find(&format!("project-{first}-false"))
-            .expect("project");
+    let (x, y) = h.point(&format!("project-{first}-false"));
     h.rt.pointer_move(x, y);
     h.rt.pointer_down(x, y);
     h.rt.pointer_move(550.0, 200.0);
@@ -478,21 +462,21 @@ fn hints_follow_rebindings_release_and_focus_loss() {
         .modifiers();
     h.rt.physical_input(Modifiers(held));
     wait(&mut h, 400);
-    assert_eq!(h.rt.state.model.hint(tab), None);
+    assert_eq!(h.model().hint(tab), None);
     wait(&mut h, 120);
-    assert_eq!(h.rt.state.model.hint(tab).as_deref(), Some("Y"));
+    assert_eq!(h.model().hint(tab).as_deref(), Some("Y"));
     h.rt.physical_input(Modifiers(input::shortcut(project)));
     wait(&mut h, 0);
-    assert!(h.rt.state.model.hint(project).is_some());
-    assert_eq!(h.rt.state.model.hint(tab), None);
+    assert!(h.model().hint(project).is_some());
+    assert_eq!(h.model().hint(tab), None);
     h.rt.physical_input(Modifiers(Mods::NONE));
     wait(&mut h, 0);
-    assert_eq!(h.rt.state.model.hint(project), None);
+    assert_eq!(h.model().hint(project), None);
     h.rt.physical_input(Modifiers(held));
     wait(&mut h, 100);
     h.rt.window_focus(false);
     wait(&mut h, 600);
-    assert_eq!(h.rt.state.model.hint(tab), None);
+    assert_eq!(h.model().hint(tab), None);
 }
 
 #[test]
@@ -511,7 +495,7 @@ fn hover_help_tracks_the_current_binding_and_renamed_collapsed_project() {
     let hover = |h: &mut Headless, key: &str| {
         h.rt.pointer_leave();
         wait(h, 100);
-        let (x, y) = h.rt.find(key).expect("control");
+        let (x, y) = h.point(key);
         h.rt.pointer_move(x, y);
         wait(h, 800);
         h.rt.help_tooltip()

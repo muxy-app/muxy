@@ -6,8 +6,7 @@ use super::*;
 use crate::{commands::keymap::menu_shortcut, test_support::Headless};
 
 fn press(h: &mut Headless, key: Key, mods: Mods) {
-    h.key(KeyEvent { key, mods });
-    h.frame(Duration::ZERO);
+    h.press(KeyEvent { key, mods });
 }
 
 fn shortcut(h: &mut Headless, id: Id, key: char) {
@@ -23,23 +22,14 @@ fn shortcuts_open_split_and_switch_once_in_the_app_root() {
     let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
     shortcut(&mut h, Id::NewTab, 't');
-    assert_eq!(
-        h.rt.state
-            .model
-            .state
-            .current_project()
-            .expect("project")
-            .tabs
-            .len(),
-        2
-    );
-    let next = active(&h.rt.state.model.state);
+    assert_eq!(h.layout().current_project().expect("project").tabs.len(), 2);
+    let next = active(h.layout());
     assert_ne!(first, next);
     shortcut(&mut h, Id::SplitRight, 'd');
-    assert_eq!(h.rt.state.model.main_tab().expect("split").panes.len(), 2);
-    assert_ne!(active(&h.rt.state.model.state), next);
+    assert_eq!(h.visible_tab().panes.len(), 2);
+    assert_ne!(active(h.layout()), next);
     press(&mut h, Key::Tab, Mods::CTRL);
-    assert_eq!(active(&h.rt.state.model.state), first);
+    assert_eq!(active(h.layout()), first);
 }
 
 #[test]
@@ -75,10 +65,10 @@ fn terminal_writes(toml: &str) -> Vec<Vec<u8>> {
     h.frame(Duration::ZERO);
     h.rt.window_focus(true);
     h.frame(Duration::ZERO);
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    assert!(h.context("TerminalPane"));
     press(&mut h, Key::Enter, Mods::SHIFT);
     press(&mut h, Key::Command('['), Mods::CTRL);
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(first));
+    assert_eq!(h.layout().current_project_id(), Some(first));
     h.requests.borrow()[&LOCAL]
         .try_iter()
         .filter_map(|(_, work)| match work {
@@ -136,7 +126,7 @@ fn configured_command_shortcut_opens_a_tab_with_its_startup_command() {
     let mut h = Harness::new(fake).into_headless((900.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
     press(&mut h, Key::Command('y'), Mods::CTRL | Mods::ALT);
-    let state = &h.rt.state.model.state;
+    let state = h.layout();
     assert_ne!(active(state), first);
     assert_eq!(
         state.startup_command(active(state)),

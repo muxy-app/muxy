@@ -44,24 +44,22 @@ fn agent_keys_follow_urgency_and_switch_the_correct_terminal() {
     h.frame(Duration::ZERO);
     let toggle = |h: &mut _| tap(h, Key::Command('a'), shortcut(ToggleAgentsPanel));
     toggle(&mut h);
-    assert!(h.rt.state.model.agents.popup);
+    assert!(h.model().agents.popup);
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert!(
-        !h.rt.state.model.agents.popup && h.rt.state.model.settings.appearance.agents_panel_visible
-    );
+    assert!(!h.model().agents.popup && h.model().settings.appearance.agents_panel_visible);
     toggle(&mut h);
     tap(&mut h, Key::Up, Mods::NONE);
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert_eq!(active(&h.rt.state.model.state), left);
+    assert_eq!(active(h.layout()), left);
     assert!(
         h.requests.borrow()[&LOCAL]
             .try_iter()
             .any(|(_, w)| matches!(w,Work::Input(ChannelId(1),bytes) if bytes==[7]))
     );
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    assert!(h.context("TerminalPane"));
     toggle(&mut h);
     toggle(&mut h);
-    assert!(!h.rt.state.model.settings.appearance.agents_panel_visible);
+    assert!(!h.model().settings.appearance.agents_panel_visible);
 }
 
 #[test]
@@ -71,32 +69,32 @@ fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> s
     let home = tempfile::tempdir()?;
     let logs = home.path().join(".claude/projects/demo");
     std::fs::create_dir_all(&logs)?;
-    let directory = &h.rt.state.model.state.current_project().unwrap().directory;
+    let directory = &h.layout().current_project().unwrap().directory;
     for id in 0..12 {
         let json = serde_json::json!({"type":"user","sessionId":format!("s-{id}"),"cwd":directory,"message":{"content":"review notes"}});
         let mut file = std::fs::File::create(logs.join(format!("{id}.jsonl")))?;
         std::io::Write::write_all(&mut file, format!("{json}\n").as_bytes())?;
         file.set_len(1 << 20)?;
     }
-    h.rt.state.model.agents.saved.roots = Some(Roots::from_home(home.path()));
+    h.model_mut().agents.saved.roots = Some(Roots::from_home(home.path()));
     tap(&mut h, Key::Command('s'), shortcut(ToggleAgentSessions));
-    assert_eq!(h.rt.state.model.agents.saved.listing.sessions.len(), 12);
+    assert_eq!(h.model().agents.saved.listing.sessions.len(), 12);
     tap(&mut h, Key::Tab, Mods::NONE);
-    assert!(h.rt.state.model.agents.saved.menu.is_open());
+    assert!(h.model().agents.saved.menu.is_open());
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert!(h.rt.state.model.agents.saved.picker.active().is_none());
+    assert!(h.model().agents.saved.picker.active().is_none());
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert!(h.rt.state.model.agents.saved.picker.active().is_some());
+    assert!(h.model().agents.saved.picker.active().is_some());
     tap(&mut h, Key::Escape, Mods::NONE);
     h.rt.ime(rune::Ime::Commit("review".into()));
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert_eq!(h.rt.state.model.agents.saved.picker.query(), "");
+    assert_eq!(h.model().agents.saved.picker.query(), "");
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    assert!(h.context("TerminalPane"));
     h.click("agent-session-query");
     h.rt.ime(rune::Ime::Commit("review".into()));
     tap(&mut h, Key::Down, Mods::NONE);
-    let history = &h.rt.state.model.agents.saved;
+    let history = &h.model().agents.saved;
     assert_eq!(history.picker.query(), "review");
     let scope = history.scope.clone().unwrap();
     let mut listing = history.listing.clone();
@@ -108,12 +106,11 @@ fn session_batches_preserve_keyboard_choice_and_never_publish_after_close() -> s
     };
     h.post(result());
     tap(&mut h, Key::Enter, Mods::NONE);
-    let state = &h.rt.state.model.state;
+    let state = h.layout();
     assert_eq!(state.startup_command(active(state)), command.as_deref());
     h.click("sessions-close");
-    h.post(result());
-    h.frame(Duration::ZERO);
-    let history = &h.rt.state.model.agents.saved;
+    h.send(result());
+    let history = &h.model().agents.saved;
     assert_eq!(history.listing.sessions, [] as [Session; 0]);
     Ok(())
 }
@@ -124,19 +121,19 @@ fn the_dock_replaces_live_agents_but_preserves_a_detached_panel() {
     tap(&mut h, Key::Command('a'), shortcut(ToggleAgentsPanel));
     h.click("agents-panel-move");
     h.click("toggle-agent-sessions");
-    let a = &h.rt.state.model.settings.appearance;
+    let a = &h.model().settings.appearance;
     assert!(!a.agents_panel_visible && a.agent_sessions_visible);
     h.click("bottom");
     h.click("pop-out");
     tap(&mut h, Key::Command('a'), shortcut(ToggleAgentsPanel));
-    let a = &h.rt.state.model.settings.appearance;
+    let a = &h.model().settings.appearance;
     assert!(a.agents_panel_visible && a.agent_sessions_detached && a.agent_sessions_visible);
     h.click("redock");
-    let a = &h.rt.state.model.settings.appearance;
+    let a = &h.model().settings.appearance;
     assert!(!a.agents_panel_visible && !a.agent_sessions_detached && a.agent_sessions_visible);
     h.click("float");
     h.rt.pointer_down(300., 110.);
     h.rt.pointer_up(300., 110.);
     h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.settings.appearance.agent_sessions_visible);
+    assert!(!h.model().settings.appearance.agent_sessions_visible);
 }

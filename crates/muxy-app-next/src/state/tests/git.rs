@@ -162,14 +162,13 @@ fn commit_uses_the_reviewed_branch_and_keeps_staged_only_for_next_time() {
             s.ai(id, Action::Commit, false, PROVIDERS[..1].to_vec(), out);
         }));
         h.frame(Duration::ZERO);
-        let s = &mut h.rt.state.model;
+        let s = h.model_mut();
         assert!(s.windows[&Win::Main].git.effective().include_unstaged);
         if stale {
             s.status.summary.as_mut().expect("current").branch = Some("other".into());
         }
-        h.click("placeholder-action-0");
-        h.frame(Duration::ZERO);
-        let model = &h.rt.state.model;
+        h.click_now("placeholder-action-0");
+        let model = h.model();
         assert!(!model.settings.ai.commit.include_unstaged);
         assert_eq!(model.running_ai.contains_key(&id), !stale);
     }
@@ -190,12 +189,12 @@ fn cached_worktrees_do_not_allow_creation_after_git_reports_no_repository() {
     );
     let mut h = pickers::show(h);
     command_palette::run(&mut h, "new worktree");
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
     input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
     command_palette::run(&mut h, "switch worktree");
     input::tap(&mut h, rune::Key::Down, rune::Mods::NONE);
     input::tap(&mut h, rune::Key::Enter, rune::Mods::NONE);
-    assert_ne!(h.rt.state.model.state.current_project_id(), Some(parent));
+    assert_ne!(h.layout().current_project_id(), Some(parent));
 }
 
 #[test]
@@ -215,8 +214,7 @@ fn creating_from_a_child_targets_the_parent_and_uses_the_edited_branch() {
     h.rt.paste("build");
     input::tap(&mut h, rune::Key::Tab, rune::Mods::NONE);
     h.rt.paste("-topic");
-    h.click("placeholder-action-0");
-    h.frame(Duration::ZERO);
+    h.click_now("placeholder-action-0");
     let requests = h.requests.borrow();
     let mut work = requests[&server].try_iter();
     let intent = work

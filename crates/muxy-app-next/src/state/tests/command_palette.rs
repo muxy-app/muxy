@@ -13,26 +13,25 @@ fn window(state: AppState) -> Headless {
 }
 
 fn enter(h: &mut Headless, query: &str) {
-    h.rt.paste(query);
-    h.frame(Duration::ZERO);
+    h.paste(query);
     tap(h, Key::Enter, Mods::NONE);
 }
 
 pub(super) fn run(h: &mut Headless, query: &str) {
     tap(h, Key::Command('p'), shortcut(Id::ToggleCommandPalette));
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
     enter(h, query);
 }
 
 #[test]
 fn palette_ranks_and_targets_the_active_split_and_blocks_disabled_commands() {
     let mut h = input::focused();
-    let first = active(&h.rt.state.model.state);
+    let first = active(h.layout());
     run(&mut h, "right SPLIT");
-    let second = active(&h.rt.state.model.state);
+    let second = active(h.layout());
     assert_ne!(first, second);
     let ratio = |h: &Headless| {
-        match h.rt.state.model.main_tab().expect("tab").layout {
+        match h.visible_tab().layout {
             Layout::Split { ratio, .. } => Some(ratio),
             Layout::Leaf(_) => None,
         }
@@ -45,18 +44,15 @@ fn palette_ranks_and_targets_the_active_split_and_blocks_disabled_commands() {
     assert!((ratio(&h) - initial).abs() < 1e-4);
     for (query, expected) in [("focus next pane", first), ("focus previous pane", second)] {
         run(&mut h, query);
-        assert_eq!(active(&h.rt.state.model.state), expected);
+        assert_eq!(active(h.layout()), expected);
     }
     run(&mut h, "zoom");
-    assert_eq!(
-        h.rt.state.model.main_tab().expect("tab").zoomed,
-        Some(second)
-    );
+    assert_eq!(h.visible_tab().zoomed, Some(second));
     run(&mut h, "resize pane left");
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
     assert!((ratio(&h) - initial).abs() < 1e-4);
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    assert!(h.context("TerminalPane"));
     assert!(
         !h.requests.borrow()[&LOCAL]
             .try_iter()
@@ -67,7 +63,7 @@ fn palette_ranks_and_targets_the_active_split_and_blocks_disabled_commands() {
             })
     );
     run(&mut h, "move pane to new tab");
-    let state = &h.rt.state.model.state;
+    let state = h.layout();
     assert_ne!(state.pane_tab(first), state.pane_tab(second));
     assert_eq!(active(state), second);
 }
@@ -86,40 +82,30 @@ fn project_shortcut_toggles_and_nested_escape_preserves_the_search() {
     let mut h = window(state);
     for open in [true, false] {
         tap(&mut h, Key::Command('p'), shortcut(Id::SwitchProject));
-        assert_eq!(h.rt.active_key_context().has_tag("Picker"), open);
+        assert_eq!(h.context("Picker"), open);
     }
     run(&mut h, "switch project");
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert!(h.rt.active_key_context().has_tag("Picker"));
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(b));
+    assert!(h.context("Picker"));
+    assert_eq!(h.layout().current_project_id(), Some(b));
     tap(&mut h, Key::Enter, Mods::NONE);
     enter(&mut h, &directory);
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(a));
+    assert_eq!(h.layout().current_project_id(), Some(a));
     run(&mut h, "switch workspace");
     enter(&mut h, "studio");
-    assert_eq!(
-        h.rt.state.model.state.active_workspace().map(|w| w.id),
-        Some(space)
-    );
+    assert_eq!(h.layout().active_workspace().map(|w| w.id), Some(space));
     run(&mut h, "switch workspace");
     enter(&mut h, "all projects");
-    assert!(h.rt.state.model.state.active_workspace().is_none());
+    assert!(h.layout().active_workspace().is_none());
     tap(
         &mut h,
         Key::Command('p'),
         shortcut(Id::ToggleCommandPalette),
     );
     tap(&mut h, Key::Command('p'), shortcut(Id::SwitchProject));
-    let name =
-        h.rt.state
-            .model
-            .state
-            .project(b)
-            .expect("second")
-            .name
-            .clone();
+    let name = h.layout().project(b).expect("second").name.clone();
     enter(&mut h, &name);
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(b));
+    assert_eq!(h.layout().current_project_id(), Some(b));
 }
 
 #[test]
@@ -127,13 +113,11 @@ fn palette_uses_the_active_tab_and_project_and_respects_pins() {
     let (state, first) = terminal();
     let mut h = window(state);
     run(&mut h, "new tab");
-    let second = active(&h.rt.state.model.state);
+    let second = active(h.layout());
     assert_ne!(first, second);
     run(&mut h, "move tab left");
     let order = |h: &Headless| {
-        h.rt.state
-            .model
-            .state
+        h.layout()
             .current_project()
             .expect("project")
             .tabs
@@ -141,56 +125,34 @@ fn palette_uses_the_active_tab_and_project_and_respects_pins() {
             .map(|tab| tab.id)
             .collect::<Vec<_>>()
     };
-    let state = &h.rt.state.model.state;
+    let state = h.layout();
     let expected = [second, first].map(|p| state.pane_tab(p).expect("tab"));
     assert_eq!(order(&h), expected);
     run(&mut h, "toggle tab pin");
     run(&mut h, "move tab right");
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
     tap(&mut h, Key::Escape, Mods::NONE);
     assert_eq!(order(&h), expected);
     run(&mut h, "rename tab");
     tap(&mut h, Key::Command('a'), Mods::CMD);
     enter(&mut h, "logs");
-    assert_eq!(
-        h.rt.state
-            .model
-            .main_tab()
-            .expect("active")
-            .custom_title
-            .as_deref(),
-        Some("logs")
-    );
+    assert_eq!(h.visible_tab().custom_title.as_deref(), Some("logs"));
     run(&mut h, "reset tab title");
-    assert!(
-        h.rt.state
-            .model
-            .main_tab()
-            .expect("active")
-            .custom_title
-            .is_none()
-    );
+    assert!(h.visible_tab().custom_title.is_none());
     run(&mut h, "copy project path");
     let copied = h.rt.take_copy_request();
-    let path = &h
-        .rt
-        .state
-        .model
-        .state
-        .current_project()
-        .expect("project")
-        .directory;
+    let path = &h.layout().current_project().expect("project").directory;
     assert_eq!(copied.as_deref(), Some(path.to_string_lossy().as_ref()));
-    let old = h.rt.state.model.settings.appearance.status_bar_visible;
+    let old = h.model().settings.appearance.status_bar_visible;
     run(&mut h, "toggle status bar");
-    assert_ne!(h.rt.state.model.settings.appearance.status_bar_visible, old);
-    let buttons = h.rt.state.model.settings.appearance.top_bar_buttons_visible;
+    assert_ne!(h.model().settings.appearance.status_bar_visible, old);
+    let buttons = h.model().settings.appearance.top_bar_buttons_visible;
     run(&mut h, "toggle top bar buttons");
     assert_ne!(
-        h.rt.state.model.settings.appearance.top_bar_buttons_visible,
+        h.model().settings.appearance.top_bar_buttons_visible,
         buttons
     );
-    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let path = h.settings_path();
     let saved = muxy_app_core::settings::Settings::load(&path).expect("top bar choice");
     assert_ne!(saved.appearance.top_bar_buttons_visible, buttons);
 }
@@ -261,9 +223,9 @@ fn custom_commands_match_the_script_and_launch_once() {
     let (state, first) = terminal();
     let mut h = window(state);
     let custom = CustomCommand::new("Build".into(), "echo cargo-release".into());
-    h.rt.state.model.settings.commands.push(custom.clone());
+    h.model_mut().settings.commands.push(custom.clone());
     run(&mut h, "release custom");
-    let state = &h.rt.state.model.state;
+    let state = h.layout();
     assert_ne!(active(state), first);
     assert_eq!(state.current_project().expect("project").tabs.len(), 2);
     assert_eq!(
@@ -275,20 +237,14 @@ fn custom_commands_match_the_script_and_launch_once() {
 #[test]
 fn floating_and_detached_palettes_keep_their_own_target() {
     let mut h = input::focused();
-    let pane = active(&h.rt.state.model.state);
+    let pane = active(h.layout());
     run(&mut h, "float pane");
-    assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
-    assert!(
-        h.rt.state
-            .model
-            .command_tab(Win::Main)
-            .expect("float")
-            .floating()
-    );
+    assert_eq!(h.model().active(Win::Main), Some(pane));
+    assert!(h.model().command_tab(Win::Main).expect("float").floating());
     run(&mut h, "dock floating");
-    assert_eq!(active(&h.rt.state.model.state), pane);
+    assert_eq!(active(h.layout()), pane);
     run(&mut h, "move tab to new window");
-    let id = h.rt.state.model.state.pane_window(pane).expect("detached");
+    let id = h.layout().pane_window(pane).expect("detached");
     h.rt.with_window(&id.to_string(), |w| {
         w.window_focus(true);
         w.frame(0.0);
@@ -318,8 +274,8 @@ fn floating_and_detached_palettes_keep_their_own_target() {
     })
     .expect("shared window");
     h.frame(Duration::ZERO);
-    assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
-    assert!(h.rt.state.model.state.pane_window(pane).is_none());
+    assert_eq!(h.model().active(Win::Main), Some(pane));
+    assert!(h.layout().pane_window(pane).is_none());
 }
 
 #[cfg(unix)]
@@ -428,29 +384,27 @@ fn side_buttons_and_palette_share_empty_project_float_and_agent_history() {
         h.rt.button_up(450., 300., button);
         h.frame(Duration::ZERO);
     };
-    h.post(Msg::Agent(crate::state::agents::Action::Open(key)));
-    h.frame(Duration::ZERO);
-    assert_eq!(h.rt.state.model.active(Win::Main), Some(agent));
+    h.send(Msg::Agent(crate::state::agents::Action::Open(key)));
+    assert_eq!(h.model().active(Win::Main), Some(agent));
     press(&mut h, Back);
-    assert_eq!(h.rt.state.model.active(Win::Main), Some(pane));
+    assert_eq!(h.model().active(Win::Main), Some(pane));
     run(&mut h, "navigate history forward");
-    assert_eq!(h.rt.state.model.active(Win::Main), Some(agent));
+    assert_eq!(h.model().active(Win::Main), Some(agent));
     chrome::command(&mut h, Id::FloatPane);
-    let float = h.rt.state.model.state.pane_window(agent).expect("float");
-    h.post(Msg::Project(Win::Main, ProjectCmd::Select(empty)));
-    h.frame(Duration::ZERO);
-    assert_eq!(h.rt.state.model.active(Win::Main), None);
+    let float = h.layout().pane_window(agent).expect("float");
+    h.send(Msg::Project(Win::Main, ProjectCmd::Select(empty)));
+    assert_eq!(h.model().active(Win::Main), None);
     press(&mut h, Back);
-    assert_eq!(h.rt.state.model.surface(Win::Main), Win::Tab(float));
+    assert_eq!(h.model().surface(Win::Main), Win::Tab(float));
     tap(&mut h, Key::Text("x".into()), Mods::NONE);
     press(&mut h, Forward);
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(empty));
+    assert_eq!(h.layout().current_project_id(), Some(empty));
     chrome::command(&mut h, Id::ToggleAgentsPanel);
     h.frame(Duration::from_millis(350));
-    assert!(h.rt.state.model.agents.focused);
+    assert!(h.model().agents.focused);
     tap(&mut h, Key::Escape, Mods::NONE);
     h.frame(Duration::from_millis(350));
-    assert!(!h.rt.state.model.agents.focused);
+    assert!(!h.model().agents.focused);
     run(&mut h, "navigate history back");
-    assert_eq!(h.rt.state.model.surface(Win::Main), Win::Tab(float));
+    assert_eq!(h.model().surface(Win::Main), Win::Tab(float));
 }

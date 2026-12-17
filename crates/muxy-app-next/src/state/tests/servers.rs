@@ -309,15 +309,13 @@ fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_serve
     h.rt.pointer_move(x + 2.0, y + 2.0);
     h.frame(Duration::ZERO);
     let paths = || Ok(vec!["/remote/a b".into()]);
-    h.post(Msg::Uploaded(pane, (owner.0, ChannelId(2)), paths()));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Uploaded(pane, (owner.0, ChannelId(2)), paths()));
     let receiver = h.requests.borrow_mut().remove(&id).expect("remote");
     let sent = || receiver.try_iter().map(|(_, work)| work);
     let work = sent().collect::<Vec<_>>();
     assert!(!work.iter().any(|w| matches!(w, Work::Input(..))));
     let job = |w: &&Work| matches!(w, Work::ExtensionClient(_));
     assert_eq!(work.iter().filter(job).count(), 4);
-    h.post(Msg::Uploaded(pane, owner, paths()));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Uploaded(pane, owner, paths()));
     assert!(sent().any(|w| matches!(w, Work::Input(_, bytes) if bytes == b"'/remote/a b'")));
 }

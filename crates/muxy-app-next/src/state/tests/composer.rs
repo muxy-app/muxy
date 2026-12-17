@@ -70,8 +70,7 @@ fn composer_keyboard_owns_the_draft_until_escape() {
     let (h, _, right) = attached_split();
     let mut h = splits::window(h);
     splits::key(&mut h, Id::ToggleComposer, Key::Command('i'));
-    h.rt.paste("echo composed");
-    h.frame(Duration::ZERO);
+    h.paste("echo composed");
     splits::key(&mut h, Id::ComposerSubmit, Key::Enter);
     let sent = h.requests.borrow()[&LOCAL]
         .try_iter()
@@ -83,7 +82,7 @@ fn composer_keyboard_owns_the_draft_until_escape() {
     assert_eq!(channel, ChannelId(2));
     assert!(bytes.windows(13).any(|w| w == b"echo composed") && bytes.ends_with(b"\r"));
     splits::key(&mut h, Id::ComposerClose, Key::Escape);
-    assert!(!h.rt.state.model.composer.open());
+    assert!(!h.model().composer.open());
     h.rt.update(move |_, tx| assert_eq!(tx.focused(), Some(format!("pane-{right}").as_str())));
 }
 
@@ -91,15 +90,12 @@ fn composer_keyboard_owns_the_draft_until_escape() {
 fn composer_zoom_leaves_the_active_terminal_unchanged() {
     let (h, _, right) = attached_split();
     let mut h = splits::window(h);
-    let terminal = h.rt.state.model.font_size(right);
-    let composer = h.rt.state.model.settings.composer.font_size;
+    let terminal = h.model().font_size(right);
+    let composer = h.model().settings.composer.font_size;
     splits::key(&mut h, Id::ToggleComposer, Key::Command('i'));
     splits::key(&mut h, Id::DecreaseFontSize, Key::Command('-'));
-    assert!(h.rt.state.model.settings.composer.font_size < composer);
-    assert_eq!(
-        h.rt.state.model.font_size(right).to_bits(),
-        terminal.to_bits()
-    );
+    assert!(h.model().settings.composer.font_size < composer);
+    assert_eq!(h.model().font_size(right).to_bits(), terminal.to_bits());
 }
 
 #[test]
@@ -136,23 +132,19 @@ fn composer_float_preserves_the_draft_and_blocks_workspace_clicks_until_dismisse
     let (h, _, right) = attached_split();
     let mut h = splits::window(h);
     splits::key(&mut h, Id::ToggleComposer, Key::Command('i'));
-    h.rt.paste("echo draft");
-    h.frame(Duration::ZERO);
-    h.click("composer-broadcast");
-    h.frame(Duration::ZERO);
-    assert!(h.rt.state.model.settings.composer.broadcast);
-    h.click("composer-floating");
-    h.frame(Duration::from_millis(350));
+    h.paste("echo draft");
+    h.click_now("composer-broadcast");
+    assert!(h.model().settings.composer.broadcast);
+    h.click_and_settle("composer-floating");
     h.rt.pointer_down(110., 110.);
     h.rt.pointer_up(110., 110.);
     h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.composer.open());
-    assert_eq!(h.rt.state.model.active(Win::Main), Some(right));
+    assert!(!h.model().composer.open());
+    assert_eq!(h.model().active(Win::Main), Some(right));
     splits::key(&mut h, Id::ToggleComposer, Key::Command('i'));
-    let draft =
-        h.rt.state
-            .model
-            .composer_api("composer.getDraft", &Value::Null, &mut vec![])
-            .expect("draft");
+    let draft = h
+        .model_mut()
+        .composer_api("composer.getDraft", &Value::Null, &mut vec![])
+        .expect("draft");
     assert_eq!(draft, "echo draft");
 }

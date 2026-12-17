@@ -62,13 +62,13 @@ fn unavailable_commands_explain_the_missing_backend_without_starting_work() {
 fn missing_native_shortcuts_report_the_reason() {
     let mut h = input::focused();
     for id in [Id::HideApp, Id::HideOthers] {
-        let s = &mut h.rt.state.model;
+        let s = h.model_mut();
         s.capabilities
             .set(Feature::AppHiding, Capability::Unsupported);
         s.problems.set_error(None);
         input::tap(&mut h, rune::Key::Command('h'), input::shortcut(id));
         assert_eq!(
-            h.rt.state.model.problems.error.as_deref(),
+            h.model().problems.error.as_deref(),
             Some(Feature::AppHiding.unsupported_reason().as_ref())
         );
     }
@@ -96,18 +96,16 @@ fn about_and_menu_share_update_availability_and_failure() {
             );
             if let Capability::Unavailable(reason) = &cap {
                 if menu {
-                    h.post(command(Id::CheckForUpdates));
-                    h.frame(Duration::ZERO);
+                    h.send(command(Id::CheckForUpdates));
                 } else {
                     h.click("about-update");
                 }
                 assert!(
-                    matches!(h.rt.state.model.windows[&Win::Main].prompts.front(), Some((_,Prompt::Settings(d,_))) if &d.message==reason)
+                    matches!(h.model().windows[&Win::Main].prompts.front(), Some((_,Prompt::Settings(d,_))) if &d.message==reason)
                 );
             } else {
                 h.click("settings-search");
-                h.rt.paste("version");
-                h.frame(Duration::ZERO);
+                h.paste("version");
                 assert!(
                     h.rt.find("about-version").is_some() && h.rt.find("about-update").is_none()
                 );

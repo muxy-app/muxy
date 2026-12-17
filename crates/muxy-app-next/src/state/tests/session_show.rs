@@ -38,10 +38,6 @@ impl Headless {
             "project": project.to_string(), "session": session.to_string(), "background": background
         }))
     }
-
-    fn layout(&self) -> &AppState {
-        &self.rt.state.model.state
-    }
 }
 
 #[test]
@@ -53,11 +49,10 @@ fn show_persists_one_tab_and_reselects_it_without_raising_the_window() {
     let pane = active(h.layout());
     assert_eq!(h.layout().pane_session(pane), Some((LOCAL, session(7))));
     assert_eq!(result, json!(pane.to_string()));
-    h.post(Msg::Tab(
+    h.send(Msg::Tab(
         Win::Main,
         TabCmd::Select(h.layout().pane_tab(first).expect("first tab")),
     ));
-    h.frame(Duration::ZERO);
     assert_eq!(active(h.layout()), first);
     assert_eq!(h.show(project, 7, false), Ok(result));
     assert_eq!(h.layout().project(project).expect("project").tabs.len(), 2);
@@ -80,7 +75,7 @@ fn show_reveals_the_workspace_for_new_and_existing_sessions() {
     acknowledge(&mut state);
     let mut h = listening(ready(state, &[]));
     for _ in 0..2 {
-        let state = &mut h.rt.state.model.state;
+        let state = &mut h.model_mut().state;
         state.select_project(other).expect("switch");
         state.select_workspace(Some(away)).expect("switch");
         h.show(project, 7, false).expect("show");
@@ -96,17 +91,12 @@ fn missing_session_during_attach_removes_the_new_tab() {
     let mut h = listening(h);
     h.show(project, 7, false).expect("show");
     let pane = active(h.layout());
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::AttachFailed {
-            pane,
-            session: Some(session(7)),
-            created: false,
-            error: rejected(ErrorCode::UnknownSession),
-        },
-    ));
-    h.frame(Duration::ZERO);
+    h.send_local(Update::AttachFailed {
+        pane,
+        session: Some(session(7)),
+        created: false,
+        error: rejected(ErrorCode::UnknownSession),
+    });
     assert_eq!(h.layout().project(project).expect("project").tabs, []);
 }
 
@@ -119,9 +109,8 @@ fn show_rejects_early_invalid_and_unsaved_requests() {
     catalog
         .projects
         .push(h.layout().project(project).expect("home").descriptor());
-    h.post(Msg::ingress(LOCAL, 1, Update::Connected(vec![])));
-    h.post(Msg::ingress(LOCAL, 1, Update::Catalog(Ok(catalog))));
-    h.frame(Duration::ZERO);
+    h.post_local(Update::Connected(vec![]));
+    h.send_local(Update::Catalog(Ok(catalog)));
     assert_eq!(
         h.show(ProjectId::new(), 7, false),
         Err(api::NOT_READY.into())
@@ -171,11 +160,10 @@ fn reload_changes_live_shortcuts_and_invalid_terminal_settings_keep_the_last_map
     );
     let press = |h: &mut Headless| {
         let old = active(h.layout());
-        h.key(KeyEvent {
+        h.press(KeyEvent {
             key: Key::Command('y'),
             mods: Mods::CTRL | Mods::ALT,
         });
-        h.frame(Duration::ZERO);
         assert_ne!(active(h.layout()), old);
     };
     press(&mut h);
@@ -226,7 +214,7 @@ fn browser_socket_only_publishes_saved_tabs_and_profiles() {
     let before = h.layout().clone();
     let open = json!({"split":true,"url":"one.test","profile":"Work"});
     assert!(h.call("browser.open", &open).is_err());
-    let profiles = h.rt.state.model.profiles().expect("profiles");
+    let profiles = h.model().profiles().expect("profiles");
     let work = profiles.create("Work").expect("profile");
     h.rt.state.runner.fail_next_save = true;
     assert!(h.call("browser.open", &open).is_err());
@@ -266,9 +254,9 @@ fn browser_socket_only_publishes_saved_tabs_and_profiles() {
 #[test]
 fn browser_profile_deletion_pins_the_current_default_and_protects_it() {
     let mut h = listening(ready(terminal().0, &[42]));
-    let profiles = h.rt.state.model.profiles().expect("profiles");
+    let profiles = h.model().profiles().expect("profiles");
     let work = profiles.create("Work").expect("work");
-    let default = h.rt.state.model.profile(None).expect("default").id();
+    let default = h.model().profile(None).expect("default").id();
     h.call("browser.open", &json!({"profile":"Work","url":"one.test"}))
         .expect("open");
     let pane = active(h.layout());
@@ -290,7 +278,7 @@ fn browser_profile_deletion_pins_the_current_default_and_protects_it() {
 #[test]
 fn browser_missing_project_leaves_no_page() {
     let mut h = listening(ready(terminal().0, &[42]));
-    let state = &mut h.rt.state.model.state;
+    let state = &mut h.model_mut().state;
     let dir = tempfile::tempdir().expect("tempdir");
     let project = state
         .add_project(LOCAL, dir.path().to_owned())
@@ -577,7 +565,7 @@ fn running_extension(source: &str) -> Headless {
 fn wait_extension(h: &mut Headless, done: impl Fn(&crate::state::S) -> bool) {
     for _ in 0..300 {
         h.frame(Duration::ZERO);
-        if done(&h.rt.state.model) {
+        if done(h.model()) {
             return;
         }
         thread::sleep(Duration::from_millis(5));
@@ -617,10 +605,10 @@ fn extension_background_restores_instances_and_expires_consent() {
     let status = h.call("extension.status", &name).expect("waiting");
     assert_eq!(status["waiting_prompts"], 1);
     assert!(status["log"].to_string().contains("waiting for permission"));
-    let old: Vec<_> = h.rt.state.model.host.views.keys().copied().collect();
+    let old: Vec<_> = h.model().host.views.keys().copied().collect();
     h.call("extension.reload", &name).expect("restart");
     wait_extension(&mut h, |s| s.host.views.len() == 2);
-    let views = &h.rt.state.model.host.views;
+    let views = &h.model().host.views;
     assert!(old.iter().all(|id| !views.contains_key(id)));
     for id in ["one", "two"] {
         assert!(
@@ -634,7 +622,7 @@ fn extension_background_restores_instances_and_expires_consent() {
         0
     );
     h.call("extension.disable", &name).expect("disable");
-    assert!(h.rt.state.model.host.views.is_empty());
+    assert!(h.model().host.views.is_empty());
     assert!(
         h.call("extension.run", &json!({"name":"notes","command":"new"}))
             .is_err()
@@ -645,7 +633,7 @@ fn extension_background_restores_instances_and_expires_consent() {
 fn extension_modal_protects_unsaved_input_when_outside_dismissal_is_disabled() {
     let mut h = running_extension("muxy.panels.open('note');");
     wait_extension(&mut h, |s| !s.host.views.is_empty());
-    let page = *h.rt.state.model.host.views.keys().next().expect("page");
+    let page = *h.model().host.views.keys().next().expect("page");
     for dismiss in [false, true] {
         h.rt.update(|d, _| {
             let result = invoke_page(
@@ -657,7 +645,7 @@ fn extension_modal_protects_unsaved_input_when_outside_dismissal_is_disabled() {
             assert_eq!(result["ok"], true, "{result}");
         });
         h.frame(Duration::ZERO);
-        let s = &h.rt.state.model;
+        let s = h.model();
         let modal = *s
             .host
             .views
@@ -670,7 +658,7 @@ fn extension_modal_protects_unsaved_input_when_outside_dismissal_is_disabled() {
         h.rt.pointer_down(120., 150.);
         h.rt.pointer_up(120., 150.);
         h.frame(Duration::from_millis(600));
-        assert_eq!(h.rt.state.model.host.views.contains_key(&modal), !dismiss);
+        assert_eq!(h.model().host.views.contains_key(&modal), !dismiss);
         if !dismiss {
             h.rt.update(|d, _| d.model.close_surface(modal, Value::Null, &mut vec![]));
             h.frame(Duration::ZERO);
@@ -683,7 +671,7 @@ fn extension_modal_protects_unsaved_input_when_outside_dismissal_is_disabled() {
 #[test]
 fn extension_modal_belongs_to_its_opener_and_cancels_once() {
     let mut h = running_extension("");
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let mut out = vec![];
     s.settings.appearance.agent_sessions_visible = true;
     s.panel_call(
@@ -765,7 +753,7 @@ fn invoke_page(s: &mut crate::state::S, id: PaneId, verb: &str, args: &Value) ->
 fn extension_rail_and_commands_obey_ownership_and_disable() {
     let mut h = running_extension("muxy.rail.show('create');muxy.panels.open('note');");
     wait_extension(&mut h, |s| !s.host.views.is_empty());
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let id = *s.host.views.keys().next().expect("note");
     assert_eq!(s.items.len(), 1);
     let list = invoke_page(s, id, "commands.list", &json!({}));
@@ -808,15 +796,10 @@ fn extension_rail_and_commands_obey_ownership_and_disable() {
     );
     h.call("extension.disable", &json!({"name":"notes"}))
         .expect("disable");
-    assert!(h.rt.state.model.items.is_empty());
-    assert!(
-        !h.rt.state.model.extensions.extensions["notes"]
-            .manifest
-            .rail_items[0]
-            .visible
-    );
+    assert!(h.model().items.is_empty());
+    assert!(!h.model().extensions.extensions["notes"].manifest.rail_items[0].visible);
     assert_eq!(
-        invoke_page(&mut h.rt.state.model, id, "tabs.list", &json!({}))["ok"],
+        invoke_page(h.model_mut(), id, "tabs.list", &json!({}))["ok"],
         false
     );
 }
@@ -825,7 +808,7 @@ fn extension_rail_and_commands_obey_ownership_and_disable() {
 #[test]
 fn extension_close_veto_ignores_other_pages_and_stale_answers() {
     let mut h = running_extension("");
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let mut out = vec![];
     for instance in ["one", "two"] {
         s.panel_call(
@@ -869,7 +852,7 @@ fn extension_exec_requires_valid_arguments_and_the_same_connection() {
     use crate::state::{Msg, Win, messages::Answer, update};
     let mut h = running_extension("muxy.panels.open('note');");
     wait_extension(&mut h, |s| !s.host.views.is_empty());
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let page = *s.host.views.keys().next().expect("panel");
     for args in [
         json!({"argv":[]}),
@@ -909,7 +892,7 @@ fn extension_exec_requires_valid_arguments_and_the_same_connection() {
 #[cfg(not(windows))]
 fn extension_scoped_instances_return_with_their_own_project() {
     let mut h = running_extension("");
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let first = s.state.current_project_id().expect("project");
     let mut out = vec![];
     let args = json!({"panelID":"note","options":{"scope":"project","instance":"today"}});
@@ -939,8 +922,8 @@ fn extension_settings_validate_values_and_deliver_changes() {
         "muxy.events.subscribe('settings.changed',e=>console.log('changed '+e.key));muxy.panels.open('note');",
     );
     wait_extension(&mut h, |s| !s.host.views.is_empty());
-    let page = *h.rt.state.model.host.views.keys().next().expect("note");
-    let s = &mut h.rt.state.model;
+    let page = *h.model().host.views.keys().next().expect("note");
+    let s = h.model_mut();
     assert_eq!(
         invoke_page(s, page, "settings.get", &json!({"key":"other"}))["ok"],
         false
@@ -969,7 +952,7 @@ fn extension_settings_validate_values_and_deliver_changes() {
     wait_extension(&mut h, |s| {
         s.tail("notes", 10).to_string().contains("changed greeting")
     });
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     invoke_page(s, page, "settings.reset", &json!({"key":"greeting"}));
     assert_eq!(
         invoke_page(s, page, "settings.get", &json!({"key":"greeting"}))["value"],
@@ -980,7 +963,7 @@ fn extension_settings_validate_values_and_deliver_changes() {
 #[cfg(not(windows))]
 fn panel_request(h: &mut Headless, verb: &str, args: &Value) -> Value {
     let (tx, rx) = std::sync::mpsc::channel();
-    let page = *h.rt.state.model.host.views.keys().next().expect("panel");
+    let page = *h.model().host.views.keys().next().expect("panel");
     let payload = json!({"verb":verb,"args":args}).to_string();
     crate::desktop::post(
         h.rt.state.runner.handle.as_ref().expect("runtime"),
@@ -1042,11 +1025,11 @@ fn extension_tab_and_pane_controls_preserve_ids_and_reject_invalid_targets() {
     for _ in 0..2 {
         panel_request(&mut h, "panes.zoom", &json!({"paneID":pane,"zoomed":true}));
     }
-    let project = h.rt.state.model.state.current_project().expect("project");
+    let project = h.layout().current_project().expect("project");
     assert_eq!(json!(project.tabs[0].zoomed), *pane);
     panel_request(&mut h, "projects.sort", &json!({"order":"nameDescending"}));
     assert_eq!(
-        h.rt.state.model.settings.appearance.sidebar_project_order,
+        h.model().settings.appearance.sidebar_project_order,
         muxy_app_core::settings::ProjectOrder::NameDescending
     );
 }
@@ -1080,7 +1063,7 @@ fn extension_remembered_denial_blocks_repeated_execution() {
     use crate::state::{Msg, Win, messages::Answer, update};
     let mut h = running_extension("muxy.panels.open('note');");
     wait_extension(&mut h, |s| !s.host.views.is_empty());
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let page = *s.host.views.keys().next().expect("panel");
     let (tx, rx) = std::sync::mpsc::channel();
     let args = json!({"argv":["echo","review"]});
@@ -1120,7 +1103,7 @@ fn extension_panel_updates_return_the_state_of_the_calling_instance() {
         "muxy.panels.open('note',{}, {instance:'work'});muxy.panels.open('note',{}, {instance:'personal'});",
     );
     wait_extension(&mut h, |s| s.host.views.len() == 2);
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let (&page, view) = s.host.views.first_key_value().expect("first");
     let name = view.instance.clone();
     let state = invoke_page(
@@ -1141,7 +1124,7 @@ fn extension_panel_updates_return_the_state_of_the_calling_instance() {
 #[test]
 fn composer_and_extension_panels_replace_each_other_without_losing_the_draft() {
     let mut h = running_extension("");
-    let s = &mut h.rt.state.model;
+    let s = h.model_mut();
     let mut out = vec![];
     s.settings.composer.presentation = muxy_app_core::settings::ComposerPresentation::Panel;
     s.settings.composer.clear_on_close = false;
@@ -1185,12 +1168,10 @@ fn extension_panel_drag_restores_only_the_unnamed_frame() {
         "maxSize":{"width":230,"height":180},"clickThrough":true,"chrome":"none",
         "dragRegions":[{"x":30,"y":30,"width":60,"height":20}]}),
     );
-    let page = *h.rt.state.model.host.views.keys().next().expect("page");
+    let page = *h.model().host.views.keys().next().expect("page");
     let mut drag = |key: &str, dx, dy| {
         h.frame(Duration::from_millis(350));
-        let (x, y) =
-            h.rt.find(&format!("extension-{page}-{key}"))
-                .expect("drag target");
+        let (x, y) = h.point(&format!("extension-{page}-{key}"));
         h.rt.pointer_down(x, y);
         h.frame(Duration::ZERO);
         h.rt.pointer_move(x + dx, y + dy);
@@ -1201,13 +1182,13 @@ fn extension_panel_drag_restores_only_the_unnamed_frame() {
     drag("drag-0", 40., 30.);
     drag("-1-0", -90., 0.);
     drag("1-1", 100., 100.);
-    let state = &mut h.rt.state.model;
+    let state = h.model_mut();
     let frame = state.panel_state(page).expect("state")["frame"].clone();
     assert_eq!(frame, json!({"x":90.,"y":110.,"width":230.,"height":180.}));
     state.host.views.remove(&page);
     open(&mut h, json!({}));
     open(&mut h, json!({"instance":"another"}));
-    let model = &h.rt.state.model;
+    let model = h.model();
     for (&id, v) in &model.host.views {
         assert_eq!(
             model.panel_state(id).expect("state")["frame"] == frame,

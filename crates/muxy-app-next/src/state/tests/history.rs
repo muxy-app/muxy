@@ -241,7 +241,7 @@ fn prompt_navigation_crosses_pages_and_output_excludes_the_prompt() {
 #[test]
 fn page_keys_jump_immediately_and_output_only_follows_when_enabled() {
     let (mut h, id, ..) = with_history(0);
-    let size = h.rt.state.model.size(id);
+    let size = h.model().size(id);
     let mods = if cfg!(target_os = "macos") {
         Mods::CMD
     } else {
@@ -261,18 +261,13 @@ fn page_keys_jump_immediately_and_output_only_follows_when_enabled() {
     let before = isolation::rendered_row(&h, id, 0);
     assert_eq!(before, (900 - size.rows).to_string());
     for follow in [false, true] {
-        h.rt.state.model.terminal.options.scroll_on_output = follow;
+        h.model_mut().terminal.options.scroll_on_output = follow;
         let mut frame = row_frame(u64::from(follow) + 1, 0, "new output");
         frame.size = size;
-        h.post(Msg::ingress(
-            LOCAL,
-            1,
-            Update::Event(ClientEvent::Frame {
-                channel: ChannelId(1),
-                frame,
-            }),
-        ));
-        h.frame(Duration::ZERO);
+        h.send_local(Update::Event(ClientEvent::Frame {
+            channel: ChannelId(1),
+            frame,
+        }));
         assert_eq!(
             isolation::rendered_row(&h, id, 0),
             if follow { "new output" } else { &before }
@@ -308,7 +303,7 @@ fn reattach_respects_resize_and_follow_preference_even_for_identical_rows() {
 
 pub(super) fn with_history(next: u64) -> (crate::test_support::Headless, PaneId, f32, f32, f32) {
     let mut h = input::focused();
-    let id = active(&h.rt.state.model.state);
+    let id = active(h.layout());
     let (x, y) = input::grid_origin(&h);
     let runtime = input::runtime(&mut h);
     let frame = runtime.viewport.expect("viewport");
@@ -336,7 +331,7 @@ fn trackpad_and_momentum_follow_pixel_deltas_and_reuse_shifted_rows() {
         WheelEvent,
     };
     let (mut h, id, x, y, ch) = with_history(0);
-    h.rt.state.model.terminal.options.scroll_precision = 2.0;
+    h.model_mut().terminal.options.scroll_precision = 2.0;
     let mut previous = None;
     for (phase, momentum, rows, expected) in [
         (Began, false, 0.25, 0.5),
@@ -377,19 +372,14 @@ fn fractional_motion_debounces_then_catches_up_to_live_output() {
     for _ in 0..3 {
         h.rt.wheel_xy(x + 20.0, y + 20.0, 0.0, ch / 4.0);
         h.frame(Duration::from_millis(95));
-        assert!(h.rt.state.model.scrolled(id));
+        assert!(h.model().scrolled(id));
     }
     let mut frame = row_frame(2, 0, "fresh");
-    frame.size = h.rt.state.model.size(id);
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::Frame {
-            channel: ChannelId(1),
-            frame,
-        }),
-    ));
-    h.frame(Duration::ZERO);
+    frame.size = h.model().size(id);
+    h.send_local(Update::Event(ClientEvent::Frame {
+        channel: ChannelId(1),
+        frame,
+    }));
     assert_eq!(isolation::rendered_row(&h, id, 0), "899");
     h.frame(Duration::from_millis(210));
     assert_eq!(isolation::rendered_row(&h, id, 0), "fresh");
@@ -398,7 +388,7 @@ fn fractional_motion_debounces_then_catches_up_to_live_output() {
 #[test]
 fn mouse_notches_ease_to_scaled_target_and_typing_obeys_follow_preference() {
     let (mut h, id, x, y, _) = with_history(0);
-    h.rt.state.model.terminal.options.scroll_discrete = 4.0;
+    h.model_mut().terminal.options.scroll_discrete = 4.0;
     let tick = rune::WheelEvent::new(0.0, 12.0)
         .ticks(Some(1.0))
         .notch(true)
@@ -413,9 +403,9 @@ fn mouse_notches_ease_to_scaled_target_and_typing_obeys_follow_preference() {
     h.frame(Duration::from_millis(150));
     assert_eq!(input::runtime(&mut h).scroll.offset, 8.0);
     for follow in [false, true] {
-        h.rt.state.model.terminal.options.scroll_on_keystroke = follow;
+        h.model_mut().terminal.options.scroll_on_keystroke = follow;
         input::tap(&mut h, Key::Text("x".into()), Mods::NONE);
-        assert_eq!(h.rt.state.model.scrolled(id), !follow);
+        assert_eq!(h.model().scrolled(id), !follow);
     }
     h.rt.wheel_event(tick.ticks(Some(100.0)));
     h.frame(Duration::ZERO);
@@ -428,13 +418,13 @@ fn mouse_notches_ease_to_scaled_target_and_typing_obeys_follow_preference() {
         input::shortcut(muxy_core::shortcuts::ShortcutId::ScrollToBottom),
     );
     h.frame(Duration::from_millis(150));
-    assert!(!h.rt.state.model.scrolled(id));
+    assert!(!h.model().scrolled(id));
 }
 
 #[test]
 fn thumb_drag_captures_outside_the_pane_and_pages_beyond_loaded_rows() {
     let (mut h, id, left, top, _) = with_history(42);
-    let f = h.rt.state.model.frame(id).expect("frame");
+    let f = h.model().frame(id).expect("frame");
     let x = left + f.width - 5.0;
     let bottom = top + f.height - 4.0;
     h.rt.pointer_move(x, bottom);
@@ -453,7 +443,7 @@ fn thumb_drag_captures_outside_the_pane_and_pages_beyond_loaded_rows() {
     h.rt.pointer_move(x, bottom + 80.0);
     h.rt.pointer_up(x, bottom + 80.0);
     h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.scrolled(id));
+    assert!(!h.model().scrolled(id));
     h.rt.pointer_move(x, top + 30.0);
     h.frame(Duration::ZERO);
     h.rt.pointer_down(x, top + 30.0);
@@ -465,10 +455,10 @@ fn thumb_drag_captures_outside_the_pane_and_pages_beyond_loaded_rows() {
 #[test]
 fn scrollbar_leaves_pointer_input_alone_without_history_or_a_connection() {
     let (mut h, id, ..) = with_history(0);
-    let frame = h.rt.state.model.frame(id).expect("frame");
+    let frame = h.model().frame(id).expect("frame");
     let edge = [frame.width - 4.0, 30.0];
     let captures = |h: &mut crate::test_support::Headless| {
-        h.rt.state.model.scrollbar_input(
+        h.model_mut().scrollbar_input(
             id,
             super::super::mouse::Pointer::Hover(0.0),
             edge,
@@ -500,7 +490,7 @@ fn scrollbar_leaves_pointer_input_alone_without_history_or_a_connection() {
 #[test]
 fn alternate_scroll_bypasses_the_thumb_and_shift_reads_history_locally() {
     let (mut h, id, left, top, ch) = with_history(0);
-    let f = h.rt.state.model.frame(id).expect("frame");
+    let f = h.model().frame(id).expect("frame");
     let (x, y) = (left + f.width - 4.0, top + 30.0);
     let mut term = muxy_terminal::Terminal::new(f.size, 0).expect("terminal");
     term.feed(b"\x1b[?1049h\x1b[?1h");
@@ -509,26 +499,26 @@ fn alternate_scroll_bypasses_the_thumb_and_shift_reads_history_locally() {
     h.rt.pointer_down(x, y);
     h.rt.pointer_up(x, y);
     h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.scrolled(id));
+    assert!(!h.model().scrolled(id));
     let wheel = rune::WheelEvent::new(0.0, ch).precise(true).at(x, y);
     h.rt.wheel_event(wheel.mods(Mods::SHIFT));
     h.frame(Duration::ZERO);
-    assert!(h.rt.state.model.scrolled(id));
+    assert!(h.model().scrolled(id));
     assert_eq!(input::encoded(&h, &mut term), b"");
     h.rt.wheel_event(wheel);
     h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.scrolled(id));
+    assert!(!h.model().scrolled(id));
     assert_eq!(input::encoded(&h, &mut term), b"\x1bOA\x1bOA\x1bOA");
 }
 
 #[test]
 fn live_animation_preserves_outgoing_order_caps_lag_and_drops_stale_rows() {
     let mut h = input::focused();
-    let id = active(&h.rt.state.model.state);
-    let size = h.rt.state.model.size(id);
+    let id = active(h.layout());
+    let size = h.model().size(id);
     let show =
         |h: &mut crate::test_support::Headless, first: u16, total: Option<u64>, prompt: bool| {
-            let post = |event| h.post(Msg::ingress(LOCAL, 1, Update::Event(event)));
+            let post = |event| h.post_local(Update::Event(event));
             let channel = ChannelId(1);
             if let Some(total_rows) = total {
                 post(ClientEvent::Metadata {
@@ -553,7 +543,7 @@ fn live_animation_preserves_outgoing_order_caps_lag_and_drops_stale_rows() {
         };
     assert_eq!(show(&mut h, 1, None, false), "1");
     assert_eq!(show(&mut h, 2, Some(1), false), "2");
-    h.rt.state.model.terminal.options.output_scroll_animation = true;
+    h.model_mut().terminal.options.output_scroll_animation = true;
     assert_eq!(show(&mut h, 0, None, false), "0");
     assert_eq!(show(&mut h, 0, Some(1), false), "0");
     assert!(!h.rt.state.paint[&(Win::Main, id)].sliding());
@@ -578,16 +568,14 @@ fn live_animation_preserves_outgoing_order_caps_lag_and_drops_stale_rows() {
     assert_eq!(isolation::rendered_row(&h, id, 0), "101");
     assert_eq!(show(&mut h, 102, Some(0), false), "102");
     assert_eq!(show(&mut h, 103, Some(500), false), "103");
-    h.rt.state
-        .model
+    h.model_mut()
         .servers
         .get_mut(&LOCAL)
         .expect("local")
         .agents
         .insert(session(42));
     assert_eq!(show(&mut h, 104, Some(501), false), "104");
-    h.rt.state
-        .model
+    h.model_mut()
         .servers
         .get_mut(&LOCAL)
         .expect("local")
@@ -611,7 +599,7 @@ fn horizontal_swipe_cycles_once_across_tabs_but_diagonal_scrolls() {
     };
     let (mut h, first, x, y, _) = with_history(0);
     let wheel = |h: &mut crate::test_support::Headless, dx, dy, phase, momentum, time, enabled| {
-        h.rt.state.model.terminal.options.swipe_switches_tabs = enabled;
+        h.model_mut().terminal.options.swipe_switches_tabs = enabled;
         h.rt.wheel_event(
             WheelEvent::new(dx, dy)
                 .precise(true)
@@ -621,16 +609,14 @@ fn horizontal_swipe_cycles_once_across_tabs_but_diagonal_scrolls() {
                 .at(x + 30.0, y + 30.0),
         );
         h.frame(Duration::from_millis(16));
-        active(&h.rt.state.model.state)
+        active(h.layout())
     };
     assert_eq!(wheel(&mut h, -120.0, 0.0, Began, false, 0.0, false), first);
     assert_eq!(wheel(&mut h, -110.0, 80.0, Began, false, 0.1, true), first);
     assert!(input::runtime(&mut h).scroll.offset > 0.0);
-    h.post(Msg::Tab(Win::Main, TabCmd::New));
-    h.frame(Duration::ZERO);
-    let second = active(&h.rt.state.model.state);
-    h.post(Msg::Tab(Win::Main, TabCmd::Cycle(false)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Tab(Win::Main, TabCmd::New));
+    let second = active(h.layout());
+    h.send(Msg::Tab(Win::Main, TabCmd::Cycle(false)));
     assert_eq!(wheel(&mut h, -70.0, 0.0, Began, false, 0.2, true), first);
     assert_eq!(wheel(&mut h, -30.0, 0.0, Moved, false, 0.3, true), second);
     assert_eq!(wheel(&mut h, -150.0, 0.0, Began, true, 0.4, true), second);

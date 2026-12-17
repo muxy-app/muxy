@@ -26,12 +26,8 @@ fn with_bindings(config: &str) -> Headless {
         attachment.server_input = true;
     }
     h.local(reply);
-    let mut h = h.into_headless((900.0, 600.0), Env::default());
-    h.rt.window_focus(true);
-    for _ in 0..3 {
-        h.frame(Duration::ZERO);
-    }
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    let h = h.focused_window();
+    assert!(h.context("TerminalPane"));
     writes(&h);
     h
 }
@@ -70,8 +66,7 @@ pub(super) fn shortcut(id: ShortcutId) -> Mods {
 }
 
 pub(super) fn tap(h: &mut Headless, key: Key, mods: Mods) {
-    h.key(event(key.clone(), mods));
-    h.frame(Duration::ZERO);
+    h.press(event(key.clone(), mods));
     h.rt.key_up(event(key, mods));
     h.frame(Duration::ZERO);
 }
@@ -80,14 +75,14 @@ pub(super) fn tap(h: &mut Headless, key: Key, mods: Mods) {
 fn composition_suppresses_bindings_and_keys_until_cancelled() {
     let mut h = with_bindings("keybindings = ['ctrl+y=text:override']");
     let mods = shortcut(ShortcutId::NewTab);
-    let pane = active(&h.rt.state.model.state);
+    let pane = active(h.layout());
     h.rt.ime(Ime::Preedit("に".into(), None, vec![]));
     tap(&mut h, Key::Command('y'), Mods::CTRL);
     tap(&mut h, Key::Command('t'), mods);
     tap(&mut h, Key::Left, Mods::CMD);
     tap(&mut h, Key::Up, Mods::NONE);
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert_eq!(active(&h.rt.state.model.state), pane);
+    assert_eq!(active(h.layout()), pane);
     h.rt.ime(Ime::Preedit(String::new(), None, vec![]));
     h.rt.finish_composition();
     h.frame(Duration::ZERO);
@@ -127,11 +122,7 @@ fn hidden_cursor_anchors_the_active_clause_only_in_the_focused_pane() {
             frame,
         },
     );
-    let mut h = h.into_headless((900.0, 600.0), Env::default());
-    h.rt.window_focus(true);
-    for _ in 0..3 {
-        h.frame(Duration::ZERO);
-    }
+    let mut h = h.focused_window();
     let anchor = |h: &Headless| h.rt.ime_area().expect("IME anchor")[0];
     let start = anchor(&h);
     let text = "😀日本語";
@@ -150,8 +141,7 @@ fn hidden_cursor_anchors_the_active_clause_only_in_the_focused_pane() {
     h.rt.ime(Ime::Preedit(text.into(), Some((4, 10)), vec![]));
     h.frame(Duration::ZERO);
     assert_eq!(h.rt.ime_area().map(|r| r[0]), Some(clause));
-    h.post(Msg::Tab(Win::Main, TabCmd::Focus(left)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Tab(Win::Main, TabCmd::Focus(left)));
     h.frame(Duration::ZERO);
     assert!(anchor(&h) < start);
     h.rt.ime(Ime::Preedit(String::new(), None, vec![]));
@@ -175,7 +165,7 @@ fn shortcuts_never_reach_the_shell_but_control_c_does() {
     assert_eq!(bytes, b"\x03");
     let mods = shortcut(ShortcutId::NewTab);
     tap(&mut h, Key::Command('t'), mods);
-    let state = &h.rt.state.model.state;
+    let state = h.layout();
     assert_eq!(state.current_project().expect("project").tabs.len(), 2);
     let sent = writes(&h);
     assert!(matches!(
@@ -280,7 +270,7 @@ fn focus_uses_live_server_modes_and_advertised_legacy_modes() {
 }
 
 pub(super) fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
-    let model = &mut h.rt.state.model;
+    let model = h.model_mut();
     model
         .pane_runtime
         .get_mut(&active(&model.state))
@@ -290,12 +280,7 @@ pub(super) fn runtime(h: &mut Headless) -> &mut super::super::PaneRuntime {
 pub(super) fn modes(h: &mut Headless, modes: InputModes) {
     let channel = ChannelId(1);
     let event = MetadataEvent::InputModes(modes);
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::Metadata { channel, event }),
-    ));
-    h.frame(Duration::ZERO);
+    h.send_local(Update::Event(ClientEvent::Metadata { channel, event }));
 }
 
 #[test]
@@ -347,7 +332,7 @@ fn option_sides_distinguish_meta_from_layout_text() {
         (True, [true, true]),
         (False, [false, false]),
     ] {
-        h.rt.state.model.terminal.macos_option_as_alt = mode;
+        h.model_mut().terminal.macos_option_as_alt = mode;
         for (modifier, alt) in [AltLeft, AltRight].into_iter().zip(sides) {
             let side = |pressed| Key::Modifier { modifier, pressed };
             h.key(event(side(true), Mods::ALT));
@@ -356,8 +341,7 @@ fn option_sides_distinguish_meta_from_layout_text() {
                 Code::KeyB,
                 Some('b'),
             );
-            h.key(event(side(false), Mods::NONE));
-            h.frame(Duration::ZERO);
+            h.press(event(side(false), Mods::NONE));
             let mut sent = keys(writes(&h));
             assert_eq!(sent.len(), 1);
             let bytes = term.encode_key(sent.remove(0)).expect("Option-B");
@@ -464,7 +448,7 @@ fn clipboard_paste_preserves_boundaries_and_uses_live_bracketing() {
 #[test]
 fn drops_quote_for_the_foreground_shell_or_refuse_unsafe_paths() {
     let mut h = focused();
-    let pane = active(&h.rt.state.model.state);
+    let pane = active(h.layout());
     let at = h.rt.find(&format!("pane-{pane}"));
     let path = if cfg!(windows) {
         r"C:\Temp\a b"
@@ -504,7 +488,7 @@ pub(super) fn encoded(h: &Headless, term: &mut Terminal) -> Vec<u8> {
 }
 
 pub(super) fn grid_origin(h: &Headless) -> (f32, f32) {
-    let key = format!("grid-{}", active(&h.rt.state.model.state));
+    let key = format!("grid-{}", active(h.layout()));
     let nodes = h.rt.elements();
     let grid = nodes
         .iter()
@@ -605,8 +589,7 @@ fn listed(h: &mut Headless, items: &[(&str, bool)]) {
             is_directory,
         })
         .collect();
-    h.post(Msg::Listed(h.rt.state.model.paths.request, Ok(entries)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Listed(h.model().paths.request, Ok(entries)));
 }
 
 #[test]
@@ -617,10 +600,10 @@ fn insert_path_navigates_rebases_and_remembers_only_successful_choices() {
         is_shell: true,
     });
     browse(&mut h);
-    let load = h.rt.state.model.paths.request;
+    let load = h.model().paths.request;
     listed(&mut h, &[("docs", true), ("notes", false)]);
     tap(&mut h, Key::Tab, Mods::NONE);
-    assert_ne!(h.rt.state.model.paths.request, load);
+    assert_ne!(h.model().paths.request, load);
     listed(&mut h, &[("guide", false)]);
     tap(&mut h, Key::Backspace, Mods::NONE);
     h.post(Msg::Listed(load, Err("stale".into())));
@@ -631,7 +614,7 @@ fn insert_path_navigates_rebases_and_remembers_only_successful_choices() {
     assert!(
         matches!(&writes(&h)[..],[Work::TerminalInput(_,TerminalInput::Paste(v))] if v==b"docs/")
     );
-    h.rt.state.model.settings.panes.insert_path_recents = false;
+    h.model_mut().settings.panes.insert_path_recents = false;
     browse(&mut h);
     listed(&mut h, &[("my file.txt", false)]);
     runtime(&mut h).directory = Some("/other".into());
@@ -639,13 +622,13 @@ fn insert_path_navigates_rebases_and_remembers_only_successful_choices() {
     assert!(
         matches!(&writes(&h)[..],[Work::TerminalInput(_,TerminalInput::Paste(v))] if v==b"'/tmp/my file.txt'")
     );
-    assert_eq!(h.rt.state.model.state.recent_paths(LOCAL), ["/tmp/docs"]);
+    assert_eq!(h.layout().recent_paths(LOCAL), ["/tmp/docs"]);
 }
 
 #[test]
 fn insert_path_refuses_unsafe_input_cancels_and_rejects_late_answers() {
     let mut h = focused();
-    let id = active(&h.rt.state.model.state);
+    let id = active(h.layout());
     runtime(&mut h).process = Some(ForegroundProcess {
         name: "ssh".into(),
         is_shell: false,
@@ -653,27 +636,21 @@ fn insert_path_refuses_unsafe_input_cancels_and_rejects_late_answers() {
     browse(&mut h);
     listed(&mut h, &[("my file", false)]);
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert!(h.rt.state.model.paths.picker.status.is_some());
+    assert!(h.model().paths.picker.status.is_some());
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert!(!h.rt.state.model.browsing(id));
+    assert!(!h.model().browsing(id));
     browse(&mut h);
-    assert!(h.rt.state.model.browsing(id));
+    assert!(h.model().browsing(id));
     browse(&mut h);
-    assert!(!h.rt.state.model.browsing(id));
+    assert!(!h.model().browsing(id));
     browse(&mut h);
-    let request = h.rt.state.model.paths.request;
-    h.post(Msg::Listed(request, Err("denied".into())));
-    h.frame(Duration::ZERO);
-    assert!(h.rt.state.model.paths.picker.active().is_none());
+    let request = h.model().paths.request;
+    h.send(Msg::Listed(request, Err("denied".into())));
+    assert!(h.model().paths.picker.active().is_none());
     listed(&mut h, &[("README", false)]);
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::Disconnected),
-    ));
-    h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.browsing(id));
-    assert!(writes(&h).is_empty() && h.rt.state.model.state.recent_paths(LOCAL).is_empty());
+    h.send_local(Update::Event(ClientEvent::Disconnected));
+    assert!(!h.model().browsing(id));
+    assert!(writes(&h).is_empty() && h.layout().recent_paths(LOCAL).is_empty());
 }
 
 #[test]

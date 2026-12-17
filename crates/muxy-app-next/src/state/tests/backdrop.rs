@@ -13,7 +13,7 @@ fn window(mut h: Harness, peek: bool, opacity: Option<f32>) -> Headless {
 }
 
 fn drag(h: &mut Headless, key: &str, x: f32, y: f32) {
-    let (from_x, from_y) = h.rt.find(key).expect("drag source");
+    let (from_x, from_y) = h.point(key);
     h.rt.pointer_down(from_x, from_y);
     h.frame(Duration::ZERO);
     h.rt.pointer_move(x, y);
@@ -38,11 +38,11 @@ fn workspace_motion(mut sample: impl FnMut(&mut Headless, &str)) {
     assert!(h.rt.find("stop-project-server").is_none());
     h.post(Msg::Tab(Win::Main, TabCmd::Split(id, Right)));
     sample(&mut h, "split");
-    let other = active(&h.rt.state.model.state);
+    let other = active(h.layout());
     assert_ne!(other, id);
     h.post(Msg::Session(Win::Main, Close(other)));
     sample(&mut h, "close split");
-    assert_eq!(active(&h.rt.state.model.state), id);
+    assert_eq!(active(h.layout()), id);
 
     let (h, first, _) = attached_split();
     let mut h = window(h, true, None);
@@ -50,12 +50,12 @@ fn workspace_motion(mut sample: impl FnMut(&mut Headless, &str)) {
     h.frame(Duration::ZERO);
     h.frame(Duration::from_millis(110));
     sample(&mut h, "peek");
-    assert!(h.rt.state.model.sidebar.peek.open());
+    assert!(h.model().sidebar.peek.open());
     h.rt.pointer_leave();
     h.frame(Duration::ZERO);
     h.frame(Duration::from_millis(310));
     sample(&mut h, "unpeek");
-    assert!(!h.rt.state.model.sidebar.peek.open());
+    assert!(!h.model().sidebar.peek.open());
     drag(&mut h, &format!("header-handle-{first}"), 650.0, 300.0);
     sample(&mut h, "pane drag");
     assert!(h.rt.find("drop-mark").is_some());
@@ -66,12 +66,10 @@ fn workspace_motion(mut sample: impl FnMut(&mut Headless, &str)) {
 
     let (h, [first_tab, second_tab]) = tabs::fixture();
     let mut h = window(h, false, None);
-    let (x, y) =
-        h.rt.find(&format!("tab-cell-{second_tab}"))
-            .expect("second");
+    let (x, y) = h.point(&format!("tab-cell-{second_tab}"));
     drag(&mut h, &format!("tab-cell-{first_tab}"), x + 4.0, y);
     sample(&mut h, "reorder");
-    assert!(h.rt.state.model.windows[&Win::Main].tab_drag.is_some());
+    assert!(h.model().windows[&Win::Main].tab_drag.is_some());
     h.rt.pointer_up(x + 4.0, y);
     sample(&mut h, "settle");
     drag(&mut h, &format!("tab-cell-{second_tab}"), 890.0, 300.0);
@@ -80,9 +78,7 @@ fn workspace_motion(mut sample: impl FnMut(&mut Headless, &str)) {
     h.rt.pointer_up(890.0, 300.0);
     sample(&mut h, "tab drop");
     assert!(
-        h.rt.state
-            .model
-            .state
+        h.layout()
             .current_project()
             .expect("home")
             .groups()

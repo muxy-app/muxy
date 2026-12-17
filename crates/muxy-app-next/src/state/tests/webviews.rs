@@ -6,7 +6,7 @@ use rune::{Env, Key, Mods};
 
 fn show(s: AppState) -> Headless {
     let mut h = ready(s, &[42]).into_headless((960.0, 620.0), Env::default());
-    h.rt.state.model.settings.browser.home_page = "https://example.test/".into();
+    h.model_mut().settings.browser.home_page = "https://example.test/".into();
     h.rt.window_focus(true);
     settle(&mut h);
     h
@@ -30,8 +30,8 @@ fn hiding_retains_the_slot_and_only_a_persisted_close_releases_it() {
     let mut h = show(state);
     chrome::command(&mut h, Id::NewBrowserTab);
     settle(&mut h);
-    let id = active(&h.rt.state.model.state);
-    let second = h.rt.state.model.state.pane_tab(id).expect("browser");
+    let id = active(h.layout());
+    let second = h.layout().pane_tab(id).expect("browser");
     let slot = h.rt.native_views()[0].view_id;
     tab(&mut h, TabCmd::Select(first));
     assert_eq!(h.rt.native_views().len(), 0);
@@ -42,7 +42,7 @@ fn hiding_retains_the_slot_and_only_a_persisted_close_releases_it() {
     tab(&mut h, TabCmd::Close(second));
     assert_eq!(h.rt.state.pages.slot(id), Some(slot));
     tab(&mut h, TabCmd::Close(second));
-    assert!(h.rt.state.model.state.pane(id).is_none());
+    assert!(h.layout().pane(id).is_none());
     assert!(h.rt.state.pages.slot(id).is_none());
     assert_eq!(h.rt.native_views().len(), 0);
 }
@@ -57,10 +57,8 @@ fn resize_and_zoom_keep_the_page_in_its_split() {
     let draw = &h.rt.native_views()[0];
     let slot = draw.view_id;
     let before = draw.rect;
-    let tab_id = h.rt.state.model.state.pane_tab(id).expect("tab");
-    let (x, y) =
-        h.rt.find(&format!("divider-tab-{tab_id}-[]"))
-            .expect("divider");
+    let tab_id = h.layout().pane_tab(id).expect("tab");
+    let (x, y) = h.point(&format!("divider-tab-{tab_id}-[]"));
     h.rt.pointer_down(x, y);
     h.rt.pointer_move(x + 50.0, y);
     h.frame(Duration::ZERO);
@@ -81,7 +79,7 @@ fn server_popover_cuts_out_its_controls_and_a_modal_hides_the_page() {
     let slot = h.rt.native_views()[0].view_id;
     h.click("project-connection-status");
     settle(&mut h);
-    let (x, y) = h.rt.find("close-server").expect("popover");
+    let (x, y) = h.point("close-server");
     let draw = &h.rt.native_views()[0];
     assert!(draw.inert);
     assert!(
@@ -118,13 +116,8 @@ fn overlapping_menu_and_popover_both_cut_through_the_page() {
         .find(|r| r.is_opaque())
         .expect("popover")
         .rect;
-    let id = h.rt.state.model.main_tab().expect("tab").id;
-    let ui =
-        h.rt.state
-            .model
-            .windows
-            .get_mut(&Win::Main)
-            .expect("window");
+    let id = h.visible_tab().id;
+    let ui = h.model_mut().windows.get_mut(&Win::Main).expect("window");
     ui.menu_tab = Some(id);
     ui.tab_menu.open(Some(rune::PointerPress {
         x: pop[0],
@@ -161,14 +154,14 @@ fn a_page_moves_to_the_detached_window_and_back_without_replacement() {
     let mut h = show(terminal().0);
     chrome::command(&mut h, Id::NewBrowserTab);
     settle(&mut h);
-    let id = active(&h.rt.state.model.state);
+    let id = active(h.layout());
     let slot = h.rt.native_views()[0].view_id;
-    let browser = h.rt.state.model.main_tab().expect("browser").id;
+    let browser = h.visible_tab().id;
     tab(
         &mut h,
         TabCmd::Drop(Moving::Tab(browser), Destination::Window(None)),
     );
-    let window = h.rt.state.model.state.pane_window(id).expect("detached");
+    let window = h.layout().pane_window(id).expect("detached");
     assert_eq!(h.rt.native_views().len(), 0);
     h.rt.with_window(&window.to_string(), |w| {
         w.frame(0.);
@@ -188,7 +181,7 @@ fn browser_title_and_redirect_follow_only_the_current_page() {
     let mut h = show(terminal().0);
     chrome::command(&mut h, Id::NewBrowserTab);
     settle(&mut h);
-    let id = active(&h.rt.state.model.state);
+    let id = active(h.layout());
     let d = &mut h.rt.state;
     let mut emit = |e| super::super::webview::simulate(d, id, e);
     let url = "https://example.test/redirect";
@@ -211,7 +204,7 @@ fn address_shortcut_replaces_the_current_url() {
     let mut h = show(terminal().0);
     chrome::command(&mut h, Id::NewBrowserTab);
     settle(&mut h);
-    let id = active(&h.rt.state.model.state);
+    let id = active(h.layout());
     chrome::command(&mut h, Id::BrowserFocusAddress);
     settle(&mut h);
     h.rt.paste("127.0.0.1:8765/next.html");
@@ -219,13 +212,7 @@ fn address_shortcut_replaces_the_current_url() {
     input::tap(&mut h, Key::Enter, Mods::NONE);
     settle(&mut h);
     assert_eq!(
-        h.rt.state
-            .model
-            .state
-            .browser(id)
-            .expect("tab")
-            .url
-            .as_deref(),
+        h.layout().browser(id).expect("tab").url.as_deref(),
         Some("http://127.0.0.1:8765/next.html")
     );
 }

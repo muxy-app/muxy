@@ -19,24 +19,23 @@ fn window(show: bool) -> Headless {
     h
 }
 fn step(h: &Headless) -> Option<Step> {
-    h.rt.state.model.tour.as_ref().map(|t| t.step)
+    h.model().tour.as_ref().map(|t| t.step)
 }
 fn click(h: &mut Headless, key: &str) {
     h.frame(Duration::from_secs(1));
-    h.click(key);
-    h.frame(Duration::ZERO);
+    h.click_now(key);
 }
 #[test]
 fn launch_skip_and_replay_preserve_the_active_terminal() {
     let mut h = window(true);
-    let pane = active(&h.rt.state.model.state);
+    let pane = active(h.layout());
     assert_eq!(step(&h), Some(Welcome));
     h.rt.pointer_down(5., 40.);
     h.rt.pointer_up(5., 40.);
     tap(&mut h, Key::Command('t'), shortcut(Id::NewTab));
-    assert_eq!(pane, active(&h.rt.state.model.state));
+    assert_eq!(pane, active(h.layout()));
     click(&mut h, "onboarding-next");
-    let (skip, top) = h.rt.find("onboarding-skip").expect("skip");
+    let (skip, top) = h.point("onboarding-skip");
     for (x, y, drag) in [
         (25., 240., true),
         (200., 300., true),
@@ -53,7 +52,7 @@ fn launch_skip_and_replay_preserve_the_active_terminal() {
         h.rt.pointer_up(x + 20., y + 40.);
     }
     assert_eq!(step(&h), Some(Server));
-    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let path = h.settings_path();
     let completed = || {
         muxy_app_core::settings::Appearance::load(&path)
             .expect("profile")
@@ -62,10 +61,7 @@ fn launch_skip_and_replay_preserve_the_active_terminal() {
     assert!(!completed());
     click(&mut h, "onboarding-skip");
     assert!(completed() && step(&h).is_none());
-    assert_eq!(
-        h.rt.state.model.windows[&Win::Main].focused_pane(),
-        Some(pane)
-    );
+    assert_eq!(h.model().windows[&Win::Main].focused_pane(), Some(pane));
     let mut h = window(false);
     assert_eq!(step(&h), None);
     command_palette::run(&mut h, "onboarding");
@@ -88,9 +84,9 @@ fn closing_the_project_picker_restores_tour_keys() {
     }
     assert_eq!(step(&h), Some(Projects));
     click(&mut h, "onboarding-add-project");
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert!(h.rt.active_key_context().has_tag("Onboarding"));
+    assert!(h.context("Onboarding"));
     tap(&mut h, Key::Left, Mods::NONE);
     assert_eq!(step(&h), Some(Server));
 }
@@ -286,7 +282,7 @@ fn quit_shortcut_preserves_an_unfinished_tour() {
     let mut h = window(true);
     tap(&mut h, Key::Right, Mods::NONE);
     tap(&mut h, Key::Command('q'), shortcut(Id::Quit));
-    let model = &h.rt.state.model;
+    let model = h.model();
     assert!(matches!(model.quitting, crate::state::Quitting::Preserve));
     assert!(!model.settings.appearance.onboarding_completed);
 }
@@ -329,7 +325,7 @@ fn clients_only_withdraws_uncopied_links_including_late_replies() {
 fn reply(h: &mut Headless, update: Update) {
     h.post(Msg::ingress(
         LOCAL,
-        h.rt.state.model.servers[&LOCAL].generation,
+        h.model().servers[&LOCAL].generation,
         update,
     ));
     h.frame(Duration::from_millis(350));
@@ -379,17 +375,17 @@ fn clients_keeps_a_visible_code_across_split_focus_and_withdraws_it_when_hidden(
             click(&mut h, "settings-search");
             h.rt.paste("theme");
         } else {
-            let pane = active(&h.rt.state.model.state);
+            let pane = active(h.layout());
             h.post(Msg::Tab(Win::Main, TabCmd::Split(pane, Right)));
             h.frame(Duration::from_millis(350));
-            assert_ne!(active(&h.rt.state.model.state), pane);
-            assert!(h.rt.state.model.local_settings.link.is_some());
+            assert_ne!(active(h.layout()), pane);
+            assert!(h.model().local_settings.link.is_some());
             assert!(!work(&h).iter().any(|w| matches!(w, Work::CancelPairing)));
             h.post(Msg::Tab(Win::Main, TabCmd::New));
         }
         h.frame(Duration::from_millis(350));
         assert!(work(&h).iter().any(|w| matches!(w, Work::CancelPairing)));
-        assert!(h.rt.state.model.local_settings.link.is_none());
+        assert!(h.model().local_settings.link.is_none());
     }
 }
 
@@ -399,8 +395,7 @@ fn a_client_refresh_preserves_the_port_draft_and_invalid_ports_never_reach_the_s
     let draft = |h: &mut Headless, port| {
         click(h, "clients-port");
         tap(h, Key::Command('a'), shortcut(Id::TextInputSelectAll));
-        h.rt.paste(port);
-        h.frame(Duration::ZERO);
+        h.paste(port);
     };
     draft(&mut h, "80");
     tap(&mut h, Key::Enter, Mods::NONE);
@@ -415,7 +410,7 @@ fn a_client_refresh_preserves_the_port_draft_and_invalid_ports_never_reach_the_s
         &mut h,
         Update::Event(ClientEvent::RemoteAccessChanged { revision: 2 }),
     );
-    assert_eq!(h.rt.state.model.local_settings.busy, Some("clients"));
+    assert_eq!(h.model().local_settings.busy, Some("clients"));
     reply(&mut h, Update::RemoteAccess(Ok(clients(true, 0))));
     tap(&mut h, Key::Enter, Mods::NONE);
     assert!(

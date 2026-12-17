@@ -17,15 +17,10 @@ pub(super) fn show(h: &mut Headless, seq: u64, lines: &[&str]) {
     if seq == 2 {
         frame.rows[0].runs[0].style.bold = true;
     }
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::Frame {
-            channel: ChannelId(1),
-            frame,
-        }),
-    ));
-    h.frame(Duration::ZERO);
+    h.send_local(Update::Event(ClientEvent::Frame {
+        channel: ChannelId(1),
+        frame,
+    }));
 }
 
 fn fixture() -> (Headless, f32, f32, f32, f32) {
@@ -50,7 +45,7 @@ fn words_follow_current_settings_in_both_directions_and_triple_click_takes_the_l
         ("_", "a_b", "a_b/c_d e-"),
         ("", "b", "b/c_d e-"),
     ] {
-        h.rt.state.model.terminal.options.selection_word_chars = chars.into();
+        h.model_mut().terminal.options.selection_word_chars = chars.into();
         for (a, b) in [(2.0, 9.0), (9.0, 2.0)] {
             let (start, end) = (x + a * cw, x + b * cw);
             h.rt.pointer_down(start, y);
@@ -83,8 +78,8 @@ fn words_follow_current_settings_in_both_directions_and_triple_click_takes_the_l
 #[test]
 fn block_shift_and_clear_preferences_are_independent() {
     let (mut h, x, y, cw, ch) = fixture();
-    h.rt.state.model.settings.clipboard.copy_on_select = true;
-    h.rt.state.model.terminal.options.selection_clear_on_copy = true;
+    h.model_mut().settings.clipboard.copy_on_select = true;
+    h.model_mut().terminal.options.selection_clear_on_copy = true;
     h.rt.physical_input(PhysicalInput::Modifiers(Mods::ALT));
     h.rt.pointer_down(x + 5.0 * cw, y + ch);
     h.rt.pointer_move(x + cw, y);
@@ -93,7 +88,7 @@ fn block_shift_and_clear_preferences_are_independent() {
     assert_eq!(h.rt.take_copy_request().as_deref(), Some("_b/c\necon"));
     assert_eq!(copy(&mut h).as_deref(), Some("_b/c\necon"));
     assert!(runtime(&mut h).selection.is_none());
-    let opts = &mut h.rt.state.model.terminal.options;
+    let opts = &mut h.model_mut().terminal.options;
     opts.copy_on_select = Some(false);
     opts.selection_clear_on_copy = false;
     h.rt.physical_input(PhysicalInput::Modifiers(Mods::NONE));
@@ -106,7 +101,7 @@ fn block_shift_and_clear_preferences_are_independent() {
     assert!(h.rt.take_copy_request().is_none());
     tap(&mut h, Key::Text("x".into()), Mods::NONE);
     assert_eq!(copy(&mut h).as_deref(), Some("a_b/c_d e-f\nsecond"));
-    h.rt.state.model.terminal.options.selection_clear_on_typing = true;
+    h.model_mut().terminal.options.selection_clear_on_typing = true;
     tap(&mut h, Key::Text("x".into()), Mods::NONE);
     assert!(copy(&mut h).is_none());
 }
@@ -155,16 +150,11 @@ fn edge_drag_pages_extends_after_reply_and_keeps_history_down_to_the_screen() {
     }
     let request = runtime(&mut h).scroll.pending.expect("page");
     assert_eq!(request.before, muxy_protocol::HistoryCursor(42));
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::History {
-            pane: id,
-            request,
-            result: Ok(history::page(200, 500, 0)),
-        },
-    ));
-    h.frame(Duration::ZERO);
+    h.send_local(Update::History {
+        pane: id,
+        request,
+        result: Ok(history::page(200, 500, 0)),
+    });
     assert_eq!(runtime(&mut h).selection.expect("extended").head.row, -205);
     h.frame(tick);
     assert_eq!(runtime(&mut h).selection.expect("extended").head.row, -210);
@@ -209,26 +199,26 @@ fn blur_cancels_edge_drag_and_release_rearms_fractional_settling_unless_text_cha
     h.frame(Duration::ZERO);
     h.rt.window_focus(false);
     h.frame(wait);
-    assert!(!h.rt.state.model.scrolled(id));
+    assert!(!h.model().scrolled(id));
     assert!(runtime(&mut h).drag.is_none());
     h.rt.window_focus(true);
     h.frame(Duration::ZERO);
     for changed in [false, true] {
         h.rt.wheel_xy(x, y + ch, 0.0, ch / 4.0);
         h.frame(Duration::ZERO);
-        assert!(h.rt.state.model.scrolled(id), "wheel {changed}");
+        assert!(h.model().scrolled(id), "wheel {changed}");
         h.rt.pointer_down(x, y + ch * 0.5);
         h.frame(Duration::ZERO);
         assert!(runtime(&mut h).drag.is_some(), "down {changed}");
         h.frame(wait);
-        assert!(h.rt.state.model.scrolled(id));
+        assert!(h.model().scrolled(id));
         h.rt.pointer_up(end, y + ch * 0.5);
         h.frame(Duration::ZERO);
         if changed {
             show(&mut h, 2, &["other"]);
         }
         h.frame(wait);
-        assert_eq!(h.rt.state.model.scrolled(id), changed);
+        assert_eq!(h.model().scrolled(id), changed);
         assert_eq!(copy(&mut h).as_deref(), Some("alpha"));
     }
 }
@@ -253,8 +243,7 @@ fn output_uses_the_cursor_or_clicked_prompt_and_excludes_commands() {
     h.rt.secondary_down(x, y);
     h.rt.secondary_up(x, y);
     h.frame(Duration::from_millis(350));
-    h.click(Id::SelectCommandOutput.name());
-    h.frame(Duration::ZERO);
+    h.click_now(Id::SelectCommandOutput.name());
     assert_eq!(runtime(&mut h).selected_text().as_deref(), Some("one"));
 }
 
@@ -272,18 +261,13 @@ fn copy_output_waits_for_the_prompt_in_older_history() {
     h.frame(Duration::from_millis(300));
     let mut page = history::page(200, 500, 7);
     page.prompts = vec![498];
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::History {
-            pane: id,
-            request,
-            result: Ok(page),
-        },
-    ));
-    h.frame(Duration::ZERO);
+    h.send_local(Update::History {
+        pane: id,
+        request,
+        result: Ok(page),
+    });
     h.frame(Duration::from_millis(300));
-    h.rt.state.model.terminal.options.selection_clear_on_copy = true;
+    h.model_mut().terminal.options.selection_clear_on_copy = true;
     assert_eq!(
         copy(&mut h).as_deref(),
         Some(
@@ -295,7 +279,7 @@ fn copy_output_waits_for_the_prompt_in_older_history() {
         )
     );
     h.frame(Duration::from_millis(300));
-    assert!(!h.rt.state.model.scrolled(id));
+    assert!(!h.model().scrolled(id));
 }
 
 #[test]
@@ -305,22 +289,17 @@ fn only_live_bounded_clipboard_writes_bypass_copy_preferences() {
         if !live {
             runtime(&mut h).freeze();
         }
-        h.rt.state.model.terminal.options.copy_on_select = Some(enabled);
+        h.model_mut().terminal.options.copy_on_select = Some(enabled);
         for text in [
             "remote".to_owned(),
             String::new(),
             "x".repeat(muxy_protocol::MAX_CLIPBOARD_TEXT + 1),
         ] {
             let expected = (live && text == "remote").then_some("remote");
-            h.post(Msg::ingress(
-                LOCAL,
-                1,
-                Update::Event(ClientEvent::Metadata {
-                    channel: ChannelId(1),
-                    event: muxy_protocol::MetadataEvent::ClipboardWrite(text),
-                }),
-            ));
-            h.frame(Duration::ZERO);
+            h.send_local(Update::Event(ClientEvent::Metadata {
+                channel: ChannelId(1),
+                event: muxy_protocol::MetadataEvent::ClipboardWrite(text),
+            }));
             assert_eq!(h.rt.take_copy_request().as_deref(), expected);
         }
     }

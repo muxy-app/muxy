@@ -28,18 +28,16 @@ fn setup() -> (Harness, ProjectId, PathBuf) {
 }
 
 fn query(h: &mut Headless, text: &str) {
-    h.rt.paste(text);
-    h.frame(Duration::ZERO);
+    h.paste(text);
 }
 
 fn search(h: &mut Headless) {
-    h.post(Msg::Timer(TimerKey::Folders(Win::Main)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Timer(TimerKey::Folders(Win::Main)));
 }
 
 fn submit(h: &mut Headless, mods: Mods) {
     tap(h, Key::Enter, mods);
-    assert!(!h.rt.state.model.windows[&Win::Main].palette.is_open());
+    assert!(!h.model().windows[&Win::Main].palette.is_open());
 }
 
 fn saved(h: &Headless) -> AppState {
@@ -64,7 +62,7 @@ fn saved_targets_win_before_and_after_search_and_reopening_paths_reuses_the_proj
     query(&mut h, "Needle");
     search(&mut h);
     tap(&mut h, Key::Enter, Mods::ALT);
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
     submit(&mut h, Mods::NONE);
     assert_eq!(
         saved(&h).current_project().expect("prioritized").directory,
@@ -148,22 +146,20 @@ fn switching_picker_shortcuts_does_not_send_keys_to_the_terminal() {
     open(&mut h, Id::ToggleCommandPalette);
     query(&mut h, "new tab in project");
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
     tap(&mut h, Key::Command('o'), input::shortcut(Id::AddProject));
     let out = update(
-        &mut h.rt.state.model,
+        h.model_mut(),
         Msg::Project(Win::Main, ProjectCmd::PickFolder),
     );
-    assert!(out.iter().any(|e|matches!(e,Effect::Pick(_,Picker::Project,Some(root)) if Some(root.clone())==h.rt.state.model.state.server_home_directory(LOCAL))));
-    h.post(Msg::Picked(Win::Main, Picker::Project, Ok(None)));
-    h.frame(Duration::ZERO);
+    assert!(out.iter().any(|e|matches!(e,Effect::Pick(_,Picker::Project,Some(root)) if Some(root.clone())==h.layout().server_home_directory(LOCAL))));
+    h.send(Msg::Picked(Win::Main, Picker::Project, Ok(None)));
     let path = directory();
-    h.post(Msg::Picked(
+    h.send(Msg::Picked(
         Win::Main,
         Picker::Project,
         Ok(Some(path.clone())),
     ));
-    h.frame(Duration::ZERO);
     assert_eq!(saved(&h).current_project().expect("picked").directory, path);
     assert!(
         !h.requests.borrow()[&LOCAL]
@@ -182,12 +178,11 @@ fn switching_picker_shortcuts_does_not_send_keys_to_the_terminal() {
 
 fn answer(h: &mut Headless, confirm: bool) {
     h.frame(Duration::from_millis(300));
-    h.click(if confirm {
+    h.click_and_settle(if confirm {
         "tab-dialog-action-0"
     } else {
         "tab-dialog-action-1"
     });
-    h.frame(Duration::from_millis(350));
 }
 
 #[test]
@@ -201,7 +196,7 @@ fn missing_paths_require_project_creation_and_explicit_consent() {
         open(&mut h, Id::NewTabInProject);
         query(&mut h, &invalid.display().to_string());
         tap(&mut h, Key::Enter, Mods::NONE);
-        assert!(h.rt.state.model.windows[&Win::Main].prompts.is_empty());
+        assert!(h.model().windows[&Win::Main].prompts.is_empty());
         tap(&mut h, Key::Escape, Mods::NONE);
     }
     open(&mut h, Id::AddProject);
@@ -209,7 +204,7 @@ fn missing_paths_require_project_creation_and_explicit_consent() {
     tap(&mut h, Key::Enter, Mods::NONE);
     answer(&mut h, false);
     assert!(!path.exists());
-    assert_eq!(h.rt.state.model.state.projects().len(), 2);
+    assert_eq!(h.layout().projects().len(), 2);
     tap(&mut h, Key::Enter, Mods::NONE);
     answer(&mut h, true);
     assert!(path.is_dir());
@@ -225,14 +220,12 @@ fn browsing_by_click_and_back_keeps_confirmation_separate_and_rolls_back_failed_
     open(&mut h, Id::NewTabInProject);
     query(&mut h, &format!("{}/", folder.display()));
     h.frame(Duration::from_millis(300));
-    h.click("command-palette-option-path-1");
-    h.frame(Duration::ZERO);
-    let before = h.rt.state.model.state.clone();
+    h.click_now("command-palette-option-path-1");
+    let before = h.layout().clone();
     tap(&mut h, Key::Left, Mods::ALT);
-    assert_eq!(h.rt.state.model.state, before);
+    assert_eq!(h.model().state, before);
     h.frame(Duration::from_millis(300));
-    h.click(Id::PopoverSecondaryConfirm.name());
-    h.frame(Duration::ZERO);
+    h.click_now(Id::PopoverSecondaryConfirm.name());
     assert_eq!(
         saved(&h).current_project().expect("folder").directory,
         folder
@@ -244,8 +237,8 @@ fn browsing_by_click_and_back_keeps_confirmation_separate_and_rolls_back_failed_
         h.rt.state.runner.fail_next_save = true;
         submit(&mut h, Mods::NONE);
         assert_eq!(saved(&h), before);
-        assert_eq!(h.rt.state.model.state, before);
-        assert!(h.rt.state.model.problems.error.is_some());
+        assert_eq!(h.model().state, before);
+        assert!(h.model().problems.error.is_some());
     }
 }
 
@@ -282,7 +275,7 @@ fn remote_paths_use_server_checks_and_create_only_after_approval() {
         .expect("command");
     let mut h = show(h);
     let browse = |h: &mut Headless| {
-        let effects = update(&mut h.rt.state.model, cmd.message(Win::Main));
+        let effects = update(h.model_mut(), cmd.message(Win::Main));
         let token = effects
             .into_iter()
             .find_map(|e| {
@@ -302,8 +295,7 @@ fn remote_paths_use_server_checks_and_create_only_after_approval() {
             Box::new(FolderReply::Connected(Ok(remote.clone()))),
         ));
         h.frame(Duration::from_millis(300));
-        h.click("command-palette-query");
-        h.frame(Duration::ZERO);
+        h.click_now("command-palette-query");
     };
     browse(&mut h);
     query(&mut h, "~/existing");
@@ -320,7 +312,7 @@ fn remote_paths_use_server_checks_and_create_only_after_approval() {
     browse(&mut h);
     query(&mut h, "~/missing");
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert!(h.rt.state.model.windows[&Win::Main].prompts.is_empty());
+    assert!(h.model().windows[&Win::Main].prompts.is_empty());
     tap(&mut h, Key::Escape, Mods::NONE);
     browse(&mut h);
     query(&mut h, "~/missing");
@@ -342,13 +334,10 @@ fn replacing_a_search_rejects_late_results_and_escape_restores_the_terminal() {
     let root = directory();
     let old = root.join("stale");
     std::fs::create_dir(&old).expect("folder");
-    h.rt.state.model.settings.projects.search_root = Some(root);
+    h.model_mut().settings.projects.search_root = Some(root);
     open(&mut h, Id::AddProject);
     query(&mut h, "stale");
-    let effects = update(
-        &mut h.rt.state.model,
-        Msg::Timer(TimerKey::Folders(Win::Main)),
-    );
+    let effects = update(h.model_mut(), Msg::Timer(TimerKey::Folders(Win::Main)));
     let late = effects
         .into_iter()
         .find_map(|e| {
@@ -360,21 +349,12 @@ fn replacing_a_search_rejects_late_results_and_escape_restores_the_terminal() {
         })
         .expect("search");
     query(&mut h, "-replaced");
-    h.post(late);
-    h.frame(Duration::ZERO);
+    h.send(late);
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert!(h.rt.active_key_context().has_tag("Picker"));
-    assert!(
-        !h.rt
-            .state
-            .model
-            .state
-            .projects()
-            .iter()
-            .any(|p| p.directory == old)
-    );
+    assert!(h.context("Picker"));
+    assert!(!h.layout().projects().iter().any(|p| p.directory == old));
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    assert!(h.context("TerminalPane"));
 }
 
 #[test]
@@ -392,7 +372,7 @@ fn disconnected_project_browses_locally_and_remote_host_actions_keep_their_serve
     query(&mut h, "dev@box");
     submit(&mut h, Mods::NONE);
     assert!(
-        matches!(h.rt.state.model.pending_remote,Some(crate::state::RemoteIntent::NewTab(owner)) if owner==id)
+        matches!(h.model().pending_remote,Some(crate::state::RemoteIntent::NewTab(owner)) if owner==id)
     );
     open(&mut h, Id::NewTabInProject);
     query(&mut h, "dev@box");

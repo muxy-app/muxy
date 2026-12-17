@@ -61,23 +61,20 @@ fn password_connect_redacts_input_and_cancels_the_pending_tab() {
     let mut h = show(remote_boot(terminal().0, vec![remote]));
     h.post(Msg::Tab(Win::Main, TabCmd::Home(id, None)));
     h.frame(Duration::from_millis(350));
-    h.key(Enter.into());
-    h.frame(Duration::ZERO);
-    assert!(h.rt.state.model.windows[&Win::Main].modal());
+    h.press(Enter.into());
+    assert!(h.model().windows[&Win::Main].modal());
     h.key(Escape.into());
     h.frame(Duration::from_millis(350));
-    assert!(h.rt.state.model.pending_remote.is_none());
-    assert!(h.rt.state.model.servers[&id].password_needed);
+    assert!(h.model().pending_remote.is_none());
+    assert!(h.model().servers[&id].password_needed);
     h.post(Msg::Server(ServerCmd::Connect(id)));
     h.frame(Duration::from_millis(350));
-    h.rt.paste("temporary-secret");
-    h.frame(Duration::ZERO);
+    h.paste("temporary-secret");
     let tree = h.rt.accessibility_tree();
     let mut values = tree.nodes.iter().filter_map(|(_, n)| n.value());
     assert!(!values.any(|v| v.contains("temporary-secret")));
-    h.key(Enter.into());
-    h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.servers[&id].password_needed);
+    h.press(Enter.into());
+    assert!(!h.model().servers[&id].password_needed);
     assert_eq!(connects(&h, id), 1);
 }
 
@@ -96,14 +93,13 @@ fn adding_a_custom_target_from_the_tour_connects_once_and_returns_to_the_tour() 
         h.click(key);
     }
     let command = "swiftvm ssh 'my vm'";
-    h.rt.paste(command);
-    h.frame(Duration::ZERO);
+    h.paste(command);
     h.click("server-save");
     h.frame(Duration::from_secs(1));
-    let entry = &h.rt.state.model.settings.servers[0];
+    let entry = &h.model().settings.servers[0];
     assert_eq!(entry.ssh_command.as_deref(), Some(command));
     assert_eq!(connects(&h, entry.id), 1);
-    assert!(h.rt.active_key_context().has_tag("Onboarding"));
+    assert!(h.context("Onboarding"));
 }
 
 #[test]
@@ -203,7 +199,7 @@ fn settings_selection_never_extends_a_popover_forget_to_other_servers() {
         h.click(key);
         h.frame(wait);
     }
-    let ids = h.rt.state.model.sidebar.selection.clone();
+    let ids = h.model().sidebar.selection.clone();
     assert_eq!(ids, [remote, other]);
     h.post(Msg::Remote(Move(ids, "Work".into())));
     h.frame(wait);
@@ -216,18 +212,18 @@ fn settings_selection_never_extends_a_popover_forget_to_other_servers() {
             h.frame(wait);
         }
         let key = if popup { "remote" } else { "servers-row" };
-        let (x, y) = h.rt.find(&format!("{key}-{remote}")).expect("row");
+        let (x, y) = h.point(&format!("{key}-{remote}"));
         h.rt.secondary_down(x, y);
         h.rt.secondary_up(x, y);
         h.frame(wait);
         h.click("forget-servers");
         h.frame(wait);
-        assert_eq!(h.rt.state.model.sidebar.selection, [remote, other]);
+        assert_eq!(h.model().sidebar.selection, [remote, other]);
         let answer = if popup { Enter } else { Escape };
         h.key(answer.into());
         h.frame(wait);
     }
-    let s = &h.rt.state.model;
+    let s = h.model();
     assert!(s.state.project(id).is_none());
     assert_eq!(s.settings.servers, disk.servers[1..]);
     let work = h.requests.borrow();

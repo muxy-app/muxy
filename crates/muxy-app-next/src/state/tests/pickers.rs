@@ -15,25 +15,19 @@ pub(super) fn show(h: Harness) -> Headless {
 }
 
 fn open(h: &mut Headless, id: Id) {
-    h.post(
+    h.send(
         commands::all()
             .find(|c| c.shortcut == Some(id))
             .expect("command")
             .message(Win::Main),
     );
-    h.frame(Duration::ZERO);
-    assert!(h.rt.active_key_context().has_tag("Picker"));
+    assert!(h.context("Picker"));
 }
 
 #[test]
 fn existing_terminals_rechecks_revisions_and_reopens_only_unattached_sessions() {
     let mut h = input::focused();
-    let project =
-        h.rt.state
-            .model
-            .state
-            .current_project_id()
-            .expect("project");
+    let project = h.layout().current_project_id().expect("project");
     let send = |h: &mut Headless, rev| {
         let sessions = [42, 50, 51, 52].map(|id| ProjectSession {
             info: info(project, id),
@@ -42,33 +36,21 @@ fn existing_terminals_rechecks_revisions_and_reopens_only_unattached_sessions() 
             owner: None,
             status: muxy_protocol::SessionStatus::Live,
         });
-        h.post(Msg::ingress(
-            LOCAL,
-            1,
-            listing(project, rev, sessions.to_vec()),
-        ));
-        h.frame(Duration::ZERO);
+        h.send_local(listing(project, rev, sessions.to_vec()));
     };
     open(&mut h, Id::ExistingTerminals);
-    h.post(Msg::ingress(
-        LOCAL,
-        1,
-        Update::Event(ClientEvent::SessionsChanged { revision: 3 }),
-    ));
+    h.post_local(Update::Event(ClientEvent::SessionsChanged { revision: 3 }));
     send(&mut h, 2);
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert_eq!(
-        h.rt.state.model.state.session_references(LOCAL),
-        [session(42)]
-    );
+    assert_eq!(h.layout().session_references(LOCAL), [session(42)]);
     send(&mut h, 3);
-    assert_eq!(h.rt.state.model.existing_count(), 2);
+    assert_eq!(h.model().existing_count(), 2);
     h.rt.paste("52");
     tap(&mut h, Key::Enter, Mods::NONE);
-    let s = &h.rt.state.model.state;
+    let s = h.layout();
     assert_eq!(s.pane_session(active(s)), Some((LOCAL, session(52))));
-    assert_eq!(h.rt.state.model.existing_count(), 1);
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
+    assert_eq!(h.model().existing_count(), 1);
+    assert!(h.context("TerminalPane"));
 }
 
 #[test]
@@ -83,10 +65,10 @@ fn worktree_switcher_preserves_selection_across_catalog_changes_and_inspects_bef
         open(h, Id::SwitchWorktree);
         tap(h, Key::Down, Mods::NONE);
         tap(h, Key::Enter, Mods::NONE);
-        h.rt.state.model.state.current_project_id()
+        h.layout().current_project_id()
     };
     assert_eq!(down(&mut h), Some(b));
-    h.rt.state.model.settings.appearance.worktree_recent_order = true;
+    h.model_mut().settings.appearance.worktree_recent_order = true;
     assert_eq!(down(&mut h), Some(a));
     open(&mut h, Id::SwitchWorktree);
     h.rt.paste("/home/dev/re");
@@ -98,50 +80,46 @@ fn worktree_switcher_preserves_selection_across_catalog_changes_and_inspects_bef
         .find(|p| p.id == b)
         .expect("selected")
         .name = "Changed".into();
-    let generation = h.rt.state.model.servers[&server].generation;
-    h.post(Msg::ingress(
+    let generation = h.model().servers[&server].generation;
+    h.send(Msg::ingress(
         server,
         generation,
         Update::Catalog(Ok(catalog)),
     ));
-    h.frame(Duration::ZERO);
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert_eq!(h.rt.state.model.state.current_project_id(), Some(b));
+    assert_eq!(h.layout().current_project_id(), Some(b));
     open(&mut h, Id::SwitchWorktree);
     h.frame(Duration::from_millis(300));
-    h.click(&format!("{}-{a}", Id::RemoveProject.name()));
-    h.frame(Duration::ZERO);
+    h.click_now(&format!("{}-{a}", Id::RemoveProject.name()));
     assert!(h.requests.borrow()[&server].try_iter().any(|(_,w)|matches!(w,Work::Git(r) if r.project==a && r.action==muxy_protocol::GitAction::InspectRemoval)));
-    assert!(h.rt.state.model.state.project(a).is_some());
+    assert!(h.layout().project(a).is_some());
 }
 
 #[test]
 fn preview_is_window_local_and_cancel_keeps_only_the_confirmed_theme() {
     let mut h = input::focused();
-    let dark = h.rt.state.model.system_dark.unwrap_or_default();
-    let old = h.rt.state.model.settings.appearance.clone();
+    let dark = h.model().system_dark.unwrap_or_default();
+    let old = h.model().settings.appearance.clone();
     open(&mut h, Id::ToggleThemePicker);
-    h.rt.paste("dracula");
-    h.frame(Duration::ZERO);
-    let s = &h.rt.state.model;
+    h.paste("dracula");
+    let s = h.model();
     assert_eq!(s.theme(Win::Main, dark), "Dracula");
     assert_eq!(s.theme(Win::Quick, dark), old.theme(dark));
     assert_eq!(s.settings.appearance, old);
     tap(&mut h, Key::Escape, Mods::NONE);
-    assert_eq!(h.rt.state.model.theme(Win::Main, dark), old.theme(dark));
+    assert_eq!(h.model().theme(Win::Main, dark), old.theme(dark));
     open(&mut h, Id::ToggleThemePicker);
     h.rt.paste("dracula");
     tap(&mut h, Key::Enter, Mods::NONE);
     tap(&mut h, Key::Command('a'), Mods::CMD);
-    h.rt.paste("Muxy Light");
-    h.frame(Duration::ZERO);
-    assert_eq!(h.rt.state.model.theme(Win::Main, dark), "Muxy Light");
+    h.paste("Muxy Light");
+    assert_eq!(h.model().theme(Win::Main, dark), "Muxy Light");
     tap(&mut h, Key::Escape, Mods::NONE);
-    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let path = h.settings_path();
     let settings = muxy_app_core::settings::Settings::load(&path).expect("reload");
     assert_eq!(settings.appearance.theme(dark), "Dracula");
     assert_eq!(settings.appearance.theme(!dark), old.theme(!dark));
-    assert_eq!(h.rt.state.model.theme(Win::Main, dark), "Dracula");
+    assert_eq!(h.model().theme(Win::Main, dark), "Dracula");
 }
 
 #[test]

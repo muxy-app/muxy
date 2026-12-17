@@ -45,14 +45,12 @@ fn window_title_follows_the_active_tab_and_project() {
     let h = Harness::new(stub_boot(state));
     assert_eq!(h.desktop.model.window_title(), "Terminal — infra");
     let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
-    h.post(Msg::Tab(
+    h.send(Msg::Tab(
         Win::Main,
         TabCmd::Title(tab, Some("deploy".into())),
     ));
-    h.frame(Duration::ZERO);
     assert_eq!(h.rt.window_title(), Some("deploy — infra"));
-    h.post(Msg::Project(Win::Main, ProjectCmd::Select(a)));
-    h.frame(Duration::ZERO);
+    h.send(Msg::Project(Win::Main, ProjectCmd::Select(a)));
     assert_eq!(h.rt.window_title(), Some("Terminal — blog"));
 }
 
@@ -98,7 +96,7 @@ fn primary_window_saves_logical_bounds_for_relaunch() {
             crate::desktop::on_placement(d, mode, tx);
         });
     }
-    assert_eq!(h.rt.state.model.state.window().bounds, saved);
+    assert_eq!(h.layout().window().bounds, saved);
 }
 
 #[test]
@@ -162,7 +160,7 @@ fn restored_workspace_keeps_the_selected_tab_and_nested_session_splits() {
             .iter()
             .find(|n| n.label() == Some(title))
             .expect("restored session");
-        let center = h.rt.find(node.author_id().expect("id")).expect("visible");
+        let center = h.point(node.author_id().expect("id"));
         (center, node.bounds().expect("pane bounds"))
     };
     let ((x, _), left) = pane("Editor");
@@ -175,8 +173,7 @@ fn restored_workspace_keeps_the_selected_tab_and_nested_session_splits() {
         (Msg::Tab(Win::Main, TabCmd::Select(other)), other),
         (Msg::Project(Win::Main, ProjectCmd::Select(next)), third),
     ] {
-        h.post(action);
-        h.frame(Duration::ZERO);
+        h.send(action);
         assert!(h.rt.find(&format!("tab-{expected}")).is_some());
         assert!(h.rt.find(&format!("tab-{selected}")).is_none());
     }
@@ -187,10 +184,10 @@ fn window_drag_excludes_tabs_and_restored_panes() {
     let state = crate::test_support::restore_fixture().expect("restore");
     let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), rune::Env::default());
     h.frame(Duration::ZERO);
-    let selected = h.rt.state.model.main_tab().expect("selected").id;
-    let (plus, top) = h.rt.find("tab-strip-new").expect("new tab");
-    let tab = h.rt.find(&format!("tab-cell-{selected}")).expect("tab");
-    let pane = h.rt.find("workspace-content").expect("content");
+    let selected = h.visible_tab().id;
+    let (plus, top) = h.point("tab-strip-new");
+    let tab = h.point(&format!("tab-cell-{selected}"));
+    let pane = h.point("workspace-content");
     for ((x, y), drag) in [
         ((plus.midpoint(900.0), top), true),
         (tab, false),
@@ -263,13 +260,12 @@ fn launch_explains_terminals_macos_ended_after_quit() {
     fake.boot.stopped_in_background = true;
     let mut h = Harness::new(fake).into_headless((900.0, 600.0), rune::Env::default());
     h.frame(Duration::ZERO);
-    assert!(h.rt.state.model.windows[&Win::Main].modal());
-    h.key(rune::KeyEvent {
+    assert!(h.model().windows[&Win::Main].modal());
+    h.press(rune::KeyEvent {
         key: rune::Key::Escape,
         mods: rune::Mods::default(),
     });
-    h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.windows[&Win::Main].modal());
+    assert!(!h.model().windows[&Win::Main].modal());
 }
 
 #[test]
@@ -287,17 +283,15 @@ fn queued_confirmations_coalesce_and_cancel_without_answering_the_next_question(
         h.post(Msg::Sidebar(Action::ConfirmServer(LOCAL, restart)));
     }
     h.frame(Duration::from_millis(350));
-    let prompts = &h.rt.state.model.windows[&Win::Main].prompts;
+    let prompts = &h.model().windows[&Win::Main].prompts;
     assert_eq!(prompts.len(), 2);
     let stale = prompts[0].0;
     h.key(rune::Key::Escape.into());
     h.frame(Duration::from_millis(350));
-    h.post(Msg::Answer(Win::Main, stale, Answer::Confirm));
-    h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.servers[&LOCAL].stopping);
-    h.key(rune::Key::Enter.into());
-    h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.windows[&Win::Main].modal());
+    h.send(Msg::Answer(Win::Main, stale, Answer::Confirm));
+    assert!(!h.model().servers[&LOCAL].stopping);
+    h.press(rune::Key::Enter.into());
+    assert!(!h.model().windows[&Win::Main].modal());
     let sent = h.requests.borrow()[&LOCAL]
         .try_iter()
         .filter_map(|(_, work)| match work {

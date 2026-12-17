@@ -97,7 +97,7 @@ fn replacing_a_notice_restarts_only_its_deadline_and_dismissal_is_message_specif
     use muxy_ui_next::Status;
     use rune::rune_a11y::{Live, Role};
     let mut h = super::input::focused();
-    let problems = &mut h.rt.state.model.problems;
+    let problems = &mut h.model_mut().problems;
     problems.configure(Some("bad settings".into()));
     problems.set_error(Some("could not save\ndisk full".into()));
     problems.notice = Some(("first".into(), None));
@@ -114,8 +114,7 @@ fn replacing_a_notice_restarts_only_its_deadline_and_dismissal_is_message_specif
         );
     }
     let toast = |h: &crate::test_support::Headless, key| {
-        h.rt.state
-            .model
+        h.model()
             .problems
             .toasts
             .get(key)
@@ -126,16 +125,15 @@ fn replacing_a_notice_restarts_only_its_deadline_and_dismissal_is_message_specif
         Some((Status::Danger, "disk full".into()))
     );
     h.frame(Duration::from_secs(2));
-    h.rt.state.model.problems.notice = Some(("second".into(), None));
-    h.post(Msg::DismissProblem);
-    h.frame(Duration::ZERO);
+    h.model_mut().problems.notice = Some(("second".into(), None));
+    h.send(Msg::DismissProblem);
     h.frame(Duration::from_secs(2));
     assert!(matches!(toast(&h, "problem"), Some((Status::Warning, _))));
     assert!(toast(&h, "notice").is_some());
     h.post(Msg::DismissProblem);
     h.frame(Duration::from_secs(2));
     assert!(toast(&h, "notice").is_none());
-    let p = &mut h.rt.state.model.problems;
+    let p = &mut h.model_mut().problems;
     p.configure(Some("bad settings".into()));
     p.set_error(Some("could not save\ndisk full".into()));
     assert!(p.problem().is_none());
@@ -160,8 +158,8 @@ fn periodic_tips_wait_for_focus_and_menus_then_pause_for_hover_and_rotate() {
     super::input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
     h.frame(TIP_RETRY);
     h.frame(Duration::from_secs(1));
-    let first = h.rt.state.model.tips.index;
-    let (x, y) = h.rt.find("tip-toast").expect("tip");
+    let first = h.model().tips.index;
+    let (x, y) = h.point("tip-toast");
     h.rt.pointer_move(x, y);
     h.frame(Duration::ZERO);
     h.frame(TIP_DURATION * 2);
@@ -175,11 +173,11 @@ fn periodic_tips_wait_for_focus_and_menus_then_pause_for_hover_and_rotate() {
     assert!(h.rt.find("tip-toast").is_none());
     h.frame(TIP_INTERVAL.saturating_sub(TIP_DURATION * 3 + Duration::from_secs(2)));
     h.frame(Duration::from_secs(1));
-    assert_ne!(h.rt.state.model.tips.index, first);
+    assert_ne!(h.model().tips.index, first);
     h.click("tip-got-it");
     h.frame(Duration::from_secs(1));
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
-    assert!(!h.rt.state.model.tips.visible);
+    assert!(h.context("TerminalPane"));
+    assert!(!h.model().tips.visible);
 }
 
 #[test]
@@ -190,18 +188,17 @@ fn disabling_tips_persists_keeps_terminal_focus_and_applies_on_reload() {
     h.frame(Duration::from_secs(1));
     h.click("tip-turn-off");
     h.frame(Duration::from_secs(1));
-    assert!(h.rt.active_key_context().has_tag("TerminalPane"));
-    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    assert!(h.context("TerminalPane"));
+    let path = h.settings_path();
     let settings = muxy_app_core::settings::Settings::load(&path).expect("preference");
     assert!(!settings.appearance.tips_visible);
-    assert!(h.rt.state.model.problems.toasts.get("notice").is_some());
+    assert!(h.model().problems.toasts.get("notice").is_some());
     h.frame(crate::state::tips::TIP_INTERVAL);
-    assert!(!h.rt.state.model.tips.visible);
-    h.rt.state.model.settings.appearance.tips_visible = true;
+    assert!(!h.model().tips.visible);
+    h.model_mut().settings.appearance.tips_visible = true;
     super::chrome::command(&mut h, ShowTip);
-    assert!(h.rt.state.model.tips.visible);
-    let terminal = h.rt.state.model.terminal.clone();
-    h.post(Msg::Reloaded(None, Ok(Box::new((settings, terminal)))));
-    h.frame(Duration::ZERO);
-    assert!(!h.rt.state.model.tips.visible);
+    assert!(h.model().tips.visible);
+    let terminal = h.model().terminal.clone();
+    h.send(Msg::Reloaded(None, Ok(Box::new((settings, terminal)))));
+    assert!(!h.model().tips.visible);
 }
