@@ -4,6 +4,36 @@ use muxy_core::capability::Capability;
 use muxy_protocol::{ActivityEvent, ActivityKind, ActivitySnapshot, AgentProvider};
 
 #[test]
+fn opening_a_notification_restores_a_hidden_minimized_float() {
+    use crate::state::floating::Action;
+
+    let (mut h, _, pane) = attached_split();
+    h.tab(TabCmd::Float(Action::Float(pane)));
+    let id = h.state().pane_window(pane).expect("float");
+    h.tab(TabCmd::Float(Action::Minimize(id)));
+    h.tab(TabCmd::Float(Action::Toggle));
+    assert!(!h.desktop.model.shown_float(id, true));
+    h.local(Update::Activity(Ok(ActivitySnapshot {
+        revision: 1,
+        events: vec![ActivityEvent {
+            id: 7,
+            session: session(43),
+            project: h.current().id,
+            provider: AgentProvider::Codex,
+            kind: ActivityKind::Attention,
+            timestamp: 0,
+            read: false,
+        }],
+        ..ActivitySnapshot::default()
+    })));
+    h.send(change(|s, out| {
+        s.alert_event(Event::Opened("7".into()), out);
+    }));
+    assert!(h.desktop.model.shown_float(id, false));
+    assert_eq!(h.desktop.model.active(Win::Main), Some(pane));
+}
+
+#[test]
 fn alerts_require_permission_and_live_unfocused_sessions_and_ignore_stale_clicks() {
     let (mut h, left, right) = attached_split();
     h.send(Msg::Window(Win::Main, WindowCmd::Activate(true)));
