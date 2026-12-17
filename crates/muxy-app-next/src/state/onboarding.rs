@@ -1,5 +1,6 @@
 pub(super) mod offers;
 pub(super) mod phone;
+mod scenes;
 mod steps;
 
 use super::{Effect, Effects, Msg, S, Win, window::Overlay};
@@ -8,7 +9,7 @@ use muxy_app_core::{ProjectId, ServerId};
 use muxy_core::tr;
 use muxy_ui_next::{
     Button,
-    ButtonKind::{self, Primary, Secondary},
+    ButtonKind::{self, Ghost, Primary, Secondary},
     Icon, Kit, State,
     motion::Token,
     theme::{self, Metrics},
@@ -81,7 +82,10 @@ impl S {
                 }
             }
             Action::Pair => self.pair(out),
-            Action::Cancel => self.cancel_phone(out),
+            Action::Cancel => {
+                self.cancel_phone(out);
+                out.push(Effect::FocusField("onboarding".into()));
+            }
             Action::Install => self.install_offers(out),
             Action::Toggle(i) => self.toggle_offer(i),
             Action::Retry => self.load_offers(out),
@@ -165,12 +169,14 @@ impl S {
             .copied()
             .map_or(Action::Finish, Action::Go);
         let (header, footer) = self.controls(k, step, advance);
+        let wide = width >= m.art_min();
         let body = self
-            .tour_body(k, tour, false)
+            .tour_body(k, tour, wide)
             .key(format!("tour-body-{index}"))
             .px(m.space_24())
             .pb(m.space_12());
-        let body = enter(body, cx, m.space_16(), 0.);
+        let body = enter(body, cx, m.space_16(), 0.)
+            .transition_motion(Token::Emphasized.resolve(cx), Token::Instant.resolve(cx));
         let column = col()
             .grow(1.)
             .min_w(0.)
@@ -193,7 +199,9 @@ impl S {
             .no_window_drag()
             .border(m.stroke(), k.c.border_base)
             .fill(k.c.bg_base)
+            .children(wide.then(|| self.scene(k, cx, step, width)))
             .child(column);
+        let card = k.elevate(card, &k.elevation.overlay);
         Some(
             col()
                 .absolute(0., 0.)
@@ -241,14 +249,8 @@ impl S {
                     .grow(1.),
             );
         if step != Shortcuts {
-            header.push_child(button(
-                k,
-                "skip",
-                tr!("Skip Tour"),
-                ButtonKind::Ghost,
-                Action::Finish,
-                true,
-            ));
+            let skip = button(k, "skip", tr!("Skip Tour"), Ghost, Action::Finish, true);
+            header.push_child(skip);
         }
         let mut footer = row()
             .center_y()
@@ -279,14 +281,8 @@ impl S {
         }
         footer.push_child(dots);
         if index > 0 {
-            footer.push_child(button(
-                k,
-                "back",
-                tr!("Back"),
-                Secondary,
-                Action::Go(STEPS[index - 1]),
-                true,
-            ));
+            let back = Action::Go(STEPS[index - 1]);
+            footer.push_child(button(k, "back", tr!("Back"), Secondary, back, true));
         }
         let label = match step {
             Welcome => tr!("Start Tour"),

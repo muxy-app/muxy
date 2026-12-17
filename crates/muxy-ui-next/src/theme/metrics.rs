@@ -46,6 +46,7 @@ macro_rules! sizes {
 }
 
 impl Metrics {
+    pub const ART_SHARE: f32 = 0.56;
     pub const AGENTS_FRAME: [f32; 4] = [80., 80., 320., 360.];
     pub const SESSIONS_FRAME: [f32; 4] = [120., 120., 360., 420.];
     pub const AGENTS_MIN: [f32; 2] = [220., 140.];
@@ -94,6 +95,7 @@ impl Metrics {
         space_14 = 14.0;
         space_15 = 15.0;
         qr_size = 196.0;
+        art_min = 760.;
         tour_width = 900.0;
         tour_height = 580.0;
         space_16 = 16.0;

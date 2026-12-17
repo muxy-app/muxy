@@ -23,6 +23,9 @@ pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
     over(color.alpha(if selected { 0.18 } else { 0.04 }), base)
 }
 
+pub fn illustration() -> Color {
+    Color::srgb(0x0e_0d_13)
+}
 pub fn modal_scrim() -> Color {
     Color::BLACK.alpha(0.6)
 }

@@ -36,6 +36,22 @@ fn launch_skip_and_replay_preserve_the_active_terminal() {
     tap(&mut h, Key::Command('t'), shortcut(Id::NewTab));
     assert_eq!(pane, active(&h.rt.state.model.state));
     click(&mut h, "onboarding-next");
+    let (skip, top) = h.rt.find("onboarding-skip").expect("skip");
+    for (x, y, drag) in [
+        (25., 240., true),
+        (200., 300., true),
+        (700., 42., true),
+        (skip, top, false),
+    ] {
+        h.rt.pointer_down(x, y);
+        h.frame(Duration::from_millis(32));
+        h.rt.pointer_move(x + 20., y);
+        assert_eq!(
+            h.rt.take_titlebar_action(),
+            drag.then_some(rune::TitlebarAction::Drag)
+        );
+        h.rt.pointer_up(x + 20., y + 40.);
+    }
     assert_eq!(step(&h), Some(Server));
     let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
     let completed = || {
@@ -232,4 +248,29 @@ fn access_cleanup_survives_disconnect_and_refusal() {
     h.event(LOCAL, ClientEvent::RemoteAccessChanged { revision: 3 });
     access(&mut h, true, 1);
     assert!(sent!(h,Work::WriteRemoteAccess(a) if !a.enabled));
+}
+
+#[test]
+fn setup_rejects_stale_or_mismatched_details() {
+    use crate::state::{Effect, onboarding::offers::Reply, update};
+    let mut h = Harness::new(stub_boot(empty()));
+    let s = &mut h.desktop.model;
+    for action in [
+        Action::Open,
+        Action::Go(Extensions),
+        Action::Finish,
+        Action::Open,
+        Action::Go(Extensions),
+    ] {
+        update(s, Msg::Tour(action));
+    }
+    for (g, name, accepted) in [(1, "files", false), (2, "git", false), (2, "files", true)] {
+        let d = serde_json::from_value(serde_json::json!({"name":name})).expect("details");
+        update(s, Msg::Offer(Reply::Details(g, 0, Box::new(Ok(d)))));
+        let out = update(s, Msg::Tour(Action::Install));
+        assert_eq!(
+            out.iter().any(|e| matches!(e, Effect::Background(_))),
+            accepted
+        );
+    }
 }

@@ -202,6 +202,7 @@ impl S {
         let caption = |s| note(k, s).font(m.caption().lh(m.space_14()));
         let mut cards = col().gap(m.space_8());
         let mut retry = false;
+        let mut pending = false;
         let mut actions = row().gap(m.space_8());
         for (i, o) in self.offers.list.iter().enumerate() {
             let (icon, title, summary) = if i == 0 {
@@ -217,6 +218,7 @@ impl S {
                     tr!("Stage, commit, and manage pull requests in a Source Control panel."),
                 )
             };
+            pending |= self.extensions.enabled(o.name).is_none();
             let control = self.offer_control(k, i, &title);
             let mut card = col()
                 .gap(m.space_6())
@@ -255,35 +257,18 @@ impl S {
             }
             cards.push_child(card);
         }
-        if self
-            .offers
-            .list
-            .iter()
-            .any(|o| self.extensions.enabled(o.name).is_none())
-        {
+        if pending {
             let label = if self.offers.busy() {
                 tr!("Installing…")
             } else {
                 tr!("Install & Enable")
             };
-            actions.push_child(button(
-                k,
-                "install",
-                label,
-                Primary,
-                Action::Install,
-                self.can_install(),
-            ));
+            let ready = self.can_install();
+            actions.push_child(button(k, "install", label, Primary, Action::Install, ready));
         }
         if retry {
-            actions.push_child(button(
-                k,
-                "retry",
-                tr!("Try Again"),
-                Secondary,
-                Action::Retry,
-                true,
-            ));
+            let label = tr!("Try Again");
+            actions.push_child(button(k, "retry", label, Secondary, Action::Retry, true));
         }
         body.gap(m.space_16())
             .child(cards)

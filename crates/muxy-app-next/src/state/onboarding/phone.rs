@@ -234,14 +234,8 @@ impl S {
             } else {
                 tr!("Pair a Phone")
             };
-            let mut line = row().gap(m.space_12()).center_y().child(button(
-                k,
-                "pair",
-                label,
-                Secondary,
-                Action::Pair,
-                ready,
-            ));
+            let pair = button(k, "pair", label, Secondary, Action::Pair, ready);
+            let mut line = row().gap(m.space_12()).center_y().child(pair);
             if let Some(name) = &p.paired {
                 line.push_child(confirmation(k, tr!("Paired with %@", name)));
             }

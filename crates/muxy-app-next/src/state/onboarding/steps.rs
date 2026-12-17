@@ -114,52 +114,40 @@ impl S {
         let step = tour.step;
         let m = k.ext::<Metrics>();
         let (title, description, items) = self.tour_copy(step);
-        let mut body = col().gap(m.space_20()).child(
-            col()
-                .gap(m.space_8())
-                .child(
-                    text(title)
-                        .role("heading")
-                        .wrap()
-                        .font(m.hero())
-                        .color(k.c.text_base),
-                )
-                .child(
-                    text(description)
-                        .wrap()
-                        .font(m.lead())
-                        .color(k.c.text_muted),
-                ),
-        );
+        let heading = text(title)
+            .role("heading")
+            .wrap()
+            .font(m.hero())
+            .color(k.c.text_base);
+        let description = text(description)
+            .wrap()
+            .font(m.lead())
+            .color(k.c.text_muted);
+        let mut body = col()
+            .gap(m.space_20())
+            .child(col().gap(m.space_8()).child(heading).child(description));
         if matches!(step, Projects | Remote) {
             let mut line = row().center_y().gap(m.space_12());
-            let (btn, added) = if step == Projects {
+            let (key, label, action, added) = if step == Projects {
                 (
-                    button(
-                        k,
-                        "add-project",
-                        tr!("Add a Project…"),
-                        Secondary,
-                        Action::Project,
-                        true,
-                    ),
+                    "add-project",
+                    tr!("Add a Project…"),
+                    Action::Project,
                     &tour.added_project,
                 )
             } else {
                 (
-                    button(
-                        k,
-                        "add-server",
-                        tr!("Add a Server…"),
-                        Secondary,
-                        Action::AddServer,
-                        self.capabilities
-                            .supports(muxy_core::capability::Feature::SshRemotes),
-                    ),
+                    "add-server",
+                    tr!("Add a Server…"),
+                    Action::AddServer,
                     &tour.added_server,
                 )
             };
-            line.push_child(btn);
+            let enabled = step == Projects
+                || self
+                    .capabilities
+                    .supports(muxy_core::capability::Feature::SshRemotes);
+            line.push_child(button(k, key, label, Secondary, action, enabled));
             if let Some(name) = added {
                 line.push_child(confirmation(k, tr!("%@ added", name)));
             }
@@ -273,4 +261,19 @@ pub(super) fn confirmation(k: &Kit, label: Label) -> El {
                 .shrink()
                 .truncate(),
         )
+}
+
+#[cfg(test)]
+#[test]
+fn modifiers_precede_the_key_regardless_of_input_order() {
+    let keys = caps("cmd-shift-p");
+    assert_eq!(keys.len(), 3);
+    assert_eq!(keys, caps("shift-cmd-p"));
+    assert_eq!(keys.last().unwrap(), "P");
+}
+#[cfg(test)]
+#[test]
+fn unparsed_keys_remain_readable() {
+    let key = "not-a-real-chord-at-all!";
+    assert_eq!(caps(key), [key]);
 }
