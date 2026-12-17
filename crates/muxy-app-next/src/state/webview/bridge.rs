@@ -1,0 +1,307 @@
+use super::{Desktop, Metrics, PaneId, S, Tx, Win, change, dispatch};
+use crate::state::{Effect, Effects, socket::Call};
+use muxy_app_core::browser::automation::{
+    self, DEFAULT_WAIT, MAX_WAIT, POLL_INTERVAL, literal, string,
+};
+use muxy_desktop_core::javascript::is_async_function_body;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+pub(super) type Sender = mpsc::Sender<Result<Value, String>>;
+pub(in crate::state) struct Document {
+    owner: String,
+    ready: bool,
+    pending: HashMap<String, Sender>,
+    token: PaneId,
+}
+impl Document {
+    pub(super) fn new(owner: &str) -> Self {
+        Self {
+            owner: owner.into(),
+            ready: false,
+            pending: HashMap::new(),
+            token: PaneId::new(),
+        }
+    }
+}
+
+pub(super) fn script(s: &S, id: PaneId) -> String {
+    let Some(w) = s.extension_descriptor(id) else {
+        return String::new();
+    };
+    let v = s.host.views.get(&id);
+    let kind = v.map_or("tab", |v| {
+        if v.kind == "modal" {
+            "modalWebview"
+        } else {
+            v.kind
+        }
+    });
+    let key = if matches!(kind, "panel" | "sidebar" | "popover") {
+        w.kind.clone()
+    } else {
+        id.to_string()
+    };
+    let initial = json!({"owner":w.owner,"id":key,"instance":v.and_then(|v|v.instance.as_ref()),"surface":kind,"data":w.data,"theme":theme(s)});
+    format!(
+        "{}({}, {});addEventListener('load',()=>window.webkit.messageHandlers.muxy.postMessage({{verb:'host.ready',args:{{}}}}),{{once:true}});",
+        include_str!("../../../../muxy-app/src/views/webview/bridge.js"),
+        initial,
+        include_str!("../../../../muxy-app/src/extensions/bridge.js")
+    )
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Clamped CSS color channels"
+)]
+fn theme(s: &S) -> Value {
+    let dark = s.system_dark.unwrap_or_default();
+    let m = Metrics::new(s.settings.appearance.interface_size.multiplier());
+    let kit = s.scheme(s.theme(Win::Main, dark), dark).kit(m);
+    let c = &kit.c;
+    let color = |v: rune::Color| {
+        let [r, g, b] = [v.r, v.g, v.b]
+            .map(|x| (rune::theme::srgb_encode(x).clamp(0., 1.) * 255.).round() as u8);
+        format!("#{r:02x}{g:02x}{b:02x}")
+    };
+    json!({"background":color(c.bg_base),"foreground":color(c.text_base),"foregroundMuted":color(c.text_muted),"surface":color(c.layer_01),"surfaceSolid":color(c.surface_base),"border":color(c.border_base),"hover":color(c.hover),"accent":color(c.bg_accent),"accentSoft":color(kit.ext::<muxy_ui_next::theme::Colors>().accent_soft),"colorScheme":if c.bg_base.r+c.bg_base.g+c.bg_base.b<1.5{"dark"}else{"light"},"topbarHeight":format!("{}px",m.title_bar_height())})
+}
+
+pub(super) fn receive(
+    d: &mut Desktop,
+    tx: &mut Tx,
+    pane: PaneId,
+    json: String,
+    reply: Box<dyn FnOnce(String) + Send>,
+) {
+    let Some(doc) = d.pages.documents.get_mut(&pane) else {
+        return reply("null".into());
+    };
+    let body: Value = serde_json::from_str(&json).unwrap_or_default();
+    match body["verb"].as_str() {
+        Some("host.ready") => doc.ready = true,
+        Some(RESULT_VERB) => {
+            let args = &body["args"];
+            if let Some(send) = body["requestID"]
+                .as_str()
+                .and_then(|id| doc.pending.remove(id))
+            {
+                let result = if args["ok"] == true {
+                    serde_json::from_str(args["json"].as_str().unwrap_or_default())
+                        .map_err(|e| e.to_string())
+                } else {
+                    Err(args["error"].as_str().unwrap_or("script failed").into())
+                };
+                let _ = send.send(result);
+            }
+        }
+        _ => {
+            return dispatch(
+                d,
+                change(move |s, out| s.invoke(Some(pane), None, &json, reply, out)),
+                tx,
+            );
+        }
+    }
+    reply(r#"{"ok":true}"#.into());
+}
+
+fn entry(d: &Desktop, id: PaneId, doc: &Document) -> Value {
+    let s = &d.model;
+    let v = s.host.views.get(&id);
+    let visible = v.map_or_else(|| s.visible_panes().contains(&id), |v| v.visible(s));
+    json!({"pageId":doc.token,"extension":doc.owner,"kind":v.map_or("tab",|v|v.kind),"id":v.map_or_else(||id.to_string(),|v|v.descriptor.kind.clone()),"instance":v.and_then(|v|v.instance.as_ref()),"title":v.map_or_else(||s.state.pane(id).map(|p|p.title.as_str()).unwrap_or_default(),|v|v.title.as_str()),"visible":visible,"loaded":doc.ready,"error":d.pages.hosts.get(&id).and_then(super::Page::error)})
+}
+
+pub(in crate::state) fn request(s: &mut S, call: Call, out: &mut Effects) {
+    let args = &call.request.args;
+    let name = string(args, "name").unwrap_or_default().to_owned();
+    if call.request.verb == "extension.pages" {
+        return out.push(Effect::Desktop(Box::new(move |d, _| {
+            let pages = d
+                .pages
+                .documents
+                .iter()
+                .filter(|(_, doc)| doc.owner == name)
+                .map(|(&id, doc)| entry(d, id, doc))
+                .collect();
+            call.reply(Ok(Value::Array(pages)));
+        })));
+    }
+    if call.request.verb == "extension.open" {
+        let kind = string(args, "surface").unwrap_or_default().to_owned();
+        let kind_id = string(args, "id").unwrap_or_default().to_owned();
+        let data = args.get("data").cloned().unwrap_or_default();
+        let result = match kind.as_str() {
+            "tab" => s.open_extension_tab(&name, &kind_id, data, out),
+            "panel" => s
+                .panel_call(
+                    &name,
+                    "panels.open",
+                    &json!({"panelID":kind_id,"data":data}),
+                    out,
+                )
+                .map(drop),
+            "modal" => s
+                .open_modal(&name, &kind_id, data, [None, None], out)
+                .map(drop),
+            _ => Err("invalid surface".into()),
+        };
+        if let Err(e) = result {
+            return out.push(Effect::Reply(call, Err(e)));
+        }
+        out.push(Effect::Desktop(Box::new(move |d, _| {
+            let Some(handle) = d.runner.handle.clone() else {
+                return call.reply(Err("app closing".into()));
+            };
+            let deadline = Instant::now() + Duration::from_secs(15);
+            std::thread::spawn(move || {
+                loop {
+                    let (send, recv) = mpsc::channel();
+                    let (owner, surface, key) = (name.clone(), kind.clone(), kind_id.clone());
+                    handle.update(move |d, _| {
+                        for (&id, doc) in &d.pages.documents {
+                            if doc.owner == owner
+                                && d.model
+                                    .extension_descriptor(id)
+                                    .is_some_and(|w| w.kind == key)
+                            {
+                                let e = entry(d, id, doc);
+                                if e["kind"] == surface && e["visible"] == true {
+                                    if let Some(error) = e["error"].as_str() {
+                                        let _ = send.send(Err(error.to_owned()));
+                                    } else if doc.ready {
+                                        let _ = send.send(Ok(e));
+                                    }
+                                    return;
+                                }
+                            }
+                        }
+                    });
+                    if let Ok(result) =
+                        recv.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    {
+                        return call.reply(result);
+                    }
+                    if Instant::now() >= deadline {
+                        return call.reply(Err(format!(
+                            "page did not load; check muxy extension logs {name}"
+                        )));
+                    }
+                    std::thread::sleep(POLL_INTERVAL);
+                }
+            });
+        })));
+        return;
+    }
+    let token = string(args, "pageId")
+        .unwrap_or_default()
+        .parse::<PaneId>()
+        .ok();
+    out.push(Effect::Desktop(Box::new(move |d, _| {
+        let Some((&id, doc)) = d
+            .pages
+            .documents
+            .iter()
+            .find(|(_, doc)| Some(doc.token) == token)
+        else {
+            return call.reply(Err("no extension page".into()));
+        };
+        let Some(handle) = d.runner.handle.clone() else {
+            return call.reply(Err("app closing".into()));
+        };
+        let token = doc.token;
+        std::thread::spawn(move || {
+            let op = call.request.verb.trim_start_matches("extension.page.");
+            let args = &call.request.args;
+            let run = || {
+                let wait = matches!(op, "wait" | "waitFor");
+                let script = if wait {
+                    Some(automation::condition(op, args, is_async_function_body)?)
+                } else if op == "screenshot" {
+                    None
+                } else {
+                    Some(
+                        automation::script(op, args, is_async_function_body)?
+                            .ok_or("unknown page command")?,
+                    )
+                };
+                let timeout = if wait {
+                    automation::timeout(args, DEFAULT_WAIT)
+                } else {
+                    MAX_WAIT
+                };
+                let end = Instant::now() + timeout;
+                loop {
+                    let (send, recv) = mpsc::channel();
+                    let key = PaneId::new().to_string();
+                    let code = script.as_ref().map(|js| wrap(&key, js));
+                    let job = key.clone();
+                    handle.update(move |d, _| {
+                        if let Some(doc) = d
+                            .pages
+                            .documents
+                            .get_mut(&id)
+                            .filter(|doc| doc.token == token)
+                            && let Some(p) = d.pages.hosts.get(&id)
+                        {
+                            if let Some(code) = code {
+                                doc.pending.insert(job, send);
+                                p.evaluate(&code);
+                            } else {
+                                p.screenshot(send);
+                            }
+                        }
+                    });
+                    let Ok(result) =
+                        recv.recv_timeout(end.saturating_duration_since(Instant::now()))
+                    else {
+                        handle.update(move |d, _| {
+                            if let Some(doc) = d.pages.documents.get_mut(&id) {
+                                doc.pending.remove(&key);
+                            }
+                        });
+                        return Err("page did not answer in time".into());
+                    };
+                    if !wait || result == Ok(Value::Bool(true)) {
+                        return result;
+                    }
+                    if Instant::now() >= end {
+                        return Ok(Value::Bool(false));
+                    }
+                    std::thread::sleep(POLL_INTERVAL);
+                }
+            };
+            let result = run();
+            call.reply(result);
+        });
+    })));
+}
+
+const RESULT_VERB: &str = "automation.result";
+const RESULT_LIMIT: usize = 900_000;
+fn wrap(token: &str, body: &str) -> String {
+    format!(
+        "(() => {{\n\
+         const handler = window.webkit?.messageHandlers?.muxy;\n\
+         if (!handler) return;\n\
+         const post = args => Promise.resolve().then(() => handler.postMessage({{ verb: {verb}, requestID: {token}, args }}));\n\
+         const fail = error => post({{ ok: false, error: String((error && error.message) || error) }}).catch(() => {{}});\n\
+         const tooLarge = 'the result is too large; ask for less of the page';\n\
+         (async () => {{\n{body}\n}})().then(value => {{\n\
+         const json = JSON.stringify(value === undefined ? null : value) ?? 'null';\n\
+         const message = {{ ok: true, json }};\n\
+         if (new TextEncoder().encode(JSON.stringify(message)).length > {RESULT_LIMIT}) return fail(tooLarge);\n\
+         return post(message).catch(() => fail(tooLarge));\n\
+         }}).catch(fail);\n\
+         }})();",
+        verb = literal(RESULT_VERB),
+        token = literal(token),
+    )
+}

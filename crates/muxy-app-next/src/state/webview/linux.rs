@@ -53,6 +53,7 @@ impl Target {
 }
 
 struct Setup {
+    script: String,
     target: Target,
     pixels: Pixels,
     url: String,
@@ -90,6 +91,7 @@ impl Page {
 
     fn open(&self, d: &Desktop, target: Target, background: Color) -> Result<(), String> {
         let mut setup = Setup {
+            script: super::bridge::script(&d.model, target.pane),
             pixels: self.pixels.clone(),
             directory: Some(d.runner.state_path.with_file_name("webviews")),
             background,
@@ -245,5 +247,36 @@ impl Page {
             }
         });
         Ok(())
+    }
+}
+
+impl Page {
+    pub(super) fn evaluate(&self, js: &str) {
+        let Ok(script) = std::ffi::CString::new(js) else {
+            return;
+        };
+        self.send(move |p| unsafe {
+            p.g.webkit_web_view_evaluate_javascript(
+                p.view,
+                script.as_ptr(),
+                -1,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                None,
+                std::ptr::null_mut(),
+            );
+        });
+    }
+    pub(super) fn screenshot(&self, tx: super::bridge::Sender) {
+        self.send(move |p| {
+            let f = p.frame.borrow();
+            let (width, height) = f.size;
+            let _ = tx.send(super::automation::png(polybrowser::Image {
+                width,
+                height,
+                rgba: f.rgba.clone(),
+            }));
+        });
     }
 }

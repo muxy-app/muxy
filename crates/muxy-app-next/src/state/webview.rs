@@ -27,6 +27,7 @@ mod assets;
 mod rules;
 
 pub(super) mod automation;
+pub(in crate::state) mod bridge;
 mod toolbar;
 use super::{Then, messages::change, transact};
 use muxy_core::shortcuts::ShortcutId as Id;
@@ -59,6 +60,7 @@ pub(crate) struct Pages {
     #[cfg(target_os = "macos")]
     waiting: HashMap<PaneId, (Win, f64)>,
     controls: HashMap<PaneId, Controls>,
+    pub(in crate::state) documents: HashMap<PaneId, bridge::Document>,
 }
 
 fn profile(d: &Desktop, pane: &browser::BrowserPane) -> Result<polybrowser::Profile, String> {
@@ -122,6 +124,11 @@ fn mount(d: &mut Desktop, id: PaneId, background: rune::Color) {
         let controls = Controls::new(d, b);
         d.pages.controls.insert(id, controls);
     }
+    if let Some(w) = d.model.extension_descriptor(id) {
+        d.pages
+            .documents
+            .insert(id, bridge::Document::new(&w.owner));
+    }
     d.pages.hosts.insert(id, Page::new(d, id, background));
 }
 
@@ -169,6 +176,7 @@ impl Pages {
 
     pub(super) fn prune(&mut self, s: &S) {
         self.hosts.retain(|&id, _| available(s, id));
+        self.documents.retain(|id, _| self.hosts.contains_key(id));
         self.controls.retain(|id, c| {
             if !self.hosts.contains_key(id) {
                 return false;

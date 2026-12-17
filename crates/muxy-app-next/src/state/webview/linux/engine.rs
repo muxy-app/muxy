@@ -141,6 +141,7 @@ pub(super) struct WebKit {
     pub(super) worker: Option<WorkerPool>,
     pub(super) pending: RefCell<HashMap<usize, gpointer>>,
     pub(super) token: String,
+    pub(super) replies: Cell<usize>,
     pub(super) zoom: Cell<f64>,
     pub(super) native: Option<polybrowser::webkitgtk::NativeView>,
     context: Rc<Context>,
@@ -235,7 +236,7 @@ impl WebKit {
                 ffi::HARDWARE_ACCELERATION_NEVER,
             );
             g.webkit_web_view_set_input_method_context(view, ptr::null_mut());
-            policy::install(g, view, manager, id, browser, &token);
+            policy::install(g, view, manager, id, browser, &token, &setup.script);
             g.g_object_unref(manager);
             let window = g.gtk_offscreen_window_new();
             let visual = g.gdk_screen_get_rgba_visual(g.gtk_widget_get_screen(window));
@@ -266,6 +267,7 @@ impl WebKit {
                 source: setup.source,
                 worker,
                 pending: RefCell::default(),
+                replies: Cell::new(0),
                 token,
                 zoom: Cell::new(1.),
                 native: None,

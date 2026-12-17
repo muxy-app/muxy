@@ -170,7 +170,7 @@ fn capture(send: Sender<Outcome>) -> Box<dyn FnOnce(polybrowser::Result<Image>) 
     })
 }
 
-fn png(image: Image) -> Outcome {
+pub(super) fn png(image: Image) -> Outcome {
     let pixels = image::RgbaImage::from_raw(image.width, image.height, image.rgba)
         .ok_or("the screenshot has the wrong size")?;
     let mut png = std::io::Cursor::new(Vec::new());

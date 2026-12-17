@@ -7,7 +7,15 @@ use super::{
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::ptr;
 
-pub(super) fn install(g: &Api, v: Ptr, manager: Ptr, id: usize, browser: bool, token: &str) {
+pub(super) fn install(
+    g: &Api,
+    v: Ptr,
+    manager: Ptr,
+    id: usize,
+    browser: bool,
+    token: &str,
+    bridge: &str,
+) {
     unsafe {
         listen!(g, v, id, c"decide-policy", policy(Ptr, Ptr, c_int, Ptr) -> c_int);
         listen!(g, v, id, c"mouse-target-changed", cursor(Ptr, Ptr, u32, Ptr) -> ());
@@ -48,7 +56,7 @@ pub(super) fn install(g: &Api, v: Ptr, manager: Ptr, id: usize, browser: bool, t
             world,
         );
         listen!(g, manager, id, c"script-message-with-reply-received::muxy", copied(Ptr, Ptr, Ptr, Ptr) -> c_int);
-        let js = cstring(&guard(token));
+        let js = cstring(&format!("{};{bridge}", guard(token)));
         let (top, start) = (ffi::INJECT_TOP_FRAME, ffi::INJECT_AT_DOCUMENT_START);
         let null = ptr::null();
         let script = if browser {
@@ -151,6 +159,51 @@ unsafe extern "C" fn copied(_: Ptr, value: Ptr, reply: Ptr, data: Ptr) -> c_int 
             g.g_object_unref(obj);
             s
         };
+        if p.source.is_some()
+            && !p.token.is_empty()
+            && g.jsc_value_is_object(value) != FALSE
+            && field(c"document").as_ref() == Some(&p.token)
+            && p.owns(&text(g.webkit_web_view_get_uri(p.view)))
+            && field(c"copied").is_none()
+        {
+            let body = g.jsc_value_object_get_property(value, c"body".as_ptr());
+            let raw = g.jsc_value_to_json(body, 0);
+            let json = text(raw);
+            g.g_free(raw.cast());
+            g.g_object_unref(body);
+            if !rules::admits_message(json.len(), p.replies.get()) {
+                g.webkit_script_message_reply_return_error_message(
+                    reply,
+                    c"request limit".as_ptr(),
+                );
+                return TRUE;
+            }
+            p.replies.set(p.replies.get() + 1);
+            let (pane, id) = (p.target.pane, p.target.id);
+            let retained = g.webkit_script_message_reply_ref(reply) as usize;
+            let context = g.g_object_ref(g.jsc_value_get_context(value)) as usize;
+            p.target.handle.update(move |d, tx| {
+                let respond = Box::new(move |result: String| {
+                    engine::post(move || {
+                        if let Some(p) = engine::get(id as Ptr) {
+                            p.replies.set(p.replies.get().saturating_sub(1));
+                        }
+                        let obj =
+                            g.jsc_value_new_from_json(context as Ptr, cstring(&result).as_ptr());
+                        g.webkit_script_message_reply_return_value(retained as Ptr, obj);
+                        g.g_object_unref(obj);
+                        g.g_object_unref(context as Ptr);
+                        g.webkit_script_message_reply_unref(retained as Ptr);
+                    })
+                });
+                if d.pages.hosts.get(&pane).is_some_and(|p| p.id == id) {
+                    super::super::bridge::receive(d, tx, pane, json, respond);
+                } else {
+                    respond("null".into());
+                }
+            });
+            return TRUE;
+        }
         if !p.token.is_empty()
             && g.jsc_value_is_object(value) != FALSE
             && field(c"document").as_ref() == Some(&p.token)

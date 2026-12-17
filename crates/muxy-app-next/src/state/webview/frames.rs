@@ -2,8 +2,8 @@ use rune::Pixels;
 
 #[derive(Default)]
 pub(super) struct Frame {
-    rgba: Vec<u8>,
-    size: (u32, u32),
+    pub(super) rgba: Vec<u8>,
+    pub(super) size: (u32, u32),
 }
 
 impl Frame {

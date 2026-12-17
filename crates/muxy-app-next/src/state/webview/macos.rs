@@ -216,7 +216,6 @@ impl Pages {
         }
     }
 
-    #[cfg(test)]
     pub(in crate::state) fn slot(&self, id: PaneId) -> Option<rune::NativeViewId> {
         self.hosts.get(&id).map(|p| p.slot.id())
     }
@@ -365,10 +364,8 @@ impl Page {
     pub(super) fn evaluate(&self, js: &str) {
         if let Ok(Some(n)) = &self.native {
             unsafe {
-                n.view.evaluateJavaScript_completionHandler(
-                    &NSString::from_str(js),
-                    None,
-                );
+                n.view
+                    .evaluateJavaScript_completionHandler(&NSString::from_str(js), None);
             }
         }
     }

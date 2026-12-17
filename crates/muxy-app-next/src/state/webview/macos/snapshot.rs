@@ -131,3 +131,36 @@ mod tests {
         );
     }
 }
+
+impl super::Page {
+    pub(in crate::state::webview) fn screenshot(&self, tx: super::super::bridge::Sender) {
+        let Ok(Some(n)) = &self.native else {
+            return;
+        };
+        let size = n.view.bounds().size;
+        let scale = n.view.window().map_or(1., |w| w.backingScaleFactor());
+        let (Some(width), Some(height)) = (
+            dimension(size.width * scale),
+            dimension(size.height * scale),
+        ) else {
+            return;
+        };
+        let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
+            let Some(mut rgba) = unsafe { image.as_ref() }
+                .and_then(|img| muxy_ui_next::image_rgba(img, width, height))
+            else {
+                return;
+            };
+            unpremultiply(&mut rgba);
+            let _ = tx.send(super::super::automation::png(polybrowser::Image {
+                width,
+                height,
+                rgba,
+            }));
+        });
+        unsafe {
+            n.view
+                .takeSnapshotWithConfiguration_completionHandler(None, &done);
+        }
+    }
+}

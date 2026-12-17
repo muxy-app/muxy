@@ -93,6 +93,12 @@ impl S {
 
     pub(super) fn extension_request(&mut self, call: Call, out: &mut Effects) {
         let verb = call.request.verb.as_str();
+        #[cfg(not(windows))]
+        if matches!(verb, "extension.open" | "extension.pages")
+            || verb.starts_with("extension.page.")
+        {
+            return super::webview::bridge::request(self, call, out);
+        }
         let args = &call.request.args;
         let name = args.get("name").and_then(Value::as_str).unwrap_or_default();
         let path = args.get("path").and_then(Value::as_str).map(Path::new);

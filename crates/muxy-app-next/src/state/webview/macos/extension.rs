@@ -2,7 +2,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ptr;
 
-use block2::DynBlock;
+use block2::{DynBlock, RcBlock};
+use objc2_foundation::{NSJSONReadingOptions, NSJSONSerialization, NSJSONWritingOptions};
+use objc2_web_kit::{
+    WKContentWorld, WKScriptMessage, WKScriptMessageHandlerWithReply, WKUserContentController,
+    WKUserScript, WKUserScriptInjectionTime,
+};
+type Reply = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 use muxy_app_core::webview::WebviewDescriptor;
 use muxy_core::worker::WorkerPool;
 use objc2::rc::Retained;
@@ -27,6 +33,7 @@ pub(super) struct State {
     slot: NativeViewId,
     worker: WorkerPool,
     sequence: Cell<u64>,
+    replies: RefCell<HashMap<u64, Reply>>,
     assets: RefCell<HashMap<u64, Retained<ProtocolObject<dyn WKURLSchemeTask>>>>,
 }
 
@@ -63,6 +70,64 @@ define_class!(
     pub(super) struct Delegate;
 
     unsafe impl NSObjectProtocol for Delegate {}
+
+    unsafe impl WKScriptMessageHandlerWithReply for Delegate {
+        #[unsafe(method(userContentController:didReceiveScriptMessage:replyHandler:))]
+        fn message(
+            &self,
+            _: &WKUserContentController,
+            message: &WKScriptMessage,
+            reply: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>,
+        ) {
+            let state = self.ivars();
+            let frame = unsafe { message.frameInfo() };
+            if !unsafe { frame.isMainFrame() }
+                || !unsafe { frame.request() }
+                    .URL()
+                    .is_some_and(|url| own_url(&url, &state.source.owner))
+            {
+                reject(reply, rules::NOT_MAIN_DOCUMENT);
+                return;
+            }
+            let body = unsafe { message.body() };
+            let data = unsafe {
+                NSJSONSerialization::dataWithJSONObject_options_error(
+                    &body,
+                    NSJSONWritingOptions::FragmentsAllowed,
+                )
+            };
+            let Ok(data) = data else {
+                reject(reply, rules::INVALID_MESSAGE);
+                return;
+            };
+            if !rules::admits_message(data.len(), state.replies.borrow().len()) {
+                reject(reply, rules::REQUEST_LIMIT);
+                return;
+            }
+            let json = String::from_utf8_lossy(&data.to_vec()).into_owned();
+            let id = state.next();
+            state.replies.borrow_mut().insert(id, reply.copy());
+            let (pane, slot) = (state.pane, state.slot);
+            let handle = state.handle.clone();
+            state.handle.update(move |d, tx| {
+                if d.pages.slot(pane) != Some(slot) {
+                    return;
+                }
+                let respond = Box::new(move |result: String| {
+                    handle.update(move |d, _| {
+                        if let Some(page) = d.pages.hosts.get(&pane)
+                            && page.slot.id() == slot
+                            && let Ok(Some(n)) = &page.native
+                            && let Some(delegate) = &n.extension
+                        {
+                            delegate.reply(id, &result);
+                        }
+                    });
+                });
+                super::super::bridge::receive(d, tx, pane, json, respond);
+            });
+        }
+    }
 
     unsafe impl WKNavigationDelegate for Delegate {
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
@@ -143,6 +208,11 @@ define_class!(
     }
 );
 
+fn reject(reply: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>, error: &str) {
+    let error = NSString::from_str(error);
+    reply.call((ptr::null_mut(), Retained::as_ptr(&error).cast_mut()));
+}
+
 fn fail_asset(task: &ProtocolObject<dyn WKURLSchemeTask>) {
     let error = unsafe {
         NSError::errorWithDomain_code_userInfo(&NSString::from_str("MuxyWebviewAsset"), 1, None)
@@ -174,11 +244,29 @@ pub(super) fn open(
             .ok_or("Missing application handle")?,
         worker: WorkerPool::new("webview-assets", 2, 32).map_err(|e| e.to_string())?,
         sequence: Cell::new(0),
+        replies: RefCell::default(),
         assets: RefCell::default(),
     });
     let delegate: Retained<Delegate> = unsafe { msg_send![super(delegate), init] };
     let configuration = unsafe { WKWebViewConfiguration::new(mtm) };
     disable_peer_connections(&configuration);
+    let script = super::super::bridge::script(&d.model, pane);
+    unsafe {
+        let controller = configuration.userContentController();
+        controller.addScriptMessageHandlerWithReply_contentWorld_name(
+            ProtocolObject::from_ref(&*delegate),
+            &WKContentWorld::pageWorld(mtm),
+            &NSString::from_str(rules::HANDLER),
+        );
+        controller.addUserScript(
+            &WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                WKUserScript::alloc(mtm),
+                &NSString::from_str(&script),
+                WKUserScriptInjectionTime::AtDocumentStart,
+                true,
+            ),
+        );
+    }
     let view = unsafe {
         configuration.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
         configuration.setURLSchemeHandler_forURLScheme(
@@ -203,6 +291,20 @@ pub(super) fn open(
 }
 
 impl Delegate {
+    fn reply(&self, id: u64, json: &str) {
+        let Some(reply) = self.ivars().replies.borrow_mut().remove(&id) else {
+            return;
+        };
+        let data = NSData::with_bytes(json.as_bytes());
+        match NSJSONSerialization::JSONObjectWithData_options_error(
+            &data,
+            NSJSONReadingOptions::FragmentsAllowed,
+        ) {
+            Ok(value) => reply.call((Retained::as_ptr(&value).cast_mut(), ptr::null_mut())),
+            Err(_) => reject(&reply, rules::INVALID_RESPONSE),
+        }
+    }
+
     fn complete(&self, id: u64, result: std::io::Result<(Vec<u8>, &'static str)>) {
         let Some(task) = self.ivars().assets.borrow_mut().remove(&id) else {
             return;

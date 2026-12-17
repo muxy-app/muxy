@@ -174,7 +174,7 @@ impl S {
         Ok(())
     }
 
-    pub(super) fn open_modal(
+    pub(in crate::state) fn open_modal(
         &mut self,
         owner: &str,
         entry: &str,
@@ -242,7 +242,7 @@ impl S {
         }
     }
 
-    pub(super) fn panel_call(
+    pub(in crate::state) fn panel_call(
         &mut self,
         owner: &str,
         verb: &str,
