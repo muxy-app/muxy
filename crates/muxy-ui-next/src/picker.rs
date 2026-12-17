@@ -50,7 +50,7 @@ pub enum PickerEvent {
     CycleTab { backwards: bool },
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct PickerRow {
     pub id: String,
     pub title: String,

@@ -64,6 +64,7 @@ impl Desktop {
                     .collect();
                 found.update(move |d, _| {
                     d.model.extensions = extensions;
+                    d.model.apply_language();
                     d.model.items = items;
                     d.model.apps = apps;
                     #[cfg(target_os = "macos")]

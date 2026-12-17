@@ -182,7 +182,11 @@ impl S {
                 if !settings.appearance.tips_visible {
                     self.tip_action(super::tips::Action::Dismiss, out);
                 }
+                let translate = settings.appearance.language != self.settings.appearance.language;
                 self.settings = settings;
+                if translate {
+                    self.apply_language();
+                }
                 self.set_peek(super::sidebar_peek::Peek::Hidden, out);
                 self.sync_visible(out);
                 for pane in self.pane_runtime.values_mut() {

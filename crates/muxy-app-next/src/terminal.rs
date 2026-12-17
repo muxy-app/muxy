@@ -74,7 +74,7 @@ impl WindowStyle {
             })
             .unwrap_or_default();
         cached.retain(|a| Rc::strong_count(a) > 1);
-        let scheme = ColorScheme::named(model.theme(win, env.system_dark), env.system_dark);
+        let scheme = model.scheme(model.theme(win, env.system_dark), env.system_dark);
         let mut settings = model.terminal.clone();
         settings.font_size = size;
         let style = Rc::new(Appearance::new(&settings, &scheme, env));

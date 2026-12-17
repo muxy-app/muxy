@@ -593,7 +593,7 @@ pub(crate) fn ghost(app: &mut rune::App<Desktop>, appearance: &Appearance) -> Gh
         (m.tab_max(), m.control()),
         |(label, a): &(String, Appearance), cx| {
             let dark = cx.system_dark();
-            let scheme = super::ColorScheme::named(a.theme(dark), dark);
+            let scheme = muxy_ui_next::theme::ColorScheme::named(a.theme(dark), dark);
             chip(
                 label,
                 &scheme.kit(Metrics::new(a.interface_size.multiplier())),

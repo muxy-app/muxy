@@ -3,14 +3,40 @@ use rune::{El, el, row};
 
 use super::{Effect, Effects, Kit, PickerRow, S, Win, tr};
 
-const SAME: &str = "/same-as-app";
+pub(in crate::state) type Themes = std::rc::Rc<std::collections::BTreeMap<String, ColorScheme>>;
+pub(in crate::state) fn custom(dir: &std::path::Path) -> Themes {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let name = path.file_name()?.to_str()?;
+            if name.starts_with('.') || !path.is_file() {
+                return None;
+            }
+            let colors = ColorScheme::parse(&std::fs::read_to_string(&path).ok()?);
+            colors.background?;
+            colors.foreground?;
+            Some((base(name).to_owned(), colors))
+        })
+        .collect::<std::collections::BTreeMap<_, _>>()
+        .into()
+}
+fn base(name: &str) -> &str {
+    name.strip_suffix(".conf")
+        .or_else(|| name.strip_suffix(".theme"))
+        .unwrap_or(name)
+}
+pub(in crate::state) const SAME: &str = "/same-as-app";
 
-pub(super) fn rows(s: &S, win: Win) -> Vec<PickerRow> {
-    let dark = s.system_dark.unwrap_or_default();
+pub(in crate::state) fn rows(s: &S, quick: bool, dark: bool) -> Vec<PickerRow> {
     let mut names: Vec<_> = THEMES.iter().map(|&(name, _)| name).collect();
+    names.extend(s.themes.keys().map(String::as_str));
     names.sort_by_cached_key(|name| name.to_lowercase());
+    names.dedup();
     let mut rows = Vec::new();
-    let active = if win == Win::Quick {
+    let active = if quick {
         rows.push(PickerRow::new(SAME, tr!("Same as App")));
         s.settings.quick_terminal.theme(dark).unwrap_or(SAME)
     } else {
@@ -23,27 +49,36 @@ pub(super) fn rows(s: &S, win: Win) -> Vec<PickerRow> {
     rows
 }
 
-pub(super) fn swatches(k: &Kit, r: &PickerRow) -> Option<El> {
-    if r.id == SAME {
-        return None;
-    }
-    let m = k.ext::<Metrics>();
-    let scheme = ColorScheme::named(&r.id, false);
-    Some(
-        row()
-            .gap(-m.space_10())
-            .children((0..16).filter_map(|i| scheme.palette_color(i)).map(|c| {
+pub(in crate::state) fn swatches(themes: Themes) -> impl Fn(&Kit, &PickerRow) -> Option<El> {
+    move |k, r| {
+        if r.id == SAME {
+            return None;
+        }
+        let m = k.ext::<Metrics>();
+        let scheme = themes
+            .get(&r.id)
+            .cloned()
+            .unwrap_or_else(|| ColorScheme::named(&r.id, false));
+        Some(row().gap(-m.space_10()).children(
+            (0..16).filter_map(|i| scheme.palette_color(i)).map(|c| {
                 k.elevate(
                     el().size(m.space_20(), m.space_20())
                         .radius(m.radius_full())
                         .fill(c),
                     &k.elevation.floating,
                 )
-            })),
-    )
+            }),
+        ))
+    }
 }
-
 impl S {
+    pub(crate) fn scheme(&self, name: &str, dark: bool) -> ColorScheme {
+        self.themes
+            .get(name)
+            .or_else(|| self.themes.get(base(name)))
+            .cloned()
+            .unwrap_or_else(|| ColorScheme::named(name, dark))
+    }
     pub(crate) fn theme(&self, win: Win, dark: bool) -> &str {
         let app = self.settings.appearance.theme(dark);
         match self

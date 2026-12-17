@@ -17,8 +17,7 @@ use muxy_app_core::{PaneContent, PaneId, ProjectStatus, ServerId, Tab};
 use muxy_protocol::SessionStatus;
 use muxy_ui_next::{
     Button, ButtonKind, ContentState, Divider, Icon, Kit, OverlayStack, Text, help_look, motion,
-    theme::{ColorScheme, Metrics},
-    tr,
+    theme::Metrics, tr,
 };
 use rune::{Cx, El, col, row};
 
@@ -43,7 +42,9 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let a = &d.model.settings.appearance;
     let m = Metrics::new(a.interface_size.multiplier());
     let dark = cx.system_dark();
-    let scheme = ColorScheme::named(d.model.theme(Win::key(cx.window_key()), dark), dark);
+    let scheme = d
+        .model
+        .scheme(d.model.theme(Win::key(cx.window_key()), dark), dark);
     let k = &scheme.kit(m);
     let mut root = motion::root(col(), cx, false)
         .key(crate::desktop::MAIN)

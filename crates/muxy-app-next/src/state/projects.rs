@@ -13,6 +13,7 @@ use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 
 pub(super) enum Prompt {
     Background,
+    TerminalReset,
     Git(Box<super::git::Confirmation>),
     Password(super::Epoch),
     NewWorkspace(Option<ProjectId>),
@@ -267,6 +268,9 @@ impl S {
                 } else {
                     self.cancel_remote(epoch.server);
                 }
+            }
+            (Prompt::TerminalReset, Answer::Confirm) => {
+                out.push(Effect::Preference("terminal-reset", String::new()))
             }
             (Prompt::Background, Answer::Confirm) => out.push(Effect::OpenLoginItems),
             (Prompt::Layout(change), Answer::Confirm) => self.apply_layout(*change, out),

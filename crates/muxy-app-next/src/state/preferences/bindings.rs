@@ -16,6 +16,7 @@ pub(super) enum Kind {
     Text,
     Font,
     Color,
+    Picker,
     List,
     Custom,
 }
@@ -70,6 +71,10 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
     let o = &t.options;
     let location = &a.worktrees.default_location;
     let font = |names: &[String]| Control(Font, names.first().cloned().unwrap_or_default(), "");
+    use muxy_core::quick_terminal::limits::{HEIGHT, WIDTH};
+    let size = |range: std::ops::RangeInclusive<u16>| {
+        scale((*range.start()).into(), (*range.end()).into(), 10., "")
+    };
     let percent = scale(0., 100., 1., "%");
     let speed = scale(0.01, 10., 0.01, "");
     let prompt = |key| {
@@ -109,9 +114,17 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
             a.composer.line_height.to_string(),
             "composer.line_height",
         ),
+        "quick-width" => app!(size(WIDTH), quick_terminal.width),
+        "quick-height" => app!(size(HEIGHT), quick_terminal.height),
+        "quick-light-theme" => app!(Kind::Picker, quick_terminal.light_theme),
+        "quick-dark-theme" => app!(Kind::Picker, quick_terminal.dark_theme),
+        "light-theme" => app!(Kind::Picker, appearance.light_theme),
+        "dark-theme" => app!(Kind::Picker, appearance.dark_theme),
+        "extension-sidebar" => app!(Kind::Picker, appearance.extension_sidebar),
+        "app-language" => app!(Kind::Picker, appearance.language),
         "quick-enabled" => app!(Toggle, quick_terminal.enabled),
         "quick-pinned" => app!(Toggle, quick_terminal.pinned),
-        "quick-transparency" => app!(percent, quick_terminal.transparency),
+        "quick-transparency" => app!(scale(0., 55., 1., "%"), quick_terminal.transparency),
         "quick-blur" => app!(percent, quick_terminal.blur),
         "interface-size" => app!(
             options!("regular"=>"Default","large"=>"Large","extra_large"=>"Extra Large","huge"=>"Huge"),
@@ -172,6 +185,10 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
         ),
         "background-vibrancy" => value!(percent, o.background_vibrancy),
         "background-opacity-cells" => value!(Toggle, o.background_opacity_cells),
+        "padding-left" => value!(scale(0., 64., 1., ""), o.padding_x[0]),
+        "padding-right" => value!(scale(0., 64., 1., ""), o.padding_x[1]),
+        "padding-top" => value!(scale(0., 64., 1., ""), o.padding_y[0]),
+        "padding-bottom" => value!(scale(0., 64., 1., ""), o.padding_y[1]),
         "window-padding-balance" => value!(Toggle, o.padding_balance),
         "window-padding-color" => value!(
             options!("background"=>"Background","extend"=>"Extend","extend-always"=>"Extend always"),
@@ -259,6 +276,16 @@ pub(super) fn write(
             }
             a.save_window(&app)?;
         }
+        "quick-size" | "quick-appearance" => {
+            use muxy_core::quick_terminal::limits;
+            let q = &mut a.quick_terminal;
+            if id == "quick-size" {
+                (q.width, q.height) = (limits::DEFAULT_WIDTH, limits::DEFAULT_HEIGHT);
+            } else {
+                (q.transparency, q.blur) = (limits::DEFAULT_TRANSPARENCY, limits::DEFAULT_BLUR);
+            }
+            q.save(&app)?;
+        }
         "always-ask-files" => {
             a.openers.always_ask = v.parse()?;
             a.save_openers(&app)?;
@@ -289,9 +316,17 @@ pub(super) fn write(
             || id.starts_with("palette-") =>
         {
             TerminalSettings::edit_native(&path.with_file_name("terminal.toml"), |t| {
-                t.set_preference(id, v)?;
+                match id {
+                    "terminal-reset" => *t = TerminalSettings::default(),
+                    "terminal-import-notes" => t.set_preference("dismiss-import-notes", "")?,
+                    _ => t.set_preference(id, v)?,
+                }
                 a.validate_command_shortcuts(t)
             })?;
+            if id == "terminal-reset" {
+                a.panes = muxy_app_core::settings::PaneSettings::default();
+                a.save_panes(&app)?;
+            }
         }
         _ => {
             let Control(kind, _, key) = binding(id, &a, &TerminalSettings::default());
@@ -306,7 +341,7 @@ pub(super) fn write(
                 )?;
             } else {
                 let profile = Profile::new(app.parent().ok_or("Missing profile")?);
-                let raw = if matches!(kind, Text) {
+                let raw = if matches!(kind, Text | Kind::Picker) {
                     serde_json::to_string(v)?
                 } else {
                     v.to_owned()

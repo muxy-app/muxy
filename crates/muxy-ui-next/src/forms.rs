@@ -26,6 +26,38 @@ impl<'a> Field<'a> {
         }
     }
 
+    pub fn picker_trigger(self, k: &Kit, key: &str, value: &str, width: f32) -> El {
+        let m = k.ext::<Metrics>();
+        row()
+            .key(key)
+            .role("combobox")
+            .label(self.label)
+            .a11y_value(value)
+            .tab_always(true)
+            .press_on_return()
+            .cursor(rune::Cursor::Pointer)
+            .center_y()
+            .w(width)
+            .h(m.control_medium())
+            .px(m.space_8() + m.stroke())
+            .gap(m.space_6())
+            .radius(k.radius.sm)
+            .fill(k.ext::<crate::theme::Colors>().surface)
+            .border(m.stroke(), k.c.border_base)
+            .hover_fill(k.c.hover)
+            .focus_visible_within_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
+            .child(
+                crate::Text::Caption
+                    .truncated(k, value)
+                    .font(k.caption())
+                    .color(k.c.text_base)
+                    .grow(1.)
+                    .shrink()
+                    .min_w(0.),
+            )
+            .child(crate::Icon::ChevronsUpDown.sized(m.icon_xs(), k.c.text_muted))
+    }
+
     pub fn row(self, k: &Kit, control: El, stacked: bool) -> El {
         self.list_row(k, control, stacked, None)
     }

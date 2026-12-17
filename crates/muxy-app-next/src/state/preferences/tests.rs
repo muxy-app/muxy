@@ -48,6 +48,12 @@ fn catalog_controls_render_and_round_trip() -> Result<(), Box<dyn std::error::Er
                 .expect("alternative")
                 .0
                 .to_string(),
+            Kind::Picker => match id {
+                "app-language" => "example:de",
+                "extension-sidebar" => "example",
+                _ => "Custom",
+            }
+            .to_owned(),
             Kind::Font => "Mono Test".into(),
             Kind::Color => format!("#{:06x}", 12345),
             Kind::Slider(range, _) => {
@@ -66,15 +72,9 @@ fn catalog_controls_render_and_round_trip() -> Result<(), Box<dyn std::error::Er
                         id,
                         "quick-shortcut"
                             | "quick-size"
-                            | "quick-light-theme"
-                            | "quick-dark-theme"
                             | "file-rules"
                             | "file-registrations"
-                            | "app-language"
                             | "more-languages"
-                            | "light-theme"
-                            | "dark-theme"
-                            | "extension-sidebar"
                             | "font-fallbacks"
                             | "font-codepoint-map"
                             | "window-padding-x"

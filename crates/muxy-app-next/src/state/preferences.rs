@@ -126,6 +126,14 @@ impl Session {
 }
 
 impl S {
+    pub(crate) fn apply_language(&self) {
+        use muxy_app_core::localization::{load, provider};
+        muxy_core::l10n::set_language(
+            provider(&self.extensions, &self.settings.appearance.language)
+                .and_then(|p| load(&p).ok())
+                .map(std::sync::Arc::new),
+        );
+    }
     pub(super) fn open_settings(&self, id: Option<Id>, out: &mut Effects) {
         if self.quitting != Quitting::Idle {
             return;
@@ -168,11 +176,9 @@ impl S {
         let compact = form.compact;
         let layout = if compact { col() } else { row() };
         let scope = "settings-form";
-        let mut controls = muxy_ui_next::theme::ColorScheme::named(
-            self.theme(win, cx.system_dark()),
-            cx.system_dark(),
-        )
-        .kit(m.times(1.15));
+        let mut controls = self
+            .scheme(self.theme(win, cx.system_dark()), cx.system_dark())
+            .kit(m.times(1.15));
         controls.segments_fit_labels = true;
         if let Some(buttons) = &mut controls.metrics.button {
             buttons.regular.padding_x += m.stroke();

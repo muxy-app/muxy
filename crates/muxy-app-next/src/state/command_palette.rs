@@ -3,7 +3,7 @@ pub(super) use files::FileChoice;
 mod folders;
 pub(super) use folders::FolderReply;
 mod switchers;
-mod themes;
+pub(super) mod themes;
 
 use std::borrow::Cow;
 
@@ -87,7 +87,7 @@ impl Page {
                     )
                     .collect()
             }
-            Self::Themes => themes::rows(s, win),
+            Self::Themes => themes::rows(s, win == Win::Quick, s.system_dark.unwrap_or_default()),
             Self::Servers => servers(s),
             Self::Server(id) => server_actions(s, id),
         }
@@ -388,7 +388,7 @@ impl WindowUi {
             return;
         }
         if self.palette.page == Some(Page::Themes) {
-            picker.trailing = Some(Box::new(themes::swatches));
+            picker.trailing = Some(Box::new(themes::swatches(s.themes.clone())));
         }
         if let Some(file) = &self.palette.file {
             picker.footer = Some(
