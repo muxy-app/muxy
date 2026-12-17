@@ -6,7 +6,7 @@ macro_rules! listen {
 }
 
 mod capture;
-mod engine;
+pub(in crate::state) mod engine;
 mod input;
 mod policy;
 
@@ -224,7 +224,7 @@ impl Page {
                 Some(BrowserBack) => g.webkit_web_view_go_back(v),
                 Some(BrowserForward) => g.webkit_web_view_go_forward(v),
                 Some(BrowserInspect) => {
-                    g.webkit_web_inspector_show(g.webkit_web_view_get_inspector(v))
+                    g.webkit_web_inspector_show(g.webkit_web_view_get_inspector(v));
                 }
                 Some(Find) => {
                     if let Some(b) = &p.native {

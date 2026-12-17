@@ -181,3 +181,27 @@ fn a_page_moves_to_the_detached_window_and_back_without_replacement() {
     assert_eq!(h.rt.shared_window_keys(), [] as [&str; 0]);
     assert_eq!(h.rt.native_views()[0].view_id, slot);
 }
+
+#[test]
+fn browser_title_and_redirect_follow_only_the_current_page() {
+    use polybrowser::BrowserEvent as E;
+    let mut h = show(terminal().0);
+    chrome::command(&mut h, Id::NewBrowserTab);
+    settle(&mut h);
+    let id = active(&h.rt.state.model.state);
+    let d = &mut h.rt.state;
+    let mut emit = |e| super::super::webview::simulate(d, id, e);
+    let url = "https://example.test/redirect";
+    emit(E::UrlChanged { url: url.into() });
+    emit(E::TitleChanged {
+        title: "E2E Home".into(),
+    });
+    assert_eq!(d.model.browser_title(id), Some("E2E Home"));
+    let saved = muxy_app_core::store::load(&d.runner.state_path).expect("saved");
+    assert_eq!(
+        saved.browser(id).expect("redirected").url.as_deref(),
+        Some(url)
+    );
+    super::super::webview::simulate(d, id, E::LoadStarted { url: url.into() });
+    assert_ne!(d.model.browser_title(id), Some("E2E Home"));
+}

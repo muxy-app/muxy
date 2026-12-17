@@ -189,6 +189,7 @@ mod harness {
 
     impl Headless {
         pub(crate) fn listen(&mut self) {
+            self.rt.state.runner.handle = Some(self.handle.clone());
             self.rt.state.runner.listen(self.handle.clone());
         }
 

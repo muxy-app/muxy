@@ -112,6 +112,8 @@ impl S {
             return out.push(Effect::Reply(call, result));
         }
         match self.browser_op(verb, &call.request.args) {
+            #[cfg(not(windows))]
+            Ok(Op::Page(id)) => out.push(Effect::PageCall(id, call)),
             Ok(Op::List(target)) => out.push(Effect::Reply(call, Ok(self.browser_list(target)))),
             Ok(Op::Edit(edit)) => out.push(Effect::edit(move |s| match edit(s) {
                 Ok(id) => Ok(Then::BrowserReply(call, id)),
@@ -180,7 +182,10 @@ impl S {
                     s.set_browser_url(id, Some(url)).map(|_| id)
                 })))
             }
-            _ => Err(format!("unknown command browser.{verb}")),
+            #[cfg(not(windows))]
+            _ => Ok(Op::Page(id)),
+            #[cfg(windows)]
+            _ => Err("the built-in browser is disabled".into()),
         }
     }
 }
@@ -188,6 +193,8 @@ impl S {
 type Edit =
     Box<dyn FnOnce(&mut muxy_app_core::AppState) -> Result<PaneId, muxy_app_core::AppError>>;
 enum Op {
+    #[cfg(not(windows))]
+    Page(PaneId),
     List(Option<ProjectId>),
     Edit(Edit),
 }

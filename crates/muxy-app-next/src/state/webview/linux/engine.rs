@@ -85,9 +85,36 @@ pub(super) fn close(id: usize) {
     post(move || drop(VIEWS.with_borrow_mut(|views| views.remove(&id))));
 }
 
-pub(super) fn open(setup: Setup) -> Result<(), String> {
+fn gtk() -> Result<&'static Api, String> {
     static GTK: OnceLock<Result<&'static Api, String>> = OnceLock::new();
-    let g = GTK.get_or_init(start).clone()?;
+    GTK.get_or_init(start).clone()
+}
+
+use polybrowser::{Engine, Error, webkitgtk::SiteData};
+pub(in crate::state) fn site_data<T: 'static>(
+    profile: &polybrowser::Profile,
+    op: impl FnOnce(&SiteData, Box<dyn FnOnce(polybrowser::Result<T>)>) -> polybrowser::Result<()>
+    + Send
+    + 'static,
+    done: impl Fn(polybrowser::Result<T>) + Clone + Send + 'static,
+) -> polybrowser::Result<()> {
+    let backend = |e| Error::backend(Engine::WebKit, e);
+    let g = gtk().map_err(backend)?;
+    let dir = profile.engine_data_dir(Engine::WebKit);
+    post(move || {
+        let result = Context::open(g, dir.as_deref(), false)
+            .map_err(backend)
+            .and_then(|ctx| unsafe { SiteData::from_raw(ctx.0) })
+            .and_then(|store| op(&store, Box::new(done.clone())));
+        if let Err(e) = result {
+            done(Err(e));
+        }
+    });
+    Ok(())
+}
+
+pub(super) fn open(setup: Setup) -> Result<(), String> {
+    let g = gtk()?;
     post(move || {
         let target = setup.target.clone();
         if let Err(e) = WebKit::open(g, setup) {
@@ -129,12 +156,15 @@ impl Drop for Context {
 }
 
 impl Context {
-    fn open(g: &'static Api, setup: &Setup) -> Result<Rc<Self>, String> {
-        let directory = &setup.directory;
+    fn open(
+        g: &'static Api,
+        directory: Option<&Path>,
+        extension: bool,
+    ) -> Result<Rc<Self>, String> {
         if let Some(path) = directory {
             if let Some(c) = VIEWS.with_borrow(|m| {
                 m.values()
-                    .find(|p| p.context.1.as_ref() == Some(path))
+                    .find(|p| p.context.1.as_deref() == Some(path))
                     .map(|p| p.context.clone())
             }) {
                 return Ok(c);
@@ -143,15 +173,15 @@ impl Context {
         }
         unsafe {
             let ctx = Rc::new(Self(
-                web_context(g, directory.as_deref()),
-                directory.clone(),
+                web_context(g, directory),
+                directory.map(Path::to_owned),
                 g,
             ));
             g.webkit_web_context_set_sandbox_enabled(
                 ctx.0,
                 i32::from(*SANDBOX.get_or_init(sandbox_available)),
             );
-            if setup.source.is_some() {
+            if extension {
                 g.webkit_web_context_register_uri_scheme(
                     ctx.0,
                     c"muxy-ext".as_ptr(),
@@ -184,7 +214,7 @@ impl WebKit {
         } else {
             Some(WorkerPool::new("webview-assets", 2, 32).map_err(|e| e.to_string())?)
         };
-        let context = Context::open(g, &setup)?;
+        let context = Context::open(g, setup.directory.as_deref(), !browser)?;
         let id = setup.target.id;
         let token = policy::token();
         unsafe {

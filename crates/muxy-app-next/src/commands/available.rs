@@ -31,7 +31,6 @@ impl Command {
         let Some(id) = self.shortcut else { return true };
         let project = s.command_project(win);
         let present = project.is_some_and(|p| p.status() != ProjectStatus::Missing);
-
         let available = project.is_some_and(|p| p.status() == ProjectStatus::Available);
         let tab = s.command_tab(win);
         let split = present && tab.is_some_and(|t| t.panes.len() >= 2);

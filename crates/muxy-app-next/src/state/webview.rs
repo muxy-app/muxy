@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
+pub(super) use linux::engine::site_data;
+#[cfg(target_os = "linux")]
 use linux::{Page, surface};
 #[cfg(any(test, target_os = "linux"))]
 mod frames;
@@ -24,6 +26,7 @@ mod assets;
 #[path = "../../../muxy-ui/src/webview/rules.rs"]
 mod rules;
 
+pub(super) mod automation;
 mod toolbar;
 use super::{Then, messages::change, transact};
 use muxy_core::shortcuts::ShortcutId as Id;
@@ -192,14 +195,15 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
     body
 }
 
-fn save(d: &mut Desktop, id: PaneId, url: String, tx: &mut Tx) {
-    if d.model
-        .state
+fn url_for(s: &S, id: PaneId) -> &str {
+    s.state
         .browser(id)
         .and_then(|b| b.url.as_deref())
         .unwrap_or_default()
-        != url
-    {
+}
+
+fn save(d: &mut Desktop, id: PaneId, url: String, tx: &mut Tx) {
+    if url_for(&d.model, id) != url {
         dispatch(
             d,
             change(move |_, out| {
@@ -227,6 +231,7 @@ fn event(d: &mut Desktop, id: PaneId, token: u64, event: BrowserEvent, tx: &mut 
             info.title.clear();
             info.icon = None;
             c.loads += 1;
+            c.progress = 0.;
             c.loading = true;
             c.error = None;
             c.picking = false;
@@ -239,7 +244,10 @@ fn event(d: &mut Desktop, id: PaneId, token: u64, event: BrowserEvent, tx: &mut 
             c.loading = false;
             c.error = Some((url, error));
         }
-        E::ProgressChanged { progress } => c.progress = progress,
+        E::ProgressChanged { progress } => {
+            c.loading |= progress > 0. && progress < 1.;
+            c.progress = progress;
+        }
         E::UrlChanged { url } => {
             let url = if browser::is_blank(&url) {
                 String::new()
@@ -322,12 +330,7 @@ pub(super) fn perform(d: &mut Desktop, id: PaneId, action: Action, tx: &mut Tx) 
     let Some(page) = d.pages.hosts.get(&id) else {
         return;
     };
-    let url = d
-        .model
-        .state
-        .browser(id)
-        .and_then(|b| b.url.as_deref())
-        .unwrap_or_default();
+    let url = url_for(&d.model, id);
     let result = match action {
         Action::Load => {
             c.address = TextEdit::new(url);
@@ -373,4 +376,9 @@ pub(super) fn perform(d: &mut Desktop, id: PaneId, action: Action, tx: &mut Tx) 
     if let Err(e) = result {
         dispatch(d, Msg::EditFailed(super::EditError::Change(e)), tx);
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+pub(in crate::state) fn simulate(d: &mut Desktop, id: PaneId, e: BrowserEvent) {
+    event(d, id, d.pages.controls[&id].token, e, &mut Tx::default());
 }

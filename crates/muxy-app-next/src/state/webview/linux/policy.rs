@@ -388,6 +388,7 @@ cancel!(deny, webkit_permission_request_deny);
 cancel!(file, webkit_file_chooser_request_cancel);
 cancel!(color, webkit_color_chooser_request_cancel);
 
+use super::super::{Action, Id, perform};
 use polybrowser::BrowserEvent as E;
 use rune::{PopupItem, PopupMenu};
 impl WebKit {
@@ -489,12 +490,7 @@ unsafe extern "C" fn menu(_: Ptr, m: Ptr, _: Ptr, _: Ptr, data: Ptr) -> c_int {
                 format!("pane-{id}"),
                 move |d: &mut super::Desktop, key, tx| {
                     if key.is_some() {
-                        super::super::perform(
-                            d,
-                            id,
-                            super::super::Action::Key(super::super::Id::BrowserInspect),
-                            tx,
-                        );
+                        perform(d, id, Action::Key(Id::BrowserInspect), tx);
                     }
                 },
             );

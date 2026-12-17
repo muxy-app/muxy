@@ -480,7 +480,7 @@ impl Runner {
                 crate::view::tab_window::open(model, id, self.handle.clone(), tx);
             }
             #[cfg(not(windows))]
-            Effect::Page(..) => {}
+            Effect::Page(..) | Effect::PageCall(..) => {}
             Effect::Profile(..)
             | Effect::Rows(..)
             | Effect::Focus(..)
@@ -588,6 +588,11 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             tx.focus(format!("pane-{id}"), false);
         }
         #[cfg(not(windows))]
+        if let Effect::PageCall(id, call) = effect {
+            super::webview::automation::call(d, id, call);
+            continue;
+        }
+        #[cfg(not(windows))]
         if let Effect::Page(id, action) = effect {
             super::webview::perform(d, id, action, tx);
             redraw = true;
@@ -643,6 +648,9 @@ fn refresh_views(d: &mut Desktop, tx: &mut Tx) {
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     d.pages.prune(&d.model);
+    if !d.model.browser_enabled() {
+        d.model.browsers.clear();
+    }
     d.paint.retain(|&(win, id), _| {
         d.model.windows.contains_key(&win)
             && d.model

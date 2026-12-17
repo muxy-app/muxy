@@ -103,6 +103,39 @@ impl Page {
     }
 }
 
+pub(super) fn prepare(d: &mut Desktop, id: PaneId) {
+    if !rune::is_headless()
+        && matches!(d.runner.clock, Clock::Running(_))
+        && let Some(page) = d.pages.hosts.get(&id)
+        && matches!(page.native, Ok(None))
+    {
+        if !page.slot.in_window()
+            && let Some(bounds) = d.model.state.window().bounds
+            && let Ok(parent) = host(&page.slot)
+        {
+            parent.setFrameSize(objc2_foundation::NSSize::new(bounds.width, bounds.height));
+        }
+        initialize(d, id);
+    }
+}
+
+fn initialize(d: &mut Desktop, id: PaneId) {
+    let slot = &d.pages.hosts[&id].slot;
+    let native = match d.model.state.pane(id).map(|p| &p.content) {
+        Some(PaneContent::Browser(b)) => open_browser(d, id, b, slot),
+        Some(PaneContent::Webview(w)) => extension::open(d, id, w, slot),
+        _ => return,
+    };
+    if let Ok(native) = &native
+        && let Ok(parent) = host(slot)
+    {
+        native.view.setFrame(parent.bounds());
+    }
+    if let Some(page) = d.pages.hosts.get_mut(&id) {
+        page.native = native.map(Some);
+    }
+}
+
 pub(crate) fn attach(d: &mut Desktop, tx: &mut Tx) -> bool {
     if d.pages.waiting.is_empty() {
         return false;
@@ -145,21 +178,8 @@ pub(crate) fn attach(d: &mut Desktop, tx: &mut Tx) -> bool {
             }
             continue;
         }
-        let slot = &page.slot;
-        let native = match d.model.state.pane(id).map(|p| &p.content) {
-            Some(PaneContent::Browser(b)) => open_browser(d, id, b, slot),
-            Some(PaneContent::Webview(w)) => extension::open(d, id, w, slot),
-            _ => continue,
-        };
-        if let Ok(native) = &native
-            && let Ok(parent) = host(slot)
-        {
-            native.view.setFrame(parent.bounds());
-        }
-        if let Some(page) = d.pages.hosts.get_mut(&id) {
-            page.native = native.map(Some);
-            changed = true;
-        }
+        initialize(d, id);
+        changed = true;
     }
     changed
 }
@@ -202,8 +222,10 @@ fn focus(d: &mut Desktop, win: Win, id: PaneId, active: bool, tx: &mut Tx) {
         dispatch(d, Msg::Tab(win, TabCmd::Focus(id)), tx);
     }
     if let Some(page) = d.pages.hosts.get_mut(&id) {
-        if active {
-            page.listen(win, id, &d.model, &d.runner);
+        if active || d.model.state.browser(id).is_some() {
+            if page.monitor.as_ref().is_none_or(|m| m.win != win) {
+                page.listen(win, id, &d.model, &d.runner);
+            }
         } else {
             page.monitor.take_if(|m| m.win == win);
         }
@@ -222,6 +244,7 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut conten
         content = content
             .key(format!("attach-page-{id}"))
             .native_view(&page.slot)
+            .focusable(true)
             .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
                 d.pages.waiting.insert(id, (win, tx.clock()));
                 tx.wake_after(std::time::Duration::ZERO);
@@ -234,7 +257,11 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut conten
     } else {
         content = content
             .native_view(&page.slot)
+            .focusable(true)
             .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
+                if d.pages.controls.contains_key(&id) {
+                    focus(d, win, id, false, tx);
+                }
                 if d.model.windows.get(&win).and_then(WindowUi::focused_pane) == Some(id) {
                     if super::toolbar::initial_focus(d, id, tx) {
                         return;
@@ -247,11 +274,13 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut conten
                 }
             })
             .on_focus_change(move |d, on, tx| focus(d, win, id, on, tx))
-            .on_unmount(move |d: &mut Desktop, tx| {
+            .on_unmount(move |d: &mut Desktop, _| {
                 if d.pages.waiting.get(&id).is_some_and(|&(w, _)| w == win) {
                     d.pages.waiting.remove(&id);
                 }
-                focus(d, win, id, false, tx);
+                if let Some(page) = d.pages.hosts.get_mut(&id) {
+                    page.monitor.take_if(|m| m.win == win);
+                }
             });
         if ui.is_some_and(|ui| ui.native_covered) {
             content = content.inert();

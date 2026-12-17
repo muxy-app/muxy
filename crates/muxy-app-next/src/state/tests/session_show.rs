@@ -183,9 +183,11 @@ fn reload_changes_live_shortcuts_and_invalid_terminal_settings_keep_the_last_map
     std::fs::write(path.with_file_name("terminal.toml"), "keybindings = [").expect("broken");
     assert!(h.call("settings.reload", &json!({})).is_err());
     press(&mut h);
-    for verb in ["extension.list", "browser.list"] {
-        assert_eq!(h.call(verb, &json!({})), Err("not available yet".into()));
-    }
+    assert_eq!(
+        h.call("extension.list", &json!({})),
+        Err("not available yet".into())
+    );
+    assert_eq!(h.call("browser.list", &json!({})), Ok(json!([])));
     assert_eq!(
         h.call("other", &json!({})),
         Err("unknown command other".into())
@@ -197,7 +199,11 @@ fn disabled_browser_rejects_control_and_hides_restored_tabs() {
     let (mut state, _) = terminal();
     let project = state.current_project_id().expect("project");
     state
-        .open_browser(project, Default::default(), true)
+        .open_browser(
+            project,
+            muxy_app_core::browser::BrowserPane::default(),
+            true,
+        )
         .expect("tab");
     let mut h = ready(state, &[42]);
     h.desktop.model.settings.browser.enabled = false;
@@ -209,7 +215,7 @@ fn disabled_browser_rejects_control_and_hides_restored_tabs() {
     assert_eq!(h.layout().projects(), before.projects());
     assert_eq!(h.layout().window(), before.window());
     #[cfg(not(windows))]
-    assert!(h.rt.native_views().is_empty());
+    assert_eq!(h.rt.native_views().len(), 0);
 }
 
 #[cfg(not(windows))]
@@ -243,6 +249,13 @@ fn browser_socket_only_publishes_saved_tabs_and_profiles() {
         h.call("browser.list", &json!({})).expect("list")[0]["url"],
         "http://localhost:8000"
     );
+    assert_eq!(
+        h.call(
+            "browser.waitForNavigation",
+            &json!({"tabId":tab,"timeoutMs":10})
+        ),
+        Ok(Value::Null)
+    );
     h.call("browser.close", &json!({"tabId":tab}))
         .expect("close");
     assert_eq!(h.call("browser.list", &json!({})), Ok(json!([])));
@@ -269,6 +282,20 @@ fn browser_missing_project_leaves_no_page() {
         h.call("browser.open", &json!({"project":project.to_string()}))
             .is_err()
     );
+    assert_eq!(h.layout().projects(), before.projects());
+    assert_eq!(h.layout().window(), before.window());
+    h.post(super::super::messages::change(move |_, out| {
+        super::super::transact(out, super::super::Then::Changed, move |s| {
+            let descriptor = muxy_app_core::webview::WebviewDescriptor {
+                owner: "owner".into(),
+                kind: "kind".into(),
+                data: Value::Null,
+            };
+            s.open_webview(project, descriptor, "Title", false)
+                .map(drop)
+        });
+    }));
+    h.frame(Duration::ZERO);
     assert_eq!(h.layout().projects(), before.projects());
     assert_eq!(h.layout().window(), before.window());
 }

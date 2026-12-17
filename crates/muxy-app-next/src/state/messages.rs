@@ -167,6 +167,8 @@ pub(super) enum Effect {
     PrepareAgent(super::preferences::agent::Request),
     #[cfg(not(windows))]
     Page(PaneId, super::webview::Action),
+    #[cfg(not(windows))]
+    PageCall(PaneId, Call),
     Profile(polybrowser::ProfileId, bool),
     Remote(Epoch, String),
     Manage(super::remotes::Job),

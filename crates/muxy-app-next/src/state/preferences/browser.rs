@@ -4,7 +4,11 @@ use super::{
     editors::{button, group, note},
     fields, row, text, tr,
 };
-use polybrowser::{Engine, ExternalProfile, Profile, ProfileManager};
+#[cfg(target_os = "linux")]
+use crate::state::webview::site_data;
+#[cfg(not(target_os = "linux"))]
+use polybrowser::Engine;
+use polybrowser::{ExternalProfile, Profile, ProfileManager};
 
 #[derive(Default)]
 pub(super) struct Browser {
@@ -153,9 +157,13 @@ fn import(d: &mut Desktop, i: usize, cookies: bool) {
             let result = source.read_cookies();
             handle.clone().update(move |d, tx| {
                 let result = result.and_then(|c| {
-                    polybrowser::import_cookies(Engine::WebKit, &profile, c, move |result| {
+                    let done = move |result: polybrowser::Result<usize>| {
                         notify(&handle, result.map(|n| tr!("Imported %lld cookies", n)));
-                    })
+                    };
+                    #[cfg(target_os = "linux")]
+                    return site_data(&profile, move |store, cb| store.import(c, cb), done);
+                    #[cfg(not(target_os = "linux"))]
+                    polybrowser::import_cookies(Engine::WebKit, &profile, c, done)
                 });
                 if let Err(e) = result {
                     alert(d, tx, e.to_string());
@@ -204,9 +212,12 @@ pub(in crate::state) fn clear(
         }
         let profile = m.get(pid)?;
         profile.history()?.clear()?;
-        polybrowser::clear_site_data(Engine::WebKit, &profile, move |r| {
-            notify(&h, r.map(|()| tr!("Cleared browsing data")));
-        })
+        let done =
+            move |r: polybrowser::Result<()>| notify(&h, r.map(|()| tr!("Cleared browsing data")));
+        #[cfg(target_os = "linux")]
+        return site_data(&profile, polybrowser::webkitgtk::SiteData::clear, done);
+        #[cfg(not(target_os = "linux"))]
+        polybrowser::clear_site_data(Engine::WebKit, &profile, done)
     });
 
     if ok && delete {

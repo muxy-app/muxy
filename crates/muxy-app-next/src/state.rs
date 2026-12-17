@@ -630,7 +630,12 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
     if matches!(then, Then::SaveOnly) {
         return Changed::None;
     }
-    s.browsers.retain(|id, _| candidate.browser(*id).is_some());
+    s.browsers.retain(|id, _| {
+        candidate
+            .browser(*id)
+            .zip(s.state.browser(*id))
+            .is_some_and(|(new, old)| new.profile == old.profile)
+    });
     s.retire_alias(&then, out);
     let previous = std::mem::replace(&mut s.state, candidate);
     if !matches!(then, Then::Attach(..) | Then::Bound(..)) {

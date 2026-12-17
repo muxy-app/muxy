@@ -135,12 +135,7 @@ fn address(id: PaneId, c: &Controls, k: &Kit, icon: Option<&rune::Pixels>) -> El
             );
             focus(tx, id);
         }
-        let url = d
-            .model
-            .state
-            .browser(id)
-            .and_then(|b| b.url.clone())
-            .unwrap_or_default();
+        let url = super::url_for(&d.model, id);
         if let Some(c) = d.pages.controls.get_mut(&id) {
             c.editing = on;
             if on {
@@ -246,13 +241,10 @@ pub(super) fn build(body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) ->
         })
         .child(address(id, c, k, info.and_then(|i| i.icon.as_ref())));
     let bar = actions(bar, d, id, c, k);
+    let fraction = c.progress.clamp(0.05, 1.) as f32;
     let mut progress = el().h(m.space_2()).w_full();
     if c.loading && c.progress < 1. {
-        progress = progress.child(
-            el().w_frac(c.progress.max(0.05) as f32)
-                .h_full()
-                .fill(k.c.bg_accent),
-        );
+        progress = progress.child(el().w_frac(fraction).h_full().fill(k.c.bg_accent));
     }
     let mut body = body.key_context("Browser").child(bar).child(progress);
     if c.finding {
@@ -585,11 +577,6 @@ fn element_clipboard_text(selection: &serde_json::Value) -> Option<String> {
     }
     Some(copied)
 }
-#[cfg(test)]
-#[allow(clippy::expect_used, reason = "Shared element size regression test")]
-#[path = "../../../../muxy-app/src/views/browser/tests.rs"]
-mod tests;
-
 fn actions(bar: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) -> El {
     let m = k.ext::<Metrics>();
     let profile = c.profile.as_ref().map_or("", polybrowser::Profile::name);
@@ -641,3 +628,8 @@ fn actions(bar: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) -> El {
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| profiles(d, id, tx)),
         )
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used, reason = "Shared element size regression test")]
+#[path = "../../../../muxy-app/src/views/browser/tests.rs"]
+mod tests;
