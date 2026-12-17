@@ -451,7 +451,6 @@ impl Button {
 
 fn choice_kit(k: &Kit) -> Kit {
     let mut kit = k.clone();
-    kit.motion.control = Spring::NONE;
     kit.c.border_focus = TRANSPARENT;
     kit
 }

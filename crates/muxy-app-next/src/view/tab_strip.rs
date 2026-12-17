@@ -202,10 +202,7 @@ fn cell_view(
     selected: bool,
     numbered: Option<&[TabId]>,
 ) -> El {
-    let hint = numbered.and_then(|tabs| {
-        let i = tabs.iter().position(|id| *id == tab.id)?;
-        s.hint(*ShortcutId::TABS.get(i)?)
-    });
+    let hint = s.numbered_hint(numbered, tab.id, &ShortcutId::TABS);
     let hint = hint.as_deref();
     let m = k.ext::<Metrics>();
     let id = tab.id;

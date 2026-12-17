@@ -13,12 +13,29 @@ const EMPHASIZED: Spring = Spring::new(0.129, 0.1);
 const INTERACTION: (Anim, Anim) = (Anim::new(QUICK), Anim::new(QUICK));
 
 pub(crate) const KIT: rune_kit::Motion = rune_kit::Motion {
-    control: STANDARD,
+    control: Spring::NONE,
     overlay: STANDARD,
-    disclosure: STANDARD,
+    disclosure: Spring::NONE,
     hover: Some(INTERACTION),
     press: Some(INTERACTION),
 };
+
+fn exit(spring: Spring) -> Spring {
+    spring.with_duration(spring.duration * 0.8)
+}
+
+pub fn rows(list: El, rows: impl IntoIterator<Item = El>) -> El {
+    let rows = rows.into_iter();
+    if rows.size_hint().1.is_none_or(|n| n > 12) {
+        return list.children(rows);
+    }
+    list.mount_whole().children(rows.map(|row| {
+        row.animated_changes()
+            .frame_motion(STANDARD)
+            .transition(Transition::opacity())
+            .transition_motion(STANDARD, exit(STANDARD))
+    }))
+}
 
 pub fn root<S: 'static>(el: El, cx: &mut Cx<S>, reduce_motion: bool) -> El {
     cx.reduced_motion(reduce_motion || cx.system_reduced_motion());
@@ -57,8 +74,9 @@ impl Token {
         }
         let el = el.animated_changes();
         if let Curve::Spring(spring) = enter {
-            let exit = spring.with_duration(spring.duration * 0.8);
-            return el.token_motion(spring).transition_motion(enter, exit);
+            return el
+                .token_motion(spring)
+                .transition_motion(enter, exit(spring));
         }
         let mut el = el.opacity_motion(enter).transition_motion(enter, enter);
         if self == Self::Quick {

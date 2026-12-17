@@ -3,7 +3,6 @@ use muxy_app_core::{
 };
 use muxy_ui_next::{
     Size,
-    motion::Token,
     theme::{Colors, terminal::UNFOCUSED_OPACITY},
 };
 use rune::{Drag, Phase, Tx, el};
@@ -564,7 +563,7 @@ pub(super) fn overlay(mut root: El, s: &S, k: &Kit, cx: &Cx<Desktop>) -> El {
                 .border(metrics.focus_width(), color)
                 .fill(color.alpha(k.ext::<Colors>().accent_soft.a))
         };
-        root = root.child(Token::Standard.apply(mark, cx));
+        root = root.child(mark);
     } else if cfg!(target_os = "macos") || drag.over.is_some() || win != drag.origin {
         return root;
     }

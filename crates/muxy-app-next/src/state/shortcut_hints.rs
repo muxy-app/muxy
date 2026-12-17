@@ -53,6 +53,16 @@ impl S {
         }
     }
 
+    pub(crate) fn numbered_hint<T: Eq + Copy>(
+        &self,
+        ids: Option<&[T]>,
+        id: T,
+        keys: &[ShortcutId],
+    ) -> Option<String> {
+        let i = ids?.iter().take(keys.len()).position(|v| *v == id)?;
+        self.hint(keys[i])
+    }
+
     pub(crate) fn hint(&self, id: ShortcutId) -> Option<String> {
         let key = self.settings.keymap.chord(id)?;
         let chord = crate::commands::keymap::menu_shortcut(key.as_str())?;

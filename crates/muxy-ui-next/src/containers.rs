@@ -269,7 +269,7 @@ pub fn settings_scrollbar(k: &Kit) -> ScrollBarStyle {
 }
 
 pub fn scrollbar(k: &Kit) -> ScrollBarStyle {
-    use crate::motion::{QUICK, SCROLL_REVEAL};
+    use crate::motion::SCROLL_REVEAL;
     let m = k.ext::<Metrics>();
     ScrollBarStyle::scroll_view(k)
         .scroll_only()
@@ -281,7 +281,7 @@ pub fn scrollbar(k: &Kit) -> ScrollBarStyle {
         .min_thumb(m.space_24())
         .track_inset(m.space_8())
         .hold(SCROLL_REVEAL)
-        .fade(QUICK, QUICK)
+        .fade(rune::Curve::Instant, rune::Curve::Instant)
 }
 
 pub(crate) fn viewport(key: &str, name: &str, body: El) -> El {

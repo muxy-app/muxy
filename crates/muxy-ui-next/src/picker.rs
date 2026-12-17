@@ -1001,7 +1001,11 @@ impl Picker<'_> {
         let kit = k.clone();
         let trailing = self.trailing.take();
         let active_key = state.active().map(|r| combobox_option_key(&key, &r.id));
-        let body = col().key("rows").w_full().growth(GrowthSpec::default());
+        let body = col()
+            .key("rows")
+            .w_full()
+            .instant_changes()
+            .growth(GrowthSpec::default());
         let rows = body
             .virtual_rows(
                 count,

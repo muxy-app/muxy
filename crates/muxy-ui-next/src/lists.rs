@@ -91,12 +91,7 @@ fn group(name: &str) -> El {
 
 pub fn list(k: &Kit, name: &str, rows: impl IntoIterator<Item = El>) -> El {
     let m = k.ext::<Metrics>();
-    group(name)
-        .gap(m.space_2())
-        .pb(m.space_4())
-        .animated_changes()
-        .motion(k.motion.control)
-        .children(rows)
+    crate::motion::rows(group(name).gap(m.space_2()).pb(m.space_4()), rows)
 }
 
 impl std::fmt::Debug for ListRow<'_> {
@@ -165,6 +160,7 @@ pub fn virtual_list<S: 'static>(
 ) -> El {
     let rows = group(name)
         .key("rows")
+        .instant_changes()
         .growth(GrowthSpec::default())
         .virtual_rows(count, k.ext::<Metrics>().control_medium(), id, build)
         .virtual_overscan(0.0, 0.0)

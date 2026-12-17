@@ -589,6 +589,23 @@ enum Modal {
     Page(f32, f32),
 }
 
+fn dialog_transition() -> Transition {
+    Transition::opacity().combined(Transition::scale(DIALOG_SCALE))
+}
+
+fn dialog_body<S: 'static>(
+    key: &str,
+    name: &str,
+    body: El,
+    dismiss: impl Fn(&mut S, &mut Tx) + 'static,
+) -> rune_kit::Dialog {
+    rune_kit::Dialog::new(key, name)
+        .header(false)
+        .preserve_focus_on_body_press(true)
+        .child(body)
+        .on_close_tx(dismiss)
+}
+
 impl<S: 'static> OverlayStack<'_, S> {
     pub fn positioned(
         &mut self,
@@ -617,7 +634,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             .fill(k.c.bg_base)
             .radius(k.radius.lg)
             .border(m.stroke(), k.c.border_base)
-            .transition(Transition::opacity());
+            .transition(dialog_transition());
         let surface = k.elevate(surface, &k.elevation.floating);
         self.layer.push(Token::Standard.apply(surface, self.cx));
     }
@@ -629,13 +646,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         body: El,
         dismiss: impl Fn(&mut S, &mut Tx) + 'static,
     ) {
-        let dialog = rune_kit::Dialog::new(key, name)
-            .header(false)
-            .click_outside(true)
-            .preserve_focus_on_body_press(true)
-            .child(body)
-            .on_close_tx(dismiss);
-        self.modal(dialog, Modal::Picker);
+        self.modal(dialog_body(key, name, body, dismiss), Modal::Picker);
     }
 
     pub fn page_dialog(
@@ -651,16 +662,9 @@ impl<S: 'static> OverlayStack<'_, S> {
         let top = m.page_top().min(self.cx.window_height() / 4.);
         let width = width.min((self.cx.window_width() - m.space_20() * 2.).max(0.));
         let height = height.min(self.cx.window_height() - top - m.space_20()) - m.stroke() * 2.;
-        let dialog = rune_kit::Dialog::new(key, name)
-            .header(false)
-            .click_outside(click_outside)
-            .preserve_focus_on_body_press(true)
-            .child(
-                page.h(height.max(0.))
-                    .radius(self.k.radius.xl - m.stroke())
-                    .clip_rounded(self.k.radius.xl - m.stroke()),
-            )
-            .on_close_tx(dismiss);
+        let radius = self.k.radius.xl - m.stroke();
+        let body = page.h(height.max(0.)).radius(radius).clip_rounded(radius);
+        let dialog = dialog_body(key, name, body, dismiss).click_outside(click_outside);
         self.modal(dialog, Modal::Page(width, top));
     }
 
@@ -672,13 +676,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         width: f32,
         dismiss: impl Fn(&mut S, &mut Tx) + 'static,
     ) {
-        let dialog = rune_kit::Dialog::new(key, name)
-            .header(false)
-            .click_outside(true)
-            .preserve_focus_on_body_press(true)
-            .child(body)
-            .on_close_tx(dismiss);
-        self.modal(dialog, Modal::Popover(width));
+        self.modal(dialog_body(key, name, body, dismiss), Modal::Popover(width));
     }
 
     pub fn form_card(
@@ -688,12 +686,7 @@ impl<S: 'static> OverlayStack<'_, S> {
         body: El,
         dismiss: impl Fn(&mut S, &mut Tx) + 'static,
     ) {
-        let dialog = rune_kit::Dialog::new(key, name)
-            .header(false)
-            .body_scrollable(true)
-            .preserve_focus_on_body_press(true)
-            .child(body)
-            .on_close_tx(dismiss);
+        let dialog = dialog_body(key, name, body, dismiss).body_scrollable(true);
         self.modal(dialog, Modal::Card(self.k.ext::<Metrics>().form_width()));
     }
 
@@ -753,7 +746,7 @@ impl<S: 'static> OverlayStack<'_, S> {
                 if let Some((top, bottom)) = placement {
                     el = el.justify_start().pt(top).pb(bottom);
                 }
-                transition = transition.combined(Transition::scale(DIALOG_SCALE));
+                transition = dialog_transition();
             }
             self.layer
                 .push(Token::Standard.apply(el.transition(transition), self.cx));

@@ -149,7 +149,16 @@ pub(super) fn build(
             k.c.bg_base
         });
     if width > 0.0 {
-        dock = dock.child(panel(s, k, cx, stack, width)).child(
+        let mut content = panel(s, k, cx, stack, width);
+        if cx.is_reduced_motion() {
+            let key = if a.sidebar_expanded {
+                "expanded"
+            } else {
+                "collapsed"
+            };
+            content = Token::Standard.apply(col().key(key).h_full().child(content), cx);
+        }
+        dock = dock.child(content).child(
             el().absolute(width - m.stroke(), 0.0)
                 .w(m.stroke())
                 .h_full()
@@ -170,16 +179,19 @@ fn resize(mut dock: El, width: f32, max: f32, m: Metrics) -> El {
             .w(hit)
             .h_full()
             .cursor(Cursor::ResizeEw)
-            .on_drag(move |d: &mut Desktop, drag, tx| match drag.phase {
-                Phase::Down => drag.data = width,
-                Phase::Move => d.model.sidebar.resize = Some(drag.data + drag.dx),
-                Phase::Up => {
-                    d.model.sidebar.resize = None;
-                    if !drag.cancelled() {
-                        let resized = (drag.data + drag.dx)
-                            .min(max)
-                            .clamp(m.sidebar_min(), m.sidebar_max());
-                        act(d, Action::Resize(resized / m.multiplier()), tx);
+            .on_drag(move |d: &mut Desktop, drag, tx| {
+                tx.instant();
+                match drag.phase {
+                    Phase::Down => drag.data = width,
+                    Phase::Move => d.model.sidebar.resize = Some(drag.data + drag.dx),
+                    Phase::Up => {
+                        d.model.sidebar.resize = None;
+                        if !drag.cancelled() {
+                            let resized = (drag.data + drag.dx)
+                                .min(max)
+                                .clamp(m.sidebar_min(), m.sidebar_max());
+                            act(d, Action::Resize(resized / m.multiplier()), tx);
+                        }
                     }
                 }
             }),
@@ -225,7 +237,7 @@ fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> E
             .map_or_else(|| tr!("All Projects"), |w| Cow::Borrowed(w.name.as_str()))
     };
     let surface = k.ext::<Colors>().surface;
-    let trigger = row()
+    let trigger = Button::target(k, tr!("Workspace Filter: %@", label.as_ref()))
         .items_center()
         .w_full()
         .min_w(0.0)
@@ -242,9 +254,7 @@ fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> E
                 .grow(1.0)
                 .shrink(),
         )
-        .child(Icon::ChevronDown.glyph(m.icon_xs(), k.c.icon_muted))
-        .label(tr!("Workspace Filter: %@", label.as_ref()))
-        .role("button");
+        .child(Icon::ChevronDown.glyph(m.icon_xs(), k.c.icon_muted));
     let control = |icon, name| {
         Button::toolbar(k, icon, name, m.control_medium(), m.icon_sm())
             .radius(k.radius.md)
@@ -291,7 +301,7 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
         let header = filter(s, k, stack, focus.is_some());
         panel = panel.child(header);
     }
-    panel = panel.child(projects(s, k, cx, stack));
+    panel = panel.child(projects(s, k, cx, stack, focus));
     if a.agents_panel_visible && super::agents::left(a) {
         if wide {
             panel.push_child(super::agents::live(s, k, cx));
@@ -302,14 +312,16 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
                 colors.c.icon_muted = k.c.text_base;
             }
             let btn = super::titlebar::button(s, &colors, cmd, Icon::TerminalStack, tr!("Agents"));
-            let btn = btn.key("agents-panel-button").radius(k.radius.xl);
-            let btn = btn.mb(k.ext::<Metrics>().space_4());
+            let m = k.ext::<Metrics>();
+            let btn = btn
+                .key("agents-panel-button")
+                .radius(k.radius.xl)
+                .mb(m.space_4());
             let btn = if s.agents.popup {
                 btn.fill(k.c.hover)
             } else {
                 btn
             };
-            let m = k.ext::<Metrics>();
             let inset = Some(m.space_5());
             let dot = super::agents::urgent(s).map(|status| {
                 status
@@ -481,16 +493,11 @@ fn server_heading(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, id: ServerI
 fn new_worktree(k: &Kit, id: ProjectId) -> El {
     let m = k.ext::<Metrics>();
     let label = tr!("New Worktree");
-    row()
+    Button::target(k, label.as_ref())
         .items_center()
         .px(m.space_4())
         .h(m.control())
         .gap(m.space_6())
-        .role("button")
-        .label(label.clone())
-        .cursor(Cursor::Pointer)
-        .press_on_return()
-        .tab_always(true)
         .hover_group_pointer()
         .child(
             row()
@@ -504,12 +511,15 @@ fn new_worktree(k: &Kit, id: ProjectId) -> El {
         })
 }
 
-fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
+fn projects(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    stack: &mut OverlayStack<Desktop>,
+    focus: Option<ProjectId>,
+) -> El {
     let m = *k.ext::<Metrics>();
     let wide = s.settings.appearance.sidebar_expanded;
-    let focus = s
-        .current_parent()
-        .filter(|_| s.settings.appearance.sidebar_focus);
     let mut rows = Vec::new();
     let servers: Vec<_> = s
         .known_servers()
@@ -524,11 +534,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
         }
         if headings {
             let heading = server_heading(s, k, stack, id);
-            rows.push(if index > 0 {
-                heading.mt(m.space_6())
-            } else {
-                heading
-            });
+            rows.push(heading.mt(if index > 0 { m.space_6() } else { 0.0 }));
         }
         for p in s
             .parents(id)
@@ -540,14 +546,11 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                 && s.trees_visible(p.id)
                 && children().next().is_some();
             let open = trees && wide && s.sidebar.expanded.contains(&p.id);
-            let hint = numbered.as_ref().and_then(|ids| {
-                let i = ids
-                    .iter()
-                    .take(ShortcutId::PROJECTS.len())
-                    .position(|&id| id == p.id)?;
-                s.hint(ShortcutId::PROJECTS[i])
-            });
-            let mut parent = project(s, k, cx, stack, p, Some((trees, open)), hint.as_deref());
+            let hint = s.numbered_hint(numbered.as_deref(), p.id, &ShortcutId::PROJECTS);
+            let item = project(s, k, cx, stack, p, Some((trees, open)), hint.as_deref());
+            let mut parent = col()
+                .key(format!("project-group-{}", p.id))
+                .child(item.instant_changes());
             if open {
                 let mut nested = col()
                     .w_full()
@@ -558,7 +561,7 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
                     nested.push_child(project(s, k, cx, stack, child, None, None));
                 }
                 let new = new_worktree(k, p.id);
-                parent = col().w_full().child(parent).child(nested.child(new));
+                parent.push_child(nested.child(new).instant_changes());
             }
             rows.push(parent);
         }
@@ -576,7 +579,12 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
             let add = memo(format!("add-{id}"), (wide, appearance(s, k, cx)), || {
                 add_project(k, wide)
             });
-            rows.push(menus::attach(s, stack, add, MenuTarget::Add(id)));
+            let add = menus::attach(s, stack, add, MenuTarget::Add(id));
+            rows.push(
+                col()
+                    .key(format!("add-row-{id}"))
+                    .child(add.instant_changes()),
+            );
         }
     }
     let top = if wide && s.settings.appearance.sidebar_header_visible {
@@ -586,18 +594,18 @@ fn projects(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>)
     } else {
         m.space_3()
     };
-    let list =
-        col()
-            .w_full()
-            .pt(top)
-            .pb(m.space_6())
-            .gap(if wide { m.space_4() } else { m.space_6() });
+    let list = col().w_full().pt(top).pb(m.space_6());
     let list = if wide {
-        list.px(m.space_6())
+        list.px(m.space_6()).gap(m.space_4())
     } else {
-        list.items_center()
+        list.items_center().gap(m.space_6())
     };
-    scroll_area(k, "projects", &tr!("Projects"), list.children(rows))
+    let list = if s.sidebar.dragging {
+        list.children(rows)
+    } else {
+        muxy_ui_next::motion::rows(list, rows)
+    };
+    scroll_area(k, "projects", &tr!("Projects"), list)
         .role("tree")
         .w_full()
         .min_h(0.0)
@@ -619,12 +627,10 @@ fn add_project(k: &Kit, wide: bool) -> El {
         .fill(k.ext::<Colors>().surface)
         .child(Icon::Plus.glyph(m.icon_sm(), k.c.icon_muted));
     let name = tr!("Add Project");
-    let row = row()
+    let row = Button::target(k, name.as_ref())
         .items_center()
         .radius(k.radius.md)
         .hover_fill(k.c.hover)
-        .role("button")
-        .label(name.clone())
         .child(tile);
     if wide {
         row.w_full()
@@ -638,9 +644,7 @@ fn add_project(k: &Kit, wide: bool) -> El {
                     .shrink(),
             )
     } else {
-        row.center()
-            .size(m.sidebar_item(), m.sidebar_item())
-            .help(name)
+        row.center().size(m.sidebar_item(), m.sidebar_item())
     }
 }
 

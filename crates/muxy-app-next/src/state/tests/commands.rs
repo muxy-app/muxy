@@ -1,17 +1,9 @@
 use muxy_app_core::settings::{CustomCommand, TerminalSettings};
 
 use super::*;
-use crate::commands::keymap::menu_shortcut;
 
 fn press(h: &mut Headless, key: Key, mods: Mods) {
     h.press(KeyEvent { key, mods });
-}
-
-fn shortcut(h: &mut Headless, id: Id, key: char) {
-    let mods = menu_shortcut(id.definition().keys[0])
-        .expect("menu chord")
-        .modifiers();
-    press(h, Key::Command(key), mods);
 }
 
 #[test]
@@ -19,11 +11,11 @@ fn shortcuts_open_split_and_switch_once_in_the_app_root() {
     let (state, first) = terminal();
     let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
-    shortcut(&mut h, Id::NewTab, 't');
+    splits::key(&mut h, Id::NewTab, Key::Command('t'));
     assert_eq!(h.current().tabs.len(), 2);
     let next = active(h.layout());
     assert_ne!(first, next);
-    shortcut(&mut h, Id::SplitRight, 'd');
+    splits::key(&mut h, Id::SplitRight, Key::Command('d'));
     assert_eq!(h.visible_tab().panes.len(), 2);
     assert_ne!(active(h.layout()), next);
     press(&mut h, Key::Tab, Mods::CTRL);
