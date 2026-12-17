@@ -321,6 +321,8 @@ fn symbol(
         Icon::Settings
     } else if matches!(content, Some(PaneContent::Browser(_))) {
         Icon::Globe
+    } else if matches!(content, Some(PaneContent::Webview(_))) {
+        Icon::Puzzle
     } else if tab.uses_proxy() {
         Icon::Network
     } else {
