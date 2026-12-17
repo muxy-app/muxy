@@ -7,59 +7,9 @@ use super::remote_servers::{Install, released_version};
 use super::{AppModel, Quitting};
 use crate::boot::Work;
 
-const MANAGED_LINK: &str = ".muxy/current/muxy";
-
-pub(super) const INSTALLED_COMMAND: &str = r#"sh -c 'export PATH="$PATH:$HOME/.local/bin"; muxy=$(command -v muxy) || exit 127; printf "%s\n%s\n" "$muxy" "$(readlink "$muxy")"; exec "$muxy" --version'"#;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Installed {
-    pub(crate) version: String,
-    pub(crate) path: String,
-    pub(crate) managed: bool,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Outdated {
-    pub(crate) running: String,
-    pub(crate) installed: Option<Installed>,
-}
-
-impl Outdated {
-    pub(crate) fn waiting(&self) -> Option<&str> {
-        self.installed
-            .as_ref()
-            .filter(|installed| release::is_newer(&installed.version, &self.running))
-            .map(|installed| installed.version.as_str())
-    }
-
-    pub(crate) fn updatable(&self) -> bool {
-        released_version().is_some_and(|version| {
-            self.installed.as_ref().is_some_and(|installed| {
-                installed.managed && release::is_newer(version, &installed.version)
-            })
-        })
-    }
-}
-
-pub(super) fn parse_installed(printed: &str) -> Option<Installed> {
-    let mut lines = printed.lines().map(str::trim);
-    let path = lines.next().filter(|path| path.starts_with('/'))?;
-    let link = lines.next()?;
-    let version = lines.next()?.strip_prefix("muxy ")?.trim();
-    release::Version::parse(version)?;
-    Some(Installed {
-        version: version.into(),
-        path: path.into(),
-        managed: link == MANAGED_LINK,
-    })
-}
-
-pub(super) fn update_command(version: &str) -> String {
-    format!(
-        r#"sh -c 'export PATH="$PATH:$HOME/.local/bin"; muxy=$(command -v muxy) && [ "$(readlink "$muxy")" = {MANAGED_LINK} ] || {{ echo "Muxy there was not installed by install-muxy.sh" >&2; exit 1; }}; installer=$(curl -fsSL {}/v{version}/install-muxy.sh) || exit 1; printf "%s\n" "$installer" | sh -s -- --version {version} --install-dir "${{muxy%/*}}" --replace'"#,
-        crate::updater::RELEASES
-    )
-}
+pub(crate) use muxy_desktop_core::remote_servers::{
+    INSTALLED_COMMAND, Installed, Outdated, managed_update as update_command, parse_installed,
+};
 
 impl AppModel {
     pub(crate) fn outdated(&self, server: ServerId) -> Option<Outdated> {

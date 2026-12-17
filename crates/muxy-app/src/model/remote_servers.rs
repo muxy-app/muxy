@@ -51,102 +51,13 @@ pub(crate) enum Install {
     UpdateFailed(String),
 }
 
-pub(crate) fn released_version() -> Option<&'static str> {
-    let version = env!("CARGO_PKG_VERSION");
-    (!cfg!(debug_assertions) && version != "2.0.0-beta-0").then_some(version)
-}
+pub(crate) use muxy_desktop_core::remote_servers::{
+    VERSION_COMMAND, incompatible_guidance, install_command, released_version, update_command,
+};
 
-pub(super) fn install_command(version: &str) -> String {
-    crate::remote_install::Source::Release(version.into()).command()
-}
-
-pub(crate) fn update_command(version: &str) -> String {
-    format!(
-        "curl -fsSL {}/v{version}/install-muxy.sh | sh -s -- --version {version} --replace",
-        crate::updater::RELEASES
-    )
-}
-
-const VERSION_COMMAND: &str = "sh -c 'export PATH=\"$PATH:$HOME/.local/bin\"; exec muxy --version'";
-
-pub(crate) fn incompatible_guidance(name: &str, there: Option<&str>) -> String {
-    let here = env!("CARGO_PKG_VERSION");
-    if there == Some(here) {
-        return tr!(
-            "Muxy on %@ is %@, but its running server is another version. Restart it there, which ends its terminals: pkill -x muxy-server",
-            name,
-            here
-        )
-        .to_string();
-    }
-    let there = there.map_or_else(
-        || tr!("Muxy on %@ is another version", name),
-        |version| tr!("Muxy on %@ is %@", name, version),
-    );
-    let protocol = muxy_protocol::CURRENT.0;
-    let fix = released_version().map_or_else(
-        || tr!("Install a matching build there by hand, from scripts/build-linux-dev.sh."),
-        |version| tr!("Update Muxy on %@: %@", name, update_command(version)),
-    );
-    tr!(
-        "%@; this app needs a version that speaks protocol V%lld, like %@. %@",
-        &there,
-        protocol,
-        here,
-        &fix
-    )
-    .to_string()
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct ServerFields {
-    pub(crate) name: String,
-    pub(crate) host: String,
-    pub(crate) ssh_command: Option<String>,
-    pub(crate) user: String,
-    pub(crate) port: String,
-    pub(crate) identity_file: String,
-    pub(crate) password_login: bool,
-    pub(crate) password: String,
-    pub(crate) group: String,
-}
-
-impl ServerFields {
-    pub(crate) fn destination(&self) -> Result<String, String> {
-        match &self.ssh_command {
-            Some(command) => Ok(command.trim().to_owned()),
-            None => join_destination(&self.host, &self.user, &self.port),
-        }
-    }
-
-    pub(crate) fn probe_key(&self) -> String {
-        self.destination()
-            .unwrap_or_else(|_| self.host.trim().to_owned())
-    }
-
-    fn entry(&self, id: Option<ServerId>) -> Result<ServerEntry, String> {
-        let destination = self.destination()?;
-        let name = match self.name.trim() {
-            "" => destination.clone(),
-            name => name.to_owned(),
-        };
-        let mut entry = ServerEntry::new(name, String::new());
-        if self.ssh_command.is_some() {
-            entry.ssh_command = Some(destination);
-        } else {
-            entry.ssh = destination;
-            entry.identity_file =
-                Some(self.identity_file.trim().to_owned()).filter(|path| !path.is_empty());
-            entry.password_login = self.password_login;
-        }
-        if let Some(id) = id {
-            entry.id = id;
-        }
-        entry.group = group_name(&self.group);
-        entry.validate().map_err(|error| error.to_string())?;
-        Ok(entry)
-    }
-}
+pub(crate) use muxy_desktop_core::remote_servers::{
+    ServerFields, join_destination, split_destination,
+};
 
 pub(crate) fn by_group<'a, T>(
     servers: &'a [T],
@@ -164,77 +75,7 @@ pub(crate) fn by_group<'a, T>(
     groups
 }
 
-fn group_name(typed: &str) -> Option<String> {
-    Some(typed.trim().to_owned()).filter(|group| !group.is_empty())
-}
-
-pub(crate) fn join_destination(host: &str, user: &str, port: &str) -> Result<String, String> {
-    let (host, user, port) = (host.trim(), user.trim(), port.trim());
-    let invalid =
-        || tr!("Enter an SSH host: a ~/.ssh/config alias, a host name, or an address").to_string();
-    let destination = if user.is_empty() && port.is_empty() {
-        host.to_owned()
-    } else {
-        if host.contains('@') || host.starts_with("ssh://") {
-            return Err(
-                tr!("Put the user and port either in the host or in their own fields").to_string(),
-            );
-        }
-        if user.contains('@') || user.contains(':') {
-            return Err(tr!("Enter a user name without @ or :").to_string());
-        }
-        let login = if user.is_empty() {
-            host.to_owned()
-        } else {
-            format!("{user}@{host}")
-        };
-        if port.is_empty() {
-            login
-        } else {
-            let port: u16 = port
-                .parse()
-                .ok()
-                .filter(|port| *port > 0)
-                .ok_or_else(|| tr!("Use a port from 1 to 65535").to_string())?;
-            let login = if host.contains(':') && !host.starts_with('[') {
-                login.replacen(host, &format!("[{host}]"), 1)
-            } else {
-                login
-            };
-            format!("ssh://{login}:{port}")
-        }
-    };
-    SshTarget::new(&destination).map_err(|_| invalid())?;
-    Ok(destination)
-}
-
-pub(crate) fn split_destination(destination: &str) -> (String, String, String) {
-    let Some(rest) = destination.strip_prefix("ssh://") else {
-        return match destination.split_once('@') {
-            Some((user, host)) => (host.into(), user.into(), String::new()),
-            None => (destination.into(), String::new(), String::new()),
-        };
-    };
-    let (user, address) = rest.rsplit_once('@').unwrap_or(("", rest));
-    let (host, port) = match address.rsplit_once(':') {
-        Some((host, port)) if port.parse::<u16>().is_ok() && !host.ends_with(':') => {
-            (host.trim_start_matches('[').trim_end_matches(']'), port)
-        }
-        _ => (address, ""),
-    };
-    (host.into(), user.into(), port.into())
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum ConnectionTest {
-    Testing,
-    UntrustedHost(String),
-    Installing,
-    NotInstalled(String),
-    InstallFailed(String),
-    Succeeded(String),
-    Failed(String),
-}
+pub(crate) use muxy_desktop_core::remote_servers::{ConnectionTest, group_name};
 
 impl AppModel {
     pub(crate) fn remote_servers(&self) -> Vec<RemoteServer> {
