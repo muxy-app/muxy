@@ -9,6 +9,7 @@ macro_rules! sent {
 mod agents;
 mod alerts;
 mod backdrop;
+mod capabilities;
 mod chrome;
 mod command_palette;
 mod commands;

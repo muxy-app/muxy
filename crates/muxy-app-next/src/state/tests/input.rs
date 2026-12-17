@@ -675,3 +675,19 @@ fn insert_path_refuses_unsafe_input_cancels_and_rejects_late_answers() {
     assert!(!h.rt.state.model.browsing(id));
     assert!(writes(&h).is_empty() && h.rt.state.model.state.recent_paths(LOCAL).is_empty());
 }
+
+#[test]
+#[cfg(unix)]
+fn clipboard_files_override_unquoted_fallback_text() {
+    let mut h = focused();
+    let board = rune::clipboard::memory();
+    h.rt.use_clipboard(&board);
+    board.set_content(
+        rune::ClipboardContent::new("unsafe; echo text")
+            .with_files(["/tmp/a b".into(), "/tmp/c;d".into()]),
+    );
+    tap(&mut h, Key::Command('v'), shortcut(ShortcutId::Paste));
+    assert!(
+        matches!(&writes(&h)[..], [Work::TerminalInput(_, TerminalInput::Paste(v))] if v == b"'/tmp/a b' '/tmp/c;d'")
+    );
+}

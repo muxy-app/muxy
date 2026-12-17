@@ -111,9 +111,8 @@ impl S {
         if action == "toggle" && self.preferences.recording_quick() {
             return Ok(());
         }
-        if !self.settings.quick_terminal.enabled
-            || !self.capabilities.supports(Feature::QuickTerminal)
-        {
+        self.capabilities.check(Feature::QuickTerminal)?;
+        if !self.settings.quick_terminal.enabled {
             return Err("the Quick Terminal is turned off".into());
         }
         match action {

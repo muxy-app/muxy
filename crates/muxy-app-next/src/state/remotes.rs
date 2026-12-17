@@ -74,7 +74,13 @@ impl S {
         self.windows.get_mut(&Win::Main)?.server_form.as_deref_mut()
     }
     pub(super) fn remote_action(&mut self, a: Action, out: &mut Effects) {
-        if !self.capabilities.supports(SshRemotes) || self.quitting != Quitting::Idle {
+        if let Some(reason) = self.capabilities.reason(SshRemotes) {
+            if matches!(a, Edit(_) | Save | Probe) {
+                self.fail(reason, out);
+            }
+            return;
+        }
+        if self.quitting != Quitting::Idle {
             return;
         }
         if matches!(a, Probe | Save) && self.editor().is_some_and(|f| f.result == Some(Installing))

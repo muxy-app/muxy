@@ -101,6 +101,14 @@ impl S {
             self.enhance_after_save(out);
             return Changed::Focus;
         }
+        let backend = command.shortcut.and_then(|id| match id {
+            Id::NewBrowserTab => Some(muxy_core::capability::Feature::BrowserPanes),
+            _ => id.definition().feature(),
+        });
+        if let Some(reason) = backend.and_then(|f| self.capabilities.unsupported(f)) {
+            self.fail(reason, out);
+            return Changed::None;
+        }
         if self.palette_command(win, command, out) {
             return Changed::Focus;
         }
