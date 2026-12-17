@@ -178,7 +178,7 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
         let status = matches!(place, Bar::Status(_));
         let pixels = if status { m.icon_xs() } else { m.icon_md() };
         let glyph = glyph(i, k, pixels);
-        let mut button = Button::target(&i.label)
+        let mut button = Button::target(k, &i.label)
             .key(&i.key)
             .center()
             .radius(k.radius.sm)

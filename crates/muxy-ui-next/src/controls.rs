@@ -167,16 +167,10 @@ impl Button {
     ) -> El {
         let m = k.ext::<Metrics>();
         let label = label.into();
-        let mut action = row()
+        let mut action = Self::target(k, &label)
             .items_center()
-            .role("button")
-            .label(&label)
-            .tab_always(true)
-            .press_on_return()
-            .cursor(rune::Cursor::Pointer)
             .radius(k.radius.md)
-            .gap(m.space_8())
-            .focus_ring(m.stroke(), -m.stroke(), k.c.bg_accent);
+            .gap(m.space_8());
         let (ink, hint, pad) = if primary {
             let fill = crate::theme::workspace_primary();
             action = action.fill(fill).hover_fill(fill.alpha(HOVER_OPACITY));
@@ -262,7 +256,8 @@ impl Button {
         Self::tool(k, label, size, icon.glyph(points, k.c.icon_muted))
     }
 
-    pub fn target(label: impl Into<String>) -> El {
+    pub fn target(k: &Kit, label: impl Into<String>) -> El {
+        let edge = k.ext::<Metrics>().stroke();
         let name = label.into();
         row()
             .role("button")
@@ -270,6 +265,7 @@ impl Button {
             .help(name)
             .tab_always(true)
             .press_on_return()
+            .focus_ring(edge, -edge, k.c.bg_accent)
             .cursor(rune::Cursor::Pointer)
     }
 
@@ -285,14 +281,12 @@ impl Button {
     }
 
     pub fn tool(k: &Kit, label: impl Into<String>, size: f32, glyph: El) -> El {
-        let m = k.ext::<Metrics>();
-        Self::target(label)
+        Self::target(k, label)
             .size(size, size)
             .center()
             .radius(k.radius.sm)
             .hover_fill(k.c.hover)
             .press_fill(k.c.pressed)
-            .focus_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
             .child(glyph)
     }
 

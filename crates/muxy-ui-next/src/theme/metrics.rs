@@ -45,6 +45,14 @@ macro_rules! sizes {
     };
 }
 
+macro_rules! text_styles {
+    ($($vis:vis $name:ident = $size:literal, $weight:expr $(, $height:literal)?;)*) => {
+        $($vis const fn $name(self) -> TextStyle {
+            TextStyle::new(self.scaled($size), $weight)$(.lh(self.scaled($height)))?
+        })*
+    };
+}
+
 impl Metrics {
     pub const ART_SHARE: f32 = 0.56;
     pub const AGENTS_FRAME: [f32; 4] = [80., 80., 320., 360.];
@@ -225,33 +233,26 @@ impl Metrics {
         self.icon_sm() * if cfg!(target_os = "macos") { 0.97 } else { 1.0 }
     }
 
-    pub(crate) const fn field(self) -> TextStyle {
-        TextStyle::new(self.scaled(13.0), 400.0).lh(self.scaled(18.0))
+    text_styles! {
+        pub micro = 8., 700.;
+        pub destination = 9., 400.;
+        pub caption = 10., 400.;
+        pub bridge_shortcut = 10., 500.;
+        pub bridge_status = 11., 500.;
+        pub mark = 13., 700.;
+        pub(crate) field = 13., 400., 18.;
+        pub lead = 13., 400., 19.;
+        pub headline = 14., 400., 20.;
+        pub heading = 14., type_::TITLE.weight, 20.;
+        pub title = 15., type_::TITLE.weight, 20.;
+        pub emoji = 16., 400.;
+        pub display = 20., type_::TITLE.weight, 24.;
+        pub hero = 24., 700., 30.;
     }
 
     pub const fn help(self) -> TextStyle {
         let font = self.field();
         font.lh(font.size * 1.55)
-    }
-
-    pub const fn headline(self) -> TextStyle {
-        TextStyle::new(self.scaled(14.0), 400.0).lh(self.space_20())
-    }
-
-    pub const fn bridge_status(self) -> TextStyle {
-        TextStyle::new(self.space_11(), 500.)
-    }
-
-    pub const fn bridge_shortcut(self) -> TextStyle {
-        TextStyle::new(self.space_10(), 500.)
-    }
-
-    pub const fn destination(self) -> TextStyle {
-        TextStyle::new(self.space_9(), 400.)
-    }
-
-    pub const fn caption(self) -> TextStyle {
-        TextStyle::new(self.scaled(10.0), 400.0)
     }
 
     pub const fn semibold(font: TextStyle) -> TextStyle {
@@ -267,36 +268,6 @@ impl Metrics {
 
     pub const fn shortcut_style(size: f32, wide: bool) -> (f32, TextStyle) {
         (size * 0.25, Self::bold(size * if wide { 0.4 } else { 0.7 }))
-    }
-
-    pub const fn micro(self) -> TextStyle {
-        Self::bold(self.space_8())
-    }
-
-    pub const fn mark(self) -> TextStyle {
-        Self::bold(self.space_13())
-    }
-
-    pub const fn emoji(self) -> TextStyle {
-        TextStyle::new(self.space_16(), 400.0)
-    }
-
-    pub const fn title(self) -> TextStyle {
-        TextStyle::new(self.scaled(15.0), type_::TITLE.weight).lh(self.space_20())
-    }
-
-    pub const fn heading(self) -> TextStyle {
-        TextStyle::new(self.scaled(14.0), type_::TITLE.weight).lh(self.space_20())
-    }
-
-    pub const fn hero(self) -> TextStyle {
-        Self::bold(self.space_24()).lh(self.scaled(30.))
-    }
-    pub const fn lead(self) -> TextStyle {
-        self.field().lh(self.scaled(19.))
-    }
-    pub const fn display(self) -> TextStyle {
-        TextStyle::new(self.scaled(20.0), type_::TITLE.weight).lh(self.space_24())
     }
 
     pub(super) fn apply(self, k: &mut Kit) {

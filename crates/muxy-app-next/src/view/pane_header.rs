@@ -174,12 +174,7 @@ fn action_keys(s: &S) -> [Option<&str>; 5] {
         ShortcutId::SplitDown,
         ShortcutId::SplitRight,
     ]
-    .map(|id| {
-        s.settings
-            .keymap
-            .chord(id)
-            .map(muxy_app_core::settings::KeyChord::as_str)
-    })
+    .map(|id| s.shortcut_label(id))
 }
 
 fn header(
@@ -345,7 +340,7 @@ fn action_button(k: &Kit, icon: Icon, name: impl Into<String>, ink: Option<Color
     let Some(ink) = ink else {
         return Button::toolbar(k, icon, name, m.control_medium(), m.icon_md());
     };
-    Button::target(name)
+    Button::target(k, name)
         .size(m.control_small(), m.control_small())
         .center()
         .radius(k.radius.sm)

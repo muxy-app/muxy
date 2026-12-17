@@ -621,10 +621,8 @@ fn actions(bar: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) -> El {
             .on_press(move |d: &mut Desktop, tx: &mut Tx| external(d, id, tx)),
         )
         .child(
-            row()
+            Button::target(k, tr!("Browser Profile: %@", profile))
                 .key(format!("profile-{id}"))
-                .role("button")
-                .label(tr!("Browser Profile: %@", profile))
                 .gap(m.space_4())
                 .px(m.space_6())
                 .max_w(m.find_counter_width())

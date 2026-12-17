@@ -260,7 +260,7 @@ fn status_chip(k: &Kit, name: &str) -> El {
 }
 
 fn chip(k: &Kit, name: &str) -> El {
-    Button::target(name)
+    Button::target(k, name)
         .items_center()
         .gap(k.ext::<Metrics>().space_4())
         .h_full()

@@ -15,11 +15,18 @@ pub(super) fn command(d: &mut Desktop, id: Id, tx: &mut Tx) {
 }
 
 impl S {
+    pub(super) fn shortcut_label(&self, id: Id) -> Option<&str> {
+        self.settings
+            .keymap
+            .chord(id)
+            .map(muxy_app_core::settings::KeyChord::as_str)
+    }
+
     pub(crate) fn shortcut_help(&self, id: Id, label: &str, button: El) -> El {
-        let Some(key) = self.settings.keymap.chord(id) else {
+        let Some(key) = self.shortcut_label(id) else {
             return button;
         };
-        Tooltip::new(label).shortcut(key.as_str()).build(button)
+        Tooltip::new(label).shortcut(key).build(button)
     }
 }
 
@@ -59,12 +66,7 @@ pub(super) fn navigation(s: &S, k: &Kit, cx: &Cx<Desktop>, width: f32) -> El {
         a.top_bar_buttons_visible,
         width.to_bits(),
         [false, true].map(|f| s.history_step(f).is_some()),
-        [Id::ToggleSidebar, Id::NavigateBack, Id::NavigateForward].map(|id| {
-            s.settings
-                .keymap
-                .chord(id)
-                .map(muxy_app_core::settings::KeyChord::as_str)
-        }),
+        [Id::ToggleSidebar, Id::NavigateBack, Id::NavigateForward].map(|id| s.shortcut_label(id)),
     );
     memo("titlebar-navigation", version, || {
         let linux = cfg!(target_os = "linux");
@@ -76,15 +78,10 @@ pub(super) fn navigation(s: &S, k: &Kit, cx: &Cx<Desktop>, width: f32) -> El {
         } else {
             m.space_8()
         };
-        let toggle = button(
-            s,
-            k,
-            Id::ToggleSidebar,
-            Icon::PanelLeft,
-            tr!("Toggle Sidebar"),
-        )
-        .key("toggle-sidebar")
-        .expanded(open);
+        let tool = |id, icon, name| button(s, k, id, icon, name);
+        let toggle = tool(Id::ToggleSidebar, Icon::PanelLeft, tr!("Toggle Sidebar"))
+            .key("toggle-sidebar")
+            .expanded(open);
         let mut bar = row()
             .min_w(width)
             .h_full()
@@ -115,19 +112,10 @@ pub(super) fn navigation(s: &S, k: &Kit, cx: &Cx<Desktop>, width: f32) -> El {
             bar.push_child(
                 row()
                     .gap(if linux { 0.0 } else { m.space_2() })
+                    .child(tool(Id::NavigateBack, Icon::ChevronLeft, tr!("Back")).key("nav-back"))
                     .child(
-                        button(s, k, Id::NavigateBack, Icon::ChevronLeft, tr!("Back"))
-                            .key("nav-back"),
-                    )
-                    .child(
-                        button(
-                            s,
-                            k,
-                            Id::NavigateForward,
-                            Icon::ChevronRight,
-                            tr!("Forward"),
-                        )
-                        .key("nav-forward"),
+                        tool(Id::NavigateForward, Icon::ChevronRight, tr!("Forward"))
+                            .key("nav-forward"),
                     ),
             );
         }
@@ -180,6 +168,7 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
     let a = &s.settings.appearance;
     let m = k.ext::<Metrics>();
     let mut bar = row().items_center().gap(m.space_4());
+    let tool = |id, icon, name| button(s, k, id, icon, name);
     let extensions = |bar| super::rail::append(bar, s, k, super::rail::Bar::Top);
     let toggle = super::rail::toggle(s, k);
     if !a.top_bar_buttons_visible {
@@ -202,20 +191,13 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
                 tr!("%lld Existing Terminals", count)
             };
             bar = bar.child(
-                button(s, k, Id::ExistingTerminals, Icon::TerminalStack, name)
+                tool(Id::ExistingTerminals, Icon::TerminalStack, name)
                     .key("existing-terminals-button"),
             );
         }
         if s.browser_enabled() {
             bar = bar.child(
-                button(
-                    s,
-                    k,
-                    Id::NewBrowserTab,
-                    Icon::Globe,
-                    tr!("Open Browser Tab"),
-                )
-                .key("browser-button"),
+                tool(Id::NewBrowserTab, Icon::Globe, tr!("Open Browser Tab")).key("browser-button"),
             );
         }
         if !a.pane_headers
@@ -228,25 +210,17 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
             } else {
                 (Icon::Maximize, tr!("Maximize Pane"))
             };
-            bar = bar.child(button(s, k, Id::ToggleZoomPane, icon, label).key("toggle-zoom-pane"));
+            bar = bar.child(tool(Id::ToggleZoomPane, icon, label).key("toggle-zoom-pane"));
         }
         if s.status.has_layouts {
             bar = bar.child(
-                button(
-                    s,
-                    k,
-                    Id::ApplyLayout,
-                    Icon::LayoutSplit,
-                    tr!("Apply Layout"),
-                )
-                .key("project-layouts-button"),
+                tool(Id::ApplyLayout, Icon::LayoutSplit, tr!("Apply Layout"))
+                    .key("project-layouts-button"),
             );
         }
     }
     bar = extensions(bar).child(
-        button(
-            s,
-            k,
+        tool(
             Id::ToggleAgentSessions,
             Icon::History,
             tr!("Agent Sessions"),
@@ -254,9 +228,8 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
         .key("toggle-agent-sessions"),
     );
     if width == 0.0 && a.sidebar_footer_visible {
-        bar = bar.child(
-            button(s, k, Id::OpenSettings, Icon::Settings, tr!("Settings")).key("open-settings"),
-        );
+        bar =
+            bar.child(tool(Id::OpenSettings, Icon::Settings, tr!("Settings")).key("open-settings"));
     }
     bar.children(toggle).pr(m.space_4())
 }
@@ -272,7 +245,7 @@ fn glyph(app: &ProjectApp) -> Icon {
 fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>) -> El {
     let m = k.ext::<Metrics>();
     let name = tr!("Open Project in %@", &app.name);
-    let primary = Button::target(name.as_ref())
+    let primary = Button::target(k, name.as_ref())
         .w(m.icon_md() + m.space_16())
         .h_full()
         .center()

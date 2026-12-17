@@ -243,42 +243,21 @@ fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Des
 fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> El {
     use muxy_core::shortcuts::ShortcutId as Id;
     let s = &d.model;
-    let action = |id, label, primary| {
-        Button::workspace(
-            k,
-            label,
-            primary,
-            s.settings
-                .keymap
-                .chord(id)
-                .map(muxy_app_core::settings::KeyChord::as_str),
-        )
+    let action = |id, label, primary, msg: fn() -> Msg| {
+        Button::workspace(k, label, primary, s.shortcut_label(id))
+            .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| dispatch(d, msg(), tx))
     };
     let Some(project) = s.state.current_project() else {
+        let add = action(Id::AddProject, tr!("Add Project"), true, || {
+            Msg::Sidebar(crate::state::sidebar::Action::Folder(ServerId::local()))
+        });
+        let home = action(Id::NewHomeTab, tr!("New Home Tab"), false, || {
+            Msg::Tab(Win::Main, TabCmd::Home(ServerId::local(), None))
+        });
         let buttons = row()
             .gap(k.ext::<Metrics>().space_8())
-            .child(
-                action(Id::AddProject, tr!("Add Project"), true)
-                    .key("empty-add-project")
-                    .on_press(|d: &mut Desktop, tx: &mut rune::Tx| {
-                        dispatch(
-                            d,
-                            Msg::Sidebar(crate::state::sidebar::Action::Folder(ServerId::local())),
-                            tx,
-                        );
-                    }),
-            )
-            .child(
-                action(Id::NewHomeTab, tr!("New Home Tab"), false)
-                    .key("empty-new-home-tab")
-                    .on_press(|d: &mut Desktop, tx: &mut rune::Tx| {
-                        dispatch(
-                            d,
-                            Msg::Tab(Win::Main, TabCmd::Home(ServerId::local(), None)),
-                            tx,
-                        );
-                    }),
-            );
+            .child(add.key("empty-add-project"))
+            .child(home.key("empty-new-home-tab"));
         return ContentState::workspace(
             k,
             tr!("No projects"),
@@ -322,11 +301,10 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
     if let Some(tab) = s.main_tab() {
         return tab_view(d, k, tab, cx);
     }
-    let button = action(Id::NewTab, tr!("New Tab"), true)
-        .key("empty-new-tab")
-        .on_press(|d: &mut Desktop, tx: &mut rune::Tx| {
-            dispatch(d, Msg::Tab(Win::Main, TabCmd::New), tx);
-        });
+    let button = action(Id::NewTab, tr!("New Tab"), true, || {
+        Msg::Tab(Win::Main, TabCmd::New)
+    })
+    .key("empty-new-tab");
     ContentState::workspace(
         k,
         tr!("No tabs in %@", &project.name),

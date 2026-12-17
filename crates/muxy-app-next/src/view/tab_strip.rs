@@ -384,7 +384,7 @@ fn close(k: &Kit, id: TabId, title: &str, selected: bool, compact: bool, width: 
         width - m.stroke() - m.space_10() - m.icon_md()
     };
     let name = tr!("Close %@", title);
-    let mut close = Button::target(name)
+    let mut close = Button::target(k, name)
         .absolute(x, 0.0)
         .w(m.icon_md())
         .h_full()
