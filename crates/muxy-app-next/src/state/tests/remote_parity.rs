@@ -188,3 +188,63 @@ fn target_edits_drop_typed_and_cached_passwords_but_renaming_keeps_them() {
     assert!(h.desktop.model.servers[&id].password_needed);
     assert!(!h.sent(id).any(|w| matches!(w, Work::Connect)));
 }
+
+#[test]
+fn settings_selection_never_extends_a_popover_forget_to_other_servers() {
+    let (remote, other) = (ServerId::new(), ServerId::new());
+    let (catalog, id) = remote_catalog();
+    let mut state = terminal().0;
+    state.apply_catalog(remote, &catalog).expect("catalog");
+    state.open_terminal_tab(id).expect("remote tab");
+    let mut boot = stub_boot(state);
+    let path = boot.boot.state_path.with_file_name("settings.toml");
+    for server in [remote, other] {
+        boot.boot
+            .settings
+            .add_server(entry(server), &path)
+            .expect("fixture");
+    }
+    let mut h = Harness::new(boot).into_headless((1000., 720.), rune::Env::default());
+    h.rt.window_focus(true);
+    let wait = |h: &mut crate::test_support::Headless| {
+        h.frame(Duration::from_millis(350));
+    };
+    wait(&mut h);
+    h.click("remote-servers-section");
+    wait(&mut h);
+    h.click("manage-servers");
+    wait(&mut h);
+    h.click("servers-select-all");
+    wait(&mut h);
+    for popup in [false, true] {
+        if popup {
+            h.click("remote-servers-section");
+            wait(&mut h);
+        }
+        let key = if popup { "remote" } else { "servers-row" };
+        let (x, y) = h.rt.find(&format!("{key}-{remote}")).expect("row");
+        h.rt.secondary_down(x, y);
+        h.rt.secondary_up(x, y);
+        wait(&mut h);
+        h.click("forget-servers");
+        wait(&mut h);
+        assert_eq!(h.rt.state.model.sidebar.selection, [remote, other]);
+        h.key(
+            if popup {
+                rune::Key::Enter
+            } else {
+                rune::Key::Escape
+            }
+            .into(),
+        );
+        wait(&mut h);
+    }
+    let s = &h.rt.state.model;
+    assert!(s.state.project(id).is_none());
+    assert_eq!(s.settings.servers, [entry(other)]);
+    assert!(
+        !h.requests.borrow()[&remote]
+            .try_iter()
+            .any(|(_, w)| matches!(w, Work::StopServer { .. }))
+    );
+}

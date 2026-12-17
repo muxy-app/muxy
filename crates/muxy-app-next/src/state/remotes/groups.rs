@@ -1,30 +1,41 @@
 use super::{
-    Action, Dialog, Effect, Effects, Job, Msg, Runner, S, ServerCmd, ServerId, Win, ssh, tr,
+    Action, Dialog, Effect, Effects, Job, Msg, Runner, S, ServerCmd, ServerEntry, ServerId, Win,
+    ssh, tr,
 };
 use crate::state::projects::Prompt;
 use Action::{Batch, Forget, Group, Listed, Move};
 impl S {
-    pub(crate) fn remote_ids(&self, popup: bool) -> Vec<ServerId> {
+    pub(crate) fn members<'a>(
+        &'a self,
+        group: Option<&'a str>,
+    ) -> impl Iterator<Item = &'a ServerEntry> {
+        self.settings
+            .servers
+            .iter()
+            .filter(move |e| e.group.as_deref() == group)
+    }
+    pub(crate) fn listed(&self, popup: bool) -> Vec<&ServerEntry> {
         let query = if popup {
             String::new()
         } else {
             self.preferences.filter.text.to_lowercase()
         };
-        self.known_servers()
-            .into_iter()
-            .filter(|&id| {
-                self.settings.server(id).is_some_and(|e| {
-                    let terms = format!(
-                        "{} {} {}",
-                        e.name,
-                        e.destination(),
-                        e.group.as_deref().unwrap_or_default()
-                    )
-                    .to_lowercase();
-                    query.split_whitespace().all(|word| terms.contains(word))
-                })
-            })
-            .collect()
+        let groups = self.settings.server_groups();
+        let mut entries = Vec::new();
+        for group in groups.into_iter().map(Some).chain([None]) {
+            entries.extend(self.members(group).filter(|e| {
+                if query.is_empty() {
+                    return true;
+                }
+                let fields = [e.name.as_str(), e.destination(), group.unwrap_or_default()];
+                let terms = fields.join(" ").to_lowercase();
+                query.split_whitespace().all(|word| terms.contains(word))
+            }));
+        }
+        entries
+    }
+    pub(crate) fn remote_ids(&self, popup: bool) -> Vec<ServerId> {
+        self.listed(popup).iter().map(|e| e.id).collect()
     }
     pub(in crate::state) fn prune_selection(&mut self) {
         let ids = self.remote_ids(false);
@@ -55,23 +66,16 @@ impl S {
     }
     pub(super) fn group_action(&mut self, a: Action, out: &mut Effects) {
         match a {
-            Batch(ids, connect) => {
+            Batch(ids, cmd) => {
                 let mut asked = false;
                 for id in ids {
-                    if connect
+                    if !matches!(cmd(id), ServerCmd::Disconnect(_))
                         && self.servers.get(&id).is_some_and(|s| s.password_needed)
                         && std::mem::replace(&mut asked, true)
                     {
                         continue;
                     }
-                    self.server_command(
-                        if connect {
-                            ServerCmd::Connect(id)
-                        } else {
-                            ServerCmd::Disconnect(id)
-                        },
-                        out,
-                    );
+                    self.server_command(cmd(id), out);
                 }
             }
             Group(ids, None) => {

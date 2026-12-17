@@ -19,12 +19,13 @@ use muxy_desktop_core::{
 };
 use muxy_ui_next::Dialog;
 use rune::{TextEdit, Tx};
+#[derive(Clone)]
 pub(crate) enum Action {
     Manage,
     Forget(Vec<ServerId>),
     Group(Vec<ServerId>, Option<String>),
     Move(Vec<ServerId>, String),
-    Batch(Vec<ServerId>, bool),
+    Batch(Vec<ServerId>, fn(ServerId) -> ServerCmd),
     Offer(ServerId),
     Install(super::Epoch),
     CopyCommand,

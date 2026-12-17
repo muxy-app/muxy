@@ -1,4 +1,12 @@
 use super::{projects::Prompt, sidebar_peek::Peek};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Single,
+    Group,
+    Selected,
+    Move,
+}
 use muxy_app_core::settings::SidebarCollapsedStyle;
 use std::collections::HashSet;
 
@@ -10,7 +18,7 @@ pub(crate) enum MenuTarget {
     Sort,
     Hosts,
     Servers,
-    Remote(ServerId, bool),
+    Remote(ServerId, Scope),
     Extensions,
     Workspace,
 }
@@ -84,16 +92,8 @@ impl S {
     }
 
     pub(crate) fn known_servers(&self) -> Vec<ServerId> {
-        let entries = &self.settings.servers;
-        let mut remotes: Vec<_> = entries.iter().collect();
-        remotes.sort_by_cached_key(|e| {
-            e.group
-                .as_ref()
-                .and_then(|_| entries.iter().position(|other| other.group == e.group))
-                .unwrap_or(usize::MAX)
-        });
         std::iter::once(ServerId::local())
-            .chain(remotes.iter().map(|e| e.id))
+            .chain(self.remote_ids(true))
             .collect()
     }
 

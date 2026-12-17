@@ -4,7 +4,7 @@ use super::{
     bindings::{Control, Kind},
     catalog, col, dispatch, editors,
     editors::{button, group, line, note},
-    fields, row, text, tr, tr_key, translate,
+    fields, text, tr, tr_key, translate,
 };
 use crate::state::{messages::ServerCmd, projects::Prompt};
 use muxy_app_core::ServerId;
@@ -345,24 +345,24 @@ impl S {
                     .child(self.clients(layout, k)),
             );
         }
-        Some(self.remotes(layout, k))
+        Some(self.remotes(k))
     }
-    fn remotes(&self, layout: &Kit, k: &Kit) -> El {
-        let m = layout.ext::<Metrics>();
+    fn remotes(&self, k: &Kit) -> El {
+        let m = k.ext::<Metrics>();
         let add = |id: &str| action(k, id, tr!("Add Server…"), super::super::remotes::add);
-        let header = row()
-            .center_y()
+        let search = self.filter(k, "server-filter", tr_key!("Search servers…"));
+        let pair = route(k, "pair-link", tr!("Pair with Link…"));
+        let buttons = group(k).children([pair, add("add-server")]);
+        let header = group(k)
             .gap(m.space_8())
-            .child(col().grow(1.).min_w(0.).child(self.filter(
-                layout,
-                "server-filter",
-                tr_key!("Search servers…"),
-            )))
-            .child(route(k, "pair-link", tr!("Pair with Link…")))
-            .child(add("add-server"));
-        let mut list = col().gap(m.space_14()).py(m.space_12()).child(header);
+            .children([search.grow(1.).min_w(0.), buttons]);
+        let mut list = col()
+            .gap(m.space_12())
+            .pt(m.space_8())
+            .pb(m.space_16())
+            .child(header);
         let none = self.settings.servers.is_empty();
-        if self.remote_ids(false).is_empty() {
+        if self.listed(false).is_empty() {
             let heading = if none {
                 tr!("No remote servers yet")
             } else {
@@ -387,7 +387,7 @@ impl S {
                 )
                 .child(text(detail).wrap().font(m.help()).color(k.c.text_muted))
                 .children(none.then(|| add("add-first-server")));
-            list.push_child(card(layout, &heading, body));
+            list.push_child(card(k, &heading, body));
         } else {
             list.push_child(self.server_rows(k, false));
         }

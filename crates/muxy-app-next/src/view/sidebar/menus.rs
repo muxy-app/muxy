@@ -2,8 +2,8 @@ use super::{
     Action as A, Cursor, Desktop, El, Icon, MenuTarget, Msg, OverlayStack, ProjectCmd,
     ProjectOrder, ProjectStatus, S, ServerId, ServerStatus, Win, dispatch, tr,
 };
-use crate::state::remotes::Action as Remote;
 use crate::state::{messages::ServerCmd, tabs::TabCmd};
+use crate::state::{remotes::Action as Remote, sidebar::Scope};
 use Msg::Sidebar;
 use muxy_app_core::{PROJECT_COLORS, settings::HostFilter};
 use muxy_core::shortcuts::ShortcutId as Id;
@@ -152,6 +152,8 @@ impl Actions<'_> {
         let key = match msg {
             Msg::Tab(_, TabCmd::In(_)) => "new-terminal".into(),
             Sidebar(A::Server(id)) => format!("host-{id}"),
+            Msg::Remote(Remote::Forget(_)) => "forget-servers".into(),
+            Msg::Remote(Remote::Offer(_)) => "install-remote".into(),
             _ => shortcut.map_or_else(|| self.1.len().to_string(), |id| id.name().to_owned()),
         };
         self.1.insert(key.clone(), msg);
@@ -210,33 +212,34 @@ impl Actions<'_> {
                 }
             }
             MenuTarget::Servers => {}
-            MenuTarget::Remote(id, group) => {
+            MenuTarget::Remote(id, scope) => {
                 use Msg::Remote as Run;
                 let Some(e) = s.settings.server(id) else {
                     return items;
                 };
                 let selected = &s.sidebar.selection;
-                let ids = if group {
-                    s.settings
-                        .servers
-                        .iter()
-                        .filter(|x| x.group == e.group)
-                        .map(|x| x.id)
-                        .collect()
-                } else if selected.len() > 1 && selected.contains(&id) {
-                    selected.clone()
-                } else {
-                    return self.server(id);
+                let ids = match scope {
+                    Scope::Group => s.members(e.group.as_deref()).map(|e| e.id).collect(),
+                    Scope::Move => {
+                        return self.groups(selected).submenu;
+                    }
+                    Scope::Selected if selected.len() > 1 && selected.contains(&id) => {
+                        selected.clone()
+                    }
+                    _ => return self.server(id),
                 };
-                let batch = |on| Run(Remote::Batch(ids.clone(), on));
-                items.push(self.row(tr!("Connect"), batch(true)));
-                items.push(self.row(tr!("Disconnect"), batch(false)));
-                if group && let Some(name) = &e.group {
+                let batch = |cmd| Run(Remote::Batch(ids.clone(), cmd));
+                let (label, cmd) = s.connect_choice(&ids);
+                items.push(self.row(label, batch(cmd)));
+                items.push(self.row(tr!("Disconnect"), batch(ServerCmd::Disconnect)));
+                if scope == Scope::Group
+                    && let Some(name) = &e.group
+                {
                     let edit = |name| Run(Remote::Group(ids.clone(), name));
                     items.push(self.row(tr!("Rename Group…"), edit(None)));
                     items.push(self.row(tr!("Delete Group…"), edit(Some(name.clone()))));
                 }
-                items.push(self.groups(&ids));
+                items.push(Item(self.groups(&ids)));
                 items.push(self.row(tr!("Remove…"), Run(Remote::Forget(ids))));
             }
             MenuTarget::Hosts => {
@@ -310,7 +313,7 @@ impl Actions<'_> {
                     _ => rows.push(self.row(label, msg)),
                 }
             }
-            rows.push(self.groups(&[id]));
+            rows.push(Item(self.groups(&[id])));
             if control {
                 rows.push(Separator);
             }
@@ -329,7 +332,7 @@ impl Actions<'_> {
         rows
     }
 
-    fn groups(&mut self, ids: &[ServerId]) -> MenuEntry {
+    fn groups(&mut self, ids: &[ServerId]) -> MenuItem {
         let mut menu = MenuItem::new("groups", tr!("Move to Group"));
         for name in self.0.settings.server_groups().into_iter().chain([""]) {
             let label = if name.is_empty() {
@@ -352,7 +355,7 @@ impl Actions<'_> {
             tr!("New Group…"),
             Msg::Remote(Remote::Group(ids.to_vec(), None)),
         ));
-        Item(menu)
+        menu
     }
     fn workspaces(&mut self, s: &S) -> Vec<MenuEntry> {
         let a = &s.settings.appearance;
