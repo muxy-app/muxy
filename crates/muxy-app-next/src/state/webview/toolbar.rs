@@ -130,11 +130,7 @@ fn address(id: PaneId, c: &Controls, k: &Kit, icon: Option<&rune::Pixels>) -> El
     .on_focus_within_change(move |d: &mut Desktop, on, tx| {
         let win = super::Win::key(tx.window_key());
         if on && d.model.active(win) != Some(id) {
-            dispatch(
-                d,
-                Msg::Tab(win, crate::state::tabs::TabCmd::Focus(id)),
-                tx,
-            );
+            dispatch(d, Msg::Tab(win, crate::state::tabs::TabCmd::Focus(id)), tx);
             focus(d, tx, id);
         }
         let url = super::url_for(&d.model, id);
