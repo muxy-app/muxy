@@ -1,3 +1,4 @@
+mod controls;
 mod runtime;
 mod store;
 pub(crate) mod surfaces;
@@ -19,6 +20,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 pub(super) type Response = Box<dyn FnOnce(&mut S, Answer, &mut Effects)>;
+type JobKey = (Option<muxy_app_core::PaneId>, Option<u64>, String);
 type ResultView = Result<Value, String>;
 
 #[derive(Default)]
@@ -28,6 +30,16 @@ pub(crate) struct Host {
     pub(crate) views: std::collections::BTreeMap<muxy_app_core::PaneId, surfaces::Surface>,
     scripts: std::collections::HashMap<u64, runtime::Running>,
     next: u64,
+    picker: Option<runtime::Picker>,
+    pub(super) keys: std::collections::HashMap<String, String>,
+    pub(crate) icons: std::collections::HashMap<
+        muxy_app_core::PaneId,
+        (muxy_ui_next::Icon, Option<rune::Pixels>),
+    >,
+    pub(crate) generations: std::collections::HashMap<String, u64>,
+    jobs: std::collections::HashMap<JobKey, (super::Epoch, u64)>,
+    last: std::collections::BTreeMap<String, Value>,
+    modals: std::collections::HashMap<muxy_app_core::PaneId, runtime::Modal>,
     waiting:
         std::collections::HashMap<u64, (runtime::Invocation, muxy_app_core::extensions::Request)>,
 

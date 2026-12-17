@@ -125,9 +125,18 @@ fn mount(d: &mut Desktop, id: PaneId, background: rune::Color) {
         d.pages.controls.insert(id, controls);
     }
     if let Some(w) = d.model.extension_descriptor(id) {
-        d.pages
-            .documents
-            .insert(id, bridge::Document::new(&w.owner));
+        d.pages.documents.insert(
+            id,
+            bridge::Document::new(
+                &w.owner,
+                d.model
+                    .host
+                    .generations
+                    .get(&w.owner)
+                    .copied()
+                    .unwrap_or_default(),
+            ),
+        );
     }
     d.pages.hosts.insert(id, Page::new(d, id, background));
 }
@@ -175,7 +184,17 @@ impl Pages {
     }
 
     pub(super) fn prune(&mut self, s: &S) {
-        self.hosts.retain(|&id, _| available(s, id));
+        self.hosts.retain(|&id, _| {
+            available(s, id)
+                && self.documents.get(&id).is_none_or(|doc| {
+                    s.host
+                        .generations
+                        .get(&doc.owner)
+                        .copied()
+                        .unwrap_or_default()
+                        == doc.generation
+                })
+        });
         self.documents.retain(|id, _| self.hosts.contains_key(id));
         self.controls.retain(|id, c| {
             if !self.hosts.contains_key(id) {
@@ -447,6 +466,13 @@ pub(in crate::state) fn simulate(d: &mut Desktop, id: PaneId, e: BrowserEvent) {
 }
 
 impl Pages {
+    pub(in crate::state) fn evaluate_extension(&self, id: PaneId, js: &str) {
+        if let Some(p) = self.hosts.get(&id)
+            && self.documents.contains_key(&id)
+        {
+            p.evaluate(js);
+        }
+    }
     pub(in crate::state) fn broadcast(&self, s: &S, owner: &str, js: &str) {
         for (&id, p) in &self.hosts {
             if s.extension_descriptor(id).is_some_and(|w| w.owner == owner) {

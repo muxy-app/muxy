@@ -367,11 +367,16 @@ fn update(s: &mut S, msg: Msg) -> Effects {
     s.sync_paths(&mut out);
     s.sync_blink(&mut out);
 
+    s.poll_picker(&mut out);
     schedule_extension_events(s, &changed, &mut out);
     out
 }
 
-fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
+fn schedule_extension_events(s: &mut S, changed: &Changed, out: &mut Effects) {
+    if matches!(changed, Changed::Focus) {
+        s.extension_events(out);
+    }
+}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {

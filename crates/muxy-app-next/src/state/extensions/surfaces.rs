@@ -62,7 +62,7 @@ impl Surface {
 pub(crate) fn command(owner: String, id: String, anchor: Option<String>) -> Msg {
     change(move |s, out| {
         if let Err(e) = s.run_extension(&owner, &id, anchor, out) {
-            s.fail(e, out)
+            s.fail(e, out);
         }
     })
 }
@@ -118,7 +118,7 @@ impl S {
                 )?;
             }
             Action::OpenTab { tab_type, data } => {
-                self.open_extension_tab(owner, &tab_type, data, out)?
+                self.open_extension_tab(owner, &tab_type, data, out)?;
             }
             Action::OpenModal {
                 entry,
@@ -257,6 +257,13 @@ impl S {
             .and_then(|e| e.manifest.panel(name))
             .ok_or("unknown panel")?
             .clone();
+        if !self
+            .extensions
+            .enabled(owner)
+            .is_some_and(|e| e.allows("panels:write"))
+        {
+            return Err("permission denied (panels:write)".into());
+        }
         let options = PanelOptions::parse(&args["options"])?;
         let instance = options
             .instance
@@ -286,6 +293,9 @@ impl S {
         }
         if !matches!(verb, "panels.open" | "panels.toggle" | "panels.update") {
             return Err("invalid panel operation".into());
+        }
+        if verb == "panels.update" && current.is_none() {
+            return Err("panel closed".into());
         }
         if current.is_none() && self.host.views.len() >= MAX_PANELS {
             return Err("too many open panels".into());
@@ -323,7 +333,8 @@ impl S {
             self.dock_extension(out);
         }
         v.title = p.title.clone().unwrap_or_else(|| name.into());
-        v.project = (options.scope.unwrap_or(p.scope) == PanelScope::Project)
+        p.scope = options.scope.unwrap_or(p.scope);
+        v.project = (p.scope == PanelScope::Project)
             .then(|| self.state.current_project_id())
             .flatten();
         v.instance = instance;
@@ -356,6 +367,11 @@ fn dimensions([w, h]: [Option<f64>; 2]) -> [f32; 4] {
 }
 
 #[cfg(not(windows))]
+#[allow(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "Panel layout and input closures share the same bounded frame"
+)]
 pub(crate) fn panels(
     d: &Desktop,
     k: &Kit,
@@ -378,11 +394,10 @@ pub(crate) fn panels(
             dispatch(
                 d,
                 change(move |s, out| {
-                    s.host.views.remove(&id);
-                    out.push(Effect::RedrawShared);
+                    s.close_surface(id, V::Null, out);
                 }),
                 tx,
-            )
+            );
         };
         let content = col().key(format!("pane-{id}")).w_full().h_full();
         let page = super::super::webview::pane(d, Win::Main, id, content, k);
@@ -451,14 +466,22 @@ pub(crate) fn panels(
                         d,
                         change(move |s, out| {
                             if let Err(e) = s.panel_call(&owner, "panels.update", &a, out) {
-                                s.fail(e, out)
+                                s.fail(e, out);
                             }
                         }),
                         tx,
                     );
                 }));
             };
-            if p.mode != Mode::Detached {
+            if p.mode == Mode::Detached {
+                button(
+                    PanelControl::Detach,
+                    Icon::PanelRight,
+                    tr!("Dock Panel"),
+                    Some(Mode::Pinned),
+                    None,
+                );
+            } else {
                 button(
                     PanelControl::Position,
                     if bottom {
@@ -500,14 +523,6 @@ pub(crate) fn panels(
                     Icon::Maximize,
                     tr!("Pop Out Panel"),
                     Some(Mode::Detached),
-                    None,
-                );
-            } else {
-                button(
-                    PanelControl::Detach,
-                    Icon::PanelRight,
-                    tr!("Dock Panel"),
-                    Some(Mode::Pinned),
                     None,
                 );
             }

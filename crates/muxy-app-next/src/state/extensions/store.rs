@@ -7,6 +7,10 @@ use muxy_desktop_core::extensions::marketplace::{
 use muxy_desktop_core::extensions::pictures::{self, Size, Source};
 use std::collections::{BTreeMap, VecDeque};
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Browse UI and independent download, search and update requests"
+)]
 #[derive(Default)]
 pub(in crate::state) struct Store {
     pub page: Option<MarketplacePage>,

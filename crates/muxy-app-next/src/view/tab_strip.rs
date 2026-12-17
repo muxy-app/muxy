@@ -237,12 +237,20 @@ fn cell_view(
         k.c.danger.fg,
         k.c.warning.fg,
     ];
+    let extension = pane
+        .filter(|_| !tab.pinned && !bell)
+        .and_then(|p| s.host.icons.get(&p.id));
     let favicon = pane
         .and_then(|p| s.browsers.get(&p.id))
         .and_then(|i| i.icon.as_ref())
-        .filter(|_| !tab.pinned);
+        .filter(|_| !tab.pinned)
+        .or_else(|| extension.and_then(|(_, p)| p.as_ref()));
     let version = (
-        (title, favicon.map(rune::Pixels::signature)),
+        (
+            title,
+            favicon.map(rune::Pixels::signature),
+            extension.map(|(i, _)| format!("{i:?}")),
+        ),
         color,
         width.to_bits(),
         m.multiplier().to_bits(),
@@ -261,6 +269,7 @@ fn cell_view(
             k.c.text_muted
         };
         let (icon, tint) = symbol(k, tab, agent, bell, content, ink);
+        let icon = extension.map_or(icon, |(i, _)| *i);
         let mut glyph = hint.map_or_else(
             || {
                 badge.glyph(

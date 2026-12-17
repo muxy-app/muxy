@@ -23,7 +23,7 @@ pub(crate) struct Item {
     image: Option<Pixels>,
 }
 
-fn image(ext: &Extension, icon: &Source) -> Option<Pixels> {
+pub(crate) fn image(ext: &Extension, icon: &Source) -> Option<Pixels> {
     let Source::Svg(file) = icon else { return None };
     let path = ext.resource(file).ok()?;
     if path.metadata().ok()?.len() > 256 * 1024 {

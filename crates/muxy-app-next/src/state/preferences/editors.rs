@@ -663,8 +663,8 @@ impl S {
         let map = &self.settings.keymap;
         self.extensions.active().flat_map(move |e| {
             e.manifest.commands.iter().filter_map(move |c| {
-                let default = c.default_shortcut.as_ref()?;
                 let id = format!("extension.{}.{}", e.name, c.id);
+                let default = self.host.keys.get(&id).or(c.default_shortcut.as_ref())?;
                 let value = if map.unassigned(&id) {
                     None
                 } else {

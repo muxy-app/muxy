@@ -517,3 +517,155 @@ fn extension_store_rejects_replaced_sources_and_disables_new_permissions() {
     s.check_market(&mut out);
     assert!(out.is_empty());
 }
+
+#[cfg(not(windows))]
+fn running_extension(source: &str) -> Headless {
+    let mut h = listening(ready(terminal().0, &[42]));
+    let dir = h.rt.state.runner.state_path.with_file_name("notes");
+    std::fs::create_dir(&dir).expect("folder");
+    let manifest = json!({"name":"notes","version":"1.0.0","muxy":{
+        "permissions":["panels:write","storage:read","storage:write","commands:exec"],
+        "commands":[{"id":"new","title":"New note"}],
+        "background":"background.js",
+        "panels":[{"id":"note","entry":"note.html","mode":"detached"},{"id":"dock","entry":"note.html","mode":"pinned"}]
+    }});
+    for (file, text) in [
+        ("background.js", source),
+        ("note.html", "<body>Notes</body>"),
+        ("package.json", &manifest.to_string()),
+    ] {
+        std::fs::write(dir.join(file), text).expect("resource");
+    }
+    h.call("extension.load", &json!({"path":dir}))
+        .expect("load");
+    h.call("extension.enable", &json!({"name":"notes"}))
+        .expect("enable");
+    h
+}
+#[cfg(not(windows))]
+fn wait_extension(h: &mut Headless, done: impl Fn(&crate::state::S) -> bool) {
+    for _ in 0..300 {
+        h.frame(Duration::ZERO);
+        if done(&h.rt.state.model) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    panic!(
+        "extension did not respond: {:?}",
+        h.call("extension.status", &json!({"name":"notes"}))
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn extension_background_restores_instances_and_expires_consent() {
+    let mut h = running_extension(
+        r#"
+        const show=id=>muxy.panels.open('note',{id},{instance:id});
+        for (const id of muxy.storage.keys()) show(id);
+        muxy.events.subscribe('command.new',()=>{
+            for(const id of ['one','two']){muxy.storage.set(id,true);show(id);}
+            muxy.exec(['echo','pending']);
+        });
+        console.log('listening');
+    "#,
+    );
+    let name = json!({"name":"notes"});
+    wait_extension(&mut h, |s| {
+        s.tail("notes", 10).to_string().contains("listening")
+    });
+    h.call("extension.run", &json!({"name":"notes","command":"new"}))
+        .expect("command");
+    wait_extension(&mut h, |s| s.host.views.len() == 2);
+    let status = h.call("extension.status", &name).expect("waiting");
+    assert_eq!(status["waiting_prompts"], 1);
+    assert!(status["log"].to_string().contains("waiting for permission"));
+    let old: Vec<_> = h.rt.state.model.host.views.keys().copied().collect();
+    h.call("extension.reload", &name).expect("restart");
+    wait_extension(&mut h, |s| s.host.views.len() == 2);
+    let views = &h.rt.state.model.host.views;
+    assert!(old.iter().all(|id| !views.contains_key(id)));
+    for id in ["one", "two"] {
+        assert!(
+            views
+                .values()
+                .any(|v| v.instance.as_deref() == Some(id) && v.descriptor.data["id"] == id)
+        );
+    }
+    assert_eq!(
+        h.call("extension.status", &name).expect("restarted")["waiting_prompts"],
+        0
+    );
+    h.call("extension.disable", &name).expect("disable");
+    assert!(h.rt.state.model.host.views.is_empty());
+    assert!(
+        h.call("extension.run", &json!({"name":"notes","command":"new"}))
+            .is_err()
+    );
+}
+#[cfg(not(windows))]
+#[test]
+fn extension_modal_belongs_to_its_opener_and_cancels_once() {
+    let mut h = running_extension("");
+    let s = &mut h.rt.state.model;
+    let mut out = vec![];
+    s.settings.appearance.agent_sessions_visible = true;
+    s.panel_call(
+        "notes",
+        "panels.open",
+        &json!({"panelID":"dock","options":{"scope":"project"}}),
+        &mut out,
+    )
+    .expect("dock");
+    assert!(!s.settings.appearance.agent_sessions_visible);
+    let (&page, view) = s.host.views.first_key_value().expect("project panel");
+    assert_eq!(view.project, s.state.current_project_id());
+    let request = |s: &mut crate::state::S, page, verb: &str, args: Value| {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        s.invoke(
+            Some(page),
+            None,
+            &json!({"verb":verb,"args":args}).to_string(),
+            Box::new(move |result| {
+                sender
+                    .send(serde_json::from_str::<Value>(&result).expect("json"))
+                    .expect("reply");
+            }),
+            &mut vec![],
+        );
+        receiver
+    };
+    let open = request(s, page, "modal.openWebview", json!({"entry":"note.html"}))
+        .try_recv()
+        .expect("open");
+    let args = open["value"].clone();
+    let modal = *s
+        .host
+        .views
+        .iter()
+        .find(|(_, v)| v.kind == "modal")
+        .expect("child")
+        .0;
+    assert_eq!(
+        request(s, modal, "modal.awaitWebview", args.clone())
+            .try_recv()
+            .expect("wrong owner")["ok"],
+        false
+    );
+    let answer = request(s, page, "modal.awaitWebview", args.clone());
+    assert!(answer.try_recv().is_err());
+    s.close_surface(modal, Value::Null, &mut out);
+    assert_eq!(
+        answer.try_recv().expect("cancel"),
+        json!({"ok":true,"value":null})
+    );
+    assert_eq!(
+        request(s, page, "modal.awaitWebview", args)
+            .try_recv()
+            .expect("already consumed")["ok"],
+        false
+    );
+    s.displace_extension();
+    assert!(s.host.views.is_empty());
+}

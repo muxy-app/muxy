@@ -13,15 +13,17 @@ use std::{
 
 pub(super) type Sender = mpsc::Sender<Result<Value, String>>;
 pub(in crate::state) struct Document {
-    owner: String,
+    pub(super) owner: String,
+    pub(super) generation: u64,
     ready: bool,
     pending: HashMap<String, Sender>,
     token: PaneId,
 }
 impl Document {
-    pub(super) fn new(owner: &str) -> Self {
+    pub(super) fn new(owner: &str, generation: u64) -> Self {
         Self {
             owner: owner.into(),
+            generation,
             ready: false,
             pending: HashMap::new(),
             token: PaneId::new(),
@@ -41,7 +43,9 @@ pub(super) fn script(s: &S, id: PaneId) -> String {
             v.kind
         }
     });
-    let key = if matches!(kind, "panel" | "sidebar" | "popover") {
+    let key = if kind == "modalWebview" {
+        format!("webview:{id}")
+    } else if matches!(kind, "panel" | "sidebar" | "popover") {
         w.kind.clone()
     } else {
         id.to_string()
@@ -66,9 +70,9 @@ fn theme(s: &S) -> Value {
     let kit = s.scheme(s.theme(Win::Main, dark), dark).kit(m);
     let c = &kit.c;
     let color = |v: rune::Color| {
-        let [r, g, b] = [v.r, v.g, v.b]
+        let [red, green, blue] = [v.r, v.g, v.b]
             .map(|x| (rune::theme::srgb_encode(x).clamp(0., 1.) * 255.).round() as u8);
-        format!("#{r:02x}{g:02x}{b:02x}")
+        format!("#{red:02x}{green:02x}{blue:02x}")
     };
     json!({"background":color(c.bg_base),"foreground":color(c.text_base),"foregroundMuted":color(c.text_muted),"surface":color(c.layer_01),"surfaceSolid":color(c.surface_base),"border":color(c.border_base),"hover":color(c.hover),"accent":color(c.bg_accent),"accentSoft":color(kit.ext::<muxy_ui_next::theme::Colors>().accent_soft),"colorScheme":if c.bg_base.r+c.bg_base.g+c.bg_base.b<1.5{"dark"}else{"light"},"topbarHeight":format!("{}px",m.title_bar_height())})
 }
@@ -200,6 +204,10 @@ pub(in crate::state) fn request(s: &mut S, call: Call, out: &mut Effects) {
         })));
         return;
     }
+    page_action(call, out);
+}
+fn page_action(call: Call, out: &mut Effects) {
+    let args = &call.request.args;
     let token = string(args, "pageId")
         .unwrap_or_default()
         .parse::<PaneId>()

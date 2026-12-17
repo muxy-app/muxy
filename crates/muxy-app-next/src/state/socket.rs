@@ -16,7 +16,24 @@ use super::messages::Opening;
 use super::{EditError, Effect, Effects, Msg, Quitting, S, Then, adoption};
 use crate::desktop::{Bridge, Desktop};
 
-pub(crate) type Call = Box<Incoming>;
+pub(crate) type Call = Box<Request>;
+type Response = Result<serde_json::Value, String>;
+pub(crate) struct Request {
+    pub request: api::Request,
+    pub reply: Box<dyn FnOnce(Response) + Send>,
+}
+impl Request {
+    pub(crate) fn reply(self, result: Response) {
+        (self.reply)(result);
+    }
+}
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Request")
+            .field("verb", &self.request.verb)
+            .finish_non_exhaustive()
+    }
+}
 pub(super) type Listener = (AppSocket, Bridge<Incoming>);
 pub(crate) type Reload = Result<Box<(Settings, TerminalSettings)>, String>;
 
@@ -24,7 +41,12 @@ pub(super) fn listen(path: &Path, handle: AppHandle<Desktop>) -> Option<Listener
     match app_socket::listen(&path.with_file_name(api::SOCKET)) {
         Ok((socket, requests)) => Some((
             socket,
-            Bridge::start(requests, handle, |request| Msg::Request(Box::new(request))),
+            Bridge::start(requests, handle, |request| {
+                Msg::Request(Box::new(Request {
+                    request: request.request.clone(),
+                    reply: Box::new(move |result| request.reply(result)),
+                }))
+            }),
         )),
         Err(error) => {
             muxy_desktop_core::diagnostics::event("browser.socket", format_args!("error={error}"));

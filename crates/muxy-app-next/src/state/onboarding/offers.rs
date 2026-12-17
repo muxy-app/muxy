@@ -145,10 +145,7 @@ impl S {
                     }
                     self.extensions.set_enabled(name, true)
                 }) {
-                    Ok(()) => {
-                        self.items = crate::view::rail::items(&self.extensions);
-                        Ready
-                    }
+                    Ok(()) => Ready,
                     Err(e) => {
                         if self.tour.is_none() {
                             self.problems.set_error(Some(
@@ -158,7 +155,7 @@ impl S {
                         Error(e)
                     }
                 };
-                self.apply_language();
+                self.refresh_extensions(out);
                 self.advance_offer(out);
                 let complete = |o: &Offer| !o.selected || matches!(o.state, Ready);
                 if self.tour.is_none() && self.offers.list.iter().all(complete) {

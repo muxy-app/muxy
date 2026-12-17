@@ -27,7 +27,6 @@ impl Drop for NativeModal {
     }
 }
 
-#[allow(dead_code, reason = "Extension host in P12b")]
 impl WindowUi {
     pub(crate) fn open_native(
         &mut self,

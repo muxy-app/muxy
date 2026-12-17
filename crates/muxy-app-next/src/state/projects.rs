@@ -293,7 +293,7 @@ impl S {
             (Prompt::Update(_, epoch, version), Answer::Update(index, checked)) => {
                 self.choose_update(win, epoch, version, index, checked, out);
             }
-            (Prompt::Consent(_), a) => self.consent(key, a, out),
+            (Prompt::Consent(_), a) => self.consent(key, &a, out),
             (Prompt::Extension(_, f), a) => f(self, a, out),
             (Prompt::Settings(_, Some(effect)), Answer::Confirm) => out.push(*effect),
             (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked)) => {

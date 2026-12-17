@@ -206,3 +206,24 @@ fn the_installer_job_requires_explicit_confirmation() -> Result<(), Box<dyn std:
     }
     Ok(())
 }
+
+#[test]
+fn enhance_flushes_the_unsaved_prompt_model() -> Result<(), Box<dyn std::error::Error>> {
+    let mut h = Harness::new(stub_boot(AppState::bootstrap()?));
+    let s = &mut h.desktop.model;
+    s.windows.entry(Win::Main).or_default();
+    s.preferences.dirty.insert("prompt-model");
+    s.preferences
+        .edits
+        .insert("prompt-model", TextEdit::new("edited-model"));
+    let command = crate::commands::all()
+        .find(|c| c.shortcut == Some(Id::EnhancePrompt))
+        .ok_or("command")?;
+    let mut out = vec![];
+    s.command(Win::Main, command, &mut out);
+    assert!(
+        matches!(out.first(),Some(Effect::Dispatch(m)) if matches!(m.as_ref(),Msg::Preference("prompt-model",v) if v=="edited-model"))
+    );
+    assert!(!s.preferences.dirty.contains("prompt-model"));
+    Ok(())
+}

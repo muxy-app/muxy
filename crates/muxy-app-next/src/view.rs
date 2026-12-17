@@ -117,34 +117,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         (space, panels.into_iter().chain(extra))
     };
     body = body.child(workspace);
-    d.model.layout_popup(k, &mut stack);
-    d.model.path_popup(k, &mut stack);
-    if a.status_bar_visible {
-        body = body
-            .child(Divider::horizontal().build(k))
-            .child(status_bar::build(&d.model, k, cx, &mut stack));
-    }
-    if let Some(form) = &d.model.proxy_form {
-        form.show(&d.model, k, cx.window_height(), &mut stack);
-    }
-    pane_header::menu(&d.model, Win::Main, &mut stack);
-    if let Some(ui) = d.model.windows.get(&Win::Main) {
-        dialogs(&d.model, ui, Win::Main, k, &mut stack);
-    }
-    d.model.tip(k, &mut stack);
-    stack.toasts(
-        &d.model.problems.toasts,
-        |d| &mut d.model.problems.toasts,
-        |_, _, _| {},
-        |d, _, tx| {
-            dispatch(d, Msg::DismissProblem, tx);
-            dispatch(
-                d,
-                Msg::Window(Win::Main, crate::state::messages::WindowCmd::RefreshFocus),
-                tx,
-            );
-        },
-    );
+    let body = overlays(d, cx, k, body, &mut stack);
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main)
         .child(body)
         .children(panel);
@@ -437,4 +410,42 @@ fn session_status(s: &S, id: PaneId) -> std::borrow::Cow<'static, str> {
         },
         other => other.label(),
     }
+}
+
+fn overlays(
+    d: &Desktop,
+    cx: &Cx<Desktop>,
+    k: &Kit,
+    mut body: El,
+    stack: &mut OverlayStack<Desktop>,
+) -> El {
+    d.model.layout_popup(k, stack);
+    d.model.path_popup(k, stack);
+    if d.model.settings.appearance.status_bar_visible {
+        body = body
+            .child(Divider::horizontal().build(k))
+            .child(status_bar::build(&d.model, k, cx, stack));
+    }
+    if let Some(form) = &d.model.proxy_form {
+        form.show(&d.model, k, cx.window_height(), stack);
+    }
+    pane_header::menu(&d.model, Win::Main, stack);
+    if let Some(ui) = d.model.windows.get(&Win::Main) {
+        dialogs(&d.model, ui, Win::Main, k, stack);
+    }
+    d.model.tip(k, stack);
+    stack.toasts(
+        &d.model.problems.toasts,
+        |d| &mut d.model.problems.toasts,
+        |_, _, _| {},
+        |d, _, tx| {
+            dispatch(d, Msg::DismissProblem, tx);
+            dispatch(
+                d,
+                Msg::Window(Win::Main, crate::state::messages::WindowCmd::RefreshFocus),
+                tx,
+            );
+        },
+    );
+    body
 }

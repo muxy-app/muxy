@@ -88,7 +88,7 @@ fn agent(k: &Kit, label: impl Into<String>, task: AgentTask) -> El {
     action(k, label.clone(), label, move |d, tx| {
         let task = task.clone();
         run(d, tx, move |s, out| {
-            s.extension_agents(Win::Main, task, out)
+            s.extension_agents(Win::Main, task, out);
         });
     })
 }
@@ -159,7 +159,7 @@ impl S {
                         Ok(())
                     },
                 );
-            })
+            });
         });
         card(k, &tr!("Marketplaces"), list.child(row().child(add)))
     }
@@ -193,7 +193,7 @@ impl S {
                 run(d, tx, move |s, out| {
                     s.host.store.category = categories[i];
                     s.browse(1, out);
-                })
+                });
             },
         );
         let sort = segmented_row(
@@ -208,7 +208,7 @@ impl S {
                 run(d, tx, move |s, out| {
                     s.host.store.sort = sorts[i];
                     s.browse(1, out);
-                })
+                });
             },
         );
         group(k).child(categories).child(sort)
@@ -329,7 +329,7 @@ impl S {
                         )?;
                         let _ = s.emit(&owner, "settings.changed", &values.into(), out);
                         Ok(())
-                    })
+                    });
                 });
             });
             let body = group(k)
@@ -434,7 +434,7 @@ impl S {
                             }
                         })
                         .dispatch(),
-                    )
+                    );
                 });
             },
         ))
@@ -448,6 +448,11 @@ impl S {
         }
         Icon::Puzzle.sized(side, k.c.text_muted)
     }
+    #[allow(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "Local and marketplace detail share the same controls and artwork"
+    )]
     fn detail(&self, k: &Kit, item: &ExtensionDetails, e: Option<&Extension>, mut page: El) -> El {
         let m = k.ext::<Metrics>();
         let store = &self.host.store;
@@ -455,7 +460,7 @@ impl S {
         let source = &item.source;
         let installed = self.extensions.extensions.contains_key(name);
         let back = action(k, "extension-back", tr!("‹  Extensions"), |d, tx| {
-            select(d, "", tx)
+            select(d, "", tx);
         });
         page.push_child(row().child(back));
         let icon = e
@@ -616,7 +621,10 @@ impl S {
                 page.push_child(
                     row()
                         .w_full()
-                        .aspect_ratio(w as f32 / h as f32)
+                        .aspect_ratio(
+                            f32::from(u16::try_from(w).unwrap_or_default())
+                                / f32::from(u16::try_from(h).unwrap_or(1)),
+                        )
                         .pixels(image),
                 );
             }
@@ -633,6 +641,10 @@ impl S {
         }
         page
     }
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Both grids share the same filter and card layout"
+    )]
     pub(super) fn extension_page(&self, layout: &Kit, k: &Kit) -> El {
         let f = &self.preferences;
         let registry = &self.extensions;
@@ -683,12 +695,12 @@ impl S {
         let mut bar = group(k).child(tabs).child(row().grow(1.));
         if store.browse {
             bar.push_child(action(k, "sources", tr!("Marketplaces"), |d, _| {
-                d.model.host.store.sources ^= true
+                d.model.host.store.sources ^= true;
             }));
         } else {
             if !store.updates.is_empty() && !store.busy {
                 bar.push_child(action(k, "update-all", tr!("Update all"), |d, tx| {
-                    run(d, tx, |s, out| s.install_market(None, out))
+                    run(d, tx, |s, out| s.install_market(None, out));
                 }));
             }
             bar.push_child(agent(k, tr!("Create Extension…"), AgentTask::Create));
@@ -821,12 +833,12 @@ impl S {
             let mut buttons = group(k);
             if n > 1 {
                 buttons.push_child(action(k, "previous-page", tr!("Previous"), move |d, tx| {
-                    run(d, tx, move |s, out| s.browse(n - 1, out))
+                    run(d, tx, move |s, out| s.browse(n - 1, out));
                 }));
             }
             if store.page.as_ref().is_some_and(|p| p.has_next) {
                 buttons.push_child(action(k, "next-page", tr!("Next"), move |d, tx| {
-                    run(d, tx, move |s, out| s.browse(n + 1, out))
+                    run(d, tx, move |s, out| s.browse(n + 1, out));
                 }));
             }
             page.push_child(buttons);

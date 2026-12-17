@@ -71,6 +71,9 @@ impl S {
         }) {
             return Changed::None;
         }
+        if command.shortcut == Some(Id::EnhancePrompt) {
+            self.preferences.flush(out);
+        }
         if self.palette_command(win, command, out) {
             return Changed::Focus;
         }

@@ -29,7 +29,7 @@ impl CommandPalette {
                             dispatch(
                                 d,
                                 super::super::messages::change(move |s, out| {
-                                    s.agent_page(win, out)
+                                    s.agent_page(win, out);
                                 }),
                                 tx,
                             );
