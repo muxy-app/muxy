@@ -211,13 +211,18 @@ fn trailing(entry: &Entry, owner: gpui::EntityId, model: &AppModel) -> AnyElemen
             .children(idle_time(agent, model))
             .into_any_element(),
         Entry::Worktree { counts, .. } | Entry::Group { counts, .. } => {
-            status_counts(counts, model)
+            status_counts(entry.key(), counts, model)
         }
     }
 }
 
-fn status_counts(counts: &[usize; 4], model: &AppModel) -> AnyElement {
+fn status_counts(
+    key: crate::model::agents_panel::EntryKey,
+    counts: &[usize; 4],
+    model: &AppModel,
+) -> AnyElement {
     let m = model.metrics;
+    let owner = model.agents_panel.owner.entity_id();
     div()
         .flex()
         .flex_none()
@@ -229,7 +234,6 @@ fn status_counts(counts: &[usize; 4], model: &AppModel) -> AnyElement {
                 .filter(|(_, count)| **count > 0)
                 .map(|(status, count)| {
                     let color = status_color(status, model);
-                    let mark = div().size(m.scaled(7.0)).rounded_full();
                     div()
                         .flex()
                         .items_center()
@@ -237,9 +241,19 @@ fn status_counts(counts: &[usize; 4], model: &AppModel) -> AnyElement {
                         .text_size(m.font_footnote())
                         .text_color(color)
                         .child(if status == AgentStatus::Working {
-                            mark.border(m.scaled(1.5)).border_color(color)
+                            super::tab_activity::status_glyph_in(
+                                format!("agents-panel-count-{key}"),
+                                hidden_status(status),
+                                m.scaled(10.0),
+                                Some(owner),
+                                model,
+                            )
                         } else {
-                            mark.bg(color)
+                            div()
+                                .size(m.scaled(7.0))
+                                .rounded_full()
+                                .bg(color)
+                                .into_any_element()
                         })
                         .child(count.to_string())
                 }),
@@ -1261,7 +1275,7 @@ fn group_heading(
             group_label(location, model)
                 .debug_selector(move || format!("agents-panel-heading-{project}")),
         )
-        .children(collapsed.map(|counts| status_counts(counts, model)))
+        .children(collapsed.map(|counts| status_counts(key, counts, model)))
         .child(IconGlyph::new(
             if collapsed.is_some() {
                 Icon::ChevronRight
