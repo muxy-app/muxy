@@ -302,6 +302,14 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
             .center()
             .clip_rounded(0.0);
         if let Some(pane) = tab.panes.iter().find(|p| p.id == id) {
+            #[cfg(target_os = "macos")]
+            if matches!(
+                pane.content,
+                PaneContent::Browser(_) | PaneContent::Webview(_)
+            ) {
+                let host = crate::state::webview::pane(d, win, id, host, k);
+                return pane_header::frame(d, k, cx, tab, pane, host, animated);
+            }
             host = match pane.content {
                 PaneContent::Terminal { .. } => {
                     let host = crate::commands::keymap::terminal(

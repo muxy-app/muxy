@@ -49,6 +49,12 @@ pub(crate) mod tabs;
 pub(crate) mod timers;
 pub(crate) mod tips;
 mod updates;
+#[cfg(target_os = "macos")]
+#[allow(
+    unsafe_code,
+    reason = "Main-thread AppKit event monitoring and WebKit hosting in Rune native slots"
+)]
+pub(crate) mod webview;
 pub(crate) mod window;
 mod worktrees;
 

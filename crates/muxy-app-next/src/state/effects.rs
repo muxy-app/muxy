@@ -597,7 +597,15 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             d.model.problems.toasts.dismiss("notice", tx);
             continue;
         }
+        #[cfg(target_os = "macos")]
+        if matches!(effect, Effect::RefreshBindings) {
+            d.pages.refresh_keys(&d.model, &d.runner);
+        }
         if matches!(effect, Effect::Quit) {
+            #[cfg(target_os = "macos")]
+            {
+                d.pages = super::webview::Pages::default();
+            }
             d.paint.clear();
         }
         redraw |= matches!(effect, Effect::RedrawShared);
@@ -621,6 +629,8 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
                 tx.scroll_into_view(format!("tab-cell-{id}"));
             }
         }
+        #[cfg(target_os = "macos")]
+        d.pages.prune(&d.model);
         d.paint.retain(|&(win, id), _| {
             d.model.windows.contains_key(&win)
                 && d.model
