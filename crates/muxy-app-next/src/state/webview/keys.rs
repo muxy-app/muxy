@@ -50,8 +50,10 @@ fn key_event(event: &NSEvent) -> Option<KeyEvent> {
             if ('\u{f704}'..='\u{f71b}').contains(&first) {
                 Key::Function(u8::try_from(u32::from(first) - 0xf703).ok()?)
             } else if command {
-                let key = event
-                    .charactersByApplyingModifiers(flags & (Flags::Command | Flags::Shift))
+                let key = objc2::MainThreadMarker::new()
+                    .and_then(|_| {
+                        event.charactersByApplyingModifiers(flags & (Flags::Command | Flags::Shift))
+                    })
                     .and_then(|s| s.to_string().chars().next())
                     .unwrap_or(first);
                 Key::Command(key.to_ascii_lowercase())
@@ -197,5 +199,159 @@ impl Monitor {
             NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &block)?
         };
         Some(Self { win, token })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, reason = "Native key fixtures")]
+
+    use super::*;
+    use muxy_app_core::settings::{Settings, TerminalBindings};
+    use muxy_core::shortcuts::ShortcutId as Id;
+    use objc2_foundation::{NSPoint, NSString};
+    use std::cell::Cell;
+
+    fn native(kind: NSEventType, flags: Flags, code: u16, chars: &str) -> KeyEvent {
+        let text = NSString::from_str(chars);
+        let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            kind, NSPoint::ZERO, flags, 0.0, 0, None, &text, &text, false, code,
+        ).expect("key event");
+        key_event(&event).expect("mapped key")
+    }
+
+    fn bindings(settings: &Settings) -> Keymap {
+        commands::keymap::build(settings, &TerminalBindings::default())
+    }
+
+    #[test]
+    fn native_keys_match_the_workspace_and_browser_catalog() {
+        let map = bindings(&Settings::default());
+        let down = NSEventType::KeyDown;
+        for kind in [down, NSEventType::KeyUp] {
+            let enter = native(kind, Flags::Shift | Flags::Command, 36, "\r");
+            assert_eq!(enter.key, Key::Enter);
+            assert_eq!(enter.mods, Mods::CMD | Mods::LOGO | Mods::SHIFT);
+            assert_eq!(
+                shortcut(&map, true, &enter).as_deref(),
+                Some(Id::ToggleZoomPane.name())
+            );
+        }
+        for (flags, code, text, id) in [
+            (Flags::Control, 33, "[", Id::PreviousProject),
+            (
+                Flags::Command | Flags::Option,
+                123,
+                "\u{f702}",
+                Id::FocusPaneLeft,
+            ),
+            (Flags::Command, 17, "t", Id::NewTab),
+            (Flags::Command, 13, "w", Id::ClosePane),
+            (Flags::Command, 30, "]", Id::BrowserForward),
+        ] {
+            let key = native(down, flags, code, text);
+            assert_eq!(
+                shortcut(&map, true, &key).as_deref(),
+                Some(id.name()),
+                "{key:?}"
+            );
+        }
+        assert_eq!(
+            native(down, Flags::Function, 111, "\u{f70f}").key,
+            Key::Function(12)
+        );
+        assert_eq!(native(down, Flags::Shift, 48, "\u{19}").key, Key::Tab);
+    }
+
+    #[test]
+    fn unbound_commands_try_webkit_before_native_editing_and_plain_input_passes_through() {
+        let map = bindings(&Settings::default());
+        let plain = Key::Text("x".into()).into();
+        let calls = Cell::new(0);
+        let record = || calls.set(calls.get() + 1);
+        assert!(!route(
+            &plain,
+            shortcut(&map, true, &plain),
+            false,
+            |_| record(),
+            || {
+                record();
+                true
+            },
+            || {
+                record();
+                true
+            }
+        ));
+        assert_eq!(calls.get(), 0);
+        for c in ['a', 'v', 'x', 'c', 'z', 'f', 'g'] {
+            let key = KeyEvent {
+                key: Key::Command(c),
+                mods: Mods::CMD | Mods::LOGO,
+            };
+            for (page, menu) in [(true, false), (false, true), (false, false)] {
+                calls.set(0);
+                let handled = route(
+                    &key,
+                    shortcut(&map, false, &key),
+                    false,
+                    |_| calls.set(100),
+                    || {
+                        record();
+                        page
+                    },
+                    || {
+                        calls.set(calls.get() + 2);
+                        menu
+                    },
+                );
+                assert_eq!(calls.get(), if page { 1 } else { 3 }, "{key:?}");
+                assert_eq!(handled, page || menu);
+            }
+        }
+    }
+
+    #[test]
+    fn escape_and_kept_keys_can_replace_bindings_during_dispatch() {
+        let mut settings = Settings::default();
+        let mut map = bindings(&settings);
+        let key = KeyEvent {
+            key: Key::Command('t'),
+            mods: Mods::CMD | Mods::LOGO,
+        };
+        let mut sent = Vec::new();
+        for (event, escape) in [(&key, false), (&Key::Escape.into(), true)] {
+            let action = shortcut(&map, true, event);
+            assert!(route(
+                event,
+                action,
+                escape,
+                |action| {
+                    sent.push(action);
+                    settings.keymap = settings
+                        .keymap
+                        .with_binding(
+                            Id::NewTab.name(),
+                            Some("ctrl-alt-y".parse().expect("chord")),
+                        )
+                        .expect("rebind");
+                    map = bindings(&settings);
+                },
+                || false,
+                || false
+            ));
+        }
+        assert_eq!(sent, [Some(Id::NewTab.name().to_owned()), None]);
+        assert!(shortcut(&map, true, &key).is_none());
+        let rebound = native(
+            NSEventType::KeyDown,
+            Flags::Control | Flags::Option,
+            16,
+            "y",
+        );
+        assert_eq!(
+            shortcut(&map, true, &rebound).as_deref(),
+            Some(Id::NewTab.name())
+        );
     }
 }
