@@ -191,6 +191,10 @@ impl Metrics {
         font.lh(font.size * 1.2)
     }
 
+    pub(crate) const fn toast_symbol(self) -> f32 {
+        self.icon_sm() * if cfg!(target_os = "macos") { 0.97 } else { 1.0 }
+    }
+
     pub(crate) const fn field(self) -> TextStyle {
         TextStyle::new(self.scaled(13.0), 400.0).lh(self.scaled(18.0))
     }

@@ -86,6 +86,16 @@ impl ToastRegion {
 }
 
 impl Toast {
+    fn headline(&self) -> String {
+        let line = self.title.replace(['\r', '\n'], " ");
+        if self.status == Status::Warning {
+            line.replace('/', "\u{200b}/\u{2060}")
+                .replace('-', "-\u{2060}")
+        } else {
+            line
+        }
+    }
+
     fn surface(&self, k: &Kit) -> El {
         let c = k.c;
         let m = k.ext::<Metrics>();
@@ -110,10 +120,10 @@ impl Toast {
             .gap(m.space_2())
             .max_w(width)
             .child(
-                text(self.title.replace(['\r', '\n'], " "))
+                text(self.headline())
                     .font(m.popover_text(k.ty.body))
                     .color(c.text_base)
-                    .wrap()
+                    .wrap_anywhere()
                     .max_lines(if problem { 3 } else { 1 }),
             );
         if !self.message.is_empty() {
@@ -131,7 +141,7 @@ impl Toast {
                 body.max_lines(2)
             });
         }
-        let glyph = icon.symbol_glyph(symbol, m.icon_sm(), ink);
+        let glyph = icon.symbol_glyph(symbol, m.toast_symbol(), ink);
         let card = if problem || !self.message.is_empty() {
             row().items_start()
         } else {
@@ -208,8 +218,6 @@ impl<S: 'static> OverlayStack<'_, S> {
                 surface.push_child(
                     Button::toolbar(k, Icon::X, tr!("Dismiss"), m.control_small(), m.icon_sm())
                         .key(format!("dismiss-{key}"))
-                        .tab_always(true)
-                        .press_on_return()
                         .on_press(move |s: &mut S, tx: &mut Tx| {
                             access(s).dismiss(&key, tx);
                             dismiss(s, &key, tx);
