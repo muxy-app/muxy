@@ -1,4 +1,5 @@
 mod form;
+mod groups;
 mod updates;
 use super::{
     Effect, Effects, Msg, Quitting, Runner, S, ServerId, TimerKey, Win, WindowUi,
@@ -20,6 +21,11 @@ use muxy_ui_next::Dialog;
 use rune::{TextEdit, Tx};
 pub(crate) enum Action {
     Manage,
+    Forget(Vec<ServerId>),
+    Group(Vec<ServerId>, Option<String>),
+    Move(Vec<ServerId>, String),
+    Saved(Vec<ServerEntry>, Vec<ServerId>),
+    Batch(Vec<ServerId>, bool),
     Offer(ServerId),
     Install(super::Epoch),
     CopyCommand,
@@ -33,8 +39,8 @@ pub(crate) enum Action {
     Tested(ServerId, Test),
     Listed(Vec<ServerEntry>, Option<(ServerId, bool)>),
 }
-#[derive(Clone, Copy)]
 pub(super) enum Job {
+    List(Vec<ServerId>, Option<String>),
     Save,
     Probe(ServerId, bool),
 }
@@ -169,6 +175,7 @@ impl S {
                     s.password_needed = false;
                 }
             }
+            other => self.group_action(other, out),
         }
         out.push(Effect::RedrawShared);
     }
@@ -226,6 +233,9 @@ impl S {
 }
 impl Runner {
     pub(super) fn manage(&mut self, s: &S, job: Job) -> Option<Msg> {
+        if let Job::List(ids, group) = job {
+            return Some(self.write_group(s, ids, group));
+        }
         let f = s.windows[&Win::Main].server_form.as_deref()?;
         let ticket = f.ticket;
         let error = |e| Msg::Remote(Tested(ticket, Failed(e)));

@@ -361,37 +361,35 @@ impl S {
             .child(route(k, "pair-link", tr!("Pair with Link…")))
             .child(add("add-server"));
         let mut list = col().gap(m.space_14()).py(m.space_12()).child(header);
-        let q = self.preferences.filter.text.trim().to_lowercase();
-        for e in &self.settings.servers {
-            if !format!("{} {}", e.name, e.destination())
-                .to_lowercase()
-                .contains(&q)
-            {
-                continue;
-            }
-            let id = e.id;
-            let connected = self
-                .servers
-                .get(&id)
-                .is_some_and(super::super::servers::Server::ready);
-            let (label, cmd) = if connected {
-                (tr!("Disconnect"), ServerCmd::Disconnect(id))
+        let none = self.settings.servers.is_empty();
+        if self.remote_ids(false).is_empty() {
+            let heading = if none {
+                tr!("No remote servers yet")
             } else {
-                (tr!("Connect"), ServerCmd::Connect(id))
+                tr!("No matching servers")
             };
-            let b = action(k, format!("connect-{id}"), label, move |d, tx| {
-                dispatch(d, Msg::Server(cmd), tx);
-            });
-            list.push_child(line(layout, false)(&e.name, Some(e.destination()), b));
-        }
-        if self.settings.servers.is_empty() {
-            let heading = tr!("No remote servers yet");
-            let body=col().items_center().py(m.space_16()).gap(m.space_12())
-                .child(Icon::Globe.sized(m.icon_xxl(),k.c.text_muted))
-                .child(text(heading.clone()).font(m.form_text(m.headline())).color(k.c.text_base))
-                .child(text(tr!("Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here.")).wrap().font(m.help()).color(k.c.text_muted))
-                .child(add("add-first-server"));
+            let detail = if none {
+                tr!(
+                    "Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here."
+                )
+            } else {
+                tr!("Try a different name or clear your search.")
+            };
+            let body = col()
+                .items_center()
+                .py(m.space_16())
+                .gap(m.space_12())
+                .child(Icon::Network.glyph(m.icon_xxl(), k.c.text_muted))
+                .child(
+                    text(heading.clone())
+                        .font(m.form_text(m.headline()))
+                        .color(k.c.text_base),
+                )
+                .child(text(detail).wrap().font(m.help()).color(k.c.text_muted))
+                .children(none.then(|| add("add-first-server")));
             list.push_child(card(layout, &heading, body));
+        } else {
+            list.push_child(self.server_rows(k, false));
         }
         list
     }

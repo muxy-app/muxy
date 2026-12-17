@@ -10,7 +10,7 @@ use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_protocol::ProjectPatch;
 use muxy_ui_next::{
     Menu,
-    MenuEntry::{self, Heading, Item, Separator},
+    MenuEntry::{self, Item, Separator},
     MenuItem, MenuMark,
     theme::Metrics,
 };
@@ -39,7 +39,7 @@ pub(super) fn attach(
         MenuTarget::Project(id, child) => (format!("project-{id}-{child}"), tr!("Project")),
         MenuTarget::Extensions => ("sidebar-extensions".into(), tr!("Extensions")),
         MenuTarget::Workspace => ("workspace-filter".into(), tr!("Workspaces")),
-        MenuTarget::Servers => ("remote-servers-section".into(), tr!("Servers")),
+        MenuTarget::Remote(..) | MenuTarget::Servers => ("remote-actions".into(), tr!("Servers")),
         MenuTarget::Hosts => ("server-filter".into(), tr!("Servers")),
         MenuTarget::Sort => ("project-sort".into(), tr!("Sort Projects")),
         MenuTarget::Server(id) => (format!("server-{id}"), tr!("Server")),
@@ -83,11 +83,7 @@ pub(super) fn attach(
             context: origin.is_some(),
             entries,
         },
-        if target == MenuTarget::Servers {
-            Metrics::servers_width
-        } else {
-            Metrics::menu_width
-        },
+        Metrics::menu_width,
         trigger,
         &s.sidebar.menu,
         |d| &mut d.model.sidebar.menu,
@@ -213,40 +209,35 @@ impl Actions<'_> {
                     }
                 }
             }
-            MenuTarget::Servers => {
-                items.push(MenuEntry::Header(tr!("Servers").into_owned()));
-                if s.settings.servers.is_empty() {
-                    items.push(MenuEntry::Hint(tr!("No remote servers yet.").into_owned()));
+            MenuTarget::Servers => {}
+            MenuTarget::Remote(id, group) => {
+                use Msg::Remote as Run;
+                let Some(e) = s.settings.server(id) else {
+                    return items;
+                };
+                let selected = &s.sidebar.selection;
+                let ids = if group {
+                    s.settings
+                        .servers
+                        .iter()
+                        .filter(|x| x.group == e.group)
+                        .map(|x| x.id)
+                        .collect()
+                } else if selected.len() > 1 && selected.contains(&id) {
+                    selected.clone()
+                } else {
+                    return self.server(id);
+                };
+                let batch = |on| Run(Remote::Batch(ids.clone(), on));
+                items.push(self.row(tr!("Connect"), batch(true)));
+                items.push(self.row(tr!("Disconnect"), batch(false)));
+                if group && let Some(name) = &e.group {
+                    let edit = |name| Run(Remote::Group(ids.clone(), name));
+                    items.push(self.row(tr!("Rename Group…"), edit(None)));
+                    items.push(self.row(tr!("Delete Group…"), edit(Some(name.clone()))));
                 }
-                let mut last = None;
-                let servers = s.known_servers();
-                for e in servers.iter().filter_map(|&id| s.settings.server(id)) {
-                    let group = e.group.as_deref();
-                    if last != group {
-                        let name = group.map_or_else(|| tr!("Ungrouped"), Into::into);
-                        items.push(Heading(name.into_owned()));
-                        last = group;
-                    }
-                    let name = format!("{} · {}", e.name, s.remote_label(e.id));
-                    let mut row = MenuItem::new(e.id.to_string(), name);
-                    row.submenu = self.server(e.id);
-                    items.push(Item(row));
-                }
-                items.push(Separator);
-                for (name, icon) in [
-                    (tr!("Add Server…"), Icon::Plus),
-                    (tr!("Pair with Link…"), Icon::Globe),
-                    (tr!("Copy My Pair Link"), Icon::Overlap),
-                    (tr!("Manage Servers…"), Icon::Settings),
-                ] {
-                    let mut row = match icon {
-                        Icon::Plus => self.item(name, Msg::Remote(Remote::Edit(None))),
-                        Icon::Settings => self.item(name, Msg::Remote(Remote::Manage)),
-                        _ => self.route(name),
-                    };
-                    row.icon = Some(icon);
-                    items.push(Item(row));
-                }
+                items.push(self.groups(&ids));
+                items.push(self.row(tr!("Remove…"), Run(Remote::Forget(ids))));
             }
             MenuTarget::Hosts => {
                 for (id, name, icon) in [
@@ -287,10 +278,9 @@ impl Actions<'_> {
 
     fn server(&mut self, id: ServerId) -> Vec<MenuEntry> {
         use ServerStatus::{Connected, Connecting, Disconnected};
-        use muxy_client::RemoteReason::{Incompatible, NotInstalled};
         let s = self.0;
         let status = s.server_status(id);
-        let (active, update) = s.server_controls(id);
+        let (active, _) = s.server_controls(id);
         let control = active && status == Connected;
         let local = id.is_local();
         let mut add = self.item(tr!("Add Project…"), Sidebar(A::Folder(id)));
@@ -311,32 +301,16 @@ impl Actions<'_> {
         }
         let entry = s.settings.server(id);
         let paired = entry.is_some_and(|e| e.paired.is_some());
-        if let Some(entry) = entry {
-            let (label, cmd) = if offline {
-                (tr!("Connect"), ServerCmd::Connect(id))
-            } else {
-                (tr!("Reconnect"), ServerCmd::Reconnect(id))
-            };
-            rows.push(self.row(label, Msg::Server(cmd)));
-            if s.can_disconnect(id) {
-                rows.push(self.row(tr!("Disconnect"), Msg::Server(ServerCmd::Disconnect(id))));
+        let mut end = Vec::new();
+        if entry.is_some() {
+            for (key, label, msg) in s.remote_commands(id) {
+                match key {
+                    "remove" => end.extend([Separator, self.row(label, msg)]),
+                    "install" | "update" | "copy-command" => end.push(self.row(label, msg)),
+                    _ => rows.push(self.row(label, msg)),
+                }
             }
-            rows.push(self.row(tr!("Edit…"), Msg::Remote(Remote::Edit(Some(id)))));
-            let mut groups = MenuItem::new("groups", tr!("Move to Group"));
-            for name in s.settings.server_groups() {
-                let mut row = self.route(name.into());
-                row.mark = Some(MenuMark::Check(entry.group.as_deref() == Some(name)));
-                groups.submenu.push(Item(row));
-            }
-            if !groups.submenu.is_empty() {
-                groups.submenu.push(Separator);
-            }
-            let mut none = self.route(tr!("No Group"));
-            none.mark = Some(MenuMark::Check(entry.group.is_none()));
-            groups
-                .submenu
-                .extend([Item(none), Item(self.route(tr!("New Group…")))]);
-            rows.push(Item(groups));
+            rows.push(self.groups(&[id]));
             if control {
                 rows.push(Separator);
             }
@@ -351,27 +325,35 @@ impl Actions<'_> {
                 }
             }
         }
-        if !local {
-            let released = !cfg!(debug_assertions) && env!("CARGO_PKG_VERSION") != "2.0.0-beta-0";
-            let failure = s.server_failure(id);
-            if released && failure == Some(NotInstalled) {
-                rows.push(self.row(tr!("Install Muxy…"), Msg::Remote(Remote::Offer(id))));
-            }
-            if update && !paired {
-                rows.push(self.row(tr!("Update Muxy…"), Msg::Remote(Remote::Offer(id))));
-            }
-            if released && failure == Some(Incompatible) {
-                rows.push(self.row(tr!("Copy Update Command"), Msg::Remote(Remote::CopyCommand)));
-            }
-            rows.extend([Separator, Item(self.route(tr!("Remove…")))]);
-        }
+        rows.extend(end);
         rows
     }
 
-    fn route(&mut self, name: std::borrow::Cow<'_, str>) -> MenuItem {
-        self.item(name.clone(), Msg::Route(name.into_owned()))
+    fn groups(&mut self, ids: &[ServerId]) -> MenuEntry {
+        let mut menu = MenuItem::new("groups", tr!("Move to Group"));
+        for name in self.0.settings.server_groups().into_iter().chain([""]) {
+            let label = if name.is_empty() {
+                tr!("No Group")
+            } else {
+                name.into()
+            };
+            let mut item = self.item(label, Msg::Remote(Remote::Move(ids.to_vec(), name.into())));
+            item.mark = Some(MenuMark::Check(ids.iter().all(|&id| {
+                self.0
+                    .settings
+                    .server(id)
+                    .and_then(|e| e.group.as_deref())
+                    .unwrap_or_default()
+                    == name
+            })));
+            menu.submenu.push(Item(item));
+        }
+        menu.submenu.push(self.row(
+            tr!("New Group…"),
+            Msg::Remote(Remote::Group(ids.to_vec(), None)),
+        ));
+        Item(menu)
     }
-
     fn workspaces(&mut self, s: &S) -> Vec<MenuEntry> {
         let a = &s.settings.appearance;
         let mut items = Vec::new();

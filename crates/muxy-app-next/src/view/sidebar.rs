@@ -1,4 +1,5 @@
 mod menus;
+mod servers;
 
 use super::{
     Button, Cx, Desktop, El, Icon, Kit, Metrics, Msg, OverlayStack, ProjectCmd, ProjectStatus, S,
@@ -73,6 +74,11 @@ pub(super) fn build(
 ) -> (f32, Option<El>) {
     let a = &s.settings.appearance;
     let m = *k.ext::<Metrics>();
+    if let Some(target @ MenuTarget::Remote(..)) = s.sidebar.target
+        && s.sidebar.menu.is_open()
+    {
+        let _ = menus::attach(s, stack, el(), target);
+    }
     let max = (cx.window_width() - cx.chrome_insets().trailing - m.control_large()).max(0.0);
     let width = width(s, m).min(max);
     let top = m.control_large() + m.stroke();
@@ -423,12 +429,7 @@ fn footer(
             (connecting > 0).then_some(Status::Warning)
         };
         let servers = marked(icon(k, Icon::Network, name), dot, k, cx);
-        footer.push_child(menus::attach(
-            s,
-            stack,
-            servers.size(size, size),
-            MenuTarget::Servers,
-        ));
+        footer.push_child(servers::popup(s, k, cx, stack, servers.size(size, size)));
     }
     footer.child(
         super::titlebar::button(

@@ -10,6 +10,7 @@ pub(crate) enum MenuTarget {
     Sort,
     Hosts,
     Servers,
+    Remote(ServerId, bool),
     Extensions,
     Workspace,
 }
@@ -29,6 +30,8 @@ pub(crate) struct Sidebar {
     pub peek: Peek,
     pub menu: muxy_ui_next::MenuState,
     pub target: Option<MenuTarget>,
+    pub selection: Vec<ServerId>,
+    pub anchor: Option<ServerId>,
     pub dragging: bool,
     pub drop_target: Option<ProjectId>,
     pub resize: Option<f32>,

@@ -17,6 +17,7 @@ pub(super) enum Prompt {
     Settings(Box<muxy_ui_next::Dialog>, Option<Box<Effect>>),
     Git(Box<super::git::Confirmation>),
     Password(super::Epoch),
+    Group(Vec<ServerId>),
     NewWorkspace(Option<ProjectId>),
     RenameWorkspace(WorkspaceId),
     DeleteWorkspace(WorkspaceId),
@@ -283,6 +284,9 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
+            (Prompt::Group(ids), Answer::Name(name)) if !name.trim().is_empty() => {
+                out.push(Effect::Manage(super::remotes::Job::List(ids, Some(name))));
+            }
             (Prompt::Settings(_, Some(effect)), Answer::Confirm) => out.push(*effect),
             (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked)) => {
                 self.approve_git(*q, matches!(a, Answer::Checked), out);
@@ -313,14 +317,12 @@ impl S {
             }
             (Prompt::Server(id, restart), Answer::Confirm) => {
                 use super::messages::ServerCmd;
-                self.server_command(
-                    if restart {
-                        ServerCmd::Restart(id)
-                    } else {
-                        ServerCmd::Stop(id)
-                    },
-                    out,
-                );
+                let cmd = if restart {
+                    ServerCmd::Restart(id)
+                } else {
+                    ServerCmd::Stop(id)
+                };
+                self.server_command(cmd, out);
             }
             (Prompt::CreatePicked(path, token), answer) => {
                 self.create_picked(win, path, &token, matches!(answer, Answer::Confirm), out);

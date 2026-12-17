@@ -17,6 +17,7 @@ use muxy_ui_next::{
 use super::{
     Changed, Effect, Effects, Msg, Quitting, S, Win, WindowUi,
     messages::{ProjectCmd, ServerCmd},
+    remotes::Action as Remote,
     sidebar::Action,
     tabs::TabCmd,
     window::ServerStatus,
@@ -168,8 +169,8 @@ impl Page {
                     return Some(Choice::Push(Self::Server(id)));
                 }
                 match key {
-                    "add" => Msg::Remote(super::remotes::Action::Edit(None)),
-                    "manage" => Msg::Remote(super::remotes::Action::Manage),
+                    "add" => Msg::Remote(Remote::Edit(None)),
+                    "manage" => Msg::Remote(Remote::Manage),
                     _ => Msg::Route(row.title.clone()),
                 }
             }
@@ -178,13 +179,7 @@ impl Page {
                 match key {
                     "new-tab" => Msg::Tab(Win::Main, TabCmd::Home(id, None)),
                     "add-project" => Msg::Sidebar(Action::Folder(id)),
-                    "install" | "update" => Msg::Remote(super::remotes::Action::Offer(id)),
-                    "copy-command" => Msg::Remote(super::remotes::Action::CopyCommand),
-                    "edit" => Msg::Remote(super::remotes::Action::Edit(Some(id))),
-                    "connect" => Msg::Server(ServerCmd::Connect(id)),
-                    "reconnect" => Msg::Server(ServerCmd::Reconnect(id)),
-                    "disconnect" => Msg::Server(ServerCmd::Disconnect(id)),
-                    _ => Msg::Route(row.title.clone()),
+                    _ => s.remote_commands(id).into_iter().find(|r| r.0 == key)?.2,
                 }
             }
         };
@@ -298,36 +293,59 @@ fn servers(s: &S) -> Vec<PickerRow> {
 }
 
 fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
-    let connect = if s.server_status(id) == ServerStatus::Disconnected {
-        PickerRow::new("connect", tr!("Connect"))
-    } else {
-        PickerRow::new("reconnect", tr!("Reconnect"))
-    };
     let mut rows = vec![
         PickerRow::new("new-tab", tr!("New Tab")),
         PickerRow::new("add-project", tr!("Add Project…")),
-        connect,
     ];
-    if s.can_disconnect(id) {
-        rows.push(PickerRow::new("disconnect", tr!("Disconnect")));
-    }
-    rows.push(PickerRow::new("edit", tr!("Edit…")));
-    if s.server_controls(id).1 {
-        rows.push(PickerRow::new("update", tr!("Update Muxy…")));
-    }
-    if muxy_desktop_core::remote_servers::released_version().is_some() {
-        match s.server_failure(id) {
-            Some(muxy_client::RemoteReason::NotInstalled) => {
-                rows.push(PickerRow::new("install", tr!("Install Muxy…")));
-            }
-            Some(muxy_client::RemoteReason::Incompatible) => {
-                rows.push(PickerRow::new("copy-command", tr!("Copy Update Command")));
-            }
-            _ => {}
-        }
-    }
-    rows.push(PickerRow::new("remove", tr!("Remove…")));
+    rows.extend(
+        s.remote_commands(id)
+            .into_iter()
+            .map(|(key, label, _)| PickerRow::new(key, label)),
+    );
     rows
+}
+
+impl S {
+    pub(crate) fn remote_commands(
+        &self,
+        id: ServerId,
+    ) -> Vec<(&'static str, Cow<'static, str>, Msg)> {
+        use Msg::{Remote as Run, Server};
+        use muxy_client::RemoteReason::{Incompatible, NotInstalled};
+        let mut rows = vec![if self.server_status(id) == ServerStatus::Disconnected {
+            ("connect", tr!("Connect"), Server(ServerCmd::Connect(id)))
+        } else {
+            (
+                "reconnect",
+                tr!("Reconnect"),
+                Server(ServerCmd::Reconnect(id)),
+            )
+        }];
+        if self.can_disconnect(id) {
+            rows.push((
+                "disconnect",
+                tr!("Disconnect"),
+                Server(ServerCmd::Disconnect(id)),
+            ));
+        }
+        rows.push(("edit", tr!("Edit…"), Run(Remote::Edit(Some(id)))));
+        let offer = Run(Remote::Offer(id));
+        if self.server_controls(id).1 {
+            rows.push(("update", tr!("Update Muxy…"), offer));
+        } else if muxy_desktop_core::remote_servers::released_version().is_some() {
+            match self.server_failure(id) {
+                Some(NotInstalled) => rows.push(("install", tr!("Install Muxy…"), offer)),
+                Some(Incompatible) => rows.push((
+                    "copy-command",
+                    tr!("Copy Update Command"),
+                    Run(Remote::CopyCommand),
+                )),
+                _ => {}
+            }
+        }
+        rows.push(("remove", tr!("Remove…"), Run(Remote::Forget(vec![id]))));
+        rows
+    }
 }
 
 #[derive(Default)]

@@ -305,6 +305,7 @@ impl S {
             form
         };
         Some(match prompt {
+            Prompt::Group(_)=>form(tr!("Group"),String::new()),
             Prompt::Password(epoch) => {
                 let entry = self.settings.server(epoch.server)?;
                 let mut dialog = Dialog::form(

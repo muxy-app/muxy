@@ -136,7 +136,7 @@ impl Category {
 pub(super) struct Session {
     browser: browser::Browser,
     extension: String,
-    filter: TextEdit,
+    pub(super) filter: TextEdit,
     languages: bool,
     editor: Option<editors::Editor>,
     recorder: muxy_ui_next::ShortcutRecorder,
@@ -554,6 +554,8 @@ impl S {
         .settings_search()
         .label(translate(label))
         .placeholder(translate(label))
+        .on_change(|d, _| d.model.prune_selection())
+        .on_cancel(|d, _| d.model.preferences.filter = TextEdit::new(""))
         .build(k)
     }
     fn header(&self, k: &Kit, editable: bool) -> El {
