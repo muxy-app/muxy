@@ -550,8 +550,12 @@ pub fn segmented_row<S: 'static>(
         .look(look)
         .on_pick(on_pick)
         .build(&kit);
-    row()
-        .w_full()
+    let frame = if k.segments_fit_labels {
+        row().w(width)
+    } else {
+        row().w_full()
+    };
+    frame
         .radius(k.radius.sm)
         .fill(k.ext::<Colors>().surface)
         .border(m.stroke(), k.c.border_base)

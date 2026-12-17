@@ -7,7 +7,7 @@ use super::{
 use muxy_core::capability::Feature;
 use muxy_ui_next::{
     Button, ButtonKind, Field, NumberFieldState, OverlayStack, Picker, PickerEvent, PickerFilter,
-    PickerLayout, PickerRow, PickerState, Placement, Popover, State, segmented, toggle,
+    PickerLayout, PickerRow, PickerState, Placement, Popover, State, segmented_row, toggle,
 };
 
 fn save(d: &mut Desktop, id: Key, value: String, tx: &mut Tx) {
@@ -246,12 +246,11 @@ impl S {
                         .capabilities
                         .unsupported(Feature::ClipboardImages)
                         .is_some();
-                segmented(
+                segmented_row(
                     k,
                     name.clone(),
                     &labels,
-                    Some(selected),
-                    field.state,
+                    selected,
                     move |d: &mut Desktop, i, tx| {
                         if !no_images || i != 0 {
                             save(d, id, items[i].0.into(), tx);
