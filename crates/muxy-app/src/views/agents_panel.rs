@@ -228,18 +228,19 @@ fn status_counts(counts: &[usize; 4], model: &AppModel) -> AnyElement {
                 .zip(counts)
                 .filter(|(_, count)| **count > 0)
                 .map(|(status, count)| {
+                    let color = status_color(status, model);
+                    let mark = div().size(m.scaled(7.0)).rounded_full();
                     div()
                         .flex()
                         .items_center()
                         .gap(m.spacing1())
                         .text_size(m.font_footnote())
-                        .text_color(status_color(status, model))
-                        .child(
-                            div()
-                                .size(m.scaled(7.0))
-                                .rounded_full()
-                                .bg(status_color(status, model)),
-                        )
+                        .text_color(color)
+                        .child(if status == AgentStatus::Working {
+                            mark.border(m.scaled(1.5)).border_color(color)
+                        } else {
+                            mark.bg(color)
+                        })
                         .child(count.to_string())
                 }),
         )
