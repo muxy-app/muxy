@@ -125,6 +125,37 @@ fn modifier_click_uses_osc8_targets_in_live_and_frozen_rows() {
     assert!(runtime(&mut h).link.is_none());
 }
 
+#[cfg(not(windows))]
+#[test]
+fn terminal_url_uses_the_browser_only_when_both_settings_allow_it() {
+    for (enabled, links) in [(true, true), (true, false), (false, true)] {
+        let mut h = focused();
+        let url = "https://example.test";
+        selection::show(&mut h, 1, &[url]);
+        h.rt.state.model.settings.browser.enabled = enabled;
+        h.rt.state.model.settings.browser.open_terminal_links = links;
+        let (x, y) = grid_origin(&h);
+        h.rt.physical_input(PhysicalInput::Modifiers(Mods::CMD));
+        h.rt.pointer_move(x + 2.0, y + 3.0);
+        h.frame(Duration::ZERO);
+        h.rt.pointer_down(x + 2.0, y + 3.0);
+        h.rt.pointer_up(x + 2.0, y + 3.0);
+        h.frame(Duration::ZERO);
+        let state = &h.rt.state.model.state;
+        let browser = state.browser(active(state));
+        if enabled && links {
+            assert_eq!(h.rt.state.runner.links.len(), 0);
+            assert_eq!(browser.expect("browser").url.as_deref(), Some(url));
+        } else {
+            assert_eq!(
+                h.rt.state.runner.links.pop().expect("external").target,
+                Target::Url(url.into())
+            );
+            assert!(browser.is_none());
+        }
+    }
+}
+
 #[test]
 fn rejected_osc8_keeps_selection_and_program_reporting() {
     let mut h = focused();

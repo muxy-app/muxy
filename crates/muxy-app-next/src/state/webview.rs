@@ -250,6 +250,15 @@ fn current(d: &Desktop, id: PaneId, token: u64) -> bool {
     d.pages.controls.get(&id).is_some_and(|c| c.token == token)
 }
 
+fn external_link(d: &mut Desktop, tx: &mut Tx, url: &str) {
+    if let Ok(link) = url::Url::parse(url)
+        && !browser::engine_loads(link.as_str())
+        && !matches!(link.scheme(), "file" | "javascript")
+    {
+        toolbar::launch(d, tx, link.into(), None);
+    }
+}
+
 fn event(d: &mut Desktop, id: PaneId, token: u64, event: BrowserEvent, tx: &mut Tx) {
     use BrowserEvent as E;
     let Some(c) = d.pages.controls.get_mut(&id).filter(|c| c.token == token) else {
@@ -326,7 +335,7 @@ fn event(d: &mut Desktop, id: PaneId, token: u64, event: BrowserEvent, tx: &mut 
         E::ExternalLinkRequested { url }
             if c.clicked.is_some_and(|when| when.elapsed().as_secs() < 2) =>
         {
-            let _ = tx.open_url(&url);
+            external_link(d, tx, &url);
         }
         E::FaviconChanged { url } => {
             let loads = c.loads;

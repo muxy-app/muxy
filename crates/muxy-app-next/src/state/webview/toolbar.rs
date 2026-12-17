@@ -496,27 +496,29 @@ fn external(d: &Desktop, id: PaneId, tx: &mut Tx) {
         menu,
         format!("external-{id}"),
         move |d: &mut Desktop, key, tx| {
-            if let (Some(key), Some(url), Some(handle)) = (key, url, d.runner.handle.clone())
-                && !rune::is_headless()
-            {
-                let path = key
+            if let (Some(key), Some(url)) = (key, url) {
+                let app = key
                     .parse::<usize>()
                     .ok()
                     .and_then(|i| apps.get(i))
-                    .map(|a| a.path.as_path());
-                if let Err(e) = rune::task::spawn_background("open-browser", move || {
-                    if let Err(e) = opener::open_url(&url, path) {
-                        crate::desktop::post(
-                            &handle,
-                            Msg::EditFailed(EditError::Change(e.to_string())),
-                        );
-                    }
-                }) {
-                    dispatch(d, Msg::EditFailed(EditError::Change(e.to_string())), tx);
-                }
+                    .map(|a| a.path.clone());
+                launch(d, tx, url, app);
             }
         },
     );
+}
+
+pub(super) fn launch(d: &mut Desktop, tx: &mut Tx, url: String, app: Option<std::path::PathBuf>) {
+    let Some(handle) = d.runner.handle.clone().filter(|_| !rune::is_headless()) else {
+        return;
+    };
+    if let Err(e) = rune::task::spawn_background("open-browser", move || {
+        if let Err(e) = opener::open_url(&url, app.as_deref()) {
+            crate::desktop::post(&handle, Msg::EditFailed(EditError::Change(e.to_string())));
+        }
+    }) {
+        dispatch(d, Msg::EditFailed(EditError::Change(e.to_string())), tx);
+    }
 }
 
 fn pick_element(d: &mut Desktop, id: PaneId, accent: &str, tx: &mut Tx) {
