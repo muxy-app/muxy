@@ -59,7 +59,7 @@ fn change(d: &mut Desktop, id: Key, c: Change, tx: &mut Tx) {
     dispatch(d, Msg::Modify(id, Box::new(c)), tx);
 }
 
-fn line(k: &Kit, compact: bool) -> impl Fn(&str, Option<&str>, El) -> El + '_ {
+pub(super) fn line(k: &Kit, compact: bool) -> impl Fn(&str, Option<&str>, El) -> El + '_ {
     move |name, help, buttons| {
         Field {
             help,
@@ -69,7 +69,7 @@ fn line(k: &Kit, compact: bool) -> impl Fn(&str, Option<&str>, El) -> El + '_ {
     }
 }
 
-fn group(k: &Kit) -> El {
+pub(super) fn group(k: &Kit) -> El {
     row()
         .center_y()
         .gap(k.ext::<Metrics>().space_6())
@@ -542,7 +542,7 @@ impl S {
     }
 }
 
-fn matches(q: &str, cat: Category, label: &str) -> bool {
+pub(super) fn matches(q: &str, cat: Category, label: &str) -> bool {
     let hay = format!("{} {}", searchable(cat.label()), searchable(label));
     q.split_whitespace().all(|word| hay.contains(word))
 }
@@ -575,7 +575,7 @@ impl S {
                     .iter()
                     .find(|c| hit(&format!("Custom commands {} {}", c.name, c.command)))
                     .map(CustomCommand::shortcut_id),
-                _ => None,
+                _ => self.page_hits(cat, &q).next().map(|(id, _)| id.to_owned()),
             };
             if let Some(id) = id {
                 return Some((cat, None, id));
@@ -685,10 +685,11 @@ impl S {
     pub(super) fn dynamic(&self, cat: Category, l: &Kit, k: &Kit) -> Option<El> {
         let f = &self.preferences;
         let q = f.search.text.trim().to_lowercase();
-        if (q.is_empty() && f.category != cat)
-            || !matches!(cat, Category::Commands | Category::Keyboard)
-        {
+        if q.is_empty() && f.category != cat {
             return None;
+        }
+        if !matches!(cat, Category::Commands | Category::Keyboard) {
+            return self.page(cat, l, k, &q);
         }
         let matches = |label: &str| matches(&q, cat, label);
         let binding = |id: &str| {

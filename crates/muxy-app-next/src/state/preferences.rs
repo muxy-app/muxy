@@ -16,7 +16,9 @@ mod bindings;
 mod changes;
 mod editors;
 mod fields;
+mod local;
 pub(crate) use changes::Change;
+pub(super) use local::Local;
 
 #[path = "../../../muxy-app/src/views/settings/catalog.rs"]
 mod catalog;
@@ -104,6 +106,7 @@ impl Session {
     fn show(&mut self, category: Category, section: Option<Key>) {
         self.search = TextEdit::new("");
         self.recorder = muxy_ui_next::ShortcutRecorder::default();
+        self.recording.clear();
         self.category = category;
         self.section = section;
     }
@@ -164,6 +167,7 @@ impl S {
         out: &mut Effects,
     ) {
         if let Some(page) = page {
+            self.preferences.flush(out);
             self.preferences.show(page, None);
         }
         let target = self
@@ -171,6 +175,9 @@ impl S {
             .panes()
             .find(|p| self.state.is_settings_pane(p.pane.id))
             .map(|p| p.pane.id);
+        if self.servers[&muxy_app_core::ServerId::local()].ready() {
+            self.preference("server", String::new(), out);
+        }
         self.enter(target);
         self.project_saved(previous, None, out);
         out.push(Effect::Activate(self.foreground));
@@ -383,6 +390,7 @@ impl S {
         let f = &self.preferences;
         let mut body = col().w_full();
         let mut count = 0;
+        let mut editable = false;
         for &cat in Category::ALL {
             let dynamic = self.dynamic(cat, k, controls);
             let mut entries: Vec<_> = cat
@@ -412,6 +420,10 @@ impl S {
                     .role("heading"),
             );
             count += 1;
+            editable |= !matches!(
+                cat,
+                Category::About | Category::Extensions | Category::Clients
+            );
             if let Some(content) = dynamic {
                 body.push_child(content);
             }
@@ -430,12 +442,6 @@ impl S {
                 body.push_child(section(k, &translate(title), rows).key(key));
             }
         }
-        let editable = count > 0
-            && (!f.search.text.trim().is_empty()
-                || !matches!(
-                    f.category,
-                    Category::About | Category::Extensions | Category::Clients
-                ));
         if editable || count == 0 {
             let footer = if count == 0 {
                 tr!("No settings found. Try another search.")
@@ -542,10 +548,10 @@ impl S {
 impl Session {
     pub(super) fn flush(&mut self, out: &mut Effects) {
         for id in self.dirty.drain() {
-            out.push(Effect::Preference(id, self.edits[id].text.clone()));
+            out.push(Msg::Preference(id, self.edits[id].text.clone()).dispatch());
         }
         if let Some((id, v)) = self.drag.take() {
-            out.push(Effect::Preference(id, v));
+            out.push(Msg::Preference(id, v).dispatch());
         }
     }
 }

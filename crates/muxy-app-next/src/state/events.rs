@@ -16,6 +16,14 @@ impl S {
             return;
         };
         match update {
+            Update::ServerSettings(r) if id.is_local() && server.ready() => {
+                let err = r.map(|v| self.local_settings.doc = Some(v)).err();
+                self.local_result(err.map(|e| e.to_string()), out);
+            }
+            Update::RemoteAccess(r) if id.is_local() && server.ready() => {
+                let err = r.map(|v| self.local_settings.clients = Some(v)).err();
+                self.local_result(err.map(|e| e.to_string()), out);
+            }
             Update::ServerInfo(info, features) => {
                 server.info = Some(info);
                 server.features = features;
@@ -162,6 +170,11 @@ impl S {
                     out.push(Effect::save_soon());
                 }
                 out.push(Effect::RedrawShared);
+            }
+            ClientEvent::RemoteAccessChanged { .. } if id.is_local() && server.ready() => {
+                if self.local_settings.clients.is_some() {
+                    self.preference("clients", String::new(), out)
+                }
             }
             ClientEvent::ActivityChanged { revision } if server.ready() => {
                 server.activity.revision = revision;

@@ -28,7 +28,7 @@ use Kind::{Color, Custom, Font, List, Select, Slider, Text, Toggle};
 
 pub(super) struct Control(pub Kind, pub String, pub Key);
 
-fn scale(min: f64, max: f64, step: f64, unit: Key) -> Kind {
+pub(super) fn scale(min: f64, max: f64, step: f64, unit: Key) -> Kind {
     Slider(NumberRange { min, max, step }, unit)
 }
 

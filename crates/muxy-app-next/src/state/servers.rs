@@ -191,6 +191,7 @@ impl S {
                 if let Some(server) = self.servers.get_mut(&id)
                     && server.ready()
                     && !server.stopping
+                    && (!id.is_local() || self.local_settings.busy.is_none())
                     && self.quitting == Quitting::Idle
                 {
                     server.stopping = true;
@@ -247,6 +248,9 @@ impl S {
         let failure = server.error.take();
         server.activity = super::activity::Activity::default();
         server.read_activity(id, out);
+        if id.is_local() && self.state.settings_tab().is_some() {
+            self.preference("server", String::new(), out);
+        }
         if let Some(dark) = self.system_dark {
             out.push(epoch.send(Work::Colors(crate::terminal::server_colors(self, dark))));
         }
@@ -309,6 +313,9 @@ impl S {
         };
         server.cancel_retry(id, out);
         let identifying = id.is_local() && !server.disconnected() && !server.catalog.identified;
+        if id.is_local() {
+            self.local_settings = super::preferences::Local::default();
+        }
         server.connection = ConnectionState::Disconnected;
         server.discarding.clear();
         server.activity = super::activity::Activity::default();

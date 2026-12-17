@@ -1,0 +1,347 @@
+use super::{
+    bindings::{Control, Kind},
+    editors::{button, group, line, note},
+    *,
+};
+use crate::state::{messages::ServerCmd, projects::Prompt};
+use muxy_app_core::ServerId;
+use muxy_desktop_core::boot::Work;
+use muxy_protocol::{RemoteAccessState, ServerSettingsDoc};
+use muxy_ui_next::{State, toggle};
+const LOCAL: ServerId = ServerId::local();
+const MIB: u64 = 1024 * 1024;
+
+#[derive(Default)]
+pub(in crate::state) struct Local {
+    pub doc: Option<ServerSettingsDoc>,
+    pub clients: Option<RemoteAccessState>,
+    pub busy: Option<Key>,
+    pending: std::collections::VecDeque<(Key, String)>,
+}
+
+impl Local {
+    fn work(&self, id: Key, v: &str) -> Result<Work, String> {
+        match id {
+            "server" => return Ok(Work::ReadServerSettings),
+            "clients" => return Ok(Work::ReadRemoteAccess),
+
+            "clients-access" | "clients-port" => {
+                let mut a = self.clients.as_ref().ok_or("Loading clients…")?.settings;
+                if id == "clients-port" {
+                    a.port = v.parse().unwrap_or_default();
+                } else {
+                    a.enabled = v == "true";
+                }
+                a.validate()
+                    .map_err(|_| tr!("From 1024 to 65535. Press Return to save."))?;
+                return Ok(Work::WriteRemoteAccess(a));
+            }
+            _ => {}
+        }
+        let mut d = self.doc.clone().ok_or("Load server settings first")?;
+        match id {
+            "default-shell" => d.default_shell = (!v.is_empty()).then(|| v.into()),
+            "history-budget" => {
+                d.history_budget_bytes = v.parse::<u64>().unwrap_or(u64::MAX).saturating_mul(MIB)
+            }
+            "shell-integration" => d.shell_integration = v == "true",
+            "resume-programs" if d.resume_programs.is_some() => {
+                d.resume_programs = Some(v == "true")
+            }
+            "resume-allowlist" if d.resume_allowlist.is_some() => {
+                let mut seen = HashSet::new();
+                d.resume_allowlist = Some(
+                    v.split([',', ' ', '\n'])
+                        .map(str::trim)
+                        .filter(|x| !x.is_empty() && seen.insert(*x))
+                        .map(String::from)
+                        .collect(),
+                );
+            }
+            _ => return Err(tr!("Unknown server setting").into()),
+        }
+        d.validate().map_err(|_| {
+            if id == "resume-allowlist" {
+                tr!("List program names, such as claude or nvim, separated by commas")
+            } else {
+                tr!("Use an absolute shell path and a history budget between 0 and 65536 MiB")
+            }
+        })?;
+        Ok(Work::WriteServerSettings(d))
+    }
+}
+impl S {
+    pub(in crate::state) fn preference(&mut self, id: Key, v: String, out: &mut Effects) {
+        if id == "background-activity" {
+            return out.push(Effect::OpenLoginItems);
+        }
+        if !id.starts_with("clients")
+            && !catalog::setting(id).is_some_and(|s| s.category == Category::LocalServer)
+        {
+            return out.push(Effect::Preference(id, v));
+        }
+        let server = &self.servers[&LOCAL];
+        if !server.ready() || server.stopping {
+            return self.fail(
+                tr!("Connect to the server before editing its settings"),
+                out,
+            );
+        }
+        let l = &mut self.local_settings;
+        l.pending.retain(|p| p.0 != id);
+        l.pending.push_back((id, v));
+        self.advance_local(out);
+    }
+    pub(in crate::state) fn advance_local(&mut self, out: &mut Effects) {
+        let l = &mut self.local_settings;
+        while l.busy.is_none()
+            && let Some((id, v)) = l.pending.pop_front()
+        {
+            match l.work(id, &v) {
+                Ok(work) => {
+                    l.busy = Some(id);
+                    out.push(self.servers[&LOCAL].epoch(LOCAL).send(work));
+                }
+                Err(e) => {
+                    self.preferences.errors.insert(id, e);
+                }
+            }
+        }
+    }
+    pub(in crate::state) fn local_result(&mut self, error: Option<String>, out: &mut Effects) {
+        if let Some(id) = self.local_settings.busy.take() {
+            if let Some(e) = error {
+                self.preferences.errors.insert(id, e.clone());
+                self.fail(e, out);
+            } else {
+                self.preferences.errors.remove(id);
+                if !self.preferences.dirty.contains(id) {
+                    self.preferences.edits.remove(id);
+                }
+            }
+            self.advance_local(out);
+        }
+    }
+    pub(super) fn server_control(&self, id: Key) -> Option<Control> {
+        let d = self.local_settings.doc.as_ref()?;
+        let (kind, v) = match id {
+            "default-shell" => (
+                Kind::Text,
+                d.default_shell
+                    .as_ref()
+                    .map(|p| p.as_ref().display().to_string())
+                    .unwrap_or_default(),
+            ),
+            "history-budget" => (
+                bindings::scale(0., 65536., 1., ""),
+                (d.history_budget_bytes / MIB).to_string(),
+            ),
+            "shell-integration" => (Kind::Toggle, d.shell_integration.to_string()),
+            "resume-programs" => (Kind::Toggle, d.resume_programs?.to_string()),
+            "resume-allowlist" => (Kind::Text, d.resume_allowlist.as_ref()?.join(", ")),
+            _ => return None,
+        };
+        Some(Control(kind, v, ""))
+    }
+    pub(super) fn server_actions(&self, k: &Kit) -> El {
+        let s = &self.servers[&LOCAL];
+        let mut controls = group(k).key("server");
+        let enabled = !s.stopping && self.local_settings.busy.is_none();
+        if s.ready() {
+            for (restart, label) in [(true, tr!("Restart Server…")), (false, tr!("Stop Server…"))]
+            {
+                controls.push_child(button(k, label.clone(), label, enabled).on_press(
+                    move |d: &mut Desktop, tx: &mut Tx| {
+                        d.model
+                            .ask(Win::key(tx.window_key()), Prompt::Server(LOCAL, restart));
+                    },
+                ));
+            }
+        } else {
+            controls.push_child(
+                button(
+                    k,
+                    "server-connect",
+                    tr!("Connect"),
+                    enabled && s.disconnected(),
+                )
+                .on_press(|d: &mut Desktop, tx: &mut Tx| {
+                    dispatch(d, Msg::Server(ServerCmd::Connect(LOCAL)), tx)
+                }),
+            );
+        }
+        controls
+    }
+    pub(super) fn clients(&self, l: &Kit, k: &Kit) -> El {
+        let Some(a) = &self.local_settings.clients else {
+            return note(
+                k,
+                if self.servers[&LOCAL].ready() {
+                    tr!("Loading clients…")
+                } else {
+                    tr!("Connect to the local server to manage its clients.")
+                },
+            );
+        };
+        let row = line(l, self.preferences.compact);
+        let on = a.settings.enabled;
+        let label = tr!("Allow clients");
+        let help = tr!(
+            "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
+        );
+        let mut body = col().child(row(
+            &label,
+            Some(&help),
+            toggle(k, label.clone(), on, State::Rest)
+                .key("clients-access")
+                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                    fields::save(d, "clients-access", (!on).to_string(), tx)
+                }),
+        ));
+        if on {
+            body.push_child(row(
+                &tr!("Port"),
+                Some(&tr!("From 1024 to 65535. Press Return to save.")),
+                fields::edit(
+                    self,
+                    k,
+                    "clients-port",
+                    &tr!("Port"),
+                    a.settings.port.to_string(),
+                ),
+            ));
+            use muxy_protocol::ListenerStatus;
+            let status = match &a.status {
+                ListenerStatus::Listening => tr!("Listening on port %lld", a.settings.port),
+                ListenerStatus::Failed(e) => tr!("Not listening: %@", e),
+                _ => tr!("Starting"),
+            };
+            body.push_child(row(&tr!("Status"), None, note(k, status)));
+            body.push_child(route(k, "clients-pair", tr!("Pair a client")));
+        }
+        for device in &a.devices {
+            body.push_child(row(
+                &device.name,
+                None,
+                route(k, &device.name, tr!("Revoke…")),
+            ));
+        }
+        body
+    }
+}
+
+pub(super) fn route(k: &Kit, key: &str, label: std::borrow::Cow<'static, str>) -> El {
+    button(k, key, label.clone(), true).on_press(move |d: &mut Desktop, tx: &mut Tx| {
+        dispatch(d, Msg::Route(label.to_string()), tx)
+    })
+}
+impl S {
+    pub(super) fn page_hits(&self, cat: Category, q: &str) -> impl Iterator<Item = (Key, Key)> {
+        use muxy_core::capability::Feature;
+        let items: &[(Key, Key)] = match cat {
+            Category::About => &[
+                ("about-name", tr_key!("App name")),
+                ("about-version", tr_key!("Version")),
+                ("about-channel", tr_key!("Channel")),
+                ("about-update", tr_key!("Check for Updates…")),
+            ],
+            Category::Extensions => &[(
+                "extensions",
+                "Manage extensions marketplace installed unpacked",
+            )],
+            Category::Clients => &[(
+                "clients",
+                "Clients allow pairing paired mobile phones computers port qr code push notifications revoke",
+            )],
+            Category::RemoteServers => &[(
+                "remotes",
+                "Manage remote servers ssh pair link groups connect",
+            )],
+            _ => &[],
+        };
+        items.iter().copied().filter(move |(id, title)| {
+            editors::matches(q, cat, title)
+                && (*id != "about-update" || self.capabilities.has_backend(Feature::Updates))
+        })
+    }
+    pub(super) fn page(&self, cat: Category, l: &Kit, k: &Kit, q: &str) -> Option<El> {
+        use muxy_core::release::Channel;
+        let mut hits = self.page_hits(cat, q).peekable();
+        let &(key, _) = hits.peek()?;
+        if cat == Category::About {
+            let channel = Channel::current();
+            let body = col().children(hits.map(|(id, label)| {
+                let value = match id {
+                    "about-name" => channel.app_name().into(),
+                    "about-version" => env!("CARGO_PKG_VERSION").into(),
+                    "about-channel" => {
+                        if channel == Channel::Beta {
+                            tr!("Beta")
+                        } else {
+                            tr!("Stable")
+                        }
+                    }
+                    _ => return route(k, id, translate(label)).my(l.ext::<Metrics>().space_14()),
+                };
+                line(l, self.preferences.compact)(
+                    &translate(label),
+                    None,
+                    text(value).key(id).font(l.ty.body).color(l.c.text_base),
+                )
+            }));
+            return Some(body);
+        }
+        let label = match cat {
+            Category::Clients => tr!("Manage Clients"),
+            Category::Extensions => tr!("Manage Extensions"),
+            _ => tr!("Manage Remote Servers"),
+        };
+        if !q.is_empty() {
+            return Some(button(k, key, label, true).on_press(
+                move |d: &mut Desktop, tx: &mut Tx| d.model.preferences.select(cat, None, tx),
+            ));
+        }
+        if cat == Category::Clients {
+            let s = &self.servers[&LOCAL];
+            return Some(
+                col()
+                    .key(format!("clients-{}-{}", s.ready(), s.generation))
+                    .on_mount(|d: &mut Desktop, tx| {
+                        if d.model.servers[&LOCAL].ready() {
+                            fields::save(d, "clients", String::new(), tx)
+                        }
+                    })
+                    .child(self.clients(l, k)),
+            );
+        }
+        if cat == Category::Extensions {
+            return Some(route(k, key, label));
+        }
+        let mut list = col().key(key).child(
+            group(k)
+                .child(route(k, "pair-link", tr!("Pair with Link…")))
+                .child(route(k, "add-server", tr!("Add Server…"))),
+        );
+        for e in &self.settings.servers {
+            let id = e.id;
+            let on = self.servers.get(&id).is_some_and(|s| s.ready());
+            let (label, cmd) = if on {
+                (
+                    tr!("Disconnect"),
+                    ServerCmd::Disconnect as fn(ServerId) -> ServerCmd,
+                )
+            } else {
+                (tr!("Connect"), ServerCmd::Connect as fn(_) -> _)
+            };
+            let b = button(k, format!("connect-{id}"), label, true).on_press(
+                move |d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::Server(cmd(id)), tx),
+            );
+            list.push_child(line(l, false)(&e.name, Some(&e.destination()), b));
+        }
+        if self.settings.servers.is_empty() {
+            list.push_child(note(k, tr!("No remote servers yet")));
+            list.push_child(note(k,tr!("Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here.")));
+        }
+        Some(list)
+    }
+}

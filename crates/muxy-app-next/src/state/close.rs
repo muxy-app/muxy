@@ -90,6 +90,12 @@ impl S {
             return;
         }
         self.preferences.flush(out);
+        if self.local_settings.busy.is_some() || self.servers[&ServerId::local()].stopping {
+            return self.fail(
+                tr!("Wait for the server settings operation to finish before quitting"),
+                out,
+            );
+        }
         let local = ServerId::local();
         if all {
             let server = &self.servers[&local];

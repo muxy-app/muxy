@@ -121,3 +121,63 @@ fn gpui_and_rune_read_each_others_files() -> Result<(), Box<dyn std::error::Erro
     assert!(std::fs::read_to_string(path)?.contains("field = true"));
     Ok(())
 }
+
+#[test]
+fn invalid_local_updates_do_not_stall_the_queue() -> Result<(), Box<dyn std::error::Error>> {
+    use muxy_desktop_core::boot::{Update, Work};
+    let mut h = Harness::new(stub_boot(AppState::bootstrap()?));
+    let local = muxy_app_core::ServerId::local();
+    h.reply(local, 1, Update::Connected(vec![]));
+    for (id, v) in [
+        ("server", ""),
+        ("history-budget", "invalid"),
+        ("shell-integration", "false"),
+    ] {
+        h.send(Msg::Preference(id, v.into()));
+    }
+    let doc = muxy_protocol::ServerSettingsDoc {
+        default_shell: None,
+        history_budget_bytes: 1024,
+        shell_integration: true,
+        resume_programs: None,
+        resume_allowlist: None,
+    };
+    h.reply(local, 1, Update::ServerSettings(Ok(doc)));
+    let m = &h.desktop.model;
+    assert!(m.preferences.errors.contains_key("history-budget"));
+    assert!(m.local_settings.busy.is_some());
+    assert!(
+        h.take_work(local)
+            .into_iter()
+            .any(|(_, w)| matches!(w,Work::WriteServerSettings(v) if !v.shell_integration))
+    );
+    Ok(())
+}
+
+#[test]
+fn about_only_changes_the_existing_search_and_recording_after_save()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut h = Harness::new(stub_boot(AppState::bootstrap()?));
+    let open = || Msg::Command(Win::Main, crate::commands::ABOUT);
+    h.send(open());
+    let tab = h.desktop.model.state.settings_tab().ok_or("no tab")?;
+    let f = &mut h.desktop.model.preferences;
+    f.recording = "open_settings".into();
+    f.search = TextEdit::new("width");
+    h.fail_next_save();
+    h.send(open());
+    assert_eq!(h.desktop.model.preferences.search.text, "width");
+    h.send(open());
+    let m = &h.desktop.model;
+    assert_eq!(m.state.settings_tab(), Some(tab));
+    assert!(m.preferences.recording.is_empty() && m.preferences.search.text.is_empty());
+    let mut h = h.into_headless((1200., 720.), Env::default());
+    h.frame(std::time::Duration::ZERO);
+    h.click(SEARCH);
+    h.rt.paste("channel");
+    h.frame(std::time::Duration::ZERO);
+    assert!(
+        h.rt.find("about-channel").is_some() && h.rt.find("settings-open-configuration").is_none()
+    );
+    Ok(())
+}

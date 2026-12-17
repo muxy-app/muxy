@@ -11,7 +11,7 @@ use muxy_ui_next::{
     PickerLayout, PickerRow, PickerState, Placement, Popover, State, segmented_row, toggle,
 };
 
-fn save(d: &mut Desktop, id: Key, value: String, tx: &mut Tx) {
+pub(super) fn save(d: &mut Desktop, id: Key, value: String, tx: &mut Tx) {
     d.model.preferences.dirty.remove(id);
     d.model.preferences.drag = None;
     d.model.preferences.numbers.remove(id);
@@ -35,7 +35,7 @@ fn access_edit(id: Key, v: String) -> impl Fn(&mut Desktop) -> &mut TextEdit {
             .or_insert_with(|| TextEdit::new(&v))
     }
 }
-fn edit(s: &S, k: &Kit, id: Key, name: &str, v: String) -> El {
+pub(super) fn edit(s: &S, k: &Kit, id: Key, name: &str, v: String) -> El {
     let initial = TextEdit::new(&v);
     let edit = s.preferences.edits.get(id).unwrap_or(&initial);
     let access = access_edit(id, v);
@@ -317,6 +317,12 @@ impl S {
     pub(super) fn applicable(&self, id: Key) -> bool {
         let a = &self.settings.appearance;
         match id {
+            "default-shell" | "history-budget" | "shell-integration" | "resume-programs"
+            | "resume-allowlist" => self.server_control(id).is_some(),
+            "background-activity" => cfg!(target_os = "macos"),
+            _ if id.starts_with("browser-") && id != "browser-enabled" => {
+                self.capabilities.reason(Feature::BrowserPanes).is_none()
+            }
             "agents-panel-project-colors" => a.agents_panel_colors_apply(),
             "agents-panel-grouped" => {
                 a.agents_panel_grouping == muxy_app_core::settings::AgentsPanelGrouping::Agents
@@ -335,7 +341,9 @@ impl S {
         let name = translate(s.label);
         let m = k.ext::<Metrics>();
         let form = &self.preferences;
-        let Control(kind, v, _) = binding(id, &self.settings, &self.terminal);
+        let Control(kind, v, _) = self
+            .server_control(id)
+            .unwrap_or_else(|| binding(id, &self.settings, &self.terminal));
         let mut field = Field::new(&name);
         let help = translate(s.description);
         field.help = Some(&help);
@@ -564,6 +572,11 @@ impl S {
                 }
             }
             Kind::List => return self.list_setting(id, field, layout, k),
+            Kind::Custom if id == "server" => self.server_actions(k),
+            Kind::Custom if id == "background-activity" => {
+                button(k, id, tr!("Open Login Items"), true)
+                    .on_press(move |d: &mut Desktop, tx: &mut Tx| save(d, id, String::new(), tx))
+            }
             Kind::Custom if id == "quick-shortcut" => self.quick_record(k, layout),
             Kind::Custom => {
                 button(k, id, name.as_ref(), true).on_press(move |d: &mut Desktop, tx: &mut Tx| {
@@ -579,6 +592,15 @@ impl S {
             );
         let row = field.row(layout, control, stacked);
         let note = match id {
+            "server" if !self.servers[&muxy_app_core::ServerId::local()].ready() => Some(tr!(
+                "Server disconnected. App preferences still work. Connect to edit server settings."
+            )),
+            "server" if self.local_settings.doc.is_none() => {
+                Some(tr!("Loading the local server's settings…"))
+            }
+            "browser-enabled" if !self.settings.browser.enabled => Some(tr!(
+                "The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser."
+            )),
             "quick-enabled" if !self.settings.quick_terminal.enabled => Some(tr!(
                 "The Quick Terminal shortcut listener and shell are off. Your shortcut, size, and appearance settings are preserved."
             )),
