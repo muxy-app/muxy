@@ -180,7 +180,7 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, content: E
             }
         })
         .on_focus_change(move |d: &mut Desktop, on, tx| {
-            if on && !focus(d, id, tx) {
+            if on && !d.model.host.views.contains_key(&id) && !focus(d, id, tx) {
                 return;
             }
             if let Some(p) = d.pages.hosts.get(&id)

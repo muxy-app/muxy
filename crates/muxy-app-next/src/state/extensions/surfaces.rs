@@ -1,26 +1,33 @@
 use super::{Effect, Effects, ResultView, S, Value, Win, json};
-use crate::{
-    desktop::{Desktop, dispatch},
-    state::{Msg, Then, messages::change},
-};
+#[cfg(not(windows))]
+use crate::desktop::{Desktop, dispatch};
+use crate::state::{Msg, Then, messages::change};
+#[cfg(not(windows))]
+use muxy_app_core::extensions::{PanelControl, PanelPosition as Position};
 use muxy_app_core::{
     PaneContent, PaneId, ProjectId,
     extensions::{
-        Action, Panel, PanelControl, PanelMode as Mode, PanelPosition as Position,
+        Action, Panel, PanelMode as Mode,
         panels::{MAX_PANELS, PanelOptions, PanelScope},
     },
     webview::WebviewDescriptor,
 };
-use muxy_core::{capability::Feature, tr};
+use muxy_core::capability::Feature;
+#[cfg(not(windows))]
+use muxy_core::tr;
+use muxy_ui_next::theme::Metrics;
+#[cfg(not(windows))]
 use muxy_ui_next::{
     Button, FloatingPanel, Icon, Kit, OverlayStack, Panel as Frame, PanelPlacement, Placement,
-    Popover, theme::Metrics,
+    Popover,
 };
+#[cfg(not(windows))]
 use rune::{Cx, El, Tx, col, row};
 use serde_json::Value as V;
 
 pub(crate) struct Surface {
     pub(crate) descriptor: WebviewDescriptor,
+    #[cfg(not(windows))]
     pub(crate) entry: String,
     pub(crate) kind: &'static str,
     pub(crate) instance: Option<String>,
@@ -29,10 +36,14 @@ pub(crate) struct Surface {
     panel: Option<Panel>,
     anchor: Option<String>,
     frame: Option<[f32; 4]>,
+    pub(super) order: u64,
+    pub(in crate::state) focused: bool,
 }
 
 impl Surface {
     fn new(owner: &str, kind: &'static str, id: &str, entry: &str, data: Value) -> Self {
+        #[cfg(windows)]
+        let _ = entry;
         Self {
             descriptor: WebviewDescriptor {
                 owner: owner.into(),
@@ -40,6 +51,7 @@ impl Surface {
                 data,
             },
             kind,
+            #[cfg(not(windows))]
             entry: entry.into(),
             title: id.into(),
             instance: None,
@@ -47,8 +59,11 @@ impl Surface {
             panel: None,
             anchor: None,
             frame: None,
+            order: 0,
+            focused: false,
         }
     }
+    #[cfg(not(windows))]
     pub(crate) fn transparent(&self) -> bool {
         self.panel
             .as_ref()
@@ -353,6 +368,10 @@ impl S {
         v.instance = instance;
         v.panel = Some(p);
         let id = current.unwrap_or_default();
+        if verb != "panels.update" {
+            self.host.next += 1;
+            v.order = self.host.next;
+        }
         self.host.views.insert(id, v);
         if current.is_some() {
             if let Some(data) = args.get("data") {
@@ -376,9 +395,10 @@ impl S {
             |b| [b.width, b.height],
         );
         let scale = f64::from(self.settings.appearance.interface_size.multiplier());
-        Some(
-            json!({"panelID":p.id,"instance":v.instance,"title":v.title,"mode":format!("{:?}",p.mode).to_lowercase(),"position":format!("{:?}",p.position).to_lowercase(),"frame":{"x":x,"y":y,"width":frame_width,"height":frame_height},"bounds":{"width":width/scale,"height":height/scale}}),
-        )
+        Some(json!({"panelID":p.id,"instance":v.instance,"title":v.title,
+            "visible":v.visible(self),"scope":if v.project.is_some(){"project"}else{"global"},
+            "chrome":format!("{:?}",p.chrome).to_lowercase(),"transparent":p.transparent.unwrap_or(false),
+            "clickThrough":p.click_through,"resizable":p.resizable,"movable":p.movable,"focused":v.focused,"mode":format!("{:?}",p.mode).to_lowercase(),"position":format!("{:?}",p.position).to_lowercase(),"frame":{"x":x,"y":y,"width":frame_width,"height":frame_height},"bounds":{"width":width/scale,"height":height/scale}}))
     }
     fn announce_panel(&self, id: PaneId, out: &mut Effects) {
         if let Some(data) = self.panel_state(id) {
@@ -425,12 +445,14 @@ pub(crate) fn panels(
     let m = *k.ext::<Metrics>();
     let scale = m.multiplier();
     let mut floats = vec![];
-    for (&id, v) in s
+    let mut views: Vec<_> = s
         .host
         .views
         .iter()
         .filter(|(_, v)| v.visible(s) && v.kind != "sidebar")
-    {
+        .collect();
+    views.sort_by_key(|(_, v)| v.order);
+    for (&id, v) in views {
         let key = format!("extension-{id}");
         let close = move |d: &mut Desktop, tx: &mut Tx| {
             dispatch(
@@ -478,6 +500,9 @@ pub(crate) fn panels(
         .bounded();
         let drag = move |d: &mut Desktop, g: &mut rune::Drag, edge, tx: &mut Tx| {
             if let Some(v) = d.model.host.views.get_mut(&id) {
+                if edge != [0, 0] && v.panel.as_ref().is_some_and(|p| !p.resizable) {
+                    return;
+                }
                 v.frame = Some(floating.drag(g, edge, scale));
                 tx.instant();
                 dispatch(d, change(move |s, out| s.announce_panel(id, out)), tx);

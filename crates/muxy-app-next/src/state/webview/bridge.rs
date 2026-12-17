@@ -52,7 +52,7 @@ pub(super) fn script(s: &S, id: PaneId) -> String {
     };
     let initial = json!({"owner":w.owner,"id":key,"instance":v.and_then(|v|v.instance.as_ref()),"surface":kind,"data":w.data,"theme":theme(s)});
     format!(
-        "{}({}, {});addEventListener('load',()=>window.webkit.messageHandlers.muxy.postMessage({{verb:'host.ready',args:{{}}}}),{{once:true}});",
+        "{}({}, {});(()=>{{const focus=focused=>{{window.__muxyApplyFocus?.(focused);window.webkit.messageHandlers.muxy.postMessage({{verb:'host.focus',args:{{focused}}}})}};addEventListener('focus',()=>focus(true));addEventListener('blur',()=>focus(false))}})();addEventListener('load',()=>window.webkit.messageHandlers.muxy.postMessage({{verb:'host.ready',args:{{}}}}),{{once:true}});",
         include_str!("../../../../muxy-app/src/views/webview/bridge.js"),
         initial,
         include_str!("../../../../muxy-app/src/extensions/bridge.js")
@@ -64,7 +64,7 @@ pub(super) fn script(s: &S, id: PaneId) -> String {
     clippy::cast_sign_loss,
     reason = "Clamped CSS color channels"
 )]
-fn theme(s: &S) -> Value {
+pub(super) fn theme(s: &S) -> Value {
     let dark = s.system_dark.unwrap_or_default();
     let m = Metrics::new(s.settings.appearance.interface_size.multiplier());
     let kit = s.scheme(s.theme(Win::Main, dark), dark).kit(m);
@@ -87,8 +87,31 @@ pub(super) fn receive(
     let Some(doc) = d.pages.documents.get_mut(&pane) else {
         return reply("null".into());
     };
+    if doc.generation
+        != d.model
+            .host
+            .generations
+            .get(&doc.owner)
+            .copied()
+            .unwrap_or_default()
+        || d.model
+            .extension_descriptor(pane)
+            .is_none_or(|w| w.owner != doc.owner)
+    {
+        return reply("null".into());
+    }
     let body: Value = serde_json::from_str(&json).unwrap_or_default();
     match body["verb"].as_str() {
+        Some("host.focus") => {
+            if let Some(view) = d.model.host.views.get_mut(&pane) {
+                view.focused = body["args"]["focused"] == true;
+                if let Some(panel) = d.model.panel_state(pane)
+                    && let Some(p) = d.pages.hosts.get(&pane)
+                {
+                    p.evaluate(&format!("globalThis.__muxyApplyPanel?.({panel})"));
+                }
+            }
+        }
         Some("host.ready") => {
             doc.ready = true;
             d.model.host.ready.insert(pane);

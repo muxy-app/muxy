@@ -240,7 +240,7 @@ impl Page {
 }
 
 fn focus(d: &mut Desktop, win: Win, id: PaneId, active: bool, tx: &mut Tx) {
-    if active && d.model.active(win) != Some(id) {
+    if active && !d.model.host.views.contains_key(&id) && d.model.active(win) != Some(id) {
         dispatch(d, Msg::Tab(win, TabCmd::Focus(id)), tx);
     }
     if let Some(page) = d.pages.hosts.get_mut(&id) {

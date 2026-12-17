@@ -30,6 +30,7 @@ pub(crate) struct Host {
     logs: Logs,
     pub(crate) views: std::collections::BTreeMap<muxy_app_core::PaneId, surfaces::Surface>,
     scripts: std::collections::HashMap<u64, runtime::Running>,
+    originals: std::collections::HashMap<String, muxy_app_core::extensions::Manifest>,
     next: u64,
     closing: Option<closing::Pending>,
     pub(super) ready: std::collections::HashSet<muxy_app_core::PaneId>,
@@ -222,6 +223,12 @@ impl S {
                 self.extensions.remove(name)?;self.host.store.updates.remove(name);self.extension_updates=self.host.store.updates.len();
             }
             _=>return Err(format!("unknown command {verb}")),
+        }
+        if verb == "extension.disable"
+            && let Some(manifest) = self.host.originals.remove(name)
+            && let Some(e) = self.extensions.extensions.get_mut(name)
+        {
+            e.manifest = manifest;
         }
         if verb != "extension.enable" {
             self.stop_scripts(name);

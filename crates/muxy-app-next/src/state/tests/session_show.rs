@@ -770,6 +770,12 @@ fn extension_rail_and_commands_obey_ownership_and_disable() {
     h.call("extension.disable", &json!({"name":"notes"}))
         .expect("disable");
     assert!(h.rt.state.model.items.is_empty());
+    assert!(
+        !h.rt.state.model.extensions.extensions["notes"]
+            .manifest
+            .rail_items[0]
+            .visible
+    );
     assert_eq!(
         invoke_page(&mut h.rt.state.model, id, "tabs.list", json!({}))["ok"],
         false
@@ -1027,4 +1033,67 @@ fn extension_tab_preflight_and_singletons_do_not_leave_orphan_tabs() {
     assert_eq!(list["value"].as_array().expect("tabs").len(), 2);
     assert_eq!(list["value"][1]["kind"], "extensionWebView");
     assert_eq!(list["value"][1]["id"], opened["value"]);
+}
+
+#[test]
+#[cfg(not(windows))]
+fn extension_remembered_denial_blocks_repeated_execution() {
+    use crate::state::{Msg, Win, messages::Answer, update};
+    let mut h = running_extension("muxy.panels.open('note');");
+    wait_extension(&mut h, |s| !s.host.views.is_empty());
+    let s = &mut h.rt.state.model;
+    let page = *s.host.views.keys().next().expect("panel");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let args = json!({"argv":["echo","review"]});
+    s.invoke(
+        Some(page),
+        None,
+        &json!({"verb":"exec","args":args}).to_string(),
+        Box::new(move |result| {
+            tx.send(result).expect("reply");
+        }),
+        &mut vec![],
+    );
+    let prompt = s.windows[&Win::Main]
+        .prompts
+        .iter()
+        .next()
+        .expect("prompt")
+        .0;
+    let effects = update(s, Msg::Answer(Win::Main, prompt, Answer::Update(3, false)));
+    assert!(rx.try_recv().expect("denial").contains("permission denied"));
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, crate::state::Effect::Files(..)))
+    );
+    assert_eq!(
+        invoke_page(s, page, "exec.start", args)["error"],
+        "permission denied"
+    );
+    assert!(s.windows[&Win::Main].prompts.is_empty());
+}
+
+#[test]
+#[cfg(not(windows))]
+fn extension_panel_updates_return_the_state_of_the_calling_instance() {
+    let mut h = running_extension(
+        "muxy.panels.open('note',{}, {instance:'work'});muxy.panels.open('note',{}, {instance:'personal'});",
+    );
+    wait_extension(&mut h, |s| s.host.views.len() == 2);
+    let s = &mut h.rt.state.model;
+    let (&page, view) = s.host.views.first_key_value().expect("first");
+    let name = view.instance.clone();
+    let state = invoke_page(
+        s,
+        page,
+        "panel.update",
+        json!({"options":{"title":"Private","movable":false,"resizable":false}}),
+    );
+    assert_eq!(state["value"]["title"], "Private");
+    assert_eq!(state["value"]["instance"], json!(name));
+    assert_eq!(state["value"]["movable"], false);
+    assert_eq!(state["value"]["resizable"], false);
+    let other = *s.host.views.keys().find(|&&id| id != page).expect("other");
+    assert_ne!(s.panel_state(other).expect("state")["title"], "Private");
 }

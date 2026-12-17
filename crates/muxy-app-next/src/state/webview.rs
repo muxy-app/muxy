@@ -55,6 +55,7 @@ use rune::{El, TextEdit, Tx, col, row};
 #[derive(Default)]
 pub(crate) struct Pages {
     hosts: HashMap<PaneId, Page>,
+    extension_theme: Option<(String, bool, f32)>,
     #[cfg(target_os = "linux")]
     pub(super) retiring: std::collections::HashSet<String>,
     #[cfg(target_os = "macos")]
@@ -196,6 +197,24 @@ impl Pages {
                 })
         });
         self.documents.retain(|id, _| self.hosts.contains_key(id));
+        if self.documents.is_empty() {
+            self.extension_theme = None;
+        } else {
+            let dark = s.system_dark.unwrap_or_default();
+            let name = s.theme(Win::Main, dark);
+            let scale = s.settings.appearance.interface_size.multiplier();
+            if self
+                .extension_theme
+                .as_ref()
+                .is_none_or(|(n, d, m)| n != name || *d != dark || m.to_bits() != scale.to_bits())
+            {
+                self.extension_theme = Some((name.into(), dark, scale));
+                let js = format!("globalThis.__muxyApplyTheme?.({});", bridge::theme(s));
+                for &id in self.documents.keys() {
+                    self.evaluate_extension(id, &js);
+                }
+            }
+        }
         self.controls.retain(|id, c| {
             if !self.hosts.contains_key(id) {
                 return false;

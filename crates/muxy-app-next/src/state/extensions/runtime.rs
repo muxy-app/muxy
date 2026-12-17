@@ -88,6 +88,7 @@ pub(super) fn read_source(extension: &Extension, path: &str) -> Result<String, S
 impl S {
     pub(in crate::state) fn stop_scripts(&mut self, owner: &str) {
         *self.host.generations.entry(owner.to_owned()).or_default() += 1;
+        self.host.originals.remove(owner);
         let prefix = format!("extension.{owner}.");
         self.host.keys.retain(|key, _| !key.starts_with(&prefix));
         self.host.icons.retain(|&id,_|!matches!(self.state.pane(id).map(|p|&p.content),Some(muxy_app_core::PaneContent::Webview(w)) if w.owner==owner));
@@ -617,6 +618,7 @@ impl S {
                 let id=api::text(a,"id")?;
                 let icon=a.get("icon").map(|i|extensions::Icon::parse(i).ok_or("invalid icon")).transpose()?;
                 if let Some(extensions::Icon::Svg(file))=&icon{e.resource(file)?;}
+                self.host.originals.entry(owner.clone()).or_insert_with(||e.manifest.clone());
                 let manifest=&mut self.extensions.extensions.get_mut(owner).ok_or("missing extension")?.manifest;
                 let (visible,glyph)=if v=="statusbar.set"{
                     let item=manifest.status_bar_items.iter_mut().find(|i|i.id==id).ok_or("unknown status item")?;
@@ -648,8 +650,15 @@ impl S {
             "panel.get"|"panel.update"|"panel.raise"=>{
                 let view=c.page.and_then(|id|self.host.views.get(&id)).filter(|p|p.kind=="panel").ok_or("not a panel")?;
                 let mut args=json!({"panelID":view.descriptor.kind,"instance":view.instance});
-                if v=="panel.update"{args["options"]=a["options"].clone();return self.panel_call(owner,"panels.update",&args,out);}
-                return self.panel_state(c.page.ok_or("not a panel")?).ok_or_else(||"panel closed".into());
+                let id=c.page.ok_or("not a panel")?;
+                if v=="panel.raise"{
+                    self.host.next+=1;
+                    self.host.views.get_mut(&id).ok_or("panel closed")?.order=self.host.next;
+                    out.push(Effect::RedrawShared);
+                    return Ok(Value::Null);
+                }
+                if v=="panel.update"{args["options"]=a["options"].clone();self.panel_call(owner,"panels.update",&args,out)?;}
+                return self.panel_state(id).ok_or_else(||"panel closed".into());
             }
             "modal.open"|"modal.feed"|"modal.finish"=>return self.picker(c),
             "modal.openWebview"=>{
