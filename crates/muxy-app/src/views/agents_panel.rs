@@ -132,6 +132,11 @@ fn entry_description(entry: &Entry, model: &AppModel) -> String {
             status_name(agent.status)
         ),
         Entry::Worktree { counts, .. } => counts_description(counts),
+        Entry::Group { project, counts } => format!(
+            "{}, {}",
+            model.agents_location(*project),
+            counts_description(counts)
+        ),
     }
 }
 
@@ -205,39 +210,46 @@ fn trailing(entry: &Entry, owner: gpui::EntityId, model: &AppModel) -> AnyElemen
             .children(status_glyph(agent, owner, model))
             .children(idle_time(agent, model))
             .into_any_element(),
-        Entry::Worktree { counts, .. } => div()
-            .flex()
-            .flex_none()
-            .gap(m.spacing2())
-            .children(
-                AgentStatus::ALL
-                    .into_iter()
-                    .zip(counts)
-                    .filter(|(_, count)| **count > 0)
-                    .map(|(status, count)| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(m.spacing1())
-                            .text_size(m.font_footnote())
-                            .text_color(status_color(status, model))
-                            .child(
-                                div()
-                                    .size(m.scaled(7.0))
-                                    .rounded_full()
-                                    .bg(status_color(status, model)),
-                            )
-                            .child(count.to_string())
-                    }),
-            )
-            .into_any_element(),
+        Entry::Worktree { counts, .. } | Entry::Group { counts, .. } => {
+            status_counts(counts, model)
+        }
     }
+}
+
+fn status_counts(counts: &[usize; 4], model: &AppModel) -> AnyElement {
+    let m = model.metrics;
+    div()
+        .flex()
+        .flex_none()
+        .gap(m.spacing2())
+        .children(
+            AgentStatus::ALL
+                .into_iter()
+                .zip(counts)
+                .filter(|(_, count)| **count > 0)
+                .map(|(status, count)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(m.spacing1())
+                        .text_size(m.font_footnote())
+                        .text_color(status_color(status, model))
+                        .child(
+                            div()
+                                .size(m.scaled(7.0))
+                                .rounded_full()
+                                .bg(status_color(status, model)),
+                        )
+                        .child(count.to_string())
+                }),
+        )
+        .into_any_element()
 }
 
 fn root_project<'a>(entry: &Entry, model: &'a AppModel) -> Option<&'a muxy_app_core::Project> {
     let project = match entry {
         Entry::Agent(agent) => agent.project,
-        Entry::Worktree { project, .. } => *project,
+        Entry::Worktree { project, .. } | Entry::Group { project, .. } => *project,
     };
     let project = model.state.project(project)?;
     Some(
@@ -313,7 +325,7 @@ fn leading(entry: &Entry, model: &AppModel) -> Option<AnyElement> {
                     .into_any_element(),
             )
         }
-        (AgentsPanelIcon::Agent, Entry::Worktree { .. }) => None,
+        (AgentsPanelIcon::Agent, Entry::Worktree { .. } | Entry::Group { .. }) => None,
     }
 }
 
@@ -364,7 +376,9 @@ fn entry_row(
     let compact = compact(model);
     let title = match entry {
         Entry::Agent(agent) => model.agent_title(agent),
-        Entry::Worktree { project, .. } => model.agents_location(*project),
+        Entry::Worktree { project, .. } | Entry::Group { project, .. } => {
+            model.agents_location(*project)
+        }
     };
     let trailing = trailing(entry, model.agents_panel.owner.entity_id(), model);
     let leading = leading(entry, model);
@@ -465,18 +479,12 @@ fn rows(
             && headings
             && starts_project_group(entries, index)
         {
-            let project = agent.project;
-            list = list.child(
-                div()
-                    .h(m.control_medium())
-                    .pl(m.spacing4())
-                    .flex()
-                    .items_center()
-                    .child(
-                        group_label(model.agents_location(project), model)
-                            .debug_selector(move || format!("agents-panel-heading-{project}")),
-                    ),
-            );
+            list = list.child(group_heading(agent.project, None, false, model, cx));
+        }
+        if let Entry::Group { project, counts } = entry {
+            let selected = selected == Some(entry.key());
+            list = list.child(group_heading(*project, Some(counts), selected, model, cx));
+            continue;
         }
         let is_active = active == Some(entry.key());
         let is_selected = selected == Some(entry.key());
@@ -1190,6 +1198,69 @@ pub(crate) fn floating(
         ))
         .child(model.webview_occlusion_except(Some(model.agents_panel.owner.entity_id())));
     Some(panel.into_any_element())
+}
+
+fn group_heading(
+    project: muxy_app_core::ProjectId,
+    collapsed: Option<&[usize; 4]>,
+    selected: bool,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    let m = model.metrics;
+    let theme = &model.theme;
+    let key = crate::model::agents_panel::EntryKey::Group(project);
+    let location = model.agents_location(project);
+    let description = collapsed.map(counts_description).unwrap_or_default();
+    div()
+        .id(SharedString::from(format!(
+            "agents-panel-heading-{project}"
+        )))
+        .role(Role::Button)
+        .aria_label(location.clone())
+        .aria_description(description)
+        .aria_expanded(collapsed.is_none())
+        .aria_selected(selected)
+        .flex()
+        .flex_none()
+        .w_full()
+        .min_w(px(0.0))
+        .h(m.control_medium())
+        .items_center()
+        .gap(m.spacing2())
+        .pl(m.spacing4())
+        .pr(m.spacing2())
+        .rounded(m.radius_md())
+        .cursor_pointer()
+        .when(selected, |row| row.bg(theme.hover))
+        .hover(|style| style.bg(theme.hover))
+        .when(collapsed.is_some(), |row| {
+            row.on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |model, _, _, cx| {
+                    model.agents_panel.selected = Some(key);
+                    cx.notify();
+                }),
+            )
+        })
+        .on_press(cx.listener(move |model, _, _, cx| {
+            model.toggle_agents_group(project, cx);
+        }))
+        .child(
+            group_label(location, model)
+                .debug_selector(move || format!("agents-panel-heading-{project}")),
+        )
+        .children(collapsed.map(|counts| status_counts(counts, model)))
+        .child(IconGlyph::new(
+            if collapsed.is_some() {
+                Icon::ChevronRight
+            } else {
+                Icon::ChevronDown
+            },
+            m.font_footnote(),
+            theme.fg_dim,
+        ))
+        .into_any_element()
 }
 
 fn group_label(text: impl Into<SharedString>, model: &AppModel) -> gpui::Div {
