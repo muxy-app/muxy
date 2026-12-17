@@ -1,6 +1,7 @@
 use super::{
+    Desktop, El, Key, Kit, Msg, Tx, Win, alert, dispatch,
     editors::{button, group},
-    *,
+    tr, tr_key, translate,
 };
 use crate::state::messages::ProjectCmd;
 use muxy_desktop_core::backup::{self, PreparedImport};
@@ -80,9 +81,8 @@ fn run(d: &mut Desktop, key: Key, mut file: PathBuf) {
     let state = d.model.state.clone();
     let b = &mut d.model.backup;
     b.busy = true;
-    let review = matches!(key, "confirm" | "cancel" | "choose" | "legacy" | "projects")
-        .then(|| b.review.take())
-        .flatten();
+    let reviewing = matches!(key, "confirm" | "cancel" | "choose" | "legacy" | "projects");
+    let review = reviewing.then(|| b.review.take()).flatten();
     std::thread::spawn(move || {
         let mut prepared = None;
         let mut projects = None;
@@ -118,7 +118,7 @@ fn run(d: &mut Desktop, key: Key, mut file: PathBuf) {
         handle.update(move |d, tx| {
             let b = &mut d.model.backup;
             b.busy = false;
-            if !key.ends_with(".toml") && key != "export" {
+            if reviewing {
                 b.review = prepared;
             }
             match result {

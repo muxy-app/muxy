@@ -465,6 +465,10 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         }
         Msg::Request(incoming) => s.request(incoming, out),
         Msg::Modify(id, change) => out.push(Effect::Modify(id, change)),
+        Msg::CheckUpdates(win) => out.push(preferences::check(win, false)),
+        Msg::Alert(win, dialog) => {
+            s.ask(win, projects::Prompt::Settings(dialog, None));
+        }
         Msg::Preference(id, value) => s.preference(id, value, out),
         Msg::PreferenceSaved(id, result) => s.saved_setting(id, result, out),
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),

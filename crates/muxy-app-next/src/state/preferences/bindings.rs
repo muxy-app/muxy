@@ -306,6 +306,10 @@ pub(super) fn write(
             }
             a.save_window(&app)?;
         }
+        "browser-default" => {
+            v.clone_into(&mut a.browser.default_profile);
+            a.save_browser(&app)?;
+        }
         "quick-enabled" => {
             a.quick_terminal.enabled = v.parse()?;
             super::super::socket::validate_quick(&a)?;
@@ -362,19 +366,14 @@ pub(super) fn write(
         }
         _ => {
             let Control(kind, _, key) = binding(id, &a, &TerminalSettings::default());
-            if catalog::setting(id).is_some_and(|s| s.category == super::Category::Ai)
-                && !key.is_empty()
-            {
-                Settings::save_ai_entry(
-                    &app,
-                    if matches!(kind, Kind::Picker) {
-                        "providers"
-                    } else {
-                        "prompts"
-                    },
-                    key,
-                    Some(v.trim()).filter(|s| !s.is_empty() && *s != instructions(id)),
-                )?;
+            if catalog::setting(id).is_some_and(|s| s.category == super::Category::Ai) {
+                let table = if matches!(kind, Kind::Picker) {
+                    "providers"
+                } else {
+                    "prompts"
+                };
+                let value = Some(v.trim()).filter(|s| !s.is_empty() && *s != instructions(id));
+                Settings::save_ai_entry(&app, table, key, value)?;
             } else {
                 let profile = Profile::new(app.parent().ok_or("Missing profile")?);
                 let raw = if matches!(kind, Text | Kind::Picker) {

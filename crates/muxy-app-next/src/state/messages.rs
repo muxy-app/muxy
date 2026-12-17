@@ -42,6 +42,8 @@ pub(crate) enum Msg {
     Request(Call),
     Modify(&'static str, Box<super::preferences::Change>),
     Preference(&'static str, String),
+    CheckUpdates(Win),
+    Alert(Win, Box<muxy_ui_next::Dialog>),
     PreferenceSaved(&'static str, super::socket::Reload),
     Reloaded(Option<Call>, super::socket::Reload),
     Open(
@@ -133,8 +135,7 @@ pub(super) type FileJob =
     Box<dyn FnOnce(Result<muxy_client::Client, String>) -> Option<Msg> + Send>;
 
 pub(super) enum Effect {
-    InstallCli(Win),
-    CheckUpdates(Win),
+    Profile(polybrowser::ProfileId, bool),
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),
     Send(Epoch, Box<Work>),

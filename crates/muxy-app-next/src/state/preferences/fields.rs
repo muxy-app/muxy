@@ -72,7 +72,7 @@ pub(super) fn edit(s: &S, k: &Kit, id: Key, name: &str, v: String) -> El {
                     button(k, format!("{id}-restore"), tr!("Restore Default"), changed)
                         .label(tr!("Restore Default %@", name))
                         .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                            save(d, id, String::new(), tx)
+                            save(d, id, String::new(), tx);
                         }),
                 ),
             )
@@ -224,7 +224,10 @@ impl S {
             }
             .build_with(
                 PickerLayout {
-                    gallery: theme,
+                    row_height: theme.then(|| {
+                        let m = k.ext::<Metrics>();
+                        m.control_medium() + m.space_1()
+                    }),
                     compact: true,
                     popover: true,
                     checkmarks: !theme,
@@ -397,6 +400,7 @@ impl S {
                     .key(id)
                     .on_press(|d: &mut Desktop, tx: &mut Tx| {
                         d.model.preferences.select(Category::Extensions, None, tx);
+                        d.model.preferences.languages = true;
                     })
             }
             Kind::Custom if id == "terminal-reset" => {
@@ -572,6 +576,7 @@ impl S {
                 }
             }
             Kind::List => return self.list_setting(id, field, layout, k),
+            Kind::Custom if s.category == Category::Browser => form.browser.controls(k, id),
             Kind::Custom if s.category == Category::Backup => self.backup.controls(k, id, &name),
             Kind::Custom if id == "server" => self.server_actions(k),
             Kind::Custom if id == "background-activity" => {
@@ -579,11 +584,7 @@ impl S {
                     .on_press(move |d: &mut Desktop, tx: &mut Tx| save(d, id, String::new(), tx))
             }
             Kind::Custom if id == "quick-shortcut" => self.quick_record(k, layout),
-            Kind::Custom => {
-                button(k, id, name.as_ref(), true).on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    dispatch(d, Msg::Route(translate(s.label).into_owned()), tx);
-                })
-            }
+            Kind::Custom => row(),
         };
         let stacked = form.compact
             || !super::bindings::instructions(id).is_empty()

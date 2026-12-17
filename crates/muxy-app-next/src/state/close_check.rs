@@ -318,8 +318,7 @@ impl S {
                 dialog
             }
             Prompt::Git(q) => q.1.clone(),
-            Prompt::Alert(dialog) => *dialog.clone(),
-            Prompt::InstallCli => Dialog::confirm(tr!("Install the muxy Command?"),tr!("Muxy will link it at ~/.local/bin/muxy."),tr!("Install and Continue"),tr!("Cancel")),
+            Prompt::Settings(dialog,_) => *dialog.clone(),
             Prompt::TerminalReset => Dialog::confirm(tr!("Reset Terminal Settings?"),tr!("Every setting on the Terminal page, including key bindings, returns to its default."),tr!("Reset"),tr!("Cancel")).danger(),
             Prompt::Background => Dialog::confirm(
                 tr!("Allow Muxy to Run in the Background?"),

@@ -16,13 +16,10 @@ impl S {
             return;
         };
         match update {
-            Update::ServerSettings(r) if id.is_local() && server.ready() => {
-                let err = r.map(|v| self.local_settings.doc = Some(v)).err();
-                self.local_result(err.map(|e| e.to_string()), out);
-            }
-            Update::RemoteAccess(r) if id.is_local() && server.ready() => {
-                let err = r.map(|v| self.local_settings.clients = Some(v)).err();
-                self.local_result(err.map(|e| e.to_string()), out);
+            Update::ServerSettings(_) | Update::RemoteAccess(_)
+                if id.is_local() && server.ready() =>
+            {
+                self.local_result(update, out);
             }
             Update::ServerInfo(info, features) => {
                 server.info = Some(info);
@@ -173,7 +170,7 @@ impl S {
             }
             ClientEvent::RemoteAccessChanged { .. } if id.is_local() && server.ready() => {
                 if self.local_settings.clients.is_some() {
-                    self.preference("clients", String::new(), out)
+                    self.preference("clients", String::new(), out);
                 }
             }
             ClientEvent::ActivityChanged { revision } if server.ready() => {

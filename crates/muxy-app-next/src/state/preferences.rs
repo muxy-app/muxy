@@ -15,8 +15,10 @@ use std::collections::{HashMap, HashSet};
 mod backup;
 pub(super) use backup::Backup;
 mod bindings;
+pub(super) mod browser;
 mod changes;
 mod editors;
+mod extensions;
 mod fields;
 mod local;
 pub(crate) use changes::Change;
@@ -60,8 +62,49 @@ fn action(
 }
 fn alert(d: &mut Desktop, message: impl Into<String>) {
     let v = muxy_ui_next::Dialog::alert(tr!("Settings"), message, tr!("OK"));
-    d.model
-        .ask(Win::Main, super::projects::Prompt::Alert(Box::new(v)));
+    d.model.ask(
+        Win::Main,
+        super::projects::Prompt::Settings(Box::new(v), None),
+    );
+}
+impl S {
+    fn confirm(&mut self, win: Win, dialog: muxy_ui_next::Dialog, effect: Effect) {
+        let prompt = super::projects::Prompt::Settings(Box::new(dialog), Some(Box::new(effect)));
+        self.ask(win, prompt);
+    }
+    pub(super) fn offer_install(&mut self, win: Win) {
+        let dialog = muxy_ui_next::Dialog::confirm(
+            tr!("Install the muxy Command?"),
+            tr!("Muxy will link it at ~/.local/bin/muxy."),
+            tr!("Install and Continue"),
+            tr!("Cancel"),
+        );
+        self.confirm(win, dialog, check(win, true));
+    }
+}
+pub(super) fn check(win: Win, cli: bool) -> Effect {
+    use muxy_desktop_core::{
+        cli_install::{install, installation_message},
+        updater::Installation,
+    };
+    Effect::Background(Box::new(move || {
+        let (title, message) = if cli {
+            installation_message(install())
+        } else {
+            let status = match Installation::latest() {
+                Ok(Some(v)) if v.is_newer_than(env!("CARGO_PKG_VERSION")) => {
+                    tr!("Update available: %@", v.version).into_owned()
+                }
+                Ok(_) => tr!("Muxy is up to date.").into_owned(),
+                Err(e) => e.to_string(),
+            };
+            (tr!("Check for Updates…"), status)
+        };
+        Msg::Alert(
+            win,
+            Box::new(muxy_ui_next::Dialog::alert(title, message, tr!("OK"))),
+        )
+    }))
 }
 impl Category {
     fn file(self) -> Key {
@@ -93,6 +136,10 @@ impl Category {
 
 #[derive(Default)]
 pub(super) struct Session {
+    browser: browser::Browser,
+    extension: String,
+    filter: TextEdit,
+    languages: bool,
     editor: Option<editors::Editor>,
     recorder: muxy_ui_next::ShortcutRecorder,
     recording: String,
@@ -122,6 +169,8 @@ impl Session {
         self.search = TextEdit::new("");
         self.recorder = muxy_ui_next::ShortcutRecorder::default();
         self.recording.clear();
+        self.extension.clear();
+        self.languages = false;
         self.category = category;
         self.section = section;
     }

@@ -144,13 +144,11 @@ impl S {
                     | Id::OpenKeyboardShortcuts
                     | Id::ManageExtensions,
                 ) => self.open_settings(command.shortcut, out),
-                Some(Id::CheckForUpdates) => out.push(Effect::CheckUpdates(win)),
+                Some(Id::CheckForUpdates) => out.push(super::preferences::check(win, false)),
                 Some(Id::ShowWelcomeTour | Id::CreateExtension) => {
                     out.push(Msg::Route(command.title().into_owned()).dispatch());
                 }
-                Some(Id::InstallCommandLineTool) => {
-                    self.ask(win, super::projects::Prompt::InstallCli);
-                }
+                Some(Id::InstallCommandLineTool) => self.offer_install(win),
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
                 Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),

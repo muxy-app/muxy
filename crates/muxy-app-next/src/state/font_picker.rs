@@ -45,7 +45,7 @@ impl<T: Copy + 'static> FontPicker<T> {
         }
         .build_with(
             PickerLayout {
-                gallery: false,
+                row_height: None,
                 panel_height: None,
                 compact: true,
                 popover: true,

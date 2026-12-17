@@ -392,9 +392,7 @@ impl Runner {
             Effect::ResolveLink(c) => return super::links::resolve(self, model, c),
             Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
-            Effect::SaveWorktrees => {
-                return opened(model.settings.save_worktrees(&prefs()));
-            }
+            Effect::SaveWorktrees => return opened(model.settings.save_worktrees(&prefs())),
             Effect::SaveQuickTheme => {
                 return opened(model.settings.quick_terminal.save(&prefs()));
             }
@@ -408,33 +406,6 @@ impl Runner {
             Effect::Reply(incoming, reply) => incoming.reply(reply),
             Effect::Modify(id, change) => return Some(change.save(id, &self.state_path, model)),
             Effect::Preference(id, v) => return Some(S::save_setting(&self.state_path, id, &v)),
-            Effect::InstallCli(win) | Effect::CheckUpdates(win) => {
-                let cli = matches!(effect, Effect::InstallCli(_));
-                if let Some(handle) = self.handle.clone() {
-                    std::thread::spawn(move || {
-                        use muxy_desktop_core::cli_install::{install, installation_message};
-                        let (title, message) = if cli {
-                            installation_message(install())
-                        } else {
-                            use muxy_desktop_core::updater::Installation;
-                            let status = match Installation::latest() {
-                                Ok(Some(v)) if v.is_newer_than(env!("CARGO_PKG_VERSION")) => {
-                                    muxy_core::tr!("Update available: %@", v.version).into_owned()
-                                }
-                                Ok(_) => muxy_core::tr!("Muxy is up to date.").into_owned(),
-                                Err(e) => e.to_string(),
-                            };
-                            (muxy_core::tr!("Check for Updates…"), status)
-                        };
-                        let dialog =
-                            muxy_ui_next::Dialog::alert(title, message, muxy_core::tr!("OK"));
-                        handle.update(move |d, _| {
-                            d.model
-                                .ask(win, super::projects::Prompt::Alert(Box::new(dialog)));
-                        });
-                    });
-                }
-            }
             Effect::ReloadTerminal => return reload_terminal(&self.state_path, model),
             Effect::Reload(call) => {
                 return Some(Msg::Reloaded(call, super::socket::load(&self.state_path)));
@@ -484,8 +455,11 @@ impl Runner {
             Effect::OpenWindow(id) => {
                 crate::view::tab_window::open(model, id, self.handle.clone(), tx);
             }
-            Effect::Rows(..) | Effect::Focus(..) | Effect::RedrawShared | Effect::DismissNotice => {
-            }
+            Effect::Profile(..)
+            | Effect::Rows(..)
+            | Effect::Focus(..)
+            | Effect::RedrawShared
+            | Effect::DismissNotice => {}
         }
         None
     }
@@ -586,6 +560,10 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             && win == Win::key(tx.window_key())
         {
             tx.focus(format!("pane-{id}"), false);
+        }
+        if let Effect::Profile(id, delete) = effect {
+            super::preferences::browser::clear(d, &mut effects, id, delete);
+            continue;
         }
         if matches!(effect, Effect::DismissNotice) {
             d.model.problems.toasts.dismiss("notice", tx);

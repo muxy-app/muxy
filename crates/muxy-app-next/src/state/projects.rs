@@ -14,8 +14,7 @@ use super::{Effect, Effects, Msg, Quitting, S, Then, Win};
 pub(super) enum Prompt {
     Background,
     TerminalReset,
-    InstallCli,
-    Alert(Box<muxy_ui_next::Dialog>),
+    Settings(Box<muxy_ui_next::Dialog>, Option<Box<Effect>>),
     Git(Box<super::git::Confirmation>),
     Password(super::Epoch),
     NewWorkspace(Option<ProjectId>),
@@ -254,10 +253,8 @@ impl S {
     }
 
     pub(super) fn answer(&mut self, win: Win, key: DialogId, answer: Answer, out: &mut Effects) {
-        let Some(ui) = self.windows.get_mut(&win) else {
-            return;
-        };
-        let Some((_, prompt)) = ui.prompts.pop_front_if(|(id, _)| *id == key) else {
+        let take = |ui: &mut super::window::WindowUi| ui.prompts.pop_front_if(|(id, _)| *id == key);
+        let Some((_, prompt)) = self.windows.get_mut(&win).and_then(take) else {
             return;
         };
         match (prompt, answer) {
@@ -286,7 +283,7 @@ impl S {
                 }
             }
             _ if self.quitting != Quitting::Idle => {}
-            (Prompt::InstallCli, Answer::Confirm) => out.push(Effect::InstallCli(win)),
+            (Prompt::Settings(_, Some(effect)), Answer::Confirm) => out.push(*effect),
             (Prompt::Git(q), a @ (Answer::Confirm | Answer::Checked)) => {
                 self.approve_git(*q, matches!(a, Answer::Checked), out);
             }

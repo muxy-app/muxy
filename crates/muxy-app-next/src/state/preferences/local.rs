@@ -1,12 +1,15 @@
 use super::{
+    Category, Desktop, Effect, Effects, El, HashSet, Key, Kit, Metrics, Msg, S, Tx, Win, action,
+    bindings,
     bindings::{Control, Kind},
+    catalog, col, dispatch, editors,
     editors::{button, group, line, note},
-    *,
+    fields, row, text, tr, tr_key, translate,
 };
 use crate::state::{messages::ServerCmd, projects::Prompt};
 use muxy_app_core::ServerId;
 use muxy_desktop_core::boot::Work;
-use muxy_protocol::{RemoteAccessState, ServerSettingsDoc};
+use muxy_protocol::{ListenerStatus, RemoteAccessState, ServerSettingsDoc};
 use muxy_ui_next::{State, toggle};
 const LOCAL: ServerId = ServerId::local();
 const MIB: u64 = 1024 * 1024;
@@ -20,7 +23,7 @@ pub(in crate::state) struct Local {
 }
 
 impl Local {
-    fn work(&self, id: Key, v: &str) -> Result<Work, String> {
+    pub(super) fn work(&self, id: Key, v: &str) -> Result<Work, String> {
         match id {
             "server" => return Ok(Work::ReadServerSettings),
             "clients" => return Ok(Work::ReadRemoteAccess),
@@ -42,11 +45,11 @@ impl Local {
         match id {
             "default-shell" => d.default_shell = (!v.is_empty()).then(|| v.into()),
             "history-budget" => {
-                d.history_budget_bytes = v.parse::<u64>().unwrap_or(u64::MAX).saturating_mul(MIB)
+                d.history_budget_bytes = v.parse::<u64>().unwrap_or(u64::MAX).saturating_mul(MIB);
             }
             "shell-integration" => d.shell_integration = v == "true",
             "resume-programs" if d.resume_programs.is_some() => {
-                d.resume_programs = Some(v == "true")
+                d.resume_programs = Some(v == "true");
             }
             "resume-allowlist" if d.resume_allowlist.is_some() => {
                 let mut seen = HashSet::new();
@@ -108,7 +111,19 @@ impl S {
             }
         }
     }
-    pub(in crate::state) fn local_result(&mut self, error: Option<String>, out: &mut Effects) {
+    pub(in crate::state) fn local_result(
+        &mut self,
+        update: muxy_desktop_core::boot::Update,
+        out: &mut Effects,
+    ) {
+        use muxy_desktop_core::boot::Update;
+        let error = match update {
+            Update::ServerSettings(r) => r.map(|v| self.local_settings.doc = Some(v)),
+            Update::RemoteAccess(r) => r.map(|v| self.local_settings.clients = Some(v)),
+            _ => return,
+        }
+        .err()
+        .map(|e| e.to_string());
         if let Some(id) = self.local_settings.busy.take() {
             if let Some(e) = error {
                 self.preferences.errors.insert(id, e.clone());
@@ -166,7 +181,7 @@ impl S {
                     enabled && s.disconnected(),
                 )
                 .on_press(|d: &mut Desktop, tx: &mut Tx| {
-                    dispatch(d, Msg::Server(ServerCmd::Connect(LOCAL)), tx)
+                    dispatch(d, Msg::Server(ServerCmd::Connect(LOCAL)), tx);
                 }),
             );
         }
@@ -195,7 +210,7 @@ impl S {
             toggle(k, label.clone(), on, State::Rest)
                 .key("clients-access")
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    fields::save(d, "clients-access", (!on).to_string(), tx)
+                    fields::save(d, "clients-access", (!on).to_string(), tx);
                 }),
         ));
         if on {
@@ -210,7 +225,6 @@ impl S {
                     a.settings.port.to_string(),
                 ),
             ));
-            use muxy_protocol::ListenerStatus;
             let status = match &a.status {
                 ListenerStatus::Listening => tr!("Listening on port %lld", a.settings.port),
                 ListenerStatus::Failed(e) => tr!("Not listening: %@", e),
@@ -232,7 +246,7 @@ impl S {
 
 pub(super) fn route(k: &Kit, key: &str, label: std::borrow::Cow<'static, str>) -> El {
     button(k, key, label.clone(), true).on_press(move |d: &mut Desktop, tx: &mut Tx| {
-        dispatch(d, Msg::Route(label.to_string()), tx)
+        dispatch(d, Msg::Route(label.to_string()), tx);
     })
 }
 impl S {
@@ -287,11 +301,7 @@ impl S {
                             id,
                             translate(label),
                             |d, tx| {
-                                if let Some(cmd) = crate::commands::all()
-                                    .find(|c| c.shortcut == Some(Id::CheckForUpdates))
-                                {
-                                    dispatch(d, cmd.message(Win::key(tx.window_key())), tx);
-                                }
+                                dispatch(d, Msg::CheckUpdates(Win::key(tx.window_key())), tx);
                             },
                         ));
                     }
@@ -321,14 +331,14 @@ impl S {
                     .key(format!("clients-{}-{}", s.ready(), s.generation))
                     .on_mount(|d: &mut Desktop, tx| {
                         if d.model.servers[&LOCAL].ready() {
-                            fields::save(d, "clients", String::new(), tx)
+                            fields::save(d, "clients", String::new(), tx);
                         }
                     })
                     .child(self.clients(l, k)),
             );
         }
         if cat == Category::Extensions {
-            return Some(route(k, key, label));
+            return Some(self.extension_page(l));
         }
         let mut list = col().key(key).child(
             group(k)
@@ -337,7 +347,10 @@ impl S {
         );
         for e in &self.settings.servers {
             let id = e.id;
-            let on = self.servers.get(&id).is_some_and(|s| s.ready());
+            let on = self
+                .servers
+                .get(&id)
+                .is_some_and(super::super::servers::Server::ready);
             let (label, cmd) = if on {
                 (
                     tr!("Disconnect"),
@@ -349,7 +362,7 @@ impl S {
             let b = button(k, format!("connect-{id}"), label, true).on_press(
                 move |d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::Server(cmd(id)), tx),
             );
-            list.push_child(line(l, false)(&e.name, Some(&e.destination()), b));
+            list.push_child(line(l, false)(&e.name, Some(e.destination()), b));
         }
         if self.settings.servers.is_empty() {
             list.push_child(note(k, tr!("No remote servers yet")));
