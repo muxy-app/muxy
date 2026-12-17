@@ -709,7 +709,8 @@ impl S {
                 }
                 return Ok(value);
             }
-            "ui.state"=>return Ok(json!({"sidebar":self.settings.appearance.sidebar_expanded,"agentsPanel":self.settings.appearance.agents_panel_visible,"agentSessions":self.settings.appearance.agent_sessions_visible,"floatsHidden":self.state.floats_hidden()})),
+            v if v.starts_with("composer.")=>return self.composer_api(v,a,out),
+            "ui.state"=>return Ok(json!({"composer":self.composer.open(),"sidebar":self.settings.appearance.sidebar_expanded,"agentsPanel":self.settings.appearance.agents_panel_visible,"agentSessions":self.settings.appearance.agent_sessions_visible,"floatsHidden":self.state.floats_hidden()})),
             "tabs.setIcon"=>{
                 let page=c.page.filter(|&id|self.state.pane_tab(id).is_some()).ok_or("not a tab")?;
                 if a["icon"].is_null(){self.host.icons.remove(&page);}else{

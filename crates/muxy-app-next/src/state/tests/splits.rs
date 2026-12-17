@@ -5,7 +5,7 @@ use rune::{Env, Key, KeyEvent};
 use super::*;
 use crate::{commands::keymap::menu_shortcut, test_support::Headless};
 
-fn window(h: Harness) -> Headless {
+pub(super) fn window(h: Harness) -> Headless {
     let mut h = h.into_headless((960.0, 620.0), Env::new(true, 2.0));
     h.rt.window_focus(true);
     for _ in 0..3 {
@@ -18,7 +18,7 @@ fn tab(h: &Headless) -> &Tab {
     h.rt.state.model.main_tab().expect("visible tab")
 }
 
-fn key(h: &mut Headless, id: Id, key: Key) {
+pub(super) fn key(h: &mut Headless, id: Id, key: Key) {
     let mods = menu_shortcut(id.definition().keys[0])
         .expect("binding")
         .modifiers();

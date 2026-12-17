@@ -116,7 +116,9 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             crate::state::extensions::surfaces::panels(d, k, cx, workspace, &mut stack);
         (space, panels.into_iter().chain(extra))
     };
-    body = body.child(workspace);
+    body = body.child(crate::state::composer::panel(
+        &d.model, k, cx, workspace, &mut stack,
+    ));
     let body = overlays(d, cx, k, body, &mut stack);
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main)
         .child(body)

@@ -219,11 +219,17 @@ fn enhance_flushes_the_unsaved_prompt_model() -> Result<(), Box<dyn std::error::
     let command = crate::commands::all()
         .find(|c| c.shortcut == Some(Id::EnhancePrompt))
         .ok_or("command")?;
-    let mut out = vec![];
-    s.command(Win::Main, command, &mut out);
-    assert!(
-        matches!(out.first(),Some(Effect::Dispatch(m)) if matches!(m.as_ref(),Msg::Preference("prompt-model",v) if v=="edited-model"))
-    );
+    s.composer_api(
+        "composer.setDraft",
+        &serde_json::json!({"text":"rewrite me"}),
+        &mut Vec::new(),
+    )?;
+    s.installed_ai = vec![muxy_desktop_core::ai::provider("codex").ok_or("codex")?];
+    h.send(command.message(Win::Main));
+    let s = &h.desktop.model;
+    let args = s.composer.submitted.as_ref().ok_or("provider request")?;
+    assert!(args.iter().any(|a| a == "edited-model"));
+    assert!(args.iter().any(|a| a.contains("rewrite me")));
     assert!(!s.preferences.dirty.contains("prompt-model"));
     Ok(())
 }

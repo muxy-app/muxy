@@ -5,6 +5,7 @@ pub(crate) mod agents;
 pub(crate) mod alerts;
 mod attach;
 mod banners;
+pub(crate) mod composer;
 use banners::Problems;
 mod browser;
 mod catalog;
@@ -120,7 +121,7 @@ pub(crate) struct S {
     pub(crate) updates: updates::Updater,
     fresh_launch: bool,
     alerts: alerts::Alerts,
-    _composer: muxy_app_core::composer::ComposerStore,
+    composer: composer::Composer,
     stopped_in_background: bool,
     pairing: remotes::Pairing,
     settings_path: PathBuf,
@@ -257,7 +258,7 @@ impl S {
             updates: updates::Updater::new(&runner.state_path),
             fresh_launch: boot.fresh,
             alerts: alerts::Alerts::default(),
-            _composer: boot.composer,
+            composer: composer::Composer::new(boot.composer),
             stopped_in_background: boot.stopped_in_background,
             pairing: remotes::Pairing::default(),
             settings_path: runner.state_path.with_file_name("settings.toml"),
@@ -360,6 +361,7 @@ fn update(s: &mut S, msg: Msg) -> Effects {
     let mut out = Vec::new();
     let changed = reduce(s, msg, &mut out);
     if changed == Changed::Focus {
+        s.sync_composer(&mut out);
         s.sync_alerts(&mut out);
         s.refresh_switchers();
     }
@@ -384,6 +386,8 @@ fn schedule_extension_events(s: &mut S, changed: &Changed, out: &mut Effects) {
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Draft => s.flush_draft(out),
+        TimerKey::Delivery => s.advance_delivery(out),
         TimerKey::PageClose(id) => s.resolve_close(id, false, out),
         TimerKey::Market => s.check_market(out),
         TimerKey::Consent(id) => s.expire_consent(id, out),

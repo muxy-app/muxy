@@ -12,6 +12,7 @@ mod backdrop;
 mod chrome;
 mod command_palette;
 mod commands;
+mod composer;
 mod detach;
 mod find;
 mod git;

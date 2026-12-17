@@ -262,6 +262,10 @@ impl S {
     }
 
     fn dock_extension(&mut self, out: &mut Effects) {
+        self.displace_composer(out);
+        self.claim_dock(out);
+    }
+    pub(in crate::state) fn claim_dock(&mut self, out: &mut Effects) {
         self.displace_extension();
         let a = &mut self.settings.appearance;
         let old = Box::new(a.clone());

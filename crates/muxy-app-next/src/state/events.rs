@@ -115,7 +115,7 @@ impl S {
                 self.activity_received(id, result, out);
             }
             Update::ActivityClaimed(Ok(ids)) if server.ready() => {
-                self.notify_activity(id, &ids, true, out)
+                self.notify_activity(id, &ids, true, out);
             }
             Update::ActivityAcknowledged { ids, result } if server.ready() => {
                 server.activity.acknowledged(&ids, result.is_ok());

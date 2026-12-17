@@ -37,7 +37,7 @@ fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     Err(io::ErrorKind::FileTooLarge.into())
 }
 
-fn upload(c: &Client, session: SessionId, server: &str, content: &Clip) -> Uploaded {
+pub(super) fn upload(c: &Client, session: SessionId, server: &str, content: &Clip) -> Uploaded {
     let send = |name: &str, bytes: &[u8]| {
         c.upload(session, name, bytes)
             .map(PathBuf::from)

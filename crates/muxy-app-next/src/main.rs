@@ -10,6 +10,9 @@ mod desktop;
 mod launch;
 #[path = "../../muxy-app/src/navigation.rs"]
 mod navigation;
+#[path = "../../muxy-app/src/prompt.rs"]
+#[allow(clippy::expect_used, reason = "Shared prompt regression tests")]
+mod prompt;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Shared per-user toast registration")]
 #[path = "../../muxy-ui/src/registry.rs"]

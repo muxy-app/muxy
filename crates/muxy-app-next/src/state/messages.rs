@@ -183,6 +183,7 @@ pub(super) enum Effect {
     ReadPixels(PaneId, std::sync::Arc<super::images::Batch>),
     Rows(PaneId, Damage),
     Focus(Win, PaneId),
+    SaveComposer,
     SaveQuickTheme,
     SaveWorktrees,
     FocusField(String),

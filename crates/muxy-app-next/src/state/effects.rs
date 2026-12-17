@@ -406,6 +406,7 @@ impl Runner {
             Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
             Effect::SaveWorktrees => return opened(model.settings.save_worktrees(&prefs())),
+            Effect::SaveComposer => return opened(model.settings.save_composer(&prefs())),
             Effect::SaveQuickTheme => {
                 return opened(model.settings.quick_terminal.save(&prefs()));
             }

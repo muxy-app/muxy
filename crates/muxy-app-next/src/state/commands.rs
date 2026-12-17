@@ -72,7 +72,8 @@ impl S {
             return Changed::None;
         }
         if command.shortcut == Some(Id::EnhancePrompt) {
-            self.preferences.flush(out);
+            self.enhance_after_save(out);
+            return Changed::Focus;
         }
         if self.palette_command(win, command, out) {
             return Changed::Focus;
@@ -81,6 +82,7 @@ impl S {
             command.shortcut == Some(Id::NewTab) && self.state.current_project().is_none();
         if new_home || command.available(self, win) {
             match command.shortcut {
+                Some(Id::ToggleComposer) => self.toggle_composer(out),
                 #[cfg(target_os = "macos")]
                 Some(id @ (Id::HideApp | Id::HideOthers | Id::ShowAll)) => {
                     out.push(Effect::Visibility(id));

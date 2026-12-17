@@ -317,6 +317,7 @@ impl S {
             self.agent_clock(out);
         }
         if displace {
+            self.displace_composer(out);
             self.displace_extension();
         }
         self.sync_agents(out);

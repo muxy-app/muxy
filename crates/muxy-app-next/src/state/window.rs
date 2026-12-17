@@ -101,7 +101,7 @@ pub(super) enum Overlay {
     Marked,
     Unmarked,
 }
-#[allow(dead_code, reason = "Composer coverage is set by the workspace")]
+
 #[derive(PartialEq)]
 pub(super) enum Composer {
     Floating,
@@ -156,6 +156,9 @@ pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> 
         }
         WindowCmd::RefreshFocus => return Changed::Focus,
         WindowCmd::Close => {
+            if win == Win::Main {
+                s.flush_draft(out);
+            }
             s.windows.remove(&win);
             out.extend([Effect::save(), Effect::RedrawShared]);
         }

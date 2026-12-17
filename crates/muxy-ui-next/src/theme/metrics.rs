@@ -49,6 +49,8 @@ impl Metrics {
     pub const ART_SHARE: f32 = 0.56;
     pub const AGENTS_FRAME: [f32; 4] = [80., 80., 320., 360.];
     pub const SESSIONS_FRAME: [f32; 4] = [120., 120., 360., 420.];
+    pub const COMPOSER_MIN: [f32; 2] = [280., 120.];
+    pub const COMPOSER_MAX: [f32; 2] = [800., 600.];
     pub const AGENTS_MIN: [f32; 2] = [220., 140.];
     pub const SESSIONS_MIN: [f32; 2] = [260., 200.];
     pub const fn new(multiplier: f32) -> Self {
