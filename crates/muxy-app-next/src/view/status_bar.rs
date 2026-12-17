@@ -82,7 +82,9 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .h_full()
         .gap(m.space_8())
         .shrink();
-    if let Some((label, detail, action)) = s.update_status() {
+    let update = s.update_status();
+    let show_update = update.is_some();
+    if let Some((label, detail, action)) = update {
         let tone = s
             .updates
             .error
@@ -94,7 +96,6 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
             .child(Text::Button.truncated(k, &*label).color(k.c.text_muted))
             .on_press(|d: &mut Desktop| d.model.updates.open = !d.model.updates.open);
         let open = s.updates.open;
-        right.push_child(divider(k));
         right.push_child(
             trigger
                 .key("beta-update-status")
@@ -110,7 +111,7 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
                 boundary: None,
                 body: update_body(s, k, cx.window_height(), &label, &detail, action),
             };
-            stack.anchored_popover("beta-update-status", popup, close_updates);
+            stack.anchored_popover("status-right", popup, close_updates);
         }
     }
     if let Some(label) = s.exit_label() {
@@ -147,6 +148,16 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         )
         .child(divider(k))
         .child(server(s, k, cx, stack, id));
+    let right = append(right, s, k, Bar::Status(Side::Right));
+    let right = if show_update {
+        row()
+            .h_full()
+            .gap(m.space_8())
+            .shrink()
+            .children([divider(k), right])
+    } else {
+        right
+    };
     row()
         .key("project-status-bar")
         .fill(k.c.bg_base)
@@ -158,7 +169,7 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .px(m.space_10())
         .gap(m.space_20())
         .child(append(left, s, k, Bar::Status(Side::Left)))
-        .child(append(right, s, k, Bar::Status(Side::Right)))
+        .child(right)
 }
 
 fn folder_label(s: &S, project: &Project) -> (Cow<'static, str>, String) {
