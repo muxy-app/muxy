@@ -1,3 +1,5 @@
+#[cfg(any(test, target_os = "linux"))]
+mod frames;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
