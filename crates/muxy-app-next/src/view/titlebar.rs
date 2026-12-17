@@ -9,7 +9,7 @@ use super::{
 };
 
 pub(super) fn command(d: &mut Desktop, id: Id, tx: &mut Tx) {
-    if let Some(cmd) = crate::commands::all().find(|c| c.shortcut == Some(id)) {
+    if let Some(cmd) = crate::commands::by_shortcut(id) {
         dispatch(d, cmd.message(Win::Main), tx);
     }
 }

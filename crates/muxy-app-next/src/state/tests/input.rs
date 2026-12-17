@@ -4,7 +4,6 @@ use muxy_terminal::Terminal;
 use rune::{Clause, Env, Ime, Key, KeyEvent, Mods, PhysicalKeyCode as Code};
 
 use super::*;
-use crate::test_support::Headless;
 use KeyAction::{Press, Release, Repeat};
 
 pub(super) fn focused() -> Headless {

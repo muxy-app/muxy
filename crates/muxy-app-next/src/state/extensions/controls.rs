@@ -106,7 +106,7 @@ impl S {
         let appearance = &self.settings.appearance;
         let visible = |current: bool| a["visible"].as_bool().is_none_or(|x| x != current);
         let mut shortcut = |id| {
-            if let Some(c) = commands::all().find(|c| c.shortcut == Some(id)) {
+            if let Some(c) = commands::by_shortcut(id) {
                 out.push(c.message(Win::Main).dispatch());
             }
         };

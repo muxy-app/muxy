@@ -5,7 +5,6 @@ use super::*;
 use muxy_app_core::{settings::TerminalAction::*, terminal::HistoryRequest};
 use muxy_client::RunGrid;
 use muxy_protocol::{HistoryCursor, HistoryPage, MetadataEvent};
-use rune::{Key, Mods};
 
 pub(super) fn page(start: u16, count: u16, next: u64) -> HistoryPage {
     HistoryPage {
@@ -301,7 +300,7 @@ fn reattach_respects_resize_and_follow_preference_even_for_identical_rows() {
     }
 }
 
-pub(super) fn with_history(next: u64) -> (crate::test_support::Headless, PaneId, f32, f32, f32) {
+pub(super) fn with_history(next: u64) -> (Headless, PaneId, f32, f32, f32) {
     let mut h = input::focused();
     let id = active(h.layout());
     let (x, y) = input::grid_origin(&h);
@@ -457,7 +456,7 @@ fn scrollbar_leaves_pointer_input_alone_without_history_or_a_connection() {
     let (mut h, id, ..) = with_history(0);
     let frame = h.model().frame(id).expect("frame");
     let edge = [frame.width - 4.0, 30.0];
-    let captures = |h: &mut crate::test_support::Headless| {
+    let captures = |h: &mut Headless| {
         h.model_mut().scrollbar_input(
             id,
             super::super::mouse::Pointer::Hover(0.0),
@@ -516,31 +515,30 @@ fn live_animation_preserves_outgoing_order_caps_lag_and_drops_stale_rows() {
     let mut h = input::focused();
     let id = active(h.layout());
     let size = h.model().size(id);
-    let show =
-        |h: &mut crate::test_support::Headless, first: u16, total: Option<u64>, prompt: bool| {
-            let post = |event| h.post_local(Update::Event(event));
-            let channel = ChannelId(1);
-            if let Some(total_rows) = total {
-                post(ClientEvent::Metadata {
-                    channel,
-                    event: MetadataEvent::History { total_rows },
-                });
+    let show = |h: &mut Headless, first: u16, total: Option<u64>, prompt: bool| {
+        let post = |event| h.post_local(Update::Event(event));
+        let channel = ChannelId(1);
+        if let Some(total_rows) = total {
+            post(ClientEvent::Metadata {
+                channel,
+                event: MetadataEvent::History { total_rows },
+            });
+        }
+        let mut frame = row_frame(u64::from(first), 0, "");
+        frame.size = size;
+        frame.rows = page(first, size.rows, 0).rows;
+        if first == 0 {
+            for row in &mut frame.rows[1..] {
+                row.runs.clear();
             }
-            let mut frame = row_frame(u64::from(first), 0, "");
-            frame.size = size;
-            frame.rows = page(first, size.rows, 0).rows;
-            if first == 0 {
-                for row in &mut frame.rows[1..] {
-                    row.runs.clear();
-                }
-            }
-            if prompt {
-                frame.rows[4].runs = vec![run("redrawn prompt")];
-            }
-            post(ClientEvent::Frame { channel, frame });
-            h.frame(Duration::ZERO);
-            isolation::rendered_row(h, id, 0)
-        };
+        }
+        if prompt {
+            frame.rows[4].runs = vec![run("redrawn prompt")];
+        }
+        post(ClientEvent::Frame { channel, frame });
+        h.frame(Duration::ZERO);
+        isolation::rendered_row(h, id, 0)
+    };
     assert_eq!(show(&mut h, 1, None, false), "1");
     assert_eq!(show(&mut h, 2, Some(1), false), "2");
     h.model_mut().terminal.options.output_scroll_animation = true;
@@ -598,7 +596,7 @@ fn horizontal_swipe_cycles_once_across_tabs_but_diagonal_scrolls() {
         WheelEvent,
     };
     let (mut h, first, x, y, _) = with_history(0);
-    let wheel = |h: &mut crate::test_support::Headless, dx, dy, phase, momentum, time, enabled| {
+    let wheel = |h: &mut Headless, dx, dy, phase, momentum, time, enabled| {
         h.model_mut().terminal.options.swipe_switches_tabs = enabled;
         h.rt.wheel_event(
             WheelEvent::new(dx, dy)

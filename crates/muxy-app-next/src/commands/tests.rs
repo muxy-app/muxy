@@ -9,7 +9,7 @@ use super::*;
 use crate::test_support::{Harness, stub_boot};
 
 fn command(id: Id) -> Command {
-    all().find(|c| c.shortcut == Some(id)).expect("command")
+    by_shortcut(id).expect("command")
 }
 
 fn harness() -> Harness {

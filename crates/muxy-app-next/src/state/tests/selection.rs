@@ -1,7 +1,5 @@
 use super::input::{grid_origin, runtime, shortcut, tap};
 use super::*;
-use crate::test_support::Headless;
-use muxy_core::shortcuts::ShortcutId as Id;
 use rune::{Key, Mods, PhysicalInput};
 
 pub(super) fn show(h: &mut Headless, seq: u64, lines: &[&str]) {
@@ -240,8 +238,7 @@ fn output_uses_the_cursor_or_clicked_prompt_and_excludes_commands() {
     h.rt.update(|_, tx| tx.dispatch_action(Id::SelectCommandOutput.name()));
     h.frame(Duration::ZERO);
     assert_eq!(copy(&mut h).as_deref(), Some("two\nthree"));
-    h.rt.secondary_down(x, y);
-    h.rt.secondary_up(x, y);
+    h.secondary_click(x, y);
     h.frame(Duration::from_millis(350));
     h.click_now(Id::SelectCommandOutput.name());
     assert_eq!(runtime(&mut h).selected_text().as_deref(), Some("one"));
@@ -344,7 +341,7 @@ fn copy_across_live_history() -> Result<(), Box<dyn std::error::Error + Send + S
             rt.pointer_move(x + 3.0 * cw, y + 13.5 * ch);
             rt.pointer_up(x + 3.0 * cw, y + 13.5 * ch);
             rt.frame(0.0);
-            rt.key(rune::KeyEvent {
+            rt.key(KeyEvent {
                 key: Key::Command('c'),
                 mods: shortcut(Id::Copy),
             });

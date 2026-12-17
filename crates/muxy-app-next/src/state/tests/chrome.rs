@@ -1,6 +1,4 @@
 use super::*;
-use crate::test_support::Headless;
-use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_desktop_core::opener::ProjectApp;
 
 fn show(mut h: Harness) -> Headless {
@@ -15,21 +13,14 @@ fn show(mut h: Harness) -> Headless {
 }
 
 pub(super) fn command(h: &mut Headless, id: Id) {
-    let c = crate::commands::all()
-        .find(|c| c.shortcut == Some(id))
-        .expect("command");
+    let c = crate::commands::by_shortcut(id).expect("command");
     h.send(c.message(Win::Main));
 }
 
 #[test]
 fn the_launcher_persists_only_explicit_choices_and_keeps_working_when_hidden() {
     let mut h = show(Harness::new(stub_boot(terminal().0)));
-    let dir = h
-        .layout()
-        .current_project()
-        .expect("project")
-        .directory
-        .clone();
+    let dir = h.current().directory.clone();
     h.click_and_settle("open-in-ide-primary");
     assert_eq!(
         h.rt.state.runner.project_launches,
@@ -159,9 +150,9 @@ fn rail_commands_survive_collapsing_disabling_and_hiding_other_controls() {
     assert_eq!(panel.descriptor.kind, "notes");
     h.click_and_settle("rail:sample:notes");
     assert!(h.model().host.views.is_empty());
-    h.key(rune::KeyEvent {
-        key: rune::Key::Function(8),
-        mods: rune::Mods::NONE,
+    h.key(KeyEvent {
+        key: Key::Function(8),
+        mods: Mods::NONE,
     });
     h.frame(Duration::from_millis(350));
     assert!(
@@ -236,7 +227,7 @@ fn status_exposes_the_active_folder_branch_changes_and_checks_and_rejects_late_r
         );
     }
     h.click_and_settle("git-pr-status");
-    assert!(h.model().windows[&Win::Main].route.is_open());
+    assert!(h.main_ui().route.is_open());
 }
 
 #[test]
@@ -275,7 +266,7 @@ fn proxy_password_is_private_and_cancel_leaves_the_saved_profile_untouched() {
             .iter()
             .any(|(_, n)| n.value().is_some_and(|v| v.contains("proxy-secret")))
     );
-    h.key(rune::Key::Escape.into());
+    h.key(Key::Escape.into());
     h.frame(Duration::from_millis(350));
     assert!(h.model().proxy_form.is_none());
     assert_eq!(h.model().proxy.as_ref(), Some(&existing));

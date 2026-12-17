@@ -2,7 +2,7 @@ use muxy_app_core::settings::Keymap;
 use muxy_core::{capability::Capabilities, release::Channel, tr};
 use rune::{App, Key, KeyEvent, MenuItem, Mods, Tx};
 
-use super::{ABOUT, Id, all, backends, keymap};
+use super::{ABOUT, Id, backends, by_shortcut, keymap};
 use crate::desktop::Desktop;
 
 type Item = MenuItem<Desktop>;
@@ -63,7 +63,7 @@ fn action(keys: &Keymap, id: Id) -> Option<Item> {
             shortcut,
         )
     } else {
-        let command = all().find(|c| c.shortcut == Some(id))?;
+        let command = by_shortcut(id)?;
         let item = Item::with_action(command.title(), move |_, tx| match id {
             Id::Copy => edit(tx, id, 'c'),
             Id::Paste => edit(tx, id, 'v'),

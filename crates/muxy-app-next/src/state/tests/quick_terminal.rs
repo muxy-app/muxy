@@ -75,7 +75,7 @@ fn quick_terminal_close_checks_only_the_last_reference() {
 #[test]
 fn quick_terminal_accessible_hide_keeps_the_live_session() {
     let (h, id) = open();
-    let mut h = h.into_headless((800., 480.), rune::Env::new(true, 1.));
+    let mut h = h.into_headless((800., 480.), Env::new(true, 1.));
     h.rt.set_window_key(Some("quick"));
     h.rt.window_focus(true);
     h.frames(3);
@@ -120,9 +120,7 @@ fn main_menu_close_targets_the_active_quick_panel_even_with_detach() {
             muxy_app_core::settings::CloseBehavior::Detach;
         h.desktop.model.settings.window.confirm_running_process = true;
         h.send(Msg::Window(Win::Quick, WindowCmd::Activate(true)));
-        let close = crate::commands::all()
-            .find(|c| c.shortcut == Some(shortcut))
-            .expect("close command");
+        let close = crate::commands::by_shortcut(shortcut).expect("close command");
         h.send(close.message(Win::Main));
         let (check, s) = h.close_check();
         assert_eq!(s, session(701));

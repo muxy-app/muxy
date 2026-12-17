@@ -215,6 +215,10 @@ pub(crate) const ABOUT: Command = Command {
     keywords: "",
 };
 
+pub(crate) fn by_shortcut(id: Id) -> Option<Command> {
+    all().find(|c| c.shortcut == Some(id))
+}
+
 pub(crate) fn all() -> impl Iterator<Item = Command> {
     let numbers = |ids: [Id; 9], key| {
         ids.into_iter().map(move |id| Command {

@@ -4,7 +4,6 @@ use muxy_core::shortcuts::ShortcutId::*;
 use muxy_protocol::{
     ActivitySnapshot, AgentActivity, AgentProvider::Codex, AgentState::*, AgentTab,
 };
-use rune::{Env, Key, Mods};
 
 #[test]
 fn agent_keys_follow_urgency_and_switch_the_correct_terminal() {

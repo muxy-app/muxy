@@ -44,7 +44,7 @@ fn window_title_follows_the_active_tab_and_project() {
     state.rename_project(b, "infra").expect("rename second");
     let h = Harness::new(stub_boot(state));
     assert_eq!(h.desktop.model.window_title(), "Terminal — infra");
-    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
     h.send(Msg::Tab(
         Win::Main,
         TabCmd::Title(tab, Some("deploy".into())),
@@ -56,8 +56,7 @@ fn window_title_follows_the_active_tab_and_project() {
 
 #[test]
 fn primary_window_saves_logical_bounds_for_relaunch() {
-    let mut h =
-        Harness::new(stub_boot(empty())).into_headless((960.0, 600.0), rune::Env::default());
+    let mut h = Harness::new(stub_boot(empty())).into_headless((960.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
     let mut placement = rune::WindowPlacement {
         position: (-2400, 60),
@@ -146,7 +145,7 @@ fn restored_workspace_keeps_the_selected_tab_and_nested_session_splits() {
         .find(|p| p.id != project.id)
         .expect("other project");
     let (next, third) = (second.id, second.tabs[0].id);
-    let mut h = Harness::new(stub_boot(state)).into_headless((1200.0, 800.0), rune::Env::default());
+    let mut h = Harness::new(stub_boot(state)).into_headless((1200.0, 800.0), Env::default());
     h.frame(Duration::ZERO);
     let tree = h.rt.accessibility_tree();
     let nodes = || tree.nodes.iter().map(|(_, n)| n);
@@ -182,7 +181,7 @@ fn restored_workspace_keeps_the_selected_tab_and_nested_session_splits() {
 #[test]
 fn window_drag_excludes_tabs_and_restored_panes() {
     let state = crate::test_support::restore_fixture().expect("restore");
-    let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
     let selected = h.visible_tab().id;
     let (plus, top) = h.point("tab-strip-new");
@@ -258,14 +257,14 @@ fn undersized_saved_window_keeps_its_valid_dimension_and_position() {
 fn launch_explains_terminals_macos_ended_after_quit() {
     let mut fake = stub_boot(empty());
     fake.boot.stopped_in_background = true;
-    let mut h = Harness::new(fake).into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = Harness::new(fake).into_headless((900.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
-    assert!(h.model().windows[&Win::Main].modal());
-    h.press(rune::KeyEvent {
-        key: rune::Key::Escape,
-        mods: rune::Mods::default(),
+    assert!(h.main_ui().modal());
+    h.press(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
     });
-    assert!(!h.model().windows[&Win::Main].modal());
+    assert!(!h.main_ui().modal());
 }
 
 #[test]
@@ -277,21 +276,21 @@ fn launch_stays_quiet_when_terminals_kept_running() {
 #[test]
 fn queued_confirmations_coalesce_and_cancel_without_answering_the_next_question() {
     use crate::state::sidebar::Action;
-    let mut h = ready(terminal().0, &[42]).into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = ready(terminal().0, &[42]).into_headless((900.0, 600.0), Env::default());
     h.rt.window_focus(true);
     for restart in [true, true, false, false] {
         h.post(Msg::Sidebar(Action::ConfirmServer(LOCAL, restart)));
     }
     h.frame(Duration::from_millis(350));
-    let prompts = &h.model().windows[&Win::Main].prompts;
+    let prompts = &h.main_ui().prompts;
     assert_eq!(prompts.len(), 2);
     let stale = prompts[0].0;
-    h.key(rune::Key::Escape.into());
+    h.key(Key::Escape.into());
     h.frame(Duration::from_millis(350));
     h.send(Msg::Answer(Win::Main, stale, Answer::Confirm));
     assert!(!h.model().servers[&LOCAL].stopping);
-    h.press(rune::Key::Enter.into());
-    assert!(!h.model().windows[&Win::Main].modal());
+    h.press(Key::Enter.into());
+    assert!(!h.main_ui().modal());
     let sent = h.requests.borrow()[&LOCAL]
         .try_iter()
         .filter_map(|(_, work)| match work {

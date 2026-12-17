@@ -1,9 +1,7 @@
 use muxy_app_core::settings::{CustomCommand, TerminalSettings};
-use muxy_core::shortcuts::ShortcutId as Id;
-use rune::{Env, Key, KeyEvent, Mods};
 
 use super::*;
-use crate::{commands::keymap::menu_shortcut, test_support::Headless};
+use crate::commands::keymap::menu_shortcut;
 
 fn press(h: &mut Headless, key: Key, mods: Mods) {
     h.press(KeyEvent { key, mods });
@@ -22,7 +20,7 @@ fn shortcuts_open_split_and_switch_once_in_the_app_root() {
     let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), Env::default());
     h.frame(Duration::ZERO);
     shortcut(&mut h, Id::NewTab, 't');
-    assert_eq!(h.layout().current_project().expect("project").tabs.len(), 2);
+    assert_eq!(h.current().tabs.len(), 2);
     let next = active(h.layout());
     assert_ne!(first, next);
     shortcut(&mut h, Id::SplitRight, 'd');

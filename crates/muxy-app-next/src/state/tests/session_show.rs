@@ -1,9 +1,7 @@
 use std::thread;
 
 use super::*;
-use crate::test_support::Headless;
 use muxy_app_core::browser::api;
-use rune::{Env, Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
 fn listening(h: Harness) -> Headless {
@@ -14,6 +12,34 @@ fn listening(h: Harness) -> Headless {
 }
 
 impl Headless {
+    #[cfg(not(windows))]
+    fn cli(&mut self, command: &str, args: &[&str], home: Option<&std::path::Path>) -> String {
+        let mut cmd =
+            std::process::Command::new(std::env::var_os("MUXY_TEST_CLI").expect("built CLI"));
+        if let Some(home) = home {
+            cmd.env_clear().env("HOME", home);
+        }
+        cmd.env(
+            "MUXY_DIR",
+            self.rt.state.runner.state_path.parent().expect("profile"),
+        )
+        .env("SSH_TTY", "test")
+        .arg(command)
+        .args(args);
+        let client = thread::spawn(move || cmd.output().expect("run CLI"));
+        while !client.is_finished() {
+            self.frame(Duration::ZERO);
+            thread::sleep(Duration::from_millis(1));
+        }
+        let out = client.join().expect("CLI");
+        assert!(
+            out.status.success(),
+            "{command} {args:?} {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).expect("output")
+    }
+
     fn call(&mut self, verb: &str, args: &Value) -> Result<Value, String> {
         let path = self.rt.state.runner.state_path.with_file_name(api::SOCKET);
         let request = api::Request::new(verb, args.as_object().expect("arguments").clone());
@@ -317,32 +343,7 @@ fn browser_missing_project_leaves_no_page() {
 #[ignore = "Requires MUXY_TEST_CLI pointing at the built CLI"]
 fn browser_cli_round_trip() {
     let mut h = listening(ready(terminal().0, &[42]));
-    let mut run = |args: &[&str]| {
-        let mut cmd =
-            std::process::Command::new(std::env::var_os("MUXY_TEST_CLI").expect("built CLI"));
-        cmd.env(
-            "MUXY_DIR",
-            h.rt.state.runner.state_path.parent().expect("profile"),
-        )
-        .env("SSH_TTY", "test")
-        .arg("browser")
-        .args(args);
-        let client = thread::spawn(move || cmd.output().expect("run CLI"));
-        while !client.is_finished() {
-            h.frame(Duration::ZERO);
-            thread::yield_now();
-        }
-        let output = client.join().expect("CLI");
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout)
-            .expect("output")
-            .trim()
-            .to_owned()
-    };
+    let mut run = |args: &[&str]| h.cli("browser", args, None).trim().to_owned();
     let id = run(&["open", "one.test"]);
     run(&["navigate", &id, "two.test"]);
     let list = run(&["list", "--json"]);
@@ -404,29 +405,7 @@ fn extension_cli_round_trip() {
     let file = dir.join("package.json");
     std::fs::write(&file, r#"{"name":"hello","version":"1.0.0","muxy":{"events":["settings.changed"],"commands":[{"id":"ping","title":"Ping"}]}}"#)
         .expect("extension fixture");
-    let mut run = |args: &[&str]| {
-        let mut cmd = std::process::Command::new(
-            std::env::var_os("MUXY_TEST_CLI").expect("extension fixture"),
-        );
-        cmd.env_clear()
-            .env("HOME", &dir)
-            .env("MUXY_DIR", dir.parent().expect("extension fixture"))
-            .env("SSH_TTY", "test")
-            .arg("extension")
-            .args(args);
-        let client = thread::spawn(move || cmd.output().expect("extension fixture"));
-        while !client.is_finished() {
-            h.frame(Duration::ZERO);
-            thread::sleep(Duration::from_millis(1));
-        }
-        let out = client.join().expect("extension fixture");
-        assert!(
-            out.status.success(),
-            "{args:?} {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8(out.stdout).expect("extension fixture")
-    };
+    let mut run = |args: &[&str]| h.cli("extension", args, Some(&dir));
     assert_eq!(
         run(&["load", dir.to_str().expect("extension fixture")]).trim(),
         "hello"
@@ -1025,7 +1004,7 @@ fn extension_tab_and_pane_controls_preserve_ids_and_reject_invalid_targets() {
     for _ in 0..2 {
         panel_request(&mut h, "panes.zoom", &json!({"paneID":pane,"zoomed":true}));
     }
-    let project = h.layout().current_project().expect("project");
+    let project = h.current();
     assert_eq!(json!(project.tabs[0].zoomed), *pane);
     panel_request(&mut h, "projects.sort", &json!({"order":"nameDescending"}));
     assert_eq!(

@@ -143,14 +143,9 @@ fn reset_after_reconnect_clears_only_names_the_server_accepted() {
     assert!(h.saved().given_session_names(LOCAL).is_empty());
 }
 
-use crate::test_support::Headless;
 use muxy_app_core::TabId;
 use muxy_core::shortcuts::ShortcutId;
 use rune::{Key, KeyEvent, Mods, PointerButton};
-
-pub(super) fn window(h: Harness) -> Headless {
-    h.focused_window()
-}
 
 pub(super) fn fixture<const N: usize>() -> (Harness, [TabId; N]) {
     let mut s = empty();
@@ -168,12 +163,7 @@ pub(super) fn fixture<const N: usize>() -> (Harness, [TabId; N]) {
 }
 
 fn order(h: &Headless) -> Vec<TabId> {
-    h.layout()
-        .current_project()
-        .expect("home")
-        .listed_tabs()
-        .map(|t| t.id)
-        .collect()
+    h.current().listed_tabs().map(|t| t.id).collect()
 }
 
 fn middle(h: &mut Headless, id: TabId) {
@@ -186,7 +176,7 @@ fn middle(h: &mut Headless, id: TabId) {
 #[test]
 fn closing_tabs_preserves_background_focus_then_selects_the_next_or_previous() {
     let (h, [a, b, c]) = fixture();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let selected = |h: &Headless| h.model().main_tab().map(|t| t.id);
     h.click_and_settle("tab-strip-new");
     let last = selected(&h).expect("new tab");
@@ -206,7 +196,7 @@ fn closing_tabs_preserves_background_focus_then_selects_the_next_or_previous() {
 #[test]
 fn title_changes_follow_the_shown_pane_and_leave_both_grids_intact() {
     let (h, left, right) = attached_split();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let tab = h.visible_tab().id;
     let key = format!("tab-cell-{tab}");
     let title = |h: &Headless| {
@@ -250,7 +240,7 @@ fn title_changes_follow_the_shown_pane_and_leave_both_grids_intact() {
 #[test]
 fn numbered_and_reverse_navigation_reach_scrolled_tabs() {
     let (h, ids) = fixture::<22>();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     for (index, cmd) in ShortcutId::TABS
         .into_iter()
         .enumerate()
@@ -285,8 +275,7 @@ fn numbered_and_reverse_navigation_reach_scrolled_tabs() {
 
 pub(super) fn choose(h: &mut Headless, tab: TabId, action: &str) {
     let (x, y) = h.point(&format!("tab-cell-{tab}"));
-    h.rt.secondary_down(x, y);
-    h.rt.secondary_up(x, y);
+    h.secondary_click(x, y);
     h.frame(Duration::from_millis(350));
     h.click_and_settle(action);
 }
@@ -294,7 +283,7 @@ pub(super) fn choose(h: &mut Headless, tab: TabId, action: &str) {
 #[test]
 fn menu_edits_its_background_tab_and_scoped_close_skips_pins() {
     let (h, [a, b, c]) = fixture();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     choose(&mut h, b, "rename");
     h.rt.paste("build");
     h.key(Key::Enter.into());
@@ -308,11 +297,7 @@ fn menu_edits_its_background_tab_and_scoped_close_skips_pins() {
             .is_some_and(|t| t.contains("build"))
     );
     choose(&mut h, b, "reset");
-    assert!(
-        h.layout().current_project().expect("home").tabs[1]
-            .custom_title
-            .is_none()
-    );
+    assert!(h.current().tabs[1].custom_title.is_none());
     choose(&mut h, b, "pin");
     middle(&mut h, b);
     assert_eq!(order(&h), [b, a, c]);
@@ -349,7 +334,7 @@ fn bulk_close_asks_once_and_cancel_preserves_all_running_sessions() {
             muxy_app_core::TabCloseScope::Other,
         ));
         h.check_running();
-        let mut h = window(h);
+        let mut h = h.focused_window();
         h.click_and_settle(if confirm {
             "tab-dialog-action-0"
         } else {
@@ -378,7 +363,7 @@ fn tab_edits_and_bulk_close_roll_back_when_saving_fails() {
 #[test]
 fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
     let (h, [first_tab, second]) = fixture();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let (x, y) = h.point(&format!("tab-cell-{first_tab}"));
     let (next, _) = h.point(&format!("tab-cell-{second}"));
     let edge = x.midpoint(next);
@@ -388,10 +373,7 @@ fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
         h.rt.pointer_move(at, y);
         h.frame(Duration::from_millis(16));
         assert_eq!(order(&h), expected);
-        assert_eq!(
-            h.model().windows[&Win::Main].tab_drag.map(|(t, _)| t),
-            Some(first_tab)
-        );
+        assert_eq!(h.main_ui().tab_drag.map(|(t, _)| t), Some(first_tab));
     };
     step(edge + 4.0, [first_tab, second]);
     step(next + 4.0, [second, first_tab]);
@@ -402,7 +384,7 @@ fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
     step(next + 4.0, [second, first_tab]);
     h.rt.pointer_up(next + 4.0, y);
     h.frame(Duration::from_millis(350));
-    assert!(h.model().windows[&Win::Main].tab_drag.is_none());
+    assert!(h.main_ui().tab_drag.is_none());
     assert_eq!(h.visible_tab().id, first_tab);
     assert_eq!(
         muxy_app_core::store::load(&h.rt.state.runner.state_path).expect("saved"),
@@ -416,7 +398,7 @@ fn dragging_past_the_midpoint_exchanges_neighbors_without_jitter() {
 #[test]
 fn dropping_over_its_own_terminal_or_cancelling_preserves_tab_order() {
     let (h, [first_tab, second]) = fixture();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let (x, y) = h.point(&format!("tab-cell-{second}"));
     h.rt.pointer_down(x, y);
     h.rt.pointer_move(x, y + 12.0);
@@ -425,13 +407,7 @@ fn dropping_over_its_own_terminal_or_cancelling_preserves_tab_order() {
     h.rt.pointer_up(420.0, 300.0);
     h.frame(Duration::from_millis(350));
     assert_eq!(order(&h), [first_tab, second]);
-    assert!(
-        h.layout()
-            .current_project()
-            .expect("home")
-            .groups()
-            .is_none()
-    );
+    assert!(h.current().groups().is_none());
     let (first, _) = h.point(&format!("tab-cell-{first_tab}"));
     h.rt.pointer_down(x, y);
     h.rt.pointer_move(first - 4.0, y);
@@ -440,5 +416,5 @@ fn dropping_over_its_own_terminal_or_cancelling_preserves_tab_order() {
     h.key(Key::Escape.into());
     h.frame(Duration::from_millis(350));
     assert_eq!(order(&h), [first_tab, second]);
-    assert!(h.model().windows[&Win::Main].tab_drag.is_none());
+    assert!(h.main_ui().tab_drag.is_none());
 }

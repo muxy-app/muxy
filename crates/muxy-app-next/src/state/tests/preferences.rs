@@ -1,15 +1,13 @@
 use super::input::{shortcut, tap};
 use super::*;
 use muxy_app_core::settings::{Settings, TerminalSettings};
-use muxy_core::shortcuts::ShortcutId as Id;
-use rune::{Env, Key, Mods};
 
 #[test]
 fn offline_settings_reuses_the_tab_and_restores_keyboard_navigation() {
     let mut h = Harness::new(stub_boot(empty())).into_headless((1200., 720.), Env::default());
     h.rt.window_focus(true);
     h.frame(Duration::ZERO);
-    let open = |h: &mut crate::test_support::Headless| {
+    let open = |h: &mut Headless| {
         tap(h, Key::Command(','), shortcut(Id::OpenSettings));
     };
     open(&mut h);
@@ -35,7 +33,7 @@ fn offline_settings_reuses_the_tab_and_restores_keyboard_navigation() {
     assert!(h.layout().settings_tab().is_none());
 }
 
-fn search(h: &mut crate::test_support::Headless, query: &str) {
+fn search(h: &mut Headless, query: &str) {
     h.click("settings-search");
     h.paste(query);
 }
@@ -80,9 +78,7 @@ fn live_reload_preserves_dirty_fields_and_close_flushes_them()
     a.save_worktrees(&path)?;
     h.send(Msg::Command(
         Win::Main,
-        crate::commands::all()
-            .find(|c| c.shortcut == Some(Id::ReloadConfiguration))
-            .expect("reload"),
+        crate::commands::by_shortcut(Id::ReloadConfiguration).expect("reload"),
     ));
     tap(&mut h, Key::Command('w'), shortcut(Id::CloseSettings));
     let loc = Settings::load(&path)?.worktrees.default_location;
@@ -239,8 +235,8 @@ fn only_confirmed_reset_clears_bindings_and_pane_preferences()
     for answer in [Answer::Cancel, Answer::Confirm] {
         assert!(!h.model().terminal.keybindings.bindings.is_empty());
         h.click("terminal-reset");
-        assert!(h.model().windows[&Win::Main].tab_dialog.is_open());
-        let prompt = h.model().windows[&Win::Main].prompts[0].0;
+        assert!(h.main_ui().tab_dialog.is_open());
+        let prompt = h.main_ui().prompts[0].0;
         h.post(Msg::Answer(Win::Main, prompt, answer));
         h.frame(Duration::from_millis(350));
     }
@@ -264,7 +260,7 @@ fn the_filtered_provider_and_prompt_overrides_save_and_reset()
     h.click("prompt-provider");
     h.paste("codex");
     tap(&mut h, Key::Enter, Mods::NONE);
-    let load = |h: &crate::test_support::Headless| Settings::load(&h.settings_path()).map(|a| a.ai);
+    let load = |h: &Headless| Settings::load(&h.settings_path()).map(|a| a.ai);
     assert_eq!(load(&h)?.providers["prompt"], "codex");
     for id in ["prompt-instructions", "prompt-model"] {
         h.send(Msg::Preference(id, "  custom  ".into()));

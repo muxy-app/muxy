@@ -74,7 +74,7 @@ fn cancel_or_remember_and_reuse_a_handler_in_the_source_project() {
     assert_eq!(saved.openers.file_rules[0].opener, "preview:open");
     choose(&mut h, &r);
     let tabs = &h.layout().project(project).expect("source").tabs;
-    assert!(!h.model().windows[&Win::Main].palette.is_open());
+    assert!(!h.main_ui().palette.is_open());
     assert_eq!(tabs.len(), 2);
     for tab in &tabs[1..] {
         let PaneContent::Webview(view) = &tab.panes[0].content else {
@@ -87,7 +87,7 @@ fn cancel_or_remember_and_reuse_a_handler_in_the_source_project() {
     }
     h.model_mut().settings.openers.always_ask = true;
     choose(&mut h, &r);
-    assert!(h.model().windows[&Win::Main].palette.is_open());
+    assert!(h.main_ui().palette.is_open());
 }
 
 #[test]

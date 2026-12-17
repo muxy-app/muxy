@@ -1,6 +1,5 @@
 use super::*;
 use crate::state::messages::change;
-use muxy_core::shortcuts::ShortcutId as Id;
 use rune::Key;
 use serde_json::{Value, json};
 fn api(h: &mut Harness, verb: &'static str, data: Value) {

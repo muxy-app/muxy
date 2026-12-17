@@ -1,6 +1,5 @@
 use super::super::remotes::Action::{Changed, Edit, Move, Probe, Save, Trust};
 use super::*;
-use crate::test_support::Headless;
 use rune::Key::{Enter, Escape};
 const POPUP: &str = "remote-servers-section";
 
@@ -11,7 +10,7 @@ fn connects(h: &Headless, id: ServerId) -> usize {
         .count()
 }
 fn show(boot: crate::test_support::FakeBoot) -> Headless {
-    let mut h = Harness::new(boot).into_headless((1000., 720.), rune::Env::default());
+    let mut h = Harness::new(boot).into_headless((1000., 720.), Env::default());
     h.rt.window_focus(true);
     h.frame(Duration::from_millis(350));
     h
@@ -62,7 +61,7 @@ fn password_connect_redacts_input_and_cancels_the_pending_tab() {
     h.post(Msg::Tab(Win::Main, TabCmd::Home(id, None)));
     h.frame(Duration::from_millis(350));
     h.press(Enter.into());
-    assert!(h.model().windows[&Win::Main].modal());
+    assert!(h.main_ui().modal());
     h.key(Escape.into());
     h.frame(Duration::from_millis(350));
     assert!(h.model().pending_remote.is_none());
@@ -213,8 +212,7 @@ fn settings_selection_never_extends_a_popover_forget_to_other_servers() {
         }
         let key = if popup { "remote" } else { "servers-row" };
         let (x, y) = h.point(&format!("{key}-{remote}"));
-        h.rt.secondary_down(x, y);
-        h.rt.secondary_up(x, y);
+        h.secondary_click(x, y);
         h.frame(wait);
         h.click("forget-servers");
         h.frame(wait);

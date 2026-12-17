@@ -1,8 +1,5 @@
 use super::*;
-use crate::test_support::Headless;
 use muxy_app_core::browser::BrowserPane;
-use muxy_core::shortcuts::ShortcutId as Id;
-use rune::{Env, Key, Mods};
 
 fn show(s: AppState) -> Headless {
     let mut h = ready(s, &[42]).into_headless((960.0, 620.0), Env::default());

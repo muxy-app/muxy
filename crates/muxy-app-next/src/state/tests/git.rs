@@ -89,7 +89,6 @@ fn only_a_current_scan_can_prune_and_a_tab_opened_during_the_scan_wins() {
     }
 }
 
-use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_protocol::{GitAction as A, GitReply as R, GitRequest, WorktreeHook, WorktreeRemoval};
 
 fn tree(work: Work, id: ProjectId) -> Option<muxy_protocol::WorktreeIntent> {
@@ -190,10 +189,10 @@ fn cached_worktrees_do_not_allow_creation_after_git_reports_no_repository() {
     let mut h = pickers::show(h);
     command_palette::run(&mut h, "new worktree");
     assert!(h.context("Picker"));
-    input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
+    input::tap(&mut h, Key::Escape, Mods::NONE);
     command_palette::run(&mut h, "switch worktree");
-    input::tap(&mut h, rune::Key::Down, rune::Mods::NONE);
-    input::tap(&mut h, rune::Key::Enter, rune::Mods::NONE);
+    input::tap(&mut h, Key::Down, Mods::NONE);
+    input::tap(&mut h, Key::Enter, Mods::NONE);
     assert_ne!(h.layout().current_project_id(), Some(parent));
 }
 
@@ -212,7 +211,7 @@ fn creating_from_a_child_targets_the_parent_and_uses_the_edited_branch() {
     assert_eq!(picker.value(), Some("HEAD"));
     assert!(picker.supports_action(rune::rune_a11y::Action::Click));
     h.rt.paste("build");
-    input::tap(&mut h, rune::Key::Tab, rune::Mods::NONE);
+    input::tap(&mut h, Key::Tab, Mods::NONE);
     h.rt.paste("-topic");
     h.click_now("placeholder-action-0");
     let requests = h.requests.borrow();

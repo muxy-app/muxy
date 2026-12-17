@@ -46,6 +46,9 @@ mod updates;
 mod webviews;
 mod window;
 
+use crate::test_support::Headless;
+use muxy_core::shortcuts::ShortcutId as Id;
+use rune::{Env, Key, KeyEvent, Mods};
 use std::time::Duration;
 
 use muxy_app_core::settings::ServerEntry;
@@ -68,15 +71,15 @@ use SessionCmd::Close;
 use muxy_app_core::restore::{RestorePlan, plan};
 
 impl Harness {
-    fn focused_window(self) -> crate::test_support::Headless {
-        let mut h = self.into_headless((900.0, 600.0), rune::Env::default());
+    fn focused_window(self) -> Headless {
+        let mut h = self.into_headless((900.0, 600.0), Env::default());
         h.rt.window_focus(true);
         h.frames(3);
         h
     }
 }
 
-impl crate::test_support::Headless {
+impl Headless {
     fn model(&self) -> &super::S {
         &self.rt.state.model
     }
@@ -89,6 +92,17 @@ impl crate::test_support::Headless {
     #[track_caller]
     fn visible_tab(&self) -> &muxy_app_core::Tab {
         self.model().main_tab().expect("visible tab")
+    }
+    #[track_caller]
+    fn current(&self) -> &muxy_app_core::Project {
+        self.layout().current_project().expect("current project")
+    }
+    fn main_ui(&self) -> &super::window::WindowUi {
+        &self.model().windows[&Win::Main]
+    }
+    fn secondary_click(&mut self, x: f32, y: f32) {
+        self.rt.secondary_down(x, y);
+        self.rt.secondary_up(x, y);
     }
     fn settings_path(&self) -> std::path::PathBuf {
         self.rt
@@ -123,7 +137,7 @@ impl crate::test_support::Headless {
         self.rt.paste(text);
         self.frame(Duration::ZERO);
     }
-    fn press(&mut self, event: rune::KeyEvent) {
+    fn press(&mut self, event: KeyEvent) {
         self.key(event);
         self.frame(Duration::ZERO);
     }

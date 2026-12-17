@@ -200,7 +200,7 @@ impl Actions<'_> {
                         super::updates(s, tr!("Manage Extensions")),
                     ),
                 ] {
-                    if let Some(cmd) = crate::commands::all().find(|c| c.shortcut == Some(id)) {
+                    if let Some(cmd) = crate::commands::by_shortcut(id) {
                         items.push(self.row(name, cmd.message(Win::Main)));
                     }
                 }

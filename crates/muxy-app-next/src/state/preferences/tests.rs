@@ -187,9 +187,7 @@ fn the_installer_job_requires_explicit_confirmation() -> Result<(), Box<dyn std:
     use crate::state::{messages::Answer, update};
     let mut h = Harness::new(stub_boot(AppState::bootstrap()?));
     let model = &mut h.desktop.model;
-    let cmd = crate::commands::all()
-        .find(|c| c.shortcut == Some(Id::InstallCommandLineTool))
-        .ok_or("installer")?;
+    let cmd = crate::commands::by_shortcut(Id::InstallCommandLineTool).ok_or("installer")?;
     let submitted = |effects: Effects| effects.iter().any(|e| matches!(e, Effect::Background(_)));
     for (answer, expected) in [(Answer::Cancel, false), (Answer::Confirm, true)] {
         assert!(!submitted(update(model, cmd.message(Win::Main))));
@@ -217,9 +215,7 @@ fn enhance_flushes_the_unsaved_prompt_model() -> Result<(), Box<dyn std::error::
     s.preferences
         .edits
         .insert("prompt-model", TextEdit::new("edited-model"));
-    let command = crate::commands::all()
-        .find(|c| c.shortcut == Some(Id::EnhancePrompt))
-        .ok_or("command")?;
+    let command = crate::commands::by_shortcut(Id::EnhancePrompt).ok_or("command")?;
     s.composer_api(
         "composer.setDraft",
         &serde_json::json!({"text":"rewrite me"}),

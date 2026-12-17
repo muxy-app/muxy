@@ -23,7 +23,7 @@ fn logo_picker_cancels_without_changes_and_applies_to_the_target_project() {
     assert!(h.desktop.model.windows[&Win::Main].logo.is_none());
     let path = h.profile.path().join("logo.png");
     fs::write(&path, LOGO).unwrap();
-    let mut h = h.into_headless((900.0, 620.0), rune::Env::default());
+    let mut h = h.into_headless((900.0, 620.0), Env::default());
     h.frame(Duration::ZERO);
     h.send(Msg::Picked(Win::Main, Picker::Logo(b), Ok(Some(path))));
     h.frame(Duration::ZERO);

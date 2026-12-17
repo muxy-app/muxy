@@ -1,9 +1,6 @@
-use muxy_app_core::{Direction::Down, Layout, Tab};
-use muxy_core::shortcuts::ShortcutId as Id;
-use rune::{Env, Key, KeyEvent};
+use muxy_app_core::{Direction::Down, Layout};
 
 use super::*;
-use crate::{commands::keymap::menu_shortcut, test_support::Headless};
 
 pub(super) fn window(h: Harness) -> Headless {
     let mut h = h.into_headless((960.0, 620.0), Env::new(true, 2.0));
@@ -12,15 +9,11 @@ pub(super) fn window(h: Harness) -> Headless {
     h
 }
 
-fn tab(h: &Headless) -> &Tab {
-    h.visible_tab()
-}
-
 pub(super) fn key(h: &mut Headless, id: Id, key: Key) {
-    let mods = menu_shortcut(id.definition().keys[0])
-        .expect("binding")
-        .modifiers();
-    h.press(KeyEvent { key, mods });
+    h.press(KeyEvent {
+        key,
+        mods: input::shortcut(id),
+    });
 }
 
 #[test]
@@ -30,7 +23,7 @@ fn nested_drag_tracks_the_press_without_drift_and_persists_only_the_target() {
     let h = Harness::new(stub_boot(state));
     let path = h.desktop.runner.state_path.clone();
     let mut h = window(h);
-    let id = tab(&h).id;
+    let id = h.visible_tab().id;
     let sibling = h.model().frame(left);
     let handle = format!("divider-tab-{id}-[Second]");
     let (x, y) = h.point(&handle);
@@ -45,11 +38,11 @@ fn nested_drag_tracks_the_press_without_drift_and_persists_only_the_target() {
     h.rt.pointer_move(x, y + 900.0);
     h.rt.pointer_up(x, y + 900.0);
     h.frame(Duration::ZERO);
-    let mut clamped = tab(&h).layout.clone();
+    let mut clamped = h.visible_tab().layout.clone();
     clamped
         .set_ratio(&[muxy_app_core::Branch::Second], 1.0)
         .expect("limit");
-    assert_eq!(tab(&h).layout, clamped);
+    assert_eq!(h.visible_tab().layout, clamped);
     let saved = muxy_app_core::store::load(path).expect("saved on release");
     assert_eq!(
         saved.current_project().expect("project").tabs[0].layout,
@@ -57,14 +50,17 @@ fn nested_drag_tracks_the_press_without_drift_and_persists_only_the_target() {
     );
     h.click(&handle);
     h.click_now(&handle);
-    assert_eq!(tab(&h).layout, clamped);
+    assert_eq!(h.visible_tab().layout, clamped);
     key(&mut h, Id::ResizePaneLeft, Key::Left);
-    let Layout::Split { ratio, .. } = tab(&h).layout else {
+    let Layout::Split { ratio, .. } = h.visible_tab().layout else {
         unreachable!()
     };
     assert!(ratio < 0.5);
     key(&mut h, Id::EqualizeSplits, Key::Command('='));
-    assert_eq!(tab(&h).layout, clamped.equalized().expect("balanced"));
+    assert_eq!(
+        h.visible_tab().layout,
+        clamped.equalized().expect("balanced")
+    );
 }
 
 #[test]
@@ -85,7 +81,7 @@ fn focus_routes_input_and_cycles_the_zoomed_layout() {
     for (id, target) in [(Id::FocusNextPane, right), (Id::FocusPreviousPane, left)] {
         assert!(h.rt.dispatch_action(id.name()));
         h.frame(Duration::ZERO);
-        assert_eq!(tab(&h).zoomed, Some(target));
+        assert_eq!(h.visible_tab().zoomed, Some(target));
         assert_eq!(h.model().visible_panes(), [target]);
     }
     key(&mut h, Id::ToggleZoomPane, Key::Enter);
@@ -312,7 +308,7 @@ fn header_actions_target_their_pane_and_expose_focus_and_zoom() {
     let focused = describe(&h, right).expect("focused");
     assert_eq!(describe(&h, left), None);
     press(&mut h, left, "maximize");
-    assert_eq!(tab(&h).zoomed, Some(left));
+    assert_eq!(h.visible_tab().zoomed, Some(left));
     let state = describe(&h, left).expect("zoomed");
     assert!(state.contains(&focused) && state != focused);
     press(&mut h, left, "restore");
@@ -321,7 +317,7 @@ fn header_actions_target_their_pane_and_expose_focus_and_zoom() {
     press(&mut h, right, "split-down");
     let new = h.model().active(Win::Main).expect("new pane");
     assert_ne!(new, right);
-    assert_eq!(tab(&h).layout.leaves(), [left, right, new]);
+    assert_eq!(h.visible_tab().layout.leaves(), [left, right, new]);
     assert_eq!(
         h.layout().neighbor(new, muxy_app_core::Direction::Up),
         Some(right)
@@ -341,7 +337,7 @@ fn closing_a_narrow_inactive_split_preserves_keyboard_routing_and_the_pinned_las
         .expect("narrow");
     let mut h = window(h);
     press(&mut h, left, "close");
-    assert_eq!(tab(&h).layout.leaves(), [right]);
+    assert_eq!(h.visible_tab().layout.leaves(), [right]);
     h.frame(Duration::from_millis(300));
     h.press(KeyEvent::from(Key::Text("p".into())));
     assert!(
@@ -352,7 +348,7 @@ fn closing_a_narrow_inactive_split_preserves_keyboard_routing_and_the_pinned_las
     assert!(h.rt.find(&format!("header-close-{right}")).is_none());
     assert!(h.rt.find(&format!("header-maximize-{right}")).is_none());
     press(&mut h, right, "split-right");
-    assert_eq!(tab(&h).panes.len(), 2);
+    assert_eq!(h.visible_tab().panes.len(), 2);
 }
 
 #[test]
@@ -391,17 +387,16 @@ fn the_terminal_menu_equalizes_the_clicked_split() {
         .set_ratio(id, &[], 0.25)
         .expect("resize");
     let mut h = window(h);
-    let expected = tab(&h).layout.equalized().expect("uneven");
+    let expected = h.visible_tab().layout.equalized().expect("uneven");
     for target in ["grid", "header-handle"] {
         let (x, y) = h.point(&format!("{target}-{left}"));
-        h.rt.secondary_down(x, y);
-        h.rt.secondary_up(x, y);
+        h.secondary_click(x, y);
         h.frame(Duration::from_millis(350));
         h.click_now(Id::EqualizeSplits.name());
-        assert_eq!(tab(&h).layout, expected);
+        assert_eq!(h.visible_tab().layout, expected);
         assert_eq!(h.model().active(Win::Main), Some(left));
         key(&mut h, Id::ResizePaneLeft, Key::Left);
-        assert_ne!(tab(&h).layout, expected);
+        assert_ne!(h.visible_tab().layout, expected);
     }
 }
 
@@ -515,7 +510,7 @@ fn terminal_menu_routes_clipboard_to_the_clicked_split_and_respects_mouse_report
         h.rt.secondary_down(point.0, point.1);
         h.rt.secondary_up(point.0, point.1);
         h.frame(Duration::from_millis(350));
-        h.model().windows[&Win::Main].pane_menu.is_open()
+        h.main_ui().pane_menu.is_open()
     };
     assert!(open(&mut h));
     h.click_and_settle(Id::SelectAll.name());
@@ -540,7 +535,7 @@ fn terminal_menu_routes_clipboard_to_the_clicked_split_and_respects_mouse_report
         },
     );
     assert!(!open(&mut h));
-    h.rt.physical_input(rune::PhysicalInput::Modifiers(rune::Mods::SHIFT));
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(Mods::SHIFT));
     assert!(open(&mut h));
     h.key(Key::Escape.into());
     h.frame(Duration::from_millis(350));

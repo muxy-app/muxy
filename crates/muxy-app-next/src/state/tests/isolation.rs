@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use super::*;
-use crate::test_support::Headless;
 
 fn settle(h: &mut Headless) -> Vec<Work> {
     h.frames(3);
@@ -23,7 +22,7 @@ fn first_viewport_uses_the_configured_font_before_async_fallbacks_arrive() {
     let mut h = ready(state, &[42]);
     h.desktop.model.terminal.font_families = vec!["Menlo".into()];
     h.desktop.model.terminal.font_size = 11.0;
-    let mut h = h.into_headless((1120.0, 660.0), rune::Env::new(true, 2.0));
+    let mut h = h.into_headless((1120.0, 660.0), Env::new(true, 2.0));
     h.rt.split_state_and_text_mut()
         .1
         .set_async_fallback_waker(Some(std::sync::Arc::new(|| {})));
@@ -48,7 +47,7 @@ fn first_viewport_uses_the_configured_font_before_async_fallbacks_arrive() {
 fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
     let (mut h, a, b) = attached_split();
     h.desktop.model.settings.appearance.pane_headers = true;
-    let mut h = h.into_headless((900.0, 1100.0), rune::Env::default());
+    let mut h = h.into_headless((900.0, 1100.0), Env::default());
     let initial = settle(&mut h);
     for (pane, channel) in [(a, ChannelId(1)), (b, ChannelId(2))] {
         let frame = h.model().frame(pane).expect("measured");
@@ -174,7 +173,7 @@ fn revealing_a_detached_pane_displays_its_rows_before_the_reply() {
             frame: row_frame(1, 2, "cached output"),
         },
     );
-    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
     settle(&mut h);
     let builds = h.row_builds(Win::Main, pane);
     h.post(Msg::Tab(Win::Main, TabCmd::New));
@@ -233,7 +232,7 @@ fn resize_zoom_and_live_font_changes_reach_the_owning_channels() {
     use muxy_app_core::settings::TerminalAction;
     let (h, left, right) = attached_split();
     let path = h.profile.path().join("terminal.toml");
-    let mut h = h.into_headless((960.0, 600.0), rune::Env::default());
+    let mut h = h.into_headless((960.0, 600.0), Env::default());
     settle(&mut h);
     let layout = |h: &Headless, id| h.model().frame(id).expect("measured");
     let old = layout(&h, left);
@@ -310,7 +309,7 @@ fn cursor_blinks_without_rebuilding_and_hidden_cursor_still_moves_the_ime_anchor
     use muxy_ui_next::theme::terminal::BLINK;
 
     let (h, _, pane) = attached_split();
-    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
     h.rt.window_focus(true);
     settle(&mut h);
     let initial = h.rt.ime_area().expect("focused input cell");
@@ -367,7 +366,7 @@ fn typing_and_echo_skip_chrome_and_activity_reads() {
     settle(&mut h);
     let builds = h.rt.stats.rebuilds;
     let rows = h.row_builds(Win::Main, id);
-    input::tap(&mut h, rune::Key::Text("x".into()), rune::Mods::NONE);
+    input::tap(&mut h, Key::Text("x".into()), Mods::NONE);
     let mut frame = row_frame(7, 0, "x");
     frame.size = h.model().size(id);
     frame.cursor.col = 1;
@@ -386,7 +385,7 @@ fn typing_and_echo_skip_chrome_and_activity_reads() {
     assert_eq!(h.rt.stats.rebuilds, builds);
 
     let end = h.rt.ime_area().expect("after the echoed character");
-    input::tap(&mut h, rune::Key::Left, rune::Mods::NONE);
+    input::tap(&mut h, Key::Left, Mods::NONE);
     let mut frame = row_frame(8, 0, "x");
     frame.size = h.model().size(id);
     frame.rows.clear();
@@ -404,7 +403,7 @@ fn typing_and_echo_skip_chrome_and_activity_reads() {
 #[test]
 fn sidebar_collapse_reuses_both_terminal_regions_during_motion() {
     let (h, a, b) = attached_split();
-    let mut h = h.into_headless((1000.0, 760.0), rune::Env::default());
+    let mut h = h.into_headless((1000.0, 760.0), Env::default());
     settle(&mut h);
     for expanded in [true, false] {
         h.click("toggle-sidebar");

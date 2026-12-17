@@ -1,6 +1,5 @@
 use super::*;
 use crate::state::sidebar::Action;
-use crate::test_support::Headless;
 use muxy_app_core::settings::{Appearance, HostFilter, ProjectOrder, SidebarCollapsedStyle};
 use muxy_core::shortcuts::ShortcutId;
 
@@ -99,7 +98,7 @@ fn show(mut fake: crate::test_support::FakeBoot, auto: bool, wide: bool) -> Head
     let a = &mut fake.boot.settings.appearance;
     a.sidebar_auto_hide = auto;
     a.sidebar_expanded = wide;
-    let mut h = Harness::new(fake).into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = Harness::new(fake).into_headless((900.0, 600.0), Env::default());
     h.rt.window_focus(true);
     wait(&mut h, 0);
     h
@@ -188,7 +187,7 @@ fn filter_holds_peek_and_supports_multiple_changes_without_dismissing() {
         assert!(!h.model().server_shown(id));
     }
     assert!(h.layout().current_project().is_none());
-    input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
+    input::tap(&mut h, Key::Escape, Mods::NONE);
     assert!(!h.model().sidebar.menu.is_open());
     h.rt.pointer_leave();
     wait(&mut h, 500);
@@ -242,8 +241,7 @@ fn drag_moves_a_project_without_selecting_it_and_context_targets_its_own_row() {
     assert!(h.rt.find("workspace-filter").is_none());
     assert!(h.rt.find("server-filter").is_none());
     let (x, y) = h.point(&key(first));
-    h.rt.secondary_down(x, y);
-    h.rt.secondary_up(x, y);
+    h.secondary_click(x, y);
     wait(&mut h, 350);
     assert!(h.model().sidebar.menu.is_open());
     h.click("new-terminal");
@@ -345,7 +343,7 @@ fn worktree_switching_restores_tabs_and_hidden_children_survive() {
     h.click("workspace-filter");
     wait(&mut h, 100);
     assert!(h.model().sidebar.menu.is_open());
-    input::tap(&mut h, rune::Key::Escape, rune::Mods::NONE);
+    input::tap(&mut h, Key::Escape, Mods::NONE);
     wait(&mut h, 300);
     h.click(&format!("project-{parent}-false"));
     wait(&mut h, 300);
@@ -434,7 +432,7 @@ fn collapsed_project_reports_failed_background_work() {
             },
         },
     );
-    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
     wait(&mut h, 100);
     let tree = h.rt.accessibility_tree();
     let description = tree

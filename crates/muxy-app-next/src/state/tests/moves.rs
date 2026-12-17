@@ -110,16 +110,14 @@ fn pending_creation_can_detach_but_cannot_change_projects() {
     assert_eq!(h.active(), p);
 }
 
-use super::tabs::{choose, fixture, window};
-use muxy_core::shortcuts::ShortcutId as Id;
+use super::tabs::{choose, fixture};
 
 #[test]
 fn detached_panes_keep_their_channels_and_return_from_their_own_window() {
     let (h, left, right) = attached_split();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let (x, y) = h.point(&format!("header-handle-{left}"));
-    h.rt.secondary_down(x, y);
-    h.rt.secondary_up(x, y);
+    h.secondary_click(x, y);
     h.frame(Duration::from_millis(350));
     h.click_and_settle(Id::MovePaneToNewTab.name());
     let tab = h.visible_tab().id;
@@ -146,7 +144,7 @@ fn restored_window_close_removes_only_its_tab() {
     let (mut h, [a, b]) = fixture();
     h.tab(TabCmd::Drop(Moving::Tab(b), Destination::Window(None)));
     let id = h.saved().tab_windows().next().expect("detached").2.id;
-    let mut h = window(Harness::new(stub_boot(h.saved())));
+    let mut h = Harness::new(stub_boot(h.saved())).focused_window();
     h.rt.request_close_window(&id.to_string());
     h.frames(3);
     let model = h.model();
@@ -155,7 +153,6 @@ fn restored_window_close_removes_only_its_tab() {
     assert_eq!(h.rt.shared_window_keys(), [] as [&str; 0]);
 }
 
-use crate::test_support::Headless;
 use rune::{Key, Mods, PhysicalInput};
 
 fn press(h: &mut Headless, key: &str, to: (f32, f32)) {
@@ -177,7 +174,7 @@ fn release(h: &mut Headless, (x, y): (f32, f32)) {
 #[test]
 fn tab_edges_split_beside_the_previous_tab_and_rejoining_removes_the_group() {
     let (h, [first, _, last]) = fixture();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     h.click_now(&format!("tab-cell-{first}"));
     let start = format!("tab-cell-{last}");
     let edge = (890.0, 300.0);
@@ -200,7 +197,7 @@ fn dragging_from_the_handle_or_with_command_previews_then_docks_at_the_outer_edg
     let third = s
         .split_pane(second, muxy_app_core::Direction::Down)
         .expect("third");
-    let mut h = window(Harness::new(stub_boot(s)));
+    let mut h = Harness::new(stub_boot(s)).focused_window();
     let handle = format!("header-handle-{third}");
     let before = h.visible_tab().layout.clone();
     press(&mut h, &handle, (748.0, 482.0));
@@ -234,7 +231,7 @@ fn dragging_from_the_handle_or_with_command_previews_then_docks_at_the_outer_edg
 fn stale_preview_cannot_swap_after_a_resize_or_a_split_edit() {
     for resize in [false, true] {
         let (h, left, right) = attached_split();
-        let mut h = window(h);
+        let mut h = h.focused_window();
         let target = h.point(&format!("grid-{left}"));
         press(&mut h, &format!("header-handle-{right}"), target);
         assert!(h.rt.find("drop-mark").is_some());
@@ -253,7 +250,7 @@ fn stale_preview_cannot_swap_after_a_resize_or_a_split_edit() {
 #[test]
 fn pane_drop_inserts_a_tab_and_only_a_handle_can_tear_it_off() {
     let (h, left, right) = attached_split();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let start = format!("header-handle-{right}");
     let tab = h.visible_tab().id;
     let (x, y) = h.point(&format!("tab-cell-{tab}"));
@@ -287,7 +284,7 @@ fn dragging_a_tab_to_a_project_reassigns_its_live_session() {
     enable(&mut h);
     h.session(viewport(pane));
     h.attached(LOCAL, pane, session(42), false);
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let place = h.point(&format!("project-{other}-false"));
     press(&mut h, &format!("tab-cell-{tab}"), place);
     release(&mut h, place);
@@ -306,7 +303,7 @@ fn dragging_a_tab_to_a_project_reassigns_its_live_session() {
 fn dragging_a_tab_out_keeps_the_same_pane_in_a_second_window() {
     let (h, [first, last]) = fixture();
     let pane = h.active();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let outside = (940.0, 100.0);
     press(&mut h, &format!("tab-cell-{last}"), outside);
     release(&mut h, outside);
@@ -337,7 +334,7 @@ fn detached_titlebar_drags_the_window_without_starting_a_pane_move() {
         h.desktop.model.settings.appearance.pane_headers = headers;
         h.tab(TabCmd::Drop(Moving::Tab(tab), Destination::Window(None)));
         let id = h.saved().pane_window(pane).expect("detached");
-        let mut h = window(h);
+        let mut h = h.focused_window();
         h.rt.with_window(&id.to_string(), |w| {
             w.frame(0.0);
             let area = if headers {
@@ -377,7 +374,7 @@ fn float_header_and_fallback_move_resize_minimize_restore_and_dock() {
         let (mut h, [background, returned]) = fixture();
         let pane = h.active();
         h.desktop.model.settings.appearance.pane_headers = headers;
-        let mut h = window(h);
+        let mut h = h.focused_window();
         let check_focus = |h: &mut Headless| {
             let key = format!("pane-{pane}");
             h.rt.update(|_, tx| assert_eq!(tx.focused(), Some(key.as_str())));
@@ -448,11 +445,10 @@ fn float_header_and_fallback_move_resize_minimize_restore_and_dock() {
 #[test]
 fn float_receives_splits_and_returns_focus_to_the_selected_tab() {
     let (h, left, right) = attached_split();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let tab = h.visible_tab().id;
     let (x, y) = h.point(&format!("header-handle-{right}"));
-    h.rt.secondary_down(x, y);
-    h.rt.secondary_up(x, y);
+    h.secondary_click(x, y);
     settle(&mut h);
     h.click(Id::FloatPane.name());
     settle(&mut h);
@@ -522,7 +518,7 @@ fn hidden_minimized_split_survives_reload_and_session_activation() {
 fn overlapping_floats_restore_the_front_window_and_dock_independently() {
     let (h, [a, _, _]) = fixture();
     let p = h.active();
-    let mut h = window(h);
+    let mut h = h.focused_window();
     command(&mut h, Id::FloatPane);
     settle(&mut h);
     let id = float_id(&h, p);
@@ -576,9 +572,7 @@ fn detached_history_visits_both_windows_and_saves_placement_separately() {
     assert_ne!(h.saved().window().bounds, Some(bounds));
     for (action, tab) in [(Id::NavigateBack, a), (Id::NavigateForward, b)] {
         let win = h.desktop.model.foreground;
-        let command = crate::commands::all()
-            .find(|c| c.shortcut == Some(action))
-            .expect("navigation");
+        let command = crate::commands::by_shortcut(action).expect("navigation");
         h.send(command.message(win));
         assert_eq!(
             h.desktop.model.location().expect("destination").tab,
@@ -599,7 +593,7 @@ fn overflowing_minimized_terminals_restore_independently_from_the_keyboard() {
         h.tab(TabCmd::Float(Action::Minimize(id)));
         ids.push((id, pane));
     }
-    let mut h = window(h);
+    let mut h = h.focused_window();
     let (x, y) = h.point("minimized");
     h.rt.wheel_event(rune::WheelEvent::new(0., -500.).at(x, y).notch(true));
     settle(&mut h);

@@ -1,12 +1,11 @@
 use super::*;
-use crate::test_support::Headless;
 use rune::render::{Gpu, Offscreen, Renderer};
 
 fn window(mut h: Harness, peek: bool, opacity: Option<f32>) -> Headless {
     h.desktop.model.settings.appearance.sidebar_auto_hide = peek;
     h.desktop.model.settings.appearance.sidebar_expanded = true;
     h.desktop.model.terminal.options.background_opacity = opacity;
-    let mut h = tabs::window(h);
+    let mut h = h.focused_window();
     h.rt.set_transparent(true);
     h.frame(Duration::ZERO);
     h
@@ -33,7 +32,7 @@ fn workspace_motion(mut sample: impl FnMut(&mut Headless, &str)) {
     h.click("project-connection-status");
     sample(&mut h, "popover open");
     assert!(h.rt.find("stop-project-server").is_some());
-    h.key(rune::Key::Escape.into());
+    h.key(Key::Escape.into());
     sample(&mut h, "popover close");
     assert!(h.rt.find("stop-project-server").is_none());
     h.post(Msg::Tab(Win::Main, TabCmd::Split(id, Right)));
@@ -69,7 +68,7 @@ fn workspace_motion(mut sample: impl FnMut(&mut Headless, &str)) {
     let (x, y) = h.point(&format!("tab-cell-{second_tab}"));
     drag(&mut h, &format!("tab-cell-{first_tab}"), x + 4.0, y);
     sample(&mut h, "reorder");
-    assert!(h.model().windows[&Win::Main].tab_drag.is_some());
+    assert!(h.main_ui().tab_drag.is_some());
     h.rt.pointer_up(x + 4.0, y);
     sample(&mut h, "settle");
     drag(&mut h, &format!("tab-cell-{second_tab}"), 890.0, 300.0);
@@ -77,13 +76,7 @@ fn workspace_motion(mut sample: impl FnMut(&mut Headless, &str)) {
     assert!(h.rt.find("drop-mark").is_some());
     h.rt.pointer_up(890.0, 300.0);
     sample(&mut h, "tab drop");
-    assert!(
-        h.layout()
-            .current_project()
-            .expect("home")
-            .groups()
-            .is_some()
-    );
+    assert!(h.current().groups().is_some());
 }
 
 #[test]

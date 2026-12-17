@@ -1,8 +1,6 @@
 use super::input::tap;
 use super::*;
-use crate::{commands, test_support::Headless};
-use muxy_core::shortcuts::ShortcutId as Id;
-use rune::{Env, Key, Mods};
+use crate::commands;
 
 mod files;
 mod folders;
@@ -15,19 +13,14 @@ pub(super) fn show(h: Harness) -> Headless {
 }
 
 fn open(h: &mut Headless, id: Id) {
-    h.send(
-        commands::all()
-            .find(|c| c.shortcut == Some(id))
-            .expect("command")
-            .message(Win::Main),
-    );
+    chrome::command(h, id);
     assert!(h.context("Picker"));
 }
 
 #[test]
 fn existing_terminals_rechecks_revisions_and_reopens_only_unattached_sessions() {
     let mut h = input::focused();
-    let project = h.layout().current_project_id().expect("project");
+    let project = h.current().id;
     let send = |h: &mut Headless, rev| {
         let sessions = [42, 50, 51, 52].map(|id| ProjectSession {
             info: info(project, id),
@@ -147,7 +140,7 @@ fn filtered_fonts_confirm_into_the_invoking_slot() {
     rt.frame(0.0);
     rt.paste(font.name());
     rt.frame(0.0);
-    rt.key(rune::KeyEvent {
+    rt.key(KeyEvent {
         key: Key::Enter,
         mods: Mods::ALT,
     });

@@ -37,7 +37,7 @@ fn search(h: &mut Headless) {
 
 fn submit(h: &mut Headless, mods: Mods) {
     tap(h, Key::Enter, mods);
-    assert!(!h.model().windows[&Win::Main].palette.is_open());
+    assert!(!h.main_ui().palette.is_open());
 }
 
 fn saved(h: &Headless) -> AppState {
@@ -196,7 +196,7 @@ fn missing_paths_require_project_creation_and_explicit_consent() {
         open(&mut h, Id::NewTabInProject);
         query(&mut h, &invalid.display().to_string());
         tap(&mut h, Key::Enter, Mods::NONE);
-        assert!(h.model().windows[&Win::Main].prompts.is_empty());
+        assert!(h.main_ui().prompts.is_empty());
         tap(&mut h, Key::Escape, Mods::NONE);
     }
     open(&mut h, Id::AddProject);
@@ -270,9 +270,7 @@ fn remote_paths_use_server_checks_and_create_only_after_approval() {
             Ok(())
         },
     );
-    let cmd = commands::all()
-        .find(|c| c.shortcut == Some(Id::NewTabInProject))
-        .expect("command");
+    let cmd = commands::by_shortcut(Id::NewTabInProject).expect("command");
     let mut h = show(h);
     let browse = |h: &mut Headless| {
         let effects = update(h.model_mut(), cmd.message(Win::Main));
@@ -312,7 +310,7 @@ fn remote_paths_use_server_checks_and_create_only_after_approval() {
     browse(&mut h);
     query(&mut h, "~/missing");
     tap(&mut h, Key::Enter, Mods::NONE);
-    assert!(h.model().windows[&Win::Main].prompts.is_empty());
+    assert!(h.main_ui().prompts.is_empty());
     tap(&mut h, Key::Escape, Mods::NONE);
     browse(&mut h);
     query(&mut h, "~/missing");

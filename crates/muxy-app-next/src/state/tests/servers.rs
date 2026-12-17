@@ -285,7 +285,7 @@ fn remote_files_and_images_wait_for_the_original_channel_and_links_use_its_serve
     let expected = (h.current().id, "src/main.rs".into());
     assert_eq!(roots.locate(path.as_ref()), Some(expected));
     assert!(roots.locate("/etc/hosts".as_ref()).is_none());
-    let mut h = h.into_headless((900.0, 600.0), rune::Env::default());
+    let mut h = h.into_headless((900.0, 600.0), Env::default());
     h.rt.window_focus(true);
     h.frame(Duration::ZERO);
     let owner = input::runtime(&mut h).live().expect("connected");

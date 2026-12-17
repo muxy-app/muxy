@@ -1,9 +1,6 @@
 use super::input::{self, shortcut, tap};
 use super::*;
-use crate::test_support::Headless;
 use muxy_app_core::{Layout, settings::CustomCommand};
-use muxy_core::shortcuts::ShortcutId as Id;
-use rune::{Env, Key, KeyEvent, Mods};
 
 fn window(state: AppState) -> Headless {
     let mut h = Harness::new(stub_boot(state)).into_headless((900.0, 600.0), Env::default());
@@ -117,9 +114,7 @@ fn palette_uses_the_active_tab_and_project_and_respects_pins() {
     assert_ne!(first, second);
     run(&mut h, "move tab left");
     let order = |h: &Headless| {
-        h.layout()
-            .current_project()
-            .expect("project")
+        h.current()
             .tabs
             .iter()
             .map(|tab| tab.id)
@@ -141,7 +136,7 @@ fn palette_uses_the_active_tab_and_project_and_respects_pins() {
     assert!(h.visible_tab().custom_title.is_none());
     run(&mut h, "copy project path");
     let copied = h.rt.take_copy_request();
-    let path = &h.layout().current_project().expect("project").directory;
+    let path = &h.current().directory;
     assert_eq!(copied.as_deref(), Some(path.to_string_lossy().as_ref()));
     let old = h.model().settings.appearance.status_bar_visible;
     run(&mut h, "toggle status bar");
