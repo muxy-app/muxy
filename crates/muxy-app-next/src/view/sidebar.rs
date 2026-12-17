@@ -841,18 +841,15 @@ fn details(
     let child = group.is_none();
     let target = MenuTarget::Project(p.id, child);
     let style = if child { Text::Body } else { Text::Label };
+    let name = style.truncated(k, &p.name).min_w(0.0).shrink();
+    #[cfg(not(target_os = "macos"))]
+    let name = name.a11y_hidden();
     let mut title = row()
         .items_center()
         .gap(m.space_4())
         .min_w(0.0)
         .grow(1.0)
-        .child(
-            style
-                .truncated(k, &p.name)
-                .min_w(0.0)
-                .shrink()
-                .a11y_hidden(),
-        );
+        .child(name);
     if child && p.parent_id.is_none() {
         title.push_child(
             row()
@@ -913,10 +910,17 @@ fn tile(p: &Project, k: &Kit, wide: bool, image: Option<&rune::Pixels>, hint: Op
     } else {
         m.icon_xxl()
     };
-    hint.map_or_else(
-        || project_tile(p, k, size, image),
-        |label| muxy_ui_next::shortcut_badge(k, label, size),
-    )
+    let tile = hint
+        .map_or_else(
+            || project_tile(p, k, size, image),
+            |label| muxy_ui_next::shortcut_badge(k, label, size),
+        )
+        .a11y_hidden();
+    #[cfg(target_os = "macos")]
+    if !wide {
+        return row().role("text").label(&p.name).child(tile);
+    }
+    tile
 }
 pub(super) fn project_tile(p: &Project, k: &Kit, size: f32, image: Option<&rune::Pixels>) -> El {
     let m = *k.ext::<Metrics>();
