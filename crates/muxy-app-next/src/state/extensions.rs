@@ -1,4 +1,5 @@
 mod runtime;
+mod store;
 pub(crate) mod surfaces;
 use super::{
     Effect, Effects, S, Win,
@@ -22,6 +23,7 @@ type ResultView = Result<Value, String>;
 
 #[derive(Default)]
 pub(crate) struct Host {
+    pub(super) store: store::Store,
     logs: Logs,
     pub(crate) views: std::collections::BTreeMap<muxy_app_core::PaneId, surfaces::Surface>,
     scripts: std::collections::HashMap<u64, runtime::Running>,
@@ -37,6 +39,19 @@ impl S {
         self.host
             .views
             .retain(|_, v| self.extensions.enabled(&v.descriptor.owner).is_some());
+        self.host.store.pictures(
+            self.extensions
+                .extensions
+                .values()
+                .filter_map(|e| {
+                    e.resource(e.manifest.marketplace.icon.as_deref()?)
+                        .ok()
+                        .map(muxy_desktop_core::extensions::pictures::Source::File)
+                })
+                .collect(),
+            muxy_desktop_core::extensions::pictures::Size::Icon,
+            out,
+        );
         self.sync_sidebar_view();
         self.sync_scripts(out);
         self.items = crate::view::rail::items(&self.extensions);
@@ -58,7 +73,7 @@ impl S {
             "path":path,"permissions":e.map(|e|&e.manifest.permissions)}))
     }
 
-    fn tail(&self, name: &str, lines: usize) -> Value {
+    pub(super) fn tail(&self, name: &str, lines: usize) -> Value {
         let log: Vec<_> = self.host.logs.tail(name).collect();
         json!(log[log.len().saturating_sub(lines)..])
     }
@@ -171,7 +186,7 @@ impl S {
             "extension.unload" if !self.extensions.is_unpacked(name)=>return Err(tr!("%@ isn't an unpacked extension. Remove marketplace extensions in Settings → Extensions.",name).to_string()),
             "extension.unload"|"remove" => {
                 self.grants()?.clear(name)?;
-                self.extensions.remove(name)?;
+                self.extensions.remove(name)?;self.host.store.updates.remove(name);self.extension_updates=self.host.store.updates.len();
             }
             _=>return Err(format!("unknown command {verb}")),
         }
@@ -182,7 +197,7 @@ impl S {
         Ok(Value::Null)
     }
 
-    fn grants(&self) -> Result<Grants, String> {
+    pub(super) fn grants(&self) -> Result<Grants, String> {
         Grants::load(&self.settings_path.with_file_name("."))
     }
 

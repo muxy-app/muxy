@@ -242,11 +242,6 @@ impl S {
     }
 }
 
-pub(super) fn route(k: &Kit, key: &str, label: std::borrow::Cow<'static, str>) -> El {
-    button(k, key, label.clone(), true).on_press(move |d: &mut Desktop, tx: &mut Tx| {
-        dispatch(d, Msg::Route(label.to_string()), tx);
-    })
-}
 impl S {
     pub(super) fn page_hits(&self, cat: Category, q: &str) -> impl Iterator<Item = (Key, Key)> {
         use muxy_core::capability::Feature;

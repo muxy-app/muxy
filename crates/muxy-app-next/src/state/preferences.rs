@@ -543,8 +543,11 @@ impl S {
         .settings_search()
         .label(translate(label))
         .placeholder(translate(label))
-        .on_change(|d, _| d.model.prune_selection())
-        .on_cancel(|d, _| d.model.preferences.filter = TextEdit::new(""))
+        .on_change(extensions::search)
+        .on_cancel(|d, tx| {
+            d.model.preferences.filter = TextEdit::new("");
+            extensions::search(d, tx);
+        })
         .build(k)
     }
     fn header(&self, k: &Kit, editable: bool) -> El {

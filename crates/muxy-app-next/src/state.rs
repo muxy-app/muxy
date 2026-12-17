@@ -375,6 +375,7 @@ fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Market => s.check_market(out),
         TimerKey::Consent(id) => s.expire_consent(id, out),
         TimerKey::Identity => s.find_identity(out),
         TimerKey::AppUpdates => s.check_updates(None, out),
@@ -446,6 +447,9 @@ fn changes_focus(msg: &Msg) -> bool {
 
 fn start(s: &mut S, out: &mut Effects) {
     s.refresh_extensions(out);
+    if !cfg!(test) && !rune::is_headless() {
+        s.check_market(out);
+    }
     if std::mem::take(&mut s.stopped_in_background) {
         s.ask(Win::Main, projects::Prompt::Background);
     }

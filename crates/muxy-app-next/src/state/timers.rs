@@ -7,6 +7,7 @@ const WAKE: WakeKey = WakeKey::new(1);
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum TimerKey {
+    Market,
     Modal(super::Win),
     Folders(super::Win),
     FolderLoading(super::Win),

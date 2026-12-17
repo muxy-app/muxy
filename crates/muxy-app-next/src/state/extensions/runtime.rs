@@ -77,7 +77,7 @@ pub(super) fn read_source(extension: &Extension, path: &str) -> Result<String, S
 }
 
 impl S {
-    pub(super) fn stop_scripts(&mut self, owner: &str) {
+    pub(in crate::state) fn stop_scripts(&mut self, owner: &str) {
         self.host.scripts.retain(|_, r| r.owner != owner);
         self.host.views.retain(|_, v| v.descriptor.owner != owner);
     }
@@ -449,7 +449,7 @@ impl S {
         }
     }
 
-    pub(super) fn emit(
+    pub(in crate::state) fn emit(
         &self,
         owner: &str,
         event: &str,

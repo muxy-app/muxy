@@ -452,3 +452,68 @@ fn extension_cli_round_trip() {
     run(&["unload", "hello"]);
     assert!(!run(&["list"]).contains("hello") && file.exists());
 }
+
+#[test]
+fn extension_store_rejects_replaced_sources_and_disables_new_permissions() {
+    use muxy_app_core::extensions::Marketplace;
+    let mut h = ready(terminal().0, &[42]);
+    let s = &mut h.desktop.model;
+    let directory = s.extensions.directory();
+    std::fs::create_dir_all(&directory).expect("registry");
+    let stage = |version: &str, permissions: Vec<&str>| {
+        let dir = tempfile::tempdir_in(&directory).expect("stage");
+        let p = dir.path().join("package");
+        std::fs::create_dir(&p).expect("package");
+        std::fs::write(
+            p.join("package.json"),
+            json!({"name":"reader","version":version,"muxy":{"permissions":permissions}})
+                .to_string(),
+        )
+        .expect("manifest");
+        dir
+    };
+    let other = Marketplace::parse("test/market").expect("marketplace");
+    s.extensions
+        .add_marketplace(other.clone())
+        .expect("additional source");
+    s.install_package(&stage("1.0.0", vec![]), "reader", &other, None)
+        .expect("install");
+    assert!(s.extensions.enabled("reader").is_none());
+    s.extensions.set_enabled("reader", true).expect("enable");
+    let old = s.extensions.extensions["reader"].clone();
+    let next = stage("1.1.0", vec!["commands:exec"]);
+    assert!(
+        s.install_package(&next, "reader", &Marketplace::official(), Some(&old))
+            .is_err()
+    );
+    assert_eq!(
+        s.extensions.enabled("reader").expect("unchanged").version,
+        "1.0.0"
+    );
+    s.install_package(&next, "reader", &other, Some(&old))
+        .expect("upgrade");
+    assert!(s.extensions.enabled("reader").is_none());
+    assert_eq!(s.extensions.source("reader"), other);
+    let stale = stage("1.2.0", vec![]);
+    assert!(
+        s.install_package(&stale, "reader", &other, Some(&old))
+            .is_err()
+    );
+    s.extensions.set_enabled("reader", true).expect("enable");
+    let current = s.extensions.extensions["reader"].clone();
+    s.install_package(&stale, "reader", &other, Some(&current))
+        .expect("fewer permissions");
+    assert_eq!(
+        s.extensions
+            .enabled("reader")
+            .expect("still enabled")
+            .version,
+        "1.2.0"
+    );
+    let mut out = vec![];
+    s.check_market(&mut out);
+    assert!(!out.is_empty());
+    out.clear();
+    s.check_market(&mut out);
+    assert!(out.is_empty());
+}
