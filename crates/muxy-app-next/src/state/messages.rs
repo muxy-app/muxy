@@ -37,6 +37,7 @@ pub(crate) enum Msg {
     Scanned(Epoch, ProjectId, Vec<super::worktrees::Child>),
     Layouts(ProjectId),
     Layout(Option<muxy_ui_next::PickerEvent>),
+    RemoteResult(Epoch, Result<String, String>),
     Remote(super::remotes::Action),
     Route(String),
     Launch(String),
@@ -147,6 +148,7 @@ pub(super) type FileJob =
 pub(super) enum Effect {
     PrepareAgent(super::preferences::agent::Request),
     Profile(polybrowser::ProfileId, bool),
+    Remote(Epoch, String),
     Manage(super::remotes::Job),
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),

@@ -384,15 +384,7 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) 
     let (active, update) = s.server_controls(id);
     if let Some(v) = s.server_version(id) {
         body.push_child(line(&tr!("Muxy %@", v), k.c.text_muted));
-        if update && let Some(remote) = s.settings.server(id) {
-            let note = if remote.paired.is_some() {
-                tr!(
-                    "Muxy %@ there is older than this app. Update Muxy on that computer.",
-                    v
-                )
-            } else {
-                tr!("Muxy %@ there is older than this app.", v)
-            };
+        if let Some(note) = s.update_note(id) {
             body.push_child(line(&note, k.c.warning.icon));
         }
     }
@@ -456,7 +448,7 @@ fn server_actions(
                 "update-project-server",
                 tr!("Update Muxy…"),
                 ready,
-                |_| Msg::Route(tr!("Update Muxy…").into_owned()),
+                |id| Msg::Remote(crate::state::remotes::Action::Offer(id)),
             ));
         }
         buttons.push_child(action(

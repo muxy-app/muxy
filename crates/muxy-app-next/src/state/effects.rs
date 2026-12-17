@@ -29,6 +29,7 @@ pub(crate) struct Runner {
     pub(super) workers: Workers,
     pub(super) passwords: Passwords,
     pub(super) proxy: Option<ProxyCommand>,
+    ssh: BTreeMap<ServerId, (muxy_client::SshTarget, Option<muxy_client::SshTarget>)>,
     senders: BTreeMap<ServerId, Worker>,
     pub(crate) handle: Option<AppHandle<Desktop>>,
     pub(crate) timers: Timers,
@@ -75,6 +76,7 @@ impl Runner {
             workers,
             proxy,
             passwords: Passwords::new(socket),
+            ssh: BTreeMap::new(),
             senders: BTreeMap::from([(ServerId::local(), work)]),
             handle: None,
             timers: Timers::default(),
@@ -122,6 +124,10 @@ impl Runner {
 
     fn start(&mut self, epoch: Epoch, entry: &ServerEntry) -> io::Result<()> {
         let target = self.target(entry)?;
+        self.ssh.remove(&entry.id);
+        if let Target::Ssh(ssh) = &target {
+            self.ssh.insert(entry.id, (ssh.clone(), None));
+        }
         let worker = self.workers.start(entry.id, target)?;
         if let Some(old) = self.senders.insert(entry.id, worker) {
             let _ = old.send((epoch.generation, Work::Stop));
@@ -174,6 +180,25 @@ impl Runner {
         }
     }
 
+    fn worker_command(&mut self, epoch: Epoch, work: Box<Work>) -> Option<Msg> {
+        let work = match (*work, &self.proxy) {
+            (Work::ConnectWithSsh(ssh), Some(proxy)) => {
+                Work::ConnectWithSsh(Box::new(ssh.with_proxy(proxy.clone())))
+            }
+            (work, _) => work,
+        };
+        if let Some((_, active)) = self.ssh.get_mut(&epoch.server) {
+            match &work {
+                Work::ConnectWithSsh(target) => *active = Some(*target.clone()),
+                Work::Connect => *active = None,
+                Work::Stop => {
+                    self.ssh.remove(&epoch.server);
+                }
+                _ => {}
+            }
+        }
+        self.send(epoch, Box::new(work), None)
+    }
     fn send(
         &self,
         epoch: Epoch,
@@ -183,13 +208,7 @@ impl Runner {
         let Some(worker) = self.senders.get(&epoch.server) else {
             return Some(Msg::SendFailed(epoch, work, startup));
         };
-        let work = match (*work, &self.proxy) {
-            (Work::ConnectWithSsh(ssh), Some(proxy)) => {
-                Work::ConnectWithSsh(Box::new(ssh.with_proxy(proxy.clone())))
-            }
-            (work, _) => work,
-        };
-        if let Err(std::sync::mpsc::SendError((_, work))) = worker.send((epoch.generation, work)) {
+        if let Err(std::sync::mpsc::SendError((_, work))) = worker.send((epoch.generation, *work)) {
             return Some(Msg::SendFailed(epoch, Box::new(work), startup));
         }
         None
@@ -361,9 +380,21 @@ impl Runner {
         }))
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "One dispatch table for desktop effects"
+    )]
     fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
         let prefs = || self.state_path.with_file_name("settings.toml");
         match effect {
+            Effect::Remote(epoch, cmd) => {
+                let (configured, active) = self.ssh.get(&epoch.server)?;
+                let target = active.as_ref().unwrap_or(configured).clone();
+                let run = self.workers.run();
+                return self.background(Box::new(move || {
+                    Msg::RemoteResult(epoch, run(&target, &cmd, None))
+                }));
+            }
             Effect::Manage(job) => return self.manage(model, job),
             Effect::StartWorker(epoch, entry) => {
                 let result = self
@@ -376,7 +407,7 @@ impl Runner {
                 let input = Work::Input(channel, format!("{command}\r").into_bytes());
                 return self.send(epoch, Box::new(input), Some((pane, command)));
             }
-            Effect::Send(epoch, work) => return self.send(epoch, work, None),
+            Effect::Send(epoch, work) => return self.worker_command(epoch, work),
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),

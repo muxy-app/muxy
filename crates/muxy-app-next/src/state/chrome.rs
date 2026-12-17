@@ -321,7 +321,12 @@ impl S {
         (
             self.quitting == super::Quitting::Idle
                 && (server.worker_available || server.password_needed),
-            server.available_version.is_some(),
+            !server.installing
+                && server.ready()
+                && server
+                    .outdated
+                    .as_ref()
+                    .is_some_and(muxy_desktop_core::remote_servers::Outdated::updatable),
         )
     }
 

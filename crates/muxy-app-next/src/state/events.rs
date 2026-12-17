@@ -10,6 +10,10 @@ use super::pane_runtime::copy;
 use super::{Effect, Effects, Epoch, S, Screen, Then};
 
 impl S {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Dispatch worker replies after checking their connection generation"
+    )]
     pub(super) fn receive(&mut self, epoch: Epoch, update: Update, out: &mut Effects) {
         let id = epoch.server;
         let Some(server) = self.server(epoch) else {
@@ -24,6 +28,9 @@ impl S {
             Update::ServerInfo(info, features) => {
                 server.info = Some(info);
                 server.features = features;
+                if server.ready() {
+                    self.check_remote(epoch, out);
+                }
             }
             Update::Connected(sessions) => self.connected(epoch, sessions, out),
             Update::ConnectFailed(error, reason) => {
@@ -44,6 +51,15 @@ impl S {
                         self.fail(self.server_message(id, &msg), out);
                     }
                 }
+            }
+            Update::RestartedIfIdle(Ok(true)) if !id.is_local() && server.ready() => {
+                server.restarted_for = server
+                    .outdated
+                    .as_ref()
+                    .and_then(muxy_desktop_core::remote_servers::Outdated::waiting)
+                    .map(String::from);
+                self.disconnect(id, out);
+                self.connect(id, Work::Connect, out);
             }
             Update::Git { request, result } if server.ready() => {
                 self.git_reply(epoch, request, result, out);
@@ -202,6 +218,7 @@ impl S {
             ClientEvent::SessionEnded { session, reason } => {
                 server.progress.remove(&session);
                 server.forget_activity(session);
+                self.restart_if_idle(id, out);
                 if reason != ExitReason::ServerStopped {
                     self.ended(id, session, out);
                 }

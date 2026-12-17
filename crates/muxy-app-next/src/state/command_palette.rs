@@ -178,6 +178,8 @@ impl Page {
                 match key {
                     "new-tab" => Msg::Tab(Win::Main, TabCmd::Home(id, None)),
                     "add-project" => Msg::Sidebar(Action::Folder(id)),
+                    "install" | "update" => Msg::Remote(super::remotes::Action::Offer(id)),
+                    "copy-command" => Msg::Remote(super::remotes::Action::CopyCommand),
                     "edit" => Msg::Remote(super::remotes::Action::Edit(Some(id))),
                     "connect" => Msg::Server(ServerCmd::Connect(id)),
                     "reconnect" => Msg::Server(ServerCmd::Reconnect(id)),
@@ -310,6 +312,20 @@ fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
         rows.push(PickerRow::new("disconnect", tr!("Disconnect")));
     }
     rows.push(PickerRow::new("edit", tr!("Edit…")));
+    if s.server_controls(id).1 {
+        rows.push(PickerRow::new("update", tr!("Update Muxy…")));
+    }
+    if muxy_desktop_core::remote_servers::released_version().is_some() {
+        match s.server_failure(id) {
+            Some(muxy_client::RemoteReason::NotInstalled) => {
+                rows.push(PickerRow::new("install", tr!("Install Muxy…")));
+            }
+            Some(muxy_client::RemoteReason::Incompatible) => {
+                rows.push(PickerRow::new("copy-command", tr!("Copy Update Command")));
+            }
+            _ => {}
+        }
+    }
     rows.push(PickerRow::new("remove", tr!("Remove…")));
     rows
 }

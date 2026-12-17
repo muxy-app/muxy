@@ -62,6 +62,14 @@ impl S {
         self.disconnect(id, effects);
         self.server_problem(id, error, effects);
         self.schedule_retry(id, reason, effects);
+        if reason == Some(RemoteReason::Incompatible)
+            && let Some(e) = self.settings.server(id).filter(|e| e.paired.is_none())
+            && let Some(s) = self.servers.get_mut(&id)
+        {
+            use muxy_desktop_core::remote_servers as ssh;
+            s.error = Some(ssh::incompatible_guidance(&e.name, None));
+            effects.push(Effect::Remote(s.epoch(id), ssh::VERSION_COMMAND.into()));
+        }
         if id.is_local() {
             self.resume_folders(effects);
         }

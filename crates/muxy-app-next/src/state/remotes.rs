@@ -1,4 +1,5 @@
 mod form;
+mod updates;
 use super::{
     Effect, Effects, Msg, Quitting, Runner, S, ServerId, TimerKey, Win, WindowUi,
     messages::ServerCmd,
@@ -19,6 +20,9 @@ use muxy_ui_next::Dialog;
 use rune::{TextEdit, Tx};
 pub(crate) enum Action {
     Manage,
+    Offer(ServerId),
+    Install(super::Epoch),
+    CopyCommand,
     Edit(Option<ServerId>),
     Cancel,
     Changed(usize),
@@ -56,6 +60,10 @@ fn same_target(a: &ServerEntry, b: &ServerEntry) -> bool {
         && a.paired == b.paired
 }
 impl S {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Dispatch server actions after checking platform and quit state"
+    )]
     pub(super) fn remote_action(&mut self, a: Action, out: &mut Effects) {
         if !self.capabilities.supports(SshRemotes) || self.quitting != Quitting::Idle {
             return;
@@ -63,6 +71,17 @@ impl S {
         let ui = self.windows.entry(Win::Main).or_default();
         let form = ui.server_form.as_deref_mut();
         match a {
+            Action::Offer(id) => self.remote_install(id, false, out),
+            Action::Install(epoch) => {
+                if self.server(epoch).is_some() {
+                    self.remote_install(epoch.server, true, out);
+                }
+            }
+            Action::CopyCommand => {
+                if let Some(v) = ssh::released_version() {
+                    out.push(Effect::Copy(ssh::update_command(v)));
+                }
+            }
             Action::Manage => {
                 self.open_settings(Some(muxy_core::shortcuts::ShortcutId::ShowServers), out);
             }

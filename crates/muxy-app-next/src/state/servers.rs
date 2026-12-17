@@ -19,6 +19,10 @@ enum ConnectionState {
 }
 
 #[derive(Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent worker, credentials, stop and install state"
+)]
 pub(super) struct Server {
     pub generation: u64,
     connection: ConnectionState,
@@ -29,7 +33,10 @@ pub(super) struct Server {
     pub stopping: bool,
     pub password_needed: bool,
     pub failure: Option<muxy_client::RemoteReason>,
-    pub available_version: Option<String>,
+    pub outdated: Option<muxy_desktop_core::remote_servers::Outdated>,
+    pub restarted_for: Option<String>,
+    pub installing: bool,
+
     pub retry: Retry,
     pub restarting: Option<u64>,
     pub catalog: Catalog,
@@ -163,6 +170,9 @@ impl S {
         server.retry.held = false;
         server.generation = generation;
         server.connection = ConnectionState::Connecting;
+
+        server.failure = None;
+        server.error = None;
         server.restarting = None;
         server.moving.clear();
         server.discarding.clear();
@@ -262,6 +272,8 @@ impl S {
         server.read_activity(id, out);
         if id.is_local() {
             self.read_phone(out);
+        } else {
+            self.check_remote(epoch, out);
         }
         if id.is_local() && self.state.settings_tab().is_some() {
             self.preference("server", String::new(), out);
@@ -344,7 +356,8 @@ impl S {
         server.references = None;
         server.sessions_revision = 0;
         server.info = None;
-        server.available_version = None;
+        server.outdated = None;
+        server.installing = false;
         server.features.clear();
         for (&pane, runtime) in &mut self.pane_runtime {
             if self.state.pane_server(pane) == Some(id) {

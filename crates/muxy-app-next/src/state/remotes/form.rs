@@ -172,6 +172,10 @@ impl Form {
         }
         Popover::field(k, label, input)
     }
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep the related form fields together"
+    )]
     fn body(&self, k: &Kit, title: &str) -> El {
         let m = k.ext::<Metrics>();
 

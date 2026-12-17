@@ -110,3 +110,38 @@ fn adding_a_custom_target_from_the_tour_connects_once_and_returns_to_the_tour() 
     );
     assert!(h.rt.active_key_context().has_tag("Onboarding"));
 }
+
+#[test]
+fn an_installed_upgrade_waits_for_idle_and_does_not_restart_twice() {
+    use muxy_desktop_core::remote_servers::Outdated;
+    let (mut h, id, _) = remote_project();
+    let check = |h: &mut Harness| {
+        let s = h.desktop.model.servers.get_mut(&id).expect("remote");
+        s.outdated = Some(Outdated {
+            running: "2.0.0".into(),
+            installed: None,
+        });
+        let epoch = s.epoch(id);
+        h.send(Msg::RemoteResult(
+            epoch,
+            Ok("/opt/bin/muxy\n.muxy/current/muxy\nmuxy 2.1.0".into()),
+        ));
+    };
+    check(&mut h);
+    assert!(h.sent(id).any(|w| matches!(w, Work::RestartIfIdle)));
+    h.emit(id, Update::RestartedIfIdle(Ok(false)));
+    assert!(h.desktop.model.servers[&id].ready());
+    h.event(
+        id,
+        ClientEvent::SessionEnded {
+            session: session(9),
+            reason: Exited(0),
+        },
+    );
+    assert!(h.sent(id).any(|w| matches!(w, Work::RestartIfIdle)));
+    h.emit(id, Update::RestartedIfIdle(Ok(true)));
+    assert!(h.sent(id).any(|w| matches!(w, Work::Connect)));
+    h.emit(id, Update::Connected(vec![]));
+    check(&mut h);
+    assert!(!h.sent(id).any(|w| matches!(w, Work::RestartIfIdle)));
+}

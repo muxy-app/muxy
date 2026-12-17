@@ -355,13 +355,13 @@ impl Actions<'_> {
             let released = !cfg!(debug_assertions) && env!("CARGO_PKG_VERSION") != "2.0.0-beta-0";
             let failure = s.server_failure(id);
             if released && failure == Some(NotInstalled) {
-                rows.push(Item(self.route(tr!("Install Muxy…"))));
+                rows.push(self.row(tr!("Install Muxy…"), Msg::Remote(Remote::Offer(id))));
             }
             if update && !paired {
-                rows.push(Item(self.route(tr!("Update Muxy…"))));
+                rows.push(self.row(tr!("Update Muxy…"), Msg::Remote(Remote::Offer(id))));
             }
             if released && failure == Some(Incompatible) {
-                rows.push(Item(self.route(tr!("Copy Update Command"))));
+                rows.push(self.row(tr!("Copy Update Command"), Msg::Remote(Remote::CopyCommand)));
             }
             rows.extend([Separator, Item(self.route(tr!("Remove…")))]);
         }

@@ -465,6 +465,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Git(change) => (change.0)(s, out),
         Msg::Offer(reply) => s.offer_reply(reply, out),
         Msg::Tour(action) => s.tour_action(action, out),
+        Msg::RemoteResult(epoch, r) => s.remote_result(epoch, r, out),
         Msg::Remote(action) => s.remote_action(action, out),
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(&app), out),
