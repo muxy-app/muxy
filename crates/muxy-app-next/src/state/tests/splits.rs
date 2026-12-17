@@ -541,3 +541,28 @@ fn terminal_menu_routes_clipboard_to_the_clicked_split_and_respects_mouse_report
     h.frame(Duration::from_millis(350));
     h.rt.update(move |_, tx| assert_eq!(tx.focused(), Some(format!("pane-{left}").as_str())));
 }
+
+#[test]
+fn new_tab_works_without_a_click_in_an_empty_project() {
+    let (mut h, _) = home();
+    h.identify(vec![]);
+    let mut empty = h.focused_window();
+    empty.rt.update(|_, tx| assert!(tx.focused().is_some()));
+    key(&mut empty, Id::NewTab, Key::Command('t'));
+    assert_eq!(empty.current().tabs.len(), 1);
+}
+
+#[test]
+fn shortcuts_reach_the_surviving_pane_after_close_confirmation() {
+    let (mut h, left, right) = attached_split();
+    h.session(Close(right));
+    h.check_running();
+    let mut h = h.focused_window();
+    h.press(Key::Enter.into());
+    h.frame(Duration::from_millis(400));
+    h.frames(2);
+    assert_eq!(h.model().visible_panes(), [left]);
+    assert!(h.context("TerminalPane"));
+    key(&mut h, Id::NewTab, Key::Command('t'));
+    assert_eq!(h.current().tabs.len(), 2);
+}

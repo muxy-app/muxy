@@ -583,6 +583,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
         }
         if let Effect::Focus(win, id) = effect
             && win == Win::key(tx.window_key())
+            && d.model.active(win) == Some(id)
         {
             tx.focus(format!("pane-{id}"), false);
         }

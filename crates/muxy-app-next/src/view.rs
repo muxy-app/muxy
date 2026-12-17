@@ -304,7 +304,8 @@ fn workspace(d: &Desktop, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<De
     let button = action(Id::NewTab, tr!("New Tab"), true, || {
         Msg::Tab(Win::Main, TabCmd::New)
     })
-    .key("empty-new-tab");
+    .key("empty-new-tab")
+    .on_mount_any(|tx| tx.focus("empty-new-tab", false));
     ContentState::workspace(
         k,
         tr!("No tabs in %@", &project.name),
