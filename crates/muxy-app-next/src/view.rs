@@ -143,6 +143,9 @@ fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Des
             d.model.windows.entry(win).or_default().popup = None;
         });
     }
+    if s.active(win).is_some_and(|p| s.state.is_settings_pane(p)) {
+        s.setting_popup(k, stack);
+    }
     ui.palette_dialog(s, win, k, stack);
     ui.native_dialog(win, k, stack);
     ui.git_dialog(s, win, k, stack);

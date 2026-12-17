@@ -11,7 +11,9 @@ use muxy_ui_next::{
     theme::{Colors, Metrics},
 };
 use rune::{Cx, El, TextEdit, Tx, col, row, text};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+mod bindings;
+mod fields;
 
 #[path = "../../../muxy-app/src/views/settings/catalog.rs"]
 mod catalog;
@@ -76,6 +78,15 @@ pub(super) struct Session {
     expanded: HashSet<Category>,
     search: TextEdit,
     compact: bool,
+    popup: Option<Key>,
+    choices: muxy_ui_next::PickerState,
+    font: Option<super::font_picker::FontPicker<Key>>,
+    numbers: HashMap<Key, muxy_ui_next::NumberFieldState>,
+    dirty: HashSet<Key>,
+    edits: HashMap<Key, TextEdit>,
+    errors: HashMap<Key, String>,
+    drag: Option<(Key, String)>,
+    pub(super) preview: Option<Box<muxy_app_core::settings::TerminalSettings>>,
 }
 
 impl Session {
@@ -140,12 +151,12 @@ impl S {
         if let Some(page) = page {
             self.preferences.show(page, None);
         }
-        let pane = self
+        let target = self
             .state
             .panes()
             .find(|p| self.state.is_settings_pane(p.pane.id))
             .map(|p| p.pane.id);
-        self.enter(pane);
+        self.enter(target);
         self.project_saved(previous, None, out);
         out.push(Effect::Activate(self.foreground));
     }
@@ -163,10 +174,19 @@ impl S {
             .w_full()
             .h_full()
             .on_layout(move |d: &mut Desktop, [_, _, w, _]| {
-                d.model.preferences.compact = w < m.settings_compact()
+                d.model.preferences.compact = w < m.settings_compact();
             })
             .child(self.navigation(k))
-            .child(self.results(k));
+            .child(
+                self.results(
+                    k,
+                    &muxy_ui_next::theme::ColorScheme::named(
+                        self.theme(win, cx.system_dark()),
+                        cx.system_dark(),
+                    )
+                    .kit(m.times(1.15)),
+                ),
+            );
         host.fill(k.c.bg_base)
             .key_context("SettingsTab")
             .focusable(true)
@@ -200,7 +220,7 @@ impl S {
             .child(view)
     }
 
-    fn navigation(&self, k: &Kit) -> El {
+    fn categories(&self, k: &Kit) -> El {
         let m = *k.ext::<Metrics>();
         let form = &self.preferences;
         let compact = form.compact;
@@ -241,7 +261,7 @@ impl S {
                     k.c.text_muted
                 }))
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    d.model.preferences.select(cat, None, tx)
+                    d.model.preferences.select(cat, None, tx);
                 });
             if active {
                 item = item.fill(k.ext::<Colors>().surface);
@@ -273,7 +293,7 @@ impl S {
                             k.c.text_muted
                         }))
                         .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                            d.model.preferences.select(cat, Some(section), tx)
+                            d.model.preferences.select(cat, Some(section), tx);
                         });
                     if selected {
                         sub = sub.fill(k.ext::<Colors>().accent_soft);
@@ -282,6 +302,13 @@ impl S {
                 }
             }
         }
+        list
+    }
+    fn navigation(&self, k: &Kit) -> El {
+        let form = &self.preferences;
+        let compact = form.compact;
+        let m = k.ext::<Metrics>();
+        let list = self.categories(k);
         let search = TextInput::new(SEARCH, &form.search, |d: &mut Desktop| {
             &mut d.model.preferences.search
         })
@@ -291,13 +318,14 @@ impl S {
         .placeholder(tr!("Search settings…"))
         .on_change(|_, tx| tx.scroll_to_instant(BODY, 0., 0.))
         .on_submit(|d, tx| {
-            let f = &mut d.model.preferences;
-            if let Some(s) = Category::ALL
-                .iter()
-                .flat_map(|cat| cat.items())
-                .find(|s| f.matches(s))
+            let f = &d.model.preferences;
+            if !f.search.text.trim().is_empty()
+                && let Some(s) = Category::ALL
+                    .iter()
+                    .flat_map(|cat| cat.items())
+                    .find(|s| f.matches(s) && d.model.applicable(s.id))
             {
-                f.select(s.category, Some(s.section), tx);
+                d.model.preferences.select(s.category, Some(s.section), tx);
                 tx.scroll_into_view(s.id);
                 tx.focus(s.id, true);
             }
@@ -323,7 +351,7 @@ impl S {
             .child(
                 col()
                     .key("settings-categories")
-                    .scroll(Default::default())
+                    .scroll(rune::ScrollSpec::default())
                     .min_h(0.)
                     .grow(1.)
                     .child(list),
@@ -338,13 +366,16 @@ impl S {
             )
     }
 
-    fn results(&self, k: &Kit) -> El {
+    fn results(&self, k: &Kit, controls: &Kit) -> El {
         let m = *k.ext::<Metrics>();
         let f = &self.preferences;
         let mut body = col().w_full();
         let mut count = 0;
         for &cat in Category::ALL {
-            let entries: Vec<_> = cat.items().filter(|s| f.matches(s)).collect();
+            let entries: Vec<_> = cat
+                .items()
+                .filter(|s| f.matches(s) && self.applicable(s.id))
+                .collect();
             if entries.is_empty() && (!f.search.text.trim().is_empty() || f.category != cat) {
                 continue;
             }
@@ -364,14 +395,7 @@ impl S {
             for chunk in entries.chunk_by(|x, y| x.section == y.section) {
                 let mut rows = col().w_full();
                 for &s in chunk {
-                    let name = translate(catalog::control_label(s.id).unwrap_or(s.label));
-                    rows.push_child(
-                        text(name)
-                            .key(s.id)
-                            .font(m.headline())
-                            .py(m.space_22())
-                            .color(k.c.text_base),
-                    );
+                    rows.push_child(self.field(s, k, controls));
                 }
                 body.push_child(section(k, &translate(chunk[0].section), rows));
             }
@@ -397,25 +421,20 @@ impl S {
             );
         }
         let bar = self.header(k, editable);
-        col()
-            .grow(1.)
-            .min_w(0.)
-            .h_full()
-            .px(if f.compact {
-                m.space_20()
-            } else {
-                m.space_32()
-            })
-            .child(bar)
-            .child(
-                col()
-                    .key(BODY)
-                    .grow(1.)
-                    .min_h(0.)
-                    .scroll(Default::default())
-                    .scroll_bar_styled(settings_scrollbar(k))
-                    .child(body),
-            )
+        let pad = if f.compact {
+            m.space_20()
+        } else {
+            m.space_32()
+        };
+        col().grow(1.).min_w(0.).h_full().child(bar.mx(pad)).child(
+            col()
+                .key(BODY)
+                .grow(1.)
+                .min_h(0.)
+                .scroll(rune::ScrollSpec::default())
+                .child(body.px(pad))
+                .scroll_bar_styled(settings_scrollbar(k)),
+        )
     }
 
     fn header(&self, k: &Kit, editable: bool) -> El {
@@ -487,5 +506,47 @@ impl S {
             );
         }
         bar
+    }
+}
+
+impl Session {
+    pub(super) fn flush(&mut self, out: &mut Effects) {
+        for id in self.dirty.drain() {
+            out.push(Effect::Preference(id, self.edits[id].text.clone()));
+        }
+        if let Some((id, v)) = self.drag.take() {
+            out.push(Effect::Preference(id, v));
+        }
+    }
+}
+impl S {
+    pub(super) fn save_setting(path: &std::path::Path, id: Key, v: &str) -> Msg {
+        let result = bindings::write(path, id, v)
+            .map_err(|e| e.to_string())
+            .and_then(|()| super::socket::load(path));
+        Msg::PreferenceSaved(id, result)
+    }
+
+    pub(super) fn saved_setting(
+        &mut self,
+        id: Key,
+        result: super::socket::Reload,
+        out: &mut Effects,
+    ) {
+        if let Some(t) = self.preferences.preview.take() {
+            self.terminal = *t;
+        }
+        match result {
+            Ok(loaded) => {
+                self.preferences.edits.remove(id);
+                self.preferences.errors.remove(id);
+                self.reloaded(None, Ok(loaded), out);
+            }
+            Err(error) => {
+                self.preferences.errors.insert(id, error.clone());
+                self.fail(error, out);
+                out.push(Effect::RefreshBindings);
+            }
+        }
     }
 }

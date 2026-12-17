@@ -406,6 +406,7 @@ impl Runner {
             #[cfg(target_os = "macos")]
             Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
             Effect::Reply(incoming, reply) => incoming.reply(reply),
+            Effect::Preference(id, v) => return Some(S::save_setting(&self.state_path, id, &v)),
             Effect::ReloadTerminal => return reload_terminal(&self.state_path, model),
             Effect::Reload(call) => {
                 return Some(Msg::Reloaded(call, super::socket::load(&self.state_path)));

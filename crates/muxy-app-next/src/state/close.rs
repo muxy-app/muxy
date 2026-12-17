@@ -89,6 +89,7 @@ impl S {
         if self.quitting != Quitting::Idle {
             return;
         }
+        self.preferences.flush(out);
         let local = ServerId::local();
         if all {
             let server = &self.servers[&local];

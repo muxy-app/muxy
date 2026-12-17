@@ -84,15 +84,7 @@ impl S {
                 }
                 Some(Id::ShowTip) => self.show_tip(out),
                 Some(Id::NewBrowserTab) => {
-                    if let Some(id) = self.state.current_project_id() {
-                        let b = &self.settings.browser;
-                        let profile =
-                            (!b.default_profile.is_empty()).then(|| b.default_profile.clone());
-                        let pane = muxy_app_core::browser::BrowserPane::new(b.home_url(), profile);
-                        super::transact(out, super::Then::Changed, move |s| {
-                            s.open_browser(id, pane, true).map(drop)
-                        });
-                    }
+                    self.browser_tab(out);
                 }
                 Some(Id::NewWorktree) => {
                     if let Some(id) = self.current_parent() {
@@ -153,7 +145,7 @@ impl S {
                     | Id::ManageExtensions,
                 ) => self.open_settings(command.shortcut, out),
                 Some(Id::ShowWelcomeTour | Id::CreateExtension | Id::CheckForUpdates) => {
-                    out.push(Msg::Route(command.title().into_owned()).dispatch())
+                    out.push(Msg::Route(command.title().into_owned()).dispatch());
                 }
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
@@ -162,6 +154,17 @@ impl S {
             }
         }
         Changed::None
+    }
+
+    fn browser_tab(&self, out: &mut Effects) {
+        if let Some(id) = self.state.current_project_id() {
+            let b = &self.settings.browser;
+            let profile = (!b.default_profile.is_empty()).then(|| b.default_profile.clone());
+            let pane = muxy_app_core::browser::BrowserPane::new(b.home_url(), profile);
+            super::transact(out, super::Then::Changed, move |s| {
+                s.open_browser(id, pane, true).map(drop)
+            });
+        }
     }
 
     pub(super) fn custom_command_project(&self) -> Option<muxy_app_core::ProjectId> {

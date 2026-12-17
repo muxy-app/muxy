@@ -15,10 +15,6 @@ pub(crate) mod effects;
 mod events;
 pub(crate) mod find;
 pub(crate) mod floating;
-#[allow(
-    dead_code,
-    reason = "The settings fields in P11a supply the destination slot"
-)]
 pub(crate) mod font_picker;
 mod git;
 mod images;
@@ -217,7 +213,7 @@ impl S {
             agents: agents::Agents::new(),
             sidebar: sidebar::Sidebar::default(),
             capabilities: crate::commands::backends(),
-            preferences: Default::default(),
+            preferences: preferences::Session::default(),
             terminal: boot.terminal,
             frame_time: 0.0,
             system_dark: None,
@@ -462,6 +458,8 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             s.fail(tr!("Could not open project: %@", error), out);
         }
         Msg::Request(incoming) => s.request(incoming, out),
+        Msg::Preference(id, value) => out.push(Effect::Preference(id, value)),
+        Msg::PreferenceSaved(id, result) => s.saved_setting(id, result, out),
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),
         Msg::Open(link, folders) => s.opened(link, folders, out),
         Msg::Worktree(win, id, action) => s.worktree_action(win, id, action, out),
@@ -549,14 +547,20 @@ fn store_failed(s: &mut S, then: Then, error: &str, out: &mut Effects) {
     s.fail(tr!("Could not save tabs: %@", error), out);
 }
 
+impl S {
+    fn retire_alias(&mut self, then: &Then, out: &mut Effects) {
+        if let Then::Catalog(epoch, _, Some(alias)) = then {
+            self.retire(*alias, out);
+            self.forget_listings(epoch.server);
+        }
+    }
+}
+
 fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Changed {
     if matches!(then, Then::SaveOnly) {
         return Changed::None;
     }
-    if let Then::Catalog(epoch, _, Some(alias)) = then {
-        s.retire(alias, out);
-        s.forget_listings(epoch.server);
-    }
+    s.retire_alias(&then, out);
     let previous = std::mem::replace(&mut s.state, candidate);
     if !matches!(then, Then::Attach(..) | Then::Bound(..)) {
         s.layout_transition(&previous, out);
@@ -577,9 +581,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             s.sync_visible(out);
             out.push(Effect::shown(incoming, pane));
         }
-        Then::Settings(page) => {
-            s.opened_settings(page, &previous, out);
-        }
+        Then::Settings(page) => s.opened_settings(page, &previous, out),
         Then::Changed => s.sync_visible(out),
         Then::Moved(moves, pane) => {
             s.enter(pane);

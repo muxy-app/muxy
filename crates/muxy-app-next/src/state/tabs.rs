@@ -201,6 +201,13 @@ impl S {
     }
 
     pub(super) fn layout_transition(&mut self, previous: &AppState, out: &mut Effects) {
+        if previous.settings_tab().is_some() && self.state.settings_tab().is_none() {
+            self.preferences.flush(out);
+            if let Some(t) = self.preferences.preview.take() {
+                self.terminal = *t;
+            }
+            self.preferences = super::preferences::Session::default();
+        }
         let tab = self.main_tab();
         let old = tab.and_then(|t| {
             previous
