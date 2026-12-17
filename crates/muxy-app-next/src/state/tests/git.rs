@@ -139,6 +139,14 @@ fn creating_from_a_child_targets_the_parent_and_uses_the_edited_branch() {
     h.project(ProjectCmd::Select(catalog.projects[1].id));
     let mut h = pickers::show(h);
     chrome::command(&mut h, Id::NewWorktree);
+    let controls = h.rt.accessibility_tree();
+    let (_, picker) = controls
+        .nodes
+        .iter()
+        .find(|(_, n)| n.author_id() == Some("choose-branch"))
+        .expect("branch picker");
+    assert_eq!(picker.value(), Some("HEAD"));
+    assert!(picker.supports_action(rune::rune_a11y::Action::Click));
     h.rt.paste("build");
     input::tap(&mut h, rune::Key::Tab, rune::Mods::NONE);
     h.rt.paste("-topic");

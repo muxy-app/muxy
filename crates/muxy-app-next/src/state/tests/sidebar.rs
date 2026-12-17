@@ -196,6 +196,44 @@ fn filter_holds_peek_and_supports_multiple_changes_without_dismissing() {
 }
 
 #[test]
+fn accessible_project_actions_open_the_target_without_selecting_it() {
+    use rune::rune_a11y::Action as Accessible;
+    let (state, first, ..) = two_projects();
+    let selected = state.current_project_id();
+    let name = state.project(first).expect("project").name.clone();
+    let mut h = show(stub_boot(state), false, true);
+    let actions = muxy_core::tr!("Actions for %@", &name);
+    assert!(
+        h.rt.accessibility_action_by_role("button", &actions, Accessible::Click, None)
+            .expect("actions")
+    );
+    wait(&mut h, 350);
+    assert!(h.rt.state.model.sidebar.menu.is_open());
+    assert_eq!(h.rt.state.model.state.current_project_id(), selected);
+    let count =
+        h.rt.state
+            .model
+            .state
+            .project(first)
+            .expect("target")
+            .tabs
+            .len();
+    assert!(h.rt.accessibility_action("new-terminal", Accessible::Click, None));
+    wait(&mut h, 100);
+    assert_eq!(h.rt.state.model.state.current_project_id(), Some(first));
+    assert_eq!(
+        h.rt.state
+            .model
+            .state
+            .project(first)
+            .expect("target")
+            .tabs
+            .len(),
+        count + 1
+    );
+}
+
+#[test]
 fn drag_moves_a_project_without_selecting_it_and_context_targets_its_own_row() {
     let (state, first, second, _, _) = two_projects();
     let selected = state.current_project_id();

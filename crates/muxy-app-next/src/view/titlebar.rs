@@ -240,7 +240,7 @@ fn buttons(s: &S, k: &Kit, width: f32, stack: &mut OverlayStack<Desktop>) -> El 
                     k,
                     Id::ApplyLayout,
                     Icon::LayoutSplit,
-                    tr!("Apply Layout…"),
+                    tr!("Apply Layout"),
                 )
                 .key("project-layouts-button"),
             );

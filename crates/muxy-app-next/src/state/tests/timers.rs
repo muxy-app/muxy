@@ -101,6 +101,18 @@ fn replacing_a_notice_restarts_only_its_deadline_and_dismissal_is_message_specif
     problems.set_error(Some("could not save\ndisk full".into()));
     problems.notice = Some(("first".into(), None));
     h.frame(Duration::ZERO);
+    use rune::rune_a11y::{Live, Role};
+    let tree = h.rt.accessibility_tree();
+    for (role, level, title) in [
+        (Role::Alert, Live::Assertive, "could not save"),
+        (Role::Status, Live::Polite, "first"),
+    ] {
+        assert!(
+            tree.nodes.iter().any(|(_, n)| n.role() == role
+                && n.live() == Some(level)
+                && n.label() == Some(title))
+        );
+    }
     let toast = |h: &crate::test_support::Headless, key| {
         h.rt.state
             .model

@@ -233,6 +233,7 @@ pub(super) struct Form {
     branch: [String; 2],
     commands: Vec<WorktreeHook>,
     setup: bool,
+    loading: bool,
     error: String,
     provider: Option<(Action, String)>,
     installed: Vec<Provider>,
@@ -307,7 +308,7 @@ impl Form {
         let i = usize::from(self.existing);
         let name = input(0, &tr!("Name"));
         let mut body = col().w_full().gap(gap).child(name);
-        let modes = [tr!("New branch"), tr!("Existing branch")];
+        let modes = [tr!("Create new branch"), tr!("Use existing branch")];
         body.push_child(segments(tr!("Branch"), &modes, i, |f, i| {
             f.existing = i == 1;
         }));
@@ -317,14 +318,18 @@ impl Form {
         let label = [tr!("Base branch"), tr!("Branch")];
         let button = Button::new(ButtonKind::Secondary, &self.branch[i])
             .icon(muxy_ui_next::Icon::ChevronDown);
-        let trigger = button.build(k).key("choose-branch");
+        let trigger = button
+            .build(k)
+            .key("choose-branch")
+            .label(label[i].as_ref())
+            .a11y_value(&self.branch[i]);
         let chooser = trigger.on_press(move |d: &mut Desktop, tx: &mut Tx| {
             let f = form(d, win);
             let choices = f.branches.iter().filter(|b| !f.existing || !b.checked_out);
             let rows = choices.map(|b| PickerRow::new(&b.name, &b.name)).collect();
             f.choose(rows, tx);
         });
-        body.push_child(Field::new(&label[i]).build(k, chooser));
+        body.push_child(Field::new(&label[i]).build(k, chooser).role("presentation"));
         let modes = [tr!("Default"), tr!("Template"), tr!("Folder")];
         body.push_child(segments(tr!("Location"), &modes, self.mode, |f, i| {
             f.mode = i;
@@ -349,9 +354,14 @@ impl Form {
         }
         body.push_child(match self.path(s) {
             Ok((_, path)) => Text::Caption.truncated(k, s.picker_path(id, &path)),
-            Err(e) => Text::Caption.truncated(k, e).color(k.c.danger.fg),
+            Err(e) => Text::Caption
+                .truncated(k, e)
+                .color(k.c.danger.fg)
+                .role("alert"),
         });
-        let note = if self.commands.is_empty() {
+        let note = if self.loading {
+            tr!("Loading setup commands…").into_owned()
+        } else if self.commands.is_empty() {
             self.error.clone()
         } else {
             hooks(&self.commands)
@@ -360,7 +370,14 @@ impl Form {
             .wrap()
             .w_full()
             .font(Text::Caption.style(k));
-        body.push_child(caption.color(k.c.text_muted));
+        let caption = caption.color(k.c.text_muted);
+        body.push_child(if self.loading {
+            caption.role("status")
+        } else if !self.error.is_empty() {
+            caption.role("alert")
+        } else {
+            caption
+        });
         if !self.commands.is_empty() {
             let run = tr!("Run these commands after creating the worktree");
             body.push_child(
@@ -590,7 +607,7 @@ impl S {
         f.worktree = Some(id);
         f.tag = tag;
         f.branch[0] = "HEAD".into();
-        f.error = tr!("Loading setup commands…").into_owned();
+        f.loading = true;
         f.mode = match (loc.path_template.is_empty(), loc.parent_path.is_empty()) {
             (false, _) => 1,
             (_, false) => 2,
@@ -620,6 +637,7 @@ impl S {
                     f.branch[1].clone_from(&b.name);
                 }
                 f.branches = branches;
+                f.loading = false;
                 f.error = result.as_ref().err().cloned().unwrap_or_default();
                 f.commands = result.unwrap_or_default();
             }))

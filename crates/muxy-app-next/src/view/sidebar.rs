@@ -846,7 +846,13 @@ fn details(
         .gap(m.space_4())
         .min_w(0.0)
         .grow(1.0)
-        .child(style.truncated(k, &p.name).min_w(0.0).shrink());
+        .child(
+            style
+                .truncated(k, &p.name)
+                .min_w(0.0)
+                .shrink()
+                .a11y_hidden(),
+        );
     if child && p.parent_id.is_none() {
         title.push_child(
             row()
