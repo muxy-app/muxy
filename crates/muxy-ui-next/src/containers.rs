@@ -6,6 +6,21 @@ use rune::{Cursor, El, Key, Phase, Tx, col, el};
 use rune_kit::{Kit, ScrollBar, ScrollBarStyle};
 
 impl Panel {
+    pub fn action(k: &Kit, icon: crate::Icon, label: impl Into<String>, selected: bool) -> El {
+        let m = k.ext::<Metrics>();
+        let color = if selected {
+            k.c.bg_accent
+        } else {
+            k.c.icon_muted
+        };
+        let glyph = if icon == crate::Icon::Pin {
+            icon.symbol_glyph("pin", m.space_13(), color)
+        } else {
+            icon.glyph(m.space_13(), color)
+        };
+        crate::Button::tool(k, label, m.control_medium(), glyph).radius(k.radius.xl)
+    }
+
     pub fn header(k: &Kit, title: &str, icon: Option<crate::Icon>) -> El {
         let m = k.ext::<Metrics>();
         let bar = rune::row()
@@ -20,8 +35,14 @@ impl Panel {
             .truncated(k, title)
             .font(Metrics::semibold(k.ty.body));
         let label = label.role("heading").grow(1.0).shrink().min_w(0.);
-        bar.children(icon.map(|i| i.sized(m.caption().size, k.c.icon_muted)))
-            .child(label)
+        bar.children(icon.map(|i| {
+            if i == crate::Icon::Keyboard {
+                i.glyph(m.space_11(), k.c.icon_muted)
+            } else {
+                i.sized(m.caption().size, k.c.icon_muted)
+            }
+        }))
+        .child(label)
     }
 }
 

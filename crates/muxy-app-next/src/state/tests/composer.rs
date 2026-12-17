@@ -130,3 +130,29 @@ fn composer_checks_every_broadcast_target_before_writing_and_deduplicates_sessio
     h.advance(Duration::from_secs(1));
     assert!(!sent!(h, Work::WriteInput { .. }));
 }
+
+#[test]
+fn composer_float_preserves_the_draft_and_blocks_workspace_clicks_until_dismissed() {
+    let (h, _, right) = attached_split();
+    let mut h = splits::window(h);
+    splits::key(&mut h, Id::ToggleComposer, Key::Command('i'));
+    h.rt.paste("echo draft");
+    h.frame(Duration::ZERO);
+    h.click("composer-broadcast");
+    h.frame(Duration::ZERO);
+    assert!(h.rt.state.model.settings.composer.broadcast);
+    h.click("composer-floating");
+    h.frame(Duration::from_millis(350));
+    h.rt.pointer_down(110., 110.);
+    h.rt.pointer_up(110., 110.);
+    h.frame(Duration::ZERO);
+    assert!(!h.rt.state.model.composer.open());
+    assert_eq!(h.rt.state.model.active(Win::Main), Some(right));
+    splits::key(&mut h, Id::ToggleComposer, Key::Command('i'));
+    let draft =
+        h.rt.state
+            .model
+            .composer_api("composer.getDraft", &Value::Null, &mut vec![])
+            .expect("draft");
+    assert_eq!(draft, "echo draft");
+}

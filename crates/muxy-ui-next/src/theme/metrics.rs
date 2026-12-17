@@ -49,6 +49,9 @@ impl Metrics {
     pub const ART_SHARE: f32 = 0.56;
     pub const AGENTS_FRAME: [f32; 4] = [80., 80., 320., 360.];
     pub const SESSIONS_FRAME: [f32; 4] = [120., 120., 360., 420.];
+    pub const EXTENSION_FRAME: [f32; 4] = [80., 80., 360., 260.];
+    pub const COMPOSER_FLOAT_MIN: [f32; 2] = [360., 180.];
+    pub const COMPOSER_EXPANDED: [f32; 2] = [880., 620.];
     pub const COMPOSER_MIN: [f32; 2] = [280., 120.];
     pub const COMPOSER_MAX: [f32; 2] = [800., 600.];
     pub const AGENTS_MIN: [f32; 2] = [220., 140.];
@@ -230,6 +233,10 @@ impl Metrics {
 
     pub const fn headline(self) -> TextStyle {
         TextStyle::new(self.scaled(14.0), 400.0).lh(self.space_20())
+    }
+
+    pub const fn destination(self) -> TextStyle {
+        TextStyle::new(self.space_9(), 400.)
     }
 
     pub const fn caption(self) -> TextStyle {

@@ -266,6 +266,10 @@ impl Button {
     }
 
     pub fn toolbar(k: &Kit, icon: Icon, label: impl Into<String>, size: f32, points: f32) -> El {
+        Self::tool(k, label, size, icon.glyph(points, k.c.icon_muted))
+    }
+
+    pub fn tool(k: &Kit, label: impl Into<String>, size: f32, glyph: El) -> El {
         let name = label.into();
         let m = k.ext::<Metrics>();
         row()
@@ -280,7 +284,7 @@ impl Button {
             .radius(k.radius.sm)
             .hover_fill(k.c.hover)
             .focus_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
-            .child(icon.glyph(points, k.c.icon_muted))
+            .child(glyph)
     }
 
     pub fn new(kind: ButtonKind, label: impl Into<String>) -> Self {

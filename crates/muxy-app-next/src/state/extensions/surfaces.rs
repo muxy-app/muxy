@@ -20,8 +20,7 @@ use muxy_core::tr;
 use muxy_ui_next::theme::Metrics;
 #[cfg(not(windows))]
 use muxy_ui_next::{
-    Button, FloatingPanel, Icon, Kit, OverlayStack, Panel as Frame, PanelPlacement, Placement,
-    Popover,
+    FloatingPanel, Icon, Kit, OverlayStack, Panel as Frame, PanelPlacement, Placement, Popover,
 };
 #[cfg(not(windows))]
 use rune::{Cx, El, Tx, col, row};
@@ -393,8 +392,9 @@ impl S {
         let v = self.host.views.get(&id)?;
         let p = v.panel.as_ref()?;
         let [x, y, frame_width, frame_height] = v.frame.unwrap_or_else(|| {
-            p.frame
-                .map_or(Metrics::AGENTS_FRAME, |f| f.over(Metrics::AGENTS_FRAME))
+            p.frame.map_or(Metrics::EXTENSION_FRAME, |f| {
+                f.over(Metrics::EXTENSION_FRAME)
+            })
         });
         let [width, height] = self.state.window().bounds.map_or_else(
             || self.settings.window.default_size.map(f64::from),
@@ -493,8 +493,9 @@ pub(crate) fn panels(
         };
         let bottom = p.position == Position::Bottom;
         let frame = v.frame.unwrap_or_else(|| {
-            p.frame
-                .map_or(Metrics::AGENTS_FRAME, |f| f.over(Metrics::AGENTS_FRAME))
+            p.frame.map_or(Metrics::EXTENSION_FRAME, |f| {
+                f.over(Metrics::EXTENSION_FRAME)
+            })
         });
         let floating = FloatingPanel {
             frame,
@@ -519,7 +520,7 @@ pub(crate) fn panels(
             body = body.fill(k.c.bg_base);
         }
         if !p.hide_topbar && p.chrome != muxy_app_core::extensions::panels::PanelChrome::None {
-            let mut bar = Frame::header(k, &v.title, None);
+            let mut bar = Frame::header(k, &v.title, None).gap(0.);
             let mut button = |control,
                               icon,
                               label: std::borrow::Cow<'static, str>,
@@ -530,7 +531,7 @@ pub(crate) fn panels(
                 }
                 let owner = v.descriptor.owner.clone();
                 let args = json!({"panelID":p.id,"instance":v.instance,"options":{"mode":mode.map(|x|format!("{x:?}").to_lowercase()),"position":pos.map(|x|format!("{x:?}").to_lowercase())}});
-                let btn = Button::toolbar(k, icon, label, m.control_medium(), m.icon_sm());
+                let btn = Frame::action(k, icon, label, false);
                 bar.push_child(btn.on_press(move |d: &mut Desktop, tx: &mut Tx| {
                     if mode.is_none() && pos.is_none() {
                         return close(d, tx);
@@ -619,11 +620,8 @@ pub(crate) fn panels(
             }
             continue;
         }
-        let size = v
-            .frame
-            .map_or([m.panel_width(), m.panel_height()], |[_, _, w, h]| {
-                [w * scale, h * scale]
-            });
+        let [_, _, w, h] = frame;
+        let size = [w * scale, h * scale];
         let frame = Frame {
             placement: if bottom {
                 PanelPlacement::Bottom
@@ -678,7 +676,7 @@ fn apply_options(v: &mut Surface, p: &mut Panel, options: PanelOptions) {
     }
     if let Some(frame) = options.frame {
         p.frame = Some(frame);
-        v.frame = Some(frame.over(v.frame.unwrap_or(Metrics::AGENTS_FRAME)));
+        v.frame = Some(frame.over(v.frame.unwrap_or(Metrics::EXTENSION_FRAME)));
     }
     if let Some(t) = options.title {
         p.title = t.into_option();

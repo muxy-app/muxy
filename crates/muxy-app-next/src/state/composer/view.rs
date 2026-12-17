@@ -6,7 +6,7 @@ use muxy_app_core::settings::{ComposerPosition, ComposerSettings};
 use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_ui_next::{
     Button, ButtonKind, Icon, Kit, Menu, MenuEntry, MenuItem, MenuMark, OverlayStack, Panel,
-    PanelPlacement, Text, TextArea, motion::Token, theme::Metrics,
+    PanelPlacement, Text, TextArea, Tooltip, motion::Token, theme::Metrics,
 };
 use rune::{ClipboardContent, Cx, El, Tx, col, row};
 
@@ -28,7 +28,7 @@ fn act(
 }
 fn button(k: &Kit, icon: Icon, name: impl Into<String>) -> El {
     let m = k.ext::<Metrics>();
-    Button::toolbar(k, icon, name, m.control_small(), m.icon_sm())
+    Button::toolbar(k, icon, name, m.control_large(), m.space_11()).radius(k.radius.xl)
 }
 pub(super) struct Item {
     pub(super) label: String,
@@ -85,7 +85,9 @@ fn more(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
         add(tr!("Reset Composer Size"), false, false, true);
     }
     let name = tr!("More Composer Actions");
-    let trigger = button(k, Icon::Ellipsis, name.as_ref()).key("composer-more");
+    let trigger = button(k, Icon::Ellipsis, name.as_ref())
+        .w(k.ext::<Metrics>().control_small())
+        .key("composer-more");
     let serial = s.composer.serial;
     #[cfg(target_os = "macos")]
     if let Some((handle, _)) = s
@@ -94,12 +96,16 @@ fn more(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
         .and_then(|u| u.parent.as_ref())
     {
         let handle = handle.clone();
+        let offset = k.ext::<Metrics>().stroke();
         let items = std::rc::Rc::new(items);
         return trigger.on_press(move |_: &mut Desktop, tx: &mut Tx| {
             let items = items.clone();
             let handle = handle.clone();
             tx.read_layout("composer-more", move |d: &mut Desktop, rect, tx| {
-                let result = rect.and_then(|r| menu::show(&handle, &items, r));
+                let result = rect.and_then(|mut r| {
+                    r[1] += offset;
+                    menu::show(&handle, &items, r)
+                });
                 choose(d, tx, serial, result);
             });
         });
@@ -186,34 +192,56 @@ fn toolbar(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
     };
     row()
         .w_full()
+        .pt(m.space_8())
         .gap(m.space_4())
         .items_center()
         .child(button(k, Icon::Plus, tr!("Attach File")).on_press(attach))
         .child(more(s, k, stack))
-        .child(button(k, Icon::Sparkles, tr!("Enhance Prompt")).on_press(
-            |d: &mut Desktop, tx: &mut Tx| {
-                act(d, tx, |s, out| {
-                    s.enhance_after_save(out);
-                    Ok(())
-                });
-            },
-        ))
-        .child(Text::Caption.truncated(k, title).grow(1.).min_w(0.))
         .child(
-            Button::icon_only(ButtonKind::Primary, Icon::ArrowUp, tr!("Send"))
-                .build(k)
-                .key("composer-send")
-                .disabled(s.composer.delivery.is_some())
-                .on_press(|d: &mut Desktop, tx: &mut Tx| act(d, tx, |s, out| s.submit(true, out))),
+            button(k, Icon::Sparkles, tr!("Enhance Prompt"))
+                .disabled(s.composer.delivery.is_some() || s.composer.running.is_some())
+                .on_press(|d: &mut Desktop, tx: &mut Tx| {
+                    act(d, tx, |s, out| {
+                        s.enhance_after_save(out);
+                        Ok(())
+                    });
+                }),
+        )
+        .child(
+            Text::Caption
+                .truncated(k, title)
+                .font(m.destination())
+                .color(k.c.text_faint)
+                .grow(1.)
+                .min_w(m.space_8()),
+        )
+        .child(
+            Button::tool(
+                k,
+                tr!("Send"),
+                m.control_large(),
+                Icon::ArrowUp.glyph(m.icon_sm(), k.c.text_contrast),
+            )
+            .radius(k.radius.xl)
+            .fill(k.c.bg_accent)
+            .hover_fill(k.c.bg_accent)
+            .key("composer-send")
+            .disabled(s.composer.delivery.is_some())
+            .on_press(|d: &mut Desktop, tx: &mut Tx| act(d, tx, |s, out| s.submit(true, out))),
         )
 }
 fn input(s: &S, k: &Kit, height: f32) -> El {
     let mut kit = k.clone();
     let a = &s.settings.composer;
     let mut metrics = muxy_ui_next::TextAreaMetrics::kit(k);
-    metrics.style.size = a.font_size * k.ext::<Metrics>().multiplier();
-    metrics.style.line_height = metrics.style.size * a.line_height;
-    metrics.style.family = rune::Family::intern(&a.font_family);
+    metrics.padding = 0.;
+    metrics.style.size = a.font_size;
+    metrics.style.family = match a.font_family.as_str() {
+        "" | "monospace" | "SF Mono" => rune::Family::SystemMono,
+        family => rune::Family::intern(&format!("{family}, ui-monospace")),
+    };
+    let natural = rune::text::primary_extents(metrics.style).map_or(1., |(asc, desc)| asc + desc);
+    metrics.style.line_height = (natural * a.font_size * a.line_height).ceil();
     kit.metrics.text_area = Some(metrics);
     let mut field = TextArea::new(&s.composer.editor.text)
         .plain()
@@ -270,16 +298,30 @@ fn input(s: &S, k: &Kit, height: f32) -> El {
     }
     field
 }
-fn body(s: &S, k: &Kit, height: f32, stack: &mut OverlayStack<Desktop>) -> El {
+fn body(
+    metadata: Option<El>,
+    s: &S,
+    k: &Kit,
+    height: f32,
+    stack: &mut OverlayStack<Desktop>,
+) -> El {
     let c = &s.composer;
     let m = k.ext::<Metrics>();
     let mut body = col()
         .grow(1.)
         .min_h(0.)
         .flex_basis(0.)
-        .padding(m.space_8())
-        .gap(m.space_4());
-    body = body.child(input(s, k, height));
+        .padding(m.space_14())
+        .children(metadata)
+        .child(
+            col()
+                .grow(1.)
+                .min_h(0.)
+                .flex_basis(0.)
+                .px(m.space_2())
+                .py(m.space_12())
+                .child(input(s, k, height)),
+        );
     if let Some(error) = &c.editor.error {
         body = body.child(Text::Caption.truncated(k, error).color(k.c.danger.fg));
     }
@@ -332,14 +374,19 @@ fn body(s: &S, k: &Kit, height: f32, stack: &mut OverlayStack<Desktop>) -> El {
                 .items_center()
                 .child(Text::Caption.truncated(k, name.as_ref()).grow(1.))
                 .child(
-                    button(k, Icon::X, tr!("Remove %@", name.as_ref())).on_press(
-                        move |d: &mut Desktop, tx: &mut Tx| {
-                            act(d, tx, move |s, out| {
-                                s.composer.editor.files.remove(i);
-                                s.edited(out)
-                            });
-                        },
-                    ),
+                    Button::toolbar(
+                        k,
+                        Icon::X,
+                        tr!("Remove %@", name.as_ref()),
+                        m.control_small(),
+                        m.icon_sm(),
+                    )
+                    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                        act(d, tx, move |s, out| {
+                            s.composer.editor.files.remove(i);
+                            s.edited(out)
+                        });
+                    }),
                 ),
         );
     }
@@ -349,53 +396,199 @@ fn body(s: &S, k: &Kit, height: f32, stack: &mut OverlayStack<Desktop>) -> El {
             act(d, tx, move |s, out| s.paste_draft(&data, out));
         })
 }
-#[allow(
-    clippy::too_many_lines,
-    clippy::many_single_char_names,
-    reason = "Panel size, position, controls and grips use the same scaled bounds"
-)]
+fn close(d: &mut Desktop, tx: &mut Tx) {
+    act(d, tx, |s, out| {
+        s.close_editor(true, out);
+        Ok(())
+    });
+}
+
+fn dismiss(s: &S, k: &Kit, floating: bool) -> El {
+    let m = k.ext::<Metrics>();
+    let label = if floating {
+        tr!("Close Composer")
+    } else {
+        tr!("Close")
+    };
+    let button = if floating {
+        Button::tool(
+            k,
+            label.as_ref(),
+            m.control_small(),
+            Icon::X.glyph(m.space_10(), k.c.icon_faint),
+        )
+    } else {
+        Panel::action(k, Icon::X, label.as_ref(), false)
+    }
+    .on_press(close);
+    let mut hint = Tooltip::new(label);
+    if let Some(chord) = s.settings.keymap.chord(Id::ComposerClose) {
+        hint = hint.shortcut(chord.as_str());
+    }
+    hint.build(button)
+}
+
+fn metadata(s: &S, k: &Kit) -> El {
+    let m = k.ext::<Metrics>();
+    let context = s
+        .state
+        .current_project()
+        .map_or_else(String::new, |project| {
+            let parent = project
+                .parent_id
+                .and_then(|id| s.state.project(id))
+                .unwrap_or(project);
+            format!("{} / {}", parent.name, project.name)
+        });
+    let expanded = s.settings.composer.expanded;
+    let (label, icon) = if expanded {
+        (tr!("Collapse Composer"), Icon::Restore)
+    } else {
+        (tr!("Expand Composer"), Icon::Maximize)
+    };
+    row()
+        .items_center()
+        .h(m.space_22())
+        .gap(m.space_6())
+        .child(
+            col()
+                .size(m.space_6(), m.space_6())
+                .radius(m.space_3())
+                .fill(k.c.success.icon),
+        )
+        .child(
+            Text::Caption
+                .truncated(k, context)
+                .shrink()
+                .min_w(0.)
+                .font(Metrics::semibold(m.caption()))
+                .color(k.c.text_muted),
+        )
+        .child(
+            Text::Caption
+                .truncated(k, tr!("· active pane"))
+                .font(m.caption())
+                .color(k.c.text_faint),
+        )
+        .child(col().grow(1.))
+        .child(
+            Button::tool(
+                k,
+                label,
+                m.control_small(),
+                icon.glyph(m.space_10(), k.c.icon_faint),
+            )
+            .on_press(|d: &mut Desktop, tx: &mut Tx| {
+                act(d, tx, |s, out| {
+                    s.settings.composer.expanded ^= true;
+                    out.push(Effect::SaveComposer);
+                    Ok(())
+                })
+            }),
+        )
+        .child(dismiss(s, k, true))
+}
+
+fn header(s: &S, k: &Kit, right: bool) -> El {
+    let a = &s.settings.composer;
+    let serial = s.composer.serial;
+    let control = |icon, label: std::borrow::Cow<'_, str>| Panel::action(k, icon, label, false);
+    let broadcast = Panel::action(
+        k,
+        if a.broadcast {
+            Icon::Broadcast
+        } else {
+            Icon::BroadcastOff
+        },
+        tr!("Broadcast to Split Panes"),
+        a.broadcast,
+    )
+    .key("composer-broadcast")
+    .on_press(move |d: &mut Desktop, tx: &mut Tx| choose(d, tx, serial, Some(0)));
+    let float = control(Icon::Overlap, tr!("Use Floating Composer"))
+        .key("composer-floating")
+        .on_press(move |d: &mut Desktop, tx: &mut Tx| choose(d, tx, serial, Some(4)));
+    let (icon, label) = if right {
+        (Icon::PanelBottom, tr!("Move to Bottom"))
+    } else {
+        (Icon::PanelRight, tr!("Move to Right"))
+    };
+    let position = control(icon, label).on_press(move |d: &mut Desktop, tx: &mut Tx| {
+        act(d, tx, move |s, out| {
+            s.settings.composer.position = if right {
+                ComposerPosition::Bottom
+            } else {
+                ComposerPosition::Right
+            };
+            out.push(Effect::SaveComposer);
+            Ok(())
+        });
+    });
+    let (icon, label) = if a.pinned {
+        (Icon::PinOff, tr!("Float Panel"))
+    } else {
+        (Icon::Pin, tr!("Dock Panel"))
+    };
+    let pin = control(icon, label).on_press(|d: &mut Desktop, tx: &mut Tx| {
+        act(d, tx, |s, out| {
+            s.settings.composer.pinned ^= true;
+            out.push(Effect::SaveComposer);
+            Ok(())
+        });
+    });
+    Panel::header(k, &tr!("Rich Input"), Some(Icon::Keyboard)).child(
+        row()
+            .child(broadcast)
+            .child(float)
+            .child(position)
+            .child(pin)
+            .child(dismiss(s, k, false)),
+    )
+}
+
 pub(crate) fn panel(
     s: &S,
     k: &Kit,
     cx: &Cx<Desktop>,
     workspace: El,
+    inset: f32,
     stack: &mut OverlayStack<Desktop>,
-) -> El {
+) -> (El, Option<El>) {
     if !s.composer.open() {
-        return workspace;
+        return (workspace, None);
     }
     let m = k.ext::<Metrics>();
     let scale = m.multiplier();
     let a = &s.settings.composer;
     let floating = a.presentation == ComposerPresentation::Floating;
     let right = a.position == ComposerPosition::Right;
-    let max = [
-        cx.window_width() - m.panel_margin(),
-        cx.window_height() - m.control_large() - m.panel_margin(),
-    ];
+    let viewport = [cx.window_width(), cx.window_height()];
     let (placement, size, min, max) = if floating {
-        let [w, h] = if a.expanded {
-            max
+        let max = viewport.map(|x| (x - m.space_20() * 2.).max(0.));
+        let min = std::array::from_fn(|i| (Metrics::COMPOSER_FLOAT_MIN[i] * scale).min(max[i]));
+        let desired = if a.expanded {
+            Metrics::COMPOSER_EXPANDED
         } else {
-            [
-                (a.floating_width * scale).min(max[0]),
-                (a.floating_height * scale).min(max[1]),
-            ]
+            [a.floating_width, a.floating_height]
         };
+        let [w, h] = std::array::from_fn(|i| (desired[i] * scale).clamp(min[i], max[i]));
         (
             PanelPlacement::Floating {
-                x: (max[0] - w) / 2.,
-                y: (max[1] - h) / 2.,
+                x: (viewport[0] - w) / 2.,
+                y: (viewport[1] - h) / 2.,
             },
             [w, h],
-            Metrics::AGENTS_MIN,
+            min,
             max,
         )
     } else {
-        let mut max = max;
-        if a.pinned {
-            max[usize::from(!right)] *= 0.65;
-        }
+        let available = [
+            viewport[0] - inset - m.panel_margin(),
+            viewport[1] - m.floating_min_height(),
+        ];
+        let max = std::array::from_fn(|i| {
+            available[i].clamp(m.panel_min_height(), Metrics::COMPOSER_MAX[i] * scale)
+        });
         (
             if right {
                 PanelPlacement::Right
@@ -403,8 +596,8 @@ pub(crate) fn panel(
                 PanelPlacement::Bottom
             },
             [a.width * scale, a.height * scale],
-            Metrics::COMPOSER_MIN.map(|x| x * scale),
-            std::array::from_fn(|i| max[i].min(Metrics::COMPOSER_MAX[i] * scale)),
+            std::array::from_fn(|i| (Metrics::COMPOSER_MIN[i] * scale).min(max[i])),
+            max,
         )
     };
     let frame = Panel {
@@ -413,80 +606,21 @@ pub(crate) fn panel(
         min,
         max,
     };
-    let mut actions = row().items_center();
-    if floating {
-        actions = actions.child(button(k, Icon::Maximize, tr!("Expand")).on_press(
-            |d: &mut Desktop, tx: &mut Tx| {
-                act(d, tx, |s, out| {
-                    s.settings.composer.expanded ^= true;
-                    out.push(Effect::SaveComposer);
-                    Ok(())
-                });
-            },
-        ));
+    let height = if !floating && right {
+        viewport[1]
     } else {
-        actions = actions
-            .child(
-                button(
-                    k,
-                    if right {
-                        Icon::PanelBottom
-                    } else {
-                        Icon::PanelRight
-                    },
-                    if right {
-                        tr!("Move to Bottom")
-                    } else {
-                        tr!("Move to Right")
-                    },
-                )
-                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    act(d, tx, move |s, out| {
-                        s.settings.composer.position = if right {
-                            ComposerPosition::Bottom
-                        } else {
-                            ComposerPosition::Right
-                        };
-                        out.push(Effect::SaveComposer);
-                        Ok(())
-                    });
-                }),
-            )
-            .child(
-                button(
-                    k,
-                    if a.pinned { Icon::PinOff } else { Icon::Pin },
-                    if a.pinned {
-                        tr!("Float Panel")
-                    } else {
-                        tr!("Dock Panel")
-                    },
-                )
-                .on_press(|d: &mut Desktop, tx: &mut Tx| {
-                    act(d, tx, |s, out| {
-                        s.settings.composer.pinned ^= true;
-                        out.push(Effect::SaveComposer);
-                        Ok(())
-                    });
-                }),
-            );
-    }
-    actions = actions.child(button(k, Icon::X, tr!("Close")).on_press(
-        |d: &mut Desktop, tx: &mut Tx| {
-            act(d, tx, |s, out| {
-                s.close_editor(true, out);
-                Ok(())
-            });
-        },
-    ));
-    let height = if !floating && right { max[1] } else { size[1] };
-    let body = body(s, k, height - m.control_large() * 2., stack);
+        size[1]
+    };
+    let body = body(floating.then(|| metadata(s, k)), s, k, height, stack);
+    let contents = col()
+        .h_full()
+        .children((!floating).then(|| header(s, k, right)))
+        .child(body);
     let panel = frame
-        .build(
+        .wrap(
             k,
             &tr!("Rich Input"),
-            actions,
-            body,
+            contents,
             move |d: &mut Desktop, [w, h], done, tx| {
                 let a = &mut d.model.settings.composer;
                 if floating {
@@ -508,21 +642,46 @@ pub(crate) fn panel(
         .key("composer");
     let panel = Token::Standard.apply(panel, cx);
     if floating {
-        return workspace.child(col().w_full().h_full().absolute(0., 0.).hit().child(panel));
+        let backdrop = col()
+            .key("composer-backdrop")
+            .w_full()
+            .h_full()
+            .absolute(0., 0.)
+            .fill(muxy_ui_next::theme::composer_scrim())
+            .hit()
+            .on_press(close);
+        let card = panel
+            .fill(k.c.surface_raised)
+            .radius(m.space_18())
+            .clip_rounded(m.space_18())
+            .border(0., k.c.border_base);
+        let overlay = col()
+            .w_full()
+            .h_full()
+            .absolute(0., 0.)
+            .child(backdrop)
+            .child(card);
+        return (workspace, Some(overlay));
     }
     if !a.pinned {
-        return workspace.child(if right {
-            panel.pin(None, Some(0.), Some(0.), Some(0.))
-        } else {
-            panel.pin(Some(0.), None, Some(0.), Some(0.))
-        });
+        return (
+            workspace.child(if right {
+                panel.pin(None, Some(0.), Some(0.), Some(0.))
+            } else {
+                panel.pin(Some(0.), None, Some(0.), Some(0.))
+            }),
+            None,
+        );
     }
     let group = if right { row() } else { col() };
-    group
-        .grow(1.)
-        .min_h(0.)
-        .min_w(0.)
-        .flex_basis(0.)
-        .child(workspace.grow(1.).min_w(0.).min_h(0.).flex_basis(0.))
-        .child(panel)
+    (
+        group
+            .grow(1.)
+            .min_h(0.)
+            .min_w(0.)
+            .flex_basis(0.)
+            .child(workspace.grow(1.).min_w(0.).min_h(0.).flex_basis(0.))
+            .child(panel),
+        None,
+    )
 }
