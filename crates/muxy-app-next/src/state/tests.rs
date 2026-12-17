@@ -21,6 +21,7 @@ mod isolation;
 mod layouts;
 mod links;
 mod moves;
+mod onboarding;
 mod pickers;
 mod preferences;
 mod projects;

@@ -135,6 +135,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
             k,
             cx,
         ))
+        .children(d.model.onboarding(k, cx))
         .on_paste_content(crate::state::input::paste)
 }
 

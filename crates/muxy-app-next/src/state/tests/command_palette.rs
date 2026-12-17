@@ -18,7 +18,7 @@ fn enter(h: &mut Headless, query: &str) {
     tap(h, Key::Enter, Mods::NONE);
 }
 
-fn run(h: &mut Headless, query: &str) {
+pub(super) fn run(h: &mut Headless, query: &str) {
     tap(h, Key::Command('p'), shortcut(Id::ToggleCommandPalette));
     assert!(h.rt.active_key_context().has_tag("Picker"));
     enter(h, query);

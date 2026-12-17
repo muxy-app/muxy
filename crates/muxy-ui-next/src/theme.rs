@@ -23,6 +23,10 @@ pub fn tinted_surface(base: Color, color: Color, selected: bool) -> Color {
     over(color.alpha(if selected { 0.18 } else { 0.04 }), base)
 }
 
+pub fn modal_scrim() -> Color {
+    Color::BLACK.alpha(0.6)
+}
+
 pub const PATH_OPACITY: f32 = 0.55;
 pub(crate) const WORKSPACE_INK: Color = Color::WHITE;
 pub(crate) const SHORTCUT_OPACITY: f32 = 0.72;

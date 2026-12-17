@@ -68,6 +68,9 @@ impl S {
         {
             return Changed::None;
         }
+        if win == Win::Main && self.tour.is_some() && self.windows[&win].overlay.is_some() {
+            return Changed::None;
+        }
         if self.palette_command(win, command, out) {
             return Changed::Focus;
         }
@@ -145,7 +148,10 @@ impl S {
                     | Id::ManageExtensions,
                 ) => self.open_settings(command.shortcut, out),
                 Some(Id::CheckForUpdates) => out.push(super::preferences::check(win, false)),
-                Some(Id::ShowWelcomeTour | Id::CreateExtension) => {
+                Some(Id::ShowWelcomeTour) => {
+                    out.push(Msg::Tour(super::onboarding::Action::Open).dispatch())
+                }
+                Some(Id::CreateExtension) => {
                     out.push(Msg::Route(command.title().into_owned()).dispatch());
                 }
                 Some(Id::InstallCommandLineTool) => {

@@ -26,6 +26,7 @@ pub(crate) mod messages;
 pub(crate) mod mouse;
 pub(crate) mod moves;
 mod native_modal;
+mod onboarding;
 mod pane_runtime;
 mod paths;
 mod preferences;
@@ -107,7 +108,7 @@ pub(crate) struct S {
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
     stopped_in_background: bool,
-    _show_onboarding: bool,
+    tour: Option<onboarding::Tour>,
     servers: BTreeMap<ServerId, Server>,
     pending: HashMap<PaneId, Pending>,
     pane_runtime: HashMap<PaneId, PaneRuntime>,
@@ -238,7 +239,7 @@ impl S {
             fresh_launch: boot.fresh,
             _composer: boot.composer,
             stopped_in_background: boot.stopped_in_background,
-            _show_onboarding: boot.show_onboarding,
+            tour: boot.show_onboarding.then(onboarding::Tour::default),
             servers: BTreeMap::from([(ServerId::local(), local)]),
             pending: HashMap::new(),
             pane_runtime: HashMap::new(),
@@ -340,17 +341,16 @@ fn update(s: &mut S, msg: Msg) -> Effects {
     if changed == Changed::Focus || s.close_request.is_some() {
         s.sync_tab_dialog(&mut out);
     }
+    s.sync_onboarding(&mut out);
     sync_pane_focus(s, &changed, &mut out);
     s.sync_paths(&mut out);
     s.sync_blink(&mut out);
 
     schedule_extension_events(s, &changed, &mut out);
-    sync_onboarding(s, &changed, &mut out);
     out
 }
 
 fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
-fn sync_onboarding(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
@@ -398,6 +398,7 @@ fn changes_focus(msg: &Msg) -> bool {
         msg,
         Msg::Start
             | Msg::Modal(..)
+            | Msg::Tour(_)
             | Msg::Route(_)
             | Msg::Git(_)
             | Msg::Sidebar(_)
@@ -454,6 +455,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::RetryPr => s.retry_pr(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
         Msg::Git(change) => (change.0)(s, out),
+        Msg::Tour(action) => s.tour_action(action, out),
         Msg::Route(name) => s.placeholder(name, out),
         Msg::Launch(app) => s.launch(Some(&app), out),
         Msg::Openers(settings) => s.settings.openers = *settings,

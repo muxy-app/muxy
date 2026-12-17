@@ -607,7 +607,7 @@ impl S {
                         } else if id == "settings-ask-agent" {
                             dispatch(d, Msg::SettingsAgents(Win::key(tx.window_key())), tx);
                         } else {
-                            dispatch(d, Msg::Route(label.clone().into_owned()), tx);
+                            dispatch(d, Msg::Tour(super::onboarding::Action::Open), tx);
                         }
                     }),
             );
