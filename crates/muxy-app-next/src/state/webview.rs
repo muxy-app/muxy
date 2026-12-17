@@ -33,6 +33,7 @@ use crate::desktop::{Desktop, dispatch};
 #[derive(Default)]
 pub(crate) struct Pages {
     hosts: HashMap<PaneId, Page>,
+    waiting: HashMap<PaneId, Win>,
     addresses: HashMap<PaneId, TextEdit>,
 }
 
@@ -120,28 +121,56 @@ fn mount(d: &mut Desktop, id: PaneId) {
     let Some(pane) = d.model.state.pane(id) else {
         return;
     };
-    let slot = NativeView::new();
-    let live = matches!(d.runner.clock, Clock::Running(_)) && !rune::is_headless();
-    let native = match &pane.content {
-        PaneContent::Browser(b) => {
-            d.pages
-                .addresses
-                .insert(id, TextEdit::new(b.url.as_deref().unwrap_or_default()));
-            live.then(|| open_browser(d, b, &slot))
-        }
-        PaneContent::Webview(w) => live.then(|| extension::open(d, id, w, &slot)),
-        _ => return,
+    if let PaneContent::Browser(b) = &pane.content {
+        d.pages
+            .addresses
+            .insert(id, TextEdit::new(b.url.as_deref().unwrap_or_default()));
     }
-    .transpose();
     d.pages.hosts.insert(
         id,
         Page {
             monitor: None,
-            native,
-            slot,
+            native: Ok(None),
+            slot: NativeView::new(),
             escape: Rc::default(),
         },
     );
+}
+
+pub(crate) fn attach(d: &mut Desktop, tx: &mut Tx) -> bool {
+    if d.pages.waiting.is_empty() {
+        return false;
+    }
+    let win = Win::key(tx.window_key());
+    let mut changed = false;
+    for (id, owner) in std::mem::take(&mut d.pages.waiting) {
+        let Some(page) = d.pages.hosts.get(&id) else {
+            continue;
+        };
+        if owner != win || !page.slot.in_window() {
+            if owner == win {
+                tx.wake_after(std::time::Duration::ZERO);
+            }
+            d.pages.waiting.insert(id, owner);
+            continue;
+        }
+        let slot = &page.slot;
+        let native = match d.model.state.pane(id).map(|p| &p.content) {
+            Some(PaneContent::Browser(b)) => open_browser(d, b, slot),
+            Some(PaneContent::Webview(w)) => extension::open(d, id, w, slot),
+            _ => continue,
+        };
+        if let Ok(native) = &native
+            && let Ok(parent) = host(slot)
+        {
+            native.view.setFrame(parent.bounds());
+        }
+        if let Some(page) = d.pages.hosts.get_mut(&id) {
+            page.native = native.map(Some);
+            changed = true;
+        }
+    }
+    changed
 }
 
 impl Pages {
@@ -318,6 +347,22 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
     let ui = d.model.windows.get(&win);
     if ui.is_some_and(WindowUi::hides_webviews) {
         content = rune::el().w_full();
+    } else if matches!(page.native, Ok(None))
+        && matches!(d.runner.clock, Clock::Running(_))
+        && !rune::is_headless()
+    {
+        content = content
+            .key(format!("attach-page-{id}"))
+            .native_view(&page.slot)
+            .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
+                d.pages.waiting.insert(id, win);
+                tx.wake_after(std::time::Duration::ZERO);
+            })
+            .on_unmount(move |d: &mut Desktop, _| {
+                if d.pages.waiting.get(&id) == Some(&win) {
+                    d.pages.waiting.remove(&id);
+                }
+            });
     } else {
         content = content
             .native_view(&page.slot)

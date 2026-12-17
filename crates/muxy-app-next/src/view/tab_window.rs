@@ -55,6 +55,9 @@ pub(crate) fn spec(
         if !d.model.windows.contains_key(&Win::key(tx.window_key())) {
             tx.close_window();
         }
+        #[cfg(target_os = "macos")]
+        return crate::state::webview::attach(d, tx);
+        #[cfg(not(target_os = "macos"))]
         false
     });
     if let Some(p) = launch.position {

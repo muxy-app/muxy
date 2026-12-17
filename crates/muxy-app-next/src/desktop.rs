@@ -164,6 +164,8 @@ pub(crate) fn poll(d: &mut Desktop, seconds: f64, tx: &mut Tx) -> bool {
     }
     d.model.poll_art(seconds, tx);
     let changed = d.model.problems.sync(&mut d.runner, tx);
+    #[cfg(target_os = "macos")]
+    let changed = crate::state::webview::attach(d, tx) || changed;
     d.drain_timers(tx) || changed
 }
 
