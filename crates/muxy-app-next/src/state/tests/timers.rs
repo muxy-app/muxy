@@ -95,13 +95,13 @@ fn failed_catalog_save_supersedes_debounce_without_adopting_the_candidate() -> R
 #[test]
 fn replacing_a_notice_restarts_only_its_deadline_and_dismissal_is_message_specific() {
     use muxy_ui_next::Status;
+    use rune::rune_a11y::{Live, Role};
     let mut h = super::input::focused();
     let problems = &mut h.rt.state.model.problems;
     problems.configure(Some("bad settings".into()));
     problems.set_error(Some("could not save\ndisk full".into()));
     problems.notice = Some(("first".into(), None));
     h.frame(Duration::ZERO);
-    use rune::rune_a11y::{Live, Role};
     let tree = h.rt.accessibility_tree();
     for (role, level, title) in [
         (Role::Alert, Live::Assertive, "could not save"),

@@ -145,5 +145,5 @@ fn vibrancy_works_without_transparency_and_yields_to_accessibility() {
     assert_eq!(h.rt.system_materials().len(), 1);
     h.rt.update(|d, _| d.model.quick.opaque = true);
     h.frame(Duration::ZERO);
-    assert!(h.rt.system_materials().is_empty());
+    assert_eq!(h.rt.system_materials().len(), 0);
 }
