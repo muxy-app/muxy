@@ -20,7 +20,11 @@ class E2eTests(unittest.TestCase):
                         case "$*" in
                             *import-source.ps1) echo 'Source ready' ;;
                             *muxy-vm-build.ps1) echo 'muxy-server: {}' ;;
-                            control*) echo '{"results":[{"look":{"elements":[{"name":"Target","number":5}]}}]}' ;;
+                            control*) echo '{"results":[{"look":{"elements":[
+                                {"name":"gamma","role":"tab","number":2},
+                                {"name":"gamma","role":"item","number":5},
+                                {"name":"gamma","role":"item","number":7}
+                            ]}}]}' ;;
                         esac
                     }
                     source "$1" help >/dev/null
@@ -46,6 +50,11 @@ class E2eTests(unittest.TestCase):
                     self.assertIn("MUXY_E2E_PACKAGE=test-desktop", values)
                     self.assertIn("MUXY_E2E_BINARY=test-app", values)
 
-    def test_control_lookup_scopes_the_first_search_to_the_selected_app(self):
-        first = self.calls("find_element muxy-e2e-test-wayland Target")[0]
-        self.assertEqual(first[first.index("--app") + 1], "test-app")
+    def test_named_click_scopes_to_the_app_and_counts_only_matching_roles(self):
+        for platform in ("wayland", "macos", "windows"):
+            with self.subTest(platform=platform):
+                first, click = self.calls(
+                    f"cmd_click_element muxy-e2e-test-{platform} gamma --role item --nth 2"
+                )
+                self.assertEqual(first[first.index("--app") + 1], "test-app")
+                self.assertEqual(click, ["control", f"vm-{platform}", "click", "7"])

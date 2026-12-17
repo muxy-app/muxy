@@ -71,9 +71,9 @@ Things the harness doesn't do for you:
 - **Windows.** The guest helper is `muxy-e2e.ps1`, with a subset of the
   commands (`$E g $VM help` lists them). Paths like `'~/e2e/beta'` still work.
   Its terminals run PowerShell 7, so write typed commands for it, and mark
-  tests that need a missing fixture `SKIP on windows`. Muxy's controls aren't
-  in SwiftVM's accessibility view there, so `click-element` can't find them:
-  steps use shortcuts, keys and pixel clicks read from a screenshot.
+  tests that need a missing fixture `SKIP on windows`. For `muxy-next`, use
+  `click-element` with the same names, roles and tree order as on macOS and Linux.
+  The GPUI build still needs shortcuts or screenshot coordinates on Windows.
 
 ## Testers
 

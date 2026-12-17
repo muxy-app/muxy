@@ -204,8 +204,9 @@ up, and also when the run failed or was stopped early.
 Not covered: remote servers and pairing (need a second machine), mobile,
 `muxy worktree checkout-pr` (needs a GitHub remote),
 Quick Terminal (needs a recorded global shortcut), dictation, extensions
-marketplace (network), updates, AI commit/PR (needs signed-in tools),
-Windows.
+marketplace (network), updates, AI commit/PR (needs signed-in tools).
+On Windows, run the named control steps against `muxy-next` through UI Automation.
+Skip steps that require missing guest fixtures or unsupported platform features.
 
 ## Changing the suites
 
