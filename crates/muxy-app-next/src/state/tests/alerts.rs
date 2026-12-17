@@ -91,6 +91,7 @@ fn notification_permission_recovers_after_denial() {
     use rune_notify::Permission;
     let (send, recv) = async_channel::unbounded();
     for p in [
+        Permission::NotDetermined,
         Permission::Denied,
         Permission::Unavailable,
         Permission::Allowed,
@@ -99,6 +100,9 @@ fn notification_permission_recovers_after_denial() {
         let Event::Capability(cap) = recv.try_recv().expect("availability") else {
             panic!("permission event")
         };
-        assert_eq!(cap.is_supported(), p == Permission::Allowed);
+        assert_eq!(
+            cap.is_supported(),
+            p.is_allowed() || p == Permission::NotDetermined
+        );
     }
 }

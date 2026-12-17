@@ -50,7 +50,7 @@ fn target(id: &str) -> Option<(ServerId, u64)> {
 }
 #[cfg(not(windows))]
 pub(super) fn permission(sender: &async_channel::Sender<Event>, p: rune_notify::Permission) {
-    let cap = if p.is_allowed() {
+    let cap = if p.is_allowed() || p == rune_notify::Permission::NotDetermined {
         Capability::Supported
     } else if p == rune_notify::Permission::Denied {
         Capability::Unavailable(
@@ -144,7 +144,7 @@ impl S {
             });
             let updates = sender.clone();
             rune_notify::on_permission_change(move |p| permission(&updates, p));
-            rune_notify::request_permission(move |p| permission(&sender, p));
+            self.alerts.refresh();
             events
         };
         self.alerts.bridge = Some(Bridge::start(events, handle, |event| {
