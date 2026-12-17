@@ -17,14 +17,17 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .key("quick")
         .w_full()
         .h_full()
-        .clip_rounded(m.space_20())
-        .fill(k.c.surface_base.alpha(s.quick_alpha()));
+        .clip_rounded(m.space_20());
+    let tint = k.c.surface_base.alpha(s.quick_alpha());
     #[cfg(target_os = "macos")]
     let root = if s.quick_alpha() < 1. && s.settings.quick_terminal.blur > 0 {
         root.system_material(rune::SystemMaterial::Popover)
+            .child(col().absolute(0., 0.).w_full().h_full().fill(tint))
     } else {
-        root
+        root.fill(tint)
     };
+    #[cfg(not(target_os = "macos"))]
+    let root = root.fill(tint);
     let (Some(id), Some(ui)) = (s.active(win), s.windows.get(&win)) else {
         return root;
     };
