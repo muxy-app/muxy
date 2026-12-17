@@ -1,4 +1,6 @@
-use super::{Effect, Effects, ResultView, S, Value, Win, json};
+#[cfg(not(windows))]
+use super::Win;
+use super::{Effect, Effects, ResultView, S, Value, json};
 #[cfg(not(windows))]
 use crate::desktop::{Desktop, dispatch};
 use crate::state::{Msg, Then, messages::change};

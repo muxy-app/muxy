@@ -1,10 +1,9 @@
 use super::{Effect, Effects, S, messages::change};
 use crate::desktop::{Bridge, Desktop};
 use muxy_app_core::{PaneId, ServerId};
-use muxy_core::{
-    capability::{Capability, Feature},
-    tr,
-};
+use muxy_core::capability::{Capability, Feature};
+#[cfg(not(windows))]
+use muxy_core::tr;
 use muxy_desktop_core::boot::Work;
 use serde_json::json;
 use std::collections::HashSet;
