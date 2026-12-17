@@ -235,6 +235,14 @@ impl Metrics {
         TextStyle::new(self.scaled(14.0), 400.0).lh(self.space_20())
     }
 
+    pub const fn bridge_status(self) -> TextStyle {
+        TextStyle::new(self.space_11(), 500.)
+    }
+
+    pub const fn bridge_shortcut(self) -> TextStyle {
+        TextStyle::new(self.space_10(), 500.)
+    }
+
     pub const fn destination(self) -> TextStyle {
         TextStyle::new(self.space_9(), 400.)
     }

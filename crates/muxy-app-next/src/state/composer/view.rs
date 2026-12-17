@@ -483,7 +483,7 @@ fn metadata(s: &S, k: &Kit) -> El {
                     s.settings.composer.expanded ^= true;
                     out.push(Effect::SaveComposer);
                     Ok(())
-                })
+                });
             }),
         )
         .child(dismiss(s, k, true))
@@ -546,23 +546,10 @@ fn header(s: &S, k: &Kit, right: bool) -> El {
     )
 }
 
-pub(crate) fn panel(
-    s: &S,
-    k: &Kit,
-    cx: &Cx<Desktop>,
-    workspace: El,
-    inset: f32,
-    stack: &mut OverlayStack<Desktop>,
-) -> (El, Option<El>) {
-    if !s.composer.open() {
-        return (workspace, None);
-    }
-    let m = k.ext::<Metrics>();
+fn frame(a: &ComposerSettings, m: Metrics, viewport: [f32; 2], inset: f32) -> Panel {
     let scale = m.multiplier();
-    let a = &s.settings.composer;
-    let floating = a.presentation == ComposerPresentation::Floating;
     let right = a.position == ComposerPosition::Right;
-    let viewport = [cx.window_width(), cx.window_height()];
+    let floating = a.presentation == ComposerPresentation::Floating;
     let (placement, size, min, max) = if floating {
         let max = viewport.map(|x| (x - m.space_20() * 2.).max(0.));
         let min = std::array::from_fn(|i| (Metrics::COMPOSER_FLOAT_MIN[i] * scale).min(max[i]));
@@ -600,16 +587,36 @@ pub(crate) fn panel(
             max,
         )
     };
-    let frame = Panel {
+    Panel {
         placement,
         size,
         min,
         max,
-    };
+    }
+}
+
+pub(crate) fn panel(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    workspace: El,
+    inset: f32,
+    stack: &mut OverlayStack<Desktop>,
+) -> (El, Option<El>) {
+    if !s.composer.open() {
+        return (workspace, None);
+    }
+    let m = k.ext::<Metrics>();
+    let scale = m.multiplier();
+    let a = &s.settings.composer;
+    let floating = a.presentation == ComposerPresentation::Floating;
+    let right = a.position == ComposerPosition::Right;
+    let viewport = [cx.window_width(), cx.window_height()];
+    let frame = frame(a, *m, viewport, inset);
     let height = if !floating && right {
         viewport[1]
     } else {
-        size[1]
+        frame.size[1]
     };
     let body = body(floating.then(|| metadata(s, k)), s, k, height, stack);
     let contents = col()
@@ -621,16 +628,16 @@ pub(crate) fn panel(
             k,
             &tr!("Rich Input"),
             contents,
-            move |d: &mut Desktop, [w, h], done, tx| {
+            move |d: &mut Desktop, [width, height], done, tx| {
                 let a = &mut d.model.settings.composer;
                 if floating {
-                    a.floating_width = w / scale;
-                    a.floating_height = h / scale;
+                    a.floating_width = width / scale;
+                    a.floating_height = height / scale;
                     a.expanded = false;
                 } else if right {
-                    a.width = w / scale;
+                    a.width = width / scale;
                 } else {
-                    a.height = h / scale;
+                    a.height = height / scale;
                 }
                 if done {
                     dispatch(d, change(|_, out| out.push(Effect::SaveComposer)), tx);

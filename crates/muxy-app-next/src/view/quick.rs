@@ -18,16 +18,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .w_full()
         .h_full()
         .clip_rounded(m.space_20());
-    let tint = k.c.surface_base.alpha(s.quick_alpha());
-    #[cfg(target_os = "macos")]
-    let root = if s.quick_alpha() < 1. && s.settings.quick_terminal.blur > 0 {
-        root.system_material(rune::SystemMaterial::Popover)
-            .child(col().absolute(0., 0.).w_full().h_full().fill(tint))
-    } else {
-        root.fill(tint)
-    };
-    #[cfg(not(target_os = "macos"))]
-    let root = root.fill(tint);
+    let root = root.fill(k.c.surface_base.alpha(s.quick_alpha()));
     let (Some(id), Some(ui)) = (s.active(win), s.windows.get(&win)) else {
         return root;
     };
@@ -95,9 +86,14 @@ fn header(s: &S, k: &Kit) -> El {
         || tr!("Unassigned").to_string(),
         muxy_core::quick_terminal::keys::KeyCombo::display,
     );
-    let button = |icon, name: std::borrow::Cow<'_, str>, key, verb| {
-        Button::toolbar(k, icon, name, m.control_medium(), m.icon_sm())
-            .key(key)
+    let muted = k.c.text_base.alpha(muxy_ui_next::theme::BRIDGE_MUTED);
+    let control = k.c.text_base.alpha(muxy_ui_next::theme::BRIDGE_CONTROL);
+    let button = |icon: Icon, name: std::borrow::Cow<'_, str>, key, verb| {
+        let selected = icon == Icon::Pin && q.pinned;
+        let glyph = icon.glyph(m.icon_sm(), if selected { k.c.text_base } else { muted });
+        let tool = Button::tool(k, name, m.control_medium(), glyph);
+        let tool = if selected { tool.fill(control) } else { tool };
+        tool.key(key)
             .on_press(move |d: &mut Desktop, tx: &mut Tx| dispatch(d, action(verb), tx))
     };
     row()
@@ -111,10 +107,21 @@ fn header(s: &S, k: &Kit) -> El {
                 .w(m.space_6())
                 .h(m.space_6())
                 .clip_rounded(m.space_3())
-                .fill(k.c.success.fg),
+                .fill(k.c.success.icon),
         )
-        .child(Text::Label.truncated(k, tr!("Quick Terminal")))
-        .child(Text::Caption.truncated(k, status).grow(1.).min_w(0.))
+        .child(
+            Text::Label
+                .truncated(k, tr!("Quick Terminal"))
+                .font(Metrics::semibold(k.ty.body)),
+        )
+        .child(
+            Text::Caption
+                .truncated(k, status)
+                .font(m.bridge_status())
+                .color(muted)
+                .grow(1.)
+                .min_w(0.),
+        )
         .child(
             row()
                 .key("quick-terminal-shortcut")
@@ -122,9 +129,14 @@ fn header(s: &S, k: &Kit) -> El {
                 .h(m.control_small())
                 .px(m.space_8())
                 .items_center()
-                .fill(k.c.bg_base)
+                .fill(control)
                 .clip_rounded(k.radius.sm)
-                .child(Text::Caption.truncated(k, shortcut))
+                .child(
+                    Text::Caption
+                        .truncated(k, shortcut)
+                        .font(m.bridge_shortcut())
+                        .color(muted),
+                )
                 .on_press(|d: &mut Desktop, tx: &mut Tx| dispatch(d, action("settings"), tx)),
         )
         .child(button(

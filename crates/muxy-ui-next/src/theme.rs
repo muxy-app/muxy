@@ -35,6 +35,8 @@ pub fn modal_scrim() -> Color {
     Color::BLACK.alpha(0.6)
 }
 
+pub const BRIDGE_MUTED: f32 = 0.58;
+pub const BRIDGE_CONTROL: f32 = 0.1;
 pub const PATH_OPACITY: f32 = 0.55;
 pub(crate) const WORKSPACE_INK: Color = Color::WHITE;
 pub(crate) const SHORTCUT_OPACITY: f32 = 0.72;

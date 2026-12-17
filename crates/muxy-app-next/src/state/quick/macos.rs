@@ -6,7 +6,7 @@ use muxy_core::quick_terminal::{
     geometry::{Size, collapsed_rect, cutout_rect, panel_frame},
     presentation::{should_capture_focus, should_restore_focus},
 };
-use objc2::Message;
+use objc2::{MainThreadOnly, Message, define_class, msg_send};
 #[derive(Clone, Copy)]
 pub(super) enum SystemMutation {
     Accessibility,
@@ -28,10 +28,11 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions,
-    NSApplicationDidChangeScreenParametersNotification, NSColor, NSEvent, NSRunningApplication,
-    NSScreen, NSStatusWindowLevel, NSTextInputContextKeyboardSelectionDidChangeNotification,
-    NSView, NSWindow, NSWindowCollectionBehavior, NSWorkspace,
-    NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+    NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSColor,
+    NSEvent, NSRunningApplication, NSScreen, NSStatusWindowLevel,
+    NSTextInputContextKeyboardSelectionDidChangeNotification, NSView, NSVisualEffectMaterial,
+    NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowOrderingMode, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
 };
 use objc2_core_graphics::CGEvent;
 use objc2_foundation::{
@@ -180,10 +181,72 @@ struct FocusSnapshot {
     application: Option<Retained<NSRunningApplication>>,
 }
 
+define_class!(
+    #[unsafe(super(NSVisualEffectView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "MuxyQuickBlur"]
+    #[derive(Debug)]
+    struct QuickBlur;
+
+    impl QuickBlur {
+        #[unsafe(method(updateLayer))]
+        fn update_layer(&self) {
+            let _: () = unsafe { msg_send![super(self), updateLayer] };
+            if let Some(layer) = self.layer() {
+                remove_tint(&layer);
+            }
+        }
+    }
+);
+
+fn remove_tint(layer: &CALayer) {
+    layer.setBackgroundColor(None);
+    if layer.class().name().to_bytes() == b"CAChameleonLayer" {
+        layer.setHidden(true);
+        return;
+    }
+    if let Some(filters) = layer.filters() {
+        let retained: Vec<_> = filters
+            .iter()
+            .filter(|filter| {
+                let description: Retained<objc2_foundation::NSString> =
+                    unsafe { msg_send![&**filter, description] };
+                !description.to_string().contains("Saturat")
+            })
+            .collect();
+        if retained.len() != filters.len() {
+            unsafe { layer.setFilters(Some(&NSArray::from_retained_slice(&retained))) };
+        }
+    }
+    if let Some(children) = unsafe { layer.sublayers() } {
+        for child in &children {
+            remove_tint(&child);
+        }
+    }
+}
+
+impl QuickBlur {
+    fn install(host: &NSView) -> Retained<Self> {
+        let view: Retained<Self> = unsafe {
+            msg_send![super(Self::alloc(host.mtm()).set_ivars(())), initWithFrame: host.bounds()]
+        };
+        view.setMaterial(NSVisualEffectMaterial::Selection);
+        view.setState(NSVisualEffectState::Active);
+        view.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
+        view.setHidden(true);
+        host.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
+        view
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct PanelAdapter {
     window: Retained<NSWindow>,
     mask_host: Retained<NSView>,
+    blur: Retained<QuickBlur>,
     reveal_mask: Retained<CALayer>,
     target_frame: Option<NSRect>,
     collapsed_mask_frame: Option<NSRect>,
@@ -236,6 +299,7 @@ impl PanelAdapter {
         }
         Ok(Self {
             window: native_window,
+            blur: QuickBlur::install(&mask_host),
             mask_host,
             reveal_mask,
             target_frame: None,
@@ -256,6 +320,10 @@ impl PanelAdapter {
     ) -> Result<(), String> {
         let mtm = MainThreadMarker::new()
             .ok_or_else(|| "Quick Terminal geometry requires the main thread".to_owned())?;
+        let prefs = accessibility_preferences();
+        self.blur.setHidden(
+            configuration.blur == 0 || prefs.reduce_transparency || prefs.increase_contrast,
+        );
         let screens = NSScreen::screens(mtm);
         let frames = screens
             .iter()
