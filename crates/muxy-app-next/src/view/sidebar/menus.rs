@@ -287,32 +287,30 @@ impl Actions<'_> {
         let control = active && status == Connected;
         let local = id.is_local();
         let mut rows = Vec::new();
-        for (key, label, msg) in S::server_links(id) {
+        let mut end = Vec::new();
+        for (key, label, msg) in s.server_items(id) {
             let mut item = self.item(label, msg);
-            if !local && key == "add-project" {
-                item.shortcut = None;
+            match key {
+                "add-project" => {
+                    if !local {
+                        item.shortcut = None;
+                    }
+                    rows.extend([Item(item), Separator]);
+                }
+                "remove" => end.extend([Separator, Item(item)]),
+                "install" | "update" | "copy-command" => end.push(Item(item)),
+                _ => rows.push(Item(item)),
             }
-            rows.push(Item(item));
         }
-        rows.push(Separator);
-        let offline = status == Disconnected;
         if local && matches!(status, Disconnected | Connecting) {
             let mut item = self.item(tr!("Connect"), Msg::Server(ServerCmd::Connect(id)));
-            item.disabled = !offline || !active;
+            item.disabled = status != Disconnected || !active;
             rows.push(Item(item));
             return rows;
         }
         let entry = s.settings.server(id);
         let paired = entry.is_some_and(|e| e.paired.is_some());
-        let mut end = Vec::new();
         if entry.is_some() {
-            for (key, label, msg) in s.remote_commands(id) {
-                match key {
-                    "remove" => end.extend([Separator, self.row(label, msg)]),
-                    "install" | "update" | "copy-command" => end.push(self.row(label, msg)),
-                    _ => rows.push(self.row(label, msg)),
-                }
-            }
             rows.push(Item(self.groups(&[id])));
             if control {
                 rows.push(Separator);

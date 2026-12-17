@@ -176,7 +176,7 @@ impl Page {
             }
             Self::Server(id) => {
                 s.settings.server(id)?;
-                s.server_items(id).find(|r| r.0 == key)?.2
+                s.server_items(id).into_iter().find(|r| r.0 == key)?.2
             }
         };
         Some(Choice::Run(Box::new(msg)))
@@ -291,24 +291,12 @@ fn servers(s: &S) -> Vec<PickerRow> {
 type ServerAction = (&'static str, Cow<'static, str>, Msg);
 fn server_actions(s: &S, id: ServerId) -> Vec<PickerRow> {
     s.server_items(id)
+        .into_iter()
         .map(|(key, label, _)| PickerRow::new(key, label))
         .collect()
 }
 
 impl S {
-    fn server_items(&self, id: ServerId) -> impl Iterator<Item = ServerAction> {
-        Self::server_links(id)
-            .into_iter()
-            .chain(self.remote_commands(id))
-    }
-    pub(crate) fn server_links(id: ServerId) -> [ServerAction; 2] {
-        let tab = Msg::Tab(Win::Main, TabCmd::Home(id, None));
-        let add = Msg::Sidebar(Action::Folder(id));
-        [
-            ("new-tab", tr!("New Tab"), tab),
-            ("add-project", tr!("Add Project…"), add),
-        ]
-    }
     pub(crate) fn offline(&self, ids: &[ServerId]) -> bool {
         ids.iter()
             .any(|&id| self.server_status(id) == ServerStatus::Disconnected)
@@ -323,11 +311,20 @@ impl S {
             ("reconnect", tr!("Reconnect"), ServerCmd::Reconnect)
         }
     }
-    pub(crate) fn remote_commands(&self, id: ServerId) -> Vec<ServerAction> {
+    pub(crate) fn server_items(&self, id: ServerId) -> Vec<ServerAction> {
         use Msg::{Remote as Run, Server};
         use muxy_client::RemoteReason::{Incompatible, NotInstalled};
+        let tab = Msg::Tab(Win::Main, TabCmd::Home(id, None));
+        let add = Msg::Sidebar(Action::Folder(id));
+        let mut rows = vec![
+            ("new-tab", tr!("New Tab"), tab),
+            ("add-project", tr!("Add Project…"), add),
+        ];
+        if self.settings.server(id).is_none() {
+            return rows;
+        }
         let (key, label, cmd) = self.connect_choice(&[id]);
-        let mut rows = vec![(key, label, Server(cmd(id)))];
+        rows.push((key, label, Server(cmd(id))));
         if self.can_disconnect(id) {
             let msg = Server(ServerCmd::Disconnect(id));
             rows.push(("disconnect", tr!("Disconnect"), msg));

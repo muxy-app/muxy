@@ -160,31 +160,56 @@ impl S {
         };
         Some(Control(kind, v, ""))
     }
-    pub(super) fn server_actions(&self, k: &Kit) -> El {
-        let s = &self.servers[&LOCAL];
-        let mut controls = group(k).key("server");
-        let enabled = !s.stopping && self.local_settings.busy.is_none();
-        if !s.ready() {
-            let connect = button(
-                k,
-                "server-connect",
-                tr!("Connect"),
-                enabled && s.disconnected(),
-            );
-            return controls.child(connect.on_press(|d: &mut Desktop, tx: &mut Tx| {
-                dispatch(d, Msg::Server(ServerCmd::Connect(LOCAL)), tx);
-            }));
+    pub(crate) fn server_actions(&self, k: &Kit, popup: Option<ServerId>) -> El {
+        use crate::state::{
+            remotes::Action::Offer,
+            window::ServerStatus::{Connected, Connecting, Disconnected},
+        };
+        let id = popup.unwrap_or(LOCAL);
+        let status = self.server_status(id);
+        let (active, update) = self.server_controls(id);
+        let local = self.local_settings.busy.is_none();
+        let (mut bar, available, key) = match popup {
+            Some(_) => (muxy_ui_next::Popover::footer(k), active, "connect-server"),
+            None => (group(k).key("server"), local, "server-connect"),
+        };
+        let enabled = available && matches!(status, Connected | Disconnected);
+        let control = |key: &str, label: &str, cmd: ServerCmd| {
+            let b = button(k, key, label, enabled);
+            b.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                let win = Win::key(tx.window_key());
+                d.model.windows.entry(win).or_default().server_popup = None;
+                let msg = match cmd {
+                    ServerCmd::Restart(_) | ServerCmd::Stop(_) => {
+                        let restart = matches!(cmd, ServerCmd::Restart(_));
+                        d.model.ask(win, Prompt::Server(id, restart));
+                        Msg::PresentDialogs
+                    }
+                    _ => Msg::Server(cmd),
+                };
+                dispatch(d, msg, tx);
+            })
+        };
+        if matches!(status, Disconnected | Connecting) {
+            return bar.child(control(key, &tr!("Connect"), ServerCmd::Connect(id)));
         }
-        let actions = [(true, tr!("Restart Server…")), (false, tr!("Stop Server…"))];
-        for (restart, label) in actions {
-            let b = button(k, label.clone(), label, enabled);
-            controls.push_child(b.on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                d.model
-                    .ask(Win::key(tx.window_key()), Prompt::Server(LOCAL, restart));
-                dispatch(d, Msg::PresentDialogs, tx);
-            }));
+        let [restart, stop] = match popup {
+            Some(_) => [tr!("Restart server…"), tr!("Stop server…")],
+            None => [tr!("Restart Server…"), tr!("Stop Server…")],
+        };
+        if self.settings.server(id).is_none_or(|e| e.paired.is_none()) {
+            if update {
+                let b = button(k, "update-project-server", tr!("Update Muxy…"), enabled);
+                bar.push_child(b.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                    d.model.windows.entry(Win::Main).or_default().server_popup = None;
+                    dispatch(d, Msg::Remote(Offer(id)), tx);
+                }));
+            }
+            let key = popup.map_or(&*restart, |_| "restart-project-server");
+            bar.push_child(control(key, &restart, ServerCmd::Restart(id)));
         }
-        controls
+        let key = popup.map_or(&*stop, |_| "stop-project-server");
+        bar.child(control(key, &stop, ServerCmd::Stop(id)))
     }
     fn clients(&self, layout: &Kit, k: &Kit) -> El {
         let Some(a) = &self.local_settings.clients else {

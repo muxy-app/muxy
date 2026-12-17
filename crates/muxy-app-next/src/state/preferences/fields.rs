@@ -613,7 +613,7 @@ impl S {
             Kind::List => return self.list_setting(id, field, layout, k),
             Kind::Custom if s.category == Category::Browser => form.browser.controls(k, id),
             Kind::Custom if s.category == Category::Backup => self.backup.controls(k, id, &name),
-            Kind::Custom if id == "server" => self.server_actions(k),
+            Kind::Custom if id == "server" => self.server_actions(k, None),
             Kind::Custom if id == "background-activity" => {
                 button(k, id, tr!("Open Login Items"), true)
                     .on_press(move |d: &mut Desktop, tx: &mut Tx| save(d, id, String::new(), tx))

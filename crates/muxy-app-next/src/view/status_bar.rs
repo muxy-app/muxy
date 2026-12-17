@@ -1,14 +1,13 @@
 use std::borrow::Cow;
 
 use super::rail::{Bar, append};
-use crate::state::{messages::ServerCmd, sidebar::Action};
 use muxy_app_core::extensions::Side;
 use muxy_app_core::{Project, ProjectStatus, ServerId};
 use muxy_ui_next::{
     Button, ButtonKind, Divider, Icon, Kit, Menu, MenuEntry, MenuItem, OverlayStack, Size, Status,
     Text, theme::Metrics, tr,
 };
-use muxy_ui_next::{Placement, Popover, State};
+use muxy_ui_next::{Placement, Popover};
 use rune::{Color, Cursor, Cx, El, Tx, row};
 
 use crate::desktop::{Desktop, dispatch};
@@ -322,25 +321,18 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
     let label = s
         .settings
         .server(id)
-        .map_or_else(|| tr!("Server"), |e| Cow::Borrowed(e.name.as_str()));
+        .map_or_else(|| tr!("Server"), |e| Cow::Borrowed(&e.name));
     let name = format!("{label} · {}", status.label());
-    let open = s
-        .windows
-        .get(&Win::Main)
-        .is_some_and(|ui| ui.server_popup == Some(id));
-    let trigger = chip(k, &name)
-        .gap(k.ext::<Metrics>().space_6())
-        .shrink()
-        .child(color.dot(k, cx))
-        .child(
-            Text::Button
-                .truncated(k, &name)
-                .color(k.c.text_muted)
-                .shrink(),
-        )
-        .on_press(move |d: &mut Desktop| {
-            d.model.windows.entry(Win::Main).or_default().server_popup = (!open).then_some(id);
-        });
+    let open = s.windows.get(&Win::Main).and_then(|ui| ui.server_popup) == Some(id);
+    let status_text = Text::Button
+        .truncated(k, &name)
+        .color(k.c.text_muted)
+        .shrink();
+    let trigger = chip(k, &name).gap(k.ext::<Metrics>().space_6()).shrink();
+    let trigger = trigger.children([color.dot(k, cx), status_text]);
+    let trigger = trigger.on_press(move |d: &mut Desktop| {
+        d.model.windows.entry(Win::Main).or_default().server_popup = (!open).then_some(id);
+    });
     let title = tr!("Server");
     let popup = open.then(|| Popover {
         name: &title,
@@ -349,43 +341,34 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
         boundary: None,
         body: server_body(s, k, id, status, cx.window_height()),
     });
-    stack.popover("project-connection-status", trigger, popup, |d, _| {
-        d.model.windows.entry(Win::Main).or_default().server_popup = None;
-    })
+    stack.popover("project-connection-status", trigger, popup, close_server)
 }
-
+fn close_server(d: &mut Desktop, _: &mut Tx) {
+    d.model.windows.entry(Win::Main).or_default().server_popup = None;
+}
 fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) -> El {
     let m = k.ext::<Metrics>();
     let title = tr!("Server");
-    let close = Button::new(ButtonKind::Secondary, tr!("Close"))
-        .build(k)
-        .key("close-server")
-        .on_press(|d: &mut Desktop| {
-            d.model.windows.entry(Win::Main).or_default().server_popup = None;
-        });
-    let line = |value: &str, color| {
-        rune::text(value)
-            .wrap_anywhere()
-            .font(m.popover_text(k.ty.body))
-            .color(color)
-    };
+    let close = Button::new(ButtonKind::Secondary, tr!("Close")).build(k);
+    let close = close.key("close-server").on_press(close_server);
+    let font = m.popover_text(k.ty.body);
+    let line = |v: &str, c| rune::text(v).wrap_anywhere().font(font).color(c);
     let ink = match status {
         ServerStatus::Connected => k.c.bg_accent,
         ServerStatus::Disconnected => k.c.danger.icon,
         _ => k.c.warning.icon,
     };
     let name = super::sidebar::server_name(s, id);
-    let mut body = Popover::body(k).child(
-        row()
-            .gap(m.space_12())
-            .child(line(&name, k.c.text_base).grow(1.0).shrink())
-            .child(line(&status.label(), ink)),
-    );
+    let name = line(&name, k.c.text_base).grow(1.).shrink();
+    let head = row()
+        .gap(m.space_12())
+        .children([name, line(&status.label(), ink)]);
+    let mut body = Popover::body(k).child(head);
     if let Some(v) = s.server_version(id) {
         body.push_child(line(&tr!("Muxy %@", v), k.c.text_muted));
-        if let Some(note) = s.update_note(id) {
-            body.push_child(line(&note, k.c.warning.icon));
-        }
+    }
+    if let Some(note) = s.update_note(id) {
+        body.push_child(line(&note, k.c.warning.icon));
     }
     if let Some(e) = s.server_error(id) {
         body.push_child(line(e, k.c.danger.icon));
@@ -403,49 +386,7 @@ fn server_body(s: &S, k: &Kit, id: ServerId, status: ServerStatus, height: f32) 
     Popover::above_status(k, height)
         .child(Popover::header(k, &title).child(close))
         .child(body.child(line(&note, k.c.text_muted).mr(m.space_4())))
-        .child(server_actions(s, k, id, status))
-}
-
-fn server_actions(s: &S, k: &Kit, id: ServerId, status: ServerStatus) -> El {
-    use crate::state::remotes::Action::Offer;
-    use ServerStatus::{Connected, Connecting, Disconnected};
-    let (active, update) = s.server_controls(id);
-    let enabled = active && matches!(status, Disconnected | Connected);
-    let state = if enabled {
-        State::Rest
-    } else {
-        State::Disabled
-    };
-    let action = |key: &str, title, cmd: fn(ServerId) -> Msg| {
-        let button = Button::new(ButtonKind::Secondary, title)
-            .state(state)
-            .build(k);
-        button
-            .key(key)
-            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                d.model.windows.entry(Win::Main).or_default().server_popup = None;
-                dispatch(d, cmd(id), tx);
-            })
-    };
-    let mut bar = Popover::footer(k);
-    if matches!(status, Disconnected | Connecting) {
-        let connect = |i| Msg::Server(ServerCmd::Connect(i));
-        return bar.child(action("connect-server", tr!("Connect"), connect));
-    }
-    if s.settings.server(id).is_none_or(|e| e.paired.is_none()) {
-        if update {
-            let offer = |i| Msg::Remote(Offer(i));
-            bar.push_child(action("update-project-server", tr!("Update Muxy…"), offer));
-        }
-        let restart = |i| Msg::Sidebar(Action::ConfirmServer(i, true));
-        bar.push_child(action(
-            "restart-project-server",
-            tr!("Restart server…"),
-            restart,
-        ));
-    }
-    let stop = |i| Msg::Sidebar(Action::ConfirmServer(i, false));
-    bar.child(action("stop-project-server", tr!("Stop server…"), stop))
+        .child(s.server_actions(k, Some(id)))
 }
 
 fn git(mut left: El, s: &S, k: &Kit) -> El {
