@@ -36,14 +36,18 @@ fn offline_settings_reuses_the_tab_and_restores_keyboard_navigation() {
     assert!(h.rt.state.model.state.settings_tab().is_none());
 }
 
+fn search(h: &mut crate::test_support::Headless, query: &str) {
+    h.click("settings-search");
+    h.rt.paste(query);
+    h.frame(Duration::ZERO);
+}
+
 #[test]
 fn live_reload_preserves_dirty_fields_and_close_flushes_them()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut h = input::focused();
     tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
-    h.click("settings-search");
-    h.rt.paste("default worktree");
-    h.frame(Duration::ZERO);
+    search(&mut h, "default worktree");
     h.click("worktree-template");
     h.rt.paste("../{branch}");
     h.frame(Duration::ZERO);
@@ -67,9 +71,7 @@ fn live_reload_preserves_dirty_fields_and_close_flushes_them()
     assert_eq!(loc.path_template, "src/{branch}");
     assert_eq!(loc.parent_path, "/trees");
     tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
-    h.click("settings-search");
-    h.rt.paste("default worktree");
-    h.frame(Duration::ZERO);
+    search(&mut h, "default worktree");
     h.click("worktree-folder");
     h.rt.paste("next");
     h.frame(Duration::ZERO);
@@ -92,9 +94,7 @@ fn slider_previews_then_merges_an_outside_edit_on_close() -> Result<(), Box<dyn 
     let path = h.rt.state.runner.state_path.with_file_name("terminal.toml");
     let before = TerminalSettings::load_native(&path)?;
     tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
-    h.click("settings-search");
-    h.rt.paste("font-size");
-    h.frame(Duration::ZERO);
+    search(&mut h, "font-size");
     let (x, y) = h.rt.find("font-size").expect("slider");
     h.rt.pointer_down(x, y);
     h.frame(Duration::ZERO);
@@ -116,9 +116,7 @@ fn preview_tracks_reload_and_reverts_if_disk_becomes_invalid()
     let mut h = input::focused();
     let path = h.rt.state.runner.state_path.with_file_name("terminal.toml");
     tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
-    h.click("settings-search");
-    h.rt.paste("font-size");
-    h.frame(Duration::ZERO);
+    search(&mut h, "font-size");
     let (x, y) = h.rt.find("font-size").expect("slider");
     h.rt.pointer_down(x, y);
     h.frame(Duration::ZERO);
@@ -135,5 +133,116 @@ fn preview_tracks_reload_and_reverts_if_disk_becomes_invalid()
     h.frame(Duration::ZERO);
     assert_eq!(h.rt.state.model.terminal, base);
     assert_eq!(std::fs::read_to_string(path)?, "[broken");
+    Ok(())
+}
+
+#[test]
+fn recorded_commands_and_terminal_bindings_cannot_steal_each_others_keys()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::state::preferences::Change;
+    use muxy_app_core::settings::TerminalEdit;
+    let mut h = input::focused();
+    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let term = path.with_file_name("terminal.toml");
+    tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
+    h.click("settings-category-Commands");
+    h.click("commands");
+    h.rt.paste("Build");
+    h.frame(Duration::ZERO);
+    h.click("command-text");
+    h.rt.paste("cargo build");
+    h.frame(Duration::ZERO);
+    h.click("save-commands");
+    let id = Settings::load(&path)?.commands[0].shortcut_id();
+    h.click(&id);
+    h.rt.physical_input(rune::PhysicalInput::Key {
+        key: rune::PhysicalKeyCode::KeyY,
+        mods: Mods {
+            ctrl: true,
+            shift: true,
+            ..Mods::NONE
+        },
+        pressed: true,
+        repeat: false,
+        text: None,
+        consumed_mods: Mods::NONE,
+    });
+    h.frame(Duration::ZERO);
+    let y = "ctrl-shift-y".parse()?;
+    assert_eq!(Settings::load(&path)?.keymap.binding(&id), Some(&y));
+    let x = "ctrl-alt-x".parse::<muxy_app_core::settings::KeyChord>()?;
+    let bind = |previous, key| {
+        Msg::Modify(
+            "terminal-keybindings",
+            Box::new(Change::Terminal(TerminalEdit::Binding {
+                previous,
+                binding: Some((key, "text:\\e[A".into())),
+            })),
+        )
+    };
+    h.post(bind(None, x.clone()));
+    h.frame(Duration::ZERO);
+    let before = TerminalSettings::load_native(&term)?;
+    assert!(before.keybindings.action(&x).is_some());
+    h.post(bind(Some(x), y.clone()));
+    h.frame(Duration::ZERO);
+    h.post(Msg::Modify(
+        "shortcut",
+        Box::new(Change::Shortcut(id.clone(), Some("ctrl-alt-x".into()))),
+    ));
+    h.frame(Duration::ZERO);
+    assert_eq!(TerminalSettings::load_native(&term)?, before);
+    assert_eq!(h.rt.state.model.terminal, before);
+    assert_eq!(Settings::load(&path)?.keymap.binding(&id), Some(&y));
+    Ok(())
+}
+
+#[test]
+fn settings_pickers_escape_both_split_axes() {
+    for direction in [Right, muxy_app_core::Direction::Down] {
+        let mut s = empty();
+        let tab = s.show_settings_tab(None, "Settings").expect("settings");
+        let pane = active(&s);
+        s.split_pane(pane, direction).expect("split");
+        s.set_ratio(tab, &[], 0.3).expect("ratio");
+        s.focus_pane(pane).expect("focus");
+        let mut h = Harness::new(stub_boot(s)).into_headless((1000., 800.), Env::default());
+        h.rt.window_focus(true);
+        h.frame(Duration::ZERO);
+        search(&mut h, "cursor-style");
+        h.click("cursor-style");
+        h.click("setting-choice-option-block_hollow");
+        assert_eq!(
+            h.rt.state.model.terminal.options.cursor_style,
+            Some(CursorShape::Hollow)
+        );
+    }
+}
+
+#[test]
+fn only_confirmed_reset_clears_bindings_and_pane_preferences()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut h = input::focused();
+    let path = h.rt.state.runner.state_path.with_file_name("settings.toml");
+    let term = path.with_file_name("terminal.toml");
+    std::fs::write(&term, "keybindings = ['ctrl+y=text:override']")?;
+    h.post(Msg::Preference("directory", "true".into()));
+    tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
+    search(&mut h, "terminal-reset");
+    for answer in [Answer::Cancel, Answer::Confirm] {
+        assert!(!h.rt.state.model.terminal.keybindings.bindings.is_empty());
+        h.click("terminal-reset");
+        let prompt = h.rt.state.model.windows[&Win::Main].prompts[0].0;
+        h.post(Msg::Answer(Win::Main, prompt, answer));
+        h.frame(Duration::from_millis(350));
+    }
+    assert_eq!(
+        TerminalSettings::load_native(&term)?,
+        TerminalSettings::default()
+    );
+    assert_eq!(
+        Settings::load(&path)?.panes,
+        muxy_app_core::settings::PaneSettings::default()
+    );
     Ok(())
 }
