@@ -115,3 +115,32 @@ fn quick_terminal_progress_marks_hidden_completions_only() {
     h.send(action("show"));
     assert!(!h.runtime(id).completed);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn main_menu_close_targets_the_active_quick_panel_even_with_detach() {
+    use muxy_core::shortcuts::ShortcutId;
+
+    for shortcut in [ShortcutId::ClosePane, ShortcutId::CloseTab] {
+        let (mut h, _) = open();
+        let main = h.active();
+        h.desktop.model.settings.window.close_behavior =
+            muxy_app_core::settings::CloseBehavior::Detach;
+        h.desktop.model.settings.window.confirm_running_process = true;
+        h.send(Msg::Window(Win::Quick, WindowCmd::Activate(true)));
+        let close = crate::commands::all()
+            .find(|c| c.shortcut == Some(shortcut))
+            .expect("close command");
+        h.send(close.message(Win::Main));
+        let (check, s) = h.close_check();
+        assert_eq!(s, session(701));
+        h.local(Update::CloseChecked {
+            check,
+            session: s,
+            result: Ok(None),
+        });
+        assert!(h.saved().quick_terminal().is_none());
+        assert_eq!(h.active(), main);
+        assert!(sent!(h, Work::Discard(ended, _) if ended == session(701)));
+    }
+}

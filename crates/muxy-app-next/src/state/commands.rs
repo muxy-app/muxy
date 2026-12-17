@@ -66,17 +66,27 @@ impl S {
         reason = "Shortcut dispatch shares one availability check"
     )]
     pub(super) fn command(&mut self, win: Win, command: Command, out: &mut Effects) -> Changed {
+        let panel_command = matches!(
+            command.shortcut,
+            Some(Id::ClosePane | Id::CloseTab | Id::OpenSettings)
+        );
+        #[cfg(target_os = "macos")]
+        let win = if win == Win::Main
+            && self.foreground == Win::Quick
+            && self.quick.visible
+            && self.windows.get(&Win::Quick).is_some_and(|ui| ui.active)
+            && panel_command
+        {
+            Win::Quick
+        } else {
+            win
+        };
         if self.windows.get(&win).is_none_or(|ui| {
             ui.hides_overlay_webviews() || ui.overlay.is_some() && !command.during_tour()
         }) {
             return Changed::None;
         }
-        if win == Win::Quick
-            && matches!(
-                command.shortcut,
-                Some(Id::ClosePane | Id::CloseTab | Id::OpenSettings)
-            )
-        {
+        if win == Win::Quick && panel_command {
             out.push(
                 super::quick::action(if command.shortcut == Some(Id::OpenSettings) {
                     "settings"
