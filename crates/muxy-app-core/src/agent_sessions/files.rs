@@ -34,6 +34,11 @@ impl Roots {
                 (AgentProvider::OhMyPi, home.join(".omp/agent/sessions"), 1),
                 (AgentProvider::Xal, home.join(".xal/sessions"), 1),
                 (AgentProvider::Cursor, home.join(".cursor/chats"), 2),
+                (
+                    AgentProvider::Grok,
+                    home.join(".grok/agent-host/sessions"),
+                    1,
+                ),
             ],
         }
     }
@@ -48,6 +53,9 @@ impl Roots {
                     std::env::var_os("CODEX_HOME").map(|path| PathBuf::from(path).join("sessions"))
                 }
                 AgentProvider::Cursor => cursor_chats_root(),
+                AgentProvider::Grok => {
+                    absolute_env("GROK_HOME").map(|path| path.join("agent-host/sessions"))
+                }
                 _ => None,
             };
             if let Some(path) = override_path.filter(|path| path.is_absolute()) {
@@ -94,7 +102,7 @@ impl Catalog {
             if let Err(error) = discover(
                 root,
                 *depth,
-                *provider == AgentProvider::Cursor,
+                matches!(provider, AgentProvider::Cursor | AgentProvider::Grok),
                 &mut budget,
                 &mut paths,
             ) {
@@ -194,7 +202,7 @@ fn absolute_env(key: &str) -> Option<PathBuf> {
 fn discover(
     path: &Path,
     depth: usize,
-    cursor_chat: bool,
+    meta_json: bool,
     budget: &mut usize,
     paths: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
@@ -213,7 +221,7 @@ fn discover(
         let kind = entry.file_type()?;
         if kind.is_dir() && depth > 0 {
             directories.push(entry.path());
-        } else if kind.is_file() && session_file(&entry.path(), cursor_chat) {
+        } else if kind.is_file() && session_file(&entry.path(), meta_json) {
             paths.push(entry.path());
         }
     }
@@ -222,15 +230,16 @@ fn discover(
         if *budget == 0 {
             break;
         }
-        discover(&directory, depth - 1, cursor_chat, budget, paths)?;
+        discover(&directory, depth - 1, meta_json, budget, paths)?;
     }
     Ok(())
 }
 
-fn session_file(path: &Path, cursor_chat: bool) -> bool {
-    if cursor_chat {
+fn session_file(path: &Path, meta_json: bool) -> bool {
+    if meta_json {
         path.file_name().is_some_and(|name| name == "meta.json")
-            && path.with_file_name("store.db").is_file()
+            && (path.with_file_name("store.db").is_file()
+                || path.with_file_name("session.sqlite").is_file())
     } else {
         path.extension().is_some_and(|ext| ext == "jsonl")
     }
