@@ -88,6 +88,21 @@ fn composer_keyboard_owns_the_draft_until_escape() {
 }
 
 #[test]
+fn composer_zoom_leaves_the_active_terminal_unchanged() {
+    let (h, _, right) = attached_split();
+    let mut h = splits::window(h);
+    let terminal = h.rt.state.model.font_size(right);
+    let composer = h.rt.state.model.settings.composer.font_size;
+    splits::key(&mut h, Id::ToggleComposer, Key::Command('i'));
+    splits::key(&mut h, Id::DecreaseFontSize, Key::Command('-'));
+    assert!(h.rt.state.model.settings.composer.font_size < composer);
+    assert_eq!(
+        h.rt.state.model.font_size(right).to_bits(),
+        terminal.to_bits()
+    );
+}
+
+#[test]
 fn composer_preview_survives_reopen_but_does_not_replace_later_edits() {
     let (mut h, _, _) = attached_split();
     h.desktop.model.exercise_rewrites(&mut vec![]);

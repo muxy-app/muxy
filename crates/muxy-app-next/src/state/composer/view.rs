@@ -241,6 +241,17 @@ fn input(s: &S, k: &Kit, height: f32) -> El {
         .min_h(0.)
         .flex_basis(0.)
         .clip_soft(0.);
+    for (id, delta) in [(Id::IncreaseFontSize, 1.), (Id::DecreaseFontSize, -1.)] {
+        field = field.on_action_id(id.name(), move |d: &mut Desktop, tx| {
+            act(d, tx, move |s, out| {
+                let size = &mut s.settings.composer.font_size;
+                *size = (*size + delta).clamp(9., 32.);
+                out.push(Effect::SaveComposer);
+                Ok(())
+            });
+            true
+        });
+    }
     for id in [Id::ComposerClose, Id::ComposerSubmit, Id::ComposerInsert] {
         field = field.on_action_id(id.name(), move |d: &mut Desktop, tx| {
             if d.model.composer.editor.text.preedit().is_some() {
