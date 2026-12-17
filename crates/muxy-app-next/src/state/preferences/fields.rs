@@ -296,6 +296,9 @@ impl S {
                 range.max = range.max.max(value);
                 let terminal = s.category == Category::Terminal;
                 let change = move |d: &mut Desktop, v: f64, done, tx: &mut Tx| {
+                    if d.model.state.settings_tab().is_none() {
+                        return;
+                    }
                     let value = if adjusting {
                         format!("{v}{unit}")
                     } else {
@@ -366,7 +369,7 @@ impl S {
                             .map(|r| r.pattern.clone())
                             .collect(),
                     ),
-                    "file-registrations" => (col(), Vec::new()),
+                    "file-registrations" => (col().key(id), Vec::new()),
                     "font-fallbacks" => (
                         custom(tr!("Add Font").into_owned()),
                         self.terminal
@@ -378,7 +381,18 @@ impl S {
                     ),
                     _ => (custom(tr!("Add").into_owned()), Vec::new()),
                 };
-                let rows = col().children(
+                let mut rows = col();
+                if items.is_empty() && id.starts_with("file-") {
+                    let note = if id == "file-rules" {
+                        tr!(
+                            "No custom rules. Matching extensions open automatically; overlaps show a chooser. Unmatched local files go to the file manager."
+                        )
+                    } else {
+                        tr!("No enabled extensions register file types.")
+                    };
+                    rows.push_child(text(note).font(k.ty.body).wrap().color(k.c.text_muted));
+                }
+                let rows = rows.children(
                     items
                         .into_iter()
                         .map(|label| text(label).font(k.ty.body).color(k.c.text_base)),

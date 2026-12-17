@@ -1,0 +1,125 @@
+#![allow(clippy::expect_used, reason = "Test fixtures")]
+
+use super::bindings::{Control, Kind, binding, write};
+use super::*;
+use crate::test_support::{Harness, stub_boot};
+use muxy_app_core::settings::{Settings, TerminalSettings};
+use rune::{Env, Runtime};
+
+#[test]
+fn catalog_controls_render_and_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+    let h = Harness::new(stub_boot(AppState::bootstrap()?));
+    let path = h.desktop.runner.state_path.clone();
+    let mut rt = Runtime::new(
+        h.desktop,
+        |d: &Desktop, _| {
+            let k = muxy_ui_next::theme::ColorScheme::default().kit(Metrics::new(1.));
+            let id = d.model.preferences.search.text.as_str();
+            d.model
+                .field(catalog::setting(id).unwrap_or(&SETTINGS[0]), &k, &k)
+                .key(format!("field-{id}"))
+        },
+        (950., 550.),
+        Env::default(),
+    );
+    for s in SETTINGS {
+        let id = s.id;
+        rt.update(move |d, _| d.model.preferences.search = TextEdit::new(id));
+        rt.frame(0.);
+        let Control(kind, old, _) = binding(id, &rt.state.model.settings, &rt.state.model.terminal);
+        assert!(rt.find(id).is_some(), "missing control for {id}");
+        if matches!(
+            kind,
+            Kind::Text | Kind::Slider(..) | Kind::Color | Kind::Font
+        ) {
+            assert!(
+                rt.accessibility_tree()
+                    .nodes
+                    .iter()
+                    .any(|(_, n)| { n.label().is_some_and(|label| label == translate(s.label)) }),
+                "unnamed field {id}"
+            );
+        }
+        let v = match kind {
+            Kind::Toggle => (old != "true").to_string(),
+            Kind::Select(opts) => opts
+                .iter()
+                .find(|p| p.0 != old && !p.0.is_empty())
+                .expect("alternative")
+                .0
+                .to_string(),
+            Kind::Font => "Mono Test".into(),
+            Kind::Color => format!("#{:06x}", 12345),
+            Kind::Slider(range, _) => {
+                (((range.min + range.step) * 100.).round() / 100.).to_string()
+            }
+            Kind::Text => match id {
+                "font-feature" => "-liga",
+                "browser-home-page" => "https://example.com/",
+                "worktree-template" => "../{branch}",
+                _ => "sample",
+            }
+            .into(),
+            Kind::Custom | Kind::List => {
+                assert!(
+                    matches!(
+                        id,
+                        "quick-shortcut"
+                            | "quick-size"
+                            | "quick-light-theme"
+                            | "quick-dark-theme"
+                            | "file-rules"
+                            | "file-registrations"
+                            | "app-language"
+                            | "more-languages"
+                            | "light-theme"
+                            | "dark-theme"
+                            | "extension-sidebar"
+                            | "font-fallbacks"
+                            | "font-codepoint-map"
+                            | "window-padding-x"
+                            | "window-padding-y"
+                            | "palette"
+                            | "terminal-keybindings"
+                            | "terminal-import-notes"
+                            | "terminal-reset"
+                            | "browser-profiles"
+                            | "browser-import"
+                            | "ai-commit-provider"
+                            | "ai-create-pr-provider"
+                            | "prompt-provider"
+                    ) || matches!(s.category, Category::LocalServer | Category::Backup),
+                    "missing binding for {id}"
+                );
+                continue;
+            }
+        };
+        write(&path, id, &v)?;
+        let (a, t) = *super::super::socket::load(&path)?;
+        assert_eq!(binding(id, &a, &t).1, v, "{id}");
+        rt.state.model.settings = a;
+        rt.state.model.terminal = t;
+    }
+    Ok(())
+}
+
+#[test]
+fn gpui_and_rune_read_each_others_files() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("settings.toml");
+    let term = dir.path().join("terminal.toml");
+    std::fs::write(&path, "[unknown]\nfield = true\n")?;
+    let mut a = Settings::load(&path)?;
+    a.window.default_size[0] = 910.;
+    a.save_window(&path)?;
+    let mut t = TerminalSettings::edit_native(&term, |t| t.set_preference("font-size", "17"))?;
+    assert_eq!(*super::super::socket::load(&path)?, (a.clone(), t.clone()));
+    write(&path, "height", "720")?;
+    write(&path, "copy-on-select", "true")?;
+    a.window.default_size[1] = 720.;
+    t.options.copy_on_select = Some(true);
+    assert_eq!(a, Settings::load(&path)?);
+    assert_eq!(t, TerminalSettings::load_native(&term)?);
+    assert!(std::fs::read_to_string(path)?.contains("field = true"));
+    Ok(())
+}

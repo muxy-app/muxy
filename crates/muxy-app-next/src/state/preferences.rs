@@ -7,7 +7,7 @@ use muxy_core::{
     tr, tr_key,
 };
 use muxy_ui_next::{
-    Icon, Kit, ScrollBar, Size, TextInput, section, settings_scrollbar,
+    Icon, Kit, ScrollBar, TextInput, section, settings_scrollbar,
     theme::{Colors, Metrics},
 };
 use rune::{Cx, El, TextEdit, Tx, col, row, text};
@@ -85,7 +85,7 @@ pub(super) struct Session {
     dirty: HashSet<Key>,
     edits: HashMap<Key, TextEdit>,
     errors: HashMap<Key, String>,
-    drag: Option<(Key, String)>,
+    pub(super) drag: Option<(Key, String)>,
     pub(super) preview: Option<Box<muxy_app_core::settings::TerminalSettings>>,
 }
 
@@ -168,6 +168,12 @@ impl S {
         let compact = form.compact;
         let layout = if compact { col() } else { row() };
         let scope = "settings-form";
+        let mut controls = muxy_ui_next::theme::ColorScheme::named(
+            self.theme(win, cx.system_dark()),
+            cx.system_dark(),
+        )
+        .kit(m.times(1.15));
+        controls.segments_fit_labels = true;
         let view = layout
             .key(scope)
             .focusable(true)
@@ -177,16 +183,7 @@ impl S {
                 d.model.preferences.compact = w < m.settings_compact();
             })
             .child(self.navigation(k))
-            .child(
-                self.results(
-                    k,
-                    &muxy_ui_next::theme::ColorScheme::named(
-                        self.theme(win, cx.system_dark()),
-                        cx.system_dark(),
-                    )
-                    .kit(m.times(1.15)),
-                ),
-            );
+            .child(self.results(k, &controls));
         host.fill(k.c.bg_base)
             .key_context("SettingsTab")
             .focusable(true)
@@ -236,7 +233,7 @@ impl S {
                 Icon::ChevronRight
             };
             let disclosure = arrow
-                .build(k, Size::Compact, k.c.text_muted)
+                .sized(m.icon_xs(), k.c.text_muted)
                 .key(format!("settings-disclosure-{}", cat.label()))
                 .role("button")
                 .expanded(open)
@@ -386,7 +383,11 @@ impl S {
             };
             body.push_child(
                 text(translate(cat.label()))
-                    .font(m.display())
+                    .key(format!("heading-{}", cat.label()))
+                    .font(rune::TextStyle {
+                        weight: m.headline().weight,
+                        ..m.display()
+                    })
                     .pt(gap)
                     .color(k.c.text_base)
                     .role("heading"),
@@ -395,9 +396,11 @@ impl S {
             for chunk in entries.chunk_by(|x, y| x.section == y.section) {
                 let mut rows = col().w_full();
                 for &s in chunk {
-                    rows.push_child(self.field(s, k, controls));
+                    rows.push_child(self.field(s, k, controls).key(format!("row-{}", s.id)));
                 }
-                body.push_child(section(k, &translate(chunk[0].section), rows));
+                let title = chunk[0].section;
+                let key = format!("group-{}-{title}", cat.label());
+                body.push_child(section(k, &translate(title), rows).key(key));
             }
         }
         let editable = count > 0
@@ -415,7 +418,7 @@ impl S {
             body.push_child(
                 text(footer)
                     .wrap()
-                    .font(k.caption())
+                    .font(k.ty.ui)
                     .color(k.c.text_muted)
                     .py(m.space_16()),
             );
@@ -550,3 +553,6 @@ impl S {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

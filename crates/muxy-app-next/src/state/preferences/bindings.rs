@@ -104,7 +104,11 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
             composer.image_strategy
         ),
         "composer-font" => app!(Text, composer.font_family),
-        "composer-line-height" => app!(scale(1.1, 2., 0.05, ""), composer.line_height),
+        "composer-line-height" => Control(
+            scale(1.1, 2., 0.05, ""),
+            a.composer.line_height.to_string(),
+            "composer.line_height",
+        ),
         "quick-enabled" => app!(Toggle, quick_terminal.enabled),
         "quick-pinned" => app!(Toggle, quick_terminal.pinned),
         "quick-transparency" => app!(percent, quick_terminal.transparency),
