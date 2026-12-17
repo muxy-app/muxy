@@ -488,6 +488,10 @@ impl S {
                     .role("heading"),
             );
             count += 1;
+            if let Some(stored) = self.unavailable_settings(cat, &entries, k) {
+                body.push_child(stored);
+                continue;
+            }
             editable |= !matches!(
                 cat,
                 Category::About | Category::Extensions | Category::Clients

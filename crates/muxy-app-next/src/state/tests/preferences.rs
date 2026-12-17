@@ -43,6 +43,29 @@ fn search(h: &mut crate::test_support::Headless, query: &str) {
 }
 
 #[test]
+fn unavailable_quick_terminal_keeps_saved_values_without_offering_edits() {
+    use muxy_core::capability::{Capability, Feature};
+    let mut h = input::focused();
+    let s = &mut h.rt.state.model;
+    s.settings.quick_terminal.dark_theme = "Saved theme".into();
+    let missing = Capability::Unavailable("No display".into());
+    s.capabilities.set(Feature::QuickTerminal, missing);
+    tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
+    search(&mut h, "quick-");
+    let tree = h.rt.accessibility_tree();
+    for value in ["Saved theme", "No display"] {
+        let visible = tree
+            .nodes
+            .iter()
+            .any(|(_, n)| n.value() == Some(value) || n.label() == Some(value));
+        assert!(visible, "{value}");
+    }
+    for key in ["quick-enabled", "quick-shortcut", "quick-width"] {
+        assert!(h.rt.find(key).is_none(), "{key}");
+    }
+}
+
+#[test]
 fn live_reload_preserves_dirty_fields_and_close_flushes_them()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut h = input::focused();

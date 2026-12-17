@@ -8,7 +8,7 @@ use super::{
 use muxy_core::capability::Feature;
 use muxy_ui_next::{
     Button, ButtonKind, Field, NumberFieldState, OverlayStack, Picker, PickerEvent, PickerFilter,
-    PickerLayout, PickerRow, PickerState, Placement, Popover, State, segmented_row, toggle,
+    PickerLayout, PickerRow, PickerState, Placement, Popover, segmented_row, toggle,
 };
 
 pub(super) fn save(d: &mut Desktop, id: Key, value: String, tx: &mut Tx) {
@@ -337,6 +337,47 @@ impl S {
         }
     }
 
+    pub(super) fn unavailable_settings(
+        &self,
+        cat: Category,
+        entries: &[&Setting],
+        k: &Kit,
+    ) -> Option<El> {
+        let feature = match cat {
+            Category::QuickTerminal => Feature::QuickTerminal,
+            Category::Browser => Feature::BrowserPanes,
+            _ => return None,
+        };
+        let reason = self.capabilities.reason(feature)?;
+        let mut rows = col().child(super::editors::note(k, reason));
+        let q = &self.settings.quick_terminal;
+        let on_off = |enabled| if enabled { tr!("On") } else { tr!("Off") };
+        for s in entries {
+            let value = match s.id {
+                "quick-enabled" => on_off(q.enabled),
+                "quick-pinned" => on_off(q.pinned),
+                "quick-shortcut" => q
+                    .shortcut
+                    .key_combo()
+                    .map_or_else(|| tr!("No shortcut assigned"), |c| c.display().into()),
+                "quick-size" => format!("{} × {}", q.width, q.height).into(),
+                "quick-light-theme" | "quick-dark-theme" => q
+                    .theme(s.id == "quick-dark-theme")
+                    .map_or_else(|| tr!("Same as App"), |name| name.to_owned().into()),
+                "quick-transparency" => tr!("%lld%%", q.transparency),
+                "quick-blur" => tr!("%lld%%", q.blur),
+                _ => continue,
+            };
+            let stored = text(value).color(k.c.text_muted).wrap();
+            rows.push_child(
+                Field::new(&translate(s.label))
+                    .row(k, stored, self.preferences.compact)
+                    .key(format!("row-{}", s.id)),
+            );
+        }
+        Some(rows)
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "Catalog control variants share their field and validation state"
@@ -353,15 +394,6 @@ impl S {
         let help = translate(s.description);
         field.help = Some(&help);
         field.error = form.errors.get(id).map(String::as_str);
-        let unsupported = match s.category {
-            Category::QuickTerminal => self.capabilities.reason(Feature::QuickTerminal),
-            Category::Browser => self.capabilities.reason(Feature::BrowserPanes),
-            _ => None,
-        };
-        if let Some(reason) = &unsupported {
-            field.state = State::Disabled;
-            field.help = Some(reason);
-        }
         let reset = |label: Key| {
             button(k, format!("reset-{id}"), translate(label), !v.is_empty())
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| save(d, id, String::new(), tx))

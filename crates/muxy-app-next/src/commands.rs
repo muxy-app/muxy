@@ -35,6 +35,19 @@ pub(crate) fn backends() -> Capabilities {
     );
     caps.set(Feature::SshRemotes, Capability::of(!cfg!(windows)));
     caps.set(Feature::BrowserPanes, Capability::of(!cfg!(windows)));
+    caps.set(
+        Feature::ClipboardImages,
+        Capability::of(cfg!(target_os = "macos")),
+    );
+    let quick = if cfg!(target_os = "linux")
+        && (std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland"))
+    {
+        Capability::Unavailable(muxy_core::tr!("Quick Terminal requires an X11 desktop session. Wayland dropdown placement, hiding and activation are not supported by the window backend yet.").into_owned())
+    } else {
+        Capability::of(cfg!(any(target_os = "macos", target_os = "linux")))
+    };
+    caps.set(Feature::QuickTerminal, quick);
     caps
 }
 
