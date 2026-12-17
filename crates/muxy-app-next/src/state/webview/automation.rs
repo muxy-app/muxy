@@ -20,7 +20,9 @@ type Outcome = Result<Value, String>;
 pub(in crate::state) fn call(d: &mut Desktop, id: PaneId, call: Call) {
     super::mount(d, id, rune::Color::default());
     #[cfg(target_os = "macos")]
-    super::macos::prepare(d, id);
+    if let Err(error) = super::macos::prepare(d, id) {
+        return call.reply(Err(error));
+    }
     let (Some(handle), Some(c)) = (d.runner.handle.clone(), d.pages.controls.get(&id)) else {
         return call.reply(Err("browser tab closed".into()));
     };

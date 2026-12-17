@@ -6,8 +6,8 @@ use super::{
     Desktop, Pages, PaneContent, PaneId, S, Win, WindowUi, assets, browser, dispatch, rules,
 };
 use crate::state::{Msg, effects::Runner, tabs::TabCmd, timers::Clock};
-use objc2::rc::Retained;
-use objc2_app_kit::NSView;
+use objc2::{MainThreadOnly, rc::Retained};
+use objc2_app_kit::{NSApplication, NSView};
 use objc2_web_kit::WKWebView;
 use polybrowser::{Browser, Engine, NewWindowPolicy};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -103,20 +103,38 @@ impl Page {
     }
 }
 
-pub(super) fn prepare(d: &mut Desktop, id: PaneId) {
+pub(super) fn prepare(d: &mut Desktop, id: PaneId) -> Result<(), String> {
     if !rune::is_headless()
         && matches!(d.runner.clock, Clock::Running(_))
         && let Some(page) = d.pages.hosts.get(&id)
         && matches!(page.native, Ok(None))
     {
-        if !page.slot.in_window()
-            && let Some(bounds) = d.model.state.window().bounds
-            && let Ok(parent) = host(&page.slot)
-        {
-            parent.setFrameSize(objc2_foundation::NSSize::new(bounds.width, bounds.height));
+        let slot = page.slot.clone();
+        let parent = host(&slot)?;
+        let temporary = if slot.in_window() {
+            None
+        } else {
+            let app = NSApplication::sharedApplication(parent.mtm());
+            let window = app
+                .mainWindow()
+                .or_else(|| app.keyWindow())
+                .ok_or("No browser window")?;
+            let content = window.contentView().ok_or("Missing window content")?;
+            let clip = unsafe { parent.superview() }
+                .filter(|v| v.isHidden())
+                .ok_or("Missing hidden browser host")?;
+            parent.setFrameSize(content.bounds().size);
+            content.addSubview(&clip);
+            Some(clip)
+        };
+        if slot.in_window() {
+            initialize(d, id);
         }
-        initialize(d, id);
+        if let Some(clip) = temporary {
+            clip.removeFromSuperview();
+        }
     }
+    Ok(())
 }
 
 fn initialize(d: &mut Desktop, id: PaneId) {
