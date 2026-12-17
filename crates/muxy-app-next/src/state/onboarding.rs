@@ -203,8 +203,9 @@ impl S {
             .radius(m.space_16())
             .no_window_drag()
             .border(m.stroke(), k.c.border_base)
+            .border_layout()
             .fill(k.c.bg_base)
-            .children(wide.then(|| Self::scene(k, cx, tour, width)))
+            .children(wide.then(|| Self::scene(k, cx, tour, width, height)))
             .child(column);
         let card = k.elevate(card, &k.elevation.overlay);
         let modal = col()

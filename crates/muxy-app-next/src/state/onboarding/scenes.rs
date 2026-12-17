@@ -37,7 +37,7 @@ impl S {
         }
     }
 
-    pub(super) fn scene(k: &Kit, cx: &Cx<Desktop>, tour: &Tour, width: f32) -> El {
+    pub(super) fn scene(k: &Kit, cx: &Cx<Desktop>, tour: &Tour, width: f32, height: f32) -> El {
         let m = *k.ext::<Metrics>();
         let step = tour.step;
         let still = cx.is_reduced_motion();
@@ -82,6 +82,7 @@ impl S {
             .role("img")
             .label(description(step))
             .w(width * Metrics::ART_SHARE - m.space_12())
+            .h(height - m.space_12())
             .mx(m.space_6())
             .my(m.space_6())
             .clip_rounded(m.space_10())
@@ -218,19 +219,17 @@ fn welcome(t: f32) -> El {
     scene.child(drawing(logo))
 }
 const M: Metrics = Metrics::new(1.);
-fn packet(path: &Path, phase: f32, r: f32, c: Color) -> El {
+fn packet([x, y]: [f32; 2], r: f32, c: Color) -> El {
     let mut group = col().absolute(0., 0.);
-    if let Some(p) = path.sample_at(path.length() * phase) {
-        let [x, y] = p.point;
-        for (size, ink) in [(r * 2.4, tint(c, c.a * 0.22)), (r, c)] {
-            group.push_child(dot(2. * size, ink).absolute(x - size, y - size));
-        }
+    for (size, ink) in [(r * 2.4, tint(c, c.a * 0.22)), (r, c)] {
+        group.push_child(dot(2. * size, ink).absolute(x - size, y - size));
     }
     group
 }
 fn caption(y: f32, a: f32, c: Color, s: impl Into<String>) -> El {
     let pill = chip(28., 13., 14., tint(ink(), 0.72))
         .border(EDGE, LINE)
+        .border_layout()
         .child(label(11., c, s));
     band(0., y, W, 28.).center().opacity(a).child(pill)
 }
@@ -263,12 +262,20 @@ fn server(t: f32) -> El {
         let (y, end) = if i < 2 { (58., 214.) } else { (366., 274.) };
         let quiet = if i == 0 { closed } else { 0. };
         let stroke = tint(c, 0.42 - 0.32 * quiet);
-        let (wire, path) = link([from, y + 33.], [to, end], stroke, 1.4, 0., 1.);
+        let (wire, at) = link(
+            [from, y + 33.],
+            [to, end],
+            (to - from) * 0.55,
+            stroke,
+            1.4,
+            0.,
+            1.,
+        );
         scene.push_child(wire);
         for phase in [0., 0.5] {
             let p = (t * 0.42 + units(i) * 0.27 + phase) % 1.;
             let along = if left { p } else { 1. - p };
-            scene.push_child(packet(&path, along, 2.4, tint(c, 1. - quiet)));
+            scene.push_child(packet(at(along), 2.4, tint(c, 1. - quiet)));
         }
         let visible = 1. - 0.55 * quiet;
         let client = card(x, y, 112., 66.)
@@ -327,18 +334,28 @@ fn remote(t: f32) -> El {
             (tr!("Connected"), green(), 0., color)
         };
         let stroke = tint(wire, 0.55);
-        let (line, path) = link([172., 154.], [322., y + 32.], stroke, 1.5, dash, reach);
+        let (line, at) = link(
+            [172., 154.],
+            [322., y + 32.],
+            (322. - 172.) * 0.55,
+            stroke,
+            1.5,
+            dash,
+            reach,
+        );
         scene.push_child(line);
         if reach >= 1. {
             for offset in [0., 0.33, 0.66] {
                 let phase = (t * speed + offset) % 1.;
-                scene.push_child(packet(&path, phase, 2.3, tint(color, 1. - offline)));
+                scene.push_child(packet(at(phase), 2.3, tint(color, 1. - offline)));
             }
         }
         let lock = chip(16., 5., 8., raised())
             .border(EDGE, LINE)
+            .border_layout()
             .child(label(8., MUTED, "SSH"));
-        scene.push_child(lock.absolute(232., 85. + y / 2.).opacity(locked));
+        let [x, y_mid] = at(0.5);
+        scene.push_child(lock.absolute(x - 15., y_mid - 8.).opacity(locked));
         let info = compose!(col(); bold(11., name), label(9., c, status));
         scene.push_child(compose!(card(322., y, 130., 64.).opacity(shown);
             compose!(band(11., 0., 118., 64.).gap(M.space_10()); Icon::Network.glyph(18., violet()), info)));
@@ -379,9 +396,10 @@ impl S {
         let live = paired.is_some() || code.is_some();
         let color = if paired.is_some() { green() } else { violet() };
         let (stroke, dash) = if live { (0.5, 0.) } else { (0.18, 3.) };
-        let (wire, path) = link(
+        let (wire, at) = link(
             [252., 284.],
             [216., 284.],
+            -22.,
             tint(color, stroke),
             1.4,
             dash,
@@ -390,7 +408,7 @@ impl S {
         let mut scene = col().child(wire);
         if live {
             for offset in [0., 0.5] {
-                scene.push_child(packet(&path, (t * 0.5 + offset) % 1., 2.3, color));
+                scene.push_child(packet(at((t * 0.5 + offset) % 1.), 2.3, color));
             }
         }
         if let Some(name) = paired {
@@ -482,7 +500,7 @@ fn phone(t: f32) -> El {
         }
     }
     let screen = tile(158., 338., 24., ink()).absolute(9., 9.);
-    compose!(case.radius(M.space_32());
+    compose!(case.radius(M.space_30());
         compose!(screen;
             bold(11.5, "muxy").absolute(10., 30.), dot(6., green()).absolute(142., 35.),
             compose!(prompt; compose!(strip(5.).absolute(10., 10.); agent, label(9.5, c, status)),

@@ -103,6 +103,7 @@ impl Metrics {
         space_20 = 20.0;
         space_22 = 22.0;
         space_24 = space::S6;
+        space_30 = 30.0;
         space_32 = 32.0;
         floating_width = 560.0;
         floating_height = 340.0;
