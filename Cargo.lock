@@ -4832,6 +4832,7 @@ dependencies = [
  "async-channel",
  "block2 0.6.2",
  "image",
+ "libloading",
  "muxy-app-core",
  "muxy-client",
  "muxy-core",
