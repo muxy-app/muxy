@@ -1,3 +1,4 @@
+pub mod art;
 mod contrast;
 mod metrics;
 mod palette;

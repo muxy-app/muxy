@@ -79,6 +79,7 @@ impl Metrics {
         space_8 = space::S2;
         space_9 = 9.0;
         space_10 = 10.0;
+        space_11 = 11.0;
         space_12 = space::S3;
         space_13 = 13.0;
         space_18 = 18.0;
