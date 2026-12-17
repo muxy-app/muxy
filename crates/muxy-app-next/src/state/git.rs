@@ -231,10 +231,8 @@ pub(super) struct Form {
     mode: usize,
     branches: Vec<GitBranch>,
     branch: [String; 2],
-    commands: Vec<WorktreeHook>,
+    commands: Option<Result<Vec<WorktreeHook>, String>>,
     setup: bool,
-    loading: bool,
-    error: String,
     provider: Option<(Action, String)>,
     installed: Vec<Provider>,
     provider_menu: muxy_ui_next::MenuState,
@@ -285,6 +283,19 @@ impl Form {
     fn valid(&self, s: &S) -> bool {
         !self.inputs[0].text.trim().is_empty() && !self.branch().is_empty() && self.path(s).is_ok()
     }
+    fn setup_note(&self, k: &Kit) -> El {
+        let caption = match &self.commands {
+            None => rune::text(tr!("Loading setup commands…").into_owned()).role("status"),
+            Some(Err(error)) => rune::text(error).role("alert"),
+            Some(Ok(list)) => rune::text(hooks(list)),
+        };
+        caption
+            .wrap()
+            .w_full()
+            .font(Text::Caption.style(k))
+            .color(k.c.text_muted)
+    }
+
     fn body(&self, s: &S, win: Win, k: &Kit, id: ProjectId) -> El {
         let gap = k.ext::<Metrics>().space_8();
         let mut fields = Vec::new();
@@ -359,26 +370,8 @@ impl Form {
                 .color(k.c.danger.fg)
                 .role("alert"),
         });
-        let note = if self.loading {
-            tr!("Loading setup commands…").into_owned()
-        } else if self.commands.is_empty() {
-            self.error.clone()
-        } else {
-            hooks(&self.commands)
-        };
-        let caption = rune::text(note)
-            .wrap()
-            .w_full()
-            .font(Text::Caption.style(k));
-        let caption = caption.color(k.c.text_muted);
-        body.push_child(if self.loading {
-            caption.role("status")
-        } else if !self.error.is_empty() {
-            caption.role("alert")
-        } else {
-            caption
-        });
-        if !self.commands.is_empty() {
+        body.push_child(self.setup_note(k));
+        if matches!(&self.commands, Some(Ok(list)) if !list.is_empty()) {
             let run = tr!("Run these commands after creating the worktree");
             body.push_child(
                 check(k, &run, self.setup, false)
@@ -594,7 +587,11 @@ impl S {
                         directory: path.into(),
                         base: (!f.existing).then(|| f.branch[0].clone()),
                     };
-                    let choice = tree(action, Some(name), f.setup.then_some(f.commands));
+                    let choice = tree(
+                        action,
+                        Some(name),
+                        f.commands.filter(|_| f.setup).and_then(Result::ok),
+                    );
                     s.git(id, choice, Next::Created(loc), out);
                 }
             });
@@ -607,7 +604,7 @@ impl S {
         f.worktree = Some(id);
         f.tag = tag;
         f.branch[0] = "HEAD".into();
-        f.loading = true;
+        f.commands = None;
         f.mode = match (loc.path_template.is_empty(), loc.parent_path.is_empty()) {
             (false, _) => 1,
             (_, false) => 2,
@@ -637,9 +634,7 @@ impl S {
                     f.branch[1].clone_from(&b.name);
                 }
                 f.branches = branches;
-                f.loading = false;
-                f.error = result.as_ref().err().cloned().unwrap_or_default();
-                f.commands = result.unwrap_or_default();
+                f.commands = Some(result);
             }))
         };
         out.push(Effect::Files(epoch, Box::new(load)));
