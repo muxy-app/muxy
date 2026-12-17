@@ -149,7 +149,7 @@ fn dialogs(s: &S, ui: &WindowUi, win: Win, k: &Kit, stack: &mut OverlayStack<Des
         s.setting_popup(k, stack);
     }
     ui.palette_dialog(s, win, k, stack);
-    ui.server_editor(k, stack);
+    ui.server_editor(s, k, stack);
     ui.native_dialog(win, k, stack);
     ui.git_dialog(s, win, k, stack);
     stack.dialog(

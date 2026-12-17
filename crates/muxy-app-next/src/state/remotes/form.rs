@@ -12,11 +12,17 @@ use muxy_ui_next::{
     toggle,
 };
 use rune::{El, col, row, text};
+#[derive(PartialEq, Eq)]
+pub(super) enum Mode {
+    Ssh,
+    Custom,
+    Pair,
+}
 pub(in crate::state) struct Form {
     pub id: Option<ServerId>,
     pub fields: [TextEdit; 8],
+    pub(super) mode: Mode,
     pub automatic: bool,
-    pub custom: bool,
     password: bool,
     pub result: Option<Test>,
     pub ticket: ServerId,
@@ -31,7 +37,9 @@ fn current(d: &mut Desktop) -> &mut Form {
 }
 impl Form {
     pub(super) fn focus_key(&self) -> &'static str {
-        if self.custom {
+        if self.mode == Mode::Pair {
+            "pair-link"
+        } else if self.mode == Mode::Custom {
             "server-command"
         } else {
             "server-host"
@@ -53,8 +61,8 @@ impl Form {
         Self {
             id,
             fields,
+            mode: if custom { Mode::Custom } else { Mode::Ssh },
             automatic,
-            custom,
             password: e.password_login,
             result: None,
             ticket: ServerId::new(),
@@ -72,7 +80,7 @@ impl Form {
             host: value(2),
             user: value(4),
             port: value(5),
-            ssh_command: self.custom.then(|| value(3)),
+            ssh_command: (self.mode == Mode::Custom).then(|| value(3)),
             identity_file: if self.automatic {
                 String::new()
             } else {
@@ -90,7 +98,7 @@ impl Form {
         let note =
             |message: std::borrow::Cow<str>| text(message.into_owned()).color(k.c.text_muted);
         let status = match &self.result {
-            None if self.custom => note(tr!(
+            None if self.mode == Mode::Custom => note(tr!(
                 "Runs a local program with Muxy's remote command appended. It must connect without prompts or a TTY. Use an absolute program path if it isn't on Muxy's PATH."
             )),
             None => note(tr!(
@@ -148,30 +156,48 @@ impl Form {
         }
         Popover::field(k, label, input)
     }
-    fn body(&self, k: &Kit, title: &str) -> El {
+    fn pair_status(&self, k: &Kit, running: bool) -> El {
+        if let Some(Failed(error)) = &self.result {
+            return text(error).color(k.c.danger.icon);
+        }
+        let help = if running {
+            tr!("Pairing… It is saved when it finishes, even if you close this form.")
+        } else if self.id.is_some() {
+            tr!(
+                "If it was revoked, moved, or reset, copy a new pairing link from its Settings → Clients to pair again."
+            )
+        } else {
+            tr!(
+                "On the other computer, open Settings → Clients, turn on Allow clients, and copy its pairing link. Both computers must reach each other on the network or through a VPN."
+            )
+        };
+        text(help).color(k.c.text_muted)
+    }
+    fn switch(k: &Kit, key: &str, label: &str, on: bool, custom: bool) -> El {
+        let m = k.ext::<Metrics>();
+        let control = toggle(k, label, on, State::Rest).key(key);
+        let switch = move |d: &mut Desktop, tx: &mut Tx| {
+            let f = current(d);
+            if custom {
+                f.mode = if on { Mode::Ssh } else { Mode::Custom };
+                tx.focus(f.focus_key(), false);
+            } else {
+                f.password = !on;
+                if !on {
+                    tx.focus("server-password", false);
+                }
+            }
+            send(Changed(3))(d, tx);
+        };
+        let label = text(label).font(k.caption()).color(k.c.text_base);
+        row()
+            .center_y()
+            .gap(m.space_6())
+            .children([control.on_press(switch), label])
+    }
+    fn body(&self, k: &Kit, title: &str, running: bool) -> El {
         let m = k.ext::<Metrics>();
 
-        let switch = |key: &str, label: &str, on: bool, custom: bool| {
-            let control = toggle(k, label, on, State::Rest).key(key);
-            let switch = move |d: &mut Desktop, tx: &mut Tx| {
-                let f = current(d);
-                if custom {
-                    f.custom = !on;
-                    tx.focus(f.focus_key(), false);
-                } else {
-                    f.password = !on;
-                    if !on {
-                        tx.focus("server-password", false);
-                    }
-                }
-                send(Changed(3))(d, tx);
-            };
-            let label = text(label).font(k.caption()).color(k.c.text_base);
-            row()
-                .center_y()
-                .gap(m.space_6())
-                .children([control.on_press(switch), label])
-        };
         let field =
             |i, key, label: std::borrow::Cow<str>, hint: &str| self.field(k, i, key, &label, hint);
         let optional = tr!("optional");
@@ -180,11 +206,47 @@ impl Form {
             .font(Metrics::semibold(m.headline()))
             .color(k.c.text_base);
         let mut body = col().gap(m.space_14()).key_context("Form").child(title);
+        if self.mode == Mode::Pair {
+            let edit = self.id.is_some();
+            let hint = if edit {
+                tr!("Paste a new link to pair again")
+            } else {
+                "muxy://pair?…".into()
+            };
+            let enabled = !running && (edit || !self.fields[2].text.trim().is_empty());
+            let status = self.pair_status(k, running);
+            let save = Button::new(Primary, if edit { tr!("Save") } else { tr!("Pair") }).state(
+                if enabled {
+                    State::Rest
+                } else {
+                    State::Disabled
+                },
+            );
+            return body.children([
+                field(2, "pair-link", tr!("Pairing Link"), &hint),
+                field(0, "pair-name", tr!("Name"), &name_hint),
+                field(1, "pair-group", tr!("Group"), &optional),
+                status.role("status").font(k.caption()).wrap_anywhere(),
+                row().gap(m.space_8()).children([
+                    col().grow(1.),
+                    Button::new(Secondary, tr!("Cancel"))
+                        .build(k)
+                        .on_press(send(Cancel)),
+                    save.build(k).key("pair-save").on_press(send(Save)),
+                ]),
+            ]);
+        }
         body.push_child(field(0, "server-name", tr!("Name"), &name_hint));
         body.push_child(field(1, "server-group", tr!("Group"), &optional));
         let custom = tr!("Custom command");
-        body.push_child(switch("server-custom-command", &custom, self.custom, true));
-        if self.custom {
+        body.push_child(Self::switch(
+            k,
+            "server-custom-command",
+            &custom,
+            self.mode == Mode::Custom,
+            true,
+        ));
+        if self.mode == Mode::Custom {
             let example = "swiftvm ssh my-vm";
             body.push_child(field(3, "server-command", tr!("SSH command"), example));
         } else {
@@ -212,7 +274,7 @@ impl Form {
                 body.push_child(text(hint).font(k.caption()).wrap().color(k.c.text_muted));
             }
             let login = tr!("Log in with a password");
-            let password = switch("server-password-login", &login, self.password, false);
+            let password = Self::switch(k, "server-password-login", &login, self.password, false);
             body.push_child(password);
             if self.password {
                 let hint = tr!("Asked when connecting if empty");
@@ -224,7 +286,7 @@ impl Form {
     }
     fn actions(&self, k: &Kit, mut body: El) -> El {
         let m = k.ext::<Metrics>();
-        let target = &self.fields[if self.custom { 3 } else { 2 }].text;
+        let target = &self.fields[if self.mode == Mode::Custom { 3 } else { 2 }].text;
         let enabled = !target.trim().is_empty() && self.result != Some(Installing);
         let button = |key: &str, label, action, on| {
             let kind = match action {
@@ -253,13 +315,20 @@ impl Form {
     }
 }
 impl WindowUi {
-    pub(crate) fn server_editor(&self, k: &Kit, stack: &mut OverlayStack<Desktop>) {
+    pub(crate) fn server_editor(&self, s: &super::S, k: &Kit, stack: &mut OverlayStack<Desktop>) {
         if let Some(f) = &self.server_form {
             let title = match f.id {
+                None if f.mode == Mode::Pair => tr!("Pair with Another Computer"),
+                Some(_) if f.mode == Mode::Pair => tr!("Edit Paired Server"),
                 None => tr!("Add Remote Server"),
                 Some(_) => tr!("Edit Remote Server"),
             };
-            stack.form_card("server-form", &title, f.body(k, &title), send(Cancel));
+            stack.form_card(
+                "server-form",
+                &title,
+                f.body(k, &title, s.pairing.running),
+                send(Cancel),
+            );
         }
     }
 }

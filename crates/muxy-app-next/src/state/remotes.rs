@@ -1,4 +1,8 @@
 mod form;
+mod pairing;
+use muxy_protocol::Paired;
+pub(super) use pairing::Pairing;
+use pairing::Request;
 mod groups;
 mod updates;
 use super::{
@@ -23,6 +27,13 @@ use std::time::Duration;
 #[derive(Clone)]
 pub(crate) enum Action {
     Manage,
+    Pair(String),
+    Paired(Box<Request>, Result<Paired, String>),
+    Saved(
+        Box<Request>,
+        Result<Vec<ServerEntry>, String>,
+        Option<ServerId>,
+    ),
     Forget(Vec<ServerId>),
     Group(Vec<ServerId>, Option<String>),
     Move(Vec<ServerId>, String),
@@ -42,6 +53,7 @@ pub(crate) enum Action {
     Listed(Vec<ServerEntry>, Option<(ServerId, bool)>, Vec<ServerId>),
 }
 pub(super) enum Job {
+    Pair(Box<Request>, Option<Paired>),
     List(Vec<ServerId>, Option<String>),
     Save,
     Probe(ServerId, Option<String>),
@@ -93,21 +105,19 @@ impl S {
             Action::Manage => {
                 self.open_settings(Some(muxy_core::shortcuts::ShortcutId::ShowServers), out);
             }
-            Edit(id) => {
-                let entry = id.and_then(|id| self.settings.server(id));
-                if entry.is_some_and(|e| e.paired.is_some()) {
-                    return out.push(Msg::Route(tr!("Pair with Link…").into_owned()).dispatch());
-                }
-                if id.is_some() && entry.is_none() {
-                    return;
-                }
-                let f = Form::new(entry);
-                let key = f.focus_key();
-                self.windows.entry(Win::Main).or_default().server_form = Some(Box::new(f));
-                out.push(Effect::Activate(Win::Main));
-                out.push(Effect::FocusField(key.into()));
-                self.find_identity(out);
+            Action::Paired(r, Ok(p)) => self.accepted(r, p, out),
+            Action::Paired(r, Err(e)) | Action::Saved(r, Err(e), _) => {
+                self.pair_result(&r, Some(e), out);
             }
+            Action::Saved(r, Ok(entries), id) => {
+                self.pair_result(&r, None, out);
+                self.refresh_servers(entries, id.map(|i| (i, false)), out);
+            }
+            Save if self.editor().is_some_and(|f| f.mode == form::Mode::Pair) => {
+                self.pair_server(out);
+            }
+            Edit(id) => self.open_server(id, None, out),
+            Action::Pair(link) => self.open_server(None, Some(link), out),
             Cancel => self.windows.entry(Win::Main).or_default().server_form = None,
             Changed(i) => {
                 if let Some(f) = self.editor() {
@@ -155,6 +165,9 @@ impl S {
                 out.push(Effect::Manage(Job::Probe(f.ticket, None)));
             }
             Listed(entries, connect, forgotten) => {
+                if connect.is_some() {
+                    self.windows.entry(Win::Main).or_default().server_form = None;
+                }
                 self.refresh_servers(entries, connect, out);
                 if !forgotten.is_empty() {
                     super::transact(out, super::Then::Changed, move |s| {
@@ -166,8 +179,26 @@ impl S {
         }
         out.push(Effect::RedrawShared);
     }
+    fn open_server(&mut self, id: Option<ServerId>, link: Option<String>, out: &mut Effects) {
+        let entry = id.and_then(|id| self.settings.server(id));
+        if id.is_some() && entry.is_none() {
+            return;
+        }
+        let mut f = Form::new(entry);
+        if link.is_some() || entry.is_some_and(|e| e.paired.is_some()) {
+            f.mode = form::Mode::Pair;
+            f.fields[2] = TextEdit::new(link.unwrap_or_default());
+        }
+        let key = f.focus_key();
+        self.windows.entry(Win::Main).or_default().server_form = Some(Box::new(f));
+        out.push(Effect::Activate(Win::Main));
+        out.push(Effect::FocusField(key.into()));
+        self.find_identity(out);
+    }
     pub(super) fn find_identity(&mut self, out: &mut Effects) {
-        if let Some(f) = self.editor().filter(|f| f.automatic && !f.custom)
+        if let Some(f) = self
+            .editor()
+            .filter(|f| f.automatic && f.mode == form::Mode::Ssh)
             && let Ok(entry) = f.entry()
             && let Ok(ssh) = ssh::ssh_target(&entry, None)
         {
@@ -206,7 +237,6 @@ impl S {
         self.prune_selection();
         self.start_servers(out);
         if let Some((id, has_password)) = connect {
-            self.windows.entry(Win::Main).or_default().server_form = None;
             if let Some(s) = self.servers.get_mut(&id) {
                 s.password_needed &= !has_password;
             }
@@ -217,6 +247,20 @@ impl S {
 }
 impl Runner {
     pub(super) fn manage(&mut self, s: &S, job: Job) -> Option<Msg> {
+        if let Job::Pair(r, p) = job {
+            let result = r.save(self, s, p.as_ref());
+            return Some(Msg::Remote(match result {
+                Ok((entries, connect)) => Action::Saved(r, Ok(entries), connect),
+                Err(e) => {
+                    let error = if p.is_some() {
+                        tr!("The other computer accepted the pairing, but it couldn't be saved: %@. Fix that and pair again with the same link.",e.to_string()).into_owned()
+                    } else {
+                        e.to_string()
+                    };
+                    Action::Saved(r, Err(error), None)
+                }
+            }));
+        }
         if let Job::List(ids, group) = job {
             return Some(self.write_group(s, ids, group.as_deref()));
         }

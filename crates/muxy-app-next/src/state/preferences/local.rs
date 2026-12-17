@@ -377,7 +377,12 @@ impl S {
         let m = k.ext::<Metrics>();
         let add = |id: &str| action(k, id, tr!("Add Server…"), send(Edit(None)));
         let search = self.filter(k, "server-filter", tr_key!("Search servers…"));
-        let pair = route(k, "pair-link", tr!("Pair with Link…"));
+        let pair = action(
+            k,
+            "server-pair",
+            tr!("Pair with Link…"),
+            send(crate::state::remotes::Action::Pair(String::new())),
+        );
         let buttons = group(k).children([pair, add("add-server")]);
         let header = group(k)
             .gap(m.space_8())

@@ -16,6 +16,9 @@ fn folder(value: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn opened(urls: &[String]) -> Msg {
+    if let Some(link) = urls.iter().rev().find(|v| v.starts_with("muxy://pair?")) {
+        return Msg::Remote(crate::state::remotes::Action::Pair(link.clone()));
+    }
     let link = urls.iter().rev().find_map(|s| SessionLink::parse(s));
     Msg::Open(link, urls.iter().filter_map(|s| folder(s)).collect())
 }

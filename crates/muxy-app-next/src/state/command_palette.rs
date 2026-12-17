@@ -171,6 +171,7 @@ impl Page {
                 match key {
                     "add" => Msg::Remote(Remote::Edit(None)),
                     "manage" => Msg::Remote(Remote::Manage),
+                    "pair" => Msg::Remote(Remote::Pair(String::new())),
                     _ => Msg::Route(row.title.clone()),
                 }
             }
