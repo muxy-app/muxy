@@ -40,7 +40,7 @@ impl PanelAdapter {
                 RawWindowHandle::Xlib(handle) => {
                     u32::try_from(handle.window).map_err(|error| error.to_string())?
                 }
-                _ => return Err("Quick Terminal needs an X11 window".into()),
+                _ => return Err(muxy_core::tr!("Quick Terminal needs an X11 window").into_owned()),
             })
         })??;
         Self::native(native)

@@ -4,7 +4,7 @@ use muxy_app_core::settings::{
 };
 use muxy_core::{
     quick_terminal::limits::{HEIGHT, WIDTH},
-    tr_key,
+    tr, tr_key,
 };
 use muxy_protocol::CursorShape;
 use muxy_ui_next::NumberRange;
@@ -373,7 +373,7 @@ pub(super) fn write(
                 let value = Some(v.trim()).filter(|s| !s.is_empty() && *s != instructions(id));
                 Settings::save_ai_entry(&app, table, key, value)?;
             } else {
-                let profile = Profile::new(app.parent().ok_or("Missing profile")?);
+                let profile = Profile::new(app.parent().ok_or_else(|| tr!("Missing profile"))?);
                 let raw = if matches!(kind, Text | Kind::Picker) {
                     serde_json::to_string(v)?
                 } else {

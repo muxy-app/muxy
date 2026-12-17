@@ -257,7 +257,7 @@ pub(super) struct PanelAdapter {
 impl PanelAdapter {
     pub(super) fn configure(window: &Window) -> Result<Self, String> {
         MainThreadMarker::new().ok_or_else(|| {
-            "Quick Terminal panel must be configured on the main thread".to_owned()
+            tr!("Quick Terminal panel must be configured on the main thread").into_owned()
         })?;
         let view = window
             .with_raw_handle(|h| {
@@ -266,8 +266,10 @@ impl PanelAdapter {
                 };
                 Some(unsafe { raw.ns_view.cast::<NSView>().as_ref() }.retain())
             })?
-            .ok_or("Expected AppKit panel")?;
-        let native_window = view.window().ok_or("Quick Terminal view is detached")?;
+            .ok_or_else(|| tr!("Expected AppKit panel").into_owned())?;
+        let native_window = view
+            .window()
+            .ok_or_else(|| tr!("Quick Terminal view is detached").into_owned())?;
         native_window.setCollectionBehavior(collection_behavior(false));
         native_window.setHidesOnDeactivate(false);
         native_window.setMovable(false);
@@ -281,7 +283,7 @@ impl PanelAdapter {
         let mask_host = unsafe { view.superview() }.unwrap_or(view);
         mask_host.setWantsLayer(true);
         let layer = mask_host.layer().ok_or_else(|| {
-            "Rune Quick Terminal content view has no Core Animation layer".to_owned()
+            tr!("Rune Quick Terminal content view has no Core Animation layer").into_owned()
         })?;
         let reveal_mask = CALayer::layer();
         reveal_mask.setBackgroundColor(Some(&NSColor::whiteColor().CGColor()));
@@ -319,7 +321,7 @@ impl PanelAdapter {
         window: &Window,
     ) -> Result<(), String> {
         let mtm = MainThreadMarker::new()
-            .ok_or_else(|| "Quick Terminal geometry requires the main thread".to_owned())?;
+            .ok_or_else(|| tr!("Quick Terminal geometry requires the main thread").into_owned())?;
         let prefs = accessibility_preferences();
         self.blur.setHidden(
             configuration.blur == 0 || prefs.reduce_transparency || prefs.increase_contrast,

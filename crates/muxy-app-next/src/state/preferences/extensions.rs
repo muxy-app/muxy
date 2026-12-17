@@ -324,15 +324,18 @@ impl S {
                             .extensions
                             .extensions
                             .get(&owner)
-                            .ok_or("extension removed")?;
-                        let field = e.manifest.setting(&key).ok_or("setting removed")?;
+                            .ok_or_else(|| tr!("extension removed").into_owned())?;
+                        let field = e
+                            .manifest
+                            .setting(&key)
+                            .ok_or_else(|| tr!("setting removed").into_owned())?;
                         let value = match field.kind {
                             SettingKind::String => value.into(),
                             SettingKind::Bool => serde_json::Value::Bool(
-                                value.parse().map_err(|_| "expected true or false")?,
+                                value.parse().map_err(|_| tr!("expected true or false"))?,
                             ),
                             SettingKind::Number => serde_json::Value::Number(
-                                value.parse().map_err(|_| "expected a number")?,
+                                value.parse().map_err(|_| tr!("expected a number"))?,
                             ),
                         };
                         Settings::new(&s.settings_path.with_file_name(".")).set(

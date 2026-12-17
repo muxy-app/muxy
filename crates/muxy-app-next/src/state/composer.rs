@@ -167,7 +167,10 @@ impl S {
     fn edited(&mut self, out: &mut Effects) -> Result<(), String> {
         let c = &mut self.composer;
         let e = &mut c.editor;
-        let key = e.key.clone().ok_or("composer closed")?;
+        let key = e
+            .key
+            .clone()
+            .ok_or_else(|| tr!("composer closed").into_owned())?;
         c.previews.remove(&key);
         e.error = None;
         c.store
@@ -182,7 +185,11 @@ impl S {
         out: &mut Effects,
     ) -> Result<(), String> {
         let c = &mut self.composer;
-        let key = c.editor.key.clone().ok_or("composer closed")?;
+        let key = c
+            .editor
+            .key
+            .clone()
+            .ok_or_else(|| tr!("composer closed").into_owned())?;
         if !data.files().is_empty() {
             for p in data.files() {
                 let path = p

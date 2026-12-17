@@ -113,7 +113,7 @@ impl S {
         }
         self.capabilities.check(Feature::QuickTerminal)?;
         if !self.settings.quick_terminal.enabled {
-            return Err("the Quick Terminal is turned off".into());
+            return Err(tr!("the Quick Terminal is turned off").into_owned());
         }
         match action {
             "toggle" | "show" | "hide" => {

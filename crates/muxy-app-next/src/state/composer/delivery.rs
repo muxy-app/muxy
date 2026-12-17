@@ -196,7 +196,11 @@ impl S {
         }
         let targets = self.composer_targets()?;
         let c = &mut self.composer;
-        let key = c.editor.key.clone().ok_or("composer closed")?;
+        let key = c
+            .editor
+            .key
+            .clone()
+            .ok_or_else(|| tr!("composer closed").into_owned())?;
         let revision = c.store.draft_revision(&key);
         let draft = c.store.draft(&key).cloned().unwrap_or_default();
         if draft.text != c.editor.text.text || draft.file_attachments != c.editor.files {
@@ -337,14 +341,15 @@ impl Delivery {
                     let data = match step {
                         Step::File(path) => ClipboardContent::default().with_files([path.clone()]),
                         Step::Image(png) => ClipboardContent::default().with_image(
-                            rune::ClipboardImage::from_png(png.clone()).ok_or("invalid image")?,
+                            rune::ClipboardImage::from_png(png.clone())
+                                .ok_or_else(|| tr!("invalid image").into_owned())?,
                         ),
                         Step::Text(_) => return Err("unexpected text".into()),
                     };
                     let name = s
                         .settings
                         .server(epoch.server)
-                        .ok_or("server removed")?
+                        .ok_or_else(|| tr!("server removed").into_owned())?
                         .name
                         .clone();
                     let session = t.session;

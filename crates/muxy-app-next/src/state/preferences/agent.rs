@@ -65,7 +65,8 @@ impl Request {
     }
 
     fn command(&self, profile: &Path) -> Result<Option<(PathBuf, String)>, String> {
-        let provider = ai::provider(self.provider).ok_or("Unknown provider")?;
+        let provider =
+            ai::provider(self.provider).ok_or_else(|| tr!("Unknown provider").into_owned())?;
         let agent = provider
             .executable_path()
             .ok_or_else(|| tr!("%@ CLI is not installed", provider.name).to_string())?;

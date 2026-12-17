@@ -212,10 +212,14 @@ pub(super) fn agents(t: f32) -> El {
     };
     let local = t % 13.;
     let tasks = [
-        (Claude, "Fix the checkout test", "Claude Code · web-app"),
-        (Codex, "Write the API docs", "Codex · api-server"),
-        (OpenCode, "Refactor login", "OpenCode · feature/login"),
-        (Cursor, "Update dependencies", "Cursor · mobile"),
+        (
+            Claude,
+            tr!("Fix the checkout test"),
+            "Claude Code · web-app",
+        ),
+        (Codex, tr!("Write the API docs"), "Codex · api-server"),
+        (OpenCode, tr!("Refactor login"), "OpenCode · feature/login"),
+        (Cursor, tr!("Update dependencies"), "Cursor · mobile"),
     ];
     let waiting = [(3.2..7.6).contains(&local), false, local >= 9.4, false];
     let done = [local >= 10.6, local >= 5.6, local < 1.8, local >= 8.2];

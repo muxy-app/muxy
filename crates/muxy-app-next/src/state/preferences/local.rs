@@ -45,7 +45,11 @@ impl Local {
             "clients" => return Ok(Work::ReadRemoteAccess),
 
             "clients-access" | "clients-port" => {
-                let mut a = self.clients.as_ref().ok_or("Loading clients…")?.settings;
+                let mut a = self
+                    .clients
+                    .as_ref()
+                    .ok_or_else(|| tr!("Loading clients…").into_owned())?
+                    .settings;
                 if id == "clients-port" {
                     a.port = v.trim().parse().unwrap_or_default();
                 } else {
@@ -57,7 +61,10 @@ impl Local {
             }
             _ => {}
         }
-        let mut d = self.doc.clone().ok_or("Load server settings first")?;
+        let mut d = self
+            .doc
+            .clone()
+            .ok_or_else(|| tr!("Load server settings first").into_owned())?;
         match id {
             "default-shell" => d.default_shell = (!v.is_empty()).then(|| v.into()),
             "history-budget" => {

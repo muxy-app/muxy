@@ -120,7 +120,10 @@ fn run(d: &mut Desktop, key: Key, mut file: PathBuf) {
                     tr!("Import cancelled.")
                 }
                 "confirm" => {
-                    backup::stage(&root, &review.ok_or("No import selected")?)?;
+                    backup::stage(
+                        &root,
+                        &review.ok_or_else(|| tr!("No import selected").into_owned())?,
+                    )?;
                     tr!(
                         "Import ready. Quit and reopen Muxy to restore it. A recovery copy will be saved in Backups. Restart the server from Settings to apply server settings."
                     )

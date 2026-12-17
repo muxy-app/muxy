@@ -6,6 +6,8 @@ mod commands;
 mod console;
 mod desktop;
 mod launch;
+#[cfg(test)]
+mod localization_tests;
 #[path = "../../muxy-app/src/navigation.rs"]
 mod navigation;
 #[path = "../../muxy-app/src/prompt.rs"]

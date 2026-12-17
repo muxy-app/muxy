@@ -17,7 +17,8 @@ pub(super) struct Lease {
 
 impl Lease {
     pub(super) fn capture() -> Result<Self, String> {
-        MainThreadMarker::new().ok_or("Clipboard requires the main thread")?;
+        MainThreadMarker::new()
+            .ok_or_else(|| tr!("Clipboard requires the main thread").into_owned())?;
         Self::capture_board(NSPasteboard::generalPasteboard())
     }
 

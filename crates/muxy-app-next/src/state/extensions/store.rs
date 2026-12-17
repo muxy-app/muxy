@@ -311,7 +311,7 @@ impl S {
         let dir = r.directory();
         let next = Extension::load(&stage.path().join("package"))?;
         if next.name != name {
-            return Err("incorrect package identity".into());
+            return Err(tr!("incorrect package identity").into_owned());
         }
         if let Some(old) = expected {
             let enabled = r.enabled(name).is_some();

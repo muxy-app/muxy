@@ -79,13 +79,13 @@ fn source(
         .model
         .extensions
         .enabled(&descriptor.owner)
-        .ok_or("Extension not loaded")?;
+        .ok_or_else(|| tr!("Extension not loaded").into_owned())?;
     let entry = if let Some(view) = d.model.host.views.get(&id) {
         view.entry.clone()
     } else {
         ext.manifest
             .tab_type(&descriptor.kind)
-            .ok_or("Unknown tab type")?
+            .ok_or_else(|| tr!("Unknown tab type").into_owned())?
             .entry
             .clone()
     };

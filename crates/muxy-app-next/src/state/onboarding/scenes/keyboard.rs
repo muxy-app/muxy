@@ -47,17 +47,17 @@ impl S {
     pub(super) fn composer_art(&self, t: f32) -> El {
         let local = t % 12.;
         let show = rise(local, 0.9, 0.35) * (1. - ease(progress(local, 6.65, 0.3)));
-        let first = "Fix the failing checkout test.";
-        let second = "Keep the API the same and add a regression test.";
+        let first = tr!("Fix the failing checkout test.");
+        let second = tr!("Keep the API the same and add a regression test.");
         let delivered = progress(local, 6.85, 0.2) * (1. - progress(local, 11.4, 0.45));
         let working = progress(local, 7.5, 0.2);
         let pane = |x, program| {
-            let line = |s| mono(9.5, fg(0.9), s);
+            let line = |s: &str| mono(9.5, fg(0.9), s);
             compose!(stack(4.).absolute(x, 37.);
                 compose!(strip(5.); mono(9.5, cyan(), "❯"), line(program)),
-                compose!(stack(4.).opacity(delivered); line(first), line("Keep the API the same and"),
-                    line("add a regression test."), mono(9.5, MUTED, "[Image 1]"),
-                    mono(9.5, violet(), "✻ Working").opacity(working)))
+                compose!(stack(4.).opacity(delivered); line(&first), line(&tr!("Keep the API the same and")),
+                    line(&tr!("add a regression test.")), mono(9.5, MUTED, tr!("[Image 1]")),
+                    mono(9.5, violet(), tr!("✻ Working")).opacity(working)))
         };
         let mut tick = rect(12., 141., 13., 13.)
             .radius(M.space_3())
@@ -75,14 +75,14 @@ impl S {
             .opacity(show);
         let attached = rise(local, 4.3, 0.25);
         let writing = (1.3..4.3).contains(&local);
-        let line = |s, at| mono(10.5, fg(0.94), typed(s, local, at, 30.));
+        let line = |s: &str, at| mono(10.5, fg(0.94), typed(s, local, at, 30.));
         let composer = compose!(card;
             bold(10.5, tr!("Composer")).absolute(13., 8.), rule(0., 30., 388., 1.),
-            line(first, 1.3).absolute(13., 43.),
-            compose!(strip(3.).absolute(13., 63.); line(second, 2.5))
+            line(&first, 1.3).absolute(13., 43.),
+            compose!(strip(3.).absolute(13., 63.); line(&second, 2.5))
                 .children(writing.then(|| cursor(t, 10.5))),
             compose!(strip(5.).absolute(13., 83.).opacity(attached);
-                Icon::File.glyph(11., violet()), mono(10., violet(), "[Image 1]")),
+                Icon::File.glyph(11., violet()), mono(10., violet(), tr!("[Image 1]"))),
             rule(0., 131., 388., 1.), tick,
             label(10., if all { fg(0.92) } else { MUTED }, tr!("Send to all splits")).absolute(32., 142.),
             chip(22., 12., 5., indigo()).absolute(326., 138.).child(label(10., WHITE, tr!("Send"))));
