@@ -14,7 +14,7 @@ use steps::{confirmation, note};
 pub(in crate::state) struct Phone {
     stores: [std::cell::OnceCell<Option<(Pixels, f32)>>; 2],
     known: Option<Vec<DeviceId>>,
-    paired: Option<String>,
+    pub(super) paired: Option<String>,
     wanted: bool,
     restore: bool,
     code: Option<Pixels>,
@@ -224,7 +224,7 @@ impl S {
                 true,
             )));
             if !wide {
-                body = body.children(p.code(k));
+                body = body.children(p.code(*m));
             }
         } else {
             let connected = self.servers[&LOCAL].ready();
@@ -262,8 +262,8 @@ impl Phone {
         self.code = None;
         self.wanted = false;
     }
-    pub(super) fn code(&self, k: &Kit) -> Option<El> {
-        let side = k.ext::<Metrics>().qr_size();
+    pub(super) fn code(&self, m: Metrics) -> Option<El> {
+        let side = m.qr_size();
         Some(
             row()
                 .role("img")

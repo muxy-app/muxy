@@ -39,6 +39,7 @@ const LOCAL: ServerId = ServerId::local();
 #[derive(Default)]
 pub(super) struct Tour {
     pub(super) step: Step,
+    art: scenes::Art,
     projects: Option<Vec<ProjectId>>,
     servers: Option<Vec<ServerId>>,
     added_project: Option<String>,
@@ -91,6 +92,9 @@ impl S {
             Action::Toggle(i) => self.toggle_offer(i),
             Action::Retry => self.load_offers(out),
             Action::Go(step) => {
+                if tour.step != step {
+                    tour.art.start = None;
+                }
                 tour.step = step;
                 if previous != step && step == Mobile {
                     self.read_phone(out);
@@ -200,7 +204,7 @@ impl S {
             .no_window_drag()
             .border(m.stroke(), k.c.border_base)
             .fill(k.c.bg_base)
-            .children(wide.then(|| self.scene(k, cx, step, width)))
+            .children(wide.then(|| Self::scene(k, cx, tour, width)))
             .child(column);
         let card = k.elevate(card, &k.elevation.overlay);
         let modal = col()
