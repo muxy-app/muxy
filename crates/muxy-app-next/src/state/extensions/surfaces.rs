@@ -10,18 +10,16 @@ use muxy_app_core::{
     PaneContent, PaneId, ProjectId,
     extensions::{
         Action, Panel, PanelMode as Mode,
-        panels::{MAX_PANELS, PanelOptions, PanelScope},
+        panels::{MAX_PANELS, PanelChrome, PanelOptions, PanelScope, Rect},
     },
     webview::WebviewDescriptor,
 };
 use muxy_core::capability::Feature;
 #[cfg(not(windows))]
 use muxy_core::tr;
-use muxy_ui_next::theme::Metrics;
+use muxy_ui_next::{FloatingPanel, theme::Metrics};
 #[cfg(not(windows))]
-use muxy_ui_next::{
-    FloatingPanel, Icon, Kit, OverlayStack, Panel as Frame, PanelPlacement, Placement, Popover,
-};
+use muxy_ui_next::{Icon, Kit, OverlayStack, Panel as Frame, PanelPlacement, Placement, Popover};
 #[cfg(not(windows))]
 use rune::{Cx, El, Tx, col, row};
 use serde_json::Value as V;
@@ -35,6 +33,9 @@ pub(crate) struct Surface {
     pub(crate) title: String,
     pub(crate) project: Option<ProjectId>,
     panel: Option<Panel>,
+    hit_regions: Option<Vec<Rect>>,
+    drag_regions: Vec<Rect>,
+    docked: Mode,
     anchor: Option<String>,
     dismiss_on_outside_click: bool,
     frame: Option<[f32; 4]>,
@@ -59,6 +60,9 @@ impl Surface {
             instance: None,
             project: None,
             panel: None,
+            hit_regions: None,
+            drag_regions: Vec::new(),
+            docked: Mode::Pinned,
             anchor: None,
             dismiss_on_outside_click: true,
             frame: None,
@@ -70,8 +74,44 @@ impl Surface {
     pub(crate) fn transparent(&self) -> bool {
         self.panel
             .as_ref()
-            .is_some_and(|p| p.transparent.unwrap_or(false))
+            .is_some_and(|p| p.transparent.unwrap_or(p.chrome == PanelChrome::None))
     }
+    #[cfg(not(windows))]
+    pub(crate) fn hits(&self) -> Option<&[Rect]> {
+        let p = self.panel.as_ref().filter(|p| p.mode == Mode::Detached)?;
+        self.hit_regions
+            .as_deref()
+            .or_else(|| p.click_through.then_some(&[][..]))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn drags(&self) -> &[Rect] {
+        if self
+            .panel
+            .as_ref()
+            .is_some_and(|p| p.movable && p.mode == Mode::Detached)
+        {
+            &self.drag_regions
+        } else {
+            &[]
+        }
+    }
+
+    fn geometry(&self, p: &Panel, area: [f32; 2]) -> (FloatingPanel, [f32; 2]) {
+        let max = p.max_size.map_or(area, |m| [m.width, m.height]);
+        (
+            FloatingPanel {
+                frame: self.frame.unwrap_or(Metrics::EXTENSION_FRAME),
+                area,
+                minimum: p
+                    .min_size
+                    .map_or(Metrics::EXTENSION_MIN, |m| [m.width, m.height]),
+            }
+            .limited(max),
+            max,
+        )
+    }
+
     fn dock(&self) -> bool {
         self.panel
             .as_ref()
@@ -292,6 +332,38 @@ impl S {
         }
     }
 
+    fn restore_panel(&self, v: &mut Surface, p: &mut Panel) {
+        let layout = if v.instance.is_none() {
+            self.settings.panel_layout(&v.descriptor.owner, &p.id)
+        } else {
+            muxy_app_core::settings::PanelLayout::default()
+        };
+        if p.mode != Mode::Detached {
+            v.docked = p.mode;
+        }
+        if p.allows_detach_selection()
+            && let Some(detached) = layout.detached
+        {
+            p.mode = if detached { Mode::Detached } else { v.docked };
+        }
+        let mut base = Metrics::EXTENSION_FRAME;
+        for _ in self.host.views.values().filter(|other| {
+            other.descriptor.owner == v.descriptor.owner
+                && other
+                    .panel
+                    .as_ref()
+                    .is_some_and(|p| p.mode == Mode::Detached)
+        }) {
+            base[0] += Metrics::EXTENSION_CASCADE;
+            base[1] += Metrics::EXTENSION_CASCADE;
+        }
+        v.frame = Some(
+            layout
+                .frame
+                .unwrap_or_else(|| p.frame.unwrap_or_default().over(base)),
+        );
+    }
+
     pub(in crate::state) fn panel_call(
         &mut self,
         owner: &str,
@@ -371,17 +443,20 @@ impl S {
             .unwrap_or_else(|| Surface::new(owner, "panel", name, &p.entry, data));
         if let Some(existing) = v.panel.take() {
             p = existing;
+        } else {
+            v.instance = instance;
+            self.restore_panel(&mut v, &mut p);
         }
         apply_options(&mut v, &mut p, options);
         if let Some(data) = args.get("data") {
             v.descriptor.data = data.clone();
         }
         if p.mode != Mode::Detached {
+            v.docked = p.mode;
             self.dock_extension(out);
         }
         v.title = p.title.clone().unwrap_or_else(|| name.into());
         v.project = project;
-        v.instance = instance;
         v.panel = Some(p);
         let id = current.unwrap_or_default();
         if verb != "panels.update" {
@@ -402,21 +477,44 @@ impl S {
     pub(in crate::state) fn panel_state(&self, id: PaneId) -> Option<V> {
         let v = self.host.views.get(&id)?;
         let p = v.panel.as_ref()?;
-        let [x, y, frame_width, frame_height] = v.frame.unwrap_or_else(|| {
-            p.frame.map_or(Metrics::EXTENSION_FRAME, |f| {
-                f.over(Metrics::EXTENSION_FRAME)
-            })
-        });
         let [width, height] = self.state.window().bounds.map_or_else(
             || self.settings.window.default_size.map(f64::from),
             |b| [b.width, b.height],
         );
-        let scale = f64::from(self.settings.appearance.interface_size.multiplier());
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Window dimensions in logical points"
+        )]
+        let [x, y, frame_width, frame_height] =
+            v.geometry(p, [width as f32, height as f32]).0.frame;
         Some(json!({"panelID":p.id,"instance":v.instance,"title":v.title,
             "visible":v.visible(self),"scope":if v.project.is_some(){"project"}else{"global"},
-            "chrome":format!("{:?}",p.chrome).to_lowercase(),"transparent":p.transparent.unwrap_or(false),
-            "clickThrough":p.click_through,"resizable":p.resizable,"movable":p.movable,"focused":v.focused,"mode":format!("{:?}",p.mode).to_lowercase(),"position":format!("{:?}",p.position).to_lowercase(),"frame":{"x":x,"y":y,"width":frame_width,"height":frame_height},"bounds":{"width":width/scale,"height":height/scale}}))
+            "chrome":format!("{:?}",p.chrome).to_lowercase(),"transparent":p.transparent.unwrap_or(p.chrome==PanelChrome::None),
+            "clickThrough":p.click_through,"resizable":p.resizable,"movable":p.movable,"focused":v.focused,"mode":format!("{:?}",p.mode).to_lowercase(),"position":format!("{:?}",p.position).to_lowercase(),"frame":{"x":x,"y":y,"width":frame_width,"height":frame_height},"bounds":{"width":width,"height":height}}))
     }
+    #[cfg(not(windows))]
+    fn save_panel(&mut self, id: PaneId, frame: bool, out: &mut Effects) {
+        let Some(v) = self.host.views.get(&id).filter(|v| v.instance.is_none()) else {
+            return;
+        };
+        let Some(p) = &v.panel else { return };
+        let owner = &v.descriptor.owner;
+        let mut layout = self.settings.panel_layout(owner, &p.id);
+        if frame {
+            layout.frame = v.frame;
+        } else {
+            layout.detached = Some(p.mode == Mode::Detached);
+        }
+        if let Err(e) = self.settings.set_panel_layout(
+            owner,
+            &p.id,
+            layout,
+            &self.settings_path.with_file_name("settings.toml"),
+        ) {
+            self.fail(e.to_string(), out);
+        }
+    }
+
     fn announce_panel(&self, id: PaneId, out: &mut Effects) {
         if let Some(data) = self.panel_state(id) {
             super::runtime::evaluate(id, format!("globalThis.__muxyApplyPanel?.({data})"), out);
@@ -455,9 +553,11 @@ pub(crate) fn panels(
     d: &Desktop,
     k: &Kit,
     cx: &Cx<Desktop>,
+    sidebar: f32,
     mut workspace: El,
     stack: &mut OverlayStack<Desktop>,
 ) -> (El, Vec<El>) {
+    use PanelControl::{Close, Detach, Pin, Position as Move};
     let s = &d.model;
     let m = *k.ext::<Metrics>();
     let scale = m.multiplier();
@@ -486,15 +586,23 @@ pub(crate) fn panels(
             let [_, _, w, h] = v.frame.unwrap_or(Metrics::AGENTS_FRAME);
             if let Some(anchor) = &v.anchor {
                 let page = page.h((h * scale).min(cx.window_height() - m.panel_margin()));
-                stack.anchored_popover(
+                stack.inset_popover(
                     anchor,
                     Popover {
                         name: &v.title,
-                        placement: Placement::BottomEnd,
+                        placement: if anchor.starts_with("status:") {
+                            Placement::TopStart
+                        } else if anchor.starts_with("rail:") && s.settings.appearance.rail_enabled
+                        {
+                            Placement::LeftStart
+                        } else {
+                            Placement::BottomStart
+                        },
                         boundary: None,
                         width: Some(w * scale),
-                        body: page,
+                        body: page.clip_rounded(k.radius.lg),
                     },
+                    m.stroke(),
                     close,
                 );
             } else {
@@ -510,136 +618,165 @@ pub(crate) fn panels(
             continue;
         };
         let bottom = p.position == Position::Bottom;
-        let frame = v.frame.unwrap_or_else(|| {
-            p.frame.map_or(Metrics::EXTENSION_FRAME, |f| {
-                f.over(Metrics::EXTENSION_FRAME)
-            })
-        });
-        let floating = FloatingPanel {
-            frame,
-            area: [cx.window_width() / scale, cx.window_height() / scale],
-            minimum: p
-                .min_size
-                .map_or(Metrics::AGENTS_MIN, |m| [m.width, m.height]),
-        }
-        .bounded();
+        let (floating, max) = v.geometry(p, [cx.window_width(), cx.window_height()]);
         let drag = move |d: &mut Desktop, g: &mut rune::Drag, edge, tx: &mut Tx| {
             if let Some(v) = d.model.host.views.get_mut(&id) {
-                if edge != [0, 0] && v.panel.as_ref().is_some_and(|p| !p.resizable) {
-                    return;
+                if g.phase == rune::Phase::Down {
+                    d.model.host.next += 1;
+                    v.order = d.model.host.next;
                 }
-                v.frame = Some(floating.drag(g, edge, scale));
+                v.frame = Some(floating.drag_limited(g, edge, 1., max));
+                let save = g.phase == rune::Phase::Up && !g.cancelled();
                 tx.instant();
-                dispatch(d, change(move |s, out| s.announce_panel(id, out)), tx);
+                dispatch(
+                    d,
+                    change(move |s, out| {
+                        if save {
+                            s.save_panel(id, true, out);
+                        }
+                        s.announce_panel(id, out);
+                    }),
+                    tx,
+                );
             }
         };
         let mut body = col().w_full().h_full();
         if !v.transparent() {
             body = body.fill(k.c.bg_base);
         }
-        if !p.hide_topbar && p.chrome != muxy_app_core::extensions::panels::PanelChrome::None {
-            let mut bar = Frame::header(k, &v.title, None).gap(0.);
-            let mut button = |control,
-                              icon,
-                              label: std::borrow::Cow<'static, str>,
-                              mode: Option<Mode>,
-                              pos: Option<Position>| {
+        let detached = p.mode == Mode::Detached;
+        let framed = !detached || p.chrome == PanelChrome::Standard;
+        let header = |button| crate::view::rail::header(s, k, &v.descriptor.owner, &p.id, button);
+        let icon = (!p.hides(PanelControl::Icon))
+            .then(|| header(None))
+            .flatten();
+        let title = p.title.as_deref().filter(|_| !p.hides(PanelControl::Title));
+        if framed
+            && !p.hide_topbar
+            && (title.is_some()
+                || icon.is_some()
+                || !p.header_buttons.is_empty()
+                || [Close, Detach, Pin, PanelControl::Position]
+                    .iter()
+                    .any(|&b| !p.hides(b)))
+        {
+            let mut bar = Frame::header_with(k, title.unwrap_or_default(), icon)
+                .gap(0.)
+                .children(p.header_buttons.iter().filter_map(|b| header(Some(&b.id))));
+            let mut button = |control, icon, label: std::borrow::Cow<'static, str>, options: V| {
                 if p.hides(control) {
                     return;
                 }
                 let owner = v.descriptor.owner.clone();
-                let args = json!({"panelID":p.id,"instance":v.instance,"options":{"mode":mode.map(|x|format!("{x:?}").to_lowercase()),"position":pos.map(|x|format!("{x:?}").to_lowercase())}});
-                let btn = Frame::action(k, icon, label, false);
-                bar.push_child(btn.on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    if mode.is_none() && pos.is_none() {
-                        return close(d, tx);
-                    }
-                    let (owner, mut a) = (owner.clone(), args.clone());
-                    if let Some(o) = a["options"].as_object_mut() {
-                        o.retain(|_, v| !v.is_null());
-                    }
-                    dispatch(
-                        d,
-                        change(move |s, out| {
-                            if let Err(e) = s.panel_call(&owner, "panels.update", &a, out) {
-                                s.fail(e, out);
-                            }
-                        }),
-                        tx,
-                    );
-                }));
+                let args = json!({"panelID":p.id,"instance":v.instance,"options":options});
+                bar.push_child(Frame::action(k, icon, label, false).on_press(
+                    move |d: &mut Desktop, tx: &mut Tx| {
+                        if control == Close {
+                            return close(d, tx);
+                        }
+                        let (owner, args) = (owner.clone(), args.clone());
+                        dispatch(
+                            d,
+                            change(move |s, out| {
+                                if !s.host.views.contains_key(&id) {
+                                    return;
+                                }
+                                if let Err(e) = s.panel_call(&owner, "panels.update", &args, out) {
+                                    s.fail(e, out);
+                                } else if control == Detach {
+                                    s.save_panel(id, false, out);
+                                }
+                            }),
+                            tx,
+                        );
+                    },
+                ));
             };
-            if p.mode == Mode::Detached {
+
+            if detached {
+                let mode = if v.docked == Mode::Pinned {
+                    "pinned"
+                } else {
+                    "floating"
+                };
                 button(
-                    PanelControl::Detach,
+                    Detach,
                     Icon::PanelRight,
                     tr!("Dock Panel"),
-                    Some(Mode::Pinned),
-                    None,
+                    json!({"mode":mode}),
                 );
             } else {
-                button(
-                    PanelControl::Position,
-                    if bottom {
-                        Icon::PanelRight
-                    } else {
-                        Icon::PanelBottom
-                    },
-                    if bottom {
-                        tr!("Move to Right")
-                    } else {
-                        tr!("Move to Bottom")
-                    },
-                    None,
-                    Some(if bottom {
-                        Position::Right
-                    } else {
-                        Position::Bottom
-                    }),
-                );
-                if p.mode == Mode::Pinned {
-                    button(
-                        PanelControl::Pin,
-                        Icon::PinOff,
-                        tr!("Float Panel"),
-                        Some(Mode::Floating),
-                        None,
-                    );
+                let (icon, label, pos) = if bottom {
+                    (Icon::PanelRight, tr!("Move to Right"), "right")
                 } else {
-                    button(
-                        PanelControl::Pin,
-                        Icon::Pin,
-                        tr!("Dock Panel"),
-                        Some(Mode::Pinned),
-                        None,
-                    );
-                }
+                    (Icon::PanelBottom, tr!("Move to Bottom"), "bottom")
+                };
+                button(Move, icon, label, json!({"position":pos}));
+                let (icon, label, mode) = if p.mode == Mode::Pinned {
+                    (Icon::PinOff, tr!("Float Panel"), "floating")
+                } else {
+                    (Icon::Pin, tr!("Dock Panel"), "pinned")
+                };
+                button(Pin, icon, label, json!({"mode":mode}));
                 button(
-                    PanelControl::Detach,
+                    Detach,
                     Icon::Maximize,
                     tr!("Pop Out Panel"),
-                    Some(Mode::Detached),
-                    None,
+                    json!({"mode":"detached"}),
                 );
             }
-            button(PanelControl::Close, Icon::X, tr!("Close"), None, None);
+            button(Close, Icon::X, tr!("Close"), V::Null);
             if p.mode == Mode::Detached && p.movable {
                 bar = bar.on_drag(move |d, g, tx| drag(d, g, [0, 0], tx));
             }
             body.push_child(bar);
         }
-        body.push_child(page.min_h(0.).flex_basis(0.).grow(1.));
-        if p.mode == Mode::Detached {
-            if p.chrome == muxy_app_core::extensions::panels::PanelChrome::None {
-                let [x, y, w, h] = floating.frame.map(|v| v * scale);
-                floats.push(body.key(key).absolute(x, y).size(w, h));
-            } else {
-                floats.push(floating.build(k, &key, body, drag));
+        let mut content = col()
+            .min_h(0.)
+            .flex_basis(0.)
+            .grow(1.)
+            .clip_rounded(0.)
+            .child(page);
+        if detached && p.movable {
+            for (i, r) in v.drag_regions.iter().enumerate() {
+                content.push_child(
+                    rune::el()
+                        .key(format!("{key}-drag-{i}"))
+                        .absolute(r.x, r.y)
+                        .size(r.width, r.height)
+                        .on_drag(move |d, g, tx| drag(d, g, [0, 0], tx)),
+                );
             }
+        }
+        body.push_child(content);
+        if detached {
+            let [x, y, w, h] = floating.frame;
+            let mut frame = col().key(&key).absolute(x, y).size(w, h).instant_changes();
+            if v.hits().is_none() {
+                frame = frame.hit();
+            }
+            if framed {
+                frame = FloatingPanel::framed(k, frame);
+            }
+            frame.push_child(body);
+            if p.resizable {
+                frame = FloatingPanel::grips(k, &key, frame, [w, h], drag);
+            }
+            floats.push(frame);
             continue;
         }
-        let [_, _, w, h] = frame;
-        let size = [w * scale, h * scale];
+        let [_, _, w, h] = Metrics::EXTENSION_FRAME;
+        let size = s.host.dock_size.unwrap_or([w, h]).map(|v| v * scale);
+        let margin = if p.mode == Mode::Pinned {
+            m.panel_margin()
+        } else {
+            0.
+        } + m.stroke();
+        let max = [
+            (cx.window_width() - sidebar - crate::view::rail::width(s, m) - margin)
+                .clamp(0., m.panel_max_width()),
+            (cx.window_height() - m.floating_min_height() - margin).clamp(0., m.panel_max_height()),
+        ];
         let frame = Frame {
             placement: if bottom {
                 PanelPlacement::Bottom
@@ -647,13 +784,23 @@ pub(crate) fn panels(
                 PanelPlacement::Right
             },
             size,
-            min: [m.panel_min_width(), m.panel_min_height()],
-            max: [m.panel_max_width(), m.panel_max_height()],
+            min: [
+                m.panel_min_width().min(max[0]),
+                m.panel_min_height().min(max[1]),
+            ],
+            max,
         };
         let panel = frame
             .wrap(k, &v.title, body, move |d: &mut Desktop, [w, h], _, _| {
-                if let Some(v) = d.model.host.views.get_mut(&id) {
-                    v.frame = Some([0., 0., w / scale, h / scale]);
+                let size = d
+                    .model
+                    .host
+                    .dock_size
+                    .get_or_insert([Metrics::EXTENSION_FRAME[2], Metrics::EXTENSION_FRAME[3]]);
+                if bottom {
+                    size[1] = h / scale;
+                } else {
+                    size[0] = w / scale;
                 }
             })
             .key(key);
@@ -673,6 +820,12 @@ pub(crate) fn panels(
 }
 
 fn apply_options(v: &mut Surface, p: &mut Panel, options: PanelOptions) {
+    if let Some(regions) = options.hit_regions {
+        v.hit_regions = regions.into_option();
+    }
+    if let Some(regions) = options.drag_regions {
+        v.drag_regions = regions;
+    }
     if options.min_size.is_some() {
         p.min_size = options.min_size;
     }

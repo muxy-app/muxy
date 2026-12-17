@@ -197,8 +197,24 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, content: E
         });
     if ui.is_some_and(|ui| ui.native_covered) {
         content.inert()
+    } else if let Some(hits) = d.model.host.views.get(&id).and_then(|v| v.hits()) {
+        rune::col()
+            .w_full()
+            .h_full()
+            .clip_rounded(0.)
+            .child(content.inert().w_full().h_full())
+            .children(hits.iter().map(|r| {
+                input::bind(
+                    rune::el()
+                        .absolute(r.x, r.y)
+                        .size(r.width, r.height)
+                        .cursor(page.cursor),
+                    id,
+                    [r.x, r.y],
+                )
+            }))
     } else {
-        input::bind(content, id)
+        input::bind(content, id, [0., 0.])
     }
 }
 

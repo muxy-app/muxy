@@ -54,10 +54,10 @@ fn key(d: &Desktop, id: PaneId, ev: &KeyEvent, down: bool, tx: &mut Tx) -> bool 
     true
 }
 
-pub(super) fn bind(host: El, id: PaneId) -> El {
-    let send = move |d: &Desktop, kind, x, y, mods| {
+pub(super) fn bind(host: El, id: PaneId, [left, top]: [f32; 2]) -> El {
+    let send = move |d: &Desktop, kind, x: f32, y: f32, mods| {
         if let Some(p) = d.pages.hosts.get(&id) {
-            p.send(move |v| v.pointer(kind, x, y, mods));
+            p.send(move |v| v.pointer(kind, x + left, y + top, mods));
         }
     };
     host.pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
@@ -71,7 +71,7 @@ pub(super) fn bind(host: El, id: PaneId) -> El {
                 _ => return,
             };
             let mods = if p.phase == Phase::Down {
-                if !focus(d, id, tx) {
+                if !d.model.host.views.contains_key(&id) && !focus(d, id, tx) {
                     return;
                 }
                 if let Some(c) = d.pages.controls.get_mut(&id) {

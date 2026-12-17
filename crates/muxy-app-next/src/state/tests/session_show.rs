@@ -1162,3 +1162,56 @@ fn composer_and_extension_panels_replace_each_other_without_losing_the_draft() {
         "pending"
     );
 }
+
+#[cfg(not(windows))]
+#[test]
+fn extension_panel_drag_restores_only_the_unnamed_frame() {
+    let mut h = running_extension("");
+    let open = |h: &mut Headless, options: Value| {
+        h.rt.update(|d, _| {
+            d.model
+                .panel_call(
+                    "notes",
+                    "panels.open",
+                    &json!({"panelID":"note","options":options}),
+                    &mut vec![],
+                )
+                .expect("open");
+        });
+    };
+    open(
+        &mut h,
+        json!({"frame":{"x":80,"y":80,"width":200,"height":120},
+        "maxSize":{"width":230,"height":180},"clickThrough":true,"chrome":"none",
+        "dragRegions":[{"x":30,"y":30,"width":60,"height":20}]}),
+    );
+    let page = *h.rt.state.model.host.views.keys().next().expect("page");
+    let mut drag = |key: &str, dx, dy| {
+        h.frame(Duration::from_millis(350));
+        let (x, y) =
+            h.rt.find(&format!("extension-{page}-{key}"))
+                .expect("drag target");
+        h.rt.pointer_down(x, y);
+        h.frame(Duration::ZERO);
+        h.rt.pointer_move(x + dx, y + dy);
+        h.frame(Duration::from_millis(16));
+        h.rt.pointer_up(x + dx, y + dy);
+        h.frame(Duration::from_millis(350));
+    };
+    drag("drag-0", 40., 30.);
+    drag("-1-0", -90., 0.);
+    drag("1-1", 100., 100.);
+    let state = &mut h.rt.state.model;
+    let frame = state.panel_state(page).expect("state")["frame"].clone();
+    assert_eq!(frame, json!({"x":90.,"y":110.,"width":230.,"height":180.}));
+    state.host.views.remove(&page);
+    open(&mut h, json!({}));
+    open(&mut h, json!({"instance":"another"}));
+    let model = &h.rt.state.model;
+    for (&id, v) in &model.host.views {
+        assert_eq!(
+            model.panel_state(id).expect("state")["frame"] == frame,
+            v.instance.is_none()
+        );
+    }
+}

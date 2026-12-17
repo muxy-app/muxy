@@ -222,6 +222,46 @@ fn fail_asset(task: &ProtocolObject<dyn WKURLSchemeTask>) {
     }
 }
 
+use muxy_app_core::extensions::panels::Rect;
+use objc2_foundation::NSPoint;
+
+#[derive(Default)]
+struct Regions {
+    hits: Option<Vec<Rect>>,
+    drags: Vec<Rect>,
+}
+
+define_class!(
+    #[unsafe(super(WKWebView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "MuxyExtensionPage"]
+    #[ivars = RefCell<Regions>]
+    struct ExtensionPage;
+
+    impl ExtensionPage {
+        #[unsafe(method(hitTest:))]
+        fn hit(&self,point:NSPoint)->*mut AnyObject {
+            let inside=|r:&Rect|point.x>=f64::from(r.x) && point.x<f64::from(r.x+r.width)
+                && point.y>=f64::from(r.y) && point.y<f64::from(r.y+r.height);
+            let regions=self.ivars().borrow();
+            if regions.drags.iter().any(inside) || regions.hits.as_ref().is_some_and(|rs|!rs.iter().any(inside)){
+                return ptr::null_mut();
+            }
+            drop(regions);
+            unsafe { msg_send![super(self), hitTest:point] }
+        }
+    }
+);
+
+pub(super) fn regions(view: &WKWebView, hits: Option<&[Rect]>, drags: &[Rect]) {
+    if let Some(page) = view.downcast_ref::<ExtensionPage>() {
+        page.ivars().replace(Regions {
+            hits: hits.map(<[_]>::to_vec),
+            drags: drags.to_vec(),
+        });
+    }
+}
+
 pub(super) fn open(
     d: &Desktop,
     pane: PaneId,
@@ -273,11 +313,10 @@ pub(super) fn open(
             Some(ProtocolObject::from_ref(&*delegate)),
             &NSString::from_str(rules::SCHEME),
         );
-        let view = WKWebView::initWithFrame_configuration(
-            WKWebView::alloc(mtm),
-            NSRect::ZERO,
-            &configuration,
-        );
+        let child = ExtensionPage::alloc(mtm).set_ivars(RefCell::default());
+        let child: Retained<ExtensionPage> =
+            msg_send![super(child),initWithFrame:NSRect::ZERO,configuration:&*configuration];
+        let view = child.into_super();
         view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         let _: () = msg_send![&*view,setValue:&*objc2_foundation::NSNumber::new_bool(false),forKey:&*NSString::from_str("drawsBackground")];
         if d.model

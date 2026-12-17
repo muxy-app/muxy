@@ -32,6 +32,8 @@ pub(crate) struct Host {
     scripts: std::collections::HashMap<u64, runtime::Running>,
     originals: std::collections::HashMap<String, muxy_app_core::extensions::Manifest>,
     next: u64,
+    #[cfg(not(windows))]
+    dock_size: Option<[f32; 2]>,
     closing: Option<closing::Pending>,
     pub(super) ready: std::collections::HashSet<muxy_app_core::PaneId>,
     picker: Option<runtime::Picker>,

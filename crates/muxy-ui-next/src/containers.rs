@@ -23,6 +23,21 @@ impl Panel {
 
     pub fn header(k: &Kit, title: &str, icon: Option<crate::Icon>) -> El {
         let m = k.ext::<Metrics>();
+        Self::header_with(
+            k,
+            title,
+            icon.map(|i| {
+                if i == crate::Icon::Keyboard {
+                    i.glyph(m.space_11(), k.c.icon_muted)
+                } else {
+                    i.sized(m.caption().size, k.c.icon_muted)
+                }
+            }),
+        )
+    }
+
+    pub fn header_with(k: &Kit, title: &str, icon: Option<El>) -> El {
+        let m = k.ext::<Metrics>();
         let bar = rune::row()
             .role("toolbar")
             .label(title)
@@ -35,14 +50,7 @@ impl Panel {
             .truncated(k, title)
             .font(Metrics::semibold(k.ty.body));
         let label = label.role("heading").grow(1.0).shrink().min_w(0.);
-        bar.children(icon.map(|i| {
-            if i == crate::Icon::Keyboard {
-                i.glyph(m.space_11(), k.c.icon_muted)
-            } else {
-                i.sized(m.caption().size, k.c.icon_muted)
-            }
-        }))
-        .child(label)
+        bar.children(icon).child(label)
     }
 }
 
@@ -92,84 +100,89 @@ impl Panel {
         let frame = col().role("region").label(title).hit().clip_soft(0.);
         let frame = frame.instant_changes().fill(k.c.bg_base).child(body);
         let edge = Some(0.0);
-        let grip = el().key("resize");
         let stroke = m.stroke();
         let hit = m.resize_handle_hit_area();
-        let (frame, grip) = match self.placement {
-            Right => {
-                let frame = frame.w(w + stroke).h_full().pl(stroke);
-                let grip = grip
-                    .pin(edge, edge, None, edge)
-                    .orientation(rune::Orientation::Vertical);
-                (
-                    frame.border_sides([0., 0., 0., stroke], k.c.border_base),
-                    grip.w(hit).cursor(Cursor::ResizeEw),
-                )
-            }
-            Bottom => {
-                let frame = frame.w_full().h(h + stroke).pt(stroke);
-                let grip = grip
-                    .pin(edge, edge, edge, None)
-                    .orientation(rune::Orientation::Horizontal);
-                (
-                    frame.border_sides([stroke, 0., 0., 0.], k.c.border_base),
-                    grip.h(hit).cursor(Cursor::ResizeNs),
-                )
-            }
+        let vertical = || {
+            el().pin(edge, edge, None, edge)
+                .w(hit)
+                .cursor(Cursor::ResizeEw)
+                .orientation(rune::Orientation::Vertical)
+        };
+        let horizontal = || {
+            el().pin(edge, edge, edge, None)
+                .h(hit)
+                .cursor(Cursor::ResizeNs)
+                .orientation(rune::Orientation::Horizontal)
+        };
+        let step = m.space_8();
+        let grip = |key: &str, grip: El, [x, y]: [f32; 2]| {
+            let resize = resize.clone();
+            let by = move |[w, h]: [f32; 2], dx, dy| self.clamp([w + dx * x, h + dy * y]);
+            let grip = grip.key(key);
+            let drag = resize.clone();
+            grip.role("separator")
+                .focusable(true)
+                .label(crate::tr!("Resize %@", title))
+                .tab_always(true)
+                .focus_ring(m.focus_width(), -m.focus_width(), k.c.border_focus)
+                .on_drag(move |s, d, tx| {
+                    if d.phase == Phase::Down {
+                        d.set_data_xy([w, h]);
+                        return;
+                    }
+                    let size = if d.cancelled() {
+                        d.data_xy()
+                    } else {
+                        by(d.data_xy(), d.dx, d.dy)
+                    };
+                    drag(s, size, d.phase == Phase::Up, tx);
+                })
+                .on_key(move |s, ev, tx| {
+                    let (dx, dy) = match ev.key {
+                        Key::Left if x != 0. => (-step, 0.0),
+                        Key::Right if x != 0. => (step, 0.0),
+                        Key::Up if y != 0. => (0.0, -step),
+                        Key::Down if y != 0. => (0.0, step),
+                        _ => return false,
+                    };
+                    resize(s, by([w, h], dx, dy), true, tx);
+                    true
+                })
+        };
+        match self.placement {
+            Right => frame
+                .w(w + stroke)
+                .h_full()
+                .pl(stroke)
+                .border_sides([0., 0., 0., stroke], k.c.border_base)
+                .child(grip("resize", vertical(), [-1., 0.])),
+            Bottom => frame
+                .w_full()
+                .h(h + stroke)
+                .pt(stroke)
+                .border_sides([stroke, 0., 0., 0.], k.c.border_base)
+                .child(grip("resize", horizontal(), [0., -1.])),
             Floating { x, y } => {
                 let frame = frame
                     .border(stroke, k.c.border_base)
                     .absolute(x, y)
-                    .size(w, h);
-                let frame = frame.radius(k.radius.xl).clip_rounded(k.radius.xl);
-                let grip = grip
-                    .pin(None, None, edge, edge)
-                    .size(m.space_12(), m.space_12());
-                (
-                    k.elevate(frame, &k.elevation.floating),
-                    grip.cursor(Cursor::ResizeNwse),
-                )
+                    .size(w, h)
+                    .radius(k.radius.xl)
+                    .clip_rounded(k.radius.xl);
+                k.elevate(frame, &k.elevation.floating)
+                    .child(grip("resize-leading", vertical(), [-2., 0.]))
+                    .child(grip(
+                        "resize-trailing",
+                        vertical().pin(None, edge, edge, edge),
+                        [2., 0.],
+                    ))
+                    .child(grip(
+                        "resize-bottom",
+                        horizontal().pin(edge, None, edge, edge),
+                        [0., 2.],
+                    ))
             }
-        };
-        let by = move |[w, h]: [f32; 2], dx, dy| {
-            self.clamp(match self.placement {
-                Right => [w - dx, h],
-                Bottom => [w, h - dy],
-                Floating { .. } => [w + dx, h + dy],
-            })
-        };
-        let step = m.space_8();
-        let drag = resize.clone();
-        let grip = grip
-            .role("separator")
-            .focusable(true)
-            .label(crate::tr!("Resize %@", title))
-            .tab_always(true)
-            .focus_ring(m.focus_width(), -m.focus_width(), k.c.border_focus)
-            .on_drag(move |s, d, tx| {
-                if d.phase == Phase::Down {
-                    d.set_data_xy([w, h]);
-                    return;
-                }
-                let size = if d.cancelled() {
-                    d.data_xy()
-                } else {
-                    by(d.data_xy(), d.dx, d.dy)
-                };
-                drag(s, size, d.phase == Phase::Up, tx);
-            })
-            .on_key(move |s, ev, tx| {
-                let (dx, dy) = match ev.key {
-                    Key::Left if self.placement != Bottom => (-step, 0.0),
-                    Key::Right if self.placement != Bottom => (step, 0.0),
-                    Key::Up if self.placement != Right => (0.0, -step),
-                    Key::Down if self.placement != Right => (0.0, step),
-                    _ => return false,
-                };
-                resize(s, by([w, h], dx, dy), true, tx);
-                true
-            });
-        frame.child(grip)
+        }
     }
 }
 
@@ -300,17 +313,37 @@ pub struct FloatingPanel {
 
 impl FloatingPanel {
     #[must_use]
-    pub fn bounded(mut self) -> Self {
-        for i in 0..2 {
-            self.minimum[i] = self.minimum[i].min(self.area[i]);
-            let n = self.frame[i + 2].clamp(self.minimum[i], self.area[i]);
+    pub fn bounded(self) -> Self {
+        self.limited(self.area)
+    }
+
+    #[must_use]
+    pub fn limited(mut self, max: [f32; 2]) -> Self {
+        for (i, cap) in max.into_iter().enumerate() {
+            let extent = self.frame[i + 2];
+            let n = if extent.is_finite() {
+                extent
+            } else {
+                self.minimum[i]
+            };
+            let n = n.clamp(self.minimum[i], cap.min(self.area[i]).max(self.minimum[i]));
             self.frame[i + 2] = n;
-            self.frame[i] = self.frame[i].clamp(0.0, self.area[i] - n);
+            self.frame[i] = self.frame[i].max(0.).min((self.area[i] - n).max(0.));
         }
         self
     }
 
     pub fn drag(self, d: &mut rune::Drag, edges: [i8; 2], scale: f32) -> [f32; 4] {
+        self.drag_limited(d, edges, scale, self.area)
+    }
+
+    pub fn drag_limited(
+        self,
+        d: &mut rune::Drag,
+        edges: [i8; 2],
+        scale: f32,
+        max: [f32; 2],
+    ) -> [f32; 4] {
         if d.phase == Phase::Down {
             d.set_data_rect(self.frame);
         }
@@ -318,17 +351,23 @@ impl FloatingPanel {
         if d.cancelled() {
             return r;
         }
-        for i in 0..2 {
+        for (i, cap) in max.into_iter().enumerate() {
             let delta = [d.dx, d.dy][i] / scale;
             let end = r[i] + r[i + 2];
+            let limit = cap.max(self.minimum[i]);
             if edges == [0, 0] {
                 r[i] = (r[i] + delta).clamp(0.0, (self.area[i] - r[i + 2]).max(0.0));
             } else if edges[i] < 0 {
-                r[i] = (r[i] + delta).clamp(0.0, (end - self.minimum[i]).max(0.0));
+                r[i] = (r[i] + delta)
+                    .max(end - limit)
+                    .max(0.)
+                    .min((end - self.minimum[i]).max(0.));
                 r[i + 2] = end - r[i];
             } else if edges[i] > 0 {
-                r[i + 2] = (r[i + 2] + delta)
-                    .clamp(self.minimum[i], (self.area[i] - r[i]).max(self.minimum[i]));
+                r[i + 2] = (r[i + 2] + delta).clamp(
+                    self.minimum[i],
+                    (self.area[i] - r[i]).min(limit).max(self.minimum[i]),
+                );
             }
         }
         r
@@ -342,20 +381,36 @@ impl FloatingPanel {
         resize: impl Fn(&mut S, &mut rune::Drag, [i8; 2], &mut Tx) + Copy + 'static,
     ) -> El {
         let m = k.ext::<Metrics>();
-        let [x, y, panel_w, panel_h] = self.frame.map(|v| m.scaled(v));
+        let [x, y, width, height] = self.frame.map(|v| m.scaled(v));
         let frame = col()
             .key(key)
             .absolute(x, y)
-            .size(panel_w, panel_h)
-            .padding(m.stroke())
+            .size(width, height)
             .hit()
+            .fill(k.c.bg_base);
+        let frame = Self::framed(k, frame).child(body);
+        Self::grips(k, key, frame, [width, height], resize)
+    }
+
+    pub fn framed(k: &Kit, frame: El) -> El {
+        let stroke = k.ext::<Metrics>().stroke();
+        let frame = frame
+            .padding(stroke)
             .instant_changes()
-            .fill(k.c.bg_base)
-            .border(m.stroke(), k.c.border_base)
+            .border(stroke, k.c.border_base)
             .radius(k.radius.xl)
-            .clip_rounded(k.radius.xl)
-            .child(body);
-        let mut frame = k.elevate(frame, &k.elevation.floating);
+            .clip_rounded(k.radius.xl);
+        k.elevate(frame, &k.elevation.floating)
+    }
+
+    pub fn grips<S: 'static>(
+        k: &Kit,
+        key: &str,
+        mut frame: El,
+        [panel_w, panel_h]: [f32; 2],
+        resize: impl Fn(&mut S, &mut rune::Drag, [i8; 2], &mut Tx) + Copy + 'static,
+    ) -> El {
+        let m = k.ext::<Metrics>();
         for a in -1..=1 {
             for b in -1..=1 {
                 let cursor = match (a, b) {

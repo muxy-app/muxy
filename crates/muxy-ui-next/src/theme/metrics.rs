@@ -49,6 +49,8 @@ impl Metrics {
     pub const ART_SHARE: f32 = 0.56;
     pub const AGENTS_FRAME: [f32; 4] = [80., 80., 320., 360.];
     pub const SESSIONS_FRAME: [f32; 4] = [120., 120., 360., 420.];
+    pub const EXTENSION_MIN: [f32; 2] = [24.; 2];
+    pub const EXTENSION_CASCADE: f32 = 24.;
     pub const EXTENSION_FRAME: [f32; 4] = [80., 80., 360., 260.];
     pub const COMPOSER_FLOAT_MIN: [f32; 2] = [360., 180.];
     pub const COMPOSER_EXPANDED: [f32; 2] = [880., 620.];

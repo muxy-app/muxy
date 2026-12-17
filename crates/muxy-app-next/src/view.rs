@@ -153,7 +153,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     #[cfg(not(windows))]
     let (workspace, panels) = {
         let (space, extra) =
-            crate::state::extensions::surfaces::panels(d, k, cx, workspace, &mut stack);
+            crate::state::extensions::surfaces::panels(d, k, cx, width, workspace, &mut stack);
         (space, panels.into_iter().chain(extra))
     };
     let (workspace, composer) =

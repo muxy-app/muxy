@@ -255,6 +255,11 @@ fn focus(d: &mut Desktop, win: Win, id: PaneId, active: bool, tx: &mut Tx) {
 }
 
 pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut content: El) -> El {
+    if let Some(v) = d.model.host.views.get(&id)
+        && let Ok(Some(native)) = &page.native
+    {
+        extension::regions(&native.view, v.hits(), v.drags());
+    }
     page.escape.set(d.model.gesture.is_some());
     let ui = d.model.windows.get(&win);
     if ui.is_some_and(WindowUi::hides_webviews) {
@@ -307,6 +312,14 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut conten
         if ui.is_some_and(|ui| ui.native_covered) {
             content = content.inert();
         }
+    }
+    if d.model
+        .host
+        .views
+        .get(&id)
+        .is_some_and(|v| v.hits().is_some())
+    {
+        content = content.focusable(false);
     }
     content
 }

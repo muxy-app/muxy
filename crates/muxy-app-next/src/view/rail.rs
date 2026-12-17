@@ -8,6 +8,7 @@ use rune::{Cursor, Pixels, Tx, el};
 #[derive(PartialEq, Copy, Clone)]
 pub(crate) enum Bar {
     Top,
+    Header,
     Rail,
     Status(Side),
 }
@@ -40,6 +41,7 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
         let mut push = |bar, id: &str, tip: &Option<String>, command: &str, icon: &Source, text| {
             let prefix = match bar {
                 Bar::Top => "top",
+                Bar::Header => "header",
                 Bar::Rail => "rail",
                 Bar::Status(_) => "status",
             };
@@ -66,6 +68,21 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
                 push(bar, &i.id, &i.tooltip, &i.command, &i.icon, None);
             }
         }
+        for panel in &manifest.panels {
+            if let Some(icon) = &panel.icon {
+                push(Bar::Header, &panel.id, &None, "", icon, None);
+            }
+            for b in &panel.header_buttons {
+                push(
+                    Bar::Header,
+                    &format!("{}:{}", panel.id, b.id),
+                    &b.tooltip,
+                    &b.command,
+                    &b.icon,
+                    None,
+                );
+            }
+        }
         for i in manifest.status_bar_items.iter().filter(|i| i.visible) {
             push(
                 Bar::Status(i.side),
@@ -80,6 +97,62 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
     items
 }
 
+fn glyph(i: &Item, k: &Kit, pixels: f32) -> El {
+    i.image.as_ref().map_or_else(
+        || i.icon.glyph(pixels, k.c.icon_muted),
+        |image| {
+            el().size(pixels, pixels)
+                .pixels_fit(image, rune::SurfaceFit::Fit)
+                .pixels_tint(k.c.icon_muted)
+        },
+    )
+}
+
+#[cfg(not(windows))]
+pub(crate) fn header(s: &S, k: &Kit, owner: &str, panel: &str, button: Option<&str>) -> Option<El> {
+    let mut key = format!("header:{owner}:{panel}");
+    if let Some(id) = button {
+        key.push(':');
+        key.push_str(id);
+    }
+    let item = s.items.iter().find(|i| i.key == key && i.owner == owner)?;
+    let m = k.ext::<Metrics>();
+    let glyph = glyph(
+        item,
+        k,
+        if button.is_some() {
+            m.space_13()
+        } else {
+            m.space_11()
+        },
+    );
+    if button.is_none() {
+        return Some(glyph);
+    }
+    let route = item.command.clone();
+    let owner = owner.to_owned();
+    Some(
+        Button::tool(k, &item.label, m.control_medium(), glyph)
+            .radius(k.radius.xl)
+            .key(key)
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                dispatch(
+                    d,
+                    crate::state::extensions::surfaces::command(owner.clone(), route.clone(), None),
+                    tx,
+                );
+            }),
+    )
+}
+
+pub(crate) fn width(s: &S, m: Metrics) -> f32 {
+    if s.settings.appearance.rail_expanded && has_rail(s) {
+        m.control_large()
+    } else {
+        0.
+    }
+}
+
 fn has_rail(s: &S) -> bool {
     s.settings.appearance.rail_enabled && s.items.iter().any(|i| i.bar == Bar::Rail)
 }
@@ -92,14 +165,7 @@ pub(super) fn append(mut bar: El, s: &S, k: &Kit, place: Bar) -> El {
     }) {
         let status = matches!(place, Bar::Status(_));
         let pixels = if status { m.icon_xs() } else { m.icon_md() };
-        let glyph = i.image.as_ref().map_or_else(
-            || i.icon.glyph(pixels, k.c.icon_muted),
-            |image| {
-                el().size(pixels, pixels)
-                    .pixels_fit(image, rune::SurfaceFit::Fit)
-                    .pixels_tint(k.c.icon_muted)
-            },
-        );
+        let glyph = glyph(i, k, pixels);
         let route = i.command.clone();
         let owner = i.owner.clone();
         let key = i.key.clone();

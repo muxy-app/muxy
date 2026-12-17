@@ -275,12 +275,23 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         close: impl Fn(&mut S, &mut Tx) + 'static,
     ) {
         let m = self.k.ext::<Metrics>();
+        self.inset_popover(key, p, m.space_4() + m.stroke(), close);
+    }
+
+    pub fn inset_popover(
+        &mut self,
+        key: &str,
+        p: Popover<'_>,
+        padding: f32,
+        close: impl Fn(&mut S, &mut Tx) + 'static,
+    ) {
+        let m = self.k.ext::<Metrics>();
         let mut popup = rune_kit::Popover::new(key)
             .anchor_key(key)
             .label(p.name)
             .placement(p.placement)
             .gutter(m.space_4())
-            .padding(m.space_4() + m.stroke())
+            .padding(padding)
             .surface_fill(self.k.c.bg_base)
             .open(true)
             .child(p.body);
