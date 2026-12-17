@@ -4830,6 +4830,7 @@ name = "muxy-app-next"
 version = "2.0.0-beta-0"
 dependencies = [
  "async-channel",
+ "block2 0.6.2",
  "image",
  "muxy-app-core",
  "muxy-client",
@@ -4838,8 +4839,13 @@ dependencies = [
  "muxy-protocol",
  "muxy-terminal",
  "muxy-ui-next",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-web-kit",
  "polybrowser",
  "procwatch",
+ "raw-window-handle",
  "regex",
  "rune",
  "rustix 1.1.6",
