@@ -42,7 +42,7 @@ use linux::PanelAdapter;
 #[derive(Default)]
 pub(crate) struct Quick {
     pub(crate) visible: bool,
-    opaque: bool,
+    pub(crate) opaque: bool,
     pub(super) error: Option<String>,
     #[cfg(unix)]
     native: Option<Native>,

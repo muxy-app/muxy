@@ -134,3 +134,16 @@ fn workspace_motion_keeps_the_window_opaque() {
     check(&mut h);
     assert!(h.rt.find("drop-mark").is_some());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn vibrancy_works_without_transparency_and_yields_to_accessibility() {
+    let (mut h, _, _) = attached_split();
+    h.desktop.model.terminal.options.background_vibrancy = 60;
+    assert!(crate::terminal::transparent(&h.desktop.model.terminal));
+    let mut h = window(h, false, Some(1.));
+    assert_eq!(h.rt.system_materials().len(), 1);
+    h.rt.update(|d, _| d.model.quick.opaque = true);
+    h.frame(Duration::ZERO);
+    assert!(h.rt.system_materials().is_empty());
+}

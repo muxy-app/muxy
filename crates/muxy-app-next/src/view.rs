@@ -57,6 +57,23 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
         .w_full()
         .h_full()
         .fill(backdrop(&d.model, k));
+    #[cfg(target_os = "macos")]
+    if Win::key(cx.window_key()) == Win::Main {
+        let amount = d.model.terminal.options.background_vibrancy.min(100);
+        if d.model.quick.opaque {
+            root = root.fill(backdrop(&d.model, k).alpha(1.));
+        } else if amount > 0 {
+            let color = backdrop(&d.model, k);
+            let tint = color.alpha(color.a * (1. - f32::from(amount) / 100.));
+            root = root.system_material(rune::SystemMaterial::Popover).child(
+                col()
+                    .w_full()
+                    .h_full()
+                    .pin(Some(0.), Some(0.), None, None)
+                    .fill(tint),
+            );
+        }
+    }
     cx.help_look(help_look(k));
     cx.set_titlebar(m.titlebar(cx.env().scale));
     cx.caption_color(k.c.text_base);
