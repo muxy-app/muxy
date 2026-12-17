@@ -39,7 +39,13 @@ impl FindBar<'_> {
         use FindEvent::{Case, Change, Close, Step};
         let m = k.ext::<Metrics>();
         let send = move |event| move |s: &mut S, tx: &mut Tx| notify(s, event, tx);
-        let input = TextInput::new(self.key, edit, access)
+        let input = TextInput::new(self.key, edit, access);
+        let input = if self.options.is_none() {
+            input.icon(Icon::Search)
+        } else {
+            input
+        };
+        let input = input
             .label(self.name)
             .placeholder(self.name)
             .inline_search()

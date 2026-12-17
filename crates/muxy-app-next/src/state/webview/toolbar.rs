@@ -358,7 +358,7 @@ fn history(mut body: El, id: PaneId, c: &Controls, k: &Kit) -> El {
                 format!("location-{id}"),
                 rune::Side::Bottom,
                 rune::Align::Start,
-                m.space_2(),
+                m.stroke(),
             )
             .w(c.address_width)
             .max_h(m.picker_compact_height())
@@ -380,14 +380,23 @@ fn history(mut body: El, id: PaneId, c: &Controls, k: &Kit) -> El {
                 item = item.fill(k.ext::<Colors>().accent_soft);
             }
             if let Some(title) = &e.title {
-                item = item.child(Text::Body.truncated(k, title));
+                item = item.child(
+                    Text::Body
+                        .truncated(k, title)
+                        .font(Text::Body.style(k).lh(m.space_14())),
+                );
             }
             menu = menu.child(
-                item.child(Text::Caption.truncated(k, &url).color(k.c.text_muted))
-                    .on_press(move |d: &mut Desktop, tx: &mut Tx| submit(d, id, &url, tx)),
+                item.child(
+                    Text::Caption
+                        .truncated(k, &url)
+                        .font(Text::Caption.style(k).lh(m.space_13()))
+                        .color(k.c.text_muted),
+                )
+                .on_press(move |d: &mut Desktop, tx: &mut Tx| submit(d, id, &url, tx)),
             );
         }
-        body = body.child(k.elevate(menu, &k.elevation.floating));
+        body = body.child(k.elevate(menu, &k.elevation.overlay));
     }
     body
 }
