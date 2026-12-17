@@ -126,6 +126,7 @@ pub(super) struct Session {
     extension: String,
     pub(super) filter: TextEdit,
     languages: bool,
+    extension_width: f32,
     editor: Option<editors::Editor>,
     recorder: muxy_ui_next::ShortcutRecorder,
     recording: String,

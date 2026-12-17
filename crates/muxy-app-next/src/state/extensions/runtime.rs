@@ -253,6 +253,11 @@ impl S {
             .and_then(|id| self.state.project(id))
             .map(|p| p.directory.display().to_string())
             .unwrap_or_default();
+        if matches!(call.verb.as_str(), "exec" | "exec.start")
+            && let Err(e) = exec_request(&call, self.host.next + 1)
+        {
+            return call.respond(Err(e));
+        }
         if call.verb == "commands.run"
             && let Some(id) = call.args["id"]
                 .as_str()

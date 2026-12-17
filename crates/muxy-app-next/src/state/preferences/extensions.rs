@@ -7,6 +7,7 @@ use crate::state::{
     projects::Prompt,
 };
 use muxy_app_core::extensions::{Extension, Marketplace, SettingKind, Settings};
+use muxy_app_core::settings::ExtensionsLayout;
 use muxy_desktop_core::extensions::{
     authoring::AgentTask,
     logs::log_file,
@@ -268,6 +269,18 @@ impl S {
                         s.fail(e, out);
                     }
                 });
+            },
+        )));
+        let audit = self
+            .settings_path
+            .with_file_name(muxy_app_core::extensions::AUDIT_LOG);
+        page.push_child(row().child(action(
+            k,
+            "audit-log",
+            tr!("Reveal audit log"),
+            move |d, tx| {
+                let path = audit.clone();
+                run(d, tx, move |_, out| out.push(Effect::Reveal(path)));
             },
         )));
         for rule in grants.rules(name) {
@@ -643,6 +656,7 @@ impl S {
     }
     #[allow(
         clippy::too_many_lines,
+        clippy::many_single_char_names,
         reason = "Both grids share the same filter and card layout"
     )]
     pub(super) fn extension_page(&self, layout: &Kit, k: &Kit) -> El {
@@ -709,7 +723,46 @@ impl S {
         if store.browse && store.sources {
             page.push_child(self.repositories(k));
         }
-        page.push_child(self.filter(layout, "extension-search", tr_key!("Search extensions…")));
+        let appearance = &self.settings.appearance;
+        let grid = if store.browse {
+            appearance.extensions_browse_layout
+        } else {
+            appearance.extensions_installed_layout
+        } == ExtensionsLayout::Grid;
+        let search = self
+            .filter(layout, "extension-search", tr_key!("Search extensions…"))
+            .grow(1.)
+            .min_w(0.);
+        let toggle = action(
+            k,
+            "extension-layout",
+            if grid { tr!("List") } else { tr!("Grid") },
+            move |d, tx| {
+                run(d, tx, move |s, out| {
+                    let a = &mut s.settings.appearance;
+                    let old = Box::new(a.clone());
+                    let layout = if s.host.store.browse {
+                        &mut a.extensions_browse_layout
+                    } else {
+                        &mut a.extensions_installed_layout
+                    };
+                    *layout = if grid {
+                        ExtensionsLayout::List
+                    } else {
+                        ExtensionsLayout::Grid
+                    };
+                    out.push(Effect::Appearance(old));
+                });
+            },
+        );
+        page.push_child(
+            row()
+                .center_y()
+                .gap(m.space_8())
+                .child(search)
+                .child(toggle)
+                .on_layout(|d: &mut Desktop, [_, _, w, _]| d.model.preferences.extension_width = w),
+        );
         if store.browse {
             page.push_child(self.filters(k));
         }
@@ -770,7 +823,17 @@ impl S {
                         &item.description,
                         Some(item.source.clone()),
                         item.icon.clone().map(Source::Marketplace),
-                        item.source.as_str().into(),
+                        if registry.extensions.contains_key(&item.name) {
+                            if store.updates.contains_key(&item.name)
+                                && registry.source(&item.name) == item.source
+                            {
+                                tr!("Update available").into_owned()
+                            } else {
+                                tr!("Installed").into_owned()
+                            }
+                        } else {
+                            item.source.as_str().into()
+                        },
                     );
                 }
             }
@@ -818,15 +881,28 @@ impl S {
                 )));
             }
         }
+        let columns = if grid {
+            (1u16..=4)
+                .rev()
+                .find(|&n| {
+                    f32::from(n) * m.slider_width() + f32::from(n - 1) * m.space_12()
+                        <= f.extension_width
+                })
+                .map_or(1, usize::from)
+        } else {
+            1
+        };
         let mut cells = cards.into_iter();
         while let Some(left) = cells.next() {
-            page.push_child(
-                row().gap(m.space_12()).child(left).child(
+            let mut line = row().gap(m.space_12()).child(left);
+            for _ in 1..columns {
+                line.push_child(
                     cells
                         .next()
                         .unwrap_or_else(|| row().grow(1.).flex_basis(0.)),
-                ),
-            );
+                );
+            }
+            page.push_child(line);
         }
         if store.browse {
             let n = store.number;

@@ -187,12 +187,12 @@ impl S {
                 }
                 m.loading = false;
                 match r {
-                    Ok(details) => {
+                    Ok(mut details) => {
+                        details.screenshots.truncate(6);
                         m.pictures(
                             details
                                 .screenshots
                                 .iter()
-                                .take(12)
                                 .cloned()
                                 .map(Source::Marketplace)
                                 .collect(),

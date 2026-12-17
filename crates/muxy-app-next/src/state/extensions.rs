@@ -67,6 +67,18 @@ impl S {
             muxy_desktop_core::extensions::pictures::Size::Icon,
             out,
         );
+        for (name, e) in &self.extensions.extensions {
+            if let Some(lines) = self.host.logs.read_earlier(name, &e.directory) {
+                let owner = name.clone();
+                out.push(job(
+                    move || lines.recv_blocking().unwrap_or_default(),
+                    move |s, earlier, out| {
+                        s.host.logs.prepend(&owner, earlier);
+                        out.push(Effect::RedrawShared);
+                    },
+                ));
+            }
+        }
         self.sync_sidebar_view();
         self.sync_scripts(out);
         self.items = crate::view::rail::items(&self.extensions);
@@ -132,6 +144,12 @@ impl S {
         let args = &call.request.args;
         let name = args.get("name").and_then(Value::as_str).unwrap_or_default();
         let path = args.get("path").and_then(Value::as_str).map(Path::new);
+        if verb == "extension.emit" && args.get("payload").is_some_and(|v| !v.is_object()) {
+            return out.push(Effect::Reply(
+                call,
+                Err("the payload must be a JSON object".into()),
+            ));
+        }
         let result = match verb {
             "extension.list" => {
                 let entries: Vec<_> = self
