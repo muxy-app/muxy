@@ -260,15 +260,14 @@ impl Form {
                     .child(user.grow(1.).flex_basis(0.))
                     .child(port.w(m.port_width())),
             );
-            let auto = self.automatic && !self.fields[6].text.is_empty();
-            let label = if auto {
+            let label = if self.automatic {
                 tr!("Identity file (automatic)")
             } else {
                 tr!("Identity file")
             };
             let hint = tr!("Use SSH config or agent");
             body.push_child(field(6, "server-identity", label, &hint));
-            if auto {
+            if self.automatic {
                 let hint =
                     tr!("SSH can also try your other keys. Edit or browse to use a specific key.");
                 body.push_child(text(hint).font(k.caption()).wrap().color(k.c.text_muted));

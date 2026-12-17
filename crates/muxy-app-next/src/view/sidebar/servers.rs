@@ -267,13 +267,22 @@ impl S {
             item = item.role("group").px(m.space_12()).py(m.space_10());
             item = item.gap(m.space_2()).child(dest.ml(indent));
         }
+        let note_color = if popup {
+            k.c.text_muted
+        } else {
+            k.c.warning.icon
+        };
         for (msg, color) in [
             (self.server_error(id).map(String::from), k.c.danger.icon),
-            (self.update_note(id), k.c.warning.icon),
+            (self.update_note(id), note_color),
         ] {
             if let Some(msg) = msg {
-                let pad = if popup { m.space_18() } else { indent };
-                item.push_child(caption(k, msg).wrap_anywhere().color(color).ml(pad));
+                let note = caption(k, msg).wrap_anywhere().color(color);
+                item.push_child(if popup {
+                    note.px(m.space_18()).pb(m.space_2())
+                } else {
+                    note.ml(indent)
+                });
             }
         }
         context(item, target)
