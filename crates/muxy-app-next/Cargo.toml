@@ -32,10 +32,17 @@ serde_json.workspace = true
 url = "2"
 tempfile = "3"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false, features = ["webkit"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false, features = ["webkit-dynamic"] }
+
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.4", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
+polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false }
 windows = { version = "0.62", features = ["Win32_System_Console"] }
 
 [dev-dependencies]
