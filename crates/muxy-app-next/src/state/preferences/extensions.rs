@@ -1,6 +1,6 @@
 use super::{
-    BODY, Desktop, Effect, Effects, El, Icon, Kit, Metrics, S, Tx, Win, action, col, dispatch,
-    editors::group, row, text, tr, tr_key,
+    BODY, Colors, Desktop, Effect, Effects, El, Icon, Kit, Metrics, S, Tx, Win, action, col,
+    dispatch, editors::group, row, text, tr, tr_key,
 };
 use crate::state::{
     messages::{Answer, change},
@@ -31,24 +31,58 @@ fn caption(k: &Kit, label: impl Into<String>) -> El {
         .color(k.c.text_muted)
         .wrap()
 }
-fn header(l: &Kit, k: &Kit) -> El {
-    let m = l.ext::<Metrics>();
-    let mut bar = group(l)
-        .child(Icon::Puzzle.sized(m.icon_lg(), l.c.text_muted))
-        .child(
-            text(tr!("Extensions"))
-                .font(m.headline())
-                .color(k.c.text_base)
-                .grow(1.),
-        );
+fn badge(k: &Kit, value: impl Into<String>, active: bool) -> El {
+    let m = k.ext::<Metrics>();
+    let colors = k.ext::<Colors>();
+    let (fill, ink) = if active {
+        (colors.accent_soft, k.c.bg_accent)
+    } else {
+        (colors.surface, k.c.text_muted)
+    };
+    text(value.into())
+        .font(m.form_text(k.caption()))
+        .px(m.space_6())
+        .py(m.space_2())
+        .radius(k.radius.sm)
+        .fill(fill)
+        .color(ink)
+}
+fn header(k: &Kit) -> El {
+    let m = k.ext::<Metrics>();
+    col()
+        .gap(m.space_14())
+        .py(m.space_18())
+        .border_sides([0., 0., m.stroke(), 0.], k.c.border_base)
+}
+fn surface(k: &Kit) -> El {
+    col()
+        .w_full()
+        .radius(k.radius.lg)
+        .fill(k.ext::<Colors>().surface)
+        .border(k.ext::<Metrics>().stroke(), k.c.border_base)
+}
+fn icon_button(k: &Kit, icon: Icon, label: impl Into<String>) -> El {
+    let label = label.into();
+    let kind = if icon == Icon::Trash {
+        ButtonKind::Danger
+    } else {
+        ButtonKind::Secondary
+    };
+    Button::icon_only(kind, icon, label.clone())
+        .build(k)
+        .key(label)
+}
+fn actions(k: &Kit, packaged: bool) -> El {
+    let mut bar = row().gap(k.ext::<Metrics>().space_6());
     for (icon, label) in [
         (Icon::FolderOpen, tr!("Load Unpacked…")),
         (Icon::Refresh, tr!("Reload")),
         (Icon::CircleCheck, tr!("Check for updates")),
     ] {
-        let button = Button::icon_only(ButtonKind::Secondary, icon, label.clone())
-            .build(k)
-            .key(label);
+        if icon == Icon::CircleCheck && !packaged {
+            continue;
+        }
+        let button = icon_button(k, icon, label);
         bar.push_child(
             button.on_press(move |d: &mut Desktop, tx: &mut Tx| match icon {
                 Icon::FolderOpen => tx.open_folder(
@@ -84,9 +118,26 @@ pub(super) fn search(d: &mut Desktop, tx: &mut Tx) {
         run(d, tx, |s, out| s.browse(1, out));
     }
 }
-fn agent(k: &Kit, label: impl Into<String>, task: AgentTask) -> El {
-    let label = label.into();
-    action(k, label.clone(), label, move |d, tx| {
+fn agent(k: &Kit, e: &Extension, unpacked: bool, compact: bool) -> El {
+    let name = e.name.clone();
+    let folder = e.directory.clone();
+    let (label, task) = if unpacked {
+        (tr!("Edit with Agent…"), AgentTask::Edit { name, folder })
+    } else {
+        (
+            tr!("Clone and Modify…"),
+            AgentTask::Clone {
+                name,
+                installed: folder,
+            },
+        )
+    };
+    let button = if compact {
+        icon_button(k, Icon::Sparkles, label)
+    } else {
+        super::editors::button(k, format!("agent-{}", e.name), label, true)
+    };
+    button.on_press(move |d: &mut Desktop, tx: &mut Tx| {
         let task = task.clone();
         run(d, tx, move |s, out| {
             s.extension_agents(Win::Main, task, out);
@@ -164,7 +215,7 @@ impl S {
         });
         card(k, &tr!("Marketplaces"), list.child(row().child(add)))
     }
-    fn filters(&self, k: &Kit) -> El {
+    fn filters(&self, k: &Kit) -> (El, El) {
         let store = &self.host.store;
         let categories = [
             None,
@@ -212,7 +263,7 @@ impl S {
                 });
             },
         );
-        group(k).child(categories).child(sort)
+        (categories, sort)
     }
     fn permission_settings(&self, k: &Kit, name: &str, mut page: El) -> El {
         let grants = match self.grants() {
@@ -227,7 +278,7 @@ impl S {
             if trusted {
                 tr!("Remove trust")
             } else {
-                tr!("Trust extension…")
+                tr!("Always Allow…")
             },
             move |d, tx| {
                 let owner = owner.clone();
@@ -258,7 +309,34 @@ impl S {
             },
         );
         let owner = name.to_owned();
-        page.push_child(group(k).child(trust).child(action(
+        let audit = self
+            .settings_path
+            .with_file_name(muxy_app_core::extensions::AUDIT_LOG);
+        let mut line = group(k)
+            .child(
+                text(tr!("Permission rules"))
+                    .font(k.ext::<Metrics>().heading())
+                    .color(k.c.text_base)
+                    .grow(1.),
+            )
+            .child(action(
+                k,
+                "audit-log",
+                tr!("Reveal audit log"),
+                move |d, tx| {
+                    let path = audit.clone();
+                    run(d, tx, move |_, out| out.push(Effect::Reveal(path)));
+                },
+            ))
+            .child(trust);
+        let rules = grants.rules(name);
+        if rules.is_empty() {
+            let note = tr!(
+                "No saved rules. When you choose to remember an answer to a permission request, it appears here."
+            );
+            return page.child(line).child(caption(k, note));
+        }
+        line.push_child(action(
             k,
             "extension-reset",
             tr!("Reset permissions"),
@@ -270,20 +348,9 @@ impl S {
                     }
                 });
             },
-        )));
-        let audit = self
-            .settings_path
-            .with_file_name(muxy_app_core::extensions::AUDIT_LOG);
-        page.push_child(row().child(action(
-            k,
-            "audit-log",
-            tr!("Reveal audit log"),
-            move |d, tx| {
-                let path = audit.clone();
-                run(d, tx, move |_, out| out.push(Effect::Reveal(path)));
-            },
-        )));
-        for rule in grants.rules(name) {
+        ));
+        page.push_child(line);
+        for rule in rules {
             let owner = name.to_owned();
             let label = format!("{:?} {} {:?}", rule.gate, rule.pattern, rule.consent);
             let remove = action(k, rule.id(), tr!("Remove"), move |d, tx| {
@@ -304,9 +371,6 @@ impl S {
             Ok(v) => v,
             Err(e) => return page.child(caption(k, e)),
         };
-        if e.manifest.settings.is_empty() {
-            return page.child(caption(k, tr!("No settings.")));
-        }
         for field in &e.manifest.settings {
             let value = values.get(&field.key).unwrap_or(&field.default_value);
             let name = e.name.clone();
@@ -370,112 +434,119 @@ impl S {
     fn installed_controls(&self, k: &Kit, e: &Extension) -> El {
         let owner = e.name.clone();
         let enabled = self.extensions.enabled(&owner).is_some();
-        let toggle = Button::new(
-            ButtonKind::Primary,
-            if enabled {
-                tr!("Disable")
-            } else {
-                tr!("Enable")
-            },
-        )
-        .build(k)
-        .key("extension-toggle")
-        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-            let name = owner.clone();
-            run(d, tx, move |s, out| {
-                if let Err(e) = s.manage(
-                    if enabled {
-                        "extension.disable"
-                    } else {
-                        "extension.enable"
-                    },
-                    &name,
-                    out,
-                ) {
-                    s.fail(e, out);
-                }
+        let (kind, label, verb) = if enabled {
+            (ButtonKind::Secondary, tr!("Disable"), "extension.disable")
+        } else {
+            (ButtonKind::Primary, tr!("Enable"), "extension.enable")
+        };
+        let toggle = Button::new(kind, label)
+            .build(k)
+            .key("extension-toggle")
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                let name = owner.clone();
+                run(d, tx, move |s, out| {
+                    if let Err(e) = s.manage(verb, &name, out) {
+                        s.fail(e, out);
+                    }
+                });
             });
-        });
         let name = e.name.clone();
-        let mut line = group(k).child(toggle);
         let unpacked = self.extensions.is_unpacked(&name);
+        let owner = name.clone();
+        let reload = icon_button(k, Icon::Refresh, tr!("Reload")).on_press(
+            move |d: &mut Desktop, tx: &mut Tx| {
+                let owner = owner.clone();
+                run(d, tx, move |s, out| {
+                    if let Err(err) = s.manage("extension.reload", &owner, out) {
+                        s.fail(err, out);
+                    }
+                });
+            },
+        );
+        let mut line = group(k).child(reload).child(agent(k, e, unpacked, true));
         if unpacked {
             let folder = e.directory.clone();
-            line.push_child(agent(
-                k,
-                tr!("Edit with Agent…"),
-                AgentTask::Edit {
-                    name: name.clone(),
-                    folder: folder.clone(),
-                },
-            ));
-            line.push_child(action(k, "publish", tr!("Publish…"), move |d, tx| {
-                let folder = folder.clone();
-                run(d, tx, move |_, out| S::publish(folder, None, out));
-            }));
-        } else {
-            line.push_child(agent(
-                k,
-                tr!("Clone with Agent…"),
-                AgentTask::Clone {
-                    name: name.clone(),
-                    installed: e.directory.clone(),
-                },
-            ));
+            line.push_child(
+                icon_button(k, Icon::Folder, muxy_desktop_core::opener::reveal_label()).on_press(
+                    move |d: &mut Desktop, tx: &mut Tx| {
+                        let path = folder.clone();
+                        run(d, tx, move |_, out| out.push(Effect::Reveal(path)));
+                    },
+                ),
+            );
+            let folder = e.directory.clone();
+            line.push_child(
+                icon_button(k, Icon::ArrowUpCircle, tr!("Publish…")).on_press(
+                    move |d: &mut Desktop, tx: &mut Tx| {
+                        let folder = folder.clone();
+                        run(d, tx, move |_, out| S::publish(folder, None, out));
+                    },
+                ),
+            );
         }
         let label = if unpacked {
             tr!("Unload")
         } else {
             tr!("Remove")
         };
-        line.child(action(
-            k,
-            "remove-extension",
-            label.clone(),
-            move |d, tx| {
-                let name = name.clone();
-                let dialog = Dialog::confirm(
-                    tr!("Remove %@?", &name),
-                    if unpacked {
-                        tr!("The source folder will be kept.")
-                    } else {
-                        tr!("This deletes the installed extension.")
-                    },
-                    label.clone(),
-                    tr!("Cancel"),
-                )
-                .danger();
-                run(d, tx, move |s, _| {
-                    s.confirm(
-                        Win::Main,
-                        dialog,
-                        change(move |s, out| {
-                            if let Err(e) = s.manage("remove", &name, out) {
-                                s.fail(e, out);
-                            }
-                        })
-                        .dispatch(),
-                    );
-                });
-            },
-        ))
+        line.child(
+            icon_button(k, Icon::Trash, label.clone())
+                .key("remove-extension")
+                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                    let name = name.clone();
+                    let dialog = Dialog::confirm(
+                        tr!("Remove %@?", &name),
+                        if unpacked {
+                            tr!("The source folder will be kept.")
+                        } else {
+                            tr!("This deletes the installed extension.")
+                        },
+                        label.clone(),
+                        tr!("Cancel"),
+                    )
+                    .danger();
+                    run(d, tx, move |s, _| {
+                        s.confirm(
+                            Win::Main,
+                            dialog,
+                            change(move |s, out| {
+                                if let Err(e) = s.manage("remove", &name, out) {
+                                    s.fail(e, out);
+                                }
+                            })
+                            .dispatch(),
+                        );
+                    });
+                }),
+        )
+        .child(toggle)
     }
-    fn artwork(&self, k: &Kit, source: Option<Source>) -> El {
-        let side = k.ext::<Metrics>().icon_xxl();
+    fn artwork(&self, k: &Kit, source: Option<Source>, side: f32) -> El {
+        let tile = row()
+            .size(side, side)
+            .center()
+            .fill(k.ext::<Colors>().surface)
+            .radius(k.radius.lg);
         if let Some(key) = source
             && let Some(p) = self.host.store.images.get(&key)
         {
-            return row().size(side, side).pixels(p);
+            return tile.pixels(p);
         }
-        Icon::Puzzle.sized(side, k.c.text_muted)
+        tile.child(Icon::Puzzle.sized(k.ext::<Metrics>().icon_xxl().min(side), k.c.text_muted))
     }
     #[allow(
         clippy::too_many_lines,
         clippy::many_single_char_names,
         reason = "Local and marketplace detail share the same controls and artwork"
     )]
-    fn detail(&self, k: &Kit, item: &ExtensionDetails, e: Option<&Extension>, mut page: El) -> El {
-        let m = k.ext::<Metrics>();
+    fn detail(
+        &self,
+        k: &Kit,
+        item: &ExtensionDetails,
+        e: Option<&Extension>,
+        mut page: El,
+    ) -> (El, El) {
+        let m = *k.ext::<Metrics>();
         let store = &self.host.store;
         let name = &item.name;
         let source = &item.source;
@@ -483,7 +554,7 @@ impl S {
         let back = action(k, "extension-back", tr!("‹  Extensions"), |d, tx| {
             select(d, "", tx);
         });
-        page.push_child(row().child(back));
+        let mut bar = header(k).child(row().child(back));
         let icon = e
             .and_then(local_icon)
             .or_else(|| item.icon.clone().map(Source::Marketplace));
@@ -497,145 +568,69 @@ impl S {
             .grow(1.)
             .min_w(0.)
             .gap(m.space_4())
-            .child(text(name.clone()).font(m.display()).color(k.c.text_base))
-            .child(caption(k, &item.description))
-            .child(caption(
-                k,
-                format!(
-                    "{}  {}",
-                    version,
-                    item.about.author.as_deref().unwrap_or_default()
-                ),
-            ));
+            .child(
+                group(k)
+                    .child(
+                        text(name.clone())
+                            .font(m.hero())
+                            .color(k.c.text_base)
+                            .min_w(0.)
+                            .shrink()
+                            .truncate_fade(),
+                    )
+                    .child(caption(k, format!("v{version}"))),
+            )
+            .child(caption(k, &item.description));
+        let mut hero =
+            row()
+                .items_start()
+                .gap(m.space_16())
+                .child(self.artwork(k, icon, m.space_32() * 2.));
+        let mut sections = vec![("overview", tr!("Overview"))];
         if let Some(e) = e {
-            info.push_child(caption(
+            let enabled = self.extensions.enabled(name).is_some();
+            let mut badges = group(k).child(badge(
                 k,
-                if self.extensions.enabled(name).is_some() {
+                if enabled {
                     tr!("Enabled")
                 } else {
                     tr!("Disabled")
                 },
+                enabled,
             ));
-            info.push_child(caption(
-                k,
-                if self.extensions.is_unpacked(name) {
-                    tr!("Unpacked · %@", e.directory.display().to_string()).into_owned()
-                } else {
-                    self.extensions.source(name).as_str().to_owned()
-                },
-            ));
+            if self.extensions.is_unpacked(name) {
+                badges.push_child(badge(k, tr!("Unpacked"), false));
+            }
+            info.push_child(badges);
+            hero = hero
+                .child(info)
+                .child(self.installed_controls(k, e).shrink());
+            if !enabled {
+                page.push_child(caption(
+                    k,
+                    tr!("Review the permissions below, then enable the extension to use it."),
+                ));
+            }
         } else {
-            info.push_child(caption(k, source.as_str()));
-        }
-        page.push_child(
-            row()
-                .gap(m.space_16())
-                .child(self.artwork(k, icon))
-                .child(info),
-        );
-        if let Some(e) = e {
-            page.push_child(self.installed_controls(k, e));
-            let tabs = segmented_row(
-                k,
-                tr!("Extension"),
-                &[
-                    &tr!("Overview"),
-                    &tr!("Settings"),
-                    &tr!("Permissions"),
-                    &tr!("Logs"),
-                ],
-                store.section,
-                |d: &mut Desktop, i, _| d.model.host.store.section = i,
-            );
-            page.push_child(row().child(tabs));
-            match store.section {
-                1 => return self.extension_settings(k, e, page),
-                2 => return self.permission_settings(k, name, page),
-                3 => {
-                    let file = log_file(&e.directory);
-                    page.push_child(row().child(action(
-                        k,
-                        "extension-log",
-                        tr!("Reveal log"),
-                        move |d, tx| {
-                            let path = file.clone();
-                            run(d, tx, move |_, out| out.push(Effect::Reveal(path)));
-                        },
-                    )));
-                    let log = self.tail(name, 200);
-                    for line in log
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|v| v.as_str())
-                    {
-                        page.push_child(caption(k, line));
-                    }
-                    return page;
-                }
-                _ => {}
-            }
-            if !self.extensions.is_unpacked(name) {
-                let mut updates =
-                    group(k).child(text(tr!("Updates")).grow(1.).color(k.c.text_base));
-                if let Some(v) = store.updates.get(name) {
-                    updates.push_child(install(
-                        k,
-                        name,
-                        self.extensions.source(name),
-                        tr!("Update to %@", v).into_owned(),
-                    ));
-                } else {
-                    updates.push_child(action(
-                        k,
-                        "detail-check",
-                        tr!("Check for updates"),
-                        |d, tx| run(d, tx, S::check_market),
-                    ));
-                }
-                page.push_child(card(k, &tr!("Updates"), updates));
-            }
-        } else if installed {
-            let owner = name.clone();
-            page.push_child(row().child(action(
-                k,
-                "installed",
-                tr!("View installed extension"),
-                move |d, tx| select(d, &owner, tx),
-            )));
-        } else if !store.busy {
-            page.push_child(row().child(install(
-                k,
-                name,
-                source.clone(),
-                tr!("Install").into_owned(),
-            )));
-        }
-        let title = tr!("Requested permissions");
-        let mut permissions = col()
-            .gap(m.space_8())
-            .child(text(title.clone()).color(k.c.text_base));
-        match &item.permissions {
-            None => {
-                permissions.push_child(caption(k, tr!("Permissions unavailable.")));
-            }
-            Some(p) if p.is_empty() => {
-                permissions.push_child(caption(k, tr!("No permissions requested.")));
-            }
-            Some(p) => {
-                for permission in p {
-                    permissions.push_child(caption(k, permission));
-                }
+            hero = hero.child(info.child(caption(k, source.as_str())));
+            if installed {
+                let owner = name.clone();
+                hero.push_child(action(
+                    k,
+                    "installed",
+                    tr!("View installed extension"),
+                    move |d, tx| select(d, &owner, tx),
+                ));
+            } else if !store.busy {
+                hero.push_child(install(
+                    k,
+                    name,
+                    source.clone(),
+                    tr!("Install").into_owned(),
+                ));
             }
         }
-        page.push_child(card(
-            k,
-            &title,
-            permissions.child(caption(
-                k,
-                tr!("Commands and file or Git changes ask for permission when used."),
-            )),
-        ));
+        bar.push_child(hero);
         if let Some(url) = item.screenshots.get(store.picture) {
             if let Some(image) = store.images.get(&Source::Marketplace(url.clone())) {
                 let (w, h) = image.size();
@@ -660,39 +655,150 @@ impl S {
             }
             page.push_child(buttons);
         }
-        page
+        let mut meta = group(k).child(
+            col()
+                .child(caption(k, tr!("Version")))
+                .child(text(version).font(m.headline()).color(k.c.text_base)),
+        );
+        if let Some(author) = &item.about.author {
+            meta.push_child(caption(k, author));
+        }
+        page.push_child(surface(k).padding(m.space_18()).child(meta));
+        if e.is_some() && !self.extensions.is_unpacked(name) {
+            let mut updates = group(k).child(text(tr!("Updates")).grow(1.).color(k.c.text_base));
+            if let Some(v) = store.updates.get(name) {
+                updates.push_child(install(
+                    k,
+                    name,
+                    self.extensions.source(name),
+                    tr!("Update to %@", v).into_owned(),
+                ));
+            } else {
+                updates.push_child(action(
+                    k,
+                    "detail-check",
+                    tr!("Check for updates"),
+                    |d, tx| run(d, tx, S::check_market),
+                ));
+            }
+            sections.push(("updates", tr!("Updates")));
+            page.push_child(
+                surface(k)
+                    .key("updates")
+                    .padding(m.space_18())
+                    .child(updates),
+            );
+        }
+        sections.push(("permissions", tr!("Permissions")));
+        let title = tr!("Requested permissions");
+        let mut permissions = col()
+            .gap(m.space_8())
+            .child(text(title.clone()).color(k.c.text_base));
+        match &item.permissions {
+            None => {
+                permissions.push_child(caption(k, tr!("Permissions unavailable.")));
+            }
+            Some(p) if p.is_empty() => {
+                permissions.push_child(caption(k, tr!("No permissions requested.")));
+            }
+            Some(p) => {
+                permissions.push_child(group(k).children(p.iter().map(|v| badge(k, v, false))));
+            }
+        }
+        page.push_child(surface(k).key("permissions").padding(m.space_18()).child(
+            permissions.child(caption(
+                k,
+                tr!("Commands and file or Git changes ask for permission when used."),
+            )),
+        ));
+        if let Some(e) = e {
+            let block = || surface(k).padding(m.space_18()).gap(m.space_12());
+            page.push_child(self.permission_settings(k, name, block()));
+            if !e.manifest.settings.is_empty() {
+                sections.push(("configuration", tr!("Settings")));
+                page.push_child(
+                    self.extension_settings(
+                        k,
+                        e,
+                        block()
+                            .key("configuration")
+                            .child(text(tr!("Settings")).font(m.heading()).color(k.c.text_base)),
+                    ),
+                );
+            }
+            sections.push(("logs", tr!("Logs")));
+            let file = log_file(&e.directory);
+            let mut logs = block().key("logs").child(
+                group(k)
+                    .child(
+                        text(tr!("Logs"))
+                            .grow(1.)
+                            .font(m.heading())
+                            .color(k.c.text_base),
+                    )
+                    .child(action(
+                        k,
+                        "extension-log",
+                        tr!("Reveal log"),
+                        move |d, tx| {
+                            let path = file.clone();
+                            run(d, tx, move |_, out| out.push(Effect::Reveal(path)));
+                        },
+                    )),
+            );
+            let log = self.tail(name, 200);
+            for line in log
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str())
+            {
+                logs.push_child(caption(k, line));
+            }
+            page.push_child(logs);
+        }
+        let mut links = group(k).role("tablist").label(tr!("Sections"));
+        for (i, (key, label)) in sections.into_iter().enumerate() {
+            links.push_child(
+                Button::new(ButtonKind::Ghost, label)
+                    .selected(store.section == i)
+                    .build(k)
+                    .key(format!("section-{key}"))
+                    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                        d.model.host.store.section = i;
+                        if i == 0 {
+                            tx.scroll_to_instant(BODY, 0., 0.);
+                        } else {
+                            tx.scroll_key_to(key, m.space_18());
+                        }
+                    }),
+            );
+        }
+        (bar.child(links), page)
     }
     #[allow(
         clippy::too_many_lines,
         clippy::many_single_char_names,
         reason = "Both grids share the same filter and card layout"
     )]
-    pub(super) fn extension_page(&self, layout: &Kit, k: &Kit) -> El {
+    pub(super) fn extension_page(&self, layout: &Kit, k: &Kit) -> (El, El) {
         let f = &self.preferences;
         let registry = &self.extensions;
         let store = &self.host.store;
         let m = layout.ext::<Metrics>();
-        let mut page = col().gap(m.space_14()).py(m.space_16());
+        let mut page = col().w_full().gap(m.space_18()).py(m.space_18());
         if !store.status.is_empty() {
             page.push_child(caption(k, &store.status));
         }
-        if store.checking || store.loading {
-            page.push_child(caption(
-                k,
-                if store.checking {
-                    tr!("Checking for updates…")
-                } else {
-                    tr!("Loading…")
-                },
-            ));
+        if store.loading {
+            page.push_child(caption(k, tr!("Loading…")));
         }
         if let Some(e) = registry.extensions.get(&f.extension) {
-            return self.detail(k, &ExtensionDetails::from(e), Some(e), page);
+            return self.detail(layout, &ExtensionDetails::from(e), Some(e), page);
         }
         if let Some(details) = &store.detail {
-            return self.detail(k, details, None, page);
+            return self.detail(layout, details, None, page);
         }
-        page.push_child(header(layout, k));
         let count = registry.extensions.len();
         let installed = if count == 0 {
             tr!("Installed")
@@ -714,20 +820,51 @@ impl S {
                 }
             },
         );
-        let mut bar = group(k).child(tabs).child(row().grow(1.));
-        if store.browse {
-            bar.push_child(action(k, "sources", tr!("Marketplaces"), |d, _| {
+        let mut heading = group(layout)
+            .child(Icon::Puzzle.sized(m.icon_lg(), k.c.text_muted))
+            .child(
+                text(tr!("Extensions"))
+                    .font(m.display())
+                    .color(k.c.text_base),
+            );
+        let compact = f.extension_width > 0. && f.extension_width < m.settings_compact();
+        let mut tools = row().center_y().child(tabs).child(row().grow(1.));
+        let buttons = if store.browse {
+            action(k, "sources", tr!("Marketplaces"), |d, _| {
                 d.model.host.store.sources ^= true;
-            }));
+            })
         } else {
+            let packaged = registry
+                .extensions
+                .keys()
+                .any(|name| !registry.is_unpacked(name));
+            let mut buttons = actions(layout, packaged);
+            if packaged && store.checking {
+                tools.push_child(caption(k, tr!("Checking for updates…")));
+            } else if packaged && store.checked && store.updates.is_empty() {
+                tools.push_child(caption(k, tr!("All extensions are up to date.")));
+            }
             if !store.updates.is_empty() && !store.busy {
-                bar.push_child(action(k, "update-all", tr!("Update all"), |d, tx| {
+                buttons.push_child(action(k, "update-all", tr!("Update all"), |d, tx| {
                     run(d, tx, |s, out| s.install_market(None, out));
                 }));
             }
-            bar.push_child(agent(k, tr!("Create Extension…"), AgentTask::Create));
+            buttons
+        };
+        let mut bar = header(layout);
+        if compact {
+            heading.push_child(row().grow(1.));
+            bar = bar.child(heading.child(buttons)).child(tools);
+        } else {
+            bar.push_child(
+                row()
+                    .center_y()
+                    .gap(m.space_14())
+                    .child(heading)
+                    .child(tools.grow(1.))
+                    .child(buttons),
+            );
         }
-        page.push_child(bar);
         if store.browse && store.sources {
             page.push_child(self.repositories(k));
         }
@@ -741,38 +878,49 @@ impl S {
             .filter(layout, "extension-search", tr_key!("Search extensions…"))
             .grow(1.)
             .min_w(0.);
-        let toggle = action(
-            k,
-            "extension-layout",
-            if grid { tr!("List") } else { tr!("Grid") },
-            move |d, tx| {
-                run(d, tx, move |s, out| {
-                    let a = &mut s.settings.appearance;
-                    let old = Box::new(a.clone());
-                    let layout = if s.host.store.browse {
-                        &mut a.extensions_browse_layout
-                    } else {
-                        &mut a.extensions_installed_layout
-                    };
-                    *layout = if grid {
-                        ExtensionsLayout::List
-                    } else {
-                        ExtensionsLayout::Grid
-                    };
-                    out.push(Effect::Appearance(old));
-                });
-            },
-        );
-        page.push_child(
-            row()
-                .center_y()
-                .gap(m.space_8())
-                .child(search)
-                .child(toggle)
-                .on_layout(|d: &mut Desktop, [_, _, w, _]| d.model.preferences.extension_width = w),
-        );
+        let mut toggle = row()
+            .gap(0.)
+            .padding(m.space_2())
+            .fill(k.ext::<Colors>().surface)
+            .radius(k.radius.sm);
+        for (icon, label, choice) in [
+            (Icon::Grid, tr!("Grid"), ExtensionsLayout::Grid),
+            (Icon::Rows, tr!("List"), ExtensionsLayout::List),
+        ] {
+            let selected = grid == (choice == ExtensionsLayout::Grid);
+            toggle.push_child(
+                Button::icon_only(ButtonKind::Ghost, icon, label.clone())
+                    .selected(selected)
+                    .size(muxy_ui_next::Size::Compact)
+                    .build(layout)
+                    .key(label)
+                    .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                        if selected {
+                            return;
+                        }
+                        run(d, tx, move |s, out| {
+                            let a = &mut s.settings.appearance;
+                            let old = Box::new(a.clone());
+                            if s.host.store.browse {
+                                a.extensions_browse_layout = choice;
+                            } else {
+                                a.extensions_installed_layout = choice;
+                            }
+                            out.push(Effect::Appearance(old));
+                        });
+                    }),
+            );
+        }
+        let toolbar = group(layout)
+            .child(search)
+            .on_layout(|d: &mut Desktop, [_, _, w, _]| d.model.preferences.extension_width = w);
         if store.browse {
-            page.push_child(self.filters(k));
+            let (categories, sort) = self.filters(k);
+            bar = bar
+                .child(toolbar.child(sort).child(toggle))
+                .child(categories);
+        } else {
+            bar.push_child(toolbar.child(toggle));
         }
         for error in &registry.errors {
             page.push_child(caption(layout, error));
@@ -782,33 +930,98 @@ impl S {
                          description: &str,
                          source: Option<Marketplace>,
                          icon: Option<Source>,
-                         badge: String| {
-            let title = text(name.to_owned())
-                .font(m.form_text(m.headline()))
-                .color(k.c.text_base);
-            let details = col()
-                .grow(1.)
-                .min_w(0.)
-                .gap(m.space_4())
-                .child(title)
-                .child(caption(layout, badge))
-                .child(caption(layout, description));
-            let body = row()
-                .gap(m.space_12())
-                .child(self.artwork(layout, icon))
-                .child(details);
+                         version: Option<&str>,
+                         about: &muxy_desktop_core::extensions::marketplace::About,
+                         shot: Option<Source>| {
+            let installed = registry.extensions.get(name);
+            let local = installed.filter(|_| source.is_none());
+            let unpacked = local.is_some() && registry.is_unpacked(name);
+            let mut title = group(layout).child(
+                text(name.to_owned())
+                    .font(m.heading())
+                    .color(k.c.text_base)
+                    .shrink()
+                    .truncate_fade(),
+            );
+            if !grid && let Some(v) = version {
+                title.push_child(caption(layout, format!("v{v}")));
+            }
+            let mut badges = group(layout);
+            if about.official {
+                badges.push_child(badge(layout, tr!("Official"), true));
+            }
+            let origin = source.clone().unwrap_or_else(|| registry.source(name));
+            if unpacked {
+                badges.push_child(badge(layout, tr!("Unpacked"), false));
+            } else if !origin.is_official() {
+                badges.push_child(badge(layout, tr!("from %@", origin.to_string()), false));
+            }
+            if installed.is_some() && registry.source(name) == origin {
+                if store.updates.contains_key(name) {
+                    badges.push_child(badge(layout, tr!("Update available"), true));
+                } else if source.is_some() {
+                    badges.push_child(badge(layout, tr!("Installed"), false));
+                }
+            }
+            if local.is_some() && registry.enabled(name).is_none() {
+                badges.push_child(badge(layout, tr!("Disabled"), false));
+            }
+            let (title, footer) = if grid {
+                (title, Some(badges))
+            } else {
+                (title.child(badges), None)
+            };
+            let mut info = col().min_w(0.).grow(1.).gap(m.space_4()).child(title);
+            if let Some(author) = &about.author {
+                info.push_child(caption(layout, author));
+            }
+            let desc = caption(layout, description).max_lines(2);
+            let mut body = row().center_y().gap(m.space_14());
+            let entry = if grid {
+                let mut preview = row().w_full().aspect_ratio(1.6).fill(k.c.hover);
+                if let Some(key) = shot
+                    && let Some(image) = store.images.get(&key)
+                {
+                    preview = preview.pixels(image);
+                }
+                body = body
+                    .child(self.artwork(layout, icon, m.space_32()))
+                    .child(info);
+                surface(layout)
+                    .clip_rounded(layout.radius.lg)
+                    .hover_border(k.c.bg_accent)
+                    .child(preview)
+                    .child(
+                        col()
+                            .padding(m.space_14())
+                            .gap(m.space_8())
+                            .child(body)
+                            .child(desc)
+                            .children(footer),
+                    )
+            } else {
+                body = body
+                    .child(self.artwork(layout, icon, m.space_20() * 2.))
+                    .child(info.child(desc));
+                if let Some(e) = local {
+                    body.push_child(agent(k, e, unpacked, false));
+                }
+                body.px(m.space_18())
+                    .py(m.space_14())
+                    .child(Icon::ChevronRight.sized(m.icon_sm(), k.c.text_muted))
+                    .hover_fill(k.c.hover)
+                    .focus_fill(k.ext::<Colors>().accent_soft)
+            };
             let owner = name.to_owned();
             let key = source.as_ref().map_or_else(
                 || format!("extension-{name}"),
                 |s| format!("listing-{}-{name}", s.as_str()),
             );
-            let entry = card(layout, name, body)
+            let entry = entry
                 .key(key)
                 .role("button")
+                .label(name)
                 .focusable(true)
-                .hover_fill(k.c.hover)
-                .grow(1.)
-                .flex_basis(0.)
                 .min_w(0.);
             cards.push(entry.on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 if let Some(source) = source.clone() {
@@ -831,17 +1044,9 @@ impl S {
                         &item.description,
                         Some(item.source.clone()),
                         item.icon.clone().map(Source::Marketplace),
-                        if registry.extensions.contains_key(&item.name) {
-                            if store.updates.contains_key(&item.name)
-                                && registry.source(&item.name) == item.source
-                            {
-                                tr!("Update available").into_owned()
-                            } else {
-                                tr!("Installed").into_owned()
-                            }
-                        } else {
-                            item.source.as_str().into()
-                        },
+                        item.version.as_deref(),
+                        &item.about,
+                        item.screenshots.first().cloned().map(Source::Marketplace),
                     );
                 }
             }
@@ -855,19 +1060,14 @@ impl S {
                 {
                     continue;
                 }
-                let status = if store.updates.contains_key(name) {
-                    tr!("Update available")
-                } else if registry.enabled(name).is_some() {
-                    tr!("Enabled")
-                } else {
-                    tr!("Disabled")
-                };
                 entry(
                     name,
                     &e.manifest.description,
                     None,
                     local_icon(e),
-                    format!("v{} · {}", e.version, status),
+                    Some(&e.version),
+                    &ExtensionDetails::from(e).about,
+                    None,
                 );
             }
         }
@@ -900,7 +1100,17 @@ impl S {
         } else {
             1
         };
-        let mut cells = cards.into_iter();
+        if !grid && !cards.is_empty() {
+            let mut list = surface(layout).clip_rounded(layout.radius.lg);
+            for (i, entry) in cards.drain(..).enumerate() {
+                if i > 0 {
+                    list.push_child(muxy_ui_next::Divider::horizontal().build(layout));
+                }
+                list.push_child(entry);
+            }
+            page.push_child(list);
+        }
+        let mut cells = cards.into_iter().map(|el| el.grow(1.).flex_basis(0.));
         while let Some(left) = cells.next() {
             let mut line = row().gap(m.space_12()).child(left);
             for _ in 1..columns {
@@ -927,7 +1137,7 @@ impl S {
             }
             page.push_child(buttons);
         }
-        page
+        (bar, page)
     }
 }
 fn local_icon(e: &Extension) -> Option<Source> {

@@ -449,10 +449,11 @@ impl S {
         let mut body = col().w_full();
         let mut count = 0;
         let mut editable = false;
+        let mut extension_bar = row();
         let extensions = f.search.text.trim().is_empty() && f.category == Category::Extensions;
         for &cat in Category::ALL {
             if extensions {
-                body = self.extension_page(k, controls);
+                (extension_bar, body) = self.extension_page(k, controls);
                 break;
             }
             let dynamic = self.dynamic(cat, k, controls);
@@ -520,7 +521,7 @@ impl S {
             body.push_child(editors::note(controls, footer));
         }
         let bar = if extensions {
-            row()
+            extension_bar
         } else {
             self.header(k, editable)
         };

@@ -20,6 +20,7 @@ pub(in crate::state) struct Store {
     pub updates: BTreeMap<String, String>,
     pub status: String,
     pub checking: bool,
+    pub checked: bool,
     pub busy: bool,
     pub section: usize,
     pub picture: usize,
@@ -46,7 +47,7 @@ impl Store {
         }
         let missing: Vec<_> = keys
             .into_iter()
-            .filter(|k| !self.images.contains_key(k))
+            .filter(|k| size == Size::Full || !self.images.contains_key(k))
             .collect();
         if missing.is_empty() {
             return;
@@ -112,6 +113,7 @@ impl S {
         out: &mut Effects,
     ) {
         self.host.store.checking = false;
+        self.host.store.checked = result.is_ok();
         match result {
             Err(e) => {
                 self.host.store.status = e;
@@ -164,6 +166,16 @@ impl S {
                                 .filter_map(|i| i.icon.clone().map(Source::Marketplace))
                                 .collect(),
                             Size::Icon,
+                            out,
+                        );
+                        m.pictures(
+                            page.items
+                                .iter()
+                                .filter_map(|i| {
+                                    i.screenshots.first().cloned().map(Source::Marketplace)
+                                })
+                                .collect(),
+                            Size::Card,
                             out,
                         );
                         m.page = Some(page);
