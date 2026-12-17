@@ -112,7 +112,7 @@ impl Metrics {
         sidebar_max = 480.0;
         scrollbar_width = 7.0;
         resize_handle_hit_area = 10.0;
-        text_area_height = 88.0;
+        text_area_height = 105.0;
         slider_width = 220.0;
         switch_width = 28.0;
         number_width = 72.0;
@@ -213,7 +213,7 @@ impl Metrics {
         TextStyle::new(self.scaled(13.0), 400.0).lh(self.scaled(18.0))
     }
 
-    pub(crate) const fn help(self) -> TextStyle {
+    pub const fn help(self) -> TextStyle {
         let font = self.field();
         font.lh(font.size * 1.55)
     }

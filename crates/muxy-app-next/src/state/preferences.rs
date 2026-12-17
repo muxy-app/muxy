@@ -170,6 +170,7 @@ impl Session {
         self.recorder = muxy_ui_next::ShortcutRecorder::default();
         self.recording.clear();
         self.extension.clear();
+        self.filter = TextEdit::new("");
         self.languages = false;
         self.category = category;
         self.section = section;
@@ -455,7 +456,12 @@ impl S {
         let mut body = col().w_full();
         let mut count = 0;
         let mut editable = false;
+        let extensions = f.search.text.trim().is_empty() && f.category == Category::Extensions;
         for &cat in Category::ALL {
+            if extensions {
+                body = self.extension_page(k, controls);
+                break;
+            }
             let dynamic = self.dynamic(cat, k, controls);
             let mut entries: Vec<_> = cat
                 .items()
@@ -506,7 +512,7 @@ impl S {
                 body.push_child(section(k, &translate(title), rows).key(key));
             }
         }
-        if editable || count == 0 {
+        if editable || count == 0 && !extensions {
             let footer = if count == 0 {
                 tr!("No settings found. Try another search.")
             } else if f.category == Category::Commands {
@@ -516,7 +522,11 @@ impl S {
             };
             body.push_child(editors::note(controls, footer));
         }
-        let bar = self.header(k, editable);
+        let bar = if extensions {
+            row()
+        } else {
+            self.header(k, editable)
+        };
         let pad = if f.compact {
             m.space_20()
         } else {
@@ -533,6 +543,16 @@ impl S {
         )
     }
 
+    fn filter(&self, k: &Kit, id: Key, label: Key) -> El {
+        TextInput::new(id, &self.preferences.filter, |d: &mut Desktop| {
+            &mut d.model.preferences.filter
+        })
+        .icon(Icon::Search)
+        .settings_search()
+        .label(translate(label))
+        .placeholder(translate(label))
+        .build(k)
+    }
     fn header(&self, k: &Kit, editable: bool) -> El {
         let cat = self.preferences.category;
         let m = *k.ext::<Metrics>();

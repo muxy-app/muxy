@@ -64,6 +64,8 @@ pub(super) fn edit(s: &S, k: &Kit, id: Key, name: &str, v: String) -> El {
                     .on_change(change)
                     .build(k)
                     .key(id)
+                    .fill(k.ext::<super::Colors>().surface)
+                    .radius(k.radius.sm)
                     .key_context("TextInput")
                     .unset_key_context("TerminalPane"),
             )
@@ -592,6 +594,11 @@ impl S {
                 id,
                 "browser-search-engine" | "browser-profiles" | "browser-import"
             );
+        let control = if id == "browser-search-engine" {
+            control.w_full()
+        } else {
+            control
+        };
         let row = field.row(layout, control, stacked);
         let note = match id {
             "backup-restore" if !self.backup.status.is_empty() => {

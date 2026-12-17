@@ -132,7 +132,7 @@ impl Browser {
                     .map(drop)
             });
         });
-        list.child(row().gap(k.ext::<Metrics>().space_8()).child(name).child(add)).child(note(k,tr!("Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar.")))
+        list.child(row().gap(k.ext::<Metrics>().space_8()).child(col().grow(1.).min_w(0.).child(name)).child(add)).child(note(k,tr!("Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar.")))
     }
 }
 fn import(d: &mut Desktop, i: usize, cookies: bool) {

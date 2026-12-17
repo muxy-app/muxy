@@ -10,7 +10,7 @@ use crate::state::{messages::ServerCmd, projects::Prompt};
 use muxy_app_core::ServerId;
 use muxy_desktop_core::boot::Work;
 use muxy_protocol::{ListenerStatus, RemoteAccessState, ServerSettingsDoc};
-use muxy_ui_next::{State, toggle};
+use muxy_ui_next::{Icon, State, card, toggle};
 const LOCAL: ServerId = ServerId::local();
 const MIB: u64 = 1024 * 1024;
 
@@ -187,7 +187,7 @@ impl S {
         }
         controls
     }
-    pub(super) fn clients(&self, l: &Kit, k: &Kit) -> El {
+    pub(super) fn clients(&self, layout: &Kit, k: &Kit) -> El {
         let Some(a) = &self.local_settings.clients else {
             return note(
                 k,
@@ -198,32 +198,40 @@ impl S {
                 },
             );
         };
-        let row = line(l, self.preferences.compact);
+        let row = line(layout, self.preferences.compact);
         let on = a.settings.enabled;
         let label = tr!("Allow clients");
         let help = tr!(
             "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
         );
-        let mut body = col().child(row(
-            &label,
-            Some(&help),
-            toggle(k, label.clone(), on, State::Rest)
-                .key("clients-access")
-                .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-                    fields::save(d, "clients-access", (!on).to_string(), tx);
-                }),
-        ));
+        let toggle = toggle(k, label.clone(), on, State::Rest)
+            .key("clients-access")
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                fields::save(d, "clients-access", (!on).to_string(), tx);
+            });
+        let m = layout.ext::<Metrics>();
+        let info = col()
+            .shrink()
+            .grow(1.)
+            .child(
+                text(label.clone())
+                    .font(m.form_text(m.headline()))
+                    .color(layout.c.text_base),
+            )
+            .child(text(help).font(m.help()).wrap().color(layout.c.text_muted));
+        let access = rune::row()
+            .gap(m.space_12())
+            .center_y()
+            .child(info)
+            .child(toggle);
+        let mut body = col().pt(m.space_12()).child(card(layout, &label, access));
         if on {
+            let label = tr!("Port");
+            let input = fields::edit(self, k, "clients-port", &label, a.settings.port.to_string());
             body.push_child(row(
-                &tr!("Port"),
+                &label,
                 Some(&tr!("From 1024 to 65535. Press Return to save.")),
-                fields::edit(
-                    self,
-                    k,
-                    "clients-port",
-                    &tr!("Port"),
-                    a.settings.port.to_string(),
-                ),
+                input,
             ));
             let status = match &a.status {
                 ListenerStatus::Listening => tr!("Listening on port %lld", a.settings.port),
@@ -278,8 +286,13 @@ impl S {
                 && (*id != "about-update" || self.capabilities.has_backend(Feature::Updates))
         })
     }
-    pub(super) fn page(&self, cat: Category, l: &Kit, k: &Kit, q: &str) -> Option<El> {
+    pub(super) fn page(&self, cat: Category, layout: &Kit, k: &Kit, q: &str) -> Option<El> {
         use muxy_core::release::Channel;
+        if cat == Category::LocalServer && q.is_empty() {
+            return self
+                .server_version(LOCAL)
+                .map(|v| note(k, tr!("Server %@", v)));
+        }
         let mut hits = self.page_hits(cat, q).peekable();
         let &(key, _) = hits.peek()?;
         if cat == Category::About {
@@ -296,7 +309,7 @@ impl S {
                         }
                     }
                     _ => {
-                        return row().py(l.ext::<Metrics>().space_14()).child(action(
+                        return col().py(layout.ext::<Metrics>().space_16()).child(action(
                             k,
                             id,
                             translate(label),
@@ -306,10 +319,13 @@ impl S {
                         ));
                     }
                 };
-                line(l, self.preferences.compact)(
+                line(layout, self.preferences.compact)(
                     &translate(label),
                     None,
-                    text(value).key(id).font(l.ty.body).color(l.c.text_base),
+                    text(value)
+                        .key(id)
+                        .font(layout.ty.body)
+                        .color(layout.c.text_base),
                 )
             }));
             return Some(body);
@@ -334,40 +350,57 @@ impl S {
                             fields::save(d, "clients", String::new(), tx);
                         }
                     })
-                    .child(self.clients(l, k)),
+                    .child(self.clients(layout, k)),
             );
         }
-        if cat == Category::Extensions {
-            return Some(self.extension_page(l));
-        }
-        let mut list = col().key(key).child(
-            group(k)
-                .child(route(k, "pair-link", tr!("Pair with Link…")))
-                .child(route(k, "add-server", tr!("Add Server…"))),
-        );
+        Some(self.remotes(layout, k))
+    }
+    fn remotes(&self, layout: &Kit, k: &Kit) -> El {
+        let m = layout.ext::<Metrics>();
+        let add = |id: &str| route(k, id, tr!("Add Server…"));
+        let header = row()
+            .center_y()
+            .gap(m.space_8())
+            .child(col().grow(1.).min_w(0.).child(self.filter(
+                layout,
+                "server-filter",
+                tr_key!("Search servers…"),
+            )))
+            .child(route(k, "pair-link", tr!("Pair with Link…")))
+            .child(add("add-server"));
+        let mut list = col().gap(m.space_14()).py(m.space_12()).child(header);
+        let q = self.preferences.filter.text.trim().to_lowercase();
         for e in &self.settings.servers {
+            if !format!("{} {}", e.name, e.destination())
+                .to_lowercase()
+                .contains(&q)
+            {
+                continue;
+            }
             let id = e.id;
-            let on = self
+            let (label, cmd) = if self
                 .servers
                 .get(&id)
-                .is_some_and(super::super::servers::Server::ready);
-            let (label, cmd) = if on {
-                (
-                    tr!("Disconnect"),
-                    ServerCmd::Disconnect as fn(ServerId) -> ServerCmd,
-                )
+                .is_some_and(super::super::servers::Server::ready)
+            {
+                (tr!("Disconnect"), ServerCmd::Disconnect(id))
             } else {
-                (tr!("Connect"), ServerCmd::Connect as fn(_) -> _)
+                (tr!("Connect"), ServerCmd::Connect(id))
             };
-            let b = button(k, format!("connect-{id}"), label, true).on_press(
-                move |d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::Server(cmd(id)), tx),
-            );
-            list.push_child(line(l, false)(&e.name, Some(e.destination()), b));
+            let b = action(k, format!("connect-{id}"), label, move |d, tx| {
+                dispatch(d, Msg::Server(cmd), tx);
+            });
+            list.push_child(line(layout, false)(&e.name, Some(e.destination()), b));
         }
         if self.settings.servers.is_empty() {
-            list.push_child(note(k, tr!("No remote servers yet")));
-            list.push_child(note(k,tr!("Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here.")));
+            let heading = tr!("No remote servers yet");
+            let body=col().items_center().py(m.space_16()).gap(m.space_12())
+                .child(Icon::Globe.sized(m.icon_xxl(),k.c.text_muted))
+                .child(text(heading.clone()).font(m.form_text(m.headline())).color(k.c.text_base))
+                .child(text(tr!("Pair with another Muxy server using its link, or add one you reach over SSH, to work with its projects here.")).wrap().font(m.help()).color(k.c.text_muted))
+                .child(add("add-first-server"));
+            list.push_child(card(layout, &heading, body));
         }
-        Some(list)
+        list
     }
 }
