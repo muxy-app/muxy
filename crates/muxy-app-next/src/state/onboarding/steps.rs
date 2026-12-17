@@ -162,10 +162,10 @@ impl S {
                     .child(
                         row()
                             .center()
-                            .size(m.control(), m.control())
+                            .size(m.icon_xxl(), m.icon_xxl())
                             .radius(k.radius.md)
                             .fill(k.ext::<theme::Colors>().accent_soft)
-                            .child(icon.sized(m.icon_md(), k.c.text_accent)),
+                            .child(icon.glyph(m.icon_md(), k.c.text_accent)),
                     )
                     .child(
                         col()
@@ -245,7 +245,7 @@ pub(super) fn confirmation(k: &Kit, label: Label) -> El {
         .center_y()
         .shrink()
         .min_w(0.)
-        .child(Icon::CircleCheck.sized(m.icon_md(), k.c.success.icon))
+        .child(Icon::CircleCheck.glyph(m.icon_md(), k.c.success.icon))
         .child(
             text(label)
                 .font(k.caption())
