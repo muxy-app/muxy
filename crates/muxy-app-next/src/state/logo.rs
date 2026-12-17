@@ -123,14 +123,14 @@ impl Crop {
         let radius = size * k.radius.md / m.icon_xxl();
         let scale = size / self.side();
         let [x, y] = self.origin();
-        let [w, h] = self.dimensions();
+        let [width, height] = self.dimensions();
         let mut tile = el()
             .size(size, size)
             .fill(k.c.bg_base)
             .clip_rounded(radius)
             .child(
                 el().pixels(&self.preview)
-                    .size(w * scale, h * scale)
+                    .size(width * scale, height * scale)
                     .absolute(-x * scale, -y * scale),
             );
         if border {

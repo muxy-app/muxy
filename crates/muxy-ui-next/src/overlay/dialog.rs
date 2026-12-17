@@ -446,7 +446,21 @@ impl<S: 'static> OverlayStack<'_, S> {
         let mut content = request.content(k, layout, secure, gap, ink);
         content.extend_children(input);
         state.append_controls(k, &mut content, body, request.checkbox.as_deref(), access);
-        if layout != Layout::Prompt {
+        if layout == Layout::Prompt {
+            let body = content
+                .shrink()
+                .min_h(0.0)
+                .max_h(m.prompt_height())
+                .scroll(rune::ScrollSpec::default());
+            let prompt = col()
+                .w_full()
+                .shrink()
+                .min_h(0.0)
+                .gap(m.space_20())
+                .child(body)
+                .child(actions);
+            self.modal(dialog.child(prompt), Modal::Prompt);
+        } else {
             let width = if secure {
                 m.form_width()
             } else if layout == Layout::Compact {
@@ -461,20 +475,6 @@ impl<S: 'static> OverlayStack<'_, S> {
             };
             dialog = dialog.body_scrollable(true).child(content.child(actions));
             self.modal(dialog, Modal::Card(width));
-        } else {
-            let body = content
-                .shrink()
-                .min_h(0.0)
-                .max_h(m.prompt_height())
-                .scroll(rune::ScrollSpec::default());
-            let prompt = col()
-                .w_full()
-                .shrink()
-                .min_h(0.0)
-                .gap(m.space_20())
-                .child(body)
-                .child(actions);
-            self.modal(dialog.child(prompt), Modal::Prompt);
         }
     }
 }

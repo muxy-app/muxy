@@ -161,14 +161,7 @@ fn first_launch_reuses_server_home_and_relaunch_respects_the_last_tab_closing() 
     saved.close_tab(home, tab).expect("close");
     let mut reopened = Harness::new(stub_boot(saved));
     reopened.identify(vec![]);
-    assert!(
-        reopened
-            .state()
-            .project(home)
-            .expect("home")
-            .tabs
-            .is_empty()
-    );
+    assert_eq!(reopened.state().project(home).expect("home").tabs, []);
 }
 
 #[test]
