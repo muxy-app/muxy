@@ -229,6 +229,7 @@ use objc2_foundation::NSPoint;
 struct Regions {
     hits: Option<Vec<Rect>>,
     drags: Vec<Rect>,
+    edges: [f64; 2],
 }
 
 define_class!(
@@ -240,11 +241,18 @@ define_class!(
 
     impl ExtensionPage {
         #[unsafe(method(hitTest:))]
-        fn hit(&self,point:NSPoint)->*mut AnyObject {
-            let inside=|r:&Rect|point.x>=f64::from(r.x) && point.x<f64::from(r.x+r.width)
-                && point.y>=f64::from(r.y) && point.y<f64::from(r.y+r.height);
-            let regions=self.ivars().borrow();
-            if regions.drags.iter().any(inside) || regions.hits.as_ref().is_some_and(|rs|!rs.iter().any(inside)){
+        fn hit(&self, point: NSPoint) -> *mut AnyObject {
+            let frame = self.frame();
+            let x = point.x - frame.origin.x;
+            let y = point.y - frame.origin.y;
+            let inside = |r: &Rect| x >= f64::from(r.x) && x < f64::from(r.x + r.width)
+                && y >= f64::from(r.y) && y < f64::from(r.y + r.height);
+            let regions = self.ivars().borrow();
+            let [edge, corner] = regions.edges;
+            let dx = x.min(frame.size.width - x);
+            let dy = y.min(frame.size.height - y);
+            if dx.min(dy) < edge || dx.max(dy) < corner || regions.drags.iter().any(inside)
+                || regions.hits.as_ref().is_some_and(|rs| !rs.iter().any(inside)) {
                 return ptr::null_mut();
             }
             drop(regions);
@@ -253,11 +261,12 @@ define_class!(
     }
 );
 
-pub(super) fn regions(view: &WKWebView, hits: Option<&[Rect]>, drags: &[Rect]) {
+pub(super) fn regions(view: &WKWebView, hits: Option<&[Rect]>, drags: &[Rect], edges: [f64; 2]) {
     if let Some(page) = view.downcast_ref::<ExtensionPage>() {
         page.ivars().replace(Regions {
             hits: hits.map(<[_]>::to_vec),
             drags: drags.to_vec(),
+            edges,
         });
     }
 }

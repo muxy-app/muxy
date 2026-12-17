@@ -57,7 +57,13 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
                     Source::Svg(_) => None,
                 }
                 .unwrap_or(Icon::Extensions),
-                image: image(ext, icon),
+                image: match icon {
+                    #[cfg(target_os = "macos")]
+                    Source::Symbol(name) if bar == Bar::Header => {
+                        muxy_ui_next::system_symbol(name, Metrics::new(1.).space_13())
+                    }
+                    _ => image(ext, icon),
+                },
             });
         };
         for (bar, list) in [

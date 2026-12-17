@@ -445,3 +445,22 @@ impl FloatingPanel {
         frame
     }
 }
+
+#[test]
+fn restored_floats_recover_from_corrupt_sizes_and_smaller_windows() {
+    let fit = |frame| {
+        FloatingPanel {
+            frame,
+            area: [300., 80.],
+            minimum: [80., 90.],
+        }
+        .bounded()
+        .frame
+    };
+    assert_eq!(
+        fit([f32::NAN, 15., f32::INFINITY, f32::NAN]),
+        [0., 0., 80., 90.]
+    );
+    assert_eq!(fit([190., 15., 150., 110.]), [150., 0., 150., 90.]);
+    assert_eq!(fit([10., 10., 310., 10.]), [0., 0., 300., 90.]);
+}

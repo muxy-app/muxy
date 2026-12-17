@@ -258,7 +258,8 @@ pub(super) fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut conten
     if let Some(v) = d.model.host.views.get(&id)
         && let Ok(Some(native)) = &page.native
     {
-        extension::regions(&native.view, v.hits(), v.drags());
+        let edges = v.resize_edges(d.model.settings.appearance.interface_size.multiplier());
+        extension::regions(&native.view, v.hits(), v.drags(), edges);
     }
     page.escape.set(d.model.gesture.is_some());
     let ui = d.model.windows.get(&win);

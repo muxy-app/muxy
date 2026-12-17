@@ -85,6 +85,24 @@ impl Surface {
     }
 
     #[cfg(target_os = "macos")]
+    pub(crate) fn resize_edges(&self, scale: f32) -> [f64; 2] {
+        let Some(p) = self
+            .panel
+            .as_ref()
+            .filter(|p| p.mode == Mode::Detached && p.resizable)
+        else {
+            return [0.; 2];
+        };
+        let m = Metrics::new(scale);
+        let inset = if p.chrome == PanelChrome::Standard {
+            m.stroke()
+        } else {
+            0.
+        };
+        [m.space_6(), m.space_12()].map(|v| f64::from(v - inset))
+    }
+
+    #[cfg(target_os = "macos")]
     pub(crate) fn drags(&self) -> &[Rect] {
         if self
             .panel
@@ -373,19 +391,15 @@ impl S {
     ) -> ResultView {
         self.capabilities.check(Feature::ExtensionWebviews)?;
         let name = args["panelID"].as_str().ok_or("missing panelID")?;
-        let mut p = self
-            .extensions
-            .enabled(owner)
-            .and_then(|e| e.manifest.panel(name))
-            .ok_or("unknown panel")?
-            .clone();
-        if !self
-            .extensions
-            .enabled(owner)
-            .is_some_and(|e| e.allows("panels:write"))
-        {
+        let extension = self.extensions.enabled(owner).ok_or("disabled")?;
+        if !extension.allows("panels:write") {
             return Err("permission denied (panels:write)".into());
         }
+        let mut p = extension
+            .manifest
+            .panel(name)
+            .ok_or("unknown panel")?
+            .clone();
         let options = PanelOptions::parse(&args["options"])?;
         let instance = options
             .instance
@@ -661,7 +675,6 @@ pub(crate) fn panels(
                     .any(|&b| !p.hides(b)))
         {
             let mut bar = Frame::header_with(k, title.unwrap_or_default(), icon)
-                .gap(0.)
                 .children(p.header_buttons.iter().filter_map(|b| header(Some(&b.id))));
             let mut button = |control, icon, label: std::borrow::Cow<'static, str>, options: V| {
                 if p.hides(control) {
@@ -792,16 +805,11 @@ pub(crate) fn panels(
         };
         let panel = frame
             .wrap(k, &v.title, body, move |d: &mut Desktop, [w, h], _, _| {
-                let size = d
-                    .model
+                let i = usize::from(bottom);
+                d.model
                     .host
                     .dock_size
-                    .get_or_insert([Metrics::EXTENSION_FRAME[2], Metrics::EXTENSION_FRAME[3]]);
-                if bottom {
-                    size[1] = h / scale;
-                } else {
-                    size[0] = w / scale;
-                }
+                    .get_or_insert(size.map(|v| v / scale))[i] = [w, h][i] / scale;
             })
             .key(key);
         workspace = if p.mode == Mode::Floating {
