@@ -26,12 +26,12 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
     let root = motion::root(col(), cx, false).w_full().h_full();
     let mut stack = OverlayStack::new(&k, cx);
     let button = |name| Button::new(ButtonKind::Secondary, name).build(&k);
-    let mut row = col();
+    let mut row = col().w(k.ext::<Metrics>().menu_width());
     if !s.removed {
         let popover = s.open.then(|| Popover {
             name: "Details",
-            width: None,
-            placement: Placement::Bottom,
+            width: Some(k.ext::<Metrics>().menu_width()),
+            placement: Placement::LeftStart,
             boundary: None,
             body: button("More")
                 .key("more")
@@ -173,7 +173,8 @@ fn dialog_traps_tab_and_escape_restores_the_underlying_popover() {
     let mut rt = runtime();
     rt.click("show");
     rt.frame(0.0);
-    press(&mut rt, Key::Enter);
+    rt.click("more");
+    rt.frame(0.0);
     focus(&rt, "close-action-0");
     press(&mut rt, Key::Tab);
     focus(&rt, "close-action-1");

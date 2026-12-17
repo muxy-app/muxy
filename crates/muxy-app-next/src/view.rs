@@ -77,6 +77,51 @@ fn window_root(s: &S, k: &Kit, cx: &mut Cx<Desktop>) -> El {
     root
 }
 
+fn main_header(
+    d: &Desktop,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    width: f32,
+    stack: &mut OverlayStack<Desktop>,
+) -> El {
+    let m = k.ext::<Metrics>();
+    let header = row()
+        .key("titlebar")
+        .fill(k.c.bg_base)
+        .window_drag()
+        .w_full()
+        .h(m.control_large())
+        .pr(if cfg!(target_os = "linux") {
+            0.
+        } else {
+            cx.chrome_insets().trailing
+        })
+        .items_center()
+        .child(titlebar::navigation(&d.model, k, cx, width))
+        .child(
+            tab_strip::build(&d.model, k, cx, None, stack)
+                .min_w(0.0)
+                .grow(1.0)
+                .flex_basis(0.0),
+        )
+        .child(titlebar::actions(&d.model, k, cx, width, stack));
+    #[cfg(target_os = "linux")]
+    if !cx.is_full_screen() {
+        return header.child(Button::window_controls(
+            k,
+            cx.is_maximized(),
+            |d: &mut Desktop, tx| {
+                dispatch(
+                    d,
+                    Msg::Session(Win::Main, crate::state::messages::SessionCmd::Quit),
+                    tx,
+                );
+            },
+        ));
+    }
+    header
+}
+
 pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     if Win::key(cx.window_key()) == Win::Quick
         || cfg!(feature = "tooling") && rune::is_headless() && d.model.quick.visible
@@ -92,12 +137,12 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let k = &scheme.kit(m);
     let mut root = window_root(&d.model, k, cx);
     cx.help_look(help_look(k));
-    cx.set_titlebar(m.titlebar(cx.env().scale));
+    let custom = cfg!(target_os = "linux") && Win::key(cx.window_key()) == Win::Main;
+    cx.set_titlebar(m.titlebar(cx.env().scale).controls(!custom));
     cx.caption_color(k.c.text_base);
     if let Win::Tab(id) = Win::key(cx.window_key()) {
         return tab_window::view(d, cx, k, id, root);
     }
-    let insets = cx.chrome_insets();
     let mut stack = OverlayStack::new(k, cx);
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     d.pages.overlays(&d.model, Win::Main, &mut stack);
@@ -114,22 +159,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     } else {
         panel
     };
-    let header = row()
-        .key("titlebar")
-        .fill(k.c.bg_base)
-        .window_drag()
-        .w_full()
-        .h(m.control_large())
-        .pr(insets.trailing)
-        .items_center()
-        .child(titlebar::navigation(&d.model, k, cx, width))
-        .child(
-            tab_strip::build(&d.model, k, cx, None, &mut stack)
-                .min_w(0.0)
-                .grow(1.0)
-                .flex_basis(0.0),
-        )
-        .child(titlebar::actions(&d.model, k, cx, width, &mut stack));
+    let header = main_header(d, k, cx, width, &mut stack);
     root = root.child(header).child(
         Divider::horizontal()
             .build(k)
@@ -163,6 +193,19 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     let root = crate::commands::keymap::workspace(root, &d.model, Win::Main)
         .child(body)
         .children(panel);
+    #[cfg(target_os = "linux")]
+    let root = if cx.is_full_screen() || cx.is_maximized() {
+        root
+    } else {
+        col()
+            .w_full()
+            .h_full()
+            .fill(k.c.bg_base)
+            .px(m.space_3())
+            .pt(m.stroke())
+            .pb(m.space_3())
+            .child(root)
+    };
     stack
         .mount(move_drag::overlay(
             floating::mount(root, d, k, cx)

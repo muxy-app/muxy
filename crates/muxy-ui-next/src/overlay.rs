@@ -38,6 +38,8 @@ impl<'a> Popover<'a> {
             .gap(k.ext::<Metrics>().space_1())
     }
 
+    pub const STATUS_PLACEMENT: Placement = Placement::Top;
+
     pub fn above_status(k: &Kit, window_height: f32) -> El {
         let m = k.ext::<Metrics>();
         let inset = m.space_4() + m.stroke();
@@ -147,6 +149,18 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
         root.children(self.layer)
     }
 
+    fn shadow_inset(&self) -> f32 {
+        if cfg!(target_os = "linux")
+            && !self.cx.is_maximized()
+            && !self.cx.is_full_screen()
+            && !rune::is_headless()
+        {
+            self.k.ext::<Metrics>().space_10()
+        } else {
+            0.
+        }
+    }
+
     fn floating(&mut self, surface: El, side: Side) {
         self.covering = true;
         let m = self.k.ext::<Metrics>();
@@ -162,7 +176,9 @@ impl<'a, S: 'static> OverlayStack<'a, S> {
             Side::Right => (d, 0.0),
         };
         let transition = Transition::offset(x, y).combined(Transition::opacity());
-        let surface = surface.anchored_margin(m.space_8()).transition(transition);
+        let surface = surface
+            .anchored_margin((m.space_8() - self.shadow_inset()).max(0.))
+            .transition(transition);
         self.layer.push(Token::Standard.apply(surface, self.cx));
     }
 

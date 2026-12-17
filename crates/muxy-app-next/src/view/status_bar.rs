@@ -98,9 +98,8 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         tr!("Proxy")
     };
     let right = right
-        .child(divider(k))
         .child(
-            chip(k, &proxy)
+            status_chip(k, &proxy)
                 .gap(m.space_5())
                 .key("proxy-status")
                 .expanded(s.proxy_form.is_some())
@@ -119,7 +118,6 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
                 }))
                 .on_press(crate::state::proxy::open),
         )
-        .child(divider(k))
         .child(server(s, k, cx, stack, id));
     let right = append(right, s, k, Bar::Status(Side::Right));
     let right = if show_update {
@@ -254,6 +252,13 @@ fn divider(k: &Kit) -> El {
     Divider::vertical().build(k).h_full()
 }
 
+fn status_chip(k: &Kit, name: &str) -> El {
+    let m = k.ext::<Metrics>();
+    chip(k, name)
+        .pl(m.space_8() + m.stroke())
+        .border_sides([0., 0., 0., m.stroke()], k.c.border_base)
+}
+
 fn chip(k: &Kit, name: &str) -> El {
     row()
         .items_center()
@@ -321,7 +326,9 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
         .truncated(k, &name)
         .color(k.c.text_muted)
         .shrink();
-    let trigger = chip(k, &name).gap(k.ext::<Metrics>().space_6()).shrink();
+    let trigger = status_chip(k, &name)
+        .gap(k.ext::<Metrics>().space_6())
+        .shrink();
     let trigger = trigger.children([color.dot(k, cx), status_text]);
     let trigger = trigger.on_press(move |d: &mut Desktop| {
         d.model.windows.entry(Win::Main).or_default().server_popup = (!open).then_some(id);
@@ -329,7 +336,7 @@ fn server(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, i
     let title = tr!("Server");
     let popup = open.then(|| Popover {
         name: &title,
-        placement: Placement::TopEnd,
+        placement: Popover::STATUS_PLACEMENT,
         width: Some(k.ext::<Metrics>().server_width()),
         boundary: None,
         body: server_body(s, k, id, status, cx.window_height()),

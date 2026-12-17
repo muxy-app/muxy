@@ -2,7 +2,7 @@ use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_core::tr;
 use muxy_protocol::Feature;
 use muxy_ui_next::{
-    Button, ButtonKind, Kit, OverlayStack, Placement, Popover, State, TextInput, segmented_row,
+    Button, ButtonKind, Kit, OverlayStack, Popover, State, TextInput, segmented_row,
     theme::Metrics, toggle,
 };
 use rune::{El, TextEdit, Tx, row, text};
@@ -246,7 +246,7 @@ impl Form {
                 "status-right",
                 Popover {
                     name: &name,
-                    placement: Placement::TopEnd,
+                    placement: Popover::STATUS_PLACEMENT,
                     width: Some(width),
                     boundary: None,
                     body,

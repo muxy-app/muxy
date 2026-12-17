@@ -266,6 +266,55 @@ impl Button {
             }))
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn window_controls<S: 'static>(
+        k: &Kit,
+        maximized: bool,
+        close: impl Fn(&mut S, &mut rune::Tx) + 'static,
+    ) -> El {
+        let m = k.ext::<Metrics>();
+        let button = |id: &str, icon: Icon, name: std::borrow::Cow<'static, str>| {
+            Self::tool(
+                k,
+                name,
+                m.control_medium(),
+                icon.glyph(m.icon_lg(), k.c.icon_muted)
+                    .group_color(k.c.text_base),
+            )
+            .key(id)
+            .radius(m.radius_full())
+            .hover_group_pointer()
+        };
+        let (icon, label) = if maximized {
+            (Icon::WindowRestore, crate::tr!("Restore Window"))
+        } else {
+            (Icon::WindowMaximize, crate::tr!("Maximize"))
+        };
+        row()
+            .no_window_drag()
+            .h_full()
+            .items_center()
+            .gap(m.space_4())
+            .ml(m.space_4())
+            .px(m.space_8())
+            .child(
+                button("window-minimize", Icon::Minimize, crate::tr!("Minimize"))
+                    .on_press(|_: &mut S, tx: &mut rune::Tx| tx.minimize()),
+            )
+            .child(
+                button("window-maximize", icon, label)
+                    .on_press(|_: &mut S, tx: &mut rune::Tx| tx.toggle_maximized()),
+            )
+            .child(
+                button(
+                    "window-close",
+                    Icon::WindowClose,
+                    crate::tr!("Close Window"),
+                )
+                .on_press(move |s: &mut S, tx: &mut rune::Tx| close(s, tx)),
+            )
+    }
+
     pub fn toolbar(k: &Kit, icon: Icon, label: impl Into<String>, size: f32, points: f32) -> El {
         Self::tool(k, label, size, icon.glyph(points, k.c.icon_muted))
     }
@@ -418,6 +467,7 @@ impl Button {
             _ => c.bg_accent,
         };
         let edge = m.stroke();
+        let control = control.press_on_return();
         let mut control = control.hover_group_pointer().focus_ring(edge, -edge, focus);
         if self.state == State::Focus {
             control = control.outline(edge, -edge, focus);
@@ -720,6 +770,12 @@ fn unavailable_actions_ignore_clicks_and_leave_the_tab_order() {
             .iter()
             .any(|e| e.focus_visible)
     );
-    rt.click("ready");
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    });
+    rt.frame(0.0);
     assert_eq!(rt.state, 1);
+    rt.click("ready");
+    assert_eq!(rt.state, 2);
 }

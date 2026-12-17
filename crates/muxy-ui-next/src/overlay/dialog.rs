@@ -720,7 +720,7 @@ impl<S: 'static> OverlayStack<'_, S> {
                 let top = if self.cx.window_width() < m.picker_width() {
                     m.space_16()
                 } else {
-                    m.picker_top()
+                    (m.picker_top() - self.shadow_inset()).max(0.)
                 };
                 let bottom = (self.cx.window_height() - top - m.picker_height()).max(m.space_16());
                 (m.picker_width(), Some((top, bottom)))
