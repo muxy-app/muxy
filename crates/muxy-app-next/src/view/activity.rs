@@ -74,10 +74,10 @@ impl Badge {
     }
 
     pub(super) fn progress(self, k: &Kit, side: f32) -> Option<El> {
-        use muxy_ui_next::{ProgressCircle, Size, spinner};
+        use muxy_ui_next::{ProgressCircle, spinner_sized};
         let (n, color) = match self {
             Self::Running(None) => {
-                return Some(spinner(k, Size::Default, k.c.bg_accent).size(side, side));
+                return Some(spinner_sized(k, side, k.c.bg_accent));
             }
             Self::Running(Some(n)) => (n, k.c.bg_accent),
             Self::Error(n) => (n, k.c.danger.icon),
@@ -86,9 +86,8 @@ impl Badge {
         };
         Some(
             ProgressCircle::new(f32::from(n) / 100.0)
-                .size(side)
                 .color(color)
-                .build(k),
+                .build_fitted(k, side),
         )
     }
 }

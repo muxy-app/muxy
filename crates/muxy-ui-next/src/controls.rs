@@ -123,6 +123,17 @@ impl ProgressCircle {
             .unwrap_or_else(|| ink.alpha(ink.a * crate::theme::PROGRESS_TRACK));
         self.inner.color(ink).track_color(track).build(k)
     }
+
+    pub fn build_fitted(self, k: &Kit, diameter: f32) -> El {
+        let canvas = diameter * (8.0 / 7.0);
+        let offset = (diameter - canvas) * 0.5;
+        let ring = self
+            .size(canvas)
+            .thickness((diameter / 8.0).max(1.0))
+            .build(k);
+        el().size(diameter, diameter)
+            .child(ring.absolute(offset, offset))
+    }
 }
 
 pub fn spinner(k: &Kit, size: Size, color: Color) -> El {
@@ -137,12 +148,19 @@ pub fn spinner(k: &Kit, size: Size, color: Color) -> El {
     } else {
         color
     };
+    let ring = ProgressCircle::new(0.28).size(diameter).color(ink).build(k);
+    rotating_ring(diameter, ring, 0.9)
+}
+
+pub fn spinner_sized(k: &Kit, diameter: f32, color: Color) -> El {
     let ring = ProgressCircle::new(0.28)
-        .size(diameter)
-        .color(ink)
-        .build(k)
-        .looping(rune::LoopSpec::rotation(0.9))
-        .a11y_hidden();
+        .color(color)
+        .build_fitted(k, diameter);
+    rotating_ring(diameter, ring, 0.8)
+}
+
+fn rotating_ring(diameter: f32, ring: El, period: f64) -> El {
+    let ring = ring.looping(rune::LoopSpec::rotation(period)).a11y_hidden();
     el().role("progressbar")
         .label(rune::labels::label(rune::Label::Loading))
         .size(diameter, diameter)

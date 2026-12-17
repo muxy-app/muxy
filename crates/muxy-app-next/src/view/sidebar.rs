@@ -291,7 +291,11 @@ fn panel(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>, wi
             panel.push_child(super::agents::live(s, k, cx));
         } else {
             let cmd = ShortcutId::ToggleAgentsPanel;
-            let btn = super::titlebar::button(s, k, cmd, Icon::TerminalStack, tr!("Agents"));
+            let mut colors = k.clone();
+            if s.agents.popup {
+                colors.c.icon_muted = k.c.text_base;
+            }
+            let btn = super::titlebar::button(s, &colors, cmd, Icon::TerminalStack, tr!("Agents"));
             let btn = btn.key("agents-panel-button").radius(k.radius.xl);
             let btn = btn.mb(k.ext::<Metrics>().space_4());
             let btn = if s.agents.popup {
