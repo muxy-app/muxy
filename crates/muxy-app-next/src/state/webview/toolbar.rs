@@ -1,3 +1,4 @@
+use super::super::{EditError, Msg};
 #[cfg(target_os = "macos")]
 use super::macos::installed_browsers;
 use super::{
@@ -131,7 +132,7 @@ fn address(id: PaneId, c: &Controls, k: &Kit, icon: Option<&rune::Pixels>) -> El
         if on && d.model.active(win) != Some(id) {
             dispatch(
                 d,
-                super::Msg::Tab(win, crate::state::tabs::TabCmd::Focus(id)),
+                Msg::Tab(win, crate::state::tabs::TabCmd::Focus(id)),
                 tx,
             );
             focus(d, tx, id);
@@ -498,14 +499,25 @@ fn external(d: &Desktop, id: PaneId, tx: &mut Tx) {
     tx.popup_menu(
         menu,
         format!("external-{id}"),
-        move |_: &mut Desktop, key, _| {
-            if let (Some(key), Some(url)) = (key, url) {
+        move |d: &mut Desktop, key, tx| {
+            if let (Some(key), Some(url), Some(handle)) = (key, url, d.runner.handle.clone())
+                && !rune::is_headless()
+            {
                 let path = key
                     .parse::<usize>()
                     .ok()
                     .and_then(|i| apps.get(i))
                     .map(|a| a.path.as_path());
-                let _ = opener::submit(move || opener::open_url(&url, path));
+                if let Err(e) = rune::task::spawn_background("open-browser", move || {
+                    if let Err(e) = opener::open_url(&url, path) {
+                        crate::desktop::post(
+                            &handle,
+                            Msg::EditFailed(EditError::Change(e.to_string())),
+                        );
+                    }
+                }) {
+                    dispatch(d, Msg::EditFailed(EditError::Change(e.to_string())), tx);
+                }
             }
         },
     );
