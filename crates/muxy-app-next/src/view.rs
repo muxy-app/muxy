@@ -4,6 +4,7 @@ mod agents;
 mod floating;
 pub(crate) mod move_drag;
 mod pane_header;
+pub(crate) mod quick;
 pub(crate) mod rail;
 mod sidebar;
 mod splits;
@@ -39,6 +40,11 @@ fn backdrop(s: &S, k: &Kit) -> rune::Color {
 }
 
 pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
+    if Win::key(cx.window_key()) == Win::Quick
+        || cfg!(feature = "tooling") && rune::is_headless() && d.model.quick.visible
+    {
+        return quick::view(d, cx);
+    }
     let a = &d.model.settings.appearance;
     let m = Metrics::new(a.interface_size.multiplier());
     let dark = cx.system_dark();

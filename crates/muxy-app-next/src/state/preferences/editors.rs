@@ -645,7 +645,9 @@ impl S {
         if combo.is_none() {
             clear = clear.border(l.ext::<Metrics>().stroke(), l.c.bg_accent);
         }
-        let status = if q.enabled {
+        let status = if let Some(e) = &self.quick.error {
+            e.clone().into()
+        } else if q.enabled {
             combo.map_or_else(|| tr!("No shortcut assigned"), |c| c.display().into())
         } else {
             tr!("Disabled")

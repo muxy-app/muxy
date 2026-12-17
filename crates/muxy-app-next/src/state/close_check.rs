@@ -42,11 +42,15 @@ impl S {
         if self.quitting != Quitting::Idle || self.close_request.is_some() {
             return;
         }
-        let Some(panes) = self.targets(&tabs, pane, restart.is_some()) else {
+        let Some(panes) = (if window == Win::Quick {
+            self.active(window).map(|p| vec![p])
+        } else {
+            self.targets(&tabs, pane, restart.is_some())
+        }) else {
             return;
         };
         let ending = self.state.sessions_ended_by_closing(&panes);
-        let behavior = if restart.is_some() {
+        let behavior = if window == Win::Quick || restart.is_some() {
             CloseBehavior::CloseSession
         } else {
             self.settings.window.close_behavior
@@ -129,6 +133,12 @@ impl S {
     }
 
     pub(super) fn confirmed(&mut self, r: CloseRequest, out: &mut Effects) {
+        if r.window == Win::Quick
+            && self.active(Win::Quick) == r.panes.first().copied()
+            && self.quitting == Quitting::Idle
+        {
+            return self.remove_quick(out);
+        }
         let pane = (!r.whole_tab).then_some(r.panes[0]);
         if self.quitting == Quitting::Idle
             && self.targets(&r.tabs, pane, r.restart.is_some()).as_ref() == Some(&r.panes)

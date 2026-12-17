@@ -7,6 +7,8 @@ const WAKE: WakeKey = WakeKey::new(1);
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum TimerKey {
+    #[cfg(unix)]
+    Quick,
     Draft,
     Delivery,
     Market,

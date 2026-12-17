@@ -27,6 +27,7 @@ mod onboarding;
 mod pickers;
 mod preferences;
 mod projects;
+mod quick_terminal;
 #[cfg(unix)]
 mod remote_parity;
 mod selection;

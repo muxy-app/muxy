@@ -166,6 +166,9 @@ fn find(s: &S, id: TabId) -> Option<(&muxy_app_core::Project, &Tab)> {
 impl Gesture {
     fn start(s: &S, origin: Win, source: Moving) -> Option<Self> {
         let ui = s.windows.get(&origin)?;
+        if matches!(source, Moving::Pane(_)) && ui.blocks_pane_drag() {
+            return None;
+        }
         let tab = match source {
             Moving::Tab(t) => t,
             Moving::Pane(p) => s.state.pane_tab(p)?,

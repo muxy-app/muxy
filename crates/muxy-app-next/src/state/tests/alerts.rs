@@ -54,3 +54,21 @@ fn alerts_require_permission_and_live_unfocused_sessions_and_ignore_stale_clicks
     });
     assert!(h.desktop.model.alerts.shown.is_empty());
 }
+
+#[cfg(not(windows))]
+#[test]
+fn notification_permission_recovers_after_denial() {
+    use rune_notify::Permission;
+    let (send, recv) = async_channel::unbounded();
+    for p in [
+        Permission::Denied,
+        Permission::Unavailable,
+        Permission::Allowed,
+    ] {
+        super::super::alerts::permission(&send, p);
+        let Event::Capability(cap) = recv.try_recv().expect("availability") else {
+            panic!("permission event")
+        };
+        assert_eq!(cap.is_supported(), p == Permission::Allowed);
+    }
+}

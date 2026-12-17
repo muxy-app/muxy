@@ -37,6 +37,9 @@ impl S {
             return None;
         }
         let quick = self.active(Win::Quick).filter(|&p| p == pane);
+        let colors = quick.map(|_| {
+            crate::terminal::window_colors(self, self.system_dark.unwrap_or(true), Win::Quick)
+        });
         let home = quick.and_then(|p| self.state.pane_home(p));
         let path = home.unwrap_or_else(|| project.directory.clone());
         let proxy = self.proxy.as_ref().filter(|p| {
@@ -62,7 +65,7 @@ impl S {
                 directory,
                 size,
                 environment,
-                colors: None,
+                colors,
                 resume_from: next.resume_source(pane).filter(|_| session.is_none()),
             };
             Ok(Then::Attach(epoch, pane, Box::new(work)))

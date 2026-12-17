@@ -149,3 +149,10 @@ fn unsupported_commands_leave_the_palette() {
         assert_eq!(listed(&h, id), None);
     }
 }
+
+#[test]
+fn xwayland_cannot_register_a_global_quick_terminal_shortcut() {
+    assert!(wayland(Some("wayland-0".as_ref()), Some("x11")));
+    assert!(wayland(None, Some("wayland")));
+    assert!(!wayland(None, Some("x11")));
+}

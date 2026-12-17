@@ -279,6 +279,7 @@ pub(super) fn terminal(id: Key) -> bool {
         || id.starts_with("palette-")
 }
 pub(super) fn write(
+    model: &super::S,
     path: &std::path::Path,
     id: Key,
     v: &str,
@@ -308,7 +309,7 @@ pub(super) fn write(
         "quick-enabled" => {
             a.quick_terminal.enabled = v.parse()?;
             super::super::socket::validate_quick(&a)?;
-            a.quick_terminal.save(&app)?;
+            model.save_quick_shortcut(&a.quick_terminal, &app)?;
         }
         "quick-size" | "quick-appearance" => {
             use muxy_core::quick_terminal::limits;

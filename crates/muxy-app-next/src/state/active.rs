@@ -34,7 +34,7 @@ impl S {
             })
         });
         tabs.flat_map(muxy_app_core::Tab::visible_panes)
-            .chain(self.active(Win::Quick))
+            .chain(self.active(Win::Quick).filter(|_| self.quick.visible))
             .collect()
     }
 

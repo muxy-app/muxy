@@ -1,6 +1,5 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
-#[cfg(windows)]
 use muxy_core::tr;
 mod commands;
 #[cfg(windows)]
@@ -158,6 +157,12 @@ fn app(
     });
     let handle = app.handle();
     app = app.on_window(state::window::parent(Win::Main, Some(handle.clone())));
+    #[cfg(unix)]
+    if !rune::is_headless()
+        && commands::backends().supports(muxy_core::capability::Feature::QuickTerminal)
+    {
+        app.shared_window(state::quick::spec(handle.clone(), &settings.quick_terminal));
+    }
     for (_, tab, w) in state.tab_windows().filter(|w| !w.2.is_floating()) {
         app.shared_window(view::tab_window::spec(
             state,

@@ -141,10 +141,26 @@ impl Palette {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(crate) fn server_colors(model: &super::S, dark: bool) -> muxy_protocol::TerminalColors {
+    window_colors(model, dark, crate::state::window::Win::Main)
+}
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Normalized color to RGB bytes"
+)]
+pub(crate) fn window_colors(
+    model: &super::S,
+    dark: bool,
+    win: crate::state::window::Win,
+) -> muxy_protocol::TerminalColors {
     let opts = &model.terminal.options;
-    let scheme = model.scheme(model.settings.appearance.theme(dark), dark);
+    let theme = if win == crate::state::window::Win::Main {
+        model.settings.appearance.theme(dark)
+    } else {
+        model.theme(win, dark)
+    };
+    let scheme = model.scheme(theme, dark);
     let p = Palette::new(&scheme, opts);
     let rgb =
         |c: Color| [c.r, c.g, c.b].map(|v| (rune::theme::srgb_encode(v) * 255.0).round() as u8);

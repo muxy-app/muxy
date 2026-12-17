@@ -35,15 +35,18 @@ tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColor", "CGColorSpace", "CGContext", "CGImage", "CGBitmapContext", "CGPath", "CGAffineTransform", "CGEvent", "CGEventTypes", "CGRemoteOperation"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CAAnimation", "CAFrameRateRange", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSEvent", "NSGraphicsContext", "NSImage", "NSPasteboard", "NSPasteboardItem", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSEnumerator", "NSJSONSerialization", "NSArray", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSString", "NSURLRequest", "NSURLResponse"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "block2", "NSColor","NSScreen","NSWorkspace","NSRunningApplication","NSTextInputContext","objc2-core-graphics","objc2-quartz-core","NSAccessibility","NSApplication", "NSEvent", "NSGraphicsContext", "NSImage", "NSPasteboard", "NSPasteboardItem", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std","block2","NSNotification","NSOperation", "NSEnumerator", "NSJSONSerialization", "NSArray", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSString", "NSURLRequest", "NSURLResponse"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKUserContentController", "WKUserScript", "WKContentWorld", "WKScriptMessage", "WKScriptMessageHandlerWithReply", "WKFrameInfo", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKSnapshotConfiguration", "WKURLSchemeHandler", "WKURLSchemeTask"] }
 polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false, features = ["webkit"] }
 raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libloading = "0.8"
+x11rb = { version = "0.13", features = ["randr"] }
 polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false, features = ["webkit-dynamic"] }
 
 [target.'cfg(unix)'.dependencies]

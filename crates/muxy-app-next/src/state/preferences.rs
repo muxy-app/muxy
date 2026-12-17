@@ -147,6 +147,10 @@ pub(super) struct Session {
 }
 
 impl Session {
+    #[cfg(unix)]
+    pub(super) fn recording_quick(&self) -> bool {
+        self.recording == "quick-shortcut" && self.recorder.recording()
+    }
     fn toggle(&mut self, category: Category) {
         if !self.expanded.remove(&category) {
             self.expanded.insert(category);
@@ -632,8 +636,8 @@ impl Session {
     }
 }
 impl S {
-    pub(super) fn save_setting(path: &std::path::Path, id: Key, v: &str) -> Msg {
-        let result = bindings::write(path, id, v)
+    pub(super) fn save_setting(&self, path: &std::path::Path, id: Key, v: &str) -> Msg {
+        let result = bindings::write(self, path, id, v)
             .map_err(|e| e.to_string())
             .and_then(|()| super::socket::load(path));
         Msg::PreferenceSaved(id, result)

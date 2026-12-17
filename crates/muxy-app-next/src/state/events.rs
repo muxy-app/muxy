@@ -208,7 +208,9 @@ impl S {
                     .unwrap_or_default();
                 if progress.completed > old.completed && !server.agents.contains(&session) {
                     for pane in self.state.session_panes(id, session) {
-                        if Some(pane) != self.state.window().active_pane {
+                        if Some(pane) != self.state.window().active_pane
+                            && !(self.quick.visible && self.active(super::Win::Quick) == Some(pane))
+                        {
                             self.pane_runtime.entry(pane).or_default().completed = true;
                         }
                     }

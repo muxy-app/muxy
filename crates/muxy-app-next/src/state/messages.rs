@@ -247,6 +247,7 @@ pub(crate) enum Then {
     SaveOnly,
     Catalog(Epoch, muxy_app_core::LocalCatalog, Option<ServerId>),
     Restored(Epoch, Box<muxy_app_core::restore::RestorePlan>),
+    Quick,
     Changed,
     Navigate(usize, Option<PaneId>),
     Project(Option<ServerId>),

@@ -283,7 +283,9 @@ impl S {
                     r.scroll = super::scroll::Scroll::default();
                 }
                 r.exit = None;
-                r.viewport = None;
+                if r.window != Some(Win::Quick) {
+                    r.viewport = None;
+                }
             }
             let window = host(&self.state, id);
             if window != r.window && r.screen.is_some() {

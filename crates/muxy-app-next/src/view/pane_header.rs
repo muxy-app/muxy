@@ -596,11 +596,29 @@ pub(super) fn menu(model: &S, win: Win, stack: &mut super::OverlayStack<Desktop>
     let Some((id, row)) = ui.pane_context else {
         return;
     };
-    let Some((tab, owner)) = model.command_tab(win).zip(model.state.pane_project(id)) else {
-        return;
+    let (entries, restart, floating) = if win == Win::Quick {
+        let items = [
+            (Id::Copy, tr!("Copy")),
+            (Id::Paste, tr!("Paste")),
+            (Id::SelectAll, tr!("Select All")),
+            (Id::SelectCommandOutput, tr!("Select Command Output")),
+        ]
+        .into_iter()
+        .map(|(action, title)| {
+            let mut item = muxy_ui_next::MenuItem::new(action.name(), title);
+            item.disabled = !model.pane_action(id, action);
+            item.shortcut = model.pane_shortcut(action);
+            muxy_ui_next::MenuEntry::Item(item)
+        })
+        .collect();
+        (items, None, false)
+    } else {
+        let Some((tab, owner)) = model.command_tab(win).zip(model.state.pane_project(id)) else {
+            return;
+        };
+        let (items, restart) = pane_items(model, owner, tab, id);
+        (items, restart, tab.floating())
     };
-    let floating = tab.floating();
-    let (entries, restart) = pane_items(model, owner, tab, id);
     let menu = Menu {
         key: "pane-menu",
         name: &tr!("Terminal"),

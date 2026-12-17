@@ -23,12 +23,15 @@ impl Win {
             match self {
                 Win::Tab(id) => tx.focus_window(id.to_string()),
                 Win::Main => tx.focus_window(crate::desktop::MAIN),
-                Win::Quick => {}
+                Win::Quick => tx.focus_window("quick"),
             }
         }
     }
 
     pub(crate) fn key(key: Option<&str>) -> Self {
+        if key == Some("quick") {
+            return Self::Quick;
+        }
         key.and_then(|key| key.parse().ok())
             .map_or(Self::Main, Self::Tab)
     }
@@ -119,6 +122,9 @@ enum Target {
 pub(super) fn window(s: &mut S, win: Win, cmd: WindowCmd, out: &mut Effects) -> Changed {
     match cmd {
         WindowCmd::Activate(active) => {
+            if win == Win::Quick {
+                s.quick_focus(active, out);
+            }
             let Some(ui) = s.windows.get_mut(&win) else {
                 return Changed::None;
             };
@@ -171,7 +177,9 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
         return;
     }
     for win in s.windows.keys().copied().collect::<Vec<_>>() {
-        let active = s.active(win);
+        let active = s
+            .active(win)
+            .filter(|_| win != Win::Quick || s.quick.visible);
         if let Some(pane) = active.and_then(|id| s.pane_runtime.get_mut(&id)) {
             pane.completed = false;
         }
@@ -216,7 +224,7 @@ impl WindowUi {
 
 #[allow(dead_code, reason = "Workspace layers consult these coverage rules")]
 impl WindowUi {
-    pub(super) fn hides_terminal_scroll(&self) -> bool {
+    pub(crate) fn hides_terminal_scroll(&self) -> bool {
         self.modal() || self.composer.is_some()
     }
     pub(super) fn hides_webviews(&self) -> bool {
@@ -234,7 +242,7 @@ impl WindowUi {
             || self.overlay == Some(Overlay::Unmarked)
             || self.composer == Some(Composer::Floating)
     }
-    pub(super) fn blocks_pane_drag(&self) -> bool {
+    pub(crate) fn blocks_pane_drag(&self) -> bool {
         self.hides_webviews() || self.composer == Some(Composer::Closing)
     }
 }

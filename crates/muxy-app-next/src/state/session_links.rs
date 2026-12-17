@@ -141,6 +141,8 @@ impl S {
             transact(out, Then::Enter(pane), move |state| {
                 super::floating::reveal(state, pane)
             });
+        } else if self.quick_action("show", None, out).is_err() {
+            return false;
         }
         true
     }

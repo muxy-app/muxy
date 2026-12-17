@@ -96,7 +96,7 @@ fn catalog_controls_render_and_round_trip() -> Result<(), Box<dyn std::error::Er
             assert_eq!(model.server_control(id).ok_or(id)?.1, v, "{id}");
             continue;
         }
-        write(&path, id, &v)?;
+        write(model, &path, id, &v)?;
         let (a, t) = *super::super::socket::load(&path)?;
         assert_eq!(binding(id, &a, &t).1, v, "{id}");
         rt.state.model.settings = a;
@@ -116,8 +116,9 @@ fn gpui_and_rune_read_each_others_files() -> Result<(), Box<dyn std::error::Erro
     a.save_window(&path)?;
     let mut t = TerminalSettings::edit_native(&term, |t| t.set_preference("font-size", "17"))?;
     assert_eq!(*super::super::socket::load(&path)?, (a.clone(), t.clone()));
-    write(&path, "height", "720")?;
-    write(&path, "copy-on-select", "true")?;
+    let h = Harness::new(stub_boot(AppState::bootstrap()?));
+    write(&h.desktop.model, &path, "height", "720")?;
+    write(&h.desktop.model, &path, "copy-on-select", "true")?;
     a.window.default_size[1] = 720.;
     t.options.copy_on_select = Some(true);
     assert_eq!(a, Settings::load(&path)?);

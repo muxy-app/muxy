@@ -212,6 +212,13 @@ impl S {
                     self.tip_action(super::tips::Action::Dismiss, out);
                 }
                 let translate = settings.appearance.language != self.settings.appearance.language;
+                if self.settings.quick_terminal.enabled
+                    && !settings.quick_terminal.enabled
+                    && self.state.quick_terminal().is_some()
+                {
+                    self.remove_quick(out);
+                }
+                let changed_quick = self.settings.quick_terminal != settings.quick_terminal;
                 self.settings = settings;
                 self.sync_sidebar_view();
                 if translate {
@@ -232,7 +239,8 @@ impl S {
                     let _ = self.terminal.set_preference(id, v);
                 }
                 if let Some(dark) = self.system_dark
-                    && previous != Some(crate::terminal::server_colors(self, dark))
+                    && (changed_quick
+                        || previous != Some(crate::terminal::server_colors(self, dark)))
                 {
                     self.send_colors(dark, out);
                 }

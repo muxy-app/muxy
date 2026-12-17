@@ -710,7 +710,11 @@ impl S {
                 return Ok(value);
             }
             v if v.starts_with("composer.")=>return self.composer_api(v,a,out),
-            "ui.state"=>return Ok(json!({"composer":self.composer.open(),"sidebar":self.settings.appearance.sidebar_expanded,"agentsPanel":self.settings.appearance.agents_panel_visible,"agentSessions":self.settings.appearance.agent_sessions_visible,"floatsHidden":self.state.floats_hidden()})),
+            "ui.quickTerminal"=>{let action=a["action"].as_str().unwrap_or("");
+                if !matches!(action,"show"|"hide"|"toggle"|"pin"){return Err(format!("invalid action '{action}'"));}
+                self.quick_action(action,Some(a["pinned"].as_bool().unwrap_or(true)),out)?;
+            }
+            "ui.state"=>return Ok(json!({"quickTerminal":self.quick.visible,"composer":self.composer.open(),"sidebar":self.settings.appearance.sidebar_expanded,"agentsPanel":self.settings.appearance.agents_panel_visible,"agentSessions":self.settings.appearance.agent_sessions_visible,"floatsHidden":self.state.floats_hidden()})),
             "tabs.setIcon"=>{
                 let page=c.page.filter(|&id|self.state.pane_tab(id).is_some()).ok_or("not a tab")?;
                 if a["icon"].is_null(){self.host.icons.remove(&page);}else{

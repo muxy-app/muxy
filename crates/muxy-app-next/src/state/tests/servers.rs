@@ -145,6 +145,7 @@ fn attached_pair() -> (Harness, ServerId, PaneId, PaneId) {
     let (mut h, id, api) = remote_project();
     let state = &mut h.desktop.model.state;
     let local_pane = state.prepare_quick_terminal().expect("local");
+    h.desktop.model.quick.visible = true;
     h.ack_all(LOCAL);
     h.project(ProjectCmd::Select(api));
     h.tab(TabCmd::In(api));

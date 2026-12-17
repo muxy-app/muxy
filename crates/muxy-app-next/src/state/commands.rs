@@ -71,6 +71,22 @@ impl S {
         }) {
             return Changed::None;
         }
+        if win == Win::Quick
+            && matches!(
+                command.shortcut,
+                Some(Id::ClosePane | Id::CloseTab | Id::OpenSettings)
+            )
+        {
+            out.push(
+                super::quick::action(if command.shortcut == Some(Id::OpenSettings) {
+                    "settings"
+                } else {
+                    "close"
+                })
+                .dispatch(),
+            );
+            return Changed::Focus;
+        }
         if command.shortcut == Some(Id::EnhancePrompt) {
             self.enhance_after_save(out);
             return Changed::Focus;

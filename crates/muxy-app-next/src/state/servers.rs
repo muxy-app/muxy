@@ -238,6 +238,21 @@ impl S {
 
     pub(super) fn send_colors(&self, dark: bool, out: &mut Effects) {
         let colors = crate::terminal::server_colors(self, dark);
+        if let Some(session) = self
+            .state
+            .quick_terminal()
+            .and_then(muxy_app_core::Pane::session)
+            && let Some(server) = self.servers.get(&ServerId::local()).filter(|v| v.ready())
+        {
+            out.push(server.epoch(ServerId::local()).send(Work::SessionColors(
+                session,
+                Some(crate::terminal::window_colors(
+                    self,
+                    dark,
+                    super::Win::Quick,
+                )),
+            )));
+        }
         for (&id, server) in &self.servers {
             if server.ready() {
                 out.push(server.epoch(id).send(Work::Colors(colors.clone())));

@@ -78,7 +78,7 @@ impl Change {
                     return Err(tr!("%@ is already assigned", chord).into_owned().into());
                 }
                 if quick {
-                    a.quick_terminal.save(&app)?;
+                    model.save_quick_shortcut(&a.quick_terminal, &app)?;
                 } else {
                     a.keymap.save(&app)?;
                 }
@@ -118,9 +118,22 @@ fn combo(value: Option<&str>) -> Result<QuickTerminalShortcut> {
             mask |= bit;
         }
     }
+    let combo = keys::KeyCombo::new(key, mask).canonicalized();
+    if !combo.is_supported_shortcut() || (cfg!(target_os = "linux") && mask & keys::COMMAND != 0) {
+        return Err(tr!("Invalid Quick Terminal shortcut").into_owned().into());
+    }
     Ok(QuickTerminalShortcut::KeyCombo {
-        key_combo: keys::KeyCombo::new(key, mask).canonicalized(),
+        key_combo: combo,
         virtual_key_code: keys::legacy_virtual_key_code(key)
             .ok_or_else(|| tr!("Unsupported key"))?,
     })
+}
+
+#[test]
+fn quick_terminal_recording_rejects_typing_and_unsupported_modifiers() {
+    assert!(combo(Some("a")).is_err());
+    assert!(combo(Some("shift-a")).is_err());
+    #[cfg(target_os = "linux")]
+    assert!(combo(Some("cmd-a")).is_err());
+    assert!(combo(Some("ctrl-alt-space")).is_ok());
 }

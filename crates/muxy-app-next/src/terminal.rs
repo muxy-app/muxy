@@ -27,7 +27,7 @@ use crate::state::{
     window::Win,
 };
 use colors::Palette;
-pub(crate) use colors::server_colors;
+pub(crate) use colors::{server_colors, window_colors};
 use font::Font;
 pub(crate) use images::Picture;
 pub(crate) use padding::Frame;
@@ -77,6 +77,9 @@ impl WindowStyle {
         let scheme = model.scheme(model.theme(win, env.system_dark), env.system_dark);
         let mut settings = model.terminal.clone();
         settings.font_size = size;
+        if win == Win::Quick {
+            settings.options.background_opacity = Some(model.quick_alpha());
+        }
         let style = Rc::new(Appearance::new(&settings, &scheme, env));
         cached.push(style.clone());
         style
@@ -447,7 +450,9 @@ impl PanePaint {
                 if cache.dimmed {
                     pane = pane.dim(muxy_ui_next::theme::terminal::UNFOCUSED_OPACITY);
                 }
-                if let Some(thumb) = d.model.scrollbar(key.1, colors) {
+                if !d.model.windows[&key.0].hides_terminal_scroll()
+                    && let Some(thumb) = d.model.scrollbar(key.1, colors)
+                {
                     pane = pane.child(thumb);
                 }
                 if cache.cursor != cursor::Mode::Hidden

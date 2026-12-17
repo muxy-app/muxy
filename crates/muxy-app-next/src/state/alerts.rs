@@ -12,6 +12,8 @@ use std::collections::HashSet;
 #[cfg(windows)]
 #[allow(
     unsafe_code,
+    dead_code,
+    unreachable_pub,
     reason = "Shared Windows toast activator and registration"
 )]
 #[path = "../../../muxy-ui/src/notifications/windows.rs"]
@@ -48,7 +50,7 @@ fn target(id: &str) -> Option<(ServerId, u64)> {
     }
 }
 #[cfg(not(windows))]
-fn permission(sender: &async_channel::Sender<Event>, p: rune_notify::Permission) {
+pub(super) fn permission(sender: &async_channel::Sender<Event>, p: rune_notify::Permission) {
     let cap = if p.is_allowed() {
         Capability::Supported
     } else if p == rune_notify::Permission::Denied {

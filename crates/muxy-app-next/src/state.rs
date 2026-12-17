@@ -6,6 +6,7 @@ pub(crate) mod alerts;
 mod attach;
 mod banners;
 pub(crate) mod composer;
+pub(crate) mod quick;
 use banners::Problems;
 mod browser;
 mod catalog;
@@ -121,6 +122,7 @@ pub(crate) struct S {
     pub(crate) updates: updates::Updater,
     fresh_launch: bool,
     alerts: alerts::Alerts,
+    pub(crate) quick: quick::Quick,
     composer: composer::Composer,
     stopped_in_background: bool,
     pairing: remotes::Pairing,
@@ -258,6 +260,7 @@ impl S {
             updates: updates::Updater::new(&runner.state_path),
             fresh_launch: boot.fresh,
             alerts: alerts::Alerts::default(),
+            quick: quick::Quick::default(),
             composer: composer::Composer::new(boot.composer),
             stopped_in_background: boot.stopped_in_background,
             pairing: remotes::Pairing::default(),
@@ -301,9 +304,10 @@ impl S {
 
     fn sync_visible(&mut self, out: &mut Effects) {
         self.register_windows(out);
+        self.sync_quick(out);
         if let Some(r) = self
             .close_request
-            .take_if(|r| r.panes.iter().any(|&p| self.state.pane_tab(p).is_none()))
+            .take_if(|r| r.panes.iter().any(|&p| self.state.pane(p).is_none()))
             && let Some(ui) = self.windows.get_mut(&r.window)
         {
             ui.prompts.retain(|(key, _)| Some(*key) != r.dialog);
@@ -386,6 +390,8 @@ fn schedule_extension_events(s: &mut S, changed: &Changed, out: &mut Effects) {
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        #[cfg(unix)]
+        TimerKey::Quick => s.quick_frame(out),
         TimerKey::Draft => s.flush_draft(out),
         TimerKey::Delivery => s.advance_delivery(out),
         TimerKey::PageClose(id) => s.resolve_close(id, false, out),
@@ -716,6 +722,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             out.push(Effect::shown(incoming, pane));
         }
         Then::Settings(page) => s.opened_settings(page, &previous, out),
+        Then::Quick => s.show_quick(out),
         Then::Changed => s.sync_visible(out),
         Then::Moved(moves, pane) => {
             s.enter(pane);

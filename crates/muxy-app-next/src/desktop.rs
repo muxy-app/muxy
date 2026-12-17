@@ -153,6 +153,19 @@ pub(crate) fn poll(d: &mut Desktop, seconds: f64, tx: &mut Tx) -> bool {
     if matches!(clock, Clock::Manual(_)) {
         clock.advance(Duration::from_secs_f64(seconds).saturating_sub(clock.now()));
     }
+    #[cfg(unix)]
+    crate::state::quick::poll(d, tx);
+    #[cfg(feature = "tooling")]
+    if rune::is_headless()
+        && std::env::var_os("MUXY_QUICK_PREVIEW").is_some()
+        && d.model.state.quick_terminal().is_none()
+        && matches!(
+            d.model.server_status(ServerId::local()),
+            crate::state::window::ServerStatus::Connected
+        )
+    {
+        dispatch(d, crate::state::quick::action("show"), tx);
+    }
     d.model.poll_art(seconds, tx);
     let changed = d.model.problems.sync(&mut d.runner, tx);
     #[cfg(target_os = "macos")]
