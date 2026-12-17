@@ -26,6 +26,14 @@ fn wayland(display: Option<&std::ffi::OsStr>, session: Option<&str>) -> bool {
     display.is_some_and(|v| !v.is_empty())
         || session.is_some_and(|s| s.eq_ignore_ascii_case("wayland"))
 }
+pub(crate) fn wayland_session() -> bool {
+    cfg!(target_os = "linux")
+        && wayland(
+            std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+            std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        )
+}
+
 pub(crate) fn backends() -> Capabilities {
     let mut caps = Capabilities::default();
     caps.set(Feature::Notifications, Capability::Unsupported);
@@ -49,11 +57,7 @@ pub(crate) fn backends() -> Capabilities {
         Feature::ClipboardImages,
         Capability::of(cfg!(target_os = "macos")),
     );
-    let quick = if cfg!(target_os = "linux")
-        && wayland(
-            std::env::var_os("WAYLAND_DISPLAY").as_deref(),
-            std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
-        ) {
+    let quick = if wayland_session() {
         Capability::Unavailable(muxy_core::tr!("Quick Terminal requires an X11 desktop session. Wayland dropdown placement, hiding and activation are not supported by the window backend yet.").into_owned())
     } else {
         Capability::of(cfg!(any(target_os = "macos", target_os = "linux")))

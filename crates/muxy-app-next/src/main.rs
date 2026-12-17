@@ -93,6 +93,10 @@ fn launch(bounds: Option<WindowBounds>, default: [f32; 2], limit: Option<&Displa
         width = b.width as f32;
         height = b.height as f32;
         position = Some((b.x, b.y));
+    } else if commands::wayland_session() {
+        let inset = Metrics::new(1.).space_10();
+        width -= inset * 2.;
+        height -= inset * 2.;
     } else if let Some(display) = limit {
         let cap = |pixels| (f64::from(pixels) * 0.9 / display.scale) as f32;
         width = width.min(cap(display.size.0));
