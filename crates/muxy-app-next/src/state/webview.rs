@@ -1,5 +1,6 @@
 mod extension;
 mod keys;
+mod snapshot;
 
 #[allow(
     unreachable_pub,
@@ -37,12 +38,13 @@ use crate::desktop::{Desktop, dispatch};
 #[derive(Default)]
 pub(crate) struct Pages {
     hosts: HashMap<PaneId, Page>,
-    waiting: HashMap<PaneId, Win>,
+    waiting: HashMap<PaneId, (Win, f64)>,
     addresses: HashMap<PaneId, TextEdit>,
 }
 
 struct Page {
     monitor: Option<keys::Monitor>,
+    preview: snapshot::Preview,
     native: Result<Option<Native>, String>,
     slot: NativeView,
     escape: Rc<Cell<bool>>,
@@ -134,6 +136,7 @@ fn mount(d: &mut Desktop, id: PaneId) {
         id,
         Page {
             monitor: None,
+            preview: snapshot::Preview::default(),
             native: Ok(None),
             slot: NativeView::new(),
             escape: Rc::default(),
@@ -147,7 +150,7 @@ pub(crate) fn attach(d: &mut Desktop, tx: &mut Tx) -> bool {
     }
     let win = Win::key(tx.window_key());
     let mut changed = false;
-    for (id, owner) in std::mem::take(&mut d.pages.waiting) {
+    for (id, (owner, start)) in std::mem::take(&mut d.pages.waiting) {
         let Some(page) = d.pages.hosts.get(&id) else {
             continue;
         };
@@ -155,7 +158,27 @@ pub(crate) fn attach(d: &mut Desktop, tx: &mut Tx) -> bool {
             if owner == win {
                 tx.wake_after(std::time::Duration::ZERO);
             }
-            d.pages.waiting.insert(id, owner);
+            d.pages.waiting.insert(id, (owner, start));
+            continue;
+        }
+        if let Ok(Some(native)) = &page.native {
+            if d.model.active(win) == Some(id)
+                && d.model
+                    .windows
+                    .get(&win)
+                    .is_some_and(|ui| !ui.native_covered && !ui.hides_webviews())
+                && let Some(window) = native.view.window()
+                && window.isKeyWindow()
+            {
+                if native.view.isHiddenOrHasHiddenAncestor() {
+                    if tx.clock() - start < 1.0 {
+                        d.pages.waiting.insert(id, (owner, start));
+                        tx.wake_after(std::time::Duration::ZERO);
+                    }
+                } else {
+                    window.makeFirstResponder(Some(&native.view));
+                }
+            }
             continue;
         }
         let slot = &page.slot;
@@ -348,10 +371,15 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
             )
             .child(rune::el().h(m.space_2()));
     }
+    content = surface(d, page, id, win, content);
+    body.child(content.min_h(0.0).flex_basis(0.0).grow(1.0))
+}
+
+fn surface(d: &Desktop, page: &Page, id: PaneId, win: Win, mut content: El) -> El {
     page.escape.set(d.model.gesture.is_some());
     let ui = d.model.windows.get(&win);
     if ui.is_some_and(WindowUi::hides_webviews) {
-        content = rune::el().w_full();
+        content = page.preview.surface(id);
     } else if matches!(page.native, Ok(None))
         && matches!(d.runner.clock, Clock::Running(_))
         && !rune::is_headless()
@@ -360,11 +388,11 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
             .key(format!("attach-page-{id}"))
             .native_view(&page.slot)
             .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
-                d.pages.waiting.insert(id, win);
+                d.pages.waiting.insert(id, (win, tx.clock()));
                 tx.wake_after(std::time::Duration::ZERO);
             })
             .on_unmount(move |d: &mut Desktop, _| {
-                if d.pages.waiting.get(&id) == Some(&win) {
+                if d.pages.waiting.get(&id).is_some_and(|&(w, _)| w == win) {
                     d.pages.waiting.remove(&id);
                 }
             });
@@ -374,13 +402,22 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
             .on_mount(move |d: &mut Desktop, tx: &mut Tx| {
                 if d.model.windows.get(&win).and_then(WindowUi::focused_pane) == Some(id) {
                     tx.focus(format!("pane-{id}"), false);
+                    if !rune::is_headless() && matches!(d.runner.clock, Clock::Running(_)) {
+                        d.pages.waiting.insert(id, (win, tx.clock()));
+                        tx.wake_after(std::time::Duration::ZERO);
+                    }
                 }
             })
             .on_focus_change(move |d, on, tx| focus(d, win, id, on, tx))
-            .on_unmount(move |d, tx| focus(d, win, id, false, tx));
+            .on_unmount(move |d: &mut Desktop, tx| {
+                if d.pages.waiting.get(&id).is_some_and(|&(w, _)| w == win) {
+                    d.pages.waiting.remove(&id);
+                }
+                focus(d, win, id, false, tx);
+            });
         if ui.is_some_and(|ui| ui.native_covered) {
             content = content.inert();
         }
     }
-    body.child(content.min_h(0.0).flex_basis(0.0).grow(1.0))
+    content
 }

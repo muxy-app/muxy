@@ -114,6 +114,11 @@ fn weighted_symbol(name: &str, size: f32, weight: f64) -> Option<rune::Pixels> {
 }
 
 #[cfg(target_os = "macos")]
+pub fn image_rgba(image: &objc2_app_kit::NSImage, width: u32, height: u32) -> Option<Vec<u8>> {
+    bitmap::render_rgba(image, width, height)
+}
+
+#[cfg(target_os = "macos")]
 pub fn application_icon(path: &std::path::Path) -> Option<rune::Pixels> {
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::{NSSize, NSString};
