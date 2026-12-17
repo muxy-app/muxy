@@ -307,13 +307,13 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
                     terminal::pane(d, win, id, host, cx.env(), k)
                 }
                 PaneContent::Browser(_) => host.key_context("Browser"),
-                PaneContent::Settings => host.key_context("SettingsTab"),
+                PaneContent::Settings => d.model.settings_view(host, id, k, cx),
                 _ => host,
             };
             let terminal = matches!(pane.content, PaneContent::Terminal { .. });
             if terminal && !d.paint.contains_key(&(win, id)) {
                 host = pending_terminal(host, &d.model, k, id, &pane.title);
-            } else if !terminal {
+            } else if !terminal && !matches!(pane.content, PaneContent::Settings) {
                 let name = &pane.title;
                 let (icon, status) = match pane.content {
                     PaneContent::Terminal { .. } => (Icon::Terminal, session_status(&d.model, id)),

@@ -185,6 +185,7 @@ pub(crate) enum Damage {
 }
 
 pub(crate) enum Then {
+    Settings(Option<super::preferences::Category>),
     Moved(Vec<muxy_app_core::SessionMove>, Option<PaneId>),
     Enter(PaneId),
     Shown(Call, PaneId),

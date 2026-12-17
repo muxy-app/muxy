@@ -32,6 +32,7 @@ pub(crate) mod moves;
 mod native_modal;
 mod pane_runtime;
 mod paths;
+mod preferences;
 mod project_icons;
 mod projects;
 pub(crate) mod proxy;
@@ -89,6 +90,7 @@ pub(crate) struct S {
     pub(crate) sidebar: sidebar::Sidebar,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) terminal: TerminalSettings,
+    preferences: preferences::Session,
     frame_time: f64,
     system_dark: Option<bool>,
     blink: Option<(PaneId, muxy_protocol::Cursor)>,
@@ -215,6 +217,7 @@ impl S {
             agents: agents::Agents::new(),
             sidebar: sidebar::Sidebar::default(),
             capabilities: crate::commands::backends(),
+            preferences: Default::default(),
             terminal: boot.terminal,
             frame_time: 0.0,
             system_dark: None,
@@ -573,6 +576,9 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             }
             s.sync_visible(out);
             out.push(Effect::shown(incoming, pane));
+        }
+        Then::Settings(page) => {
+            s.opened_settings(page, &previous, out);
         }
         Then::Changed => s.sync_visible(out),
         Then::Moved(moves, pane) => {

@@ -145,12 +145,16 @@ impl S {
                 }
                 Some(Id::ToggleAgentsPanel) => self.agent(super::agents::Action::Toggle, out),
                 Some(Id::ToggleAgentSessions) => self.agent(super::agents::Action::Sessions, out),
-                Some(
+                None
+                | Some(
                     Id::OpenSettings
-                    | Id::ManageExtensions
-                    | Id::CreateExtension
-                    | Id::CheckForUpdates,
-                ) => out.push(Msg::Route(command.title().into_owned()).dispatch()),
+                    | Id::OpenConfiguration
+                    | Id::OpenKeyboardShortcuts
+                    | Id::ManageExtensions,
+                ) => self.open_settings(command.shortcut, out),
+                Some(Id::ShowWelcomeTour | Id::CreateExtension | Id::CheckForUpdates) => {
+                    out.push(Msg::Route(command.title().into_owned()).dispatch())
+                }
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
                 Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),

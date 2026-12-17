@@ -180,6 +180,9 @@ pub(super) fn sync_pane_focus(s: &mut S, changed: &Changed, out: &mut Effects) {
                 s.focus_input(win, id, false, out);
             }
             if let Some(id) = current {
+                if s.state.is_settings_pane(id) {
+                    out.push(Effect::ReloadTerminal);
+                }
                 out.push(Effect::Focus(win, id));
                 s.reclaim_size(id, out);
                 s.focus_input(win, id, true, out);

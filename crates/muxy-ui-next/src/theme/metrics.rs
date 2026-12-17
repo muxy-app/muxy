@@ -151,6 +151,8 @@ impl Metrics {
         picker_height = 360.0;
         picker_popover_width = 340.0;
         picker_compact_height = 260.0;
+        settings_nav = 248.0;
+        settings_compact = 660.0;
         settings_scroll_top = 76.0;
         list_detail = 36.0;
         tree_row = 28.0;
@@ -204,7 +206,7 @@ impl Metrics {
         font.lh(font.size * 1.55)
     }
 
-    pub(crate) const fn headline(self) -> TextStyle {
+    pub const fn headline(self) -> TextStyle {
         TextStyle::new(self.scaled(14.0), 400.0).lh(self.space_20())
     }
 
