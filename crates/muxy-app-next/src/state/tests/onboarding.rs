@@ -78,3 +78,42 @@ fn closing_the_project_picker_restores_tour_keys() {
     tap(&mut h, Key::Left, Mods::NONE);
     assert_eq!(step(&h), Some(Server));
 }
+
+#[test]
+fn setup_only_enables_consented_offers_and_continues_after_failure() {
+    use crate::state::{
+        onboarding::{Action::*, offers::Reply},
+        update,
+    };
+    let mut h = Harness::new(stub_boot(empty()));
+    let registry = &mut h.desktop.model.extensions;
+    for name in ["files", "git"] {
+        let dir = registry.directory().join(name);
+        std::fs::create_dir_all(&dir).expect("folder");
+        let manifest = serde_json::json!({"name":name,"version":"2.0.0","muxy":{"permissions":["panels:write"]}});
+        std::fs::write(dir.join("package.json"), manifest.to_string()).expect("fixture");
+    }
+    registry.reload();
+    h.send(Msg::Tour(Open));
+    h.send(Msg::Tour(Go(Extensions)));
+    let s = &mut h.desktop.model;
+    assert_eq!(s.extensions.active().count(), 0);
+    update(s, Msg::Tour(Install));
+    h.send(Msg::Tour(Finish));
+    h.send(Msg::Offer(Reply::Installed(1, Ok(()))));
+    assert_eq!(h.desktop.model.extensions.active().count(), 0);
+    h.send(Msg::Offer(Reply::Installed(0, Err("failed".into()))));
+    assert!(h.desktop.model.extensions.enabled("git").is_some());
+    assert!(h.desktop.model.problems.error.is_some() && h.desktop.model.problems.notice.is_none());
+    h.desktop
+        .model
+        .extensions
+        .set_enabled("git", false)
+        .expect("disable");
+    h.send(Msg::Tour(Open));
+    h.send(Msg::Tour(Go(Extensions)));
+    h.send(Msg::Tour(Toggle(1)));
+    h.send(Msg::Tour(Install));
+    assert!(h.desktop.model.extensions.enabled("files").is_some());
+    assert!(h.desktop.model.extensions.enabled("git").is_none());
+}

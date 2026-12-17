@@ -19,6 +19,7 @@ pub(crate) struct Epoch {
 
 pub(crate) enum Msg {
     Start,
+    Offer(super::onboarding::offers::Reply),
     Tour(super::onboarding::Action),
     ToggleRail,
     Agent(super::agents::Action),

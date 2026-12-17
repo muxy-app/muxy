@@ -1,3 +1,4 @@
+pub(super) mod offers;
 mod steps;
 
 use super::{Effect, Effects, Msg, S, Win, window::Overlay};
@@ -47,6 +48,9 @@ pub(crate) enum Action {
     Go(Step),
     Finish,
     Project,
+    Install,
+    Retry,
+    Toggle(usize),
     AddServer,
 }
 
@@ -54,6 +58,7 @@ impl S {
     pub(super) fn tour_action(&mut self, action: Action, out: &mut Effects) {
         let Some(tour) = &mut self.tour else {
             if matches!(action, Action::Open) {
+                self.offers.reset();
                 self.tour = Some(Tour::default());
                 out.push(Effect::Raise);
             }
@@ -71,8 +76,14 @@ impl S {
                     out.push(Effect::Appearance(old));
                 }
             }
+            Action::Install => self.install_offers(out),
+            Action::Toggle(i) => self.toggle_offer(i),
+            Action::Retry => self.load_offers(out),
             Action::Go(step) => {
                 tour.step = step;
+                if step == Extensions {
+                    self.load_offers(out);
+                }
                 out.push(Effect::FocusField("onboarding".into()));
             }
             Action::Project => {
@@ -201,7 +212,12 @@ impl S {
             Shortcuts => tr!("Get Started"),
             _ => tr!("Continue"),
         };
-        footer.push_child(button(k, "next", label, Primary, advance, true));
+        let kind = if step == Extensions && self.install_first() {
+            Secondary
+        } else {
+            Primary
+        };
+        footer.push_child(button(k, "next", label, kind, advance, true));
         let body = self
             .tour_body(k, tour)
             .key(format!("tour-body-{index}"))

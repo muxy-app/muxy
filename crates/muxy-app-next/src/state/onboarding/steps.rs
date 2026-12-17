@@ -257,6 +257,9 @@ impl S {
             }
             body.push_child(line);
         }
+        if step == Extensions {
+            return self.offer_cards(k, body);
+        }
         if step == Shortcuts {
             return body.gap(m.space_16()).child(self.shortcuts(k));
         }
