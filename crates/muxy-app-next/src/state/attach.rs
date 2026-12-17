@@ -24,6 +24,7 @@ impl S {
             return None;
         };
         if !server.ready()
+            || server.stopping
             || server.restarting.is_some()
             || (id.is_local() && self.updates.replacing)
             || self.quitting != Quitting::Idle

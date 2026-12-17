@@ -250,13 +250,13 @@ mod tests {
         let mut h = Harness::new(stub_boot(muxy_app_core::AppState::bootstrap()?));
         let path = h.profile.path().join("settings.toml");
         let tokens = path.with_file_name("paired-servers.toml");
-        let i = PairingInvite {
+        let invite = PairingInvite {
             hosts: vec!["studio.local".into()],
             port: 7419,
             fingerprint: [171; 32],
             secret: [1; 16],
         };
-        let pair = || crate::launch::opened(&[i.to_link()]);
+        let pair = || crate::launch::opened(&[invite.to_link()]);
         h.send(pair());
         let s = &mut h.desktop.model;
         let f = s.editor().ok_or("missing form")?;
@@ -276,7 +276,7 @@ mod tests {
         };
         std::fs::write(&path, "[broken")?;
         request.finish(&mut h.desktop.model, Ok(Some(p)), &mut vec![]);
-        assert!(h.desktop.model.settings.servers.is_empty());
+        assert_eq!(h.desktop.model.settings.servers, []);
         std::fs::write(&path, "")?;
         h.send(pair());
         h.send(Msg::Remote(Action::Save));
@@ -288,13 +288,13 @@ mod tests {
         h.send(Msg::Remote(Action::Edit(Some(id))));
         h.desktop.model.editor().ok_or("form")?.fields[0].text = "New".into();
         h.send(Msg::Remote(Action::Save));
-        let e = h
+        let entry = h
             .desktop
             .model
             .settings
             .server(id)
             .ok_or("missing server")?;
-        assert_eq!(e.name, "New");
+        assert_eq!(entry.name, "New");
         assert_eq!(token()?, Some(credential.token));
         Ok(())
     }

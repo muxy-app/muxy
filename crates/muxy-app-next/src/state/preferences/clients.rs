@@ -82,7 +82,7 @@ impl S {
                 return;
             }
             let link = o.invite.to_link();
-            l.link = Some((link.clone(), o.expires_at, qr(&link).map(|p| p.0)));
+            l.link = Some((link.clone(), o.expires_at, qr(&link)));
             out.push(Effect::Timer(
                 TimerKey::ClientLink,
                 Some(Duration::from_secs(o.expires_at.saturating_sub(now()))),
@@ -117,12 +117,11 @@ impl S {
         let m = layout.ext::<Metrics>();
         let push = server.features.contains(&Feature::PUSH_NOTIFICATIONS);
         let ready = local.busy.is_none() && !server.stopping;
-        let muted = |label: &str| text(label).font(m.help()).color(layout.c.text_muted).wrap();
+        let font = m.popover_text(m.help());
+        let title = m.form_text(m.headline());
+        let muted = |label: &str| text(label).font(font).color(layout.c.text_muted).wrap();
         let info = |name: &str, desc: &str| {
-            let title = text(name)
-                .font(m.form_text(m.headline()))
-                .color(layout.c.text_base)
-                .wrap();
+            let title = text(name).font(title).color(layout.c.text_base).wrap();
             col()
                 .min_w(0.)
                 .grow(1.)
@@ -175,7 +174,11 @@ impl S {
                     switch(k, ready, "clients-push", &label, a.push_notifications),
                 ));
             }
-            add(info(&tr!("Pair a client"),&tr!("Show a one-time code to scan with the Muxy phone app, or a link to paste on another computer.")).child(self.pair_code(k,ready&&a.status==ListenerStatus::Listening)));
+            let help = tr!(
+                "Show a one-time code to scan with the Muxy phone app, or a link to paste on another computer."
+            );
+            let code = self.pair_code(k, ready && a.status == ListenerStatus::Listening);
+            add(info(&tr!("Pair a client"), &help).child(code));
         }
         if on || !a.devices.is_empty() {
             let mut list = info(
@@ -188,17 +191,13 @@ impl S {
                 list.push_child(muted(&tr!("No clients paired yet.")));
             }
             for d in &a.devices {
-                let mut detail = format!("{} · {}", kind(d.kind), presence(d, now()));
-                if let Some(status) = notifications(d) {
-                    detail.push_str(" · ");
-                    detail.push_str(&status);
-                }
+                let detail = description(d);
                 let actions = device_actions(k, d, push, ready);
                 list.push_child(line(&d.name, &detail, actions));
             }
             add(list);
         }
-        col().pt(m.space_12()).child(card(layout, &label, body))
+        col().pt(m.space_10()).child(card(k, &label, body))
     }
     fn pair_code(&self, k: &Kit, ready: bool) -> El {
         let m = k.ext::<Metrics>();
@@ -213,12 +212,16 @@ impl S {
         let side = m.qr_size();
         let code = pixels.as_ref().map_or_else(
             || text(tr!("The pairing code is too long to show.")).color(k.c.danger.fg),
-            |p| {
+            |(pixels, n)| {
+                let width = n * (side / n).floor();
+                let image = row().size(width, width).pixels(pixels);
                 row()
                     .role("img")
                     .label(tr!("Pairing code"))
                     .size(side, side)
-                    .pixels(p)
+                    .center()
+                    .fill(muxy_ui_next::theme::art::WHITE)
+                    .child(image)
             },
         );
         let hint = tr!(
@@ -234,7 +237,10 @@ impl S {
             .gap(m.space_10())
             .children([
                 code,
-                text(hint).wrap().font(m.help()).color(k.c.text_muted),
+                text(hint)
+                    .wrap()
+                    .font(m.popover_text(k.ty.body))
+                    .color(k.c.text_muted),
                 buttons,
             ])
     }
@@ -340,23 +346,25 @@ fn now() -> u64 {
         .as_secs()
 }
 
-fn kind(kind: DeviceKind) -> std::borrow::Cow<'static, str> {
-    match kind {
-        DeviceKind::Computer => tr!("Desktop"),
-        DeviceKind::Phone | DeviceKind::Unrecognized(_) => tr!("Phone"),
-    }
+fn description(d: &PairedDevice) -> String {
+    let kind = if d.kind == DeviceKind::Computer {
+        tr!("Desktop")
+    } else {
+        tr!("Phone")
+    };
+    let status = match d.push {
+        Some(PushStatus::Active) => Some(tr!("Notifications on")),
+        Some(PushStatus::Pending) => Some(tr!("Notifications pending")),
+        Some(PushStatus::Refused) => Some(tr!("Notifications refused")),
+        Some(PushStatus::Disabled) => Some(tr!("Notifications paused")),
+        _ => None,
+    };
+    [Some(kind), Some(presence(d, now())), status]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
-
-fn notifications(device: &PairedDevice) -> Option<std::borrow::Cow<'static, str>> {
-    Some(match device.push? {
-        PushStatus::Active => tr!("Notifications on"),
-        PushStatus::Pending => tr!("Notifications pending"),
-        PushStatus::Refused => tr!("Notifications refused"),
-        PushStatus::Disabled => tr!("Notifications paused"),
-        PushStatus::Unrecognized(_) => return None,
-    })
-}
-
 fn presence(device: &PairedDevice, now: u64) -> std::borrow::Cow<'static, str> {
     if device.connected {
         return tr!("Connected");

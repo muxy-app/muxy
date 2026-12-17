@@ -66,12 +66,12 @@ fn a_new_download_keeps_the_schedule_and_rechecks_idle_before_install() {
     assert!(sent!(h, Work::PrepareUpdate { mode: WhenIdle, .. }));
     h.local(Update::PreparedForInstall(Ok(None)));
     assert!(h.desktop.model.updates.scheduled);
-    review(&mut h, Answer::Update(0, false));
-    assert!(!h.desktop.model.updates.scheduled);
     review(&mut h, Answer::Update(2, false));
+    assert!(!h.desktop.model.updates.scheduled);
+    review(&mut h, Answer::Update(1, false));
     h.answer(Answer::Cancel);
     assert!(!sent!(h, Work::Flush));
-    review(&mut h, Answer::Update(2, false));
+    review(&mut h, Answer::Update(1, false));
     h.answer(Answer::Confirm);
     h.local(Update::Flushed);
     assert!(sent!(
@@ -81,4 +81,22 @@ fn a_new_download_keeps_the_schedule_and_rechecks_idle_before_install() {
             ..
         }
     ));
+}
+#[test]
+fn only_an_announced_upgrade_reconnects_unless_stopped() {
+    for (notify, stop) in [(true, true), (false, false), (true, false)] {
+        let (state, pane) = terminal();
+        let mut h = ready(state, &[42]);
+        h.take_work(LOCAL);
+        if stop {
+            h.send(Msg::Server(ServerCmd::Stop(LOCAL)));
+        }
+        if notify {
+            h.event(LOCAL, ClientEvent::ServerRestarting);
+            h.session(viewport(pane));
+            assert!(!sent!(h, Work::Attach { .. }));
+        }
+        h.event(LOCAL, ClientEvent::Disconnected);
+        assert_eq!(sent!(h, Work::ReconnectAfterUpdate(_)), notify && !stop);
+    }
 }

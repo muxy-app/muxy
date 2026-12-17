@@ -83,34 +83,39 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .gap(m.space_8())
         .shrink();
     if let Some((label, detail, action)) = s.update_status() {
-        let tone = if s.updates.error.is_some() {
-            Status::Warning
-        } else {
-            Status::Accent
-        };
+        let tone = s
+            .updates
+            .error
+            .as_ref()
+            .map_or(Status::Accent, |_| Status::Warning);
         let trigger = chip(k, &label)
             .gap(m.space_6())
             .child(tone.dot(k, cx))
             .child(Text::Button.truncated(k, &*label).color(k.c.text_muted))
             .on_press(|d: &mut Desktop| d.model.updates.open = !d.model.updates.open);
-        let title = tr!("Muxy updates");
-        let popup = s.updates.open.then(|| Popover {
-            name: &title,
-            placement: Placement::TopEnd,
-            width: Some(m.server_width()),
-            boundary: None,
-            body: update_body(s, k, cx.window_height(), &label, &detail, action),
-        });
+        let open = s.updates.open;
         right.push_child(divider(k));
-        right.push_child(stack.popover("beta-update-status", trigger, popup, close_updates));
+        right.push_child(
+            trigger
+                .key("beta-update-status")
+                .expanded(open)
+                .has_popup(rune::HasPopup::Dialog)
+                .on_unmount(close_updates),
+        );
+        if open {
+            let popup = Popover {
+                name: &tr!("Muxy updates"),
+                placement: Placement::TopEnd,
+                width: Some(m.server_width()),
+                boundary: None,
+                body: update_body(s, k, cx.window_height(), &label, &detail, action),
+            };
+            stack.anchored_popover("status-right", popup, close_updates);
+        }
     }
     if let Some(label) = s.exit_label() {
-        right.push_child(
-            Text::Caption
-                .truncated(k, label)
-                .color(k.c.text_muted)
-                .shrink(),
-        );
+        let caption = Text::Caption.truncated(k, label);
+        right.push_child(caption.color(k.c.text_muted).shrink());
     }
     let global = s.proxy.as_ref().is_some_and(|p| p.global);
     let proxy = if global {
@@ -539,37 +544,39 @@ fn update_body(
 ) -> El {
     let m = k.ext::<Metrics>();
     let app = env!("CARGO_PKG_VERSION");
-    let line = |v: &str, c| {
-        rune::text(v)
-            .wrap()
-            .font(m.popover_text(k.ty.body))
-            .color(c)
-    };
-    let version = |name: &str, v: &str, target: &str| {
-        let v = if muxy_core::release::is_newer(target, v) {
+    let font = m.popover_text(k.ty.body);
+    let line = |v: &str, c| rune::text(v).wrap().font(font).color(c);
+    let version = |v: &str, target: &str| {
+        let text = if muxy_core::release::is_newer(target, v) {
             format!("{v} → {target}")
         } else {
             v.into()
         };
-        row().children([line(name, k.c.text_muted).grow(1.), line(&v, k.c.text_base)])
+        line(&text, k.c.text_muted).font(m.popover_text(k.caption()))
     };
+    let column = || rune::col().gap(m.space_8());
+    let titles = column().children([
+        line(&tr!("App"), k.c.text_base),
+        line(&tr!("Server"), k.c.text_base),
+    ]);
     let server = s.server_version(ServerId::local());
     let button = |v| Button::new(ButtonKind::Secondary, v).build(k);
     let close = button(tr!("Close"))
         .key("close-updates")
         .on_press(close_updates);
+    let versions = column().children([
+        version(app, s.updates.version().unwrap_or(app)),
+        version(server.unwrap_or(&tr!("Not connected")), app),
+    ]);
+    let ink = if s.updates.error.is_some() {
+        k.c.warning.icon
+    } else {
+        k.c.text_muted
+    };
     let body = Popover::body(k).children([
-        version(&tr!("App"), app, s.updates.version().unwrap_or(app)),
-        version(&tr!("Server"), server.unwrap_or(&tr!("Not connected")), app),
-        line(label, k.c.text_base),
-        line(
-            detail,
-            if s.updates.error.is_some() {
-                k.c.warning.icon
-            } else {
-                k.c.text_muted
-            },
-        ),
+        row().gap(m.space_16()).children([titles, versions]),
+        line(label, k.c.text_base).font(Metrics::semibold(font)),
+        line(detail, ink).mr(m.space_8()),
     ]);
     let panel = Popover::above_status(k, height)
         .child(Popover::header(k, &tr!("Muxy updates")).child(close))

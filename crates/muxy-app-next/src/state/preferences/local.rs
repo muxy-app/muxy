@@ -12,6 +12,7 @@ use muxy_desktop_core::boot::{Update, Work};
 use muxy_protocol::{RemoteAccessState, ServerSettingsDoc};
 use muxy_ui_next::{Icon, card};
 pub(super) const LOCAL: ServerId = ServerId::local();
+type Link = (String, u64, Option<(rune::Pixels, f32)>);
 const MIB: u64 = 1024 * 1024;
 
 #[derive(Default)]
@@ -21,7 +22,7 @@ pub(in crate::state) struct Local {
     pub shown: bool,
     pub copying: bool,
     pub copied: bool,
-    pub link: Option<(String, u64, Option<rune::Pixels>)>,
+    pub link: Option<Link>,
     pub busy: Option<Key>,
     pending: std::collections::VecDeque<(Key, String)>,
 }

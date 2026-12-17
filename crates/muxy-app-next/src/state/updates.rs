@@ -15,8 +15,7 @@ use muxy_ui_next::{ButtonKind, Dialog, DialogButton};
 use std::{path::PathBuf, time::Duration};
 
 const LOCAL: ServerId = ServerId::local();
-use super::messages::change;
-use super::messages::job;
+use super::messages::{change, job};
 enum Phase {
     Checking,
     Downloading,
@@ -161,6 +160,7 @@ impl S {
         self.updates.open = false;
     }
     fn review(&mut self, win: Win, out: &mut Effects) {
+        self.updates.retry = None;
         let u = &self.updates;
         let local = &self.servers[&LOCAL];
         let (Some(v), Some(info)) = (u.ready.as_ref(), local.info.as_ref()) else {
@@ -179,47 +179,36 @@ impl S {
         let title = tr!("Muxy Update");
         let later = tr!("Not Now");
         let mut d = if u.scheduled {
+            let msg = tr!(
+                "Muxy %@ will install and restart the app when all terminal sessions end. Currently %lld sessions are running, including idle shells and detached sessions.",
+                version,
+                u.sessions
+            );
             Dialog::confirm(
                 title,
-                tr!(
-                    "Muxy %@ will install and restart the app when all terminal sessions end. Currently %lld sessions are running, including idle shells and detached sessions.",
-                    version,
-                    u.sessions
-                ),
-                tr!("Cancel Scheduled Update"),
+                msg,
                 tr!("Keep Waiting"),
+                tr!("Cancel Scheduled Update"),
             )
         } else if v.compatible_with(info) {
-            let mut d = Dialog::confirm(
-                title,
-                tr!(
-                    "Install Muxy %@ and restart the app? Running terminals will continue, and the server will update when all terminal sessions end. Restarting the server now ends all terminal sessions on this computer, including sessions used by other clients.",
-                    version
-                ),
-                tr!("Update and Restart App"),
-                later,
+            let msg = tr!(
+                "Install Muxy %@ and restart the app? Running terminals will continue, and the server will update when all terminal sessions end. Restarting the server now ends all terminal sessions on this computer, including sessions used by other clients.",
+                version
             );
+            let mut d = Dialog::confirm(title, msg, tr!("Update and Restart App"), later);
             d.checkbox = Some(tr!("Also restart the server").into());
             d
         } else {
-            Dialog::confirm(
-                title,
-                tr!(
-                    "Muxy %@ requires a server restart. You can update automatically when all terminal sessions end, or end them now. Terminal panes will close. App-only panes and settings will remain.",
-                    version
-                ),
-                tr!("Update When Sessions End"),
-                later,
-            )
+            let msg = tr!(
+                "Muxy %@ requires a server restart. You can update automatically when all terminal sessions end, or end them now. Terminal panes will close. App-only panes and settings will remain.",
+                version
+            );
+            Dialog::confirm(title, msg, tr!("Update When Sessions End"), later)
         };
-        if u.scheduled {
-            d.default = 1;
-        }
         if d.checkbox.is_none() {
-            d.buttons.push(DialogButton::new(
-                ButtonKind::Danger,
-                tr!("Update and End Sessions…"),
-            ));
+            let end = DialogButton::new(ButtonKind::Secondary, tr!("Update and End Sessions…"));
+            d.buttons.insert(1, end);
+            d.cancel = Some(if u.scheduled { 0 } else { 2 });
         }
         self.ask(
             win,
@@ -243,7 +232,7 @@ impl S {
         if u.phase.is_some() || epoch != local.epoch(LOCAL) || version != v.version {
             return;
         }
-        if index == 2 {
+        if index == 1 {
             let message = tr!(
                 "All terminal processes on this computer will end, including sessions used by other clients. Terminal panes will close. App-only panes and settings will remain."
             );
@@ -262,14 +251,12 @@ impl S {
                 })
                 .dispatch(),
             );
-        } else if index == 0 {
-            if checked {
-                self.begin_update(EndSessions, out);
-            } else if u.scheduled || !v.compatible_with(info) {
-                self.schedule(!u.scheduled, out);
-            } else {
-                self.begin_update(Preserve, out);
-            }
+        } else if checked {
+            self.begin_update(EndSessions, out);
+        } else if u.scheduled || !v.compatible_with(info) {
+            self.schedule(!u.scheduled, out);
+        } else {
+            self.begin_update(Preserve, out);
         }
     }
     fn schedule(&mut self, on: bool, out: &mut Effects) {
@@ -473,7 +460,11 @@ impl S {
         } else if !self.servers[&LOCAL].ready() {
             self.connect(LOCAL, Work::Connect, out);
         } else if self.updates.ready.is_some() {
-            self.review(Win::Main, out);
+            if !self.updates.scheduled && self.updates.installation.is_some() {
+                self.check_updates(Some(Win::Main), out);
+            } else {
+                self.review(Win::Main, out);
+            }
         } else if self.server_pending() {
             self.ask(Win::Main, Prompt::Server(LOCAL, true));
         }
