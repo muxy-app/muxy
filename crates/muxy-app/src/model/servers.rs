@@ -91,22 +91,7 @@ pub(crate) struct Servers {
     remotes: BTreeMap<ServerId, Runtime>,
 }
 
-pub(super) fn ssh_target(
-    entry: &ServerEntry,
-    proxy: Option<&muxy_client::ProxyCommand>,
-) -> std::io::Result<SshTarget> {
-    if let Some(command) = &entry.ssh_command {
-        return SshTarget::custom_command(command);
-    }
-    let mut target = SshTarget::new(&entry.ssh)?;
-    if let Some(identity) = &entry.identity_file {
-        target = target.with_identity(identity);
-    }
-    if let Some(proxy) = proxy {
-        target = target.with_proxy(proxy.clone());
-    }
-    Ok(target)
-}
+pub(super) use muxy_desktop_core::remote_servers::ssh_target;
 
 impl Servers {
     pub(super) fn new(

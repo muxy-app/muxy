@@ -23,6 +23,7 @@ pub mod profiler;
 pub mod project_icon;
 pub mod proxy;
 pub mod remote_install;
+pub mod remote_servers;
 pub mod repository_actions;
 pub mod server;
 #[cfg(any(test, feature = "test-support"))]
