@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+pub(crate) mod frame;
+
 use std::collections::VecDeque;
 
 use muxy_app_core::settings::CloseBehavior;
@@ -55,6 +58,8 @@ pub(super) struct CloseRequest {
 
 #[derive(Default)]
 pub(crate) struct WindowUi {
+    #[cfg(target_os = "macos")]
+    frame: frame::Frame,
     pub(crate) screen: [f32; 4],
     pub(crate) zones: std::collections::HashMap<crate::view::move_drag::Zone, [f32; 4]>,
     pub(crate) previous_tab: Option<TabId>,

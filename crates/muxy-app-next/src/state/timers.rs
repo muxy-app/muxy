@@ -9,6 +9,8 @@ const WAKE: WakeKey = WakeKey::new(1);
 pub(crate) enum TimerKey {
     #[cfg(unix)]
     Quick,
+    #[cfg(target_os = "macos")]
+    Frame(super::Win),
     Draft,
     Delivery,
     Market,

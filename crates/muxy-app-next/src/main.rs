@@ -145,7 +145,7 @@ fn app(
         })
         .on_quit(desktop::on_quit);
     #[cfg(target_os = "macos")]
-    let app = app.modifier_keys();
+    let app = state::window::frame::watch(app.modifier_keys());
     let mut app = muxy_ui_next::in_window_popup_menus(app, |d, request, tx| {
         d.model
             .windows

@@ -174,9 +174,6 @@ pub(crate) fn poll(d: &mut Desktop, seconds: f64, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn on_placement(d: &mut Desktop, placement: WindowPlacement, tx: &mut Tx) -> bool {
-    if placement.minimized || placement.full_screen || placement.maximized {
-        return false;
-    }
     let (x, y) = placement.logical_position();
     let (width, height) = placement.logical_content_size();
     let bounds = WindowBounds {
@@ -185,11 +182,13 @@ pub(crate) fn on_placement(d: &mut Desktop, placement: WindowPlacement, tx: &mut
         width: f64::from(width),
         height: f64::from(height),
     };
-    effects::dispatch(
-        d,
-        Msg::Window(Win::key(tx.window_key()), WindowCmd::Bounds(bounds)),
-        tx,
-    )
+    let win = Win::key(tx.window_key());
+    #[cfg(target_os = "macos")]
+    crate::state::window::frame::observe(d, win, placement, bounds, tx);
+    if placement.minimized || placement.full_screen || placement.maximized {
+        return false;
+    }
+    effects::dispatch(d, Msg::Window(win, WindowCmd::Bounds(bounds)), tx)
 }
 
 pub(crate) fn on_focus(d: &mut Desktop, active: bool, tx: &mut Tx) {

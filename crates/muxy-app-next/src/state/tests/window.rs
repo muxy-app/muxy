@@ -307,3 +307,82 @@ fn queued_confirmations_coalesce_and_cancel_without_answering_the_next_question(
         .collect::<Vec<_>>();
     assert_eq!(sent, [false]);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn display_changes_recover_the_settled_frame_only_when_it_fits_again() {
+    use crate::{desktop::on_placement, state::window::frame::changed};
+    let mut h = Harness::new(stub_boot(empty()));
+    let mut tx = rune::Tx::default();
+    let external = rune::WindowPlacement {
+        position: (-2100, 100),
+        content_size: (1800, 1200),
+        scale: 2.,
+        ..Default::default()
+    };
+    let internal = rune::WindowPlacement {
+        position: (0, 100),
+        ..external
+    };
+    let main = [0., 0., 1440., 900.];
+    let both = [main, [-1200., 0., 1200., 800.]];
+    let wait = Duration::from_secs(1);
+    on_placement(&mut h.desktop, external, &mut tx);
+    h.advance(wait);
+    let original = h.saved().window().bounds;
+    on_placement(&mut h.desktop, internal, &mut tx);
+    changed(&mut h.desktop, &[main], &mut tx);
+    h.advance(wait);
+    assert_ne!(h.state().window().bounds, original);
+    changed(&mut h.desktop, &both, &mut tx);
+    h.advance(wait / 2);
+    changed(&mut h.desktop, &both, &mut tx);
+    h.advance(wait / 2);
+    assert_ne!(h.state().window().bounds, original);
+    h.advance(wait);
+    assert_eq!(h.state().window().bounds, original);
+    h.advance(wait);
+    assert_eq!(h.saved().window().bounds, original);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn full_screen_exit_recovers_a_programmatic_resize_without_overriding_later_moves() {
+    use crate::desktop::on_placement;
+    let mut h = Harness::new(stub_boot(empty()));
+    let mut tx = rune::Tx::default();
+    let launch = rune::WindowPlacement {
+        position: (30, 50),
+        content_size: (800, 500),
+        display: Some(((0, 0), (1440, 900))),
+        scale: 1.,
+        ..Default::default()
+    };
+    let wait = Duration::from_secs(1);
+    on_placement(&mut h.desktop, launch, &mut tx);
+    on_placement(
+        &mut h.desktop,
+        rune::WindowPlacement {
+            content_size: (980, 640),
+            ..launch
+        },
+        &mut tx,
+    );
+    h.advance(wait);
+    let resized = h.state().window().bounds;
+    on_placement(
+        &mut h.desktop,
+        rune::WindowPlacement {
+            full_screen: true,
+            ..launch
+        },
+        &mut tx,
+    );
+    h.advance(wait);
+    on_placement(&mut h.desktop, launch, &mut tx);
+    h.advance(wait);
+    assert_eq!(h.state().window().bounds, resized);
+    on_placement(&mut h.desktop, launch, &mut tx);
+    h.advance(wait);
+    assert_ne!(h.state().window().bounds, resized);
+}

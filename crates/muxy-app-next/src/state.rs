@@ -430,6 +430,8 @@ fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
         TimerKey::Thumb(id) => s.hide_bar(id, out),
         TimerKey::Cursor => s.blink_cursor(out),
         TimerKey::Bell(id) => s.expire_bell(id, out),
+        #[cfg(target_os = "macos")]
+        TimerKey::Frame(win) => window::frame::settle(s, win, out),
         TimerKey::Save => out.push(Effect::save()),
         TimerKey::Diagnostics => {
             out.push(Effect::Trace(Snapshot {
