@@ -414,7 +414,7 @@ fn extension_cli_round_trip() {
     let dir = h.rt.state.runner.state_path.with_file_name("source");
     std::fs::create_dir(&dir).expect("extension fixture");
     let file = dir.join("package.json");
-    std::fs::write(&file, r#"{"name":"hello","version":"1.0.0","muxy":{}}"#)
+    std::fs::write(&file, r#"{"name":"hello","version":"1.0.0","muxy":{"events":["settings.changed"],"commands":[{"id":"ping","title":"Ping"}]}}"#)
         .expect("extension fixture");
     let mut run = |args: &[&str]| {
         let mut cmd = std::process::Command::new(
@@ -447,6 +447,10 @@ fn extension_cli_round_trip() {
     run(&["enable", "hello"]);
     run(&["reload", "hello"]);
     assert!(run(&["status", "hello"]).contains("enabled"));
+    run(&["run", "hello", "ping"]);
+    run(&["emit", "hello", "settings.changed", r#"{"key":"hi"}"#]);
+    #[cfg(not(windows))]
+    assert_eq!(run(&["pages", "hello", "--json"]).trim(), "[]");
     run(&["logs", "hello", "--lines", "1"]);
     run(&["disable", "hello"]);
     run(&["unload", "hello"]);
@@ -786,4 +790,46 @@ fn extension_close_veto_ignores_other_pages_and_stale_answers() {
     assert_eq!(invoke_page(s, ids[0], resolve, veto)["ok"], false);
     s.resolve_close(next, false, &mut out);
     assert!(!s.host.views.contains_key(&ids[0]) && s.host.views.contains_key(&ids[1]));
+}
+
+#[test]
+#[cfg(not(windows))]
+fn extension_exec_requires_valid_arguments_and_the_same_connection() {
+    use crate::state::{Msg, Win, messages::Answer, update};
+    let mut h = running_extension("muxy.panels.open('note');");
+    wait_extension(&mut h, |s| !s.host.views.is_empty());
+    let s = &mut h.rt.state.model;
+    let page = *s.host.views.keys().next().expect("panel");
+    for args in [
+        json!({"argv":[]}),
+        json!({"argv":["x"],"shell":"x"}),
+        json!({"argv":["x\0y"]}),
+    ] {
+        assert_eq!(invoke_page(s, page, "exec", args)["ok"], false);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    s.invoke(
+        Some(page),
+        None,
+        r#"{"verb":"exec","args":{"argv":["echo","yes"]}}"#,
+        Box::new(move |result| {
+            tx.send(result).expect("reply");
+        }),
+        &mut vec![],
+    );
+    assert!(rx.try_recv().is_err());
+    let prompt = s.windows[&Win::Main]
+        .prompts
+        .iter()
+        .next()
+        .expect("prompt")
+        .0;
+    s.servers.get_mut(&LOCAL).expect("server").generation += 1;
+    let effects = update(s, Msg::Answer(Win::Main, prompt, Answer::Confirm));
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, crate::state::Effect::Files(..)))
+    );
+    assert!(rx.try_recv().expect("answer").contains("expired"));
 }

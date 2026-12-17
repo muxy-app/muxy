@@ -40,7 +40,7 @@ pub(crate) struct Host {
         (muxy_ui_next::Icon, Option<rune::Pixels>),
     >,
     pub(crate) generations: std::collections::HashMap<String, u64>,
-    jobs: std::collections::HashMap<JobKey, (super::Epoch, u64)>,
+    jobs: std::collections::HashMap<JobKey, runtime::Job>,
     last: std::collections::BTreeMap<String, Value>,
     modals: std::collections::HashMap<muxy_app_core::PaneId, runtime::Modal>,
     waiting:

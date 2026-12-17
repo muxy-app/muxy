@@ -1,7 +1,7 @@
 use super::{
     Answer, Dialog, Effect, Effects, Extension, Prompt, ResultView, S, Value, Win, job, json, tr,
 };
-use crate::state::{TimerKey, messages::change, window::DialogId};
+use crate::state::{Epoch, TimerKey, messages::change, window::DialogId};
 use muxy_app_core::{
     PaneId, ProjectId,
     extensions::{self, Choice, Consent, Request, api},
@@ -27,6 +27,8 @@ pub(super) struct Invocation {
     page: Option<PaneId>,
     script: Option<u64>,
     project: Option<ProjectId>,
+    epoch: Option<Epoch>,
+    generation: u64,
     verb: String,
     args: Value,
     reply: Reply,
@@ -41,6 +43,13 @@ impl Invocation {
     }
     fn live(&self, s: &S) -> bool {
         s.extensions.enabled(&self.owner).is_some()
+            && self.generation
+                == s.host
+                    .generations
+                    .get(&self.owner)
+                    .copied()
+                    .unwrap_or_default()
+            && self.epoch == project_epoch(s, self.project)
             && self
                 .script
                 .is_none_or(|id| s.host.scripts.contains_key(&id))
@@ -212,6 +221,11 @@ impl S {
         });
         let body: Value = serde_json::from_str(json).unwrap_or_default();
         let mut call = Invocation {
+            generation: owner
+                .and_then(|id| self.host.generations.get(id))
+                .copied()
+                .unwrap_or_default(),
+            epoch: None,
             owner: owner.cloned().unwrap_or_default(),
             page,
             script,
@@ -248,6 +262,7 @@ impl S {
                 return call.respond(Err("unknown project".into()));
             }
         }
+        call.epoch = project_epoch(self, call.project);
         let location = call
             .project
             .and_then(|id| self.state.project(id))
@@ -529,6 +544,8 @@ impl S {
         payload: &Value,
         out: &mut Effects,
     ) -> Result<(), String> {
+        #[cfg(windows)]
+        let _ = out;
         let ext = self.extensions.enabled(owner).ok_or("extension disabled")?;
         if !ext.allows_event(event) && !extensions::local_event(event) {
             return Err("undeclared event".into());
@@ -795,7 +812,34 @@ impl S {
             p.reply = Some(c);
         }
     }
+    fn cancel_expired_jobs(&mut self, out: &mut Effects) {
+        let expired: Vec<_> = self
+            .host
+            .jobs
+            .iter()
+            .filter(|(key, job)| {
+                self.host
+                    .generations
+                    .get(&job.owner)
+                    .copied()
+                    .unwrap_or_default()
+                    != job.generation
+                    || key
+                        .0
+                        .is_some_and(|p| self.extension_descriptor(p).is_none())
+                    || key.1.is_some_and(|id| !self.host.scripts.contains_key(&id))
+                    || project_epoch(self, Some(job.project)) != Some(job.epoch)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in expired {
+            if let Some(mut job) = self.host.jobs.remove(&key) {
+                job.cancel(out);
+            }
+        }
+    }
     pub(in crate::state) fn extension_events(&mut self, out: &mut Effects) {
+        self.cancel_expired_jobs(out);
         if self.host.waiting.is_empty()
             && self.host.modals.is_empty()
             && self.extensions.active().next().is_none()
@@ -884,45 +928,92 @@ impl S {
         };
         let epoch = server.epoch(project.server_id);
         let id = call.args["id"].as_str().unwrap_or_default().to_owned();
-        let key = (call.page, call.script, id.clone());
+        let asynchronous = call.verb == "exec.start";
+        let key = (
+            call.page,
+            call.script,
+            if call.verb == "exec" {
+                format!("sync:{}", self.host.next + 1)
+            } else {
+                id.clone()
+            },
+        );
         if call.verb == "exec.cancel" {
-            if let Some((epoch, job)) = self.host.jobs.remove(&key) {
-                out.push(Effect::Files(
-                    epoch,
-                    Box::new(move |client| {
-                        if let Ok(c) = client {
-                            let _ = c.cancel_exec(job);
-                        }
-                        None
-                    }),
-                ));
+            if let Some(job) = self.host.jobs.get_mut(&key) {
+                job.cancel(out);
             }
             return call.respond(Ok(Value::Null));
+        }
+        if self.host.jobs.contains_key(&key) {
+            return call.respond(Err("command already running".into()));
         }
         self.host.next += 1;
         let request = match exec_request(&call, self.host.next) {
             Ok(r) => r,
             Err(e) => return call.respond(Err(e)),
         };
-        let asynchronous = call.verb == "exec.start";
-        let job = request.job;
-        let mut callback = Some(call);
-        if asynchronous {
-            self.host.jobs.insert(key.clone(), (epoch, job));
-            if let Some(c) = callback.take() {
-                c.respond(Ok(Value::Null));
-            }
-        }
+        let number = request.job;
+        self.host.jobs.insert(
+            key.clone(),
+            Job {
+                epoch,
+                number,
+                project: project.id,
+                owner: call.owner.clone(),
+                generation: call.generation,
+                cancelled: false,
+            },
+        );
+        let callback = if asynchronous {
+            call.respond(Ok(Value::Null));
+            None
+        } else {
+            Some(call)
+        };
         out.push(Effect::Files(epoch,Box::new(move|client|{
             let result=client.and_then(|c|c.exec(request).map_err(|e|e.to_string())).map(|r|json!({"stdout":r.stdout,"stderr":r.stderr,"exitCode":r.exit_code,"timedOut":r.timed_out,"truncated":r.truncated}));
             Some(change(move|s,out|{
+                let Some(job)=s.host.jobs.get(&key).filter(|job|job.number==number) else{return};
+                let cancelled=job.cancelled;
+                s.host.jobs.remove(&key);
                 if let Some(c)=callback{c.finish(s,result);return;}
-                let reply=if s.host.jobs.remove(&key).is_none(){json!({"ok":false,"cancelled":true,"error":"cancelled"})}else{match result{Ok(v)=>json!({"ok":true,"value":v}),Err(e)=>json!({"ok":false,"error":e})}};
+                let reply=if cancelled{json!({"ok":false,"cancelled":true,"error":"cancelled"})}else{match result{Ok(v)=>json!({"ok":true,"value":v}),Err(e)=>json!({"ok":false,"error":e})}};
                 let js=format!("globalThis.__muxyResolveExec?.({}, {reply})",json!(id));
                 if let Some(run)=key.1.and_then(|script|s.host.scripts.get(&script)){run.script.evaluate(js);}
                 else if let Some(page)=key.0{evaluate(page,js,out);}
             }))
         })));
+    }
+}
+
+fn project_epoch(s: &S, project: Option<ProjectId>) -> Option<Epoch> {
+    let id = s.state.project(project?)?.server_id;
+    Some(s.servers.get(&id)?.epoch(id))
+}
+
+pub(super) struct Job {
+    epoch: Epoch,
+    number: u64,
+    owner: String,
+    generation: u64,
+    project: ProjectId,
+    cancelled: bool,
+}
+impl Job {
+    fn cancel(&mut self, out: &mut Effects) {
+        if !self.cancelled {
+            self.cancelled = true;
+            let number = self.number;
+            out.push(Effect::Files(
+                self.epoch,
+                Box::new(move |client| {
+                    if let Ok(c) = client {
+                        let _ = c.cancel_exec(number);
+                    }
+                    None
+                }),
+            ));
+        }
     }
 }
 
