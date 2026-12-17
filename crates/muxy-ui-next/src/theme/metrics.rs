@@ -93,6 +93,7 @@ impl Metrics {
         agents_max = 260.0;
         space_14 = 14.0;
         space_15 = 15.0;
+        qr_size = 196.0;
         tour_width = 900.0;
         tour_height = 580.0;
         space_16 = 16.0;

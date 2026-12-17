@@ -248,6 +248,9 @@ impl S {
         let failure = server.error.take();
         server.activity = super::activity::Activity::default();
         server.read_activity(id, out);
+        if id.is_local() {
+            self.read_phone(out);
+        }
         if id.is_local() && self.state.settings_tab().is_some() {
             self.preference("server", String::new(), out);
         }
@@ -315,6 +318,7 @@ impl S {
         let identifying = id.is_local() && !server.disconnected() && !server.catalog.identified;
         if id.is_local() {
             self.local_settings = super::preferences::Local::default();
+            self.phone.disconnected();
         }
         server.connection = ConnectionState::Disconnected;
         server.discarding.clear();

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Action, Effect, Effects, El, Icon, Kit, Metrics, Msg, Primary, S, Secondary, State, button,
+    col, row, send, steps, text, tr,
+};
 use muxy_desktop_core::extensions::marketplace::{self, ExtensionDetails};
 use steps::{confirmation, note};
 
@@ -22,7 +25,7 @@ enum Phase {
     Installing,
     Error(String),
 }
-use Phase::*;
+use Phase::{Error, Installing, Loading, Queued, Ready};
 
 pub(crate) enum Reply {
     Details(u64, usize, Box<Result<ExtensionDetails, String>>),
@@ -149,7 +152,6 @@ impl S {
                 }) {
                     Ok(()) => {
                         self.items = crate::view::rail::items(&self.extensions);
-
                         Ready
                     }
                     Err(e) => {
@@ -215,23 +217,7 @@ impl S {
                     tr!("Stage, commit, and manage pull requests in a Source Control panel."),
                 )
             };
-            let control = if self.extensions.enabled(o.name).is_some() {
-                confirmation(k, tr!("Enabled"))
-            } else {
-                match o.state {
-                    Loading => note(k, tr!("Loading…")),
-                    Queued => note(k, tr!("Waiting…")),
-                    Installing => note(k, tr!("Installing…")),
-                    _ => muxy_ui_next::checkbox(
-                        k,
-                        tr!("Install %@", title.as_ref()),
-                        o.selected,
-                        State::Rest,
-                    )
-                    .key(format!("onboarding-offer-{}", o.name))
-                    .on_press(send(Action::Toggle(i))),
-                }
-            };
+            let control = self.offer_control(k, i, &title);
             let mut card = col()
                 .gap(m.space_6())
                 .px(m.space_12())
@@ -305,5 +291,20 @@ impl S {
                 "Commands and file or Git changes ask for permission when used."
             )))
             .child(actions)
+    }
+    fn offer_control(&self, k: &Kit, i: usize, title: &str) -> El {
+        let o = &self.offers.list[i];
+        if self.extensions.enabled(o.name).is_some() {
+            confirmation(k, tr!("Enabled"))
+        } else {
+            match o.state {
+                Loading => note(k, tr!("Loading…")),
+                Queued => note(k, tr!("Waiting…")),
+                Installing => note(k, tr!("Installing…")),
+                _ => muxy_ui_next::checkbox(k, tr!("Install %@", title), o.selected, State::Rest)
+                    .key(format!("onboarding-offer-{}", o.name))
+                    .on_press(send(Action::Toggle(i))),
+            }
+        }
     }
 }

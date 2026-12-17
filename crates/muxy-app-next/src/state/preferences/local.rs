@@ -26,6 +26,8 @@ impl Local {
     pub(super) fn work(&self, id: Key, v: &str) -> Result<Work, String> {
         match id {
             "server" => return Ok(Work::ReadServerSettings),
+            "clients-start" => return Ok(Work::StartPairing),
+            "clients-cancel" => return Ok(Work::CancelPairing),
             "clients" => return Ok(Work::ReadRemoteAccess),
 
             "clients-access" | "clients-port" => {
@@ -113,12 +115,15 @@ impl S {
     }
     pub(in crate::state) fn local_result(&mut self, update: Update, out: &mut Effects) {
         let s = &mut self.local_settings;
+        let mut code = None;
         let result = match update {
+            Update::Pairing(r) => r.map(|v| code = Some(v)),
             Update::ServerSettings(r) => r.map(|v| s.doc = Some(v)),
             Update::RemoteAccess(r) => r.map(|v| s.clients = Some(v)),
             _ => return,
         };
         let Some(id) = s.busy.take() else { return };
+        let error = result.as_ref().err().map(ToString::to_string);
         let f = &mut self.preferences;
         f.errors.remove(id);
         if let Err(e) = result {
@@ -128,6 +133,11 @@ impl S {
             f.edits.remove(id);
         }
         self.advance_local(out);
+        if let Some(offer) = code {
+            self.phone_code(&offer, out);
+        } else if id.starts_with("clients") {
+            self.phone_updated(error, out);
+        }
     }
     pub(super) fn server_control(&self, id: Key) -> Option<Control> {
         let d = self.local_settings.doc.as_ref()?;

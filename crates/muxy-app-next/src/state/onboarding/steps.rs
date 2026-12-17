@@ -1,184 +1,92 @@
-use super::*;
+use super::{
+    Action, Agents, Composer, El, Extensions, Icon, Kit, Metrics, Mobile, Projects, Remote, S,
+    Secondary, Server, Shortcuts, Step, Tour, Welcome, button, col, row, text, theme, tr,
+};
 use muxy_core::shortcuts::ShortcutId as Id;
 use std::borrow::Cow;
 type Label = Cow<'static, str>;
+
+type Point = (Icon, Label, Label);
+macro_rules! page {
+    ($title:expr, $body:expr; $($icon:ident, $name:expr, $detail:expr;)*)=>{
+        ($title,$body,vec![$((Icon::$icon,$name,$detail)),*])
+    };
+}
 impl S {
-    fn intro(&self, step: Step) -> (Label, Label) {
+    fn tour_copy(&self, step: Step) -> (Label, Label, Vec<Point>) {
         match step {
-            Welcome => (
+            Welcome => page! {
                 tr!("Welcome to Muxy"),
-                tr!(
-                    "Terminals that keep running, organized around your projects. This short tour shows you around and sets up the essentials."
-                ),
-            ),
-            Server => (
+                tr!("Terminals that keep running, organized around your projects. This short tour shows you around and sets up the essentials.");
+                Puzzle, tr!("Set up the essentials"),
+                    tr!("Add a project and the extensions most people start with.");
+                Sparkles, tr!("See what makes it different"),
+                    tr!("Background terminals, AI agents, remote servers, and your phone.");
+                Clock, tr!("About a minute"),
+                    tr!("Skip whenever you like. You can replay it from the command palette.");
+            },
+            Server => page! {
                 tr!("Your terminals live on a server"),
-                tr!(
-                    "A small background program, muxy-server, runs every terminal. This app, the muxy command, and your phone are all clients of it."
-                ),
-            ),
-            Projects => (
+                tr!("A small background program, muxy-server, runs every terminal. This app, the muxy command, and your phone are all clients of it.");
+                Restore, tr!("Quit whenever you like"),
+                    tr!("Close the window or quit the app, and your terminals keep running.");
+                Overlap, tr!("One terminal, any client"),
+                    tr!("Open the same terminal from several apps at once.");
+                Sparkles, tr!("Nothing to manage"),
+                    tr!("The server starts by itself when an app needs it.");
+            },
+            Projects => page! {
                 tr!("Everything starts with a project"),
-                tr!(
-                    "A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it."
-                ),
-            ),
-            Extensions => (
+                tr!("A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it.");
+                Palette, tr!("Make it yours"),
+                    tr!("Right-click a project to change its icon, color, or logo.");
+                GitBranch, tr!("Worktrees built in"),
+                    tr!("Press %@ to give a branch its own tabs and terminals.", self.chord(Id::NewWorktree).as_str());
+                LayoutSplit, tr!("Layouts you can share"),
+                    tr!("Keep a layout in .muxy/layouts to reopen the same workspace.");
+            },
+            Extensions => page! {
                 tr!("Add the essentials"),
-                tr!(
-                    "Most people start with these two. Find more anytime in Settings → Extensions."
-                ),
-            ),
-            Agents => (
+                tr!("Most people start with these two. Find more anytime in Settings → Extensions.");
+            },
+            Agents => page! {
                 tr!("Made for AI coding agents"),
-                tr!(
-                    "Run Claude Code, Codex, Cursor, OpenCode, and more in any terminal. Muxy sees what each one is doing, with no setup."
-                ),
-            ),
-            Composer => (
+                tr!("Run Claude Code, Codex, Cursor, OpenCode, and more in any terminal. Muxy sees what each one is doing, with no setup.");
+                Eye, tr!("Working, waiting, or done"),
+                    tr!("Tabs and projects show each agent's state, and waiting comes first.");
+                Bell, tr!("Know when you're needed"),
+                    tr!("Get a notification when an agent needs you or finishes. Click it to jump right there.");
+                Dashboard, tr!("All of them at a glance"),
+                    tr!("Press %@ for the agents panel, with every running agent in one list.", self.chord(Id::ToggleAgentsPanel).as_str());
+            },
+            Composer => page! {
                 tr!("Room to write"),
-                tr!(
-                    "Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents.",
-                    self.chord(Id::ToggleComposer).as_str()
-                ),
-            ),
-            Remote => (
+                tr!("Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents.", self.chord(Id::ToggleComposer).as_str());
+                File, tr!("Files and images"),
+                    tr!("Attach, drop, or paste them. Files go in as paths, and AI tools can read your images.");
+                Columns, tr!("Send it where it's needed"),
+                    tr!("Send to the active terminal, or to every terminal you can see in the project.");
+                Pencil, tr!("Your draft stays"),
+                    tr!("Each project keeps its own draft, even across restarts.");
+            },
+            Remote => page! {
                 tr!("Bring your servers in"),
-                tr!(
-                    "Add a computer over SSH and its projects sit beside your local ones. Its terminals keep running when you disconnect."
-                ),
-            ),
-            Mobile => (
+                tr!("Add a computer over SSH and its projects sit beside your local ones. Its terminals keep running when you disconnect.");
+                Sparkles, tr!("Little to set up"),
+                    tr!("When a server lacks Muxy, the app offers to install it there.");
+                Network, tr!("No SSH? Pair instead"),
+                    tr!("Another computer's Settings → Clients gives you a link to pair with.");
+                Tower, tr!("Find them later"),
+                    tr!("The Servers section at the bottom of the sidebar manages every server.");
+            },
+            Mobile => page! {
                 tr!("Take your terminals with you"),
-                tr!(
-                    "Watch agents, answer their questions, and type from your phone. It connects straight to your computer, with no cloud and no account."
-                ),
-            ),
-            Shortcuts => (
+                tr!("Watch agents, answer their questions, and type from your phone. It connects straight to your computer, with no cloud and no account.");
+            },
+            Shortcuts => page! {
                 tr!("A few keys to remember"),
-                tr!(
-                    "Everything else is in the command palette. Change any shortcut in Settings → Keyboard."
-                ),
-            ),
-        }
-    }
-    fn points(&self, step: Step) -> Vec<(Icon, Label, Label)> {
-        match step {
-            Welcome => vec![
-                (
-                    Icon::Puzzle,
-                    tr!("Set up the essentials"),
-                    tr!("Add a project and the extensions most people start with."),
-                ),
-                (
-                    Icon::Sparkles,
-                    tr!("See what makes it different"),
-                    tr!("Background terminals, AI agents, remote servers, and your phone."),
-                ),
-                (
-                    Icon::Clock,
-                    tr!("About a minute"),
-                    tr!("Skip whenever you like. You can replay it from the command palette."),
-                ),
-            ],
-            Server => vec![
-                (
-                    Icon::Restore,
-                    tr!("Quit whenever you like"),
-                    tr!("Close the window or quit the app, and your terminals keep running."),
-                ),
-                (
-                    Icon::Overlap,
-                    tr!("One terminal, any client"),
-                    tr!("Open the same terminal from several apps at once."),
-                ),
-                (
-                    Icon::Sparkles,
-                    tr!("Nothing to manage"),
-                    tr!("The server starts by itself when an app needs it."),
-                ),
-            ],
-            Projects => vec![
-                (
-                    Icon::Palette,
-                    tr!("Make it yours"),
-                    tr!("Right-click a project to change its icon, color, or logo."),
-                ),
-                (
-                    Icon::GitBranch,
-                    tr!("Worktrees built in"),
-                    tr!(
-                        "Press %@ to give a branch its own tabs and terminals.",
-                        self.chord(Id::NewWorktree).as_str()
-                    ),
-                ),
-                (
-                    Icon::LayoutSplit,
-                    tr!("Layouts you can share"),
-                    tr!("Keep a layout in .muxy/layouts to reopen the same workspace."),
-                ),
-            ],
-            Agents => vec![
-                (
-                    Icon::Eye,
-                    tr!("Working, waiting, or done"),
-                    tr!("Tabs and projects show each agent's state, and waiting comes first."),
-                ),
-                (
-                    Icon::Bell,
-                    tr!("Know when you're needed"),
-                    tr!(
-                        "Get a notification when an agent needs you or finishes. Click it to jump right there."
-                    ),
-                ),
-                (
-                    Icon::Dashboard,
-                    tr!("All of them at a glance"),
-                    tr!(
-                        "Press %@ for the agents panel, with every running agent in one list.",
-                        self.chord(Id::ToggleAgentsPanel).as_str()
-                    ),
-                ),
-            ],
-            Composer => vec![
-                (
-                    Icon::File,
-                    tr!("Files and images"),
-                    tr!(
-                        "Attach, drop, or paste them. Files go in as paths, and AI tools can read your images."
-                    ),
-                ),
-                (
-                    Icon::Columns,
-                    tr!("Send it where it's needed"),
-                    tr!(
-                        "Send to the active terminal, or to every terminal you can see in the project."
-                    ),
-                ),
-                (
-                    Icon::Pencil,
-                    tr!("Your draft stays"),
-                    tr!("Each project keeps its own draft, even across restarts."),
-                ),
-            ],
-            Remote => vec![
-                (
-                    Icon::Sparkles,
-                    tr!("Little to set up"),
-                    tr!("When a server lacks Muxy, the app offers to install it there."),
-                ),
-                (
-                    Icon::Network,
-                    tr!("No SSH? Pair instead"),
-                    tr!("Another computer's Settings → Clients gives you a link to pair with."),
-                ),
-                (
-                    Icon::Tower,
-                    tr!("Find them later"),
-                    tr!("The Servers section at the bottom of the sidebar manages every server."),
-                ),
-            ],
-            _ => vec![],
+                tr!("Everything else is in the command palette. Change any shortcut in Settings → Keyboard.");
+            },
         }
     }
 }
@@ -202,10 +110,10 @@ impl S {
             .join(if cfg!(target_os = "macos") { "" } else { "+" })
     }
 
-    pub(super) fn tour_body(&self, k: &Kit, tour: &Tour) -> El {
+    pub(super) fn tour_body(&self, k: &Kit, tour: &Tour, wide: bool) -> El {
         let step = tour.step;
         let m = k.ext::<Metrics>();
-        let (title, description) = self.intro(step);
+        let (title, description, items) = self.tour_copy(step);
         let mut body = col().gap(m.space_20()).child(
             col()
                 .gap(m.space_8())
@@ -257,6 +165,9 @@ impl S {
             }
             body.push_child(line);
         }
+        if step == Mobile {
+            return self.phone_body(k, body, wide);
+        }
         if step == Extensions {
             return self.offer_cards(k, body);
         }
@@ -264,7 +175,7 @@ impl S {
             return body.gap(m.space_16()).child(self.shortcuts(k));
         }
         let mut points = col().gap(m.space_16());
-        for (icon, title, detail) in self.points(step) {
+        for (icon, title, detail) in items {
             points.push_child(
                 row()
                     .gap(m.space_12())

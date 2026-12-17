@@ -117,3 +117,119 @@ fn setup_only_enables_consented_offers_and_continues_after_failure() {
     assert!(h.desktop.model.extensions.enabled("files").is_some());
     assert!(h.desktop.model.extensions.enabled("git").is_none());
 }
+
+use crate::state::onboarding::Action;
+use muxy_protocol::{
+    DeviceId, DeviceKind, ListenerStatus, PairedDevice, PairingInvite, PairingOffer,
+    RemoteAccessSettings, RemoteAccessState,
+};
+
+fn access(h: &mut Harness, enabled: bool, devices: u128) {
+    let settings = RemoteAccessSettings {
+        enabled,
+        port: 7419,
+    };
+    let status = if enabled {
+        ListenerStatus::Listening
+    } else {
+        ListenerStatus::Disabled
+    };
+    let devices = (1..=devices)
+        .map(|id| PairedDevice {
+            id: DeviceId::from_u128(id),
+            name: id.to_string(),
+            paired_at: 1,
+            last_seen: None,
+            connected: true,
+            kind: DeviceKind::Phone,
+            push: None,
+        })
+        .collect();
+    h.local(Update::RemoteAccess(Ok(RemoteAccessState {
+        revision: 1,
+        settings,
+        status,
+        devices,
+        pairing_expires_at: None,
+        push_notifications: true,
+        push_kept_until: None,
+    })));
+}
+
+fn pairing(enabled: bool) -> Harness {
+    let mut h = ready(empty(), &[]);
+    h.send(Msg::Tour(Action::Open));
+    h.send(Msg::Tour(Action::Go(Mobile)));
+    access(&mut h, enabled, 1);
+    assert!(!sent!(h, Work::WriteRemoteAccess(_) | Work::StartPairing));
+    h.send(Msg::Tour(Action::Pair));
+    if !enabled {
+        assert!(sent!(h,Work::WriteRemoteAccess(a) if a.enabled));
+    }
+    h
+}
+fn code(h: &mut Harness) {
+    let invite = PairingInvite {
+        hosts: vec!["192.168.1.1".into()],
+        port: 7419,
+        fingerprint: [1; 32],
+        secret: [2; 16],
+    };
+    h.local(Update::Pairing(Ok(PairingOffer {
+        invite,
+        expires_at: 4_000_000_000,
+    })));
+}
+#[test]
+fn withdraws_pending_or_shown_code_before_reverting_only_its_own_access() {
+    for enabled in [true, false] {
+        for late in [true, false] {
+            let mut h = pairing(enabled);
+            if !enabled {
+                access(&mut h, true, 1);
+            }
+            assert!(sent!(h, Work::StartPairing));
+            if !late {
+                code(&mut h);
+            }
+            h.send(Msg::Tour(Action::Go(Shortcuts)));
+            if late {
+                code(&mut h);
+            }
+            assert!(sent!(h, Work::CancelPairing));
+            access(&mut h, true, 1);
+            assert_eq!(sent!(h,Work::WriteRemoteAccess(a) if !a.enabled), !enabled);
+        }
+    }
+}
+#[test]
+fn quit_reverts_inflight_enable_but_keeps_access_for_new_devices() {
+    for enabled in [false, true] {
+        let mut h = pairing(enabled);
+        h.session(SessionCmd::Quit);
+        assert_eq!(sent!(h,Work::WriteRemoteAccess(a) if !a.enabled), !enabled);
+    }
+    let mut h = pairing(false);
+    access(&mut h, true, 1);
+    code(&mut h);
+    h.event(LOCAL, ClientEvent::RemoteAccessChanged { revision: 2 });
+    access(&mut h, true, 2);
+    h.send(Msg::Tour(Action::Finish));
+    h.session(SessionCmd::Quit);
+    assert!(!sent!(h, Work::WriteRemoteAccess(_)));
+}
+#[test]
+fn access_cleanup_survives_disconnect_and_refusal() {
+    let mut h = pairing(false);
+    h.event(LOCAL, ClientEvent::Disconnected);
+    h.send(Msg::Tour(Action::Finish));
+    h.identify(vec![]);
+    assert!(sent!(h, Work::ReadRemoteAccess));
+    access(&mut h, true, 1);
+    assert!(sent!(h,Work::WriteRemoteAccess(a) if !a.enabled));
+    h.local(Update::RemoteAccess(Err(ClientError::Timeout)));
+    assert!(!sent!(h, Work::WriteRemoteAccess(_)));
+    h.event(LOCAL, ClientEvent::RemoteAccessChanged { revision: 3 });
+    access(&mut h, true, 1);
+    assert!(sent!(h,Work::WriteRemoteAccess(a) if !a.enabled));
+}

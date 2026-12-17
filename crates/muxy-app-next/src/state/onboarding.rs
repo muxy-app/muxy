@@ -1,4 +1,5 @@
 pub(super) mod offers;
+pub(super) mod phone;
 mod steps;
 
 use super::{Effect, Effects, Msg, S, Win, window::Overlay};
@@ -27,7 +28,7 @@ pub(crate) enum Step {
     Mobile,
     Shortcuts,
 }
-use Step::*;
+use Step::{Agents, Composer, Extensions, Mobile, Projects, Remote, Server, Shortcuts, Welcome};
 const STEPS: [Step; 9] = [
     Welcome, Server, Projects, Extensions, Agents, Composer, Remote, Mobile, Shortcuts,
 ];
@@ -48,6 +49,8 @@ pub(crate) enum Action {
     Go(Step),
     Finish,
     Project,
+    Pair,
+    Cancel,
     Install,
     Retry,
     Toggle(usize),
@@ -64,6 +67,7 @@ impl S {
             }
             return;
         };
+        let previous = tour.step;
         match action {
             Action::Open => {}
             Action::Finish => {
@@ -76,11 +80,16 @@ impl S {
                     out.push(Effect::Appearance(old));
                 }
             }
+            Action::Pair => self.pair(out),
+            Action::Cancel => self.cancel_phone(out),
             Action::Install => self.install_offers(out),
             Action::Toggle(i) => self.toggle_offer(i),
             Action::Retry => self.load_offers(out),
             Action::Go(step) => {
                 tour.step = step;
+                if previous != step && step == Mobile {
+                    self.read_phone(out);
+                }
                 if step == Extensions {
                     self.load_offers(out);
                 }
@@ -94,6 +103,9 @@ impl S {
                 tour.servers = Some(self.settings.servers.iter().map(|e| e.id).collect());
                 out.push(Msg::Route(tr!("Add Server…").into_owned()).dispatch());
             }
+        }
+        if previous == Mobile && !self.tour.as_ref().is_some_and(|t| t.step == Mobile) {
+            self.cancel_phone(out);
         }
         out.push(Effect::RedrawShared);
     }
@@ -127,6 +139,11 @@ impl S {
             ui.overlay = show.then_some(Overlay::Unmarked);
             if show {
                 out.push(Effect::FocusField("onboarding".into()));
+                if tour.step == Mobile {
+                    self.read_phone(out);
+                }
+            } else if tour.step == Mobile {
+                self.cancel_phone(out);
             }
             out.push(Effect::RedrawShared);
         }
@@ -147,6 +164,70 @@ impl S {
             .get(index + 1)
             .copied()
             .map_or(Action::Finish, Action::Go);
+        let (header, footer) = self.controls(k, step, advance);
+        let body = self
+            .tour_body(k, tour, false)
+            .key(format!("tour-body-{index}"))
+            .px(m.space_24())
+            .pb(m.space_12());
+        let body = enter(body, cx, m.space_16(), 0.);
+        let column = col()
+            .grow(1.)
+            .min_w(0.)
+            .flex_basis(0.)
+            .child(header)
+            .child(
+                col()
+                    .key(format!("tour-scroll-{index}"))
+                    .grow(1.)
+                    .min_h(0.)
+                    .flex_basis(0.)
+                    .scroll(rune::ScrollSpec::default())
+                    .child(body),
+            )
+            .child(footer);
+        let card = row()
+            .key("tour-card")
+            .size(width, height)
+            .radius(m.space_16())
+            .no_window_drag()
+            .border(m.stroke(), k.c.border_base)
+            .fill(k.c.bg_base)
+            .child(column);
+        Some(
+            col()
+                .absolute(0., 0.)
+                .w_full()
+                .h_full()
+                .center()
+                .key("onboarding")
+                .role("dialog")
+                .label(tr!("Welcome to Muxy"))
+                .key_context("Onboarding")
+                .focusable(true)
+                .window_drag_only()
+                .fill(theme::modal_scrim())
+                .modal_tx(false, send(Action::Finish))
+                .on_mount(|_: &mut Desktop, tx| tx.focus("onboarding", false))
+                .key_layer(move |d: &mut Desktop, event, tx| {
+                    if !event.mods.is_empty() {
+                        return false;
+                    }
+                    let action = match event.key {
+                        Key::Left => Action::Go(STEPS[index.saturating_sub(1)]),
+                        Key::Right if step != Shortcuts => advance,
+                        Key::Enter => advance,
+                        _ => return false,
+                    };
+                    dispatch(d, Msg::Tour(action), tx);
+                    true
+                })
+                .child(enter(card, cx, 0., m.space_14())),
+        )
+    }
+    fn controls(&self, k: &Kit, step: Step, advance: Action) -> (El, El) {
+        let index = step as usize;
+        let m = k.ext::<Metrics>();
         let mut header = row()
             .center_y()
             .h(m.picker_top())
@@ -218,65 +299,7 @@ impl S {
             Primary
         };
         footer.push_child(button(k, "next", label, kind, advance, true));
-        let body = self
-            .tour_body(k, tour)
-            .key(format!("tour-body-{index}"))
-            .px(m.space_24())
-            .pb(m.space_12());
-        let body = enter(body, cx, m.space_16(), 0.);
-        let column = col()
-            .grow(1.)
-            .min_w(0.)
-            .flex_basis(0.)
-            .child(header)
-            .child(
-                col()
-                    .key(format!("tour-scroll-{index}"))
-                    .grow(1.)
-                    .min_h(0.)
-                    .flex_basis(0.)
-                    .scroll(rune::ScrollSpec::default())
-                    .child(body),
-            )
-            .child(footer);
-        let card = row()
-            .key("tour-card")
-            .size(width, height)
-            .radius(m.space_16())
-            .no_window_drag()
-            .border(m.stroke(), k.c.border_base)
-            .fill(k.c.bg_base)
-            .child(column);
-        Some(
-            col()
-                .absolute(0., 0.)
-                .w_full()
-                .h_full()
-                .center()
-                .key("onboarding")
-                .role("dialog")
-                .label(tr!("Welcome to Muxy"))
-                .key_context("Onboarding")
-                .focusable(true)
-                .window_drag_only()
-                .fill(theme::modal_scrim())
-                .modal_tx(false, send(Action::Finish))
-                .on_mount(|_: &mut Desktop, tx| tx.focus("onboarding", false))
-                .key_layer(move |d: &mut Desktop, event, tx| {
-                    if !event.mods.is_empty() {
-                        return false;
-                    }
-                    let action = match event.key {
-                        Key::Left => Action::Go(STEPS[index.saturating_sub(1)]),
-                        Key::Right if step != Shortcuts => advance,
-                        Key::Enter => advance,
-                        _ => return false,
-                    };
-                    dispatch(d, Msg::Tour(action), tx);
-                    true
-                })
-                .child(enter(card, cx, 0., m.space_14())),
-        )
+        (header, footer)
     }
 }
 

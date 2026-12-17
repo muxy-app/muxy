@@ -108,6 +108,7 @@ pub(crate) struct S {
     fresh_launch: bool,
     _composer: muxy_app_core::composer::ComposerStore,
     stopped_in_background: bool,
+    phone: onboarding::phone::Phone,
     offers: onboarding::offers::Offers,
     tour: Option<onboarding::Tour>,
     servers: BTreeMap<ServerId, Server>,
@@ -240,6 +241,7 @@ impl S {
             fresh_launch: boot.fresh,
             _composer: boot.composer,
             stopped_in_background: boot.stopped_in_background,
+            phone: onboarding::phone::Phone::default(),
             offers: onboarding::offers::Offers::default(),
             tour: boot.show_onboarding.then(onboarding::Tour::default),
             servers: BTreeMap::from([(ServerId::local(), local)]),
@@ -356,6 +358,7 @@ fn schedule_extension_events(_: &mut S, _: &Changed, _: &mut Effects) {}
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::Pairing => s.expire_phone(out),
         TimerKey::Hints => s.reveal_hints(out),
         TimerKey::OfferTip => s.offer_tip(out),
         TimerKey::HideTip => s.tip_action(tips::Action::Dismiss, out),
@@ -517,30 +520,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Server(cmd) => s.server_command(cmd, out),
         Msg::Timer(timer) => fire(s, timer, out),
         Msg::WorkerReady(epoch, result) => s.worker_ready(epoch, result, out),
-        Msg::SendFailed(epoch, work, startup) => {
-            if let Some(server) = s.server(epoch) {
-                server.worker_available = false;
-                if let Work::MoveSession(session, _) = *work {
-                    let origin = server.moving.remove(&session);
-                    S::undo_move(epoch, session, origin, out);
-                }
-                if let Some((pane, command)) = startup
-                    && s.state.set_startup_command(pane, &command).is_ok()
-                {
-                    out.push(Effect::save());
-                }
-                s.disconnect(epoch.server, out);
-                if matches!(*work, Work::Flush | Work::EndAll(_)) {
-                    if epoch.server.is_local() {
-                        s.cancel_quit(out);
-                    } else {
-                        s.flushed(epoch, out);
-                    }
-                }
-                let msg = tr!("The server connection worker stopped");
-                s.server_problem(epoch.server, msg.into_owned(), out);
-            }
-        }
+        Msg::SendFailed(epoch, work, startup) => send_failed(s, epoch, &work, startup, out),
         Msg::Boot(epoch, update) => s.receive(epoch, *update, out),
         Msg::Client(epoch, event) => s.receive_event(epoch, event, out),
         Msg::Window(win, cmd) => return window::window(s, win, cmd, out),
@@ -549,6 +529,37 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Stored(_, then, Err(error)) => store_failed(s, then, &error, out),
     }
     if focus { Changed::Focus } else { Changed::None }
+}
+
+fn send_failed(
+    s: &mut S,
+    epoch: Epoch,
+    work: &Work,
+    startup: Option<(PaneId, String)>,
+    out: &mut Effects,
+) {
+    if let Some(server) = s.server(epoch) {
+        server.worker_available = false;
+        if let Work::MoveSession(session, _) = *work {
+            let origin = server.moving.remove(&session);
+            S::undo_move(epoch, session, origin, out);
+        }
+        if let Some((pane, command)) = startup
+            && s.state.set_startup_command(pane, &command).is_ok()
+        {
+            out.push(Effect::save());
+        }
+        s.disconnect(epoch.server, out);
+        if matches!(*work, Work::Flush | Work::EndAll(_)) {
+            if epoch.server.is_local() {
+                s.cancel_quit(out);
+            } else {
+                s.flushed(epoch, out);
+            }
+        }
+        let msg = tr!("The server connection worker stopped");
+        s.server_problem(epoch.server, msg.into_owned(), out);
+    }
 }
 
 fn store_failed(s: &mut S, then: Then, error: &str, out: &mut Effects) {

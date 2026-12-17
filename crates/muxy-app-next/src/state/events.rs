@@ -16,7 +16,7 @@ impl S {
             return;
         };
         match update {
-            Update::ServerSettings(_) | Update::RemoteAccess(_)
+            Update::ServerSettings(_) | Update::RemoteAccess(_) | Update::Pairing(_)
                 if id.is_local() && server.ready() =>
             {
                 self.local_result(update, out);

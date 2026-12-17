@@ -4,6 +4,7 @@ use muxy_core::shortcuts::ShortcutId as Id;
 use super::{
     Changed, Effect, Effects, Msg, Quitting, S, Win,
     messages::SessionCmd,
+    onboarding::Action as Tour,
     tabs::{OpenTerminal, TabCmd},
 };
 use crate::commands::Command;
@@ -64,11 +65,8 @@ impl S {
         if self
             .windows
             .get(&win)
-            .is_none_or(super::WindowUi::hides_overlay_webviews)
+            .is_none_or(|ui| ui.blocks_command(command.shortcut))
         {
-            return Changed::None;
-        }
-        if win == Win::Main && self.tour.is_some() && self.windows[&win].overlay.is_some() {
             return Changed::None;
         }
         if self.palette_command(win, command, out) {
@@ -148,9 +146,7 @@ impl S {
                     | Id::ManageExtensions,
                 ) => self.open_settings(command.shortcut, out),
                 Some(Id::CheckForUpdates) => out.push(super::preferences::check(win, false)),
-                Some(Id::ShowWelcomeTour) => {
-                    out.push(Msg::Tour(super::onboarding::Action::Open).dispatch())
-                }
+                Some(Id::ShowWelcomeTour) => out.push(Msg::Tour(Tour::Open).dispatch()),
                 Some(Id::CreateExtension) => {
                     out.push(Msg::Route(command.title().into_owned()).dispatch());
                 }
@@ -289,5 +285,16 @@ impl S {
                 _ => {}
             }
         }
+    }
+}
+
+impl super::WindowUi {
+    fn blocks_command(&self, id: Option<Id>) -> bool {
+        self.hides_overlay_webviews()
+            || self.overlay.is_some()
+                && !matches!(
+                    id,
+                    Some(Id::Quit | Id::HideApp | Id::Minimize | Id::ToggleFullScreen | Id::Zoom)
+                )
     }
 }
