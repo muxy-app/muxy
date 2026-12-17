@@ -179,3 +179,29 @@ fn about_only_changes_the_existing_search_and_recording_after_save()
     );
     Ok(())
 }
+
+#[test]
+#[cfg(unix)]
+fn the_installer_job_requires_explicit_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::state::{messages::Answer, update};
+    let mut h = Harness::new(stub_boot(AppState::bootstrap()?));
+    let model = &mut h.desktop.model;
+    let cmd = crate::commands::all()
+        .find(|c| c.shortcut == Some(Id::InstallCommandLineTool))
+        .ok_or("installer")?;
+    let submitted = |effects: Effects| effects.iter().any(|e| matches!(e, Effect::Background(_)));
+    for (answer, expected) in [(Answer::Cancel, false), (Answer::Confirm, true)] {
+        assert!(!submitted(update(model, cmd.message(Win::Main))));
+        let id = model.windows[&Win::Main]
+            .prompts
+            .front()
+            .ok_or("no confirmation")?
+            .0;
+        assert_eq!(
+            submitted(update(model, Msg::Answer(Win::Main, id, answer))),
+            expected
+        );
+        assert!(model.windows[&Win::Main].prompts.is_empty());
+    }
+    Ok(())
+}
