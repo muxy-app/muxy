@@ -70,12 +70,18 @@ fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
         let idle = paint(sibling).row(1);
         assert_ne!(rendered_row(&h, pane, 3), text);
         let channel = ChannelId(channel);
+        let rebuilds = h.rt.stats.rebuilds;
+        h.post_local(Update::Event(ClientEvent::Metadata {
+            channel,
+            event: muxy_protocol::MetadataEvent::History { total_rows: 12 },
+        }));
         let mut frame = row_frame(7, 3, text);
         frame.size = size;
         frame.cursor.row = 3;
         let event = ClientEvent::Frame { channel, frame };
         h.post_local(Update::Event(event));
         h.frame(Duration::from_millis(16));
+        assert_eq!(h.rt.stats.rebuilds, rebuilds);
         assert_eq!(rendered_row(&h, pane, 3), text);
         let tree = h.rt.accessibility_tree();
         let key = format!("pane-{pane}");

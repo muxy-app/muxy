@@ -282,6 +282,7 @@ impl S {
         out: &mut Effects,
     ) {
         let follow = self.terminal.options.scroll_on_output;
+        let animate = self.terminal.options.output_scroll_animation;
         let now = self.frame_time;
         if let Some((id, pane)) = self.channel(epoch, channel)
             && let Some(Screen::Live(_, terminal)) = &mut pane.screen
@@ -298,6 +299,7 @@ impl S {
             let growth = pane
                 .history_before
                 .take()
+                .filter(|_| animate)
                 .and_then(|n| terminal.grid.history_total.checked_sub(n));
             if frame.graphics.is_some() || reset || (!following && pane.scroll.view.is_none()) {
                 pane.sync_images(id, now, out);
@@ -324,9 +326,7 @@ impl S {
             }
             let damage = if reset || !following {
                 Damage::All
-            } else if let Some(rows) = growth
-                && self.terminal.options.output_scroll_animation
-            {
+            } else if let Some(rows) = growth {
                 Damage::Growth(rows)
             } else {
                 Damage::Rows(frame.rows.iter().map(|r| r.index).collect())

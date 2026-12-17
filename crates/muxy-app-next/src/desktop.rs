@@ -137,7 +137,14 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) {
 pub(crate) fn post(handle: &AppHandle<Desktop>, msg: Msg) {
     if matches!(
         msg,
-        Msg::Client(_, ClientEvent::Frame { .. }) | Msg::Pixels(..)
+        Msg::Client(
+            _,
+            ClientEvent::Frame { .. }
+                | ClientEvent::Metadata {
+                    event: muxy_protocol::MetadataEvent::History { .. },
+                    ..
+                }
+        ) | Msg::Pixels(..)
     ) {
         handle.update_if(move |d, tx| effects::dispatch(d, msg, tx));
     } else {
