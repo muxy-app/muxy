@@ -73,7 +73,8 @@ pub(super) fn build(
             Some(id) == selected,
             numbered.as_deref(),
         ));
-        let slot = Zone::Tab(id).watch(super::tab_menu::attach(s, project, tab, slot, stack));
+        let pos = if cx.is_reduced_motion() { i } else { 0 };
+        let slot = Zone::Tab(id).watch(super::tab_menu::attach(s, project, tab, pos, slot, stack));
         if drag.is_some() {
             track.push_child(
                 el().absolute(home, 0.0)
@@ -93,9 +94,8 @@ pub(super) fn build(
     }
     track.extend_children(lifted);
 
-    let plus = new_tab(s, k, group, &key);
     let overflow = available < m.tab_min() * count;
-    let mut plus = Some(plus);
+    let mut plus = Some(new_tab(s, k, group, &key));
     if group.is_some() && overflow {
         track = row()
             .h_full()
@@ -178,9 +178,7 @@ fn interactive_cell(id: TabId, title: &str, width: f32, selected: bool) -> El {
         .cursor(Cursor::Pointer)
         .clip_rounded(0.0)
         .focusable(false)
-        .on_press(move |d: &mut Desktop, tx: &mut Tx| {
-            select(d, id, tx);
-        })
+        .on_press(move |d: &mut Desktop, tx: &mut Tx| select(d, id, tx))
         .press_on_down()
         .on_drag(move |d: &mut Desktop, drag, tx| {
             reorder(d, id, drag, tx);

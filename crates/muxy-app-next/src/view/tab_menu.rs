@@ -14,11 +14,12 @@ pub(super) fn attach(
     s: &S,
     project: &Project,
     tab: &Tab,
+    index: usize,
     slot: El,
     stack: &mut OverlayStack<Desktop>,
 ) -> El {
     let id = tab.id;
-    let key = format!("tab-slot-{id}");
+    let key = format!("tab-slot-{id}-{index}");
     let ui = &s.windows[&Win::Main];
     if project.status() != ProjectStatus::Available {
         return slot.key(key);
