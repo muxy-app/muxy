@@ -282,8 +282,13 @@ fn cell_view(
                 .gap(m.space_6())
                 .child(glyph)
                 .child(
-                    (if selected { Text::Label } else { Text::Body })
+                    Text::Body
                         .truncated(k, title)
+                        .font(m.popover_text(if selected {
+                            k.ty.body_medium
+                        } else {
+                            k.ty.body
+                        }))
                         .color(ink)
                         .grow(1.0)
                         .min_w(0.0)

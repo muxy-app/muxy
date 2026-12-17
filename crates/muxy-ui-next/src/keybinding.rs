@@ -99,7 +99,11 @@ pub fn shortcut_badge(k: &Kit, label: &str, size: f32) -> El {
         .center()
         .fill(k.c.bg_accent)
         .radius(radius)
-        .child(rune::text(label).font(font).color(k.c.bg_base))
+        .child(
+            rune::text(label)
+                .font(k.ext::<crate::theme::Metrics>().popover_text(font))
+                .color(k.c.bg_base),
+        )
         .a11y_hidden()
 }
 
