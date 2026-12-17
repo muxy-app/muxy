@@ -1,8 +1,6 @@
 mod form;
 mod pairing;
-use muxy_protocol::Paired;
 pub(super) use pairing::Pairing;
-use pairing::Request;
 mod groups;
 mod updates;
 use super::{
@@ -28,12 +26,6 @@ use std::time::Duration;
 pub(crate) enum Action {
     Manage,
     Pair(String),
-    Paired(Box<Request>, Result<Paired, String>),
-    Saved(
-        Box<Request>,
-        Result<Vec<ServerEntry>, String>,
-        Option<ServerId>,
-    ),
     Forget(Vec<ServerId>),
     Group(Vec<ServerId>, Option<String>),
     Move(Vec<ServerId>, String),
@@ -53,7 +45,6 @@ pub(crate) enum Action {
     Listed(Vec<ServerEntry>, Option<(ServerId, bool)>, Vec<ServerId>),
 }
 pub(super) enum Job {
-    Pair(Box<Request>, Option<Paired>),
     List(Vec<ServerId>, Option<String>),
     Save,
     Probe(ServerId, Option<String>),
@@ -104,14 +95,6 @@ impl S {
             }
             Action::Manage => {
                 self.open_settings(Some(muxy_core::shortcuts::ShortcutId::ShowServers), out);
-            }
-            Action::Paired(r, Ok(p)) => self.accepted(r, p, out),
-            Action::Paired(r, Err(e)) | Action::Saved(r, Err(e), _) => {
-                self.pair_result(&r, Some(e), out);
-            }
-            Action::Saved(r, Ok(entries), id) => {
-                self.pair_result(&r, None, out);
-                self.refresh_servers(entries, id.map(|i| (i, false)), out);
             }
             Save if self.editor().is_some_and(|f| f.mode == form::Mode::Pair) => {
                 self.pair_server(out);
@@ -247,20 +230,6 @@ impl S {
 }
 impl Runner {
     pub(super) fn manage(&mut self, s: &S, job: Job) -> Option<Msg> {
-        if let Job::Pair(r, p) = job {
-            let result = r.save(self, s, p.as_ref());
-            return Some(Msg::Remote(match result {
-                Ok((entries, connect)) => Action::Saved(r, Ok(entries), connect),
-                Err(e) => {
-                    let error = if p.is_some() {
-                        tr!("The other computer accepted the pairing, but it couldn't be saved: %@. Fix that and pair again with the same link.",e.to_string()).into_owned()
-                    } else {
-                        e.to_string()
-                    };
-                    Action::Saved(r, Err(error), None)
-                }
-            }));
-        }
         if let Job::List(ids, group) = job {
             return Some(self.write_group(s, ids, group.as_deref()));
         }

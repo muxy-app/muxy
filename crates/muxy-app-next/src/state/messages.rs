@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::socket::Call;
+use super::{Effects, S, socket::Call};
 use muxy_app_core::settings::{ServerEntry, Settings};
 use muxy_app_core::{AppError, AppState, PaneId, ProjectId, ServerId, WindowBounds};
 use muxy_client::ClientEvent;
@@ -17,11 +17,21 @@ pub(crate) struct Epoch {
     pub(crate) generation: u64,
 }
 
-type UpdateModel = Box<dyn FnOnce(&mut super::S, &mut super::Effects) + Send>;
+type UpdateModel = Box<dyn FnOnce(&mut S, &mut Effects) + Send>;
 pub(crate) struct Change(pub(super) UpdateModel);
-pub(super) fn change(f: impl FnOnce(&mut super::S, &mut super::Effects) + Send + 'static) -> Msg {
+pub(super) fn change(f: impl FnOnce(&mut S, &mut Effects) + Send + 'static) -> Msg {
     Msg::Change(Change(Box::new(f)))
 }
+pub(super) fn job<T: Send + 'static>(
+    run: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(&mut S, T, &mut Effects) + Send + 'static,
+) -> Effect {
+    Effect::Background(Box::new(move || {
+        let result = run();
+        change(move |s, out| done(s, result, out))
+    }))
+}
+
 pub(crate) enum Msg {
     Start,
     Offer(super::onboarding::offers::Reply),

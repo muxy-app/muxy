@@ -16,16 +16,7 @@ use std::{path::PathBuf, time::Duration};
 
 const LOCAL: ServerId = ServerId::local();
 use super::messages::change;
-fn job<T: Send + 'static>(
-    run: impl FnOnce() -> T + Send + 'static,
-    done: impl FnOnce(&mut S, T, &mut Effects) + Send + 'static,
-) -> Effect {
-    Effect::Background(Box::new(move || {
-        let result = run();
-        change(move |s, out| done(s, result, out))
-    }))
-}
-
+use super::messages::job;
 enum Phase {
     Checking,
     Downloading,

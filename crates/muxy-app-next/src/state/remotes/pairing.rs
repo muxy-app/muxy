@@ -1,6 +1,5 @@
-use super::{
-    Action, Effect, Effects, Failed, Form, Job, Msg, Runner, S, ServerEntry, ServerId, Win, tr,
-};
+use super::{Effects, Failed, Form, Quitting, S, ServerEntry, ServerId, Win, tr};
+use crate::state::messages::job;
 use muxy_app_core::settings::{PairedServer, PairingTokens};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{DeviceKind, ErrorCode, Paired, PairingInvite};
@@ -10,8 +9,7 @@ pub(in crate::state) struct Pairing {
     pub(in crate::state) running: bool,
     unsaved: Option<(PairingInvite, Paired)>,
 }
-#[derive(Clone)]
-pub(crate) struct Request {
+struct Request {
     ticket: ServerId,
     id: Option<ServerId>,
     name: String,
@@ -62,49 +60,43 @@ impl Request {
             .map(Some)
             .ok_or_else(|| tr!("This remote server is no longer listed").into())
     }
-    pub(super) fn save(
+    fn save(
         &self,
-        runner: &Runner,
-        s: &S,
+        s: &mut S,
         paired: Option<&Paired>,
-    ) -> Result<(Vec<ServerEntry>, Option<ServerId>), Box<dyn std::error::Error>> {
+        out: &mut Effects,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let old = self.existing(s)?;
         let mut settings = s.settings.clone();
-        let path = runner.state_path.with_file_name("settings.toml");
-        let mut entry = if let (Some(i), Some(p)) = (&self.invite, paired) {
-            let mut e = ServerEntry::paired(
-                p.name.clone(),
-                PairedServer {
-                    hosts: i.hosts.clone(),
-                    port: i.port,
-                    fingerprint: muxy_core::hex::encode(&i.fingerprint),
-                    device: p.credential.device,
-                },
-            );
-            if let Some(old) = old {
-                e.id = old.id;
-                e.name.clone_from(&old.name);
+        let path = &s.settings_path;
+        let mut entry = old
+            .cloned()
+            .unwrap_or_else(|| ServerEntry::new(String::new(), String::new()));
+        if let (Some(i), Some(p)) = (&self.invite, paired) {
+            entry.paired = Some(PairedServer {
+                hosts: i.hosts.clone(),
+                port: i.port,
+                fingerprint: muxy_core::hex::encode(&i.fingerprint),
+                device: p.credential.device,
+            });
+            if old.is_none() {
+                entry.name.clone_from(&p.name);
             }
-            e
-        } else {
-            old.ok_or_else(|| tr!("This remote server is no longer listed"))?
-                .clone()
-        };
+        }
         if !self.name.is_empty() {
             entry.name.clone_from(&self.name);
         }
-        entry.group = self.group.clone().or_else(|| {
-            old.filter(|_| self.id.is_none())
-                .and_then(|e| e.group.clone())
-        });
+        if self.id.is_some() || self.group.is_some() {
+            entry.group.clone_from(&self.group);
+        }
         entry.validate()?;
         let id = entry.id;
         let tokens = path.with_file_name("paired-servers.toml");
         let write = || {
             if old.is_some() {
-                settings.update_server(entry, &path)
+                settings.update_server(entry, path)
             } else {
-                settings.add_server(entry, &path)
+                settings.add_server(entry, path)
             }
         };
         if let Some(p) = paired {
@@ -119,63 +111,70 @@ impl Request {
         } else {
             write()?;
         }
-        Ok((settings.servers, paired.map(|_| id)))
+        s.refresh_servers(settings.servers, paired.map(|_| (id, false)), out);
+        Ok(())
+    }
+    fn finish(self, s: &mut S, result: Result<Option<Paired>, String>, out: &mut Effects) {
+        s.pairing.running = false;
+        if s.quitting != Quitting::Idle {
+            return;
+        }
+        let ticket = self.ticket;
+        let saved = result.and_then(|p| {
+            let r = self.save(s, p.as_ref(), out);
+            if let Some(p) = p {
+                s.pairing.unsaved = None;
+                if let Err(e) = r {
+                    s.pairing.unsaved = self.invite.map(|i| (i, p));
+                    return Err(tr!("The other computer accepted the pairing, but it couldn't be saved: %@. Fix that and pair again with the same link.", e.to_string()).into());
+                }
+            }
+            r.map_err(|e| e.to_string())
+        });
+        let current = s.editor().filter(|f| f.ticket == ticket);
+        match (saved, current) {
+            (Err(e), Some(f)) => f.result = Some(Failed(e)),
+            (Err(e), None) => s.fail(e, out),
+            (Ok(()), Some(_)) => s.windows.entry(Win::Main).or_default().server_form = None,
+            _ => {}
+        }
     }
 }
 impl S {
+    fn pair_request(&self) -> Result<Request, String> {
+        let form = self.windows[&Win::Main]
+            .server_form
+            .as_ref()
+            .ok_or("missing form")?;
+        Request::new(form, self)
+    }
     pub(super) fn pair_server(&mut self, out: &mut Effects) {
         if self.pairing.running {
             return;
         }
-        let Some(f) = self.windows[&Win::Main].server_form.as_ref() else {
-            return;
-        };
-        let r = match Request::new(f, self) {
-            Ok(r) => Box::new(r),
-            Err(error) => {
-                return out.push(Msg::Remote(Action::Tested(f.ticket, Failed(error))).dispatch());
+        let request = match self.pair_request() {
+            Ok(r) => r,
+            Err(e) => {
+                if let Some(f) = self.editor() {
+                    f.result = Some(Failed(e));
+                }
+                return;
             }
         };
+        let Some(i) = request.invite.clone() else {
+            return request.finish(self, Ok(None), out);
+        };
+        if let Some((_, p)) = self.pairing.unsaved.as_ref().filter(|(old, _)| old == &i) {
+            return request.finish(self, Ok(Some(p.clone())), out);
+        }
         self.pairing.running = true;
-        if let Some(i) = r.invite.clone() {
-            if let Some((_, p)) = self.pairing.unsaved.as_ref().filter(|(old, _)| old == &i) {
-                out.push(Effect::Manage(Job::Pair(r, Some(p.clone()))));
-            } else {
-                out.push(Effect::Background(Box::new(move || {
-                    let result = Client::pair(&i, &computer_name(), DeviceKind::Computer)
-                        .map(|(client, p)| {
-                            client.disconnect();
-                            p
-                        })
-                        .map_err(|e| pairing_failure(&e));
-                    Msg::Remote(Action::Paired(r, result))
-                })));
-            }
-        } else {
-            out.push(Effect::Manage(Job::Pair(r, None)));
-        }
-    }
-    pub(super) fn pair_result(&mut self, r: &Request, error: Option<String>, out: &mut Effects) {
-        self.pairing.running = false;
-        let current = self.editor().filter(|f| f.ticket == r.ticket);
-        if let Some(error) = error {
-            if let Some(f) = current {
-                f.result = Some(Failed(error));
-            } else {
-                self.fail(error, out);
-            }
-        } else {
-            if current.is_some() {
-                self.windows.entry(Win::Main).or_default().server_form = None;
-            }
-            if r.invite.is_some() {
-                self.pairing.unsaved = None;
-            }
-        }
-    }
-    pub(super) fn accepted(&mut self, r: Box<Request>, p: Paired, out: &mut Effects) {
-        self.pairing.unsaved = r.invite.clone().map(|i| (i, p.clone()));
-        out.push(Effect::Manage(Job::Pair(r, Some(p))));
+        let pair = move || {
+            let (client, p) = Client::pair(&i, &computer_name(), DeviceKind::Computer)
+                .map_err(|e| pairing_failure(&e))?;
+            client.disconnect();
+            Ok(Some(p))
+        };
+        out.push(job(pair, move |s, r, out| request.finish(s, r, out)));
     }
 }
 fn pairing_failure(error: &ClientError) -> String {
@@ -207,18 +206,9 @@ fn computer_name() -> String {
         .to_owned();
     #[cfg(windows)]
     let name = std::env::var("COMPUTERNAME").unwrap_or_default();
-    let mut label = String::new();
-    for character in name
-        .strip_suffix(".local")
-        .unwrap_or(&name)
-        .chars()
-        .filter(|character| !character.is_control())
-    {
-        if label.len() + character.len_utf8() > muxy_protocol::MAX_DEVICE_NAME {
-            break;
-        }
-        label.push(character);
-    }
+    let mut label = name.strip_suffix(".local").unwrap_or(&name).to_owned();
+    label.retain(|c| !c.is_control());
+    label.truncate(label.floor_char_boundary(muxy_protocol::MAX_DEVICE_NAME));
     if label.is_empty() {
         tr!("Computer").to_string()
     } else {
@@ -228,6 +218,8 @@ fn computer_name() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use crate::state::{Msg, remotes::Action};
     use muxy_protocol::ErrorReply;
 
     use super::*;
@@ -269,12 +261,9 @@ mod tests {
         let s = &mut h.desktop.model;
         let f = s.editor().ok_or("missing form")?;
         f.fields[1].text = "x".repeat(257);
-        assert!(
-            Request::new(s.windows[&Win::Main].server_form.as_ref().ok_or("form")?, s).is_err()
-        );
+        assert!(s.pair_request().is_err());
         h.send(pair());
-        let s = &h.desktop.model;
-        let request = Request::new(s.windows[&Win::Main].server_form.as_ref().ok_or("form")?, s)?;
+        let request = h.desktop.model.pair_request()?;
         h.send(Msg::Remote(Action::Cancel));
         let credential = DeviceCredential {
             device: DeviceId::new(),
@@ -286,37 +275,27 @@ mod tests {
             name: "Studio".into(),
         };
         std::fs::write(&path, "[broken")?;
-        h.send(Msg::Remote(Action::Paired(Box::new(request), Ok(p))));
+        request.finish(&mut h.desktop.model, Ok(Some(p)), &mut vec![]);
         assert!(h.desktop.model.settings.servers.is_empty());
         std::fs::write(&path, "")?;
         h.send(pair());
         h.send(Msg::Remote(Action::Save));
         let id = h.desktop.model.settings.servers[0].id;
-        assert_eq!(
-            PairingTokens::load(&tokens)?.token(id),
-            Some(credential.token)
-        );
-        assert!(
-            h.take_work(id)
-                .iter()
-                .any(|(_, w)| matches!(w, Work::Connect))
-        );
+        let token = || PairingTokens::load(&tokens).map(|p| p.token(id));
+        assert_eq!(token()?, Some(credential.token));
+        let work = h.take_work(id);
+        assert!(work.iter().any(|(_, w)| matches!(w, Work::Connect)));
         h.send(Msg::Remote(Action::Edit(Some(id))));
         h.desktop.model.editor().ok_or("form")?.fields[0].text = "New".into();
         h.send(Msg::Remote(Action::Save));
-        assert_eq!(
-            h.desktop
-                .model
-                .settings
-                .server(id)
-                .ok_or("missing server")?
-                .name,
-            "New"
-        );
-        assert_eq!(
-            PairingTokens::load(&tokens)?.token(id),
-            Some(credential.token)
-        );
+        let e = h
+            .desktop
+            .model
+            .settings
+            .server(id)
+            .ok_or("missing server")?;
+        assert_eq!(e.name, "New");
+        assert_eq!(token()?, Some(credential.token));
         Ok(())
     }
 }
