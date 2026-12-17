@@ -5,6 +5,7 @@ pub(crate) mod agents;
 mod attach;
 mod banners;
 use banners::Problems;
+mod browser;
 mod catalog;
 mod chrome;
 mod close;
@@ -80,6 +81,7 @@ type Reply<T> = Result<T, muxy_client::ClientError>;
 
 pub(crate) struct S {
     pub(crate) state: AppState,
+    pub(crate) browsers: HashMap<PaneId, browser::Info>,
     pub(crate) settings: Settings,
     pub(crate) extensions: muxy_app_core::extensions::Registry,
     pub(crate) gesture: Option<crate::view::move_drag::Gesture>,
@@ -211,6 +213,7 @@ impl S {
             folder_search: muxy_desktop_core::picker::search::SearchService::new(),
             gesture: None,
             state: boot.state,
+            browsers: HashMap::new(),
             settings: boot.settings,
             extensions: runner
                 .state_path
@@ -594,7 +597,7 @@ fn send_failed(
 
 fn store_failed(s: &mut S, then: Then, error: &str, out: &mut Effects) {
     match then {
-        Then::Shown(incoming, _) => {
+        Then::Shown(incoming, _) | Then::BrowserReply(incoming, _) => {
             out.push(Effect::Reply(incoming, Err("could not save tabs".into())));
         }
         Then::Quit => s.cancel_quit(out),
@@ -623,6 +626,7 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
     if matches!(then, Then::SaveOnly) {
         return Changed::None;
     }
+    s.browsers.retain(|id, _| candidate.browser(*id).is_some());
     s.retire_alias(&then, out);
     let previous = std::mem::replace(&mut s.state, candidate);
     if !matches!(then, Then::Attach(..) | Then::Bound(..)) {
@@ -637,6 +641,25 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
             s.sync_visible(out);
             s.send_switch(pane, out);
             out.push(Effect::Activate(s.foreground));
+        }
+        Then::Browser(id, focus, child) => {
+            s.browsers.insert(
+                id,
+                browser::Info {
+                    focus,
+                    child,
+                    ..Default::default()
+                },
+            );
+            s.sync_visible(out);
+        }
+        Then::BrowserReply(call, id) => {
+            s.sync_visible(out);
+            if call.request.verb == "browser.open" {
+                out.push(Effect::shown(call, id));
+            } else {
+                out.push(Effect::Reply(call, Ok(serde_json::Value::Null)));
+            }
         }
         Then::Shown(incoming, pane) => {
             if !muxy_app_core::browser::automation::flag(&incoming.request.args, "background") {

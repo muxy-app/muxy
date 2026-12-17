@@ -332,6 +332,38 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
             } else if !terminal && !matches!(pane.content, PaneContent::Settings) {
                 let (icon, status) = match pane.content {
                     PaneContent::Servers => (Icon::AppWindow, tr!("Servers")),
+                    PaneContent::Browser(_) => {
+                        return pane_header::frame(
+                            d,
+                            k,
+                            cx,
+                            tab,
+                            pane,
+                            host.child(ContentState::Empty(Icon::Globe).build(
+                                k,
+                                tr!("Built-in browser is disabled"),
+                                tr!("Enable it in Settings → Browser."),
+                                None,
+                            )),
+                            animated,
+                        );
+                    }
+                    PaneContent::Webview(ref w) => {
+                        return pane_header::frame(
+                            d,
+                            k,
+                            cx,
+                            tab,
+                            pane,
+                            host.child(ContentState::Empty(Icon::Globe).build(
+                                k,
+                                tr!("Extension %@ is not loaded", &w.owner),
+                                tr!("Tab type: %@", &w.kind),
+                                None,
+                            )),
+                            animated,
+                        );
+                    }
                     _ => (Icon::Globe, tr!("Browser")),
                 };
                 host = host

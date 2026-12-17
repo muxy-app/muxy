@@ -130,7 +130,9 @@ impl S {
                 }
                 Err(error) => error,
             }
-        } else if verb.starts_with("extension.") || verb.starts_with("browser.") {
+        } else if verb.starts_with("browser.") {
+            return self.browser_request(incoming, out);
+        } else if verb.starts_with("extension.") {
             "not available yet".into()
         } else {
             format!("unknown command {verb}")

@@ -42,6 +42,12 @@ impl S {
         at: [f32; 2],
         out: &mut Effects,
     ) {
+        if let Target::Url(url) = &request.target
+            && self.browser_enabled()
+            && self.settings.browser.open_terminal_links
+        {
+            return self.browser_tab(Some(url.clone()), out);
+        }
         let server = request.context.server;
         if !matches!(request.target, Target::File(_))
             || !self

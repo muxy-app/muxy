@@ -179,10 +179,8 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
                 tr!("Tab type: %@", &w.kind),
             ),
             _ => (
-                tr!("Browser"),
-                tr!(
-                    "The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser."
-                ),
+                tr!("Built-in browser is disabled"),
+                tr!("Enable it in Settings → Browser."),
             ),
         };
         return content.child(ContentState::Empty(Icon::Globe).build(k, title, reason, None));

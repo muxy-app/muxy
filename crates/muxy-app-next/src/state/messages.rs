@@ -230,6 +230,8 @@ pub(crate) enum Then {
     Moved(Vec<muxy_app_core::SessionMove>, Option<PaneId>),
     Enter(PaneId),
     Shown(Call, PaneId),
+    BrowserReply(Call, PaneId),
+    Browser(PaneId, bool, bool),
     Quit,
     Detached(Vec<PaneId>),
     Start(PaneId, Size),

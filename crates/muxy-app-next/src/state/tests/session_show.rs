@@ -191,3 +191,125 @@ fn reload_changes_live_shortcuts_and_invalid_terminal_settings_keep_the_last_map
         Err("unknown command other".into())
     );
 }
+
+#[test]
+fn disabled_browser_rejects_control_and_hides_restored_tabs() {
+    let (mut state, _) = terminal();
+    let project = state.current_project_id().expect("project");
+    state
+        .open_browser(project, Default::default(), true)
+        .expect("tab");
+    let mut h = ready(state, &[42]);
+    h.desktop.model.settings.browser.enabled = false;
+    let mut h = listening(h);
+    let before = h.layout().clone();
+    chrome::command(&mut h, muxy_core::shortcuts::ShortcutId::NewBrowserTab);
+    assert_eq!(h.call("browser.list", &json!({})), Ok(json!([])));
+    assert!(h.call("browser.open", &json!({})).is_err());
+    assert_eq!(h.layout().projects(), before.projects());
+    assert_eq!(h.layout().window(), before.window());
+    #[cfg(not(windows))]
+    assert!(h.rt.native_views().is_empty());
+}
+
+#[cfg(not(windows))]
+#[test]
+fn browser_socket_only_publishes_saved_tabs_and_profiles() {
+    let (state, first) = terminal();
+    let mut h = listening(ready(state, &[42]));
+    let before = h.layout().clone();
+    let open = json!({"split":true,"url":"one.test","profile":"Work"});
+    assert!(h.call("browser.open", &open).is_err());
+    let profiles = h.rt.state.model.profiles().expect("profiles");
+    let work = profiles.create("Work").expect("profile");
+    h.rt.state.runner.fail_next_save = true;
+    assert!(h.call("browser.open", &open).is_err());
+    assert_eq!(h.layout().projects(), before.projects());
+    assert_eq!(h.layout().window(), before.window());
+    let tab = h.call("browser.open", &open).expect("split");
+    let pane = active(h.layout());
+    assert_eq!(h.layout().pane_tab(first), h.layout().pane_tab(pane));
+    assert_eq!(tab, json!(pane.to_string()));
+    assert_eq!(
+        h.layout().browser(pane).expect("pane").profile,
+        Some(work.id().to_string())
+    );
+    h.call(
+        "browser.navigate",
+        &json!({"tabId":tab,"url":"localhost:8000"}),
+    )
+    .expect("navigate");
+    assert_eq!(
+        h.call("browser.list", &json!({})).expect("list")[0]["url"],
+        "http://localhost:8000"
+    );
+    h.call("browser.close", &json!({"tabId":tab}))
+        .expect("close");
+    assert_eq!(h.call("browser.list", &json!({})), Ok(json!([])));
+    assert_eq!(active(h.layout()), first);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn browser_missing_project_leaves_no_page() {
+    let mut h = listening(ready(terminal().0, &[42]));
+    let state = &mut h.rt.state.model.state;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let project = state
+        .add_project(LOCAL, dir.path().to_owned())
+        .expect("project");
+    drop(dir);
+    state.refresh_project_statuses();
+    assert_eq!(
+        state.project(project).expect("project").status(),
+        muxy_app_core::ProjectStatus::Missing
+    );
+    let before = h.layout().clone();
+    assert!(
+        h.call("browser.open", &json!({"project":project.to_string()}))
+            .is_err()
+    );
+    assert_eq!(h.layout().projects(), before.projects());
+    assert_eq!(h.layout().window(), before.window());
+}
+
+#[cfg(not(windows))]
+#[test]
+#[ignore = "Requires MUXY_TEST_CLI pointing at the built CLI"]
+fn browser_cli_round_trip() {
+    let mut h = listening(ready(terminal().0, &[42]));
+    let mut run = |args: &[&str]| {
+        let mut cmd =
+            std::process::Command::new(std::env::var_os("MUXY_TEST_CLI").expect("built CLI"));
+        cmd.env(
+            "MUXY_DIR",
+            h.rt.state.runner.state_path.parent().expect("profile"),
+        )
+        .env("SSH_TTY", "test")
+        .arg("browser")
+        .args(args);
+        let client = thread::spawn(move || cmd.output().expect("run CLI"));
+        while !client.is_finished() {
+            h.frame(Duration::ZERO);
+            thread::yield_now();
+        }
+        let output = client.join().expect("CLI");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .expect("output")
+            .trim()
+            .to_owned()
+    };
+    let id = run(&["open", "one.test"]);
+    run(&["navigate", &id, "two.test"]);
+    let list = run(&["list", "--json"]);
+    let list: Value = serde_json::from_str(&list).expect("list");
+    assert_eq!(list[0]["tabId"], id);
+    assert_eq!(list[0]["url"], "https://two.test");
+    run(&["close", &id]);
+    assert_eq!(run(&["list", "--json"]), "[]");
+}

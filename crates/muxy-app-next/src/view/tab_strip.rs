@@ -211,7 +211,11 @@ fn cell_view(
     let id = tab.id;
     let shown = s.state.shown_pane(tab);
     let pane = tab.displayed_pane(shown);
-    let title = tab.title(shown);
+    let title = tab
+        .custom_title
+        .as_deref()
+        .or_else(|| pane.and_then(|p| s.browser_title(p.id)))
+        .unwrap_or_else(|| tab.title(shown));
     let bell = tab.panes.iter().any(|p| s.bells.contains(&p.id));
     let agent = pane.and_then(|p| s.provider(p));
     let focused = selected
