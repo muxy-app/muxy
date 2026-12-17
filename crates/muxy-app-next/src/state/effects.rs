@@ -562,7 +562,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             tx.focus(format!("pane-{id}"), false);
         }
         if let Effect::Profile(id, delete) = effect {
-            super::preferences::browser::clear(d, &mut effects, id, delete);
+            super::preferences::browser::clear(d, tx, &mut effects, id, delete);
             continue;
         }
         if matches!(effect, Effect::DismissNotice) {

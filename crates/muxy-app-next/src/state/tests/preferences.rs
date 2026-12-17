@@ -232,6 +232,7 @@ fn only_confirmed_reset_clears_bindings_and_pane_preferences()
     for answer in [Answer::Cancel, Answer::Confirm] {
         assert!(!h.rt.state.model.terminal.keybindings.bindings.is_empty());
         h.click("terminal-reset");
+        assert!(h.rt.state.model.windows[&Win::Main].tab_dialog.is_open());
         let prompt = h.rt.state.model.windows[&Win::Main].prompts[0].0;
         h.post(Msg::Answer(Win::Main, prompt, answer));
         h.frame(Duration::from_millis(350));

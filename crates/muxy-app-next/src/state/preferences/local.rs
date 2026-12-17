@@ -171,6 +171,7 @@ impl S {
             controls.push_child(b.on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 d.model
                     .ask(Win::key(tx.window_key()), Prompt::Server(LOCAL, restart));
+                dispatch(d, Msg::PresentDialogs, tx);
             }));
         }
         controls

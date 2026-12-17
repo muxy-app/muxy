@@ -403,6 +403,7 @@ fn changes_focus(msg: &Msg) -> bool {
             | Msg::Sidebar(_)
             | Msg::Server(_)
             | Msg::Project(..)
+            | Msg::Alert(..)
             | Msg::Answer(..)
             | Msg::Folders(..)
             | Msg::File(_)
@@ -466,6 +467,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Request(incoming) => s.request(incoming, out),
         Msg::Modify(id, change) => out.push(Effect::Modify(id, change)),
         Msg::CheckUpdates(win) => out.push(preferences::check(win, false)),
+        Msg::PresentDialogs => s.sync_tab_dialog(out),
         Msg::Alert(win, dialog) => {
             s.ask(win, projects::Prompt::Settings(dialog, None));
         }

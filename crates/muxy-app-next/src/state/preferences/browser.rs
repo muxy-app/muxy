@@ -1,6 +1,6 @@
 use super::{
-    Desktop, Effect, Effects, El, Key, Kit, Metrics, TextEdit, TextInput, Then, Tx, Win, action,
-    alert, col,
+    Desktop, Effect, Effects, El, Key, Kit, Metrics, Msg, TextEdit, TextInput, Then, Tx, Win,
+    action, alert, col, dispatch,
     editors::{button, group, note},
     fields, row, text, tr,
 };
@@ -14,6 +14,7 @@ pub(super) struct Browser {
 }
 fn change(
     d: &mut Desktop,
+    tx: &mut Tx,
     op: impl FnOnce(&ProfileManager, &str) -> polybrowser::Result<()>,
 ) -> bool {
     let b = &mut d.model.preferences.browser;
@@ -32,7 +33,7 @@ fn change(
         Ok::<_, polybrowser::Error>(())
     })();
     if let Err(e) = result {
-        alert(d, e.to_string());
+        alert(d, tx, e.to_string());
         return false;
     }
     true
@@ -43,9 +44,9 @@ impl Browser {
             col()
                 .key(id)
                 .gap(k.ext::<Metrics>().space_6())
-                .on_mount(|d: &mut Desktop, _| {
+                .on_mount(|d: &mut Desktop, tx| {
                     d.model.preferences.browser.sources = polybrowser::import::detect();
-                    change(d, |_, _| Ok(()));
+                    change(d, tx, |_, _| Ok(()));
                 });
         if id == "browser-import" {
             if self.sources.is_empty() {
@@ -88,14 +89,14 @@ impl Browser {
             } else {
                 let default = move |d: &mut Desktop, tx: &mut Tx| {
                     fields::save(d, "browser-default", pid.to_string(), tx);
-                    change(d, |_, _| Ok(()));
+                    change(d, tx, |_, _| Ok(()));
                 };
                 buttons.push_child(action(k, key("default"), tr!("Make Default"), default));
             }
             let valid = !self.name.text.trim().is_empty();
             let rename = button(k, key("rename"), tr!("Rename to Name Below"), valid);
-            buttons.push_child(rename.on_press(move |d: &mut Desktop, _: &mut Tx| {
-                change(d, |m, name| m.rename(pid, name).map(drop));
+            buttons.push_child(rename.on_press(move |d: &mut Desktop, tx: &mut Tx| {
+                change(d, tx, |m, name| m.rename(pid, name).map(drop));
             }));
             for (delete, label) in [(false, tr!("Clear Data")), (true, tr!("Delete"))] {
                 if delete && i == 0 {
@@ -114,6 +115,7 @@ impl Browser {
                     let confirm=if delete{tr!("Delete")}else{tr!("Clear Data")};
                     let dialog=Dialog::confirm(title,message,confirm,tr!("Cancel")).danger();
                     d.model.confirm(Win::key(tx.window_key()),dialog,Effect::Profile(pid,delete));
+                    dispatch(d, Msg::PresentDialogs, tx);
                 }));
             }
             list.push_child(buttons);
@@ -124,8 +126,8 @@ impl Browser {
         .label(tr!("Profile name"))
         .build(k)
         .shrink();
-        let add = action(k, "browser-add-profile", tr!("Add Profile"), |d, _| {
-            change(d, |m, name| {
+        let add = action(k, "browser-add-profile", tr!("Add Profile"), |d, tx| {
+            change(d, tx, |m, name| {
                 m.create(if name.is_empty() { "Profile" } else { name })
                     .map(drop)
             });
@@ -149,14 +151,14 @@ fn import(d: &mut Desktop, i: usize, cookies: bool) {
     std::thread::spawn(move || {
         if cookies {
             let result = source.read_cookies();
-            handle.clone().update(move |d, _| {
+            handle.clone().update(move |d, tx| {
                 let result = result.and_then(|c| {
                     polybrowser::import_cookies(Engine::WebKit, &profile, c, move |result| {
                         notify(&handle, result.map(|n| tr!("Imported %lld cookies", n)));
                     })
                 });
                 if let Err(e) = result {
-                    alert(d, e.to_string());
+                    alert(d, tx, e.to_string());
                 }
             });
         } else {
@@ -177,10 +179,11 @@ fn import(d: &mut Desktop, i: usize, cookies: bool) {
 }
 fn notify(h: &rune::AppHandle<Desktop>, r: polybrowser::Result<std::borrow::Cow<'static, str>>) {
     let v = r.unwrap_or_else(|e| e.to_string().into());
-    h.update(move |d, _| alert(d, v));
+    h.update(move |d, tx| alert(d, tx, v));
 }
 pub(in crate::state) fn clear(
     d: &mut Desktop,
+    tx: &mut Tx,
     effects: &mut Effects,
     pid: polybrowser::ProfileId,
     delete: bool,
@@ -195,7 +198,7 @@ pub(in crate::state) fn clear(
     {
         return;
     }
-    let ok = change(d, |m, _| {
+    let ok = change(d, tx, |m, _| {
         if delete {
             return m.delete(pid);
         }

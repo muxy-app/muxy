@@ -61,20 +61,20 @@ impl S {
         let toggle = Button::new(ButtonKind::Primary, label)
             .build(k)
             .key("extension-toggle")
-            .on_press(move |d: &mut Desktop, _: &mut Tx| {
+            .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 match d.model.extensions.set_enabled(&owner, !enabled) {
                     Ok(()) => refresh(&mut d.model),
-                    Err(e) => alert(d, e),
+                    Err(e) => alert(d, tx, e),
                 }
             });
         let back = action(k, "extension-back", tr!("‹  Extensions"), |d, tx| {
             select(d, "", tx);
         });
         let owner = e.name.clone();
-        let clear = move |d: &mut Desktop, _: &mut Tx| {
+        let clear = move |d: &mut Desktop, tx: &mut Tx| {
             let path = d.runner.state_path.with_file_name(".");
             if let Err(e) = Grants::load(&path).and_then(|mut g| g.clear(&owner)) {
-                alert(d, e);
+                alert(d, tx, e);
             }
         };
         let reset = action(k, "extension-reset", tr!("Reset permissions"), clear);

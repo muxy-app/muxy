@@ -60,12 +60,9 @@ fn action(
 ) -> El {
     editors::button(k, key, label, true).on_press(run)
 }
-fn alert(d: &mut Desktop, message: impl Into<String>) {
+fn alert(d: &mut Desktop, tx: &mut Tx, message: impl Into<String>) {
     let v = muxy_ui_next::Dialog::alert(tr!("Settings"), message, tr!("OK"));
-    d.model.ask(
-        Win::Main,
-        super::projects::Prompt::Settings(Box::new(v), None),
-    );
+    dispatch(d, Msg::Alert(Win::Main, Box::new(v)), tx);
 }
 impl S {
     fn confirm(&mut self, win: Win, dialog: muxy_ui_next::Dialog, effect: Effect) {

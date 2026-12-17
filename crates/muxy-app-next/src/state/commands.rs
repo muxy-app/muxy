@@ -148,7 +148,10 @@ impl S {
                 Some(Id::ShowWelcomeTour | Id::CreateExtension) => {
                     out.push(Msg::Route(command.title().into_owned()).dispatch());
                 }
-                Some(Id::InstallCommandLineTool) => self.offer_install(win),
+                Some(Id::InstallCommandLineTool) => {
+                    self.offer_install(win);
+                    return Changed::Focus;
+                }
                 Some(Id::Minimize) => out.push(Effect::Minimize),
                 Some(Id::Zoom) => out.push(Effect::Zoom),
                 Some(Id::ToggleFullScreen) => out.push(Effect::ToggleFullScreen),

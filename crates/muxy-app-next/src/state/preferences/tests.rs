@@ -192,6 +192,7 @@ fn the_installer_job_requires_explicit_confirmation() -> Result<(), Box<dyn std:
     let submitted = |effects: Effects| effects.iter().any(|e| matches!(e, Effect::Background(_)));
     for (answer, expected) in [(Answer::Cancel, false), (Answer::Confirm, true)] {
         assert!(!submitted(update(model, cmd.message(Win::Main))));
+        assert!(model.windows[&Win::Main].tab_dialog.is_open());
         let id = model.windows[&Win::Main]
             .prompts
             .front()

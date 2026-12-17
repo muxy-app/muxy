@@ -145,7 +145,7 @@ fn run(d: &mut Desktop, key: Key, mut file: PathBuf) {
             }
             match result {
                 Ok(v) if !v.is_empty() => b.status = v,
-                Err(e) => alert(d, e),
+                Err(e) => alert(d, tx, e),
                 _ => {}
             }
             if let Some(p) = projects {

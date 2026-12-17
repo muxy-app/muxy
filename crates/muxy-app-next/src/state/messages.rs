@@ -43,6 +43,7 @@ pub(crate) enum Msg {
     Modify(&'static str, Box<super::preferences::Change>),
     Preference(&'static str, String),
     CheckUpdates(Win),
+    PresentDialogs,
     Alert(Win, Box<muxy_ui_next::Dialog>),
     PreferenceSaved(&'static str, super::socket::Reload),
     Reloaded(Option<Call>, super::socket::Reload),

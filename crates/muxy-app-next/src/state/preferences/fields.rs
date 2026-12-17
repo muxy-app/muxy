@@ -415,6 +415,7 @@ impl S {
                             super::Win::key(tx.window_key()),
                             super::super::projects::Prompt::TerminalReset,
                         );
+                        dispatch(d, Msg::PresentDialogs, tx);
                     })
             }
             Kind::Custom if id == "terminal-import-notes" => {
