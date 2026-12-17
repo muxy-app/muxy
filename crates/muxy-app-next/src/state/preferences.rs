@@ -12,6 +12,7 @@ use muxy_ui_next::{
 };
 use rune::{Cx, El, TextEdit, Tx, col, row, text};
 use std::collections::{HashMap, HashSet};
+pub(super) mod agent;
 mod backup;
 pub(super) use backup::Backup;
 mod bindings;
@@ -599,6 +600,8 @@ impl S {
                     .on_press(move |d: &mut Desktop, tx: &mut Tx| {
                         if id == "settings-open-configuration" {
                             backup::start(d, file, tx);
+                        } else if id == "settings-ask-agent" {
+                            dispatch(d, Msg::SettingsAgents(Win::key(tx.window_key())), tx);
                         } else {
                             dispatch(d, Msg::Route(label.clone().into_owned()), tx);
                         }

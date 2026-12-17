@@ -17,6 +17,20 @@ impl CommandPalette {
     }
 
     pub(super) fn configure(&self, picker: &mut Picker<'_>, s: &S, win: Win, k: &Kit) {
+        if self.page == Some(Page::SettingsAgent) && s.installed_ai.is_empty() {
+            picker.empty = Some(tr!(
+                "No agent found. Install Claude Code, Codex, or another supported agent."
+            ));
+            picker.footer = Some(
+                row().w_full().justify_end().child(
+                    Button::new(ButtonKind::Secondary, tr!("Check Again"))
+                        .build(k)
+                        .on_press(move |d: &mut Desktop, tx: &mut rune::Tx| {
+                            dispatch(d, Msg::SettingsAgents(win), tx);
+                        }),
+                ),
+            );
+        }
         if let Some(Page::Worktrees(parent)) = self.page {
             let missing: Vec<_> = s
                 .children_of(parent)

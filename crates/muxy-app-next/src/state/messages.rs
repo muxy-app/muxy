@@ -43,6 +43,12 @@ pub(crate) enum Msg {
     Modify(&'static str, Box<super::preferences::Change>),
     Preference(&'static str, String),
     CheckUpdates(Win),
+    SettingsAgents(Win),
+    ChooseSettingsAgent(Win, &'static str),
+    SettingsAgentReady(
+        super::preferences::agent::Request,
+        Result<Option<(PathBuf, String)>, String>,
+    ),
     PresentDialogs,
     Alert(Win, Box<muxy_ui_next::Dialog>),
     PreferenceSaved(&'static str, super::socket::Reload),
@@ -136,6 +142,7 @@ pub(super) type FileJob =
     Box<dyn FnOnce(Result<muxy_client::Client, String>) -> Option<Msg> + Send>;
 
 pub(super) enum Effect {
+    PrepareAgent(super::preferences::agent::Request),
     Profile(polybrowser::ProfileId, bool),
     StartWorker(Epoch, ServerEntry),
     ForgetPassword(ServerId),

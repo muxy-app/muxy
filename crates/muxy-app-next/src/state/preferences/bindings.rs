@@ -103,6 +103,7 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
     match id {
         "ai-commit-provider" => provider("commit"),
         "ai-create-pr-provider" => provider("create_pr"),
+        "settings-agent" => provider("extensions"),
         "prompt-provider" => provider("prompt"),
         "close-behavior" => app!(
             options!("close_session"=>"Close sessions","detach"=>"Detach"),
@@ -360,7 +361,9 @@ pub(super) fn write(
         }
         _ => {
             let Control(kind, _, key) = binding(id, &a, &TerminalSettings::default());
-            if catalog::setting(id).is_some_and(|s| s.category == super::Category::Ai) {
+            if id == "settings-agent"
+                || catalog::setting(id).is_some_and(|s| s.category == super::Category::Ai)
+            {
                 let table = if matches!(kind, Kind::Picker) {
                     "providers"
                 } else {

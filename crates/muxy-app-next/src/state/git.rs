@@ -1243,21 +1243,7 @@ fn provider_rows(
         let mut row = MenuItem::new(p.id, title);
         row.disabled = disabled;
         row.mark = Some(MenuMark::TrailingCheck(p.id == configured));
-        row.icon = Some(match p.id {
-            "claude" => Icon::Claude,
-            "codex" => Icon::Codex,
-            "opencode" => Icon::OpenCode,
-            "copilot" => Icon::Copilot,
-            "cursor" => Icon::Cursor,
-            "droid" => Icon::Factory,
-            "grok" => Icon::Grok,
-            "kiro" => Icon::Kiro,
-            "pi" => Icon::Pi,
-            "xal" => Icon::Xal,
-            "antigravity" => Icon::Antigravity,
-            "omp" => Icon::Omp,
-            _ => Icon::Terminal,
-        });
+        row.icon = Some(provider_icon(p.id));
         rows.push(row);
     }
     if !commit {
@@ -1266,4 +1252,23 @@ fn provider_rows(
         rows.push(edit);
     }
     rows
+}
+
+pub(super) fn provider_icon(id: &str) -> muxy_ui_next::Icon {
+    use muxy_ui_next::Icon;
+    match id {
+        "claude" => Icon::Claude,
+        "codex" => Icon::Codex,
+        "opencode" => Icon::OpenCode,
+        "copilot" => Icon::Copilot,
+        "cursor" => Icon::Cursor,
+        "droid" => Icon::Factory,
+        "grok" => Icon::Grok,
+        "kiro" => Icon::Kiro,
+        "pi" => Icon::Pi,
+        "xal" => Icon::Xal,
+        "antigravity" => Icon::Antigravity,
+        "omp" => Icon::Omp,
+        _ => Icon::Terminal,
+    }
 }

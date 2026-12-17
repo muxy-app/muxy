@@ -363,6 +363,15 @@ impl Runner {
         }))
     }
 
+    fn background(&self, job: Box<dyn FnOnce() -> Msg + Send>) -> Option<Msg> {
+        let Some(handle) = self.handle.clone() else {
+            return Some(job());
+        };
+        opened(rune::task::spawn_background("desktop-job", move || {
+            crate::desktop::post(&handle, job());
+        }))
+    }
+
     fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
         let prefs = || self.state_path.with_file_name("settings.toml");
         match effect {
@@ -380,14 +389,10 @@ impl Runner {
             Effect::ForgetPassword(id) => self.passwords.forget(id),
             Effect::Quit => tx.quit(),
             Effect::CancelQuit => tx.cancel_quit(),
-            Effect::Background(job) => {
-                let Some(handle) = self.handle.clone() else {
-                    return Some(job());
-                };
-                return opened(rune::task::spawn_background("desktop-job", move || {
-                    crate::desktop::post(&handle, job());
-                }));
+            Effect::PrepareAgent(request) => {
+                return self.background(request.prepare(&self.state_path));
             }
+            Effect::Background(job) => return self.background(job),
             Effect::ReadPixels(id, batch) => return batch.start(id, self.handle.clone()),
             Effect::ResolveLink(c) => return super::links::resolve(self, model, c),
             Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),

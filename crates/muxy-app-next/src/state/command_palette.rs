@@ -28,6 +28,7 @@ use crate::{
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
+    SettingsAgent,
     Sessions(ProjectId),
     Symbols(ProjectId),
     Worktrees(ProjectId),
@@ -55,6 +56,19 @@ impl Page {
 
     fn rows(self, s: &S, win: Win) -> Vec<PickerRow> {
         match self {
+            Self::SettingsAgent => {
+                let last = s.settings.ai.providers.get("extensions");
+                let mut providers = s.installed_ai.clone();
+                providers.sort_by_key(|p| last.is_none_or(|id| id != p.id));
+                providers
+                    .iter()
+                    .map(|p| {
+                        let mut row = PickerRow::new(p.id, p.name);
+                        row.icon = Some(super::git::provider_icon(p.id));
+                        row
+                    })
+                    .collect()
+            }
             Self::Sessions(id) => s.session_rows(id),
             Self::Symbols(id) => {
                 let selected = s.state.project(id).and_then(|p| p.icon.as_deref());
@@ -96,6 +110,9 @@ impl Page {
     fn choose(self, s: &S, win: Win, row: &PickerRow) -> Option<Choice> {
         let key = row.id.as_str();
         let msg = match self {
+            Self::SettingsAgent => {
+                Msg::ChooseSettingsAgent(win, s.installed_ai.iter().find(|p| p.id == key)?.id)
+            }
             Self::Folders => return None,
             Self::Files => return Some(Choice::File(row.id.clone())),
             Self::Sessions(project) => s.pick_session(project, key)?,
@@ -320,7 +337,7 @@ impl CommandPalette {
         }
         self.title = title;
         let filter = match page {
-            Page::Sessions(_) | Page::Worktrees(_) => PickerFilter::Substring,
+            Page::SettingsAgent | Page::Sessions(_) | Page::Worktrees(_) => PickerFilter::Substring,
             _ => PickerFilter::Words,
         };
         self.picker = PickerState::new(filter, rows);
@@ -475,6 +492,13 @@ impl S {
         }
         self.show_page(win, page, command.title(), out);
         true
+    }
+
+    pub(super) fn settings_agents(&mut self, win: Win, out: &mut Effects) {
+        self.installed_ai = muxy_desktop_core::ai::Provider::installed();
+        self.preferences.flush(out);
+        self.windows.entry(win).or_default().palette = CommandPalette::default();
+        self.show_page(win, Page::SettingsAgent, tr!("Change settings with…"), out);
     }
 
     pub(super) fn project_choices(&mut self, id: ProjectId, symbols: bool, out: &mut Effects) {
