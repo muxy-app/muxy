@@ -429,6 +429,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
         let zoom = col()
             .w_full()
             .h_full()
+            .fill(backdrop(&d.model, k))
             .clip_rounded(k.radius.lg)
             .border(m.stroke(), k.c.border_base)
             .padding(m.stroke())
