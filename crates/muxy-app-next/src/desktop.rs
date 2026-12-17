@@ -26,7 +26,7 @@ pub(crate) type Updates = async_channel::Receiver<WorkerUpdate>;
 pub(crate) struct Desktop {
     #[cfg(target_os = "macos")]
     pub(crate) ghost: Option<crate::view::move_drag::Ghost>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) pages: crate::state::webview::Pages,
     pub(crate) model: S,
     pub(crate) runner: Runner,
@@ -44,7 +44,7 @@ impl Desktop {
         let mut desktop = Self {
             #[cfg(target_os = "macos")]
             ghost: None,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             pages: crate::state::webview::Pages::default(),
             model,
             runner,

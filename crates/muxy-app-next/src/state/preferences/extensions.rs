@@ -11,7 +11,7 @@ fn select(d: &mut Desktop, name: &str, tx: &mut Tx) {
 }
 fn refresh(d: &mut Desktop) {
     let s = &mut d.model;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     d.pages.prune(s);
     s.items = crate::view::rail::items(&s.extensions);
     s.apply_language();

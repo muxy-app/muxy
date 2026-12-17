@@ -49,10 +49,10 @@ pub(crate) mod tabs;
 pub(crate) mod timers;
 pub(crate) mod tips;
 mod updates;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[allow(
     unsafe_code,
-    reason = "Main-thread AppKit event monitoring and WebKit hosting in Rune native slots"
+    reason = "AppKit event monitoring and GTK-thread WebKit hosting"
 )]
 pub(crate) mod webview;
 pub(crate) mod window;

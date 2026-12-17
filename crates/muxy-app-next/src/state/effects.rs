@@ -253,21 +253,6 @@ impl Runner {
         Msg::Stored(candidate, then, result)
     }
 
-    fn refresh_bindings(&self, model: &S, tx: &mut Tx) -> Option<Msg> {
-        tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
-        tx.set_keymap(crate::commands::keymap::build(
-            &model.settings,
-            &model.terminal.keybindings,
-        ));
-        #[cfg(target_os = "macos")]
-        {
-            tx.set_window_transparent(crate::terminal::transparent(&model.terminal));
-            self.refresh_menu(model)
-        }
-        #[cfg(not(target_os = "macos"))]
-        None
-    }
-
     #[cfg(target_os = "macos")]
     fn refresh_menu(&self, model: &S) -> Option<Msg> {
         if rune::is_headless() {
@@ -438,7 +423,18 @@ impl Runner {
             Effect::Reload(call) => {
                 return Some(Msg::Reloaded(call, super::socket::load(&self.state_path)));
             }
-            Effect::RefreshBindings => return self.refresh_bindings(model, tx),
+            Effect::RefreshBindings => {
+                tx.set_font_smoothing(crate::terminal::smoothing(&model.terminal));
+                tx.set_keymap(crate::commands::keymap::build(
+                    &model.settings,
+                    &model.terminal.keybindings,
+                ));
+                #[cfg(target_os = "macos")]
+                {
+                    tx.set_window_transparent(crate::terminal::transparent(&model.terminal));
+                    return self.refresh_menu(model);
+                }
+            }
             Effect::Raise => self.raise(),
             Effect::Minimize => tx.minimize(),
             Effect::Zoom => tx.toggle_maximized(),
@@ -602,7 +598,7 @@ pub(crate) fn dispatch(d: &mut Desktop, msg: Msg, tx: &mut Tx) -> bool {
             d.pages.refresh_keys(&d.model, &d.runner);
         }
         if matches!(effect, Effect::Quit) {
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             {
                 d.pages = super::webview::Pages::default();
             }
@@ -637,7 +633,7 @@ fn refresh_views(d: &mut Desktop, tx: &mut Tx) {
             tx.scroll_into_view(format!("tab-cell-{id}"));
         }
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     d.pages.prune(&d.model);
     d.paint.retain(|&(win, id), _| {
         d.model.windows.contains_key(&win)

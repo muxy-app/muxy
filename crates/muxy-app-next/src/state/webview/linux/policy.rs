@@ -1,0 +1,364 @@
+use super::super::rules;
+use super::{
+    assets, browser,
+    engine::{self, WebKit},
+    ffi::{self, Api, FALSE, TRUE, gpointer as Ptr},
+};
+use std::ffi::{CStr, CString, c_char, c_int};
+use std::ptr;
+
+pub(super) fn install(g: &Api, v: Ptr, manager: Ptr, id: usize, browser: bool, token: &str) {
+    unsafe {
+        listen!(g, v, id, c"decide-policy", policy(Ptr, Ptr, c_int, Ptr) -> c_int);
+        listen!(g, v, id, c"mouse-target-changed", cursor(Ptr, Ptr, u32, Ptr) -> ());
+        listen!(g, v, id, c"permission-request", deny(Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"run-file-chooser", file(Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"run-color-chooser", color(Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"script-dialog", dialog(Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"print", decline(Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"show-notification", decline(Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"enter-fullscreen", fullscreen(Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"context-menu", menu(Ptr, Ptr, Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"show-option-menu", menu(Ptr, Ptr, Ptr, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"query-tooltip", tooltip(Ptr, c_int, c_int, c_int, Ptr, Ptr) -> c_int);
+        listen!(g, v, id, c"web-process-terminated", terminated(Ptr, c_int, Ptr) -> ());
+        let world = world(browser);
+        g.webkit_user_content_manager_register_script_message_handler_with_reply(
+            manager,
+            c"muxy".as_ptr(),
+            world,
+        );
+        listen!(g, manager, id, c"script-message-with-reply-received::muxy", copied(Ptr, Ptr, Ptr, Ptr) -> c_int);
+        let js = cstring(&guard(token));
+        let (top, start) = (ffi::INJECT_TOP_FRAME, ffi::INJECT_AT_DOCUMENT_START);
+        let null = ptr::null();
+        let script = if browser {
+            g.webkit_user_script_new_for_world(js.as_ptr(), top, start, world, null, null)
+        } else {
+            g.webkit_user_script_new(js.as_ptr(), top, start, null, null)
+        };
+        g.webkit_user_content_manager_add_script(manager, script);
+        g.webkit_user_script_unref(script);
+        let sheet = g.webkit_user_style_sheet_new(
+            c"*{-webkit-user-drag:none!important}".as_ptr(),
+            ffi::INJECT_ALL_FRAMES,
+            ffi::STYLE_LEVEL_USER,
+            ptr::null(),
+            ptr::null(),
+        );
+        g.webkit_user_content_manager_add_style_sheet(manager, sheet);
+        g.webkit_user_style_sheet_unref(sheet);
+    }
+}
+
+unsafe extern "C" fn policy(_: Ptr, decision: Ptr, kind: c_int, data: Ptr) -> c_int {
+    let Some(p) = engine::get(data) else {
+        return FALSE;
+    };
+    let g = p.g;
+    unsafe {
+        let allowed = match kind {
+            ffi::POLICY_NAVIGATION_ACTION => {
+                let action = g.webkit_navigation_policy_decision_get_navigation_action(decision);
+                let request = g.webkit_navigation_action_get_request(action);
+                let url = text(g.webkit_uri_request_get_uri(request));
+                if let Some(s) = &p.source {
+                    rules::origin(&url)
+                        .is_some_and(|(scheme, host)| rules::may_navigate(scheme, host, &s.owner))
+                } else {
+                    browser::engine_loads(&url)
+                }
+            }
+            ffi::POLICY_RESPONSE => {
+                g.webkit_response_policy_decision_is_mime_type_supported(decision) != FALSE
+            }
+            _ => false,
+        };
+        if allowed {
+            g.webkit_policy_decision_use(decision);
+        } else {
+            g.webkit_policy_decision_ignore(decision);
+        }
+    }
+    TRUE
+}
+
+unsafe extern "C" fn cursor(_: Ptr, hit: Ptr, _: u32, data: Ptr) {
+    if let Some(p) = engine::get(data) {
+        let flags = unsafe { p.g.webkit_hit_test_result_get_context(hit) };
+        let cursor = if flags & ffi::HIT_EDITABLE != 0 {
+            rune::Cursor::Text
+        } else if flags & ffi::HIT_LINK != 0 {
+            rune::Cursor::Pointer
+        } else {
+            rune::Cursor::Default
+        };
+        p.target.update(move |page, _| page.cursor = cursor);
+    }
+}
+
+unsafe extern "C" fn terminated(_: Ptr, _: c_int, data: Ptr) {
+    if let Some(p) = engine::get(data) {
+        p.target.update(|page, _| {
+            page.error = Some(muxy_core::tr!("Web content process terminated").to_string());
+        });
+    }
+}
+
+unsafe extern "C" fn menu(_: Ptr, _: Ptr, _: Ptr, _: Ptr, _: Ptr) -> c_int {
+    TRUE
+}
+
+unsafe extern "C" fn copied(_: Ptr, value: Ptr, reply: Ptr, data: Ptr) -> c_int {
+    let Some(p) = engine::get(data) else {
+        return FALSE;
+    };
+    let g = p.g;
+    unsafe {
+        let field = |key: &CStr| {
+            let obj = g.jsc_value_object_get_property(value, key.as_ptr());
+            let mut s = None;
+            if g.jsc_value_is_string(obj) != FALSE {
+                let raw = g.jsc_value_to_string(obj);
+                s = Some(text(raw));
+                g.g_free(raw.cast());
+            }
+            g.g_object_unref(obj);
+            s
+        };
+        if !p.token.is_empty()
+            && g.jsc_value_is_object(value) != FALSE
+            && field(c"document").as_ref() == Some(&p.token)
+            && p.owns(&text(g.webkit_web_view_get_uri(p.view)))
+            && let Some(s) = field(c"copied")
+            && rules::admits_message(s.len(), 0)
+        {
+            p.target.update(move |page, tx| {
+                if page.owner.is_some() {
+                    tx.copy(s);
+                }
+            });
+            let done = g.jsc_value_new_from_json(g.jsc_value_get_context(value), c"null".as_ptr());
+            g.webkit_script_message_reply_return_value(reply, done);
+            g.g_object_unref(done);
+        } else {
+            g.webkit_script_message_reply_return_error_message(reply, c"invalid request".as_ptr());
+        }
+    }
+    TRUE
+}
+
+pub(super) fn world(browser: bool) -> *const c_char {
+    if browser {
+        c"muxy-browser".as_ptr()
+    } else {
+        ptr::null()
+    }
+}
+
+impl WebKit {
+    fn owns(&self, url: &str) -> bool {
+        self.source.as_ref().is_none_or(|s| {
+            rules::origin(url).is_some_and(|(scheme, host)| rules::owns(scheme, host, &s.owner))
+        })
+    }
+}
+
+pub(super) unsafe extern "C" fn asset(request: Ptr, _: Ptr) {
+    let Some(g) = ffi::loaded() else { return };
+    unsafe {
+        let view = g.webkit_uri_scheme_request_get_web_view(request);
+        let url = text(g.webkit_uri_scheme_request_get_uri(request));
+        let p = engine::for_view(view);
+        if let Some(p) = p
+            && p.owns(&url)
+            && rules::admits_asset(p.pending.borrow().len())
+            && let Some(path) = rules::path(&url)
+            && let (Some(source), Some(worker)) = (&p.source, &p.worker)
+        {
+            let root = source.directory.clone();
+            let id = p.target.id;
+            let key = request as usize;
+            let read = move || {
+                let result = assets::read(&root, &path);
+                engine::send(id, move |p| {
+                    if let Some(req) = p.pending.borrow_mut().remove(&key) {
+                        finish(p.g, req, result);
+                    }
+                });
+            };
+            if worker.try_spawn(read).is_ok() {
+                p.pending.borrow_mut().insert(key, g.g_object_ref(request));
+                return;
+            }
+        }
+        fail(g, request);
+    }
+}
+
+fn cstring(text: &str) -> CString {
+    CString::new(text).unwrap_or_default()
+}
+unsafe fn text(p: *const c_char) -> String {
+    if p.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
+}
+
+const PASTE_PATIENCE_MS: u32 = 5000;
+fn guard(token: &str) -> String {
+    format!(
+        "(()=>{{const handler=window.webkit&&window.webkit.messageHandlers&&\
+         window.webkit.messageHandlers.{name};if(!handler)return;\
+         const post=handler.postMessage.bind(handler);const stamp='{token}';\
+         Object.defineProperty(handler,'postMessage',{{value:body=>post({{document:stamp,body}})}});\
+         Object.defineProperty(window,'__muxyHandler',{{value:handler}});\
+         const copy=text=>{{if(text)post({{document:stamp,copied:String(text)}}).catch(()=>{{}})}};\
+         const copied=event=>{{if(!event.isTrusted)return;const field=document.activeElement;\
+         const chosen=event.clipboardData&&event.clipboardData.getData('text/plain');\
+         if(chosen)copy(chosen);\
+         else if(!field||field.type!=='password')copy(String(getSelection())||\
+         (field&&typeof field.selectionStart==='number'?\
+         field.value.slice(field.selectionStart,field.selectionEnd):''))}};\
+         addEventListener('copy',copied);addEventListener('cut',copied);\
+         if(navigator.clipboard)navigator.clipboard.writeText=text=>\
+         navigator.userActivation&&navigator.userActivation.isActive?\
+         (copy(text),Promise.resolve()):\
+         Promise.reject(new DOMException('The request is not allowed','NotAllowedError'));\
+         let offered=null;\
+         Object.defineProperty(window,'__muxyPaste',\
+         {{value:text=>{{offered=[String(text),performance.now()]}}}});\
+         addEventListener('keydown',event=>{{\
+         if(event.defaultPrevented||event.altKey||event.metaKey)return;\
+         const key=event.key.toLowerCase();const control=event.ctrlKey,shift=event.shiftKey;\
+         const edit=!control?null:key==='z'?(shift?'redo':'undo'):key==='y'&&!shift?'redo':null;\
+         if(edit){{event.preventDefault();document.execCommand(edit);return}}\
+         const pastes=control&&!shift&&key==='v'||shift&&!control&&key==='insert';\
+         if(!pastes||!offered)return;const [text,since]=offered;offered=null;\
+         if(performance.now()-since>{patience})return;\
+         event.preventDefault();const target=document.activeElement||document.body;\
+         const data=new DataTransfer();data.setData('text/plain',text);\
+         if(target.dispatchEvent(new ClipboardEvent('paste',\
+         {{clipboardData:data,bubbles:true,cancelable:true}})))\
+         document.execCommand('insertText',false,text)}});}})();",
+        name = rules::HANDLER,
+        patience = PASTE_PATIENCE_MS,
+    )
+}
+
+pub(super) fn token() -> String {
+    use std::io::Read;
+    let mut bytes = [0_u8; 16];
+    let random =
+        std::fs::File::open("/dev/urandom").and_then(|mut file| file.read_exact(&mut bytes));
+    if random.is_err() {
+        return String::new();
+    }
+    muxy_core::hex::encode(&bytes)
+}
+
+unsafe extern "C" fn free_bytes(data: Ptr) {
+    drop(unsafe { Box::from_raw(data.cast::<Vec<u8>>()) });
+}
+
+pub(super) unsafe fn fail(g: &Api, request: Ptr) {
+    unsafe {
+        let message = cstring(&muxy_core::tr!("The extension's page could not be loaded."));
+        let error = g.g_error_new_literal(
+            g.g_io_error_quark(),
+            ffi::IO_ERROR_NOT_FOUND,
+            message.as_ptr(),
+        );
+        g.webkit_uri_scheme_request_finish_error(request, error);
+        g.g_error_free(error);
+    }
+}
+
+unsafe fn finish(g: &Api, request: Ptr, result: std::io::Result<(Vec<u8>, &'static str)>) {
+    unsafe {
+        match result {
+            Ok((bytes, kind)) => {
+                let length = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+                let bytes = Box::new(bytes);
+                let shared = g.g_bytes_new_with_free_func(
+                    bytes.as_ptr().cast(),
+                    bytes.len(),
+                    Some(free_bytes),
+                    Box::into_raw(bytes).cast(),
+                );
+                let stream = g.g_memory_input_stream_new_from_bytes(shared);
+                g.g_bytes_unref(shared);
+                let response = g.webkit_uri_scheme_response_new(stream, length);
+                let kind = cstring(kind);
+                g.webkit_uri_scheme_response_set_content_type(response, kind.as_ptr());
+                let headers = g.soup_message_headers_new(ffi::SOUP_HEADERS_RESPONSE);
+                g.soup_message_headers_append(
+                    headers,
+                    c"Cache-Control".as_ptr(),
+                    c"no-store".as_ptr(),
+                );
+                let policy = cstring(rules::CONTENT_SECURITY_POLICY);
+                g.soup_message_headers_append(
+                    headers,
+                    c"Content-Security-Policy".as_ptr(),
+                    policy.as_ptr(),
+                );
+                g.webkit_uri_scheme_response_set_http_headers(response, headers);
+                g.webkit_uri_scheme_request_finish_with_response(request, response);
+                g.g_object_unref(response);
+                g.g_object_unref(stream);
+            }
+            Err(_) => fail(g, request),
+        }
+        g.g_object_unref(request);
+    }
+}
+unsafe extern "C" fn decline(_view: Ptr, _request: Ptr, _data: Ptr) -> c_int {
+    TRUE
+}
+
+unsafe extern "C" fn dialog(_view: Ptr, dialog: Ptr, _data: Ptr) -> c_int {
+    if let Some(g) = ffi::loaded() {
+        unsafe {
+            if g.webkit_script_dialog_get_dialog_type(dialog) == ffi::DIALOG_BEFORE_UNLOAD {
+                g.webkit_script_dialog_confirm_set_confirmed(dialog, TRUE);
+            }
+        }
+    }
+    TRUE
+}
+
+unsafe extern "C" fn fullscreen(_view: Ptr, _data: Ptr) -> c_int {
+    TRUE
+}
+
+unsafe extern "C" fn tooltip(
+    view: Ptr,
+    _x: c_int,
+    _y: c_int,
+    _keyboard: c_int,
+    _tooltip: Ptr,
+    _data: Ptr,
+) -> c_int {
+    if let Some(g) = ffi::loaded() {
+        unsafe { g.g_signal_stop_emission_by_name(view, c"query-tooltip".as_ptr()) };
+    }
+    FALSE
+}
+
+macro_rules! cancel {
+    ($handler:ident, $cancel:ident) => {
+        unsafe extern "C" fn $handler(_: Ptr, request: Ptr, _: Ptr) -> c_int {
+            if let Some(g) = ffi::loaded() {
+                unsafe { g.$cancel(request) };
+            }
+            TRUE
+        }
+    };
+}
+
+cancel!(deny, webkit_permission_request_deny);
+cancel!(file, webkit_file_chooser_request_cancel);
+cancel!(color, webkit_color_chooser_request_cancel);

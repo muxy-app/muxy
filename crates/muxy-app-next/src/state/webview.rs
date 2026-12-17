@@ -1,3 +1,7 @@
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux::{Page, surface};
 #[cfg(any(test, target_os = "linux"))]
 mod frames;
 #[cfg(target_os = "macos")]
@@ -83,7 +87,7 @@ fn available(s: &S, id: PaneId) -> bool {
     }
 }
 
-fn mount(d: &mut Desktop, id: PaneId) {
+fn mount(d: &mut Desktop, id: PaneId, background: rune::Color) {
     if d.pages.hosts.contains_key(&id) || !available(&d.model, id) {
         return;
     }
@@ -95,7 +99,7 @@ fn mount(d: &mut Desktop, id: PaneId) {
             .addresses
             .insert(id, TextEdit::new(b.url.as_deref().unwrap_or_default()));
     }
-    d.pages.hosts.insert(id, Page::new());
+    d.pages.hosts.insert(id, Page::new(d, id, background));
 }
 
 impl Pages {
@@ -183,10 +187,11 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
         };
         return content.child(ContentState::Empty(Icon::Globe).build(k, title, reason, None));
     }
+    let background = k.c.bg_base;
     let Some(page) = d.pages.hosts.get(&id) else {
         return body
             .key(format!("mount-page-{id}"))
-            .on_mount(move |d: &mut Desktop, _| mount(d, id));
+            .on_mount(move |d: &mut Desktop, _| mount(d, id, background));
     };
     if let Some(message) = page.error() {
         return content.child(ContentState::Empty(Icon::Globe).build(

@@ -22,6 +22,8 @@ use muxy_app_core::{
     AppState, WindowBounds,
     settings::{Settings, TerminalSettings},
 };
+#[cfg(target_os = "linux")]
+use muxy_core::tr;
 use muxy_desktop_core::boot::Boot;
 use muxy_desktop_core::{askpass, proxy};
 use muxy_ui_next::theme::{MIN_WINDOW_SIZE, Metrics};

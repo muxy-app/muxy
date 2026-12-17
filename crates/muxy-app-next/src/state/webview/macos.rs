@@ -75,7 +75,7 @@ fn open_browser(
 }
 
 impl Page {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(_: &Desktop, _: PaneId, _: rune::Color) -> Self {
         Self {
             monitor: None,
             preview: snapshot::Preview::default(),

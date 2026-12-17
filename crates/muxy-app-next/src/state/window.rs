@@ -77,7 +77,7 @@ pub(crate) struct WindowUi {
     pub(crate) apps: muxy_ui_next::MenuState,
     pub(super) parent: Option<(rune::WindowHandle, rune::AppHandle<Desktop>)>,
     pub(crate) popup: Option<rune::PopupMenuRequest>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) native_covered: bool,
     pub(crate) server_popup: Option<ServerId>,
     pub(crate) folder_menus: [muxy_ui_next::MenuState; 2],

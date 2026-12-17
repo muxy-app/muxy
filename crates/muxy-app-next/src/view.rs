@@ -59,7 +59,7 @@ pub(crate) fn view(d: &Desktop, cx: &mut Cx<Desktop>) -> El {
     }
     let insets = cx.chrome_insets();
     let mut stack = OverlayStack::new(k, cx);
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     d.pages.overlays(&d.model, Win::Main, &mut stack);
     let (width, panel) = sidebar::build(&d.model, k, cx, &mut stack);
     let header = row()
@@ -304,7 +304,7 @@ fn tab_view(d: &Desktop, k: &Kit, tab: &Tab, cx: &Cx<Desktop>) -> El {
             .center()
             .clip_rounded(0.0);
         if let Some(pane) = tab.panes.iter().find(|p| p.id == id) {
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             if matches!(
                 pane.content,
                 PaneContent::Browser(_) | PaneContent::Webview(_)
