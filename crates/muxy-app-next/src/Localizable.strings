@@ -8,7 +8,6 @@
 "Category" = "Category";
 "Cleared browsing data" = "Cleared browsing data";
 "Clipboard requires the main thread" = "Clipboard requires the main thread";
-"Clone with Agent…" = "Clone with Agent…";
 "Committed %@" = "Committed %@";
 "Ended" = "Ended";
 "Expected AppKit panel" = "Expected AppKit panel";
@@ -31,7 +30,6 @@
 "No import selected" = "No import selected";
 "No layouts found" = "No layouts found";
 "No results" = "No results";
-"No settings." = "No settings.";
 "Permissions unavailable." = "Permissions unavailable.";
 "Previous" = "Previous";
 "Project PR Prompt" = "Project PR Prompt";
@@ -54,6 +52,7 @@
 "Resize panes" = "Resize panes";
 "Restore Pane: %@" = "Restore Pane: %@";
 "Review Diff" = "Review Diff";
+"Review the permissions below, then enable the extension to use it." = "Review the permissions below, then enable the extension to use it.";
 "Rune Quick Terminal content view has no Core Animation layer" = "Rune Quick Terminal content view has no Core Animation layer";
 "Save the edited draft before sending." = "Save the edited draft before sending.";
 "Search" = "Search";
@@ -66,12 +65,10 @@
 "This deletes the installed extension." = "This deletes the installed extension.";
 "This feature is not available yet." = "This feature is not available yet.";
 "Trust %@?" = "Trust %@?";
-"Trust extension…" = "Trust extension…";
 "Trust" = "Trust";
 "Unknown provider" = "Unknown provider";
 "Unknown tab type" = "Unknown tab type";
 "Unload" = "Unload";
-"Unpacked · %@" = "Unpacked · %@";
 "Unsupported key" = "Unsupported key";
 "Update Branch" = "Update Branch";
 "Update dependencies" = "Update dependencies";
