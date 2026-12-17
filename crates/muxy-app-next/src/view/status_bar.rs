@@ -82,37 +82,10 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
         .h_full()
         .gap(m.space_8())
         .shrink();
-    let update = s.update_status();
+    let update = update_trigger(s, k, cx, stack);
     let show_update = update.is_some();
-    if let Some((label, detail, action)) = update {
-        let tone = s
-            .updates
-            .error
-            .as_ref()
-            .map_or(Status::Accent, |_| Status::Warning);
-        let trigger = chip(k, &label)
-            .gap(m.space_6())
-            .child(tone.dot(k, cx))
-            .child(Text::Button.truncated(k, &*label).color(k.c.text_muted))
-            .on_press(|d: &mut Desktop| d.model.updates.open = !d.model.updates.open);
-        let open = s.updates.open;
-        right.push_child(
-            trigger
-                .key("beta-update-status")
-                .expanded(open)
-                .has_popup(rune::HasPopup::Dialog)
-                .on_unmount(close_updates),
-        );
-        if open {
-            let popup = Popover {
-                name: &tr!("Muxy updates"),
-                placement: Placement::TopStart,
-                width: Some(m.server_width()),
-                boundary: None,
-                body: update_body(s, k, cx.window_height(), &label, &detail, action),
-            };
-            stack.anchored_popover("status-right", popup, close_updates);
-        }
+    if let Some(trigger) = update {
+        right.push_child(trigger);
     }
     if let Some(label) = s.exit_label() {
         let caption = Text::Caption.truncated(k, label);
@@ -540,6 +513,42 @@ fn pull_request(k: &Kit, pr: &muxy_protocol::GitPullRequest, enabled: bool) -> E
         );
     }
     item
+}
+
+fn update_trigger(
+    s: &S,
+    k: &Kit,
+    cx: &Cx<Desktop>,
+    stack: &mut OverlayStack<Desktop>,
+) -> Option<El> {
+    let (label, detail, action) = s.update_status()?;
+    let m = k.ext::<Metrics>();
+    let tone = s
+        .updates
+        .error
+        .as_ref()
+        .map_or(Status::Accent, |_| Status::Warning);
+    if s.updates.open {
+        let popup = Popover {
+            name: &tr!("Muxy updates"),
+            placement: Placement::TopStart,
+            width: Some(m.server_width()),
+            boundary: None,
+            body: update_body(s, k, cx.window_height(), &label, &detail, action),
+        };
+        stack.anchored_popover("status-right", popup, close_updates);
+    }
+    Some(
+        chip(k, &label)
+            .gap(m.space_6())
+            .child(tone.dot(k, cx))
+            .child(Text::Button.truncated(k, &*label).color(k.c.text_muted))
+            .on_press(|d: &mut Desktop| d.model.updates.open = !d.model.updates.open)
+            .key("beta-update-status")
+            .expanded(s.updates.open)
+            .has_popup(rune::HasPopup::Dialog)
+            .on_unmount(close_updates),
+    )
 }
 
 fn close_updates(d: &mut Desktop, _: &mut Tx) {
