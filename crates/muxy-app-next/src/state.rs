@@ -508,7 +508,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
         Msg::Start => start(s, out),
         Msg::History(result) => s.publish_history(*result, out),
         Msg::Agent(action) => s.agent(action, out),
-        Msg::Scanned(epoch, root, prune) => s.scanned(epoch, root, prune, out),
+        Msg::Scanned(epoch, root, scan) => s.scanned(epoch, root, scan, out),
         Msg::RetryPr => s.retry_pr(out),
         Msg::ProxyChanged => s.proxy_changed(out),
         Msg::ToggleRail => s.toggle_bar(None, out),
@@ -742,6 +742,14 @@ fn stored(s: &mut S, candidate: AppState, then: Then, out: &mut Effects) -> Chan
         Then::Project(connect) => {
             s.enter(None);
             s.project_saved(&previous, connect, out);
+        }
+        Then::Added(project, server) => {
+            s.enter(None);
+            s.sidebar.first_scan.insert(project);
+            let old = Box::new(s.settings.appearance.clone());
+            s.settings.appearance.hidden_worktrees.insert(project);
+            out.push(Effect::Appearance(old));
+            s.project_saved(&previous, Some(server), out);
         }
         Then::Layout(id, panes) => {
             s.enter(None);

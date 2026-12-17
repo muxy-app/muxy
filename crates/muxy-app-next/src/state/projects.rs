@@ -103,10 +103,12 @@ impl S {
             }
             Restore(index) => {
                 if let Some(removed) = self.state.removed_projects().get(index) {
-                    super::transact(out, Then::Project(Some(removed.server_id)), move |state| {
+                    let server = removed.server_id;
+                    out.push(Effect::edit(move |state| {
                         let id = state.restore_removed_project(index)?;
-                        state.open_terminal_tab(id).map(drop)
-                    });
+                        state.open_terminal_tab(id)?;
+                        Ok(Then::Added(id, server))
+                    }));
                 }
             }
             Edit(id, patch) => {
@@ -207,7 +209,7 @@ impl S {
         let (matched, exact) = self.project_at(id, &path);
         let select = !launch && exact;
         let connect = (!select || !id.is_local()).then_some(id);
-        super::transact(out, Then::Project(connect), move |state| {
+        out.push(Effect::edit(move |state| {
             let project = if let Some(project) = matched {
                 state.refresh_project_statuses();
                 state.join_active_workspace(project);
@@ -216,11 +218,16 @@ impl S {
                 state.add_project(id, path)?
             };
             if select {
-                state.select_project(project)
+                state.select_project(project)?;
             } else {
-                state.open_terminal_tab(project).map(drop)
+                state.open_terminal_tab(project)?;
             }
-        });
+            Ok(if matched.is_some() {
+                Then::Project(connect)
+            } else {
+                Then::Added(project, id)
+            })
+        }));
     }
 
     pub(super) fn project_saved(

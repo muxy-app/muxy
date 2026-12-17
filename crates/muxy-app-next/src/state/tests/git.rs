@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::{sidebar::Action, worktrees};
 use muxy_protocol::WorktreeAction::Create;
 
 pub(super) fn trees() -> (Harness, ServerId, ProjectId, CatalogPage) {
@@ -18,6 +19,42 @@ pub(super) fn trees() -> (Harness, ServerId, ProjectId, CatalogPage) {
 }
 
 #[test]
+fn first_scan_reveals_existing_worktrees_without_overriding_a_manual_toggle() {
+    for (found, toggle) in [(false, false), (true, false), (true, true)] {
+        let (mut h, server, _) = remote_project();
+        h.project(ProjectCmd::Add(server, "/home/dev/new".into()));
+        let root = h.current().id;
+        assert!(!h.desktop.model.trees_visible(root));
+        h.ack_all(server);
+        let mut catalog = page(2, 2);
+        catalog.projects = h
+            .state()
+            .projects()
+            .iter()
+            .filter(|p| p.server_id == server)
+            .map(muxy_app_core::Project::descriptor)
+            .collect();
+        h.emit(server, Update::Catalog(Ok(catalog)));
+        let epoch = h.desktop.model.servers[&server].epoch(server);
+        if toggle {
+            h.send(Msg::Sidebar(Action::Worktrees(root)));
+            assert!(h.desktop.model.can_add_worktree(root));
+            h.send(Msg::Sidebar(Action::Worktrees(root)));
+        }
+        let scan = worktrees::Scan {
+            found,
+            prune: vec![],
+        };
+        h.send(Msg::Scanned(epoch, root, Some(scan)));
+        assert_eq!(h.desktop.model.trees_visible(root), found && !toggle);
+        if !found {
+            h.send(Msg::Sidebar(Action::Worktrees(root)));
+            assert!(h.desktop.model.can_add_worktree(root));
+        }
+    }
+}
+
+#[test]
 fn only_a_current_scan_can_prune_and_a_tab_opened_during_the_scan_wins() {
     for protect in [true, false] {
         let (mut h, server, root, catalog) = trees();
@@ -27,7 +64,12 @@ fn only_a_current_scan_can_prune_and_a_tab_opened_during_the_scan_wins() {
             .any(|w| matches!(w, Work::ExtensionClient(_)));
         assert!(scanning);
         let epoch = h.desktop.model.servers[&server].epoch(server);
-        let gone = || vec![(id, "/home/dev/review".into())];
+        let gone = || {
+            Some(worktrees::Scan {
+                found: true,
+                prune: vec![(id, "/home/dev/review".into())],
+            })
+        };
         h.send(Msg::Scanned(epoch, root, gone()));
         assert!(h.state().project(id).is_some());
         let mut stale = epoch;

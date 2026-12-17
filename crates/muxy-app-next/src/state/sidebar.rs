@@ -43,6 +43,7 @@ pub(crate) struct Sidebar {
     pub dragging: bool,
     pub drop_target: Option<ProjectId>,
     pub resize: Option<f32>,
+    pub(super) first_scan: HashSet<ProjectId>,
     pub expanded: HashSet<ProjectId>,
     last: Option<ProjectId>,
     started: bool,
@@ -70,6 +71,10 @@ pub(crate) enum Action {
     Member(WorkspaceId, ProjectId),
     Worktrees(ProjectId),
     Expand(ProjectId),
+}
+
+fn select(id: ProjectId) -> Effect {
+    Msg::Project(Win::Main, ProjectCmd::Select(id)).dispatch()
 }
 
 impl S {
@@ -189,12 +194,28 @@ impl S {
         parent
     }
 
+    fn toggle_worktrees(&mut self, id: ProjectId, out: &mut Effects) {
+        self.sidebar.first_scan.remove(&id);
+        if self.settings.appearance.hidden_worktrees.remove(&id) {
+            self.scan(id, out);
+        } else {
+            self.settings.appearance.hidden_worktrees.insert(id);
+            self.sidebar.expanded.remove(&id);
+            if self
+                .state
+                .current_project()
+                .is_some_and(|p| p.parent_id == Some(id))
+            {
+                out.push(select(id));
+            }
+        }
+    }
+
     pub(super) fn sidebar_action(&mut self, action: Action, out: &mut Effects) {
         if self.quitting != Quitting::Idle {
             return;
         }
         let previous = self.settings.appearance.clone();
-        let select = |id| Msg::Project(Win::Main, ProjectCmd::Select(id)).dispatch();
         let mut ask = |prompt| {
             self.ask(Win::Main, prompt);
         };
@@ -257,21 +278,7 @@ impl S {
                 });
             }
             Action::Sort(order) => self.settings.appearance.sidebar_project_order = order,
-            Action::Worktrees(id) => {
-                if self.settings.appearance.hidden_worktrees.remove(&id) {
-                    self.scan(id, out);
-                } else {
-                    self.settings.appearance.hidden_worktrees.insert(id);
-                    self.sidebar.expanded.remove(&id);
-                    if self
-                        .state
-                        .current_project()
-                        .is_some_and(|p| p.parent_id == Some(id))
-                    {
-                        out.push(select(id));
-                    }
-                }
-            }
+            Action::Worktrees(id) => self.toggle_worktrees(id, out),
             Action::Expand(id) if !previous.sidebar_expanded => {
                 self.settings.appearance.sidebar_expanded = true;
                 self.sidebar.expanded.insert(id);
