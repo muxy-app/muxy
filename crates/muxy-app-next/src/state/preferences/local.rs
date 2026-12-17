@@ -47,12 +47,12 @@ impl Local {
             "clients-access" | "clients-port" => {
                 let mut a = self.clients.as_ref().ok_or("Loading clients…")?.settings;
                 if id == "clients-port" {
-                    a.port = v.parse().unwrap_or_default();
+                    a.port = v.trim().parse().unwrap_or_default();
                 } else {
                     a.enabled = v == "true";
                 }
                 a.validate()
-                    .map_err(|_| tr!("From 1024 to 65535. Press Return to save."))?;
+                    .map_err(|_| tr!("Use a port from 1024 to 65535"))?;
                 return Ok(Work::WriteRemoteAccess(a));
             }
             _ => {}

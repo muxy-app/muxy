@@ -197,7 +197,22 @@ impl S {
             }
             add(list);
         }
-        col().pt(m.space_10()).child(card(k, &label, body))
+        let error = self
+            .preferences
+            .errors
+            .get("clients-port")
+            .filter(|_| on && !self.preferences.dirty.contains("clients-port"))
+            .map(|e| {
+                muted(e)
+                    .key("clients-port-error")
+                    .role("alert")
+                    .color(k.c.danger.fg)
+            });
+        col()
+            .pt(m.space_8())
+            .gap(m.space_8())
+            .children(error)
+            .child(card(k, &label, body).key("clients-access-card"))
     }
     fn pair_code(&self, k: &Kit, ready: bool) -> El {
         let m = k.ext::<Metrics>();

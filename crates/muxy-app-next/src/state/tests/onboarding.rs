@@ -141,6 +141,10 @@ use muxy_protocol::{
 };
 
 fn access(h: &mut Harness, enabled: bool, devices: u128) {
+    h.local(Update::RemoteAccess(Ok(clients(enabled, devices))));
+}
+
+fn clients(enabled: bool, devices: u128) -> RemoteAccessState {
     let settings = RemoteAccessSettings {
         enabled,
         port: 7419,
@@ -161,7 +165,7 @@ fn access(h: &mut Harness, enabled: bool, devices: u128) {
             push: None,
         })
         .collect();
-    h.local(Update::RemoteAccess(Ok(RemoteAccessState {
+    RemoteAccessState {
         revision: 1,
         settings,
         status,
@@ -169,7 +173,7 @@ fn access(h: &mut Harness, enabled: bool, devices: u128) {
         pairing_expires_at: None,
         push_notifications: true,
         push_kept_until: None,
-    })));
+    }
 }
 
 fn pairing(enabled: bool) -> Harness {
@@ -185,16 +189,20 @@ fn pairing(enabled: bool) -> Harness {
     h
 }
 fn code(h: &mut Harness) {
+    h.local(offer());
+}
+
+fn offer() -> Update {
     let invite = PairingInvite {
         hosts: vec!["192.168.1.1".into()],
         port: 7419,
         fingerprint: [1; 32],
         secret: [2; 16],
     };
-    h.local(Update::Pairing(Ok(PairingOffer {
+    Update::Pairing(Ok(PairingOffer {
         invite,
         expires_at: 4_000_000_000,
-    })));
+    }))
 }
 #[test]
 fn withdraws_pending_or_shown_code_before_reverting_only_its_own_access() {
@@ -315,5 +323,134 @@ fn clients_only_withdraws_uncopied_links_including_late_replies() {
         assert!(sent!(h, Work::ReadRemoteAccess));
         access(&mut h, true, 1);
         assert!(sent!(h, Work::StartPairing));
+    }
+}
+
+fn reply(h: &mut Headless, update: Update) {
+    h.post(Msg::ingress(
+        LOCAL,
+        h.rt.state.model.servers[&LOCAL].generation,
+        update,
+    ));
+    h.frame(Duration::from_millis(350));
+}
+
+fn work(h: &Headless) -> Vec<Work> {
+    h.requests.borrow()[&LOCAL]
+        .try_iter()
+        .map(|(_, w)| w)
+        .collect()
+}
+
+fn clients_page(a: RemoteAccessState) -> Headless {
+    let mut h = ready(terminal().0, &[42]);
+    h.local(Update::ServerInfo(
+        muxy_protocol::ServerInfo::current(),
+        vec![muxy_protocol::Feature::PUSH_NOTIFICATIONS],
+    ));
+    let mut h = h.into_headless((1400., 1050.), Env::default());
+    h.rt.window_focus(true);
+    h.frame(Duration::ZERO);
+    tap(&mut h, Key::Command(','), shortcut(Id::OpenSettings));
+    click(&mut h, "settings-category-Clients");
+    reply(
+        &mut h,
+        Update::ServerSettings(Ok(muxy_protocol::ServerSettingsDoc {
+            default_shell: None,
+            history_budget_bytes: 0,
+            shell_integration: true,
+            resume_programs: None,
+            resume_allowlist: None,
+        })),
+    );
+    assert!(work(&h).iter().any(|w| matches!(w, Work::ReadRemoteAccess)));
+    reply(&mut h, Update::RemoteAccess(Ok(a)));
+    h
+}
+
+#[test]
+fn clients_keeps_a_visible_code_across_split_focus_and_withdraws_it_when_hidden() {
+    for search in [true, false] {
+        let mut h = clients_page(clients(true, 0));
+        click(&mut h, "clients-show");
+        assert!(work(&h).iter().any(|w| matches!(w, Work::StartPairing)));
+        reply(&mut h, offer());
+        if search {
+            click(&mut h, "settings-search");
+            h.rt.paste("theme");
+        } else {
+            let pane = active(&h.rt.state.model.state);
+            h.post(Msg::Tab(Win::Main, TabCmd::Split(pane, Right)));
+            h.frame(Duration::from_millis(350));
+            assert_ne!(active(&h.rt.state.model.state), pane);
+            assert!(h.rt.state.model.local_settings.link.is_some());
+            assert!(!work(&h).iter().any(|w| matches!(w, Work::CancelPairing)));
+            h.post(Msg::Tab(Win::Main, TabCmd::New));
+        }
+        h.frame(Duration::from_millis(350));
+        assert!(work(&h).iter().any(|w| matches!(w, Work::CancelPairing)));
+        assert!(h.rt.state.model.local_settings.link.is_none());
+    }
+}
+
+#[test]
+fn a_client_refresh_preserves_the_port_draft_and_invalid_ports_never_reach_the_server() {
+    let mut h = clients_page(clients(true, 0));
+    let draft = |h: &mut Headless, port| {
+        click(h, "clients-port");
+        tap(h, Key::Command('a'), shortcut(Id::TextInputSelectAll));
+        h.rt.paste(port);
+        h.frame(Duration::ZERO);
+    };
+    draft(&mut h, "80");
+    tap(&mut h, Key::Enter, Mods::NONE);
+    assert!(
+        !work(&h)
+            .iter()
+            .any(|w| matches!(w, Work::WriteRemoteAccess(_)))
+    );
+    assert!(h.rt.find("clients-port-error").is_some());
+    draft(&mut h, " 49565 ");
+    reply(
+        &mut h,
+        Update::Event(ClientEvent::RemoteAccessChanged { revision: 2 }),
+    );
+    assert_eq!(h.rt.state.model.local_settings.busy, Some("clients"));
+    reply(&mut h, Update::RemoteAccess(Ok(clients(true, 0))));
+    tap(&mut h, Key::Enter, Mods::NONE);
+    assert!(
+        work(&h)
+            .iter()
+            .any(|w| matches!(w, Work::WriteRemoteAccess(a) if a.port == 49565 && a.enabled))
+    );
+}
+
+#[test]
+fn pausing_and_resetting_phone_notifications_require_separate_consent() {
+    let mut a = clients(true, 1);
+    let id = a.devices[0].id;
+    a.devices[0].push = Some(muxy_protocol::PushStatus::Active);
+    let mut h = clients_page(a.clone());
+    for key in ["clients-push", &format!("clients-reset-{id}")] {
+        for answer in [Key::Escape, Key::Enter] {
+            click(&mut h, key);
+            assert!(work(&h).is_empty());
+            let cancel = answer == Key::Escape;
+            tap(&mut h, answer, Mods::NONE);
+            let sent = work(&h);
+            if cancel {
+                assert!(sent.is_empty());
+            } else if key == "clients-push" {
+                assert!(matches!(
+                    sent.as_slice(),
+                    [Work::SetPushNotifications(false)]
+                ));
+                a.push_notifications = false;
+                a.devices[0].push = Some(muxy_protocol::PushStatus::Disabled);
+                reply(&mut h, Update::RemoteAccess(Ok(a.clone())));
+            } else {
+                assert!(matches!(sent.as_slice(), [Work::ResetPush(device)] if *device == id));
+            }
+        }
     }
 }
