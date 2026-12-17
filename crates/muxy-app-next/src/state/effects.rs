@@ -364,7 +364,7 @@ impl Runner {
     }
 
     fn run(&mut self, effect: Effect, model: &S, tx: &mut Tx) -> Option<Msg> {
-        let settings_path = || self.state_path.with_file_name("settings.toml");
+        let prefs = || self.state_path.with_file_name("settings.toml");
         match effect {
             Effect::StartWorker(epoch, entry) => {
                 let result = self
@@ -393,10 +393,10 @@ impl Runner {
             Effect::OpenLink(request, at) => return self.open_link(*request, at, model, tx),
             Effect::Files(epoch, job) => return self.files(model, epoch, job),
             Effect::SaveWorktrees => {
-                return opened(model.settings.save_worktrees(&settings_path()));
+                return opened(model.settings.save_worktrees(&prefs()));
             }
             Effect::SaveQuickTheme => {
-                return opened(model.settings.quick_terminal.save(&settings_path()));
+                return opened(model.settings.quick_terminal.save(&prefs()));
             }
             Effect::FocusField(key) => tx.focus(key, false),
             Effect::FocusRow(key) => tx.focus(key, true),
@@ -406,6 +406,7 @@ impl Runner {
             #[cfg(target_os = "macos")]
             Effect::Visibility(id) => muxy_ui_next::menu_bar::visibility(id),
             Effect::Reply(incoming, reply) => incoming.reply(reply),
+            Effect::Modify(id, change) => return Some(change.save(id, &self.state_path, model)),
             Effect::Preference(id, v) => return Some(S::save_setting(&self.state_path, id, &v)),
             Effect::ReloadTerminal => return reload_terminal(&self.state_path, model),
             Effect::Reload(call) => {
@@ -442,11 +443,7 @@ impl Runner {
             Effect::CreateFolder(win, path) => return self.create_folder(win, path),
             Effect::Appearance(previous) => {
                 let appearance = &model.settings.appearance;
-                return opened(
-                    appearance
-                        .save_changes(&previous, &settings_path())
-                        .map(drop),
-                );
+                return opened(appearance.save_changes(&previous, &prefs()).map(drop));
             }
             Effect::Save(edit) => return Some(self.save(edit, model, tx)),
             Effect::Timer(TimerKey::Diagnostics, _) if !diagnostics::enabled() => {}

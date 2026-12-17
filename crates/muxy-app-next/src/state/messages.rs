@@ -40,6 +40,7 @@ pub(crate) enum Msg {
     Openers(Box<muxy_app_core::settings::OpenerSettings>),
     LaunchFailed(String),
     Request(Call),
+    Modify(&'static str, Box<super::preferences::Change>),
     Preference(&'static str, String),
     PreferenceSaved(&'static str, super::socket::Reload),
     Reloaded(Option<Call>, super::socket::Reload),
@@ -160,6 +161,7 @@ pub(super) enum Effect {
     #[cfg(target_os = "macos")]
     Visibility(muxy_core::shortcuts::ShortcutId),
     Reload(Option<Call>),
+    Modify(&'static str, Box<super::preferences::Change>),
     Preference(&'static str, String),
     ReloadTerminal,
     RefreshBindings,

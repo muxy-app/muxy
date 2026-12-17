@@ -114,6 +114,21 @@ impl S {
             .collect()
     }
 
+    pub(in crate::state) fn file_handlers(&self) -> Vec<FileHandler> {
+        self.extensions
+            .active()
+            .flat_map(|ext| {
+                ext.manifest.file_openers.iter().map(|o| FileHandler {
+                    id: format!("{}:{}", ext.name, o.id),
+                    title: o.title.as_ref().map_or_else(
+                        || ext.name.clone(),
+                        |title| format!("{} ({title})", ext.name),
+                    ),
+                    patterns: o.registered_patterns().to_vec(),
+                })
+            })
+            .collect()
+    }
     pub(in crate::state) fn route_file(
         &mut self,
         mut file: FileChoice,
@@ -126,20 +141,7 @@ impl S {
         }) {
             return;
         }
-        let mut handlers: Vec<_> = self
-            .extensions
-            .active()
-            .flat_map(|ext| {
-                ext.manifest.file_openers.iter().map(|o| FileHandler {
-                    id: format!("{}:{}", ext.name, o.id),
-                    title: o.title.as_ref().map_or_else(
-                        || ext.name.clone(),
-                        |title| format!("{} ({title})", ext.name),
-                    ),
-                    patterns: o.registered_patterns().to_vec(),
-                })
-            })
-            .collect();
+        let mut handlers = self.file_handlers();
         let relative = &file.relative;
         let settings = &self.settings.openers;
         let resolution = if relative.is_empty() {
@@ -257,18 +259,23 @@ impl S {
         rule: FileRule,
         out: &mut Effects,
     ) {
-        let rule = FileRule {
-            pattern: rule.pattern.trim().to_owned(),
-            ..rule
-        };
-        if let Err(e) = rule.validate() {
+        let mut settings = self.settings.openers.clone();
+        if let Err(e) = Self::insert_rule(&mut settings.file_rules, previous, rule) {
             out.push(Effect::Dispatch(Box::new(Msg::EditFailed(
                 crate::state::EditError::Change(e),
             ))));
             return;
         }
-        let mut settings = self.settings.openers.clone();
-        let rules = &mut settings.file_rules;
+        out.push(Effect::Openers(Box::new(settings)));
+    }
+
+    pub(in crate::state) fn insert_rule(
+        rules: &mut Vec<FileRule>,
+        previous: Option<&str>,
+        mut rule: FileRule,
+    ) -> Result<(), String> {
+        rule.pattern = rule.pattern.trim().into();
+        rule.validate()?;
         let mut index = 0;
         let mut kept = 0;
         rules.retain(|old| {
@@ -283,6 +290,6 @@ impl S {
             }
         });
         rules.insert(index, rule);
-        out.push(Effect::Openers(Box::new(settings)));
+        Ok(())
     }
 }

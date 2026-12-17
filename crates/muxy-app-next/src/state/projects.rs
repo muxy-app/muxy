@@ -270,7 +270,7 @@ impl S {
                 }
             }
             (Prompt::TerminalReset, Answer::Confirm) => {
-                out.push(Effect::Preference("terminal-reset", String::new()))
+                out.push(Effect::Preference("terminal-reset", String::new()));
             }
             (Prompt::Background, Answer::Confirm) => out.push(Effect::OpenLoginItems),
             (Prompt::Layout(change), Answer::Confirm) => self.apply_layout(*change, out),

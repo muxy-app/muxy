@@ -62,6 +62,11 @@ pub(super) fn load(path: &Path) -> Reload {
             Ok((settings, terminal))
         })
         .map_err(|error| error.to_string())?;
+    validate_quick(&settings)?;
+    Ok(Box::new((settings, terminal)))
+}
+
+pub(super) fn validate_quick(settings: &Settings) -> Result<(), String> {
     let quick = &settings.quick_terminal;
     if quick.enabled
         && let Some(chord) = quick
@@ -83,7 +88,7 @@ pub(super) fn load(path: &Path) -> Reload {
             }
         }
     }
-    Ok(Box::new((settings, terminal)))
+    Ok(())
 }
 
 enum Show {

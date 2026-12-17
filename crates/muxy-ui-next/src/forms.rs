@@ -303,6 +303,43 @@ impl ShortcutRecorder {
         Ok(value)
     }
 
+    pub fn begin(&mut self) {
+        self.capture.mark_unregistered();
+        self.capture.begin();
+    }
+    pub fn listen<S: 'static>(
+        button: El,
+        access: impl Fn(&mut S) -> &mut Self + Clone + 'static,
+        change: impl Fn(&mut S, String, &mut Tx) + 'static,
+    ) -> El {
+        let start = access.clone();
+        button
+            .on_press(move |s: &mut S| {
+                let recorder = start(s);
+                if recorder.recording() {
+                    recorder.capture.cancel();
+                } else {
+                    recorder.begin();
+                }
+            })
+            .on_physical_input(move |s, event, tx| {
+                let recorder = access(s);
+                match recorder.input(event) {
+                    ShortcutStep::Pass => false,
+                    ShortcutStep::Consumed => true,
+                    ShortcutStep::Propose(next) => {
+                        match recorder.chord(next.as_ref()) {
+                            Ok(value) => {
+                                recorder.capture.finish_change(next, Ok(()));
+                                change(s, value, tx);
+                            }
+                            Err(e) => recorder.capture.finish_change(next, Err(e)),
+                        }
+                        true
+                    }
+                }
+            })
+    }
     pub fn recording(&self) -> bool {
         self.capture.is_recording()
     }
@@ -330,30 +367,7 @@ impl ShortcutRecorder {
             .a11y_value(chord.unwrap_or(&prompt))
             .tab_always(true)
             .press_on_return();
-        let start = access.clone();
-        let button = button
-            .on_press(move |s: &mut S| {
-                let recorder = start(s);
-                recorder.capture.mark_unregistered();
-                recorder.capture.begin();
-            })
-            .on_physical_input(move |s, event, tx| {
-                let recorder = access(s);
-                match recorder.input(event) {
-                    ShortcutStep::Pass => false,
-                    ShortcutStep::Consumed => true,
-                    ShortcutStep::Propose(next) => {
-                        match recorder.chord(next.as_ref()) {
-                            Ok(value) => {
-                                recorder.capture.finish_change(next, Ok(()));
-                                change(s, value, tx);
-                            }
-                            Err(e) => recorder.capture.finish_change(next, Err(e)),
-                        }
-                        true
-                    }
-                }
-            });
+        let button = Self::listen(button, access, change);
         let rejection = self.capture.rejection().map(|_| tr!("Unsupported key"));
         let error = rejection.as_deref().or(field.error);
         Field { error, ..field }.build(k, button)

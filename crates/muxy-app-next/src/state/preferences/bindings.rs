@@ -2,7 +2,10 @@ use super::{Key, catalog};
 use muxy_app_core::settings::{
     CellHeight, NewPaneDirectory, PaddingColor, Settings, TerminalColor, TerminalSettings,
 };
-use muxy_core::tr_key;
+use muxy_core::{
+    quick_terminal::limits::{HEIGHT, WIDTH},
+    tr_key,
+};
 use muxy_protocol::CursorShape;
 use muxy_ui_next::NumberRange;
 
@@ -71,7 +74,6 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
     let o = &t.options;
     let location = &a.worktrees.default_location;
     let font = |names: &[String]| Control(Font, names.first().cloned().unwrap_or_default(), "");
-    use muxy_core::quick_terminal::limits::{HEIGHT, WIDTH};
     let size = |range: std::ops::RangeInclusive<u16>| {
         scale((*range.start()).into(), (*range.end()).into(), 10., "")
     };
@@ -253,6 +255,11 @@ pub(super) fn binding(id: Key, a: &Settings, t: &TerminalSettings) -> Control {
     }
 }
 
+pub(super) fn terminal(id: Key) -> bool {
+    catalog::setting(id).is_some_and(|s| s.category == super::Category::Terminal)
+        || id.starts_with("padding-")
+        || id.starts_with("palette-")
+}
 pub(super) fn write(
     path: &std::path::Path,
     id: Key,
@@ -275,6 +282,11 @@ pub(super) fn write(
                 _ => a.window.default_size[usize::from(id == "height")] = v.parse()?,
             }
             a.save_window(&app)?;
+        }
+        "quick-enabled" => {
+            a.quick_terminal.enabled = v.parse()?;
+            super::super::socket::validate_quick(&a)?;
+            a.quick_terminal.save(&app)?;
         }
         "quick-size" | "quick-appearance" => {
             use muxy_core::quick_terminal::limits;
@@ -311,10 +323,7 @@ pub(super) fn write(
             }
             a.save_panes(&app)?;
         }
-        _ if catalog::setting(id).is_some_and(|s| s.category == super::Category::Terminal)
-            || id.starts_with("padding-")
-            || id.starts_with("palette-") =>
-        {
+        _ if terminal(id) => {
             TerminalSettings::edit_native(&path.with_file_name("terminal.toml"), |t| {
                 match id {
                     "terminal-reset" => *t = TerminalSettings::default(),

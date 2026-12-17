@@ -460,6 +460,7 @@ fn reduce(s: &mut S, msg: Msg, out: &mut Effects) -> Changed {
             s.fail(tr!("Could not open project: %@", error), out);
         }
         Msg::Request(incoming) => s.request(incoming, out),
+        Msg::Modify(id, change) => out.push(Effect::Modify(id, change)),
         Msg::Preference(id, value) => out.push(Effect::Preference(id, value)),
         Msg::PreferenceSaved(id, result) => s.saved_setting(id, result, out),
         Msg::Reloaded(incoming, loaded) => s.reloaded(incoming, loaded, out),

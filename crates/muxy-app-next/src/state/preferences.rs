@@ -13,7 +13,10 @@ use muxy_ui_next::{
 use rune::{Cx, El, TextEdit, Tx, col, row, text};
 use std::collections::{HashMap, HashSet};
 mod bindings;
+mod changes;
+mod editors;
 mod fields;
+pub(crate) use changes::Change;
 
 #[path = "../../../muxy-app/src/views/settings/catalog.rs"]
 mod catalog;
@@ -73,6 +76,9 @@ impl Category {
 
 #[derive(Default)]
 pub(super) struct Session {
+    editor: Option<editors::Editor>,
+    recorder: muxy_ui_next::ShortcutRecorder,
+    recording: String,
     category: Category,
     section: Option<Key>,
     expanded: HashSet<Category>,
@@ -97,6 +103,7 @@ impl Session {
     }
     fn show(&mut self, category: Category, section: Option<Key>) {
         self.search = TextEdit::new("");
+        self.recorder = muxy_ui_next::ShortcutRecorder::default();
         self.category = category;
         self.section = section;
     }
@@ -324,16 +331,12 @@ impl S {
         .placeholder(tr!("Search settings…"))
         .on_change(|_, tx| tx.scroll_to_instant(BODY, 0., 0.))
         .on_submit(|d, tx| {
-            let f = &d.model.preferences;
-            if !f.search.text.trim().is_empty()
-                && let Some(s) = Category::ALL
-                    .iter()
-                    .flat_map(|cat| cat.items())
-                    .find(|s| f.matches(s) && d.model.applicable(s.id))
+            if !d.model.preferences.search.text.trim().is_empty()
+                && let Some((cat, section, key)) = d.model.setting_target()
             {
-                d.model.preferences.select(s.category, Some(s.section), tx);
-                tx.scroll_into_view(s.id);
-                tx.focus(s.id, true);
+                d.model.preferences.select(cat, section, tx);
+                tx.scroll_into_view(key.clone());
+                tx.focus(key, true);
             }
         })
         .build(k);
@@ -344,7 +347,10 @@ impl S {
             .pt(m.space_12())
             .child(search);
         if compact {
-            return nav.w_full().pb(m.space_12()).child(list);
+            return nav.w_full().pb(m.space_12()).child(
+                list.max_h(m.space_32() * 2.)
+                    .scroll(rune::ScrollSpec::default()),
+            );
         }
         let chord = self
             .settings
@@ -378,11 +384,15 @@ impl S {
         let mut body = col().w_full();
         let mut count = 0;
         for &cat in Category::ALL {
+            let dynamic = self.dynamic(cat, k, controls);
             let entries: Vec<_> = cat
                 .items()
                 .filter(|s| f.matches(s) && self.applicable(s.id))
                 .collect();
-            if entries.is_empty() && (!f.search.text.trim().is_empty() || f.category != cat) {
+            if dynamic.is_none()
+                && entries.is_empty()
+                && (!f.search.text.trim().is_empty() || f.category != cat)
+            {
                 continue;
             }
             let gap = if count == 0 {
@@ -402,6 +412,9 @@ impl S {
                     .role("heading"),
             );
             count += 1;
+            if let Some(content) = dynamic {
+                body.push_child(content);
+            }
             for chunk in entries.chunk_by(|x, y| x.section == y.section) {
                 let mut rows = col().w_full();
                 for &s in chunk {
@@ -421,16 +434,12 @@ impl S {
         if editable || count == 0 {
             let footer = if count == 0 {
                 tr!("No settings found. Try another search.")
+            } else if f.category == Category::Commands {
+                tr!("Use Save to keep command edits. Shortcut changes apply immediately.")
             } else {
                 tr!("Changes apply immediately. Press Return or leave a field to save text.")
             };
-            body.push_child(
-                text(footer)
-                    .wrap()
-                    .font(m.form_text(controls.caption()))
-                    .color(k.c.text_muted)
-                    .py(controls.ext::<Metrics>().space_16()),
-            );
+            body.push_child(editors::note(controls, footer));
         }
         let bar = self.header(k, editable);
         let pad = if f.compact {
@@ -554,6 +563,18 @@ impl S {
         }
         match result {
             Ok(loaded) => {
+                let f = &mut self.preferences;
+                if f.editor
+                    .as_ref()
+                    .is_some_and(|e| e.id == id || (id == "terminal-reset" && e.terminal()))
+                {
+                    f.editor = None;
+                }
+                if id == "terminal-reset" {
+                    f.edits.retain(|key, _| !bindings::terminal(key));
+                    f.errors.retain(|key, _| !bindings::terminal(key));
+                    f.dirty.retain(|key| !bindings::terminal(key));
+                }
                 self.preferences.edits.remove(id);
                 self.preferences.errors.remove(id);
                 self.reloaded(None, Ok(loaded), out);

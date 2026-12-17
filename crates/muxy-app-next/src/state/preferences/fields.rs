@@ -63,6 +63,13 @@ fn choose(d: &mut Desktop, id: Key, mut v: String, tx: &mut Tx) {
             current.round().clamp(-5., 20.).to_string()
         };
     }
+    if matches!(
+        id,
+        "font-fallbacks" | "codepoint-font" | "keybind-action" | "file-opener"
+    ) {
+        dismiss(d, tx);
+        return super::editors::pick(d, id, v, tx);
+    }
     if v == themes::SAME {
         v.clear();
     }
@@ -332,14 +339,15 @@ impl S {
                     .build(k)
                     .key(id)
                     .on_press(|d: &mut Desktop, tx: &mut Tx| {
-                        d.model.preferences.select(Category::Extensions, None, tx)
+                        d.model.preferences.select(Category::Extensions, None, tx);
                     })
             }
             Kind::Custom if id == "terminal-reset" => {
                 Button::new(ButtonKind::Secondary, tr!("Reset"))
                     .state(
-                        if self.terminal == Default::default()
-                            && self.settings.panes == Default::default()
+                        if self.terminal == muxy_app_core::settings::TerminalSettings::default()
+                            && self.settings.panes
+                                == muxy_app_core::settings::PaneSettings::default()
                         {
                             State::Disabled
                         } else {
@@ -516,47 +524,8 @@ impl S {
                     slider
                 }
             }
-            Kind::List => {
-                let (action, items) = match id {
-                    "file-rules" => (
-                        custom(tr!("Add Rule").into_owned()),
-                        self.settings
-                            .openers
-                            .file_rules
-                            .iter()
-                            .map(|r| r.pattern.clone())
-                            .collect(),
-                    ),
-                    "file-registrations" => (col().key(id), Vec::new()),
-                    "font-fallbacks" => (
-                        custom(tr!("Add Font").into_owned()),
-                        self.terminal
-                            .font_families
-                            .iter()
-                            .skip(1)
-                            .cloned()
-                            .collect(),
-                    ),
-                    _ => (custom(tr!("Add").into_owned()), Vec::new()),
-                };
-                let mut rows = col();
-                if items.is_empty() && id.starts_with("file-") {
-                    let note = if id == "file-rules" {
-                        tr!(
-                            "No custom rules. Matching extensions open automatically; overlaps show a chooser. Unmatched local files go to the file manager."
-                        )
-                    } else {
-                        tr!("No enabled extensions register file types.")
-                    };
-                    rows.push_child(text(note).font(k.ty.body).wrap().color(k.c.text_muted));
-                }
-                let rows = rows.children(
-                    items
-                        .into_iter()
-                        .map(|label| text(label).font(k.ty.body).color(k.c.text_base)),
-                );
-                return field.list_row(layout, action, form.compact, Some(rows));
-            }
+            Kind::List => return self.list_setting(id, field, layout, k),
+            Kind::Custom if id == "quick-shortcut" => self.quick_record(k, layout),
             Kind::Custom => custom(name.to_string()),
         };
         let row = field.row(layout, control, form.compact);
@@ -571,13 +540,7 @@ impl S {
             _ => None,
         };
         if let Some(note) = note {
-            col().child(row).child(
-                text(note)
-                    .font(k.caption())
-                    .wrap()
-                    .color(k.c.text_muted)
-                    .py(m.space_16()),
-            )
+            col().child(row).child(super::editors::note(k, note))
         } else {
             row
         }
