@@ -82,11 +82,9 @@ fn quick_terminal_accessible_hide_keeps_the_live_session() {
         h.frame(Duration::ZERO);
     }
     let tree = h.rt.accessibility_tree();
-    assert!(
-        tree.nodes
-            .iter()
-            .any(|(_, node)| node.author_id() == Some(format!("grid-{id}").as_str()))
-    );
+    assert!(tree.nodes.iter().any(|(_, node)| node.author_id()
+        == Some(format!("pane-{id}").as_str())
+        && node.is_read_only()));
     h.click("quick-terminal-close");
     h.frame(Duration::ZERO);
     assert!(!h.rt.state.model.quick.visible);

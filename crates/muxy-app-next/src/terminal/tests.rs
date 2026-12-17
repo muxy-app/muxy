@@ -33,6 +33,21 @@ fn cell_contrast_preserves_graphics_and_equal_colours() {
     assert_eq!(Palette::new(&scheme, &options).readable(&dim, fg, bg), fg);
 }
 
+impl PanePaint {
+    pub(crate) fn rendered_row(&self, index: usize) -> String {
+        let cache = self.cache.borrow();
+        let rt = render(&cache.appearance, cache.displayed.borrow()[index].clone());
+        rt.accessibility_tree()
+            .nodes
+            .iter()
+            .find(|(_, n)| n.character_positions().is_some())
+            .and_then(|(_, n)| n.value())
+            .expect("rendered text")
+            .trim_end()
+            .to_owned()
+    }
+}
+
 fn render(appearance: &Appearance, row: Rc<GridRow>) -> Runtime<(Rc<GridRow>, f32, f32)> {
     let (cw, ch) = (appearance.font.width, appearance.font.height);
     let mut rt = Runtime::new(

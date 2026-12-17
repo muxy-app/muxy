@@ -182,6 +182,7 @@ impl Rows {
             ch,
             self.0.iter().map(|row| row.text.clone()).collect(),
         )
+        .a11y_hidden()
     }
 
     pub(crate) fn draw(

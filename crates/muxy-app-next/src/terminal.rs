@@ -227,6 +227,8 @@ struct Cache {
     slide: slide::Slide,
     #[cfg(test)]
     builds: usize,
+    #[cfg(test)]
+    displayed: RefCell<Vec<Rc<rune::GridRow>>>,
 }
 
 pub(crate) struct PanePaint {
@@ -262,6 +264,8 @@ impl PanePaint {
                 slide: slide::Slide::default(),
                 #[cfg(test)]
                 builds: 0,
+                #[cfg(test)]
+                displayed: RefCell::default(),
             }),
         }
     }
@@ -441,8 +445,13 @@ impl PanePaint {
                     .page
                     .map_or(cache.slide.shift, |p| (p - p.ceil()) as f32);
                 let sliding = (shift > 0.0).then(|| cache.slide.rows(&cache.rows));
+                let rows = sliding.as_ref().unwrap_or(&cache.rows);
+                #[cfg(test)]
+                cache
+                    .displayed
+                    .replace(rows.0.iter().map(|r| r.text.clone()).collect());
                 let mut pane = frame.draw(
-                    sliding.as_ref().unwrap_or(&cache.rows),
+                    rows,
                     &cache.appearance,
                     format!("grid-{}", key.1),
                     shift - shift.ceil(),
@@ -508,7 +517,10 @@ pub(crate) fn pane(
                 tx,
             );
         });
-    let mut host = crate::state::mouse::bind(host.child(measure), win, id, cell).role("group");
+    let mut host = crate::state::mouse::bind(host.child(measure), win, id, cell)
+        .role("terminal")
+        .label(muxy_core::tr!("Terminal").as_ref())
+        .read_only(true);
     if let Some(paint) = d.paint.get(&(win, id)) {
         let frame = d
             .model

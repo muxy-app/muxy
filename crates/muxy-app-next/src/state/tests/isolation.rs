@@ -14,16 +14,8 @@ fn settle(h: &mut Headless) -> Vec<Work> {
 }
 
 pub(super) fn rendered_row(h: &Headless, pane: PaneId, index: usize) -> String {
-    let tree = h.rt.accessibility_tree();
-    let key = format!("grid-{pane}");
-    let (_, grid) = tree
-        .nodes
-        .iter()
-        .find(|(_, n)| n.author_id() == Some(&key))
-        .expect("grid");
-    let row = grid.children()[index];
-    let (_, run) = tree.nodes.iter().find(|(id, _)| *id == row).expect("row");
-    run.value().expect("text").trim_end().to_owned()
+    assert!(h.rt.find(&format!("grid-{pane}")).is_some());
+    h.rt.state.paint[&(Win::Main, pane)].rendered_row(index)
 }
 
 #[cfg(target_os = "macos")]
@@ -92,6 +84,18 @@ fn terminal_frames_rebuild_only_the_damaged_pane_and_row() {
         h.post(Msg::ingress(LOCAL, 1, Update::Event(event)));
         h.frame(Duration::from_millis(16));
         assert_eq!(rendered_row(&h, pane, 3), text);
+        let tree = h.rt.accessibility_tree();
+        let key = format!("pane-{pane}");
+        assert!(tree.nodes.iter().any(|(_, n)| n.author_id() == Some(&key)
+            && n.is_read_only()
+            && n.label().is_some()
+            && n.value().is_none()));
+        assert!(tree.nodes.iter().all(|(_, n)| {
+            [n.label(), n.value(), n.description()]
+                .into_iter()
+                .flatten()
+                .all(|s| !s.contains(text))
+        }));
         let damage = h.rt.frame_damage();
         let screen = format!("/screen-{pane}/");
         let grid = format!("/grid-{pane}");
