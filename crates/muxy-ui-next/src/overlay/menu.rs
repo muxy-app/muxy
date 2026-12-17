@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use rune::{App, Color, El, PointerPress, PopupMenuRequest, Side, Tx, el, row};
+use rune::{
+    App, Color, El, PointerPress, PopupAnchor, PopupEntry, PopupMenuRequest, Side, Tx, el, row,
+};
 use rune_kit::{
     Kit, Menu as KitMenu, MenuEntry as Entry, MenuItem as Item, context_menu, headless,
 };
@@ -471,12 +473,81 @@ impl<S: 'static> OverlayStack<'_, S> {
         trigger
     }
 
-    pub fn popup_menu(&mut self, request: &PopupMenuRequest, clear: impl Fn(&mut S) + 'static) {
-        let menu = KitMenu::from_popup_menu("popup", request, move |s: &mut S, id, tx| {
+    pub fn popup_menu(
+        &mut self,
+        request: &PopupMenuRequest,
+        clear: impl Fn(&mut S) + Copy + 'static,
+    ) {
+        let resolve = move |s: &mut S, id: Option<&str>, tx: &mut Tx| {
             clear(s);
             tx.resolve_popup_menu(id);
-        });
+        };
+        let entries = request.menu().entries();
+        if !entries
+            .iter()
+            .any(|e| matches!(e, PopupEntry::Item(i) if i.is_checked()))
+            || entries
+                .iter()
+                .any(|e| matches!(e, PopupEntry::Submenu { .. }))
+        {
+            self.present_menu(
+                KitMenu::from_popup_menu("popup", request, resolve),
+                |el, _| el,
+            );
+            return;
+        }
+        let point = request.point();
+        let mut menu = KitMenu::new("popup")
+            .at(point.x, point.y)
+            .min_width(
+                request
+                    .min_width()
+                    .max(self.k.ext::<Metrics>().menu_width()),
+            )
+            .open(request.is_open())
+            .on_close_tx(move |s, tx| resolve(s, None, tx));
+        if let PopupAnchor::Key(key) = request.anchor() {
+            menu = menu.focus_return(key.clone());
+        }
+        let columns = Columns {
+            check: true,
+            ..Default::default()
+        };
+        for entry in entries {
+            if let PopupEntry::Item(i) = entry {
+                let mut item = MenuItem::new(i.id(), i.title());
+                item.mark = Some(MenuMark::Check(i.is_checked()));
+                item.disabled = !i.is_enabled();
+                item.shortcut = i.key_equivalent_shortcut().map(|k| {
+                    k.menu_keycaps()
+                        .join(if cfg!(target_os = "macos") { "" } else { "+" })
+                });
+                let mut line = item.row(self.k, &columns);
+                if !item.disabled {
+                    line =
+                        line.on_press(move |s: &mut S, tx: &mut Tx| resolve(s, Some(&item.id), tx));
+                }
+                menu = menu.custom(line);
+            } else {
+                menu = menu.separator();
+            }
+        }
         self.present_menu(menu, |el, _| el);
+    }
+}
+
+impl Menu<'_> {
+    pub fn popup<S: 'static>(
+        tx: &mut Tx,
+        menu: rune::PopupMenu,
+        trigger: String,
+        pick: impl FnOnce(&mut S, Option<&str>, &mut Tx) + 'static,
+    ) {
+        let anchor = tx.press_point().map_or_else(
+            || PopupAnchor::Key(trigger),
+            |p| PopupAnchor::Point(p.window_x, p.window_y),
+        );
+        tx.popup_menu(menu, anchor, pick);
     }
 }
 

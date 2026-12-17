@@ -21,6 +21,33 @@ pub(super) fn ratio(text: Color, surface: Color) -> f32 {
     raw.min(wcag(rgb8(over(text, bg)).luminance(), bg.luminance()))
 }
 
+pub(super) fn light_warning(icon: Color, surfaces: &[Color]) -> Color {
+    let [r, g, b] = [icon.r, icon.g, icon.b].map(srgb_encode);
+    if r <= g || g <= b {
+        return rune_kit::legible_on_all(icon, surfaces, 4.5);
+    }
+    let at = |scale: f32| Color {
+        r: srgb_decode(r * scale),
+        g: srgb_decode(g * scale),
+        b: srgb_decode(b * scale),
+        ..icon
+    };
+    let (mut low, mut high) = (0., 1. / r);
+    for _ in 0..16 {
+        let mid = f32::midpoint(low, high);
+        if surfaces.iter().all(|&bg| ratio(at(mid), bg) >= 4.5) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    if low > 0. {
+        at(low)
+    } else {
+        rune_kit::legible_on_all(icon, surfaces, 4.5)
+    }
+}
+
 pub(super) fn muted(fg: Color, surfaces: &[Color]) -> Color {
     let passes = |alpha| surfaces.iter().all(|&bg| ratio(fg.alpha(alpha), bg) >= 4.5);
     let (mut low, mut high) = (0.65, 1.0);

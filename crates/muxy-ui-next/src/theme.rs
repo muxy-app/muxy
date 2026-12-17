@@ -115,7 +115,8 @@ impl KitExt for Colors {
         let surface = c.text_faint.alpha(0.08);
         let ink = |text, fill| {
             let backgrounds = [c.bg_base, c.layer_01, c.layer_02, c.layer_03];
-            let fills = [fill, c.hover].map(|f| backgrounds.map(|base| over(f, base)));
+            let fills = [fill, c.hover, c.pressed, c.danger.bg]
+                .map(|f| backgrounds.map(|base| over(f, base)));
             legible_on_all(text, fills.as_flattened(), 4.6)
         };
         Self {
@@ -198,6 +199,12 @@ impl ColorScheme {
         };
         c.success = state(2, Color::srgb(0x22_c5_5e));
         c.warning = state(3, Color::srgb(0xe0_af_68));
+        if !kit.dark {
+            c.warning.fg = contrast::light_warning(
+                c.warning.icon,
+                &[bg, raised, sunken, sidebar, c.warning.bg],
+            );
+        }
         c.danger = state(1, Color::srgb(0xec_48_99));
         c.info = state(6, accent);
         metrics.apply(&mut kit);

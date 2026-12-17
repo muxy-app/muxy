@@ -465,7 +465,8 @@ fn profiles(d: &Desktop, id: PaneId, tx: &mut Tx) {
             }))
             .separator()
             .item(PopupItem::new("manage", tr!("Manage Profiles…")));
-    tx.popup_menu(
+    muxy_ui_next::Menu::popup(
+        tx,
         menu,
         format!("profile-{id}"),
         move |d: &mut Desktop, key, tx| {
@@ -501,7 +502,8 @@ fn external(d: &Desktop, id: PaneId, tx: &mut Tx) {
                 .enumerate()
                 .map(|(i, a)| item(i.to_string(), &a.name)),
         );
-    tx.popup_menu(
+    muxy_ui_next::Menu::popup(
+        tx,
         menu,
         format!("external-{id}"),
         move |d: &mut Desktop, key, tx| {

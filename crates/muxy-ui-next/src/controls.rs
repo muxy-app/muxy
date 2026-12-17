@@ -180,9 +180,10 @@ impl ButtonKind {
         let colors = k.ext::<Colors>();
         let c = k.c;
         let (fill, edge, ink) = match self {
+            Self::Danger if selected => (c.danger.bg, None, colors.danger),
             Self::Danger => (colors.surface, Some(c.border_base), colors.danger),
             _ if selected => (colors.accent_soft, None, colors.selected),
-            Self::Primary => (c.bg_contrast, Some(c.bg_accent), c.text_contrast),
+            Self::Primary => (c.bg_contrast, None, c.text_contrast),
             Self::Secondary => (colors.surface, Some(c.border_base), colors.button),
             Self::Ghost => (TRANSPARENT, None, c.text_base),
         };
@@ -283,6 +284,7 @@ impl Button {
             .center()
             .radius(k.radius.sm)
             .hover_fill(k.c.hover)
+            .press_fill(k.c.pressed)
             .focus_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
             .child(glyph)
     }
@@ -420,18 +422,25 @@ impl Button {
         if self.state == State::Focus {
             control = control.outline(edge, -edge, focus);
         }
-        if !ghost && !selected {
-            let fill = if primary {
-                fill.alpha(HOVER_OPACITY)
-            } else {
-                c.hover
-            };
-            control = if hovered {
-                control.fill(fill)
-            } else {
-                control.hover_fill(fill).press_fill(fill)
-            };
-        } else if ghost && !selected {
+        let press = if primary {
+            fill.alpha(HOVER_OPACITY)
+        } else {
+            c.pressed
+        };
+        if self.state == State::Pressed {
+            control = control.fill(press);
+        } else {
+            control = control.press_fill(press);
+            if !ghost && !selected {
+                let hover = if primary { press } else { c.hover };
+                control = if hovered {
+                    control.fill(hover)
+                } else {
+                    control.hover_fill(hover)
+                };
+            }
+        }
+        if ghost && !selected {
             control = control.radius(0.0);
         }
         self.state.finish(control, k, self.size, ink, TRANSPARENT)
