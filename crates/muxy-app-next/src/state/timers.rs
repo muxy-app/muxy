@@ -12,6 +12,7 @@ pub(crate) enum TimerKey {
     Folders(super::Win),
     FolderLoading(super::Win),
     Consent(u64),
+    PageClose(u64),
     Identity,
     AppUpdates,
     ServerUpdates,

@@ -49,6 +49,11 @@ impl Surface {
             frame: None,
         }
     }
+    pub(crate) fn transparent(&self) -> bool {
+        self.panel
+            .as_ref()
+            .is_some_and(|p| p.transparent.unwrap_or(false))
+    }
     fn dock(&self) -> bool {
         self.panel
             .as_ref()
@@ -286,8 +291,7 @@ impl S {
         }
         if verb == "panels.close" || verb == "panels.toggle" && current.is_some() {
             if let Some(id) = current {
-                self.host.views.remove(&id);
-                out.push(Effect::RedrawShared);
+                self.request_surface_close(id, out);
             }
             return Ok(V::Null);
         }
@@ -310,22 +314,7 @@ impl S {
         if let Some(existing) = v.panel.take() {
             p = existing;
         }
-        if let Some(mode) = options.mode {
-            p.mode = mode;
-        }
-        if let Some(pos) = options.position {
-            p.position = pos;
-        }
-        if let Some(frame) = options.frame {
-            p.frame = Some(frame);
-            v.frame = Some(frame.over(v.frame.unwrap_or(Metrics::AGENTS_FRAME)));
-        }
-        if let Some(t) = options.title {
-            p.title = t.into_option();
-        }
-        if let Some(controls) = options.hidden_controls {
-            p.hidden_controls = controls;
-        }
+        apply_options(&mut v, &mut p, options);
         if let Some(data) = args.get("data") {
             v.descriptor.data = data.clone();
         }
@@ -333,15 +322,43 @@ impl S {
             self.dock_extension(out);
         }
         v.title = p.title.clone().unwrap_or_else(|| name.into());
-        p.scope = options.scope.unwrap_or(p.scope);
         v.project = (p.scope == PanelScope::Project)
             .then(|| self.state.current_project_id())
             .flatten();
         v.instance = instance;
         v.panel = Some(p);
-        self.host.views.insert(current.unwrap_or_default(), v);
+        let id = current.unwrap_or_default();
+        self.host.views.insert(id, v);
+        if current.is_some() {
+            if let Some(data) = args.get("data") {
+                super::runtime::evaluate(id, format!("globalThis.__muxyApplyData?.({data})"), out);
+            }
+            self.announce_panel(id, out);
+        }
         out.push(Effect::RedrawShared);
         Ok(V::Null)
+    }
+
+    pub(in crate::state) fn panel_state(&self, id: PaneId) -> Option<V> {
+        let v = self.host.views.get(&id)?;
+        let p = v.panel.as_ref()?;
+        let [x, y, frame_width, frame_height] = v.frame.unwrap_or_else(|| {
+            p.frame
+                .map_or(Metrics::AGENTS_FRAME, |f| f.over(Metrics::AGENTS_FRAME))
+        });
+        let [width, height] = self.state.window().bounds.map_or_else(
+            || self.settings.window.default_size.map(f64::from),
+            |b| [b.width, b.height],
+        );
+        let scale = f64::from(self.settings.appearance.interface_size.multiplier());
+        Some(
+            json!({"panelID":p.id,"instance":v.instance,"title":v.title,"mode":format!("{:?}",p.mode).to_lowercase(),"position":format!("{:?}",p.position).to_lowercase(),"frame":{"x":x,"y":y,"width":frame_width,"height":frame_height},"bounds":{"width":width/scale,"height":height/scale}}),
+        )
+    }
+    fn announce_panel(&self, id: PaneId, out: &mut Effects) {
+        if let Some(data) = self.panel_state(id) {
+            super::runtime::evaluate(id, format!("globalThis.__muxyApplyPanel?.({data})"), out);
+        }
     }
 
     pub(crate) fn extension_descriptor(&self, id: PaneId) -> Option<&WebviewDescriptor> {
@@ -394,7 +411,7 @@ pub(crate) fn panels(
             dispatch(
                 d,
                 change(move |s, out| {
-                    s.close_surface(id, V::Null, out);
+                    s.request_surface_close(id, out);
                 }),
                 tx,
             );
@@ -438,9 +455,13 @@ pub(crate) fn panels(
             if let Some(v) = d.model.host.views.get_mut(&id) {
                 v.frame = Some(floating.drag(g, edge, scale));
                 tx.instant();
+                dispatch(d, change(move |s, out| s.announce_panel(id, out)), tx);
             }
         };
-        let mut body = col().w_full().h_full().fill(k.c.bg_base);
+        let mut body = col().w_full().h_full();
+        if !v.transparent() {
+            body = body.fill(k.c.bg_base);
+        }
         if !p.hide_topbar && p.chrome != muxy_app_core::extensions::panels::PanelChrome::None {
             let mut bar = Frame::header(k, &v.title, None);
             let mut button = |control,
@@ -534,7 +555,12 @@ pub(crate) fn panels(
         }
         body.push_child(page.min_h(0.).flex_basis(0.).grow(1.));
         if p.mode == Mode::Detached {
-            floats.push(floating.build(k, &key, body, drag));
+            if p.chrome == muxy_app_core::extensions::panels::PanelChrome::None {
+                let [x, y, w, h] = floating.frame.map(|v| v * scale);
+                floats.push(body.key(key).absolute(x, y).size(w, h));
+            } else {
+                floats.push(floating.build(k, &key, body, drag));
+            }
             continue;
         }
         let size = v
@@ -572,4 +598,37 @@ pub(crate) fn panels(
         };
     }
     (workspace, floats)
+}
+
+fn apply_options(v: &mut Surface, p: &mut Panel, options: PanelOptions) {
+    if options.min_size.is_some() {
+        p.min_size = options.min_size;
+    }
+    if options.max_size.is_some() {
+        p.max_size = options.max_size;
+    }
+    if options.transparent.is_some() {
+        p.transparent = options.transparent;
+    }
+    p.chrome = options.chrome.unwrap_or(p.chrome);
+    p.movable = options.movable.unwrap_or(p.movable);
+    p.resizable = options.resizable.unwrap_or(p.resizable);
+    p.click_through = options.click_through.unwrap_or(p.click_through);
+    if let Some(mode) = options.mode {
+        p.mode = mode;
+    }
+    if let Some(pos) = options.position {
+        p.position = pos;
+    }
+    if let Some(frame) = options.frame {
+        p.frame = Some(frame);
+        v.frame = Some(frame.over(v.frame.unwrap_or(Metrics::AGENTS_FRAME)));
+    }
+    if let Some(t) = options.title {
+        p.title = t.into_option();
+    }
+    if let Some(controls) = options.hidden_controls {
+        p.hidden_controls = controls;
+    }
+    p.scope = options.scope.unwrap_or(p.scope);
 }

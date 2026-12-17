@@ -63,10 +63,10 @@ impl S {
             behavior,
             restart,
         };
-        self.check_next(request, out);
+        self.ask_pages(request.panes.clone(), Some(request), out);
     }
 
-    fn check_next(&mut self, mut r: CloseRequest, out: &mut Effects) {
+    pub(super) fn check_next(&mut self, mut r: CloseRequest, out: &mut Effects) {
         if r.behavior == CloseBehavior::CloseSession && self.settings.window.confirm_running_process
         {
             while let Some(&(pane, id, session)) = r.ending.get(r.checking) {

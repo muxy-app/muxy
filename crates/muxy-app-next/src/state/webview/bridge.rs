@@ -89,7 +89,15 @@ pub(super) fn receive(
     };
     let body: Value = serde_json::from_str(&json).unwrap_or_default();
     match body["verb"].as_str() {
-        Some("host.ready") => doc.ready = true,
+        Some("host.ready") => {
+            doc.ready = true;
+            d.model.host.ready.insert(pane);
+            if let Some(panel) = d.model.panel_state(pane)
+                && let Some(p) = d.pages.hosts.get(&pane)
+            {
+                p.evaluate(&format!("globalThis.__muxyApplyPanel?.({panel})"));
+            }
+        }
         Some(RESULT_VERB) => {
             let args = &body["args"];
             if let Some(send) = body["requestID"]

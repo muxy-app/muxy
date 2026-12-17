@@ -1,3 +1,4 @@
+mod closing;
 mod controls;
 mod runtime;
 mod store;
@@ -30,6 +31,8 @@ pub(crate) struct Host {
     pub(crate) views: std::collections::BTreeMap<muxy_app_core::PaneId, surfaces::Surface>,
     scripts: std::collections::HashMap<u64, runtime::Running>,
     next: u64,
+    closing: Option<closing::Pending>,
+    pub(super) ready: std::collections::HashSet<muxy_app_core::PaneId>,
     picker: Option<runtime::Picker>,
     pub(super) keys: std::collections::HashMap<String, String>,
     pub(crate) icons: std::collections::HashMap<

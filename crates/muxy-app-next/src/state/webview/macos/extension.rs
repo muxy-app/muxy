@@ -279,6 +279,7 @@ pub(super) fn open(
             &configuration,
         );
         view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        let _: () = msg_send![&*view,setValue:&*objc2_foundation::NSNumber::new_bool(false),forKey:&*NSString::from_str("drawsBackground")];
         parent.addSubview(&view);
         view.loadRequest(&NSURLRequest::requestWithURL(&url));
         view

@@ -380,6 +380,7 @@ fn schedule_extension_events(s: &mut S, changed: &Changed, out: &mut Effects) {
 
 fn fire(s: &mut S, timer: TimerKey, out: &mut Effects) {
     match timer {
+        TimerKey::PageClose(id) => s.resolve_close(id, false, out),
         TimerKey::Market => s.check_market(out),
         TimerKey::Consent(id) => s.expire_consent(id, out),
         TimerKey::Identity => s.find_identity(out),

@@ -524,7 +524,8 @@ fn running_extension(source: &str) -> Headless {
     let dir = h.rt.state.runner.state_path.with_file_name("notes");
     std::fs::create_dir(&dir).expect("folder");
     let manifest = json!({"name":"notes","version":"1.0.0","muxy":{
-        "permissions":["panels:write","storage:read","storage:write","commands:exec"],
+        "permissions":["panels:write","storage:read","storage:write","commands:exec","commands:read","commands:run","tabs:write","tabs:read"],
+        "railItems":[{"id":"create","icon":"star","command":"new","visible":false}],
         "commands":[{"id":"new","title":"New note"}],
         "background":"background.js",
         "panels":[{"id":"note","entry":"note.html","mode":"detached"},{"id":"dock","entry":"note.html","mode":"pinned"}]
@@ -577,7 +578,12 @@ fn extension_background_restores_instances_and_expires_consent() {
     });
     h.call("extension.run", &json!({"name":"notes","command":"new"}))
         .expect("command");
-    wait_extension(&mut h, |s| s.host.views.len() == 2);
+    wait_extension(&mut h, |s| {
+        s.host.views.len() == 2
+            && s.tail("notes", 10)
+                .to_string()
+                .contains("waiting for permission")
+    });
     let status = h.call("extension.status", &name).expect("waiting");
     assert_eq!(status["waiting_prompts"], 1);
     assert!(status["log"].to_string().contains("waiting for permission"));
@@ -668,4 +674,116 @@ fn extension_modal_belongs_to_its_opener_and_cancels_once() {
     );
     s.displace_extension();
     assert!(s.host.views.is_empty());
+}
+
+#[cfg(not(windows))]
+fn invoke_page(s: &mut crate::state::S, id: PaneId, verb: &str, args: Value) -> Value {
+    let (tx, rx) = std::sync::mpsc::channel();
+    s.invoke(
+        Some(id),
+        None,
+        &json!({"verb":verb,"args":args}).to_string(),
+        Box::new(move |result| {
+            tx.send(result).expect("reply");
+        }),
+        &mut vec![],
+    );
+    serde_json::from_str(&rx.try_recv().expect("synchronous response")).expect("json")
+}
+
+#[cfg(not(windows))]
+#[test]
+fn extension_rail_and_commands_obey_ownership_and_disable() {
+    let mut h = running_extension("muxy.rail.show('create');muxy.panels.open('note');");
+    wait_extension(&mut h, |s| !s.host.views.is_empty());
+    let s = &mut h.rt.state.model;
+    let id = *s.host.views.keys().next().expect("note");
+    assert_eq!(s.items.len(), 1);
+    let list = invoke_page(s, id, "commands.list", json!({}));
+    let commands = list["value"].as_array().expect("commands");
+    assert!(commands.iter().any(|c| c["id"] == "new_tab"));
+    for key in [
+        "quit",
+        "end_all_sessions_and_quit",
+        "install_command_line_tool",
+        "toggle_full_screen",
+        "browser_copy_url",
+    ] {
+        assert!(!commands.iter().any(|c| c["id"] == key));
+        assert_eq!(
+            invoke_page(s, id, "commands.run", json!({"id":key}))["ok"],
+            false
+        );
+    }
+    assert_eq!(
+        invoke_page(s, id, "rail.set", json!({"id":"missing","visible":false}))["ok"],
+        false
+    );
+    assert_eq!(
+        invoke_page(s, id, "rail.set", json!({"id":"create","visible":false}))["ok"],
+        true
+    );
+    assert!(s.items.is_empty());
+    assert_eq!(
+        invoke_page(s, id, "rail.set", json!({"id":"create","visible":true}))["ok"],
+        true
+    );
+    assert_eq!(s.items.len(), 1);
+    assert_eq!(
+        invoke_page(s, id, "files.read", json!({"path":"secret"}))["ok"],
+        false
+    );
+    assert_eq!(
+        invoke_page(s, id, "tabs.pin", json!({"tabId":"bad"}))["ok"],
+        false
+    );
+    h.call("extension.disable", &json!({"name":"notes"}))
+        .expect("disable");
+    assert!(h.rt.state.model.items.is_empty());
+    assert_eq!(
+        invoke_page(&mut h.rt.state.model, id, "tabs.list", json!({}))["ok"],
+        false
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn extension_close_veto_ignores_other_pages_and_stale_answers() {
+    let mut h = running_extension("");
+    let s = &mut h.rt.state.model;
+    let mut out = vec![];
+    for instance in ["one", "two"] {
+        s.panel_call(
+            "notes",
+            "panels.open",
+            &json!({"panelID":"note","options":{"instance":instance}}),
+            &mut out,
+        )
+        .expect("panel");
+    }
+    let ids: Vec<_> = s.host.views.keys().copied().collect();
+    s.host.ready.insert(ids[0]);
+    let request = |s: &mut crate::state::S| {
+        let mut out = vec![];
+        s.request_surface_close(ids[0], &mut out);
+        out.into_iter()
+            .find_map(|e| match e {
+                crate::state::Effect::Timer(crate::state::TimerKey::PageClose(id), Some(_)) => {
+                    Some(id)
+                }
+                _ => None,
+            })
+            .expect("deadline")
+    };
+    let token = request(s);
+    let veto = json!({"callID":token.to_string(),"prevent":true});
+    let resolve = "lifecycle.resolveBeforeClose";
+    assert_eq!(invoke_page(s, ids[1], resolve, veto.clone())["ok"], false);
+    assert_eq!(invoke_page(s, ids[0], resolve, veto.clone())["ok"], true);
+    s.resolve_close(token, false, &mut out);
+    assert_eq!(s.host.views.len(), 2);
+    let next = request(s);
+    assert_eq!(invoke_page(s, ids[0], resolve, veto)["ok"], false);
+    s.resolve_close(next, false, &mut out);
+    assert!(!s.host.views.contains_key(&ids[0]) && s.host.views.contains_key(&ids[1]));
 }

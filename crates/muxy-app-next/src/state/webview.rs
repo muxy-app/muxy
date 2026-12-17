@@ -210,7 +210,16 @@ impl Pages {
 }
 
 pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) -> El {
-    let mut body = col().w_full().h_full().fill(k.c.bg_base);
+    let transparent = d
+        .model
+        .host
+        .views
+        .get(&id)
+        .is_some_and(super::extensions::surfaces::Surface::transparent);
+    let mut body = col().w_full().h_full();
+    if !transparent {
+        body = body.fill(k.c.bg_base);
+    }
     if !available(&d.model, id) {
         let (title, reason) = match d.model.state.pane(id).map(|p| &p.content) {
             Some(PaneContent::Webview(w)) => (
@@ -224,7 +233,11 @@ pub(crate) fn pane(d: &Desktop, win: Win, id: PaneId, mut content: El, k: &Kit) 
         };
         return content.child(ContentState::Empty(Icon::Globe).build(k, title, reason, None));
     }
-    let background = k.c.bg_base;
+    let background = if transparent {
+        k.c.bg_base.alpha(0.)
+    } else {
+        k.c.bg_base
+    };
     let Some(page) = d.pages.hosts.get(&id) else {
         #[cfg(target_os = "linux")]
         if d.model

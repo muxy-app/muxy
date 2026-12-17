@@ -91,6 +91,7 @@ impl S {
             self.windows.entry(Win::Main).or_default().native = None;
             self.host.picker = None;
         }
+        self.host.ready.retain(|&id|self.host.views.get(&id).is_none_or(|v|v.descriptor.owner!=owner)&& !matches!(self.state.pane(id).map(|p|&p.content),Some(muxy_app_core::PaneContent::Webview(w)) if w.owner==owner));
         self.host.modals.retain(|_, m| m.owner != owner);
         self.host.scripts.retain(|_, r| r.owner != owner);
         self.host.views.retain(|_, v| v.descriptor.owner != owner);
@@ -598,7 +599,7 @@ impl S {
                 let view=c.page.and_then(|id|self.host.views.get(&id)).filter(|p|p.kind=="panel").ok_or("not a panel")?;
                 let mut args=json!({"panelID":view.descriptor.kind,"instance":view.instance});
                 if v=="panel.update"{args["options"]=a["options"].clone();return self.panel_call(owner,"panels.update",&args,out);}
-                return Ok(args);
+                return self.panel_state(c.page.ok_or("not a panel")?).ok_or_else(||"panel closed".into());
             }
             "modal.open"|"modal.feed"|"modal.finish"=>return self.picker(c),
             "modal.openWebview"=>{
@@ -615,6 +616,7 @@ impl S {
                 let id=self.host.views.iter().find(|(_,v)|v.kind=="modal"&&v.descriptor.owner==*owner).map(|(&id,_)|id).ok_or("no modal")?;
                 self.close_surface(id,Value::Null,out);
             }
+            "lifecycle.ackBeforeClose"|"lifecycle.resolveBeforeClose"=>self.page_answer(c.page,v=="lifecycle.ackBeforeClose",a,out)?,
             "lifecycle.closeSelf"|"popover.close"=>{
                 let id=c.page.ok_or("not a page")?;
                 self.close_surface(id,Value::Null,out);
@@ -756,6 +758,7 @@ impl S {
     }
     pub(in crate::state) fn close_surface(&mut self, id: PaneId, value: Value, out: &mut Effects) {
         self.host.views.remove(&id);
+        self.host.ready.remove(&id);
         if let Some(mut pending) = self.host.modals.remove(&id) {
             if let Some(script) = pending.script.and_then(|key| self.host.scripts.get(&key)) {
                 script.script.evaluate(format!(
