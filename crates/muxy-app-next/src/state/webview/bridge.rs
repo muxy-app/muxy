@@ -59,22 +59,84 @@ pub(super) fn script(s: &S, id: PaneId) -> String {
     )
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "Clamped CSS color channels"
-)]
 pub(super) fn theme(s: &S) -> Value {
     let dark = s.system_dark.unwrap_or_default();
     let m = Metrics::new(s.settings.appearance.interface_size.multiplier());
     let kit = s.scheme(s.theme(Win::Main, dark), dark).kit(m);
+    theme_snapshot(&kit, m)
+}
+
+#[allow(
+    clippy::float_cmp,
+    reason = "Identify which channel supplied the maximum"
+)]
+fn gpui_srgb(color: rune::Color) -> [f32; 3] {
+    let [red, green, blue] =
+        [color.r, color.g, color.b].map(|x| (rune::theme::srgb_encode(x) * 255.).round() / 255.);
+    let max = red.max(green).max(blue);
+    let min = red.min(green).min(blue);
+    let delta = max - min;
+    if delta == 0.0 {
+        return [red, green, blue];
+    }
+    let lightness = f32::midpoint(max, min);
+    let saturation = delta
+        / if lightness < 0.5 {
+            2.0 * lightness
+        } else {
+            2.0 - 2.0 * lightness
+        };
+    let hue = if max == red {
+        ((green - blue) / delta).rem_euclid(6.0)
+    } else if max == green {
+        (blue - red) / delta + 2.0
+    } else {
+        (red - green) / delta + 4.0
+    } / 6.0;
+    let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let low = lightness - chroma / 2.0;
+    let high = chroma + low;
+    let mid = chroma * (1.0 - ((hue * 6.0) % 2.0 - 1.0).abs()) + low;
+    match (hue * 6.0).floor() {
+        0.0 | 6.0 => [high, mid, low],
+        1.0 => [mid, high, low],
+        2.0 => [low, high, mid],
+        3.0 => [low, mid, high],
+        4.0 => [mid, low, high],
+        _ => [high, low, mid],
+    }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "GPUI truncates CSS color channels to bytes"
+)]
+fn theme_snapshot(kit: &super::Kit, m: Metrics) -> Value {
     let c = &kit.c;
-    let color = |v: rune::Color| {
-        let [red, green, blue] = [v.r, v.g, v.b]
-            .map(|x| (rune::theme::srgb_encode(x).clamp(0., 1.) * 255.).round() as u8);
-        format!("#{red:02x}{green:02x}{blue:02x}")
+    let colors = kit.ext::<super::Colors>();
+    let css = |rgb: [f32; 3], alpha: f32| {
+        let [red, green, blue] = rgb.map(|x| (x * 255.) as u8);
+        if alpha >= 0.999 {
+            format!("#{red:02x}{green:02x}{blue:02x}")
+        } else {
+            let alpha = (alpha * 255.) as u8;
+            format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}")
+        }
     };
-    json!({"background":color(c.bg_base),"foreground":color(c.text_base),"foregroundMuted":color(c.text_muted),"surface":color(c.layer_01),"surfaceSolid":color(c.surface_base),"border":color(c.border_base),"hover":color(c.hover),"accent":color(c.bg_accent),"accentSoft":color(kit.ext::<muxy_ui_next::theme::Colors>().accent_soft),"colorScheme":if c.bg_base.r+c.bg_base.g+c.bg_base.b<1.5{"dark"}else{"light"},"topbarHeight":format!("{}px",m.title_bar_height())})
+    let color = |v: rune::Color| css(gpui_srgb(v), v.a);
+    let blended = |v: rune::Color| css([v.r, v.g, v.b].map(rune::theme::srgb_encode), v.a);
+    json!({
+        "background": color(c.bg_base), "foreground": color(c.text_base),
+        "foregroundMuted": color(c.text_muted), "surface": color(colors.surface),
+        "surfaceSolid": blended(c.surface_raised), "border": blended(c.border_base),
+        "hover": color(c.hover), "accent": color(c.bg_accent),
+        "accentForeground": color(c.text_contrast), "accentSoft": color(colors.accent_soft),
+        "diffAdd": color(c.success.icon), "diffRemove": color(c.danger.icon),
+        "diffHunk": color(c.info.icon),
+        "colorScheme": if gpui_srgb(c.bg_base).iter().sum::<f32>() < 1.5 { "dark" } else { "light" },
+        "topbarHeight": format!("{}px", m.title_bar_height().round())
+    })
 }
 
 pub(super) fn receive(
@@ -343,4 +405,50 @@ fn wrap(token: &str, body: &str) -> String {
         verb = literal(RESULT_VERB),
         token = literal(token),
     )
+}
+
+#[test]
+fn extension_theme_keeps_keys_and_straight_alpha() -> Result<(), Box<dyn std::error::Error>> {
+    for (name, mode) in [("Muxy", "dark"), ("Muxy Light", "light")] {
+        let m = Metrics::new(1.1);
+        let kit = muxy_ui_next::theme::ColorScheme::named(name, mode == "dark").kit(m);
+        let theme = theme_snapshot(&kit, m);
+        assert_eq!(theme["colorScheme"], mode);
+        assert_eq!(
+            theme["topbarHeight"],
+            format!("{}px", m.title_bar_height().round())
+        );
+        for key in [
+            "background",
+            "foreground",
+            "surfaceSolid",
+            "border",
+            "accent",
+            "accentForeground",
+            "diffAdd",
+            "diffRemove",
+            "diffHunk",
+        ] {
+            let hex = theme[key].as_str().ok_or(key)?;
+            assert_eq!(hex.len(), 7, "{name} {key}");
+            u32::from_str_radix(hex.strip_prefix('#').ok_or(key)?, 16)?;
+        }
+        let colors = kit.ext::<super::Colors>();
+        for (key, base, token) in [
+            ("foregroundMuted", "foreground", kit.c.text_muted),
+            ("surface", "foreground", colors.surface),
+            ("hover", "foreground", kit.c.hover),
+            ("accentSoft", "accent", colors.accent_soft),
+        ] {
+            let hex = theme[key].as_str().ok_or(key)?;
+            assert_eq!(hex.len(), 9, "{name} {key}");
+            assert_eq!(&hex[..7], theme[base], "{name} {key}");
+            let alpha = f32::from(u8::from_str_radix(&hex[7..], 16)?);
+            assert!(
+                (alpha..alpha + 1.0).contains(&(token.a * 255.0)),
+                "{name} {key}"
+            );
+        }
+    }
+    Ok(())
 }
