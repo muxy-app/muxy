@@ -1,4 +1,5 @@
 use super::{
+    Action::{OfferTest, Trust},
     Cancel, Changed, Desktop, Failed, InstallFailed, Installing, NotInstalled, Probe, Save,
     ServerEntry, ServerFields, ServerId, Succeeded, Test, Testing, TextEdit, Tx, UntrustedHost,
     Win, WindowUi, send, ssh, tr,
@@ -28,39 +29,34 @@ fn current(d: &mut Desktop) -> &mut Form {
         .server_form
         .get_or_insert_with(|| Box::new(Form::new(None)))
 }
-fn cancel(d: &mut Desktop, tx: &mut Tx) {
-    send(Cancel, d, tx);
-}
-fn save(d: &mut Desktop, tx: &mut Tx) {
-    send(Save, d, tx);
-}
 impl Form {
+    pub(super) fn focus_key(&self) -> &'static str {
+        if self.custom {
+            "server-command"
+        } else {
+            "server-host"
+        }
+    }
     pub(super) fn new(e: Option<&ServerEntry>) -> Self {
-        let (host, user, port) = e
-            .map(|e| ssh::split_destination(&e.ssh))
-            .unwrap_or_default();
-        let identity = e.and_then(|e| e.identity_file.clone());
-        let command = e.and_then(|e| e.ssh_command.clone());
-        let automatic = identity.is_none();
-        let custom = command.is_some();
-        let mut fields = [
-            e.map(|e| e.name.clone()).unwrap_or_default(),
-            e.and_then(|e| e.group.clone()).unwrap_or_default(),
-            host,
-            command.unwrap_or_default(),
-            user,
-            port,
-            identity.unwrap_or_default(),
-            String::new(),
-        ]
-        .map(TextEdit::new);
+        let id = e.map(|e| e.id);
+        let e = e
+            .cloned()
+            .unwrap_or_else(|| ServerEntry::new(String::new(), String::new()));
+        let (host, user, port) = ssh::split_destination(&e.ssh);
+        let automatic = e.identity_file.is_none();
+        let custom = e.ssh_command.is_some();
+        let group = e.group.unwrap_or_default();
+        let command = e.ssh_command.unwrap_or_default();
+        let key = e.identity_file.unwrap_or_default();
+        let mut fields =
+            [e.name, group, host, command, user, port, key, String::new()].map(TextEdit::new);
         fields[7].set_secure(true);
         Self {
-            id: e.map(|e| e.id),
+            id,
             fields,
             automatic,
             custom,
-            password: e.is_some_and(|e| e.password_login),
+            password: e.password_login,
             result: None,
             ticket: ServerId::new(),
         }
@@ -70,19 +66,18 @@ impl Form {
         self.result = None;
     }
     pub(super) fn entry(&self) -> Result<ServerEntry, String> {
-        let [name, group, host, command, user, port, identity, _] =
-            self.fields.each_ref().map(|f| f.text.clone());
+        let value = |i: usize| self.fields[i].text.clone();
         ServerFields {
-            name,
-            group,
-            host,
-            user,
-            port,
-            ssh_command: self.custom.then_some(command),
+            name: value(0),
+            group: value(1),
+            host: value(2),
+            user: value(4),
+            port: value(5),
+            ssh_command: self.custom.then(|| value(3)),
             identity_file: if self.automatic {
                 String::new()
             } else {
-                identity
+                value(6)
             },
             password_login: self.password,
             ..ServerFields::default()
@@ -141,9 +136,9 @@ impl Form {
         let mut input = TextInput::new(key, &self.fields[i], move |d| &mut current(d).fields[i])
             .label(label)
             .placeholder(hint)
-            .on_submit(save)
-            .on_cancel(cancel)
-            .on_change(move |d, tx| send(Changed(i), d, tx))
+            .on_submit(send(Save))
+            .on_cancel(send(Cancel))
+            .on_change(send(Changed(i)))
             .build(k);
         if i == 6 {
             let ticket = self.ticket;
@@ -156,7 +151,7 @@ impl Form {
                                 && let Some(f) = d.model.editor().filter(|f| f.ticket == ticket)
                             {
                                 f.fields[6] = TextEdit::new(path.display().to_string());
-                                send(Changed(6), d, tx);
+                                send(Changed(6))(d, tx);
                             }
                         },
                     );
@@ -178,14 +173,14 @@ impl Form {
                     let f = current(d);
                     if custom {
                         f.custom = !on;
-                        tx.focus(if on { "server-host" } else { "server-command" }, false);
+                        tx.focus(f.focus_key(), false);
                     } else {
                         f.password = !on;
                         if !on {
                             tx.focus("server-password", false);
                         }
                     }
-                    send(Changed(3), d, tx);
+                    send(Changed(3))(d, tx);
                 },
             );
             row()
@@ -197,26 +192,18 @@ impl Form {
         let field =
             |i, key, label: std::borrow::Cow<str>, hint: &str| self.field(k, i, key, &label, hint);
         let optional = tr!("optional");
+        let name_hint = tr!("Shown in the sidebar");
         let title = text(title)
             .font(Metrics::semibold(m.headline()))
             .color(k.c.text_base);
         let mut body = col().gap(m.space_14()).key_context("Form").child(title);
-        body.push_child(field(
-            0,
-            "server-name",
-            tr!("Name"),
-            &tr!("Shown in the sidebar"),
-        ));
+        body.push_child(field(0, "server-name", tr!("Name"), &name_hint));
         body.push_child(field(1, "server-group", tr!("Group"), &optional));
         let custom = tr!("Custom command");
         body.push_child(switch("server-custom-command", &custom, self.custom, true));
         if self.custom {
-            body.push_child(field(
-                3,
-                "server-command",
-                tr!("SSH command"),
-                "swiftvm ssh my-vm",
-            ));
+            let example = "swiftvm ssh my-vm";
+            body.push_child(field(3, "server-command", tr!("SSH command"), example));
         } else {
             let hint = tr!("host, address, or ~/.ssh/config alias");
             body.push_child(field(2, "server-host", tr!("SSH host"), &hint));
@@ -242,12 +229,8 @@ impl Form {
                 body.push_child(text(hint).font(k.caption()).wrap().color(k.c.text_muted));
             }
             let login = tr!("Log in with a password");
-            body.push_child(switch(
-                "server-password-login",
-                &login,
-                self.password,
-                false,
-            ));
+            let password = switch("server-password-login", &login, self.password, false);
+            body.push_child(password);
             if self.password {
                 let hint = tr!("Asked when connecting if empty");
                 body.push_child(field(7, "server-password", tr!("Password"), &hint));
@@ -260,39 +243,34 @@ impl Form {
         let m = k.ext::<Metrics>();
         let target = &self.fields[if self.custom { 3 } else { 2 }].text;
         let enabled = !target.trim().is_empty() && self.result != Some(Installing);
-        let button = |key: &str, label, kind, on| {
+        let button = |key: &str, label, action, on| {
+            let kind = if matches!(action, Save) {
+                Primary
+            } else {
+                Secondary
+            };
             let state = if on { State::Rest } else { State::Disabled };
-            Button::new(kind, label).state(state).build(k).key(key)
+            Button::new(kind, label)
+                .state(state)
+                .build(k)
+                .key(key)
+                .on_press(send(action))
         };
         if matches!(self.result, Some(UntrustedHost(_))) {
-            let trust = button("server-trust", tr!("Trust & Test"), Secondary, true);
-            body.push_child(
-                trust.on_press(|d: &mut Desktop, tx: &mut Tx| send(super::Action::Trust, d, tx)),
-            );
+            body.push_child(button("server-trust", tr!("Trust & Test"), Trust, true));
         }
         if self.installable() && ssh::released_version().is_some() {
             let label = tr!("Install muxy-server & Test Connection");
-            let offer = button("server-install", label, Secondary, true);
-            body.push_child(
-                offer
-                    .on_press(|d: &mut Desktop, tx: &mut Tx| send(super::Action::OfferTest, d, tx)),
-            );
+            body.push_child(button("server-install", label, OfferTest, true));
         }
-        let test = button(
-            "server-test",
-            tr!("Test Connection"),
-            Secondary,
-            enabled && self.result != Some(Testing),
-        );
-        body.child(
-            row()
-                .gap(m.space_6())
-                .pt(m.space_6())
-                .child(test.on_press(|d: &mut Desktop, tx: &mut Tx| send(Probe, d, tx)))
-                .child(col().grow(1.))
-                .child(button("server-cancel", tr!("Cancel"), Secondary, true).on_press(cancel))
-                .child(button("server-save", tr!("Save"), Primary, enabled).on_press(save)),
-        )
+        let test = enabled && self.result != Some(Testing);
+        let actions = row().gap(m.space_6()).pt(m.space_6());
+        body.child(actions.children([
+            button("server-test", tr!("Test Connection"), Probe, test),
+            col().grow(1.),
+            button("server-cancel", tr!("Cancel"), Cancel, true),
+            button("server-save", tr!("Save"), Save, enabled),
+        ]))
     }
 }
 impl WindowUi {
@@ -303,7 +281,7 @@ impl WindowUi {
             } else {
                 tr!("Edit Remote Server")
             };
-            stack.form_card("server-form", &title, f.body(k, &title), cancel);
+            stack.form_card("server-form", &title, f.body(k, &title), send(Cancel));
         }
     }
 }

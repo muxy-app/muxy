@@ -38,18 +38,17 @@ pub(crate) enum Action {
     Trust,
     OfferTest,
     Tested(ServerId, Test),
-    Listed(Vec<ServerEntry>, Option<(ServerId, bool)>),
+    Listed(Vec<ServerEntry>, Option<(ServerId, bool)>, Vec<ServerId>),
 }
 pub(super) enum Job {
     List(Vec<ServerId>, Option<String>),
     Save,
-    Probe(ServerId, bool),
+    Probe(ServerId, Option<String>),
 }
-fn send(action: Action, d: &mut Desktop, tx: &mut Tx) {
-    dispatch(d, Msg::Remote(action), tx);
-}
-pub(crate) fn add(d: &mut Desktop, tx: &mut Tx) {
-    send(Edit(None), d, tx);
+pub(crate) fn send(a: Action) -> impl Fn(&mut Desktop, &mut Tx) + Clone {
+    move |d, tx| {
+        dispatch(d, Msg::Remote(a.clone()), tx);
+    }
 }
 fn install(name: &str, version: &str) -> Dialog {
     Dialog::confirm(
@@ -102,11 +101,7 @@ impl S {
                     return;
                 }
                 let f = Form::new(entry);
-                let key = if f.custom {
-                    "server-command"
-                } else {
-                    "server-host"
-                };
+                let key = f.focus_key();
                 self.windows.entry(Win::Main).or_default().server_form = Some(Box::new(f));
                 out.push(Effect::Activate(Win::Main));
                 out.push(Effect::FocusField(key.into()));
@@ -146,7 +141,8 @@ impl S {
                     && let Some(f) = self.editor().filter(|f| f.installable())
                     && let Ok(entry) = f.entry()
                 {
-                    let job = Effect::Manage(Job::Probe(f.ticket, true));
+                    let cmd = ssh::install_command(v);
+                    let job = Effect::Manage(Job::Probe(f.ticket, Some(cmd)));
                     self.confirm(Win::Main, install(entry.destination(), v), job);
                 }
             }
@@ -158,13 +154,15 @@ impl S {
                 } else if !matches!(f.result, Some(UntrustedHost(_))) {
                     return;
                 }
-                out.push(Effect::Manage(Job::Probe(f.ticket, false)));
+                out.push(Effect::Manage(Job::Probe(f.ticket, None)));
             }
-            Listed(entries, connect) => {
-                if connect.is_some() {
-                    self.windows.entry(Win::Main).or_default().server_form = None;
-                }
+            Listed(entries, connect, forgotten) => {
                 self.refresh_servers(entries, connect, out);
+                if !forgotten.is_empty() {
+                    super::transact(out, super::Then::Changed, move |s| {
+                        forgotten.iter().try_for_each(|&id| s.forget_server(id))
+                    });
+                }
             }
             other => self.group_action(other, out),
         }
@@ -196,35 +194,29 @@ impl S {
         connect: Option<(ServerId, bool)>,
         out: &mut Effects,
     ) {
-        let old = std::mem::replace(&mut self.settings.servers, entries);
-        let mut removed = Vec::new();
-        for e in old {
+        for e in std::mem::replace(&mut self.settings.servers, entries) {
             let id = e.id;
-            let Some(new) = self.settings.server(id) else {
-                removed.push(id);
+            let new = self.settings.server(id);
+            if new.is_some_and(|n| same_target(&e, n)) {
+                continue;
+            }
+            if connect.map(|v| v.0) != Some(id) {
+                out.push(Effect::RevokePassword(id));
+            }
+            if new.is_none() {
                 self.cancel_remote(id);
                 self.server_command(ServerCmd::Remove(id), out);
-                out.push(Effect::RevokePassword(id));
-                continue;
-            };
-            if !same_target(&e, new) {
-                if connect.map(|v| v.0) != Some(id) {
-                    out.push(Effect::RevokePassword(id));
-                }
+            } else {
                 self.retire(id, out);
                 if let Some(s) = self.servers.get_mut(&id) {
                     s.worker_available = false;
                 }
             }
         }
-        if !removed.is_empty() {
-            super::transact(out, super::Then::Changed, move |s| {
-                removed.iter().try_for_each(|&id| s.forget_server(id))
-            });
-        }
         self.prune_selection();
         self.start_servers(out);
         if let Some((id, has_password)) = connect {
+            self.windows.entry(Win::Main).or_default().server_form = None;
             if let Some(s) = self.servers.get_mut(&id) {
                 s.password_needed &= !has_password;
             }
@@ -236,45 +228,35 @@ impl S {
 impl Runner {
     pub(super) fn manage(&mut self, s: &S, job: Job) -> Option<Msg> {
         if let Job::List(ids, group) = job {
-            return Some(self.write_group(s, &ids, group.as_deref()));
+            return Some(self.write_group(s, ids, group.as_deref()));
         }
         let f = s.windows[&Win::Main].server_form.as_deref()?;
-        let ticket = f.ticket;
-        let error = |e| Msg::Remote(Tested(ticket, Failed(e)));
-        let entry = match f.entry() {
-            Ok(e) => e,
-            Err(e) => return Some(error(e)),
-        };
+        if matches!(job, Job::Probe(id, _) if id != f.ticket) {
+            return None;
+        }
+        let result = self.submit(s, f, job);
+        Some(result.unwrap_or_else(|e| Msg::Remote(Tested(f.ticket, Failed(e.to_string())))))
+    }
+    fn submit(&mut self, s: &S, f: &Form, job: Job) -> Result<Msg, Box<dyn std::error::Error>> {
+        let entry = f.entry()?;
         let id = entry.id;
-        let same = s
-            .settings
-            .server(id)
-            .is_some_and(|old| same_target(old, &entry));
+        let old = s.settings.server(id);
+        let same = old.is_some_and(|old| same_target(old, &entry));
         let typed = &f.fields[7].text;
-        let password = entry
-            .password_login
-            .then_some(typed)
-            .filter(|p| !p.is_empty());
-        if let Job::Probe(request, install) = job {
-            if request != ticket {
-                return None;
+        let mut pass = (entry.password_login && !typed.is_empty()).then(|| typed.clone());
+        if let Job::Probe(ticket, command) = job {
+            if same && pass.is_none() {
+                pass = self.passwords.password(id);
             }
-            let saved = || same.then(|| self.passwords.password(id)).flatten();
-            let pass = password.cloned().or_else(saved);
-            let (target, once) = match self.test_target(f, &entry, pass) {
-                Ok(t) => t,
-                Err(e) => return Some(error(e.to_string())),
+            let (target, once) = self.test_target(f, &entry, pass)?;
+            let run = self.workers.run();
+            let probe = self.workers.probe();
+            let answers = self.passwords.shared();
+            let pending = if command.is_some() {
+                Installing
+            } else {
+                Testing
             };
-            let (run, probe, answers) = (
-                self.workers.run(),
-                self.workers.probe(),
-                self.passwords.shared(),
-            );
-            let command = install
-                .then(ssh::released_version)
-                .flatten()
-                .map(ssh::install_command);
-            let pending = if install { Installing } else { Testing };
             let work = move || {
                 let mut result = match command.map(|c| run(&target, &c, None)) {
                     Some(Err(e)) => InstallFailed(e),
@@ -289,37 +271,27 @@ impl Runner {
                 }
                 Msg::Remote(Tested(ticket, result))
             };
-            return self
-                .background(Box::new(work))
-                .or(Some(Msg::Remote(Tested(ticket, pending))));
+            let msg = Msg::Remote(Tested(ticket, pending));
+            return Ok(self.background(Box::new(work)).unwrap_or(msg));
+        }
+        if pass.is_some() {
+            self.passwords.listen()?;
         }
         let mut settings = s.settings.clone();
         let path = self.state_path.with_file_name("settings.toml");
-        if password.is_some()
-            && let Err(e) = self.passwords.listen()
-        {
-            return Some(error(e.to_string()));
-        }
-        let result = if f.id.is_some() {
-            settings.update_server(entry, &path)
+        if f.id.is_some() {
+            settings.update_server(entry, &path)?;
         } else {
-            settings.add_server(entry, &path)
-        };
-        if let Err(e) = result {
-            return Some(error(e.to_string()));
+            settings.add_server(entry, &path)?;
         }
         if !same {
             self.passwords.revoke(id);
         }
-        if let Some(p) = password
-            && let Err(e) = self.passwords.set(id, p.clone())
-        {
-            return Some(error(e.to_string()));
+        if let Some(p) = pass {
+            self.passwords.set(id, p)?;
         }
-        Some(Msg::Remote(Listed(
-            settings.servers,
-            Some((id, self.passwords.has(id))),
-        )))
+        let saved = Some((id, self.passwords.has(id)));
+        Ok(Msg::Remote(Listed(settings.servers, saved, vec![])))
     }
     fn test_target(
         &mut self,
@@ -337,10 +309,9 @@ impl Runner {
             ));
         }
         let login = e.password_login.then(|| target.login()).transpose()?;
-        let prompt = if let Some(UntrustedHost(p)) = &f.result {
-            Some(p.clone())
-        } else {
-            None
+        let prompt = match &f.result {
+            Some(UntrustedHost(p)) => Some(p.clone()),
+            _ => None,
         };
         let (token, askpass) = self.passwords.for_test(password, login, prompt)?;
         Ok((

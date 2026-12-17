@@ -348,8 +348,9 @@ impl S {
         Some(self.remotes(k))
     }
     fn remotes(&self, k: &Kit) -> El {
+        use super::super::remotes::{Action::Edit, send};
         let m = k.ext::<Metrics>();
-        let add = |id: &str| action(k, id, tr!("Add Server…"), super::super::remotes::add);
+        let add = |id: &str| action(k, id, tr!("Add Server…"), send(Edit(None)));
         let search = self.filter(k, "server-filter", tr_key!("Search servers…"));
         let pair = route(k, "pair-link", tr!("Pair with Link…"));
         let buttons = group(k).children([pair, add("add-server")]);

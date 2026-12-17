@@ -124,12 +124,12 @@ impl S {
     }
 }
 impl Runner {
-    pub(super) fn write_group(&self, s: &S, ids: &[ServerId], group: Option<&str>) -> Msg {
+    pub(super) fn write_group(&self, s: &S, ids: Vec<ServerId>, group: Option<&str>) -> Msg {
         use muxy_app_core::settings::PairingTokens;
         let mut settings = s.settings.clone();
         let path = self.state_path.with_file_name("settings.toml");
         let result = if let Some(group) = group {
-            settings.set_servers_group(ids, ssh::group_name(group).as_deref(), &path)
+            settings.set_servers_group(&ids, ssh::group_name(group).as_deref(), &path)
         } else {
             let tokens = path.with_file_name("paired-servers.toml");
             let paired = ids
@@ -137,9 +137,9 @@ impl Runner {
                 .any(|&id| settings.server(id).is_some_and(|e| e.paired.is_some()));
             if paired {
                 PairingTokens::load(&tokens).and_then(|saved| {
-                    PairingTokens::remove(&tokens, ids)?;
-                    settings.remove_servers(ids, &path).inspect_err(|_| {
-                        for &id in ids {
+                    PairingTokens::remove(&tokens, &ids)?;
+                    settings.remove_servers(&ids, &path).inspect_err(|_| {
+                        for &id in &ids {
                             if let Some(t) = saved.token(id) {
                                 let _ = PairingTokens::set(&tokens, id, &t);
                             }
@@ -147,11 +147,12 @@ impl Runner {
                     })
                 })
             } else {
-                settings.remove_servers(ids, &path)
+                settings.remove_servers(&ids, &path)
             }
         };
+        let forgotten = if group.is_none() { ids } else { vec![] };
         match result {
-            Ok(()) => Msg::Remote(Listed(settings.servers, None)),
+            Ok(()) => Msg::Remote(Listed(settings.servers, None, forgotten)),
             Err(e) => Msg::EditFailed(crate::state::EditError::Change(e.to_string())),
         }
     }
