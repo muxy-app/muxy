@@ -1097,3 +1097,29 @@ fn extension_panel_updates_return_the_state_of_the_calling_instance() {
     let other = *s.host.views.keys().find(|&&id| id != page).expect("other");
     assert_ne!(s.panel_state(other).expect("state")["title"], "Private");
 }
+
+#[cfg(not(windows))]
+#[test]
+fn composer_and_extension_panels_replace_each_other_without_losing_the_draft() {
+    let mut h = running_extension("");
+    let s = &mut h.rt.state.model;
+    let mut out = vec![];
+    s.settings.composer.presentation = muxy_app_core::settings::ComposerPresentation::Panel;
+    s.settings.composer.clear_on_close = false;
+    let args = json!({"panelID":"dock","options":{"scope":"project"}});
+    s.panel_call("notes", "panels.open", &args, &mut out)
+        .expect("dock");
+    let page = *s.host.views.keys().next().expect("panel");
+    s.composer_api("composer.setDraft", &json!({"text":"pending"}), &mut out)
+        .expect("draft");
+    assert!(!s.host.views.contains_key(&page));
+    assert!(s.composer.open());
+    s.panel_call("notes", "panels.open", &args, &mut out)
+        .expect("dock");
+    assert!(!s.composer.open());
+    assert_eq!(
+        s.composer_api("composer.getDraft", &Value::Null, &mut out)
+            .expect("read"),
+        "pending"
+    );
+}

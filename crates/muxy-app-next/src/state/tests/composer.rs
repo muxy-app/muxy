@@ -92,3 +92,26 @@ fn composer_preview_survives_reopen_but_does_not_replace_later_edits() {
     let (mut h, _, _) = attached_split();
     h.desktop.model.exercise_rewrites(&mut vec![]);
 }
+
+#[test]
+fn composer_checks_every_broadcast_target_before_writing_and_deduplicates_sessions() {
+    let (mut h, left, right) = attached_split();
+    h.desktop.model.settings.composer.broadcast = true;
+    api(&mut h, "composer.setDraft", json!({"text":"once"}));
+    let detached = h.desktop.model.pane_runtime.remove(&right).expect("right");
+    let result = h
+        .desktop
+        .model
+        .composer_api("composer.submit", &Value::Null, &mut vec![]);
+    assert!(result.is_err());
+    assert!(!sent!(h, Work::WriteInput { .. }));
+    assert_eq!(draft(&mut h), "once");
+    h.desktop.model.pane_runtime.insert(right, detached);
+    bind(&mut h.desktop.model.state, right, 42);
+    assert_eq!(h.state().pane_session(left), h.state().pane_session(right));
+    api(&mut h, "composer.submit", Value::Null);
+    let (_, _, ack) = delivery(&mut h);
+    ack.try_send(Ok(())).expect("sent");
+    h.advance(Duration::from_secs(1));
+    assert!(!sent!(h, Work::WriteInput { .. }));
+}
