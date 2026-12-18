@@ -7,7 +7,7 @@ use gpui::{
 use muxy_app_core::extensions::Side;
 use muxy_protocol::{GitAction, GitPullRequestAction, WorktreeAction, WorktreeIntent};
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::tr;
@@ -443,8 +443,7 @@ fn ai_action_chip(
                             model,
                         )
                     } else {
-                        SymbolGlyph::new(action.symbol(), m.font_caption(), color)
-                            .into_any_element()
+                        IconGlyph::new(action.icon(), m.font_caption(), color).into_any_element()
                     })
                     .child(
                         div()
@@ -597,7 +596,7 @@ fn pull_request_chip(
             .size_full(),
         )
         .child(IconGlyph::new(
-            Icon::GitBranch,
+            Icon::Branch,
             model.metrics.font_caption(),
             color,
         ))
@@ -641,7 +640,7 @@ fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> Any
             cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)),
         )
         .child(IconGlyph::new(
-            Icon::GitBranch,
+            Icon::Branch,
             model.metrics.font_caption(),
             model.theme.fg_dim,
         ))
@@ -659,7 +658,7 @@ fn repository_chip(
     let (id, icon, anchor): (_, _, PopoverAnchor) = match kind {
         Kind::Branches => (
             "git-branch-status",
-            Icon::GitBranch,
+            Icon::Branch,
             model.git.branch_anchor.clone(),
         ),
         Kind::Changes => (

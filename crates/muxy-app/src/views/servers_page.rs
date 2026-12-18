@@ -645,7 +645,7 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
                 ))
                 .child(icon_button(
                     format!("servers-group-more-{key}"),
-                    Icon::Ellipsis,
+                    Icon::More,
                     tr!("Group Actions"),
                     tr!("Group Actions for %@", &title),
                     model,
@@ -822,7 +822,7 @@ fn row_actions(
         ))
         .child(icon_button(
             format!("servers-more-{id}"),
-            Icon::Ellipsis,
+            Icon::More,
             tr!("More Actions"),
             tr!("More Actions for %@", name),
             model,

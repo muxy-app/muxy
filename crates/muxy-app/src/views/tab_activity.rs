@@ -720,7 +720,7 @@ pub(super) fn provider_icon(provider: AgentProvider, size: Pixels, model: &AppMo
         AgentProvider::Hermes => "hermes",
         AgentProvider::Unrecognized(_) => {
             return svg()
-                .path("icons/terminal.svg")
+                .path(muxy_ui::icon::Icon::Terminal.path())
                 .size(size)
                 .text_color(model.theme.fg)
                 .into_any_element();

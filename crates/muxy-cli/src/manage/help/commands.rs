@@ -42,7 +42,7 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "project set-icon",
         "<project> [icon] [--json]",
-        "Set a project icon, or omit icon to clear it.",
+        "Set a project icon: one emoji or an Orbit icon such as orbit:rocket. Omit icon to clear it.",
     ),
     (
         "project delete",

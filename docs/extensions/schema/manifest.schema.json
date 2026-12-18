@@ -197,7 +197,7 @@
       ]
     },
     "icon": {
-      "description": "Either an SF Symbol name string, { symbol }, or { svg: relative-path }.",
+      "description": "Either an Orbit icon name string, { symbol }, or { svg: relative-path }. SF Symbol names are still accepted.",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         {

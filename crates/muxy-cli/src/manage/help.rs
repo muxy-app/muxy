@@ -239,7 +239,7 @@ Commands:
   add <directory> [--name NAME] [--create] [--reuse]
   rename <project> <name>
   set-color <project> <#RRGGBB>
-  set-icon <project> [icon]        Omit icon to clear it
+  set-icon <project> [icon]        An emoji or orbit:<name>; omit icon to clear it
   delete <project> --yes          Ends its terminals and deletes child projects;
                                  files and worktree folders stay on disk
 

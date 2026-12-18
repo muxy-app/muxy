@@ -1051,19 +1051,9 @@ impl Picker {
                 IconGlyph::new(*icon, metrics.icon_md(), color).into_any_element()
             }
             PickerLeading::Symbol(symbol) => {
-                #[cfg(target_os = "macos")]
-                {
-                    SymbolGlyph::new(symbol.clone(), metrics.icon_md(), color).into_any_element()
-                }
-                #[cfg(not(target_os = "macos"))]
-                {
-                    IconGlyph::new(
-                        Icon::from_symbol(symbol).unwrap_or(Icon::Puzzle),
-                        metrics.icon_md(),
-                        color,
-                    )
+                SymbolGlyph::new(symbol.clone(), metrics.icon_md(), color)
+                    .or(Icon::Puzzle.name())
                     .into_any_element()
-                }
             }
             PickerLeading::Text(text) => div()
                 .w(metrics.icon_md())

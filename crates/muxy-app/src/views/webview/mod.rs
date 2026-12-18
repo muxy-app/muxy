@@ -3,6 +3,7 @@ pub(crate) mod input;
 pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popover;
+use muxy_ui::icon::Icon;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -788,14 +789,11 @@ pub(crate) fn placeholder(
         .items_center()
         .justify_center()
         .gap(metrics.scaled(8.0))
-        .child(
-            muxy_ui::components::SymbolGlyph::new(
-                "puzzlepiece.extension",
-                metrics.scaled(32.0),
-                theme.fg,
-            )
-            .regular(),
-        )
+        .child(muxy_ui::components::IconGlyph::new(
+            Icon::Puzzle,
+            metrics.scaled(32.0),
+            theme.fg,
+        ))
         .child(
             div()
                 .text_size(metrics.font_headline())

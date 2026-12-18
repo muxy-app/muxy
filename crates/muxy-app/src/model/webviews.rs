@@ -1311,13 +1311,14 @@ impl AppModel {
             if let Some(crate::views::webview::PageIcon::Svg(image)) = icon {
                 gpui::img(image.clone()).size(size).into_any_element()
             } else {
+                let fallback = muxy_ui::icon::Icon::Puzzle.name();
                 let symbol = if let Some(crate::views::webview::PageIcon::Symbol(symbol)) = icon {
                     symbol.clone()
                 } else {
-                    "puzzlepiece.extension".into()
+                    fallback.into()
                 };
                 muxy_ui::components::SymbolGlyph::new(symbol, size, foreground)
-                    .or("puzzlepiece.extension")
+                    .or(fallback)
                     .into_any_element()
             },
         )

@@ -1,6 +1,4 @@
 #[cfg(target_os = "macos")]
-use super::Icon;
-#[cfg(target_os = "macos")]
 use super::sfsymbol;
 use gpui::{App, Hsla, Pixels, RenderImage, Rgba, SharedString, px};
 use image::{Frame, RgbaImage};
@@ -50,28 +48,13 @@ pub struct Glyph {
 }
 
 #[cfg(target_os = "macos")]
-pub fn tinted(icon: Icon, size: Pixels, color: Hsla, scale: f32) -> Option<Glyph> {
-    tinted_symbol(&SharedString::from(icon.sf_symbol()?), size, color, scale)
-}
-
-#[cfg(target_os = "macos")]
 pub fn tinted_symbol(
     symbol: &SharedString,
     size: Pixels,
     color: Hsla,
     scale: f32,
 ) -> Option<Glyph> {
-    tinted_symbol_weight(symbol, size, color, scale, SEMIBOLD)
-}
-
-#[cfg(target_os = "macos")]
-pub fn tinted_symbol_weight(
-    symbol: &SharedString,
-    size: Pixels,
-    color: Hsla,
-    scale: f32,
-    weight: f32,
-) -> Option<Glyph> {
+    let weight = SEMIBOLD;
     let key = MaskKey {
         symbol: symbol.clone(),
         point_size: f32::from(size).to_bits(),

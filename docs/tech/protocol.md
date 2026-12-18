@@ -60,6 +60,13 @@ marker when saving `catalog.json`. A copy of the placeholder in
 `home-placeholder.json` lets an updated server recognize it after a downgrade.
 A changed project or one with sessions stays visible.
 
+A project icon is one emoji, `orbit:<name>` for an
+[Orbit icon](https://saeedvaziry.github.io/orbit-icons/), or `sf:<name>` for
+an SF Symbol chosen in an earlier build. Older servers reject `orbit:` values
+with a bad-request error. Older apps show an `orbit:` value as text. Updated
+apps draw an `sf:` value as its matching Orbit icon. With no match, macOS
+draws the SF Symbol and other platforms show the project's initial.
+
 ## Screen updates
 
 - A row is a list of style runs: text, its style, and its cell widths. Apps need

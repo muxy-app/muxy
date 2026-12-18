@@ -78,9 +78,13 @@ Panels, the sidebar, and bar items take an `icon`:
 { "icon": { "svg": "assets/icon.svg" } }
 ```
 
-- `symbol` is an [SF Symbol](https://developer.apple.com/sf-symbols/) name.
-  Linux has no SF Symbols: it draws the common ones from its own icons and
-  the extension icon in place of the rest.
+- `symbol` is an [Orbit icon](https://saeedvaziry.github.io/orbit-icons/)
+  name, such as `rocket` or `pull-request`. Muxy bundles the whole set and
+  draws it the same on every platform.
+- [SF Symbol](https://developer.apple.com/sf-symbols/) names from earlier
+  extensions still work. Muxy draws the matching Orbit icon, such as `folder`
+  for `folder.fill`. For a name with no match, macOS draws the SF Symbol and
+  other platforms draw the extension icon.
 - `svg` is a file of up to 256 KiB. It is tinted like the app's own icons, so
   use `currentColor` or one solid color. It looks the same on macOS and Linux.
   Icons can't use patterns, filters, `url()` in a `<style>`, or repeated

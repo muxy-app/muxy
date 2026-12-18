@@ -328,7 +328,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if !tab.floating() && matches!(pane.content, PaneContent::Terminal { .. }) {
         actions.push(Action {
             name: "float",
-            icon: Icon::Overlap,
+            icon: Icon::Copy,
             label: tr!("Float Pane"),
             shortcut: Some(ShortcutId::FloatPane),
             perform: Perform::Pane(|model, pane, cx| {
@@ -364,7 +364,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
         });
         actions.push(Action {
             name: "minimize",
-            icon: Icon::Minimize,
+            icon: Icon::Minus,
             label: tr!("Minimize"),
             shortcut: None,
             perform: Perform::Pane(AppModel::minimize_pane_float),
@@ -373,7 +373,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if tab.detached() {
         actions.push(Action {
             name: "return",
-            icon: Icon::AppWindow,
+            icon: Icon::Window,
             label: if tab.floating() {
                 tr!("Dock as Tab")
             } else {
@@ -390,7 +390,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if tab.zoomed == Some(pane.id) {
         actions.push(Action {
             name: "restore",
-            icon: Icon::Restore,
+            icon: Icon::Minimize,
             label: tr!("Restore Pane"),
             shortcut: Some(ShortcutId::ToggleZoomPane),
             perform: Perform::Active(AppModel::toggle_zoom_pane),

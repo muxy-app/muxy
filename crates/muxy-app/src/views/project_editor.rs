@@ -61,9 +61,7 @@ impl AppModel {
             return;
         };
         if matches!(field, Field::Icon) {
-            if muxy_ui::symbols::PROJECT_ICONS {
-                self.open_project_icons(id, position, window, cx);
-            }
+            self.open_project_icons(id, position, window, cx);
             return;
         }
         let text = project.name.clone();

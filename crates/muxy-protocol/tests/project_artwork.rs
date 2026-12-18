@@ -20,3 +20,35 @@ fn logo_bounds_reject_non_images_large_images_and_rectangles() {
         );
     }
 }
+
+#[test]
+fn icons_are_one_emoji_an_orbit_icon_or_an_sf_symbol() {
+    for icon in [
+        "🚀",
+        "orbit:rocket",
+        "orbit:layout-split-2x2",
+        "sf:folder.fill",
+    ] {
+        assert_eq!(
+            ProjectPatch::Icon(Some(icon.into())).validate(),
+            Ok(()),
+            "{icon}"
+        );
+    }
+    for icon in [
+        "",
+        "ab",
+        "orbit:",
+        "orbit:Rocket",
+        "orbit:folder.fill",
+        "orbit:../rocket",
+        "sf:folder-open",
+        "other:rocket",
+    ] {
+        assert_eq!(
+            ProjectPatch::Icon(Some(icon.into())).validate(),
+            Err(ErrorCode::BadRequest),
+            "{icon}"
+        );
+    }
+}

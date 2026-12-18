@@ -134,7 +134,7 @@ impl AppModel {
                 .map(|(index, creation)| {
                     let mut row =
                         PickerRow::new(format!("creating-{index}"), creation.name.clone());
-                    row.leading = Some(PickerLeading::Icon(Icon::GitBranch));
+                    row.leading = Some(PickerLeading::Icon(Icon::Branch));
                     row.trailing = Some(translate(tab_activity::CREATING));
                     row.disabled = true;
                     PickerItem::Row(row)
@@ -194,7 +194,7 @@ impl AppModel {
         row.leading = Some(PickerLeading::Icon(if primary {
             Icon::Folder
         } else {
-            Icon::GitBranch
+            Icon::Branch
         }));
         row.badge = primary.then(|| tr!("PRIMARY"));
         row.current = current;

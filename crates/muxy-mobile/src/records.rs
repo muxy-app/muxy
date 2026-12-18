@@ -50,7 +50,7 @@ pub struct Project {
     pub name: String,
     pub directory: String,
     pub color: String,
-    #[doc = " An emoji, or an SF Symbol name prefixed with `sf:`."]
+    #[doc = " An emoji, an Orbit icon name prefixed with `orbit:`, or an SF Symbol name prefixed with `sf:`."]
     pub icon: Option<String>,
     #[doc = " A square PNG."]
     pub logo: Option<Vec<u8>>,

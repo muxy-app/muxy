@@ -45,7 +45,7 @@ pub(super) fn scene(frame: &Frame) -> Div {
             frame,
             WINDOW_X + WINDOW_WIDTH / 2.0 + 6.0,
             "git",
-            Icon::GitBranch,
+            Icon::Branch,
             tr!("Git"),
         ))
 }
@@ -75,7 +75,7 @@ fn toolbar(frame: &Frame, slid: f32, on_git: f32) -> Div {
         .child(highlight(
             on_git >= 0.5,
             div().child(IconGlyph::new(
-                Icon::GitBranch,
+                Icon::Branch,
                 frame.px(12.0),
                 lit(on_git >= 0.5),
             )),
@@ -185,7 +185,7 @@ fn source_control(frame: &Frame) -> Div {
                 .flex()
                 .items_center()
                 .gap(frame.px(5.0))
-                .child(IconGlyph::new(Icon::GitBranch, frame.px(10.0), solid(PINK)))
+                .child(IconGlyph::new(Icon::Branch, frame.px(10.0), solid(PINK)))
                 .child(mono(frame, 9.5, muted(), "feature/login")),
         )
         .child(
@@ -304,7 +304,7 @@ fn status_card(frame: &Frame, x: f32, name: &str, icon: Icon, title: SharedStrin
         )
         .when(status.done, |card| {
             card.child(IconGlyph::new(
-                Icon::CircleCheck,
+                Icon::CheckCircle,
                 frame.px(16.0),
                 solid(GREEN),
             ))

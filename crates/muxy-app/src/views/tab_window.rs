@@ -215,7 +215,7 @@ fn titlebar(
                 .px(m.spacing3())
                 .child(button(
                     "tab-window-return",
-                    Icon::AppWindow,
+                    Icon::Window,
                     &tr!("Move to Main Window"),
                     Some(ShortcutId::MoveTabToMainWindow),
                     model,
