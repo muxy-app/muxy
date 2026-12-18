@@ -8,20 +8,13 @@ use muxy_ui::tr;
 
 pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let mut rows = Vec::new();
-    let mut image = None;
     for field in fields::matching(view, Category::Composer) {
-        if field.setting.id == "composer-images" {
-            image = Some(field);
-        } else {
-            rows.push(field.row(view, cx));
-        }
-    }
-    if let Some(field) = image {
         rows.push(field.row(view, cx));
-        if let Some(reason) = view
-            .snapshot
-            .capabilities
-            .unsupported(Feature::ClipboardImages)
+        if field.setting.id == "composer-images"
+            && let Some(reason) = view
+                .snapshot
+                .capabilities
+                .unsupported(Feature::ClipboardImages)
         {
             rows.push(
                 view.note(
