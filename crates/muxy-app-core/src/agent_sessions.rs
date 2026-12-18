@@ -35,6 +35,7 @@ pub fn supported(provider: AgentProvider) -> bool {
             | AgentProvider::OhMyPi
             | AgentProvider::Xal
             | AgentProvider::Cursor
+            | AgentProvider::Grok
     )
 }
 
@@ -71,6 +72,7 @@ impl Session {
             AgentProvider::OhMyPi => "omp --resume",
             AgentProvider::Xal => "xal resume",
             AgentProvider::Cursor => "cursor-agent --resume",
+            AgentProvider::Grok => "grok --resume",
             _ => return None,
         };
         Some(format!("{command} {}", self.id))

@@ -111,6 +111,10 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
             ".cursor/chats/bucket/cursor-1/meta.json",
             json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"title":"Fix regression","cwd":project}),
         ),
+        (
+            ".grok/agent-host/sessions/grok-1/meta.json",
+            json!({"schemaVersion":1,"sessionId":"grok-1","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"Fix regression","isArchived":false,"workspacePaths":[project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
+        ),
     ];
     for (path, record) in examples {
         fixture(home.path(), path, &[record])?;
@@ -138,10 +142,19 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
             json!({"type":"session_meta","payload":{"id":"subagent-1","cwd":project,"source":{"subagent":{}}}}),
         ],
     )?;
+    fs::write(
+        home.path().join(".cursor/chats/bucket/cursor-1/store.db"),
+        [],
+    )?;
+    fs::write(
+        home.path()
+            .join(".grok/agent-host/sessions/grok-1/session.sqlite"),
+        [],
+    )?;
     let roots = Roots::from_home(home.path());
     let mut catalog = Catalog::default();
     let listing = catalog.scan(&roots, &project);
-    assert_eq!(listing.sessions.len(), 8);
+    assert_eq!(listing.sessions.len(), 9);
     assert!(listing.warnings.is_empty());
     let title = |provider| {
         listing
@@ -167,6 +180,117 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
     let listing = catalog.scan(&roots, &worktree);
     assert_eq!(listing.sessions.len(), 1);
     assert_eq!(listing.sessions[0].id, "worktree-1");
+    Ok(())
+}
+
+#[test]
+fn cursor_filters_subagents_empty_chats_and_missing_stores() -> Result {
+    let home = tempfile::tempdir()?;
+    let project = home.path().join("project");
+    fs::create_dir_all(&project)?;
+    let cases = [
+        (
+            "cursor-1",
+            true,
+            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"title":"Fix regression","cwd":&project}),
+        ),
+        (
+            "cursor-sub",
+            true,
+            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"isSubagent":true,"title":"child","cwd":&project}),
+        ),
+        (
+            "cursor-empty",
+            true,
+            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":false,"title":"empty","cwd":&project}),
+        ),
+        (
+            "cursor-nostore",
+            false,
+            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"title":"missing","cwd":&project}),
+        ),
+    ];
+    for (name, with_store, record) in cases {
+        fixture(
+            home.path(),
+            &format!(".cursor/chats/bucket/{name}/meta.json"),
+            &[record],
+        )?;
+        if with_store {
+            fs::write(
+                home.path()
+                    .join(format!(".cursor/chats/bucket/{name}/store.db")),
+                [],
+            )?;
+        }
+    }
+    let roots = Roots::from_home(home.path());
+    let listing = Catalog::default().scan(&roots, &project);
+    assert!(listing.warnings.is_empty());
+    assert_eq!(
+        listing
+            .sessions
+            .iter()
+            .map(|session| (session.id.as_str(), session.title.as_str()))
+            .collect::<Vec<_>>(),
+        [("cursor-1", "Fix regression")]
+    );
+    Ok(())
+}
+
+#[test]
+fn grok_reads_meta_without_newline_and_filters_empty_archived_and_missing_stores() -> Result {
+    let home = tempfile::tempdir()?;
+    let project = home.path().join("project");
+    fs::create_dir_all(&project)?;
+    let cases = [
+        (
+            "grok-1",
+            true,
+            json!({"schemaVersion":1,"sessionId":"grok-1","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"Fix regression","isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
+        ),
+        (
+            "grok-empty",
+            true,
+            json!({"schemaVersion":1,"sessionId":"grok-empty","origin":"host-native","createdAtMs":1,"isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}),
+        ),
+        (
+            "grok-archived",
+            true,
+            json!({"schemaVersion":1,"sessionId":"grok-archived","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"archived","isArchived":true,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
+        ),
+        (
+            "grok-sub",
+            true,
+            json!({"schemaVersion":1,"sessionId":"grok-sub","origin":"subagent","createdAtMs":1,"updatedAtMs":2,"title":"child","isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
+        ),
+        (
+            "grok-nostore",
+            false,
+            json!({"schemaVersion":1,"sessionId":"grok-nostore","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"missing","isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
+        ),
+    ];
+    for (name, with_store, record) in cases {
+        let path = home
+            .path()
+            .join(format!(".grok/agent-host/sessions/{name}/meta.json"));
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(&path, record.to_string())?;
+        if with_store {
+            fs::write(path.with_file_name("session.sqlite"), [])?;
+        }
+    }
+    let roots = Roots::from_home(home.path());
+    let listing = Catalog::default().scan(&roots, &project);
+    assert!(listing.warnings.is_empty());
+    assert_eq!(
+        listing
+            .sessions
+            .iter()
+            .map(|session| (session.id.as_str(), session.title.as_str()))
+            .collect::<Vec<_>>(),
+        [("grok-1", "Fix regression")]
+    );
     Ok(())
 }
 
@@ -323,6 +447,7 @@ fn resume_commands_never_interpolate_transcript_text_or_paths() {
         (AgentProvider::OhMyPi, "omp --resume"),
         (AgentProvider::Xal, "xal resume"),
         (AgentProvider::Cursor, "cursor-agent --resume"),
+        (AgentProvider::Grok, "grok --resume"),
     ] {
         session.provider = provider;
         assert_eq!(
