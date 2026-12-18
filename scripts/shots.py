@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from functools import reduce
 from html import escape
 from pathlib import Path
@@ -109,6 +110,41 @@ img{{width:100%;cursor:zoom-in}} summary{{cursor:pointer;color:#a6ceff;line-heig
     print(counts)
 
 
+@contextmanager
+def output_directory(path):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(path.anchor or ".", flags)
+    try:
+        for part in path.parts[bool(path.anchor):]:
+            try:
+                os.mkdir(part, dir_fd=fd)
+            except FileExistsError:
+                pass
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        if os.listdir(fd):
+            sys.exit(f"Output directory is not empty: {path}")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def publish(source, directory):
+    for path in source.iterdir():
+        if path.is_dir():
+            os.mkdir(path.name, dir_fd=directory)
+            child = os.open(path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            try:
+                publish(path, child)
+            finally:
+                os.close(child)
+        else:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            with path.open("rb") as src, os.fdopen(os.open(path.name, flags, 0o666, dir_fd=directory), "wb") as dest:
+                shutil.copyfileobj(src, dest)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compare two Muxy revisions headlessly on macOS.")
     parser.add_argument("revA")
@@ -116,18 +152,16 @@ def main():
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     start = monotonic()
-    with tempfile.TemporaryDirectory() as tmp:
+    if sys.platform != "darwin":
+        sys.exit("Headless Metal capture requires macOS")
+    with output_directory(args.out) as output, tempfile.TemporaryDirectory() as tmp:
         a, b, results = (Path(tmp) / name for name in ("a", "b", "results"))
         commits = archive(args.revA, a), archive(args.revB, b)
-        if sys.platform != "darwin":
-            sys.exit("Headless Metal capture requires macOS")
         for folder, commit in zip((a, b), commits):
             capture(folder, results / folder.name, commit)
         labels = [f"{escape(rev)} ({commit[:8]})" for rev, commit in zip((args.revA, args.revB), commits)]
         gallery(results, labels)
-        for generated in ("a", "b", "diff"):
-            shutil.rmtree(args.out / generated, ignore_errors=True)
-        shutil.copytree(results, args.out, dirs_exist_ok=True)
+        publish(results, output)
     print(f"{args.out / 'index.html'} in {monotonic() - start:.1f}s")
 
 
