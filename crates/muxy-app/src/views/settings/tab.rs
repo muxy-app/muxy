@@ -172,11 +172,11 @@ impl SettingsTab {
             return;
         }
         let _ = self.model.update(cx, AppModel::flush_preferences);
-        let theme = self.view.read(cx).theme.clone();
-        let metrics = self.view.read(cx).metrics;
         match request.kind {
             super::PickerKind::Font(slot) => {
-                let active = self.view.read(cx).active_font(slot);
+                let view = self.view.read(cx);
+                let active = view.active_font(slot);
+                let (theme, metrics) = (view.theme.clone(), view.metrics);
                 let picker = cx.new(|cx| FontPicker::new(active, theme, metrics, cx));
                 let events = cx.subscribe_in(&picker, window, move |root, _, event, window, cx| {
                     if let FontEvent::Selected(name) = event {
@@ -206,6 +206,8 @@ impl SettingsTab {
                 }) else {
                     return;
                 };
+                let view = self.view.read(cx);
+                let (theme, metrics) = (view.theme.clone(), view.metrics);
                 let picker = cx.new(|cx| CommandPalette::dropdown(registry, theme, metrics, cx));
                 picker.update(cx, |picker, cx| {
                     picker.open_root_page(target.page_id(), cx);
@@ -258,6 +260,60 @@ impl SettingsTab {
         cx.notify();
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Field choices, filtering and selection share one picker lifecycle"
+    )]
+    fn open_field_picker(
+        &mut self,
+        request: PickerRequest,
+        config: PickerConfig,
+        items: Vec<PickerItem>,
+        matches: Option<fn(&PickerRow, &str) -> bool>,
+        choose: impl Fn(&mut Self, &str, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = self.view.read(cx);
+        let (theme, metrics) = (view.theme.clone(), view.metrics);
+        let picker = cx.new(|cx| Picker::new(config, theme, metrics, cx));
+        let filter = matches.map(|matches| (matches, items.clone()));
+        picker.update(cx, |picker, cx| picker.set_items(items, cx));
+        let events =
+            cx.subscribe_in(
+                &picker,
+                window,
+                move |root, picker, event, window, cx| match event {
+                    PickerEvent::QueryChanged { query, .. } => {
+                        let Some((accept, items)) = &filter else {
+                            return;
+                        };
+                        let query = query.to_lowercase();
+                        let filtered = items
+                            .iter()
+                            .filter(
+                                |item| matches!(item, PickerItem::Row(row) if accept(row, &query)),
+                            )
+                            .cloned()
+                            .collect();
+                        picker.update(cx, |picker, cx| picker.set_items(filtered, cx));
+                    }
+                    PickerEvent::Confirmed(selection) => {
+                        choose(root, &selection.id, cx);
+                        root.dismiss_overlay(window, cx);
+                    }
+                    PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
+                    _ => (),
+                },
+            );
+        picker.focus_handle(cx).focus(window, cx);
+        self.overlay = Some(SettingsOverlay::Providers {
+            _events: events,
+            picker,
+            source: request,
+        });
+    }
+
     fn open_terminal_picker(
         &mut self,
         id: &'static str,
@@ -267,15 +323,6 @@ impl SettingsTab {
     ) {
         let view = self.view.read(cx);
         let (selected, choices) = super::fields::choices(view, id);
-        let (theme, metrics) = (view.theme.clone(), view.metrics);
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::popover(id, tr!("Search options…")),
-                theme,
-                metrics,
-                cx,
-            )
-        });
         let items = choices
             .into_iter()
             .map(|(id, label)| {
@@ -284,27 +331,18 @@ impl SettingsTab {
                 PickerItem::Row(row)
             })
             .collect();
-        picker.update(cx, |picker, cx| picker.set_items(items, cx));
-        let events = cx.subscribe_in(
-            &picker,
-            window,
-            move |root, _, event, window, cx| match event {
-                PickerEvent::Confirmed(selection) => {
-                    root.view.update(cx, |view, cx| {
-                        view.choose_terminal_option(id, &selection.id, cx);
-                    });
-                    root.dismiss_overlay(window, cx);
-                }
-                PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
-                _ => (),
+        self.open_field_picker(
+            request,
+            PickerConfig::popover(id, tr!("Search options…")),
+            items,
+            None,
+            move |root, value, cx| {
+                root.view
+                    .update(cx, |view, cx| view.choose_terminal_option(id, value, cx));
             },
+            window,
+            cx,
         );
-        picker.focus_handle(cx).focus(window, cx);
-        self.overlay = Some(SettingsOverlay::Providers {
-            _events: events,
-            picker,
-            source: request,
-        });
     }
 
     fn open_sidebar_picker(
@@ -322,46 +360,28 @@ impl SettingsTab {
             let label = super::appearance::sidebar_label(&view.snapshot, &current);
             sidebars.push((current.clone(), label));
         }
-        let (theme, metrics) = (view.theme.clone(), view.metrics);
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::popover("extension-sidebar", tr!("Search sidebars…")),
-                theme,
-                metrics,
-                cx,
-            )
-        });
         let items = sidebars
             .into_iter()
             .map(|(id, label)| {
-                let disabled = unavailable && id == current;
-                let mut row = PickerRow::new(id.clone(), label);
-                row.current = id == current;
-                PickerItem::Row(row).disabled(disabled)
+                let selected = id == current;
+                let mut row = PickerRow::new(id, label);
+                row.current = selected;
+                PickerItem::Row(row).disabled(unavailable && selected)
             })
             .collect();
-        picker.update(cx, |picker, cx| picker.set_items(items, cx));
-        let events = cx.subscribe_in(
-            &picker,
-            window,
-            move |root, _, event, window, cx| match event {
-                PickerEvent::Confirmed(selection) => {
-                    let owner = selection.id.to_string();
-                    let _ = root.model.update(cx, |model, cx| {
-                        model.change_preference(Change::ExtensionSidebar(owner), cx);
-                    });
-                    root.dismiss_overlay(window, cx);
-                }
-                PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
-                _ => (),
+        self.open_field_picker(
+            request,
+            PickerConfig::popover("extension-sidebar", tr!("Search sidebars…")),
+            items,
+            None,
+            |root, id, cx| {
+                let _ = root.model.update(cx, |model, cx| {
+                    model.change_preference(Change::ExtensionSidebar(id.to_owned()), cx);
+                });
             },
+            window,
+            cx,
         );
-        picker.focus_handle(cx).focus(window, cx);
-        self.overlay = Some(SettingsOverlay::Providers {
-            _events: events,
-            picker,
-            source: request,
-        });
     }
 
     fn open_file_opener_picker(
@@ -397,54 +417,32 @@ impl SettingsTab {
                 super::files::opener_label(&view.snapshot, &current),
             ));
         }
-        let (theme, metrics) = (view.theme.clone(), view.metrics);
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::popover("file-opener", tr!("Search openers…")),
-                theme,
-                metrics,
-                cx,
-            )
-        });
-        let items: Vec<_> = openers
+        let items = openers
             .into_iter()
             .map(|(id, label)| {
                 let disabled = unavailable && id == current;
                 PickerItem::Row(PickerRow::new(id, label)).disabled(disabled)
             })
             .collect();
-        picker.update(cx, |picker, cx| picker.set_items(items.clone(), cx));
-        let events = cx.subscribe_in(
-            &picker,
-            window,
-            move |root, picker, event, window, cx| match event {
-                PickerEvent::QueryChanged { query, .. } => {
-                    let query = query.to_lowercase();
-                    let filtered = items.iter().filter(|item| {
-                        matches!(item, PickerItem::Row(row) if query.split_whitespace().all(|word| row.title.to_lowercase().contains(word)))
-                    }).cloned().collect();
-                    picker.update(cx, |picker, cx| picker.set_items(filtered, cx));
-                }
-                PickerEvent::Confirmed(selection) => {
-                    let opener = selection.id.to_string();
-                    root.view.update(cx, |view, cx| {
-                        if let Some(editor) = &mut view.file_rule_editor {
-                            editor.rule.opener = opener;
-                        }
-                        cx.notify();
-                    });
-                    root.dismiss_overlay(window, cx);
-                }
-                PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
-                _ => (),
+        self.open_field_picker(
+            request,
+            PickerConfig::popover("file-opener", tr!("Search openers…")),
+            items,
+            Some(|row, query| {
+                let title = row.title.to_lowercase();
+                query.split_whitespace().all(|word| title.contains(word))
+            }),
+            |root, opener, cx| {
+                root.view.update(cx, |view, cx| {
+                    if let Some(editor) = &mut view.file_rule_editor {
+                        opener.clone_into(&mut editor.rule.opener);
+                    }
+                    cx.notify();
+                });
             },
+            window,
+            cx,
         );
-        picker.focus_handle(cx).focus(window, cx);
-        self.overlay = Some(SettingsOverlay::Providers {
-            _events: events,
-            picker,
-            source: request,
-        });
     }
 
     fn open_app_language_picker(
@@ -462,46 +460,28 @@ impl SettingsTab {
             let label = super::appearance::language_label(&view.snapshot, &current);
             languages.push((current.clone(), label));
         }
-        let (theme, metrics) = (view.theme.clone(), view.metrics);
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::popover("app-language", tr!("Search languages…")),
-                theme,
-                metrics,
-                cx,
-            )
-        });
         let items = languages
             .into_iter()
             .map(|(id, label)| {
-                let disabled = unavailable && id == current;
-                let mut row = PickerRow::new(id.clone(), label);
-                row.current = id == current;
-                PickerItem::Row(row).disabled(disabled)
+                let selected = id == current;
+                let mut row = PickerRow::new(id, label);
+                row.current = selected;
+                PickerItem::Row(row).disabled(unavailable && selected)
             })
             .collect();
-        picker.update(cx, |picker, cx| picker.set_items(items, cx));
-        let events = cx.subscribe_in(
-            &picker,
-            window,
-            move |root, _, event, window, cx| match event {
-                PickerEvent::Confirmed(selection) => {
-                    let language = selection.id.to_string();
-                    let _ = root.model.update(cx, |model, cx| {
-                        model.change_preference(Change::Language(language), cx);
-                    });
-                    root.dismiss_overlay(window, cx);
-                }
-                PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
-                _ => (),
+        self.open_field_picker(
+            request,
+            PickerConfig::popover("app-language", tr!("Search languages…")),
+            items,
+            None,
+            |root, id, cx| {
+                let _ = root.model.update(cx, |model, cx| {
+                    model.change_preference(Change::Language(id.to_owned()), cx);
+                });
             },
+            window,
+            cx,
         );
-        picker.focus_handle(cx).focus(window, cx);
-        self.overlay = Some(SettingsOverlay::Providers {
-            _events: events,
-            picker,
-            source: request,
-        });
     }
 
     fn open_provider_picker(
@@ -514,7 +494,7 @@ impl SettingsTab {
         #[cfg(not(test))]
         let _ = self.model.update(cx, AppModel::refresh_ai_installed);
         let view = self.view.read(cx);
-        let installed = view.snapshot.ai_installed.clone();
+        let installed = &view.snapshot.ai_installed;
         let key = action.map_or(crate::prompt::PROMPT_PROVIDER, AiAction::key);
         let current = view
             .snapshot
@@ -523,20 +503,11 @@ impl SettingsTab {
             .providers
             .get(key)
             .map_or_default(|id| id.trim().to_owned());
-        let (theme, metrics) = (view.theme.clone(), view.metrics);
         let picker_id = if action.is_some() {
             "ai-provider"
         } else {
             "prompt-provider"
         };
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::popover(picker_id, tr!("Search providers…")),
-                theme,
-                metrics,
-                cx,
-            )
-        });
         let mut auto = PickerRow::new("", tr!("Auto"));
         auto.current = current.is_empty();
         let mut items: Vec<_> = std::iter::once(PickerItem::Row(auto))
@@ -556,43 +527,26 @@ impl SettingsTab {
             row.current = true;
             items.push(PickerItem::Row(row).disabled(true));
         }
-        picker.update(cx, |picker, cx| picker.set_items(items.clone(), cx));
-        let events = cx.subscribe_in(
-            &picker,
-            window,
-            move |root, picker, event, window, cx| match event {
-                PickerEvent::QueryChanged { query, .. } => {
-                    let query = query.to_lowercase();
-                    let filtered = items
-                        .iter()
-                        .filter(|item| {
-                            matches!(item, PickerItem::Row(row) if query.split_whitespace().all(|word| {
-                                row.title.to_lowercase().contains(word)
-                                    || row.id.to_lowercase().contains(word)
-                            }))
-                        })
-                        .cloned()
-                        .collect();
-                    picker.update(cx, |picker, cx| picker.set_items(filtered, cx));
-                }
-                PickerEvent::Confirmed(selection) => {
-                    let id = selection.id.to_string();
-                    let _ = root.model.update(cx, |model, cx| match action {
-                        Some(action) => model.set_ai_provider(action, &id, cx),
-                        None => model.set_prompt_provider(&id, cx),
-                    });
-                    root.dismiss_overlay(window, cx);
-                }
-                PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
-                _ => (),
+        self.open_field_picker(
+            request,
+            PickerConfig::popover(picker_id, tr!("Search providers…")),
+            items,
+            Some(|row, query| {
+                let title = row.title.to_lowercase();
+                let id = row.id.to_lowercase();
+                query
+                    .split_whitespace()
+                    .all(|word| title.contains(word) || id.contains(word))
+            }),
+            move |root, id, cx| {
+                let _ = root.model.update(cx, |model, cx| match action {
+                    Some(action) => model.set_ai_provider(action, id, cx),
+                    None => model.set_prompt_provider(id, cx),
+                });
             },
+            window,
+            cx,
         );
-        picker.focus_handle(cx).focus(window, cx);
-        self.overlay = Some(SettingsOverlay::Providers {
-            _events: events,
-            picker,
-            source: request,
-        });
     }
 
     pub(crate) fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
