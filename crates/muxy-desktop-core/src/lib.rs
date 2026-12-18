@@ -3,6 +3,7 @@ pub mod app_socket;
 pub mod askpass;
 pub mod backup;
 pub mod boot;
+pub mod cli_install;
 #[cfg(target_os = "linux")]
 pub mod dbus;
 pub mod diagnostics;
