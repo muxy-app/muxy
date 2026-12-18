@@ -8,7 +8,6 @@ use super::{SettingsEvent, SettingsView};
 use crate::model::preferences::Change;
 
 const VALUE_WIDTH: f32 = 52.0;
-const FIELD_WIDTH: f32 = 72.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Commit {
@@ -101,17 +100,7 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let value = self.dragged(spec.id).unwrap_or(value);
-        let selector = format!("settings-field-{}", spec.id);
-        let field = div()
-            .flex_none()
-            .debug_selector(move || selector.clone())
-            .child(controls::text_field(
-                self.style(),
-                spec.id,
-                &self.fields[spec.id],
-                Some(FIELD_WIDTH),
-            ))
-            .into_any_element();
+        let field = muxy_ui::field::number(self.style(), spec.id, &self.fields[spec.id]);
         self.slider_with(spec, value, field, cx)
     }
 

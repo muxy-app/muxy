@@ -19,6 +19,7 @@ pub mod dialog;
 mod dialog_types;
 #[cfg(target_os = "linux")]
 pub use muxy_desktop_core::opener::file_manager;
+pub mod field;
 pub mod floating;
 pub mod font;
 pub mod form;

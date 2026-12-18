@@ -831,18 +831,12 @@ impl SettingsView {
     }
 
     fn field_with_width(&self, id: &'static str, width: f32) -> AnyElement {
-        let selector = format!("settings-field-{id}");
-        div()
-            .flex()
-            .min_w(px(0.0))
-            .debug_selector(move || selector.clone())
-            .child(controls::text_field(
-                self.style(),
-                id,
-                &self.fields[id],
-                (!self.compact).then_some(width),
-            ))
-            .into_any_element()
+        muxy_ui::field::text(
+            self.style(),
+            id,
+            &self.fields[id],
+            (!self.compact).then_some(width),
+        )
     }
 
     fn toggle(
