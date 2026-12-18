@@ -1,13 +1,13 @@
 use crate::components::IconGlyph;
+use crate::drag::{Pointer, track_drag};
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use crate::tr;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, CursorStyle, DispatchPhase, ElementId, FocusHandle, FontWeight,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, canvas, div, px,
+    AnyElement, App, CursorStyle, ElementId, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -656,42 +656,25 @@ fn panel_resize_listener(
             if resize_state.is_active() {
                 window.set_window_cursor_style(position.resize_cursor());
             }
-            let move_state = resize_state.clone();
-            let move_handler = handler.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || !move_state.is_active() {
-                    return;
+            track_drag(window, move |pointer, window, cx| {
+                let (Pointer::Moved(at) | Pointer::Released(at)) = pointer else {
+                    if resize_state.end() {
+                        window.refresh();
+                    }
+                    return false;
+                };
+                let Some(dimension) = resize_state.dimension_at(at.map(f32::from)) else {
+                    return false;
+                };
+                let released = matches!(pointer, Pointer::Released(_));
+                if released {
+                    resize_state.end();
                 }
-                if event.pressed_button != Some(MouseButton::Left) {
-                    move_state.end();
+                handler(dimension, window, cx);
+                if released {
                     window.refresh();
-                    return;
                 }
-                let Some(dimension) = move_state.dimension_at(Point::new(
-                    f32::from(event.position.x),
-                    f32::from(event.position.y),
-                )) else {
-                    return;
-                };
-                move_handler(dimension, window, cx);
-                cx.stop_propagation();
-            });
-            let end_state = resize_state.clone();
-            let end_handler = handler.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let Some(dimension) = end_state.dimension_at(Point::new(
-                    f32::from(event.position.x),
-                    f32::from(event.position.y),
-                )) else {
-                    return;
-                };
-                end_state.end();
-                end_handler(dimension, window, cx);
-                window.refresh();
-                cx.stop_propagation();
+                true
             });
         },
     )

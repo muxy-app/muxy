@@ -7,11 +7,12 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Bounds, Context, CursorStyle, DispatchPhase, InteractiveElement, IntoElement,
-    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, point, px, relative,
+    AnyElement, Bounds, Context, CursorStyle, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Point, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    canvas, div, point, px, relative,
 };
 use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, TabGroup, TabId};
+use muxy_ui::drag::{Pointer, track_drag};
 use muxy_ui::tr;
 
 use super::terminal::pane::PaneEvent;
@@ -26,7 +27,6 @@ enum SplitOwner {
     Groups(ProjectId),
 }
 
-#[derive(Clone)]
 struct SplitResize {
     owner: SplitOwner,
     path: Vec<Branch>,
@@ -135,50 +135,45 @@ pub(crate) fn tab_window_body(
 
 fn resize_tracker(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     let state = model.split_resize.clone();
-    let weak = cx.weak_entity();
+    let on_pointer = cx.processor(AppModel::split_resize_pointer);
     canvas(
         |_, _, _| (),
         move |_, (), window, _| {
             if let Some(cursor) = state.cursor() {
                 window.set_window_cursor_style(cursor);
             }
-            let state_move = state.clone();
-            let model_move = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let Some(resize) = state_move.0.borrow().clone() else {
-                    return;
-                };
-                let _ = model_move.update(cx, |model, cx| {
-                    if event.pressed_button == Some(MouseButton::Left)
-                        && resize.apply(model, event.position)
-                    {
-                        cx.notify();
-                    } else {
-                        model.split_resize.end();
-                        model.save_split_resize(cx);
-                    }
-                });
-                cx.stop_propagation();
-            });
-            let state_end = state.clone();
-            let model_end = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                if phase == DispatchPhase::Capture
-                    && event.button == MouseButton::Left
-                    && state_end.end()
-                {
-                    let _ = model_end.update(cx, AppModel::save_split_resize);
-                    cx.stop_propagation();
-                }
-            });
+            track_drag(window, on_pointer);
         },
     )
     .absolute()
     .inset_0()
     .into_any_element()
+}
+
+impl AppModel {
+    fn split_resize_pointer(
+        &mut self,
+        pointer: Pointer,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let Pointer::Moved(at) = pointer {
+            let state = self.split_resize.clone();
+            let resize = state.0.borrow();
+            let Some(resize) = resize.as_ref() else {
+                return false;
+            };
+            if resize.apply(self, at) {
+                cx.notify();
+                return true;
+            }
+        }
+        if self.split_resize.end() {
+            self.save_split_resize(cx);
+            return true;
+        }
+        false
+    }
 }
 
 fn tab_content(tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {

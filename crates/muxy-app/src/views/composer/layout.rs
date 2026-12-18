@@ -10,6 +10,7 @@ use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
     controls::{self, Style},
+    drag::{Pointer, drag_tracker},
     icon::Icon,
     l10n::{tr_key, translate},
     panel::{PanelAction, PanelChrome, PanelControl, PanelFrame, PanelStyle},
@@ -770,7 +771,7 @@ impl Composer {
             .bg(self.theme.raised())
             .shadow(muxy_ui::theme::Elevation::Elevated.shadow(self.theme.bg))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(Self::resize_listener(cx))
+            .child(drag_tracker(cx.processor(Self::resize_pointer)))
             .child(body)
             .children(
                 [
@@ -813,36 +814,19 @@ impl Composer {
         )
     }
 
-    fn resize_listener(cx: &Context<Self>) -> impl IntoElement {
-        let owner = cx.weak_entity();
-        gpui::canvas(
-            |_, _, _| (),
-            move |_, (), window, _| {
-                let owner_move = owner.clone();
-                window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, cx| {
-                    if phase != gpui::DispatchPhase::Bubble {
-                        return;
-                    }
-                    let _ = owner_move.update(cx, |view, cx| {
-                        let Some((start, dimensions, edge)) = view.floating_resize else {
-                            return;
-                        };
-                        if event.pressed_button != Some(MouseButton::Left) {
-                            view.floating_resize = None;
-                            return;
-                        }
-                        view.resize_floating(start, dimensions, edge, event.position, window, cx);
-                    });
-                });
-                window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
-                    if phase == gpui::DispatchPhase::Bubble {
-                        let _ = owner.update(cx, |view, _| view.floating_resize = None);
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_full()
+    fn resize_pointer(
+        &mut self,
+        pointer: Pointer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let Some((start, dimensions, edge)) = self.floating_resize {
+            match pointer {
+                Pointer::Moved(at) => self.resize_floating(start, dimensions, edge, at, window, cx),
+                Pointer::Released(_) | Pointer::Lost => self.floating_resize = None,
+            }
+        }
+        false
     }
 
     fn resize_edge(
