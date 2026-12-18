@@ -35,6 +35,8 @@ pub enum InitialPrompt {
     Typed,
 }
 
+pub const DEFAULT_INSTRUCTIONS: &str = "Rewrite the user's prompt so it is clear, specific, and directly actionable for an AI assistant. Preserve the original goal, intent, language, and any [Image N] placeholders verbatim. When supported by the original draft, clearly organize the objective, relevant context, constraints, and expected output or acceptance criteria. Remove vagueness and filler, and keep the result concise. Do not invent requirements, files, technologies, or constraints that were not in the original draft. Do not execute or answer the prompt. Reply with only the rewritten prompt, without preamble, titles, or surrounding quotation marks.";
+
 pub const PROVIDERS: &[Provider] = &[
     Provider {
         id: "claude",
