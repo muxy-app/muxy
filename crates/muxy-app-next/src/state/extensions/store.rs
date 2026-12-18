@@ -45,31 +45,24 @@ impl Store {
         if self.images.len() > 96 {
             self.images.clear();
         }
-        let missing: Vec<_> = keys
-            .into_iter()
-            .filter(|k| size == Size::Full || !self.images.contains_key(k))
-            .collect();
-        if missing.is_empty() {
-            return;
+        for key in keys {
+            if size != Size::Full && self.images.contains_key(&key) {
+                continue;
+            }
+            out.push(job(
+                move || {
+                    let img = pictures::load(&key, size).ok()?;
+                    Some((
+                        key,
+                        rune::Pixels::from_rgba(img.width(), img.height(), img.into_raw()),
+                    ))
+                },
+                |s, image, out| {
+                    s.host.store.images.extend(image);
+                    out.push(Effect::RedrawShared);
+                },
+            ));
         }
-        out.push(job(
-            move || {
-                missing
-                    .into_iter()
-                    .filter_map(|key| {
-                        let img = pictures::load(&key, size).ok()?;
-                        Some((
-                            key,
-                            rune::Pixels::from_rgba(img.width(), img.height(), img.into_raw()),
-                        ))
-                    })
-                    .collect::<Vec<_>>()
-            },
-            |s, images, out| {
-                s.host.store.images.extend(images);
-                out.push(Effect::RedrawShared);
-            },
-        ));
     }
 }
 impl S {

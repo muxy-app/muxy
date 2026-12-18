@@ -265,15 +265,13 @@ impl S {
         };
         let trusted = grants.trusted(name);
         let owner = name.to_owned();
-        let trust = action(
-            k,
-            "trust",
-            if trusted {
-                tr!("Remove trust")
-            } else {
-                tr!("Always Allow…")
-            },
-            move |d, tx| {
+        let (label, kind) = if trusted {
+            (tr!("Remove trust"), ButtonKind::Secondary)
+        } else {
+            (tr!("Always Allow…"), ButtonKind::Danger)
+        };
+        let trust = Button::new(kind, label).build(k).key("trust").on_press(
+            move |d: &mut Desktop, tx: &mut Tx| {
                 let owner = owner.clone();
                 run(d, tx, move |s, out| {
                     let title = tr!("Trust %@?", &owner);
@@ -332,7 +330,7 @@ impl S {
         line.push_child(action(
             k,
             "extension-reset",
-            tr!("Reset permissions"),
+            tr!("Clear all"),
             move |d, tx| {
                 let owner = owner.clone();
                 run(d, tx, move |s, out| {
