@@ -27,20 +27,10 @@ impl Category {
                 tr_key!("Create Pull Request"),
                 tr_key!("Prompt Enhancer"),
             ],
-            Self::General => &[
-                tr_key!("Closing terminals"),
-                tr_key!("Files"),
-                tr_key!("Window size"),
-                tr_key!("Worktrees"),
-            ],
-            Self::Appearance => &[
-                tr_key!("Language"),
-                tr_key!("Themes"),
-                tr_key!("Interface"),
-                tr_key!("Agents Panel"),
-            ],
+            Self::General => super::fields::GENERAL,
+            Self::Appearance => super::fields::APPEARANCE,
             Self::Keyboard => &[tr_key!("Shortcuts")],
-            Self::Terminal => super::terminal::SECTIONS,
+            Self::Terminal => super::fields::TERMINAL,
             Self::LocalServer
             | Self::RemoteServers
             | Self::Clients
@@ -455,8 +445,8 @@ impl SettingsView {
                     .min_h(px(0.0))
                     .overflow_hidden()
                     .child(
-                        list(self.results.state.clone(), move |index, window, cx| {
-                            view.update(cx, |view, cx| view.result(index, window, cx))
+                        list(self.results.state.clone(), move |index, _, cx| {
+                            view.update(cx, |view, cx| view.result(index, cx))
                         })
                         .size_full(),
                     ),
@@ -483,7 +473,7 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.compact = size.width < self.layout_metrics.scaled(660.0);
-        self.refresh_results(size.height, window, cx);
+        self.refresh_results(size.height, cx);
         div()
             .debug_selector(|| "settings-container".into())
             .size_full()

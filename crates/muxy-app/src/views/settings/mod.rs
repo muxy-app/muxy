@@ -7,6 +7,7 @@ mod catalog;
 mod commands;
 mod composer;
 pub(crate) mod extensions;
+mod fields;
 mod files;
 mod keyboard;
 mod layout;
@@ -20,6 +21,7 @@ mod terminal;
 mod terminal_lists;
 
 pub(crate) use ai::prompt_action;
+pub(crate) use fields::terminal_field;
 pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
 use std::collections::{HashMap, HashSet};
@@ -316,7 +318,7 @@ impl SettingsView {
             ]
             .into_iter()
             .chain(pickers::FontSlot::ALL.map(PickerKind::Font))
-            .chain(terminal::PICKERS.iter().copied().map(PickerKind::Terminal))
+            .chain(fields::terminal_pickers())
             .map(|kind| (kind, PickerAnchor::default()))
             .collect(),
             subscriptions: vec![search_subscription, recorder],
@@ -437,23 +439,14 @@ impl SettingsView {
         });
         for (id, value) in [
             ("composer-font", settings.composer.font_family.clone()),
-            (
-                "worktree-template",
-                settings.worktrees.default_location.path_template.clone(),
-            ),
-            (
-                "worktree-folder",
-                settings.worktrees.default_location.parent_path.clone(),
-            ),
-            ("width", settings.window.default_size[0].to_string()),
-            ("height", settings.window.default_size[1].to_string()),
             ("default-shell", shell),
             ("history-budget", budget),
             ("resume-allowlist", resume),
             ("browser-home-page", settings.browser.home_page.clone()),
         ]
         .into_iter()
-        .chain(terminal::field_values(&self.snapshot.terminal))
+        .chain(fields::inputs().map(|field| (field.setting.id, field.value(&self.snapshot))))
+        .chain(terminal::palette_values(&self.snapshot.terminal))
         .chain(ai::PROMPTS.iter().map(|(action, id)| {
             (
                 *id,
@@ -623,9 +616,17 @@ impl SettingsView {
     }
 
     fn matches(&self, category: Category, label: &str) -> bool {
-        let setting = catalog::SETTINGS
-            .iter()
+        let setting = catalog::settings()
             .find(|setting| setting.category == category && setting.label == label);
+        self.matches_setting(category, label, setting)
+    }
+
+    fn matches_setting(
+        &self,
+        category: Category,
+        label: &str,
+        setting: Option<&catalog::Setting>,
+    ) -> bool {
         if self.query.is_empty() {
             category == self.category
                 && self
@@ -736,13 +737,12 @@ impl SettingsView {
         let catalog_description = setting.map(|setting| translate(setting.description));
         let description = description.or(catalog_description.as_deref());
         let section = setting.filter(|setting| {
-            !catalog::SETTINGS
-                .iter()
+            !catalog::settings()
                 .take_while(|previous| previous.id != id)
                 .any(|previous| {
                     previous.category == setting.category
                         && previous.section == setting.section
-                        && self.matches(previous.category, previous.label)
+                        && self.matches_setting(previous.category, previous.label, Some(previous))
                 })
         });
         let focus = self.results.row_focus[id].clone();
@@ -873,10 +873,6 @@ fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
         "command-name",
         "command-text",
         "composer-font",
-        "worktree-template",
-        "worktree-folder",
-        "width",
-        "height",
         "default-shell",
         "history-budget",
         "resume-allowlist",
@@ -884,7 +880,8 @@ fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
         "browser-profile-name",
     ]
     .into_iter()
-    .chain(terminal::fields())
+    .chain(fields::inputs().map(|field| field.setting.id))
+    .chain(terminal::PALETTE)
     .chain(terminal_lists::EDITOR_FIELDS)
     .map(|id| (id, false))
     .chain(ai::PROMPTS.iter().map(|(_, id)| (*id, true)))
@@ -1018,7 +1015,7 @@ mod tests {
         let pickers = pickers::FontSlot::ALL
             .map(PickerKind::Font)
             .into_iter()
-            .chain(terminal::PICKERS.iter().copied().map(PickerKind::Terminal))
+            .chain(fields::terminal_pickers())
             .chain([
                 PickerKind::Theme(false),
                 PickerKind::Theme(true),

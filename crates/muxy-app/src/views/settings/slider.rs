@@ -90,7 +90,15 @@ impl SettingsView {
             .flex_none()
             .w(self.layout_metrics.scaled(VALUE_WIDTH))
             .child(spec.label(value));
-        self.slider_with(spec, value, label.into_any_element(), cx)
+        let control = self.slider_with(spec, value, label.into_any_element(), cx);
+        if spec.commit == Commit::Terminal {
+            div()
+                .debug_selector(move || format!("terminal-slider-{}", spec.id))
+                .child(control)
+                .into_any_element()
+        } else {
+            control
+        }
     }
 
     pub(super) fn slider_field(

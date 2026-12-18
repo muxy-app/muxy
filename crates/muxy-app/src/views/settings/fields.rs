@@ -1,0 +1,618 @@
+use super::catalog::Setting;
+use super::pickers::FontSlot;
+use super::slider::{Commit, Slider};
+use super::{
+    Category, PickerKind, SettingsEvent, SettingsView, Snapshot, appearance, files, terminal,
+    terminal_lists,
+};
+use crate::model::preferences::{AgentsPanelToggle, Change, WorktreeToggle};
+use gpui::{AnyElement, Context, SharedString};
+use muxy_app_core::settings::{
+    AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CellHeight, CloseBehavior,
+    InterfaceSize, NewPaneDirectory, PaddingColor, SidebarCollapsedStyle, TerminalColor,
+    TerminalSettings,
+};
+use muxy_protocol::CursorShape;
+use muxy_ui::controls::{self, Choice};
+use muxy_ui::l10n::{tr_key, translate};
+
+type Key = &'static str;
+type Choices = &'static [(Key, Key)];
+type ListRenderer =
+    fn(&SettingsView, &mut Context<SettingsView>) -> (AnyElement, Option<AnyElement>);
+
+enum Control {
+    Toggle(fn(&Snapshot) -> bool, fn(bool) -> Change),
+    TerminalToggle(fn(&Snapshot) -> bool),
+    Segments {
+        name: Option<Key>,
+        selected: fn(&Snapshot) -> Key,
+        choices: Choices,
+        write: fn(&str) -> Option<Change>,
+    },
+    Picker(PickerKind, fn(&Snapshot) -> &str),
+    Text(fn(&Snapshot) -> String),
+    Number(fn(&Snapshot) -> f32, (f32, f32), f32),
+    Scale(fn(&Snapshot) -> f32, (f32, f32), f32, Key, Commit),
+    TerminalChoice(fn(&TerminalSettings) -> String, Choices),
+    Adjustment(fn(&TerminalSettings) -> CellHeight),
+    Color(fn(&TerminalSettings) -> Option<TerminalColor>),
+    StyleFont(FontSlot),
+    List(ListRenderer),
+    Stacked(fn(&SettingsView, &mut Context<SettingsView>) -> AnyElement),
+    Custom(fn(&SettingsView, &mut Context<SettingsView>) -> AnyElement),
+    FileRules,
+    Registrations,
+    DescribedPicker(PickerKind, fn(&Snapshot) -> (String, Option<SharedString>)),
+}
+
+use Control::{
+    Adjustment, Color, Custom, DescribedPicker, FileRules, List, Number, Picker, Registrations,
+    Scale, Segments, Stacked, StyleFont, TerminalChoice, TerminalToggle, Text, Toggle,
+};
+
+pub(super) struct Field {
+    pub(super) setting: Setting,
+    control: Control,
+    visible: fn(&Snapshot) -> bool,
+}
+
+macro_rules! segments {
+    (|$s:ident| $read:expr, $kind:ident, $($variant:ident => ($value:literal, $label:expr)),+ ; $name:expr) => {
+        Segments {
+            name: $name,
+            selected: |$s| match $read {
+                $($kind::$variant => $value),+
+            },
+            choices: &[$(($value, $label)),+],
+            write: |value| match value {
+                $($value => Some(Change::$kind($kind::$variant)),)+
+                _ => None,
+            },
+        }
+    };
+}
+
+macro_rules! fields {
+    (@visible) => { |_| true };
+    (@visible $test:expr) => { $test };
+    ($($category:ident $sections:ident { $($section:expr => {
+        $($id:literal, $label:expr, $description:expr => $control:expr $(, if $visible:expr)?;)+
+    })+ })+) => {
+        $(pub(super) const $sections: &[Key] = &[$($section),+];)+
+        pub(super) static FIELDS: &[Field] = &[$($($(
+            Field {
+                setting: Setting {
+                    id: $id, label: $label, description: $description,
+                    category: Category::$category, section: $section,
+                },
+                control: $control,
+                visible: fields!(@visible $($visible)?),
+            },
+        )+)+)+];
+    };
+}
+
+fields! {
+    General GENERAL {
+        tr_key!("Closing terminals") => {
+            "close-behavior", tr_key!("When closing tabs or panes"),
+                tr_key!("Close sessions unused by other panes, or detach to keep them running and reopen them from Existing Terminals.")
+                => segments!(|s| s.settings.window.close_behavior, CloseBehavior,
+                    CloseSession => ("close", tr_key!("Close sessions")),
+                    Detach => ("detach", tr_key!("Detach")); None);
+            "confirm-process", tr_key!("Confirm before closing a running process"),
+                tr_key!("Ask before ending a running command. Detaching never requires confirmation.")
+                => Toggle(|s| s.settings.window.confirm_running_process, Change::ConfirmProcess);
+        }
+        tr_key!("Files") => {
+            "always-ask-files", tr_key!("Always show the file opener"),
+                tr_key!("Show a chooser for supported files, even with one matching extension or a saved default.")
+                => Toggle(|s| s.settings.openers.always_ask, Change::AlwaysAskFiles);
+            "file-rules", tr_key!("File type rules"),
+                tr_key!("The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching.")
+                => FileRules;
+            "file-registrations", tr_key!("Registered file types"),
+                tr_key!("Patterns declared by enabled extensions. The project app in the topbar only opens the project when clicked.")
+                => Registrations;
+        }
+        tr_key!("Window size") => {
+            "width", tr_key!("Default window width"),
+                tr_key!("Width in pixels for a new workspace window when no saved bounds exist.")
+                => Number(|s| s.settings.window.default_size[0], (640.0, 16384.0), 10.0);
+            "height", tr_key!("Default window height"),
+                tr_key!("Height in pixels for a new workspace window when no saved bounds exist.")
+                => Number(|s| s.settings.window.default_size[1], (400.0, 16384.0), 10.0);
+        }
+        tr_key!("Worktrees") => {
+            "worktree-template", tr_key!("Default worktree path template"),
+                tr_key!("For example ../{base-dir}.{branch}. Must include {branch}; also supports {project-name}. Relative paths start in the project folder. Overrides the default folder.")
+                => Text(|s| s.settings.worktrees.default_location.path_template.clone());
+            "worktree-folder", tr_key!("Default worktree folder"),
+                tr_key!("Worktrees go in <folder>/<project>/<name>. Leave both location settings empty to use ~/.muxy/worktrees.")
+                => Text(|s| s.settings.worktrees.default_location.parent_path.clone());
+        }
+    }
+    Appearance APPEARANCE {
+        tr_key!("Language") => {
+            "app-language", tr_key!("App language"),
+                tr_key!("English is built in. Additional languages can be provided by enabled extensions.")
+                => DescribedPicker(PickerKind::AppLanguage, appearance::language);
+            "more-languages", tr_key!("More languages"),
+                tr_key!("Find and install language packs in Extensions.")
+                => Custom(appearance::browse_languages);
+        }
+        tr_key!("Themes") => {
+            "light-theme", tr_key!("Light theme"),
+                tr_key!("Colors for the interface and terminals when macOS uses light appearance.")
+                => Picker(PickerKind::Theme(false), |s| &s.settings.appearance.light_theme);
+            "dark-theme", tr_key!("Dark theme"),
+                tr_key!("Colors for the interface and terminals when macOS uses dark appearance.")
+                => Picker(PickerKind::Theme(true), |s| &s.settings.appearance.dark_theme);
+        }
+        tr_key!("Interface") => {
+            "interface-size", tr_key!("Size"),
+                tr_key!("Controls the scale of the app interface.")
+                => segments!(|s| s.settings.appearance.interface_size, InterfaceSize,
+                    Regular => ("regular", tr_key!("Default")),
+                    Large => ("large", tr_key!("Large")),
+                    ExtraLarge => ("extra_large", tr_key!("Extra Large")),
+                    Huge => ("huge", tr_key!("Huge")); Some(tr_key!("Interface size")));
+            "sidebar", tr_key!("Expand sidebar"),
+                tr_key!("Show project names alongside their icons in the workspace sidebar.")
+                => Toggle(|s| s.settings.appearance.sidebar_expanded, Change::Sidebar);
+            "status-bar", tr_key!("Show status bar"),
+                tr_key!("Show connection and terminal information at the bottom of the workspace.")
+                => Toggle(|s| s.settings.appearance.status_bar_visible, Change::StatusBar);
+            "rail", tr_key!("Show rail"),
+                tr_key!("Keep extension icons that ask for the rail in a column on the right, opened from the top bar. Off puts them in the top bar.")
+                => Toggle(|s| s.settings.appearance.rail_enabled, Change::Rail);
+            "pane-headers", tr_key!("Show pane headers"),
+                tr_key!("Show each pane's icon, title and actions above it, in the color of what it shows.")
+                => Toggle(|s| s.settings.appearance.pane_headers, Change::PaneHeaders);
+            "open-in-app-button", tr_key!("Show Open in App button"),
+                tr_key!("Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.")
+                => Toggle(|s| s.settings.appearance.open_in_app_button, Change::OpenInAppButton);
+            "top-bar-buttons", tr_key!("Show top bar buttons"),
+                tr_key!("Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.")
+                => Toggle(|s| s.settings.appearance.top_bar_buttons_visible, Change::TopBarButtons);
+            "sidebar-collapsed-style", tr_key!("Collapsed sidebar style"),
+                tr_key!("Show project icons or hide the sidebar when it is collapsed.")
+                => segments!(|s| s.settings.appearance.sidebar_collapsed_style, SidebarCollapsedStyle,
+                    Icons => ("icons", tr_key!("Icons")),
+                    Hidden => ("hidden", tr_key!("Hidden")); None);
+            "extension-sidebar", tr_key!("Active sidebar"),
+                tr_key!("Show an enabled extension's sidebar in place of the built-in one.")
+                => DescribedPicker(PickerKind::ExtensionSidebar, appearance::sidebar);
+            "sidebar-auto-hide", tr_key!("Auto-hide sidebar"),
+                tr_key!("Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.")
+                => Toggle(|s| s.settings.appearance.sidebar_auto_hide, Change::SidebarAutoHide);
+            "tips", tr_key!("Show tips"),
+                tr_key!("Show a Muxy tip from time to time in the bottom-right corner of the window.")
+                => Toggle(|s| s.settings.appearance.tips_visible, Change::Tips);
+            "sidebar-header", tr_key!("Show sidebar header"),
+                tr_key!("Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette.")
+                => Toggle(|s| s.settings.appearance.sidebar_header_visible, Change::SidebarHeader);
+            "sidebar-footer", tr_key!("Show sidebar footer"),
+                tr_key!("Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.")
+                => Toggle(|s| s.settings.appearance.sidebar_footer_visible, Change::SidebarFooter);
+            "auto-expand-worktrees", tr_key!("Expand worktrees when switching projects"),
+                tr_key!("Reveal worktrees when selecting a project.")
+                => Toggle(|s| s.settings.appearance.auto_expand_worktrees,
+                    |v| Change::Worktrees(WorktreeToggle::AutoExpand, v));
+            "worktree-unread", tr_key!("Show unread worktree indicators"),
+                tr_key!("Show unread completion counts beside worktrees.")
+                => Toggle(|s| s.settings.appearance.worktree_show_unread,
+                    |v| Change::Worktrees(WorktreeToggle::Unread, v));
+            "worktree-recent-order", tr_key!("Order the worktree switcher by recent use"),
+                tr_key!("List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.")
+                => Toggle(|s| s.settings.appearance.worktree_recent_order,
+                    |v| Change::Worktrees(WorktreeToggle::RecentOrder, v));
+        }
+        tr_key!("Agents Panel") => {
+            "agents-panel", tr_key!("Show agents panel"),
+                tr_key!("Show the agents panel, or its button when the sidebar is collapsed.")
+                => Toggle(|s| s.settings.appearance.agents_panel_visible, Change::AgentsPanel);
+            "agents-panel-grouping", tr_key!("Agents panel rows"),
+                tr_key!("List each agent and open its pane, or each project and worktree running agents and open it.")
+                => segments!(|s| s.settings.appearance.agents_panel_grouping, AgentsPanelGrouping,
+                    Agents => ("agents", tr_key!("Agents")),
+                    Worktrees => ("worktrees", tr_key!("Worktrees")); None);
+            "agents-panel-icon", tr_key!("Agents panel icon"),
+                tr_key!("Show each agent's icon, or the icon of the project it runs in.")
+                => segments!(|s| s.settings.appearance.agents_panel_icon, AgentsPanelIcon,
+                    Agent => ("agent", tr_key!("Agent")),
+                    Project => ("project", tr_key!("Project")); None);
+            "agents-panel-density", tr_key!("Agents panel density"),
+                tr_key!("Show each agent on two lines with its agent and status, or fit more on one line each.")
+                => segments!(|s| s.settings.appearance.agents_panel_density, AgentsPanelDensity,
+                    Normal => ("normal", tr_key!("Normal")),
+                    Compact => ("compact", tr_key!("Compact")); None);
+            "agents-panel-grouped", tr_key!("Group by project"),
+                tr_key!("List agents under a heading naming their project.")
+                => Toggle(|s| s.settings.appearance.agents_panel_grouped,
+                    |v| Change::AgentsPanelOption(AgentsPanelToggle::Grouped, v)),
+                if |s| s.settings.appearance.agents_panel_grouping == AgentsPanelGrouping::Agents;
+            "agents-panel-project-colors", tr_key!("Show project colors"),
+                tr_key!("Mark each agent with the color of the project it runs in.")
+                => Toggle(|s| s.settings.appearance.agents_panel_project_colors,
+                    |v| Change::AgentsPanelOption(AgentsPanelToggle::ProjectColors, v)),
+                if |s| s.settings.appearance.agents_panel_colors_apply();
+            "agents-panel-idle-time", tr_key!("Show idle time"),
+                tr_key!("Show how long ago each completed or idle agent finished working.")
+                => Toggle(|s| s.settings.appearance.agents_panel_idle_time,
+                    |v| Change::AgentsPanelOption(AgentsPanelToggle::IdleTime, v));
+        }
+    }
+    Terminal TERMINAL {
+        tr_key!("Font") => {
+            "font-family", tr_key!("Font family"),
+                tr_key!("The typeface used to render text in every terminal pane.")
+                => Picker(PickerKind::Font(FontSlot::Regular), |s|
+                    s.terminal.font_families.first().map_or("Menlo", String::as_str));
+            "font-fallbacks", tr_key!("Fallback fonts"),
+                tr_key!("Fonts used, in order, for characters the main font lacks.")
+                => List(terminal_lists::fallbacks);
+            "font-size", tr_key!("Font size (points)"),
+                tr_key!("Default terminal text size. Individual panes can still be zoomed independently.")
+                => Scale(|s| s.terminal.font_size, (6.0, 48.0), 0.5, "", Commit::Terminal);
+            "adjust-cell-height", tr_key!("Line spacing"),
+                tr_key!("Add space between terminal lines using pixels or a percentage, such as 10%%.")
+                => Adjustment(|t| t.cell_height);
+            "adjust-cell-width", tr_key!("Character spacing"),
+                tr_key!("Adjust character spacing by pixels or a percentage, such as 10%%.")
+                => Adjustment(|t| t.font.cell_width);
+            "font-family-bold", tr_key!("Bold font"),
+                tr_key!("Font for bold text. Default uses the main font's bold style.")
+                => StyleFont(FontSlot::Bold);
+            "font-family-italic", tr_key!("Italic font"),
+                tr_key!("Font for italic text. Default uses the main font's italic style.")
+                => StyleFont(FontSlot::Italic);
+            "font-family-bold-italic", tr_key!("Bold italic font"),
+                tr_key!("Font for bold italic text. Default uses the main font's bold italic style.")
+                => StyleFont(FontSlot::BoldItalic);
+            "font-feature", tr_key!("Font features"),
+                tr_key!("OpenType features separated by commas, such as ss01 or zero. Put a minus before one to turn it off, such as -calt.")
+                => Text(|s| s.terminal.font.feature_list());
+            "font-ligatures", tr_key!("Font ligatures"),
+                tr_key!("Combine programming symbols when the selected font supports ligatures.")
+                => TerminalToggle(|s| s.terminal.ligatures_enabled());
+            "font-codepoint-map", tr_key!("Codepoint fonts"),
+                tr_key!("Use a specific font for a Unicode range, such as U+E000-U+F8FF for icons.")
+                => List(terminal_lists::codepoint_maps);
+            "font-thicken", tr_key!("Thicken font"),
+                tr_key!("Draw terminal text with a heavier stroke.")
+                => TerminalToggle(|s| s.terminal.font.thicken);
+            "font-thicken-strength", tr_key!("Thicken strength"),
+                tr_key!("How much heavier text is drawn when Thicken font is on.")
+                => Scale(|s| f32::from(s.terminal.font.thicken_strength), (0.0, 255.0), 1.0, "", Commit::Terminal);
+            "bold-is-bright", tr_key!("Bright colors for bold text"),
+                tr_key!("Use bright ANSI colors for bold text in the first eight palette colors.")
+                => TerminalToggle(|s| s.terminal.options.bold_is_bright);
+        }
+        tr_key!("Background") => {
+            "background-transparency", tr_key!("Terminal transparency"),
+                tr_key!("Let the desktop show through the terminal background.")
+                => Scale(|s| (1.0 - s.terminal.options.background_opacity.unwrap_or(1.0)) * 100.0,
+                    (0.0, 100.0), 1.0, "%", Commit::Terminal);
+            "background-vibrancy", tr_key!("Background vibrancy"),
+                tr_key!("Reveal the native macOS material by reducing the solid background tint.")
+                => Scale(|s| f32::from(s.terminal.options.background_vibrancy), (0.0, 100.0), 1.0, "%", Commit::Terminal);
+            "background-opacity-cells", tr_key!("Apply opacity to colored cells"),
+                tr_key!("Also make backgrounds drawn by terminal programs translucent.")
+                => TerminalToggle(|s| s.terminal.options.background_opacity_cells);
+            "window-padding-x", tr_key!("Horizontal padding (points)"),
+                tr_key!("Adjust the space to the left and right of terminal text.")
+                => Custom(|pane, cx| terminal::padding(pane, true, cx));
+            "window-padding-y", tr_key!("Vertical padding (points)"),
+                tr_key!("Adjust the space above and below terminal text.")
+                => Custom(|pane, cx| terminal::padding(pane, false, cx));
+            "window-padding-balance", tr_key!("Balance padding"),
+                tr_key!("Distribute unused cell space equally around the terminal grid.")
+                => TerminalToggle(|s| s.terminal.options.padding_balance);
+            "window-padding-color", tr_key!("Padding color"),
+                tr_key!("Fill padding with the background color, or extend the color of the nearest cells.")
+                => TerminalChoice(|t| match t.options.padding_color {
+                    PaddingColor::Background => "background",
+                    PaddingColor::Extend => "extend",
+                    PaddingColor::ExtendAlways => "extend-always",
+                }.into(), &[
+                    ("background", tr_key!("Background")),
+                    ("extend", tr_key!("Extend")),
+                    ("extend-always", tr_key!("Extend always")),
+                ]);
+        }
+        tr_key!("Colors") => {
+            "background", tr_key!("Background color"),
+                tr_key!("Replaces the theme's terminal background, such as #1e1e2e. Leave empty to use the theme.")
+                => Color(|t| t.options.background.map(TerminalColor::Rgb));
+            "foreground", tr_key!("Text color"),
+                tr_key!("Replaces the theme's terminal text color. Leave empty to use the theme.")
+                => Color(|t| t.options.foreground.map(TerminalColor::Rgb));
+            "cursor-color", tr_key!("Cursor color"),
+                tr_key!("A color, cell-foreground, or cell-background. Leave empty to use the theme.")
+                => Color(|t| t.options.cursor_color);
+            "cursor-text", tr_key!("Cursor text color"),
+                tr_key!("Color of the character under a block cursor. Leave empty to use the theme.")
+                => Color(|t| t.options.cursor_text);
+            "selection-foreground", tr_key!("Selection text color"),
+                tr_key!("A color, cell-foreground, or cell-background. Leave empty to use the theme.")
+                => Color(|t| t.options.selection_foreground);
+            "selection-background", tr_key!("Selection color"),
+                tr_key!("A color, cell-foreground, or cell-background. Leave empty to use the theme.")
+                => Color(|t| t.options.selection_background);
+            "palette", tr_key!("ANSI colors"),
+                tr_key!("Replaces the 16 ANSI colors. Leave a color empty to use the theme.")
+                => Stacked(terminal::palette_control);
+            "minimum-contrast", tr_key!("Minimum contrast"),
+                tr_key!("Brighten or darken text that is too close to its background, keeping its hue. 1 turns it off; 4.5 suits body text.")
+                => Scale(|s| s.terminal.options.minimum_contrast, (1.0, 21.0), 0.5, ":1", Commit::Terminal);
+        }
+        tr_key!("Cursor") => {
+            "cursor-style", tr_key!("Cursor shape"),
+                tr_key!("Choose the initial cursor shape. Terminal programs can change it.")
+                => TerminalChoice(|t| match t.options.cursor_style {
+                    None => "",
+                    Some(CursorShape::Bar) => "bar",
+                    Some(CursorShape::Underline) => "underline",
+                    Some(CursorShape::Hollow) => "block_hollow",
+                    Some(_) => "block",
+                }.into(), &[
+                    ("", tr_key!("Default")), ("block", tr_key!("Block")),
+                    ("bar", tr_key!("Bar")), ("underline", tr_key!("Underline")),
+                    ("block_hollow", tr_key!("Outline")),
+                ]);
+            "cursor-style-blink", tr_key!("Cursor blinking"),
+                tr_key!("Choose the initial blink behavior. Terminal programs can change it.")
+                => TerminalChoice(|t| t.options.cursor_blink.map(|v| v.to_string()).unwrap_or_default(),
+                    &[("", tr_key!("Default")), ("true", tr_key!("On")), ("false", tr_key!("Off"))]);
+            "adjust-cursor-thickness", tr_key!("Cursor thickness"),
+                tr_key!("Thicken bar, underline, and outlined cursors. Use 1 for one extra physical pixel, or 100%% to double thickness.")
+                => Adjustment(|t| t.options.cursor_thickness);
+            "cursor-opacity", tr_key!("Cursor opacity"),
+                tr_key!("How opaque the cursor is.")
+                => Scale(|s| s.terminal.options.cursor_opacity * 100.0, (0.0, 100.0), 1.0, "%", Commit::Terminal);
+        }
+        tr_key!("Selection") => {
+            "copy-on-select", tr_key!("Copy on select"),
+                tr_key!("Copy selected terminal text to the clipboard as soon as you finish selecting.")
+                => TerminalToggle(|s| s.terminal.options.copy_on_select.unwrap_or(s.settings.clipboard.copy_on_select));
+            "selection-word-chars", tr_key!("Word selection characters"),
+                tr_key!("Extra characters kept with letters and numbers when double-clicking terminal text. Leave empty to select only letters and numbers. Whitespace always separates words.")
+                => Text(|s| s.terminal.options.selection_word_chars.clone());
+            "selection-clear-on-typing", tr_key!("Clear selection when typing"),
+                tr_key!("Remove the selected range when sending text to the terminal.")
+                => TerminalToggle(|s| s.terminal.options.selection_clear_on_typing);
+            "selection-clear-on-copy", tr_key!("Clear selection after copying"),
+                tr_key!("Remove the selected range after copying its text.")
+                => TerminalToggle(|s| s.terminal.options.selection_clear_on_copy);
+        }
+        tr_key!("Scrolling") => {
+            "scroll-precision", tr_key!("Trackpad scroll speed"),
+                tr_key!("Adjust smooth scrolling speed.")
+                => Scale(|s| s.terminal.options.scroll_precision, (0.01, 10.0), 0.01, "", Commit::Terminal);
+            "scroll-discrete", tr_key!("Mouse wheel scroll speed"),
+                tr_key!("Adjust mouse wheel scrolling speed.")
+                => Scale(|s| s.terminal.options.scroll_discrete, (0.01, 10.0), 0.01, "", Commit::Terminal);
+            "scroll-on-keystroke", tr_key!("Scroll to bottom when typing"),
+                tr_key!("Return to live output when sending a keystroke.")
+                => TerminalToggle(|s| s.terminal.options.scroll_on_keystroke);
+            "scroll-on-output", tr_key!("Scroll to bottom on output"),
+                tr_key!("Return to live output whenever the terminal receives new text.")
+                => TerminalToggle(|s| s.terminal.options.scroll_on_output);
+            "output-scroll-animation", tr_key!("Smooth output scrolling"),
+                tr_key!("Slide new output into view instead of jumping.")
+                => TerminalToggle(|s| s.terminal.options.output_scroll_animation);
+        }
+        tr_key!("Input") => {
+            "swipe-switch-tabs", tr_key!("Swipe to go back and forward"),
+                tr_key!("Swipe right or left with two fingers over the terminal to go back or forward.")
+                => TerminalToggle(|s| s.terminal.options.swipe_switches_tabs);
+            "mouse-reporting", tr_key!("Allow programs to use the mouse"),
+                tr_key!("Send mouse events to terminal programs that request them. Hold Shift to select text instead.")
+                => TerminalToggle(|s| s.terminal.options.mouse_reporting);
+            "macos-option-as-alt", tr_key!("Option as Alt"),
+                tr_key!("Use both Option keys, neither, or just one as the terminal Alt modifier.")
+                => TerminalChoice(|t| t.macos_option_as_alt.to_string(), &[
+                    ("true", tr_key!("Both")), ("false", tr_key!("Neither")),
+                    ("left", tr_key!("Left")), ("right", tr_key!("Right")),
+                ]);
+            "directory", tr_key!("Keep working directory"),
+                tr_key!("Start new tabs and splits in the focused pane's working directory instead of the project folder.")
+                => Toggle(|s| s.settings.panes.new_pane_directory == NewPaneDirectory::Current,
+                    |current| Change::Directory(if current { NewPaneDirectory::Current } else { NewPaneDirectory::Project }));
+        }
+        tr_key!("Insert Path") => {
+            "insert-path-recents", tr_key!("Show recently used paths"),
+                tr_key!("Insert Path lists the paths you chose most recently first, shared by every terminal on a server.")
+                => Toggle(|s| s.settings.panes.insert_path_recents, Change::InsertPathRecents);
+        }
+        tr_key!("Key bindings") => {
+            "terminal-keybindings", tr_key!("Key bindings"),
+                tr_key!("Keys the terminal handles while it is focused. They take precedence over app shortcuts.")
+                => List(terminal_lists::bindings);
+            "keybind-clear-defaults", tr_key!("Disable built-in bindings"),
+                tr_key!("Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours.")
+                => TerminalToggle(|s| s.terminal.keybindings.clear_defaults);
+        }
+        tr_key!("Migration") => {
+            "terminal-import-notes", tr_key!("Imported settings"),
+                tr_key!("Notes about imported terminal settings. Your original configuration is preserved.")
+                => Stacked(terminal::import_notes), if |s| !s.terminal.diagnostics.is_empty();
+        }
+        tr_key!("Reset") => {
+            "terminal-reset", tr_key!("Reset terminal settings"),
+                tr_key!("Return every setting on this page, including key bindings, to its default.")
+                => Custom(terminal::reset);
+        }
+    }
+}
+
+pub(crate) fn terminal_field(id: &str) -> bool {
+    id.starts_with("palette-")
+        || inputs()
+            .any(|field| field.setting.category == Category::Terminal && field.setting.id == id)
+}
+
+pub(super) fn inputs() -> impl Iterator<Item = &'static Field> {
+    FIELDS
+        .iter()
+        .filter(|field| matches!(field.control, Text(_) | Number(..) | Color(_)))
+}
+
+pub(super) fn terminal_pickers() -> impl Iterator<Item = PickerKind> {
+    FIELDS
+        .iter()
+        .filter_map(|field| match field.control {
+            TerminalChoice(..) | Adjustment(_) => Some(PickerKind::Terminal(field.setting.id)),
+            _ => None,
+        })
+        .chain([PickerKind::Terminal(terminal_lists::BINDING_ACTION)])
+}
+
+pub(super) fn adjustment(terminal: &TerminalSettings, id: &str) -> Option<CellHeight> {
+    match control(id)? {
+        Adjustment(read) => Some(read(terminal)),
+        _ => None,
+    }
+}
+
+fn control(id: &str) -> Option<&'static Control> {
+    FIELDS
+        .iter()
+        .find(|field| field.setting.id == id)
+        .map(|field| &field.control)
+}
+
+pub(super) fn choices(pane: &SettingsView, id: &str) -> (String, Vec<(Key, String)>) {
+    let terminal = &pane.snapshot.terminal;
+    let (selected, items) = match control(id) {
+        Some(TerminalChoice(read, items)) => (read(terminal), *items),
+        Some(Adjustment(read)) => {
+            let percent = matches!(read(terminal), CellHeight::Percent(_));
+            let units: Choices = &[
+                ("pixels", tr_key!("Pixels")),
+                ("percent", tr_key!("Percent")),
+            ];
+            (if percent { "percent" } else { "pixels" }.into(), units)
+        }
+        _ => return terminal_lists::action_choices(pane),
+    };
+    (
+        selected,
+        items
+            .iter()
+            .map(|&(id, label)| (id, translate(label).to_string()))
+            .collect(),
+    )
+}
+
+pub(super) fn matching(
+    pane: &SettingsView,
+    category: Category,
+) -> impl Iterator<Item = &'static Field> {
+    FIELDS.iter().filter(move |field| {
+        field.setting.category == category
+            && (field.visible)(&pane.snapshot)
+            && pane.matches_setting(category, field.setting.label, Some(&field.setting))
+    })
+}
+
+impl Field {
+    pub(super) fn value(&self, snapshot: &Snapshot) -> String {
+        match self.control {
+            Text(read) => read(snapshot),
+            Number(read, ..) => read(snapshot).to_string(),
+            Color(read) => read(&snapshot.terminal).map_or_else(String::new, terminal::color_text),
+            _ => String::new(),
+        }
+    }
+
+    pub(super) fn row(&self, pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+        let Setting { id, label, .. } = self.setting;
+        let snapshot = &pane.snapshot;
+        let mut description = None;
+        let mut stacked = pane.compact;
+        let control = match self.control {
+            Toggle(read, write) => {
+                let value = read(snapshot);
+                pane.toggle(id, value, write(!value), cx)
+            }
+            TerminalToggle(read) => {
+                let value = read(snapshot);
+                pane.toggle(id, value, Change::Terminal(id, (!value).to_string()), cx)
+            }
+            Segments {
+                name,
+                selected,
+                choices,
+                write,
+            } => {
+                let choices: Vec<_> = choices
+                    .iter()
+                    .map(|&(key, label)| Choice::new(key, translate(label)))
+                    .collect();
+                controls::segmented(
+                    pane.style(),
+                    id,
+                    &translate(name.unwrap_or(label)),
+                    &choices,
+                    selected(snapshot),
+                    cx.listener(move |_, value: &SharedString, _, cx| {
+                        if let Some(change) = write(value) {
+                            cx.emit(SettingsEvent::Change(change));
+                        }
+                    }),
+                )
+            }
+            Picker(kind, read) => pane.picker(kind, read(snapshot), cx),
+            Text(_) => pane.field(id),
+            Number(read, range, step) => pane.slider_field(
+                Slider::new(id, range, step, "", Commit::Field),
+                read(snapshot),
+                cx,
+            ),
+            Scale(read, range, step, suffix, commit) => pane.slider(
+                Slider::new(id, range, step, suffix, commit),
+                read(snapshot),
+                cx,
+            ),
+            TerminalChoice(..) => terminal::picker(pane, id, cx),
+            Adjustment(read) => terminal::adjustment_slider(pane, id, read(&snapshot.terminal), cx),
+            Color(read) => terminal::color_control(pane, id, read(&snapshot.terminal), cx),
+            StyleFont(slot) => terminal::style_font(pane, slot, cx),
+            List(list) => {
+                let (action, items) = list(pane, cx);
+                return pane.list_row(id, label, action, items);
+            }
+            Stacked(render) => {
+                stacked = true;
+                render(pane, cx)
+            }
+            Custom(render) => render(pane, cx),
+            FileRules | Registrations => {
+                return pane.framed_row(id, None, |description| {
+                    files::body(
+                        pane,
+                        &translate(label),
+                        description,
+                        matches!(self.control, FileRules),
+                        cx,
+                    )
+                });
+            }
+            DescribedPicker(kind, read) => {
+                let (value, note) = read(snapshot);
+                description = note;
+                pane.picker(kind, &value, cx)
+            }
+        };
+        pane.row_with_description(
+            id,
+            label,
+            description.as_ref().map(AsRef::as_ref),
+            control,
+            stacked,
+        )
+    }
+}

@@ -267,7 +267,7 @@ impl SettingsTab {
         cx: &mut Context<Self>,
     ) {
         let view = self.view.read(cx);
-        let (selected, choices) = super::terminal::choices(view, id);
+        let (selected, choices) = super::fields::choices(view, id);
         let (theme, metrics) = (view.theme.clone(), view.metrics);
         let picker = cx.new(|cx| {
             Picker::new(

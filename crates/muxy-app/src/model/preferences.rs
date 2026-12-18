@@ -901,7 +901,7 @@ impl AppModel {
             ) => {
                 self.save_terminal(cx, |terminal| terminal.set_preference(id, &value))?;
             }
-            Change::Field(id, value) if terminal_field(id) => {
+            Change::Field(id, value) if crate::views::settings::terminal_field(id) => {
                 self.save_terminal(cx, |terminal| terminal.set_preference(id, &value))?;
             }
             Change::TerminalEdit(edit) => {
@@ -1492,20 +1492,6 @@ fn is_ai_prompt_field(id: &str) -> bool {
     crate::views::settings::prompt_action(id).is_some()
         || id == crate::prompt::PROMPT_MODEL
         || id == crate::prompt::PROMPT_INSTRUCTIONS
-}
-
-fn terminal_field(id: &str) -> bool {
-    matches!(
-        id,
-        "font-feature"
-            | "selection-word-chars"
-            | "background"
-            | "foreground"
-            | "cursor-color"
-            | "cursor-text"
-            | "selection-foreground"
-            | "selection-background"
-    ) || id.starts_with("palette-")
 }
 
 fn change_id(change: &Change) -> &str {

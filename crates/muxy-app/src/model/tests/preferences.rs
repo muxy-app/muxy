@@ -358,6 +358,28 @@ fn settings_fields_save_on_blur_tab_close_and_quit(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn copy_on_select_from_search_overrides_the_inherited_value_and_saves(cx: &mut TestAppContext) {
+    let (mut boot, _requests) = stub_boot(state_with_project());
+    boot.settings.clipboard.copy_on_select = true;
+    boot.terminal.options.copy_on_select = None;
+    let path = boot.state_path.with_file_name("terminal.toml");
+    let (model, cx) = settings_tab(boot, cx);
+    click_preference(cx, "settings-search");
+    cx.simulate_input("copy-on-select clipboard");
+    for expected in [false, true] {
+        click_preference(cx, "settings-toggle-copy-on-select");
+        model.read_with(cx, |model, _| {
+            assert!(model.settings.clipboard.copy_on_select);
+            assert_eq!(model.terminal.options.copy_on_select, Some(expected));
+        });
+        assert!(
+            muxy_app_core::settings::TerminalSettings::load_native(&path)
+                .is_ok_and(|saved| saved.options.copy_on_select == Some(expected))
+        );
+    }
+}
+
+#[gpui::test]
 fn terminal_preferences_apply_to_live_panes_preserve_zoom_and_reject_invalid_edits(
     cx: &mut TestAppContext,
 ) {
