@@ -35,8 +35,8 @@ pub use containers::{
     section, settings_scrollbar,
 };
 pub use controls::{
-    Button, ButtonKind, State, checkbox, checkbox_state, progress_circle, segmented, segmented_row,
-    spinner, spinner_sized, tabs, toggle,
+    Button, ButtonKind, State, checkbox, checkbox_state, chip, progress_circle, segmented,
+    segmented_row, spinner, spinner_sized, tabs, toggle,
 };
 pub use find_bar::{FindBar, FindEvent, FindOptions};
 pub use forms::{Field, NumberRange, PathPicker, ShortcutRecorder};

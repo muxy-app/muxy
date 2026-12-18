@@ -535,6 +535,29 @@ pub fn checkbox_state(k: &Kit, name: impl Into<String>, checked: Option<bool>, s
     choice(k, control, state)
 }
 
+pub fn chip(k: &Kit, label: &str, selected: bool) -> El {
+    let (m, colors) = (k.ext::<Metrics>(), k.ext::<Colors>());
+    let (fill, edge, ink) = if selected {
+        (colors.accent_soft, k.c.bg_accent, k.c.bg_accent)
+    } else {
+        (colors.surface, k.c.border_base, k.c.text_muted)
+    };
+    row()
+        .center_y()
+        .h(m.control_small())
+        .px(m.space_10())
+        .radius(m.radius_full())
+        .fill(fill)
+        .border(m.stroke(), edge)
+        .role("radio")
+        .label(label)
+        .checked(selected)
+        .focusable(true)
+        .press_on_return()
+        .focus_ring(m.stroke(), -m.stroke(), k.c.bg_accent)
+        .child(rune::text(label.to_owned()).font(k.caption()).color(ink))
+}
+
 pub fn segmented_row<S: 'static>(
     k: &Kit,
     name: impl Into<String>,

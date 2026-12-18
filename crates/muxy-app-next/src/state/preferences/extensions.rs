@@ -14,7 +14,7 @@ use muxy_desktop_core::extensions::{
     marketplace::{ExtensionDetails, Sort},
     pictures::Source,
 };
-use muxy_ui_next::{Button, ButtonKind, Dialog, card, segmented_row};
+use muxy_ui_next::{Button, ButtonKind, Dialog, card, chip, segmented_row};
 
 fn run(d: &mut Desktop, tx: &mut Tx, f: impl FnOnce(&mut S, &mut Effects) + Send + 'static) {
     dispatch(d, change(f), tx);
@@ -217,41 +217,34 @@ impl S {
     }
     fn filters(&self, k: &Kit) -> (El, El) {
         let store = &self.host.store;
-        let categories = [
-            None,
-            Some("productivity"),
-            Some("developer-tools"),
-            Some("git"),
-            Some("ai"),
-            Some("localization"),
-        ];
+        let mut chips = row()
+            .flex_wrap()
+            .gap(k.ext::<Metrics>().space_6())
+            .role("radiogroup")
+            .label(tr!("Categories"));
+        for (value, label) in [
+            (None, tr!("All")),
+            (Some("productivity"), tr!("Productivity")),
+            (Some("developer-tools"), tr!("Developer tools")),
+            (Some("git"), tr!("Git")),
+            (Some("ai"), tr!("AI")),
+            (Some("localization"), tr!("Languages")),
+        ] {
+            let selected = value == store.category;
+            chips.push_child(chip(k, &label, selected).key(label).on_press(
+                move |d: &mut Desktop, tx: &mut Tx| {
+                    run(d, tx, move |s, out| {
+                        s.host.store.category = value;
+                        s.browse(1, out);
+                    });
+                },
+            ));
+        }
         let sorts = [Sort::Popular, Sort::Recent, Sort::Name];
-        let categories = segmented_row(
-            k,
-            tr!("Category"),
-            &[
-                &tr!("All"),
-                &tr!("Productivity"),
-                &tr!("Developer tools"),
-                &tr!("Git"),
-                &tr!("AI"),
-                &tr!("Languages"),
-            ],
-            categories
-                .iter()
-                .position(|v| *v == store.category)
-                .unwrap_or_default(),
-            move |d: &mut Desktop, i, tx| {
-                run(d, tx, move |s, out| {
-                    s.host.store.category = categories[i];
-                    s.browse(1, out);
-                });
-            },
-        );
         let sort = segmented_row(
             k,
             tr!("Sort"),
-            &[&tr!("Popular"), &tr!("Recent"), &tr!("Name")],
+            &[&tr!("Popular"), &tr!("Recent"), &tr!("A–Z")],
             sorts
                 .iter()
                 .position(|v| *v == store.sort)
@@ -263,7 +256,7 @@ impl S {
                 });
             },
         );
-        (categories, sort)
+        (chips, sort)
     }
     fn permission_settings(&self, k: &Kit, name: &str, mut page: El) -> El {
         let grants = match self.grants() {
@@ -532,7 +525,13 @@ impl S {
         {
             return tile.pixels(p);
         }
-        tile.child(Icon::Puzzle.sized(k.ext::<Metrics>().icon_xxl().min(side), k.c.text_muted))
+        tile.fill(k.c.hover)
+            .border(k.ext::<Metrics>().stroke(), k.c.border_base)
+            .child(Icon::Puzzle.symbol_glyph(
+                "puzzlepiece.extension.fill",
+                k.ext::<Metrics>().icon_xxl().min(side),
+                k.c.text_muted,
+            ))
     }
     #[allow(
         clippy::too_many_lines,
@@ -551,9 +550,12 @@ impl S {
         let name = &item.name;
         let source = &item.source;
         let installed = self.extensions.extensions.contains_key(name);
-        let back = action(k, "extension-back", tr!("‹  Extensions"), |d, tx| {
-            select(d, "", tx);
-        });
+        let back = Button::new(ButtonKind::Secondary, tr!("Extensions"))
+            .icon(Icon::ChevronLeft)
+            .build(k)
+            .label(tr!("Back to Extensions"))
+            .key("extension-back")
+            .on_press(|d: &mut Desktop, tx: &mut Tx| select(d, "", tx));
         let mut bar = header(k).child(row().child(back));
         let icon = e
             .and_then(local_icon)
@@ -608,7 +610,7 @@ impl S {
             if !enabled {
                 page.push_child(caption(
                     k,
-                    tr!("Review the permissions below, then enable the extension to use it."),
+                    tr!("Review the permissions below, then enable this extension to use it."),
                 ));
             }
         } else {

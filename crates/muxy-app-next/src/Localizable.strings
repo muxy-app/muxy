@@ -5,7 +5,6 @@
 "Agents use the muxy command to change settings. Muxy will link it at ~/.local/bin/muxy." = "Agents use the muxy command to change settings. Muxy will link it at ~/.local/bin/muxy.";
 "Agents use the muxy command to work on extensions. Muxy will link it at ~/.local/bin/muxy." = "Agents use the muxy command to work on extensions. Muxy will link it at ~/.local/bin/muxy.";
 "Allow all sensitive actions without asking?" = "Allow all sensitive actions without asking?";
-"Category" = "Category";
 "Cleared browsing data" = "Cleared browsing data";
 "Clipboard requires the main thread" = "Clipboard requires the main thread";
 "Committed %@" = "Committed %@";
@@ -52,7 +51,6 @@
 "Resize panes" = "Resize panes";
 "Restore Pane: %@" = "Restore Pane: %@";
 "Review Diff" = "Review Diff";
-"Review the permissions below, then enable the extension to use it." = "Review the permissions below, then enable the extension to use it.";
 "Rune Quick Terminal content view has no Core Animation layer" = "Rune Quick Terminal content view has no Core Animation layer";
 "Save the edited draft before sending." = "Save the edited draft before sending.";
 "Search" = "Search";
@@ -87,5 +85,4 @@
 "server removed" = "server removed";
 "setting removed" = "setting removed";
 "the Quick Terminal is turned off" = "the Quick Terminal is turned off";
-"‹  Extensions" = "‹  Extensions";
 "✻ Working" = "✻ Working";

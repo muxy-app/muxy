@@ -189,7 +189,7 @@ impl Icon {
         self.sized(points, color)
     }
 
-    pub(crate) fn symbol_glyph(self, name: &'static str, points: f32, color: Color) -> El {
+    pub fn symbol_glyph(self, name: &'static str, points: f32, color: Color) -> El {
         #[cfg(not(target_os = "macos"))]
         let _ = name;
         #[cfg(target_os = "macos")]
