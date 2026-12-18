@@ -2,7 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div,
 };
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -167,10 +167,8 @@ fn row(frame: &Frame, agent: &Agent, index: usize, local: f32) -> Div {
         .when(index > 0, |row| row.border_t_1().border_color(line()))
         .when(waiting, |row| row.bg(tint(AMBER, 0.05 + attention * 0.07)))
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(frame.px(32.0))
                 .rounded(frame.px(8.0))
@@ -178,9 +176,7 @@ fn row(frame: &Frame, agent: &Agent, index: usize, local: f32) -> Div {
                 .child(provider(frame, agent.icon, 18.0)),
         )
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .min_w(gpui::px(0.0))
                 .child(text(frame, 11.5, tint(TEXT, 0.96), agent.task))
@@ -200,10 +196,8 @@ fn state_label(frame: &Frame, state: State, attention: f32) -> AnyElement {
         State::Waiting => (tr!("Waiting"), solid(AMBER)),
         State::Done => (tr!("Done"), solid(GREEN)),
     };
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(frame.px(6.0))
         .w(frame.px(72.0))
         .child(match state {
@@ -248,9 +242,7 @@ fn notification(frame: &Frame, local: f32) -> Div {
         .px(frame.px(12.0))
         .child(provider(frame, "claude", 22.0))
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .min_w(gpui::px(0.0))
                 .child(

@@ -1,6 +1,6 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -294,9 +294,7 @@ fn workspace(
                 .flex_col()
                 .gap(frame.px(4.0))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
+                    h_flex()
                         .gap(frame.px(4.0))
                         .child(mono(frame, 9.5, tint(CYAN, 0.9), "❯"))
                         .child(mono(
@@ -330,9 +328,7 @@ fn workspace(
 }
 
 fn tab(frame: &Frame, name: &str, selected: bool) -> Div {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .h(frame.px(20.0))
         .px(frame.px(8.0))
         .rounded(frame.px(5.0))

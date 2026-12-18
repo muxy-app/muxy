@@ -1,6 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, Context, Focusable, IntoElement, ParentElement, Styled, Window, div, px};
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::{controls, form, tr};
 
@@ -103,9 +104,7 @@ fn list_row(
     label: String,
     controls: impl IntoIterator<Item = AnyElement>,
 ) -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(pane.layout_metrics.scaled(6.0))
         .child(div().flex_1().min_w(px(0.0)).child(label))
         .children(controls)
@@ -137,9 +136,7 @@ type ListControl = (AnyElement, Option<AnyElement>);
 
 fn entries(pane: &SettingsView, rows: Vec<gpui::Div>) -> Option<AnyElement> {
     (!rows.is_empty()).then(|| {
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .gap(pane.layout_metrics.scaled(6.0))
             .children(rows)
             .into_any_element()
@@ -270,9 +267,7 @@ fn codepoint_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui
         .as_ref()
         .map_or("", |editor| editor.family.as_str());
     let choose = tr!("Choose Font…");
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .child(form::row(
             pane.layout_style(),
             &tr!("Range"),
@@ -381,9 +376,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
             "Text to send. Write special keys as escapes, such as \\e for Escape or \\x01 for Control-A."
         )
     };
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .child(form::row(
             pane.layout_style(),
             &tr!("Key"),

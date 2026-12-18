@@ -3,6 +3,7 @@ use gpui::{
     MouseExitEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Styled, Window, canvas,
     div, px,
 };
+use muxy_ui::components::v_flex;
 use muxy_ui::webview::Cover;
 
 use crate::model::AppModel;
@@ -136,10 +137,8 @@ fn card(model: &AppModel, margin: Pixels, width: Pixels, window: &Window) -> Opt
         .sidebar
         .as_ref()
         .map(|sidebar| sidebar.surface.view.entity_id());
-    let surface = div()
+    let surface = v_flex()
         .size_full()
-        .flex()
-        .flex_col()
         .overflow_hidden()
         .rounded(radius)
         .border_1()

@@ -1,3 +1,4 @@
+use muxy_ui::components::v_flex;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -2085,7 +2086,7 @@ impl Render for TerminalPane {
         let secondary = window.modifiers().secondary(cx);
         self.hover_link(window.mouse_position(), secondary, cx);
         let palette = self.palette;
-        div()
+        v_flex()
             .id("terminal-pane")
             .role(gpui::Role::MultilineTextInput)
             .aria_label(tr!("Terminal"))
@@ -2108,8 +2109,6 @@ impl Render for TerminalPane {
                 },
                 ..gpui::rgb(palette.background)
             })
-            .flex()
-            .flex_col()
             .map(|mut pane| {
                 for button in MouseButton::all() {
                     pane = pane

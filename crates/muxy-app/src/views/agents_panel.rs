@@ -6,7 +6,7 @@ use gpui::{
 use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock, AgentsPanelIcon};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::accessibility::{self, OnPress};
-use muxy_ui::components::{IconButton, IconGlyph};
+use muxy_ui::components::{IconButton, IconGlyph, h_flex, v_flex};
 use muxy_ui::drag::{Pointer, drag_tracker};
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::{PanelFrame, PanelSizeBounds, PanelSizing, PanelStyle};
@@ -51,12 +51,10 @@ fn status_glyph(
         return None;
     }
     Some(
-        div()
+        h_flex()
             .debug_selector(move || format!("agents-panel-status-{key}"))
             .flex_none()
             .size(m.icon_sm())
-            .flex()
-            .items_center()
             .justify_center()
             .child(super::tab_activity::status_glyph_in(
                 format!("agents-panel-{key}"),
@@ -197,10 +195,8 @@ fn details(entry: &Entry, title: &str, background: bool, model: &AppModel) -> Op
 fn trailing(entry: &Entry, owner: gpui::EntityId, model: &AppModel) -> AnyElement {
     let m = model.metrics;
     match entry {
-        Entry::Agent(agent) => div()
-            .flex()
+        Entry::Agent(agent) => h_flex()
             .flex_none()
-            .items_center()
             .gap(m.spacing2())
             .children(status_glyph(agent, owner, model))
             .children(idle_time(agent, model))
@@ -215,9 +211,7 @@ fn trailing(entry: &Entry, owner: gpui::EntityId, model: &AppModel) -> AnyElemen
                     .zip(counts)
                     .filter(|(_, count)| **count > 0)
                     .map(|(status, count)| {
-                        div()
-                            .flex()
-                            .items_center()
+                        h_flex()
                             .gap(m.spacing1())
                             .text_size(m.font_footnote())
                             .text_color(status_color(status, model))
@@ -334,20 +328,14 @@ fn row_text(entry: &Entry, title: String, background: bool, model: &AppModel) ->
     let Some(details) = details else {
         return title;
     };
-    div()
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_w(px(0.0))
-        .child(title)
-        .child(
-            div()
-                .debug_selector(move || format!("agents-panel-details-{key}"))
-                .truncate()
-                .text_size(m.font_footnote())
-                .text_color(theme.fg_muted)
-                .child(details),
-        )
+    v_flex().flex_1().min_w(px(0.0)).child(title).child(
+        div()
+            .debug_selector(move || format!("agents-panel-details-{key}"))
+            .truncate()
+            .text_size(m.font_footnote())
+            .text_color(theme.fg_muted)
+            .child(details),
+    )
 }
 
 fn entry_row(
@@ -371,7 +359,7 @@ fn entry_row(
     let stripe = project_stripe(entry, model);
     let label = title.clone();
     let text = row_text(entry, title, background, model);
-    div()
+    h_flex()
         .id(SharedString::from(format!("agents-panel-row-{key}")))
         .role(Role::TreeItem)
         .aria_label(label)
@@ -379,11 +367,9 @@ fn entry_row(
         .aria_selected(active)
         .debug_selector(move || format!("agents-panel-row-{key}"))
         .relative()
-        .flex()
         .flex_none()
         .w_full()
         .min_w(px(0.0))
-        .items_center()
         .gap(m.spacing3())
         .pl(m.spacing4())
         .pr(m.spacing2())
@@ -430,12 +416,10 @@ fn rows(
     } else {
         None
     };
-    let mut list = div()
+    let mut list = v_flex()
         .id("agents-panel-rows")
         .role(Role::Tree)
         .aria_label(tr!("Agents"))
-        .flex()
-        .flex_col()
         .flex_1()
         .min_h(px(0.0))
         .gap(m.spacing1())
@@ -467,15 +451,10 @@ fn rows(
         {
             let project = agent.project;
             list = list.child(
-                div()
-                    .h(m.control_medium())
-                    .pl(m.spacing4())
-                    .flex()
-                    .items_center()
-                    .child(
-                        group_label(model.agents_location(project), model)
-                            .debug_selector(move || format!("agents-panel-heading-{project}")),
-                    ),
+                h_flex().h(m.control_medium()).pl(m.spacing4()).child(
+                    group_label(model.agents_location(project), model)
+                        .debug_selector(move || format!("agents-panel-heading-{project}")),
+                ),
             );
         }
         let is_active = active == Some(entry.key());
@@ -491,10 +470,8 @@ fn rows(
             cx,
         ));
     }
-    div()
+    v_flex()
         .relative()
-        .flex()
-        .flex_col()
         .flex_1()
         .min_h(px(0.0))
         .child(list)
@@ -624,12 +601,10 @@ fn header(
     .collect::<Vec<_>>()
     .join(" · ");
     let detached = placement == Placement::Floating;
-    div()
+    h_flex()
         .id("agents-panel-header")
         .debug_selector(|| "agents-panel-header".into())
-        .flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing2())
         .pl(inset(placement, model) + m.spacing4())
         .pr(inset(placement, model))
@@ -683,7 +658,7 @@ fn body(
 ) -> gpui::Stateful<gpui::Div> {
     let agents = model.running_agents();
     let entries = model.agents_panel_entries_from(agents.clone());
-    div()
+    v_flex()
         .id("agents-panel")
         .role(Role::Group)
         .accessibility_id("agents-panel")
@@ -718,8 +693,6 @@ fn body(
             }
         }))
         .relative()
-        .flex()
-        .flex_col()
         .min_h(px(0.0))
         .child(header(placement, &agents, model, cx))
         .child(rows(&entries, inset(placement, model), model, cx, window))
@@ -809,10 +782,8 @@ pub(crate) fn docked(
     let start = measured.clone();
     let background = model.sidebar_background();
     let separator = Hsla::from(contrasting_foreground(background.into())).opacity(0.08);
-    let panel = div()
+    let panel = v_flex()
         .relative()
-        .flex()
-        .flex_col()
         .flex_none()
         .mx(m.spacing3())
         .mb(m.spacing3())
@@ -953,7 +924,7 @@ pub(crate) fn collapsed_button(model: &AppModel, cx: &mut Context<AppModel>) -> 
         .map(|agent| agent.status)
         .filter(|status| *status != AgentStatus::Idle);
     Some(
-        div()
+        h_flex()
             .id("agents-panel-button")
             .role(Role::Button)
             .accessibility_id("agents-panel-button")
@@ -962,9 +933,7 @@ pub(crate) fn collapsed_button(model: &AppModel, cx: &mut Context<AppModel>) -> 
             .debug_selector(|| "agents-panel-button".into())
             .group("agents-panel-button")
             .relative()
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .mx_auto()
             .mb(m.spacing2())
@@ -1037,14 +1006,12 @@ fn popup(
     } else {
         m.spacing4()
     };
-    div()
+    v_flex()
         .absolute()
         .left(px(model.sidebar_width()) + m.spacing4())
         .bottom(bottom)
         .w(m.scaled(POPUP_WIDTH))
         .max_h(m.scaled(POPUP_MAX_HEIGHT))
-        .flex()
-        .flex_col()
         .rounded(m.radius_xl())
         .border_1()
         .border_color(theme.border)
@@ -1133,14 +1100,12 @@ pub(crate) fn floating(
     let m = model.metrics;
     let theme = &model.theme;
     let [x, y, width, height] = model.agents_panel_frame(window.viewport_size());
-    let panel = div()
+    let panel = v_flex()
         .absolute()
         .left(m.scaled(x))
         .top(m.scaled(y))
         .w(m.scaled(width.max(MIN_WIDTH)))
         .h(m.scaled(height.max(MIN_HEIGHT)))
-        .flex()
-        .flex_col()
         .rounded(m.radius_xl())
         .border_1()
         .border_color(theme.border)

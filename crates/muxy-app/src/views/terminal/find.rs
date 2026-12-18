@@ -9,7 +9,7 @@ use gpui::{
 use muxy_app_core::terminal::SearchRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
-use muxy_ui::components::IconButton;
+use muxy_ui::components::{IconButton, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
 use muxy_ui::shortcuts::key_for;
@@ -424,15 +424,13 @@ pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option
         .tooltip(theme)
     };
     Some(
-        div()
+        h_flex()
             .id("terminal-find")
             .role(gpui::Role::Group)
             .accessibility_id("terminal-find")
             .aria_label(tr!("Find in Terminal"))
             .debug_selector(|| "terminal-find".into())
-            .flex()
             .flex_none()
-            .items_center()
             .gap(metrics.spacing2())
             .p(metrics.spacing2())
             .bg(theme.surface)

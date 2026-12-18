@@ -2,6 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{AppContext, Context, IntoElement, ParentElement, Styled, div};
 use muxy_app_core::extensions::{Extension, SettingKind};
 use muxy_desktop_core::extensions::logs::log_file;
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::task::then;
 use muxy_ui::{
     controls, form,
@@ -105,7 +106,7 @@ impl ExtensionsView {
         if extension.manifest.settings.is_empty() {
             return None;
         }
-        let mut rows = div().flex().flex_col();
+        let mut rows = v_flex();
         for setting in &extension.manifest.settings {
             let id = setting_id(&extension.name, &setting.key);
             let control = if setting.kind == SettingKind::Bool {
@@ -161,15 +162,11 @@ impl ExtensionsView {
                 move |view, _, cx| view.reveal(shown.clone(), cx),
                 cx,
             ),
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .gap(self.metrics.spacing4())
                 .when_some(background, |logs, running| {
                     logs.child(
-                        div()
-                            .flex()
-                            .items_center()
+                        h_flex()
                             .gap(self.metrics.spacing4())
                             .child(tr!("Background script"))
                             .child(self.badge(
@@ -183,9 +180,7 @@ impl ExtensionsView {
                     )
                 })
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
+                    v_flex()
                         .font_family(".SystemUIFontMonospaced")
                         .text_size(self.metrics.font_footnote())
                         .text_color(self.theme.fg_muted)

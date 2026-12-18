@@ -1,3 +1,4 @@
+use muxy_ui::components::h_flex;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::PathBuf;
@@ -947,11 +948,9 @@ impl AppModel {
         {
             return div().into_any_element();
         }
-        div()
+        h_flex()
             .absolute()
             .inset_0()
-            .flex()
-            .items_center()
             .justify_center()
             .opacity(view.read(cx).visibility.sample(window))
             .bg(gpui::black().opacity(0.62))

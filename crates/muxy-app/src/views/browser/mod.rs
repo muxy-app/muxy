@@ -3,6 +3,7 @@ mod pages;
 mod tests;
 mod toolbar;
 
+use muxy_ui::components::v_flex;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -969,7 +970,7 @@ impl Render for BrowserView {
                     .as_ref()
                     .map(|menu| self.option_menu(menu, cx).into_any_element()),
             );
-        div()
+        v_flex()
             .track_focus(&self.focus)
             .key_context("Browser")
             .when(drawn, |page| {
@@ -990,8 +991,6 @@ impl Render for BrowserView {
                     },
                 ))
             })
-            .flex()
-            .flex_col()
             .size_full()
             .min_w(px(0.0))
             .min_h(px(0.0))
@@ -1013,9 +1012,7 @@ pub(crate) fn placeholder(
     theme: &Theme,
     metrics: Metrics,
 ) -> gpui::AnyElement {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .size_full()
         .items_center()
         .justify_center()

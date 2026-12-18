@@ -7,6 +7,7 @@ use crate::model::preferences::Change;
 use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 use muxy_app_core::settings::{CellHeight, PaneSettings, TerminalColor, TerminalSettings};
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
 use muxy_ui::tr;
 
@@ -104,9 +105,7 @@ pub(super) fn color_control(
     color: Option<TerminalColor>,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(pane.layout_metrics.spacing4())
         .child(swatch(pane, color))
         .child(pane.field(id))
@@ -124,9 +123,7 @@ pub(super) fn color_control(
 
 pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>) -> AnyElement {
     let palette = &pane.snapshot.terminal.options.palette;
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(pane.layout_metrics.spacing4())
         .child(
             div()
@@ -134,9 +131,7 @@ pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>
                 .flex_wrap()
                 .gap(pane.layout_metrics.spacing4())
                 .children(PALETTE.into_iter().zip(0_u8..).map(|(id, index)| {
-                    div()
-                        .flex()
-                        .items_center()
+                    h_flex()
                         .gap(pane.layout_metrics.spacing2())
                         .child(
                             div()
@@ -177,10 +172,8 @@ pub(super) fn style_font(
         _ => font.bold_italic.first(),
     };
     let default = tr!("Default");
-    div()
-        .flex()
+    h_flex()
         .flex_wrap()
-        .items_center()
         .gap(pane.layout_metrics.spacing4())
         .child(pane.picker(
             PickerKind::Font(slot),
@@ -252,10 +245,8 @@ pub(super) fn adjustment_slider(
     } else {
         PIXEL_RANGE
     };
-    div()
-        .flex()
+    h_flex()
         .flex_wrap()
-        .items_center()
         .gap(pane.layout_metrics.spacing4())
         .child(pane.slider(
             Slider::new(id, range, 1.0, suffix, Commit::Terminal),
@@ -283,14 +274,10 @@ pub(super) fn padding(
             ("padding-bottom", tr!("Bottom"), options.padding_y[1]),
         ]
     };
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(pane.layout_metrics.spacing4())
         .children(items.into_iter().map(|(id, label, value)| {
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(pane.layout_metrics.spacing4())
                 .child(div().w(pane.layout_metrics.scaled(60.0)).child(label))
                 .child(pane.slider(
@@ -308,18 +295,14 @@ pub(super) fn import_notes(pane: &SettingsView, cx: &mut Context<SettingsView>) 
         note.split_once(": ")
             .map_or(note.as_str(), |(_, text)| text)
     });
-    let notes = div()
+    let notes = v_flex()
         .w_full()
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(pane.layout_metrics.spacing4())
         .children(messages.map(|text| div().min_w(px(0.0)).child(text.to_owned())))
         .into_any_element();
-    div()
+    v_flex()
         .w_full()
-        .flex()
-        .flex_col()
         .gap(pane.layout_metrics.spacing4())
         .child(notes)
         .child(div().flex().child(change_button(

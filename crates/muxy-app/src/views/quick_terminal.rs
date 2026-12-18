@@ -6,7 +6,7 @@ use gpui::{
     Render, Role, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
 };
 use muxy_ui::accessibility;
-use muxy_ui::components::IconButton;
+use muxy_ui::components::{IconButton, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Host, Item, List, Menu, Popup};
 use muxy_ui::popover;
@@ -237,7 +237,7 @@ impl Render for QuickTerminalView {
         let bridge_control = theme.fg_alpha(0.1);
         let ready = theme.diff_add;
         let metrics = self.model.metrics;
-        div()
+        v_flex()
             .key_context(if self.confirm_close {
                 "QuickTerminalConfirmation"
             } else {
@@ -357,16 +357,12 @@ impl Render for QuickTerminalView {
             ))
             .relative()
             .size_full()
-            .flex()
-            .flex_col()
             .overflow_hidden()
             .rounded(metrics.scaled(20.0))
             .child(
-                div()
+                h_flex()
                     .h(metrics.scaled(34.0))
                     .flex_none()
-                    .flex()
-                    .items_center()
                     .gap(metrics.spacing4())
                     .px(metrics.spacing5())
                     .bg(bridge_background)
@@ -486,7 +482,7 @@ fn bridge_header_button(
     background: gpui::Hsla,
 ) -> AnyElement {
     let label = label.into();
-    div()
+    h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
@@ -494,8 +490,6 @@ fn bridge_header_button(
         .aria_value(label.clone())
         .h(metrics.control_small())
         .px(metrics.spacing4())
-        .flex()
-        .items_center()
         .rounded(metrics.radius_sm())
         .cursor_pointer()
         .bg(background)
@@ -555,7 +549,7 @@ fn confirmation_dialog(
     let confirm_owner = owner.clone();
     let cancel_click = owner.clone();
     let confirm_click = owner.clone();
-    div()
+    h_flex()
         .track_focus(focus)
         .on_action(move |_: &muxy_ui::picker::Dismiss, _, cx| {
             resolve_confirmation(&cancel_owner, false, cx);
@@ -565,8 +559,6 @@ fn confirmation_dialog(
         })
         .absolute()
         .inset_0()
-        .flex()
-        .items_center()
         .justify_center()
         .occlude()
         .bg(theme.backdrop)

@@ -15,7 +15,7 @@ use super::sidebar::{client_button, client_press};
 use super::titlebar;
 use crate::model::AppModel;
 use crate::views::move_drag;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::Metrics;
 use muxy_ui::tr;
@@ -124,11 +124,9 @@ pub(crate) fn group_strip(
     ));
     let shown = group.selected();
     let strips = model.tab_drag.strips.clone();
-    div()
+    h_flex()
         .debug_selector(move || format!("group-strip-{shown}"))
         .relative()
-        .flex()
-        .items_center()
         .h(model.metrics.scaled(32.0))
         .flex_none()
         .bg(model.theme.bg)
@@ -168,7 +166,7 @@ fn tab_cells(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> gpui::Div {
-    let mut cells = div().flex().flex_none().items_center().h_full();
+    let mut cells = h_flex().flex_none().h_full();
     for (index, tab) in tabs.iter().enumerate() {
         cells = cells.child(
             div()
@@ -344,13 +342,11 @@ fn close_control(
 ) -> AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
-    div()
+    h_flex()
         .id(SharedString::from(format!("close-{id}")))
         .debug_selector(|| "close-tab-button".into())
         .absolute()
         .top_0()
-        .flex()
-        .items_center()
         .justify_center()
         .h_full()
         .when(shows_title, |button| {
@@ -372,9 +368,7 @@ fn close_control(
             model.focus_active(window, cx);
         }))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .justify_center()
                 .size(model.metrics.scaled(14.0))
                 .rounded(model.metrics.scaled(4.0))
@@ -431,7 +425,7 @@ fn tab_cell(
     let foreground = if active { theme.fg } else { theme.fg_muted };
     let status = super::tab_activity::tab_status(tab, model);
     let lifted = model.tab_drag.lifted() == Some(id);
-    div()
+    h_flex()
         .id(group.clone())
         .role(Role::Tab)
         .aria_label(title.clone())
@@ -459,9 +453,7 @@ fn tab_cell(
         })
         .when(cfg!(windows), InteractiveElement::occlude)
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .w(px(width))
         .h_full()
         .overflow_hidden()
@@ -630,11 +622,9 @@ fn tab_label(
     pinned: bool,
     glyph: AnyElement,
 ) -> impl IntoElement {
-    div()
-        .flex()
+    h_flex()
         .flex_1()
         .min_w(px(0.0))
-        .items_center()
         .gap(m.scaled(6.0))
         .h_full()
         .when(shows_title, |row| row.pl(m.scaled(12.0)).pr(m.scaled(28.0)))

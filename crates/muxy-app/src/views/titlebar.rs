@@ -5,7 +5,7 @@ use gpui::{
     Window, div, point, px,
 };
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::Metrics;
 use muxy_ui::tr;
@@ -85,11 +85,9 @@ pub(super) fn actions(model: &AppModel, window: &Window, cx: &mut Context<AppMod
         width += used;
         control
     });
-    let bar = div()
+    let bar = h_flex()
         .debug_selector(|| "titlebar-actions".into())
-        .flex()
         .flex_none()
-        .items_center()
         .when(!cfg!(target_os = "macos"), Styled::h_full)
         .children(project_apps)
         .when(existing_count > 0, |bar| {
@@ -237,14 +235,12 @@ pub(crate) fn action_button(
     let hover = model.theme.hover;
     let tooltip = tooltip.into();
     with_tooltip(
-        div()
+        h_flex()
             .id(id)
             .role(Role::Button)
             .aria_label(tooltip.clone())
             .relative()
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(m.control_medium())
             .mr(m.spacing2())
@@ -310,10 +306,8 @@ pub(crate) fn navigation(
         .map(|bar| {
             if cfg!(target_os = "linux") {
                 bar.child(
-                    div()
-                        .flex()
+                    h_flex()
                         .flex_none()
-                        .items_center()
                         .justify_center()
                         .w(m.sidebar_collapsed_width())
                         .child(toggle),
@@ -340,9 +334,7 @@ pub(crate) fn navigation(
                     .child(toggle)
                     .when(arrows, |bar| {
                         bar.child(
-                            div()
-                                .flex()
-                                .items_center()
+                            h_flex()
                                 .gap(m.spacing1())
                                 .child(arrow(model, false, cx))
                                 .child(arrow(model, true, cx)),
@@ -443,7 +435,7 @@ fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElem
         m.icon_sm(),
         color,
     );
-    let arrow = div()
+    let arrow = h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
@@ -451,9 +443,7 @@ fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElem
         .aria_disabled(!enabled)
         .debug_selector(move || id.into())
         .group(id)
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(m.scaled(22.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());

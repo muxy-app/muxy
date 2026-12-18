@@ -7,7 +7,7 @@ use gpui::{
 };
 use muxy_app_core::{FloatScope, Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::ButtonInteraction;
+use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
@@ -69,10 +69,8 @@ fn card(
             });
         })
         .child(
-            div()
+            v_flex()
                 .debug_selector(|| "floating-tab".into())
-                .flex()
-                .flex_col()
                 .size_full()
                 .min_h(px(0.0))
                 .rounded(m.radius_xl())
@@ -129,11 +127,9 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
     } else {
         tr!("Show in All Projects")
     };
-    div()
+    h_flex()
         .debug_selector(|| "floating-tab-bar".into())
-        .flex()
         .flex_none()
-        .items_center()
         .h(m.scaled(32.0))
         .pl(m.spacing5())
         .pr(m.spacing2())
@@ -255,15 +251,13 @@ fn minimized_pill(
             .into_any_element(),
     );
     Some(
-        div()
+        h_flex()
             .id(SharedString::from(format!("minimized-float-{id}")))
             .debug_selector(move || format!("minimized-float-{id}"))
             .role(Role::Button)
             .aria_label(label)
             .relative()
-            .flex()
             .flex_none()
-            .items_center()
             .gap(m.spacing4())
             .w(m.scaled(176.0))
             .h(m.scaled(32.0))

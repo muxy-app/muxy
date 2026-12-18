@@ -6,6 +6,7 @@ use gpui::{
 };
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_desktop_core::logo::load;
+use muxy_ui::components::h_flex;
 use muxy_ui::tr;
 use std::{
     collections::HashMap,
@@ -418,9 +419,7 @@ fn render(
                 .child(crop_surface(cropper, side, model, cx)),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(m.spacing4())
                 .child(preview(
                     cropper,

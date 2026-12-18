@@ -1,6 +1,6 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, Hsla, ParentElement, SharedString, Styled, div};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -141,19 +141,15 @@ fn files(frame: &Frame) -> Div {
         (0.0, Icon::File, "package.json", false),
         (0.0, Icon::File, "README.md", false),
     ];
-    div()
+    v_flex()
         .size_full()
-        .flex()
-        .flex_col()
         .p(frame.px(10.0))
         .gap(frame.px(4.0))
         .child(div().pb(frame.px(5.0)).child(
             text(frame, 10.5, tint(TEXT, 0.95), tr!("Files")).font_weight(FontWeight::SEMIBOLD),
         ))
         .children(rows.map(|(depth, icon, name, selected)| {
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(6.0))
                 .h(frame.px(20.0))
                 .pl(frame.px(6.0 + depth * 11.0))
@@ -170,10 +166,8 @@ fn source_control(frame: &Frame) -> Div {
         ("checkout.test.ts", "+61", "−2"),
         ("cart.ts", "+3", "−1"),
     ];
-    div()
+    v_flex()
         .size_full()
-        .flex()
-        .flex_col()
         .p(frame.px(10.0))
         .gap(frame.px(7.0))
         .child(
@@ -181,9 +175,7 @@ fn source_control(frame: &Frame) -> Div {
                 .font_weight(FontWeight::SEMIBOLD),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(5.0))
                 .child(IconGlyph::new(Icon::Branch, frame.px(10.0), solid(PINK)))
                 .child(mono(frame, 9.5, muted(), "feature/login")),
@@ -198,9 +190,7 @@ fn source_control(frame: &Frame) -> Div {
                 .child(text(frame, 9.5, dim(), tr!("Commit message"))),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .justify_center()
                 .h(frame.px(22.0))
                 .rounded(frame.px(5.0))
@@ -213,9 +203,7 @@ fn source_control(frame: &Frame) -> Div {
                 .child(text(frame, 9.5, dim(), tr!("Changes"))),
         )
         .children(changes.map(|(name, added, removed)| {
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(5.0))
                 .h(frame.px(19.0))
                 .child(mono(frame, 9.5, solid(AMBER), "M"))
@@ -283,10 +271,8 @@ fn status_card(frame: &Frame, x: f32, name: &str, icon: Icon, title: SharedStrin
         .gap(frame.px(10.0))
         .px(frame.px(12.0))
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(frame.px(32.0))
                 .rounded(frame.px(8.0))
@@ -294,9 +280,7 @@ fn status_card(frame: &Frame, x: f32, name: &str, icon: Icon, title: SharedStrin
                 .child(IconGlyph::new(icon, frame.px(16.0), solid(VIOLET))),
         )
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .gap(frame.px(1.0))
                 .child(text(frame, 11.5, tint(TEXT, 0.96), title).font_weight(FontWeight::SEMIBOLD))

@@ -4,6 +4,7 @@ use gpui::{
     div,
 };
 use muxy_app_core::opener::FileRule;
+use muxy_ui::components::v_flex;
 use muxy_ui::l10n::translate;
 use muxy_ui::{controls, form, tr};
 
@@ -49,7 +50,7 @@ pub(super) fn body(
     } else {
         div().into_any_element()
     };
-    let body = div().flex().flex_col().child(form::row(
+    let body = v_flex().child(form::row(
         pane.layout_style(),
         label,
         description,
@@ -86,9 +87,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let Some(editor) = &pane.file_rule_editor else {
         return div().into_any_element();
     };
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .child(form::row(
             pane.layout_style(),
             &tr!("File pattern"),

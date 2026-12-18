@@ -3,6 +3,7 @@ use gpui::{
     Subscription, Window, div,
 };
 use muxy_app_core::ServerId;
+use muxy_ui::components::h_flex;
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{labeled, message};
 use muxy_ui::l10n::tr_key;
@@ -190,9 +191,7 @@ fn render(
             form.error.is_some(),
         ))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(m.spacing3())
                 .pt(m.spacing3())
                 .child(div().flex_1())

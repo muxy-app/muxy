@@ -1,7 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -80,9 +80,7 @@ fn tab_bar(frame: &Frame) -> Div {
         .items_center()
         .gap(frame.px(4.0))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .h(frame.px(18.0))
                 .px(frame.px(8.0))
                 .rounded(frame.px(5.0))
@@ -104,17 +102,13 @@ fn pane(frame: &Frame, x: f32, program: &'static str, local: f32) -> Div {
         .flex_col()
         .gap(frame.px(4.0))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(5.0))
                 .child(mono(frame, 9.5, tint(CYAN, 0.92), "❯"))
                 .child(mono(frame, 9.5, tint(TEXT, 0.9), program)),
         )
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .gap(frame.px(4.0))
                 .opacity(arrived * ending)
                 .child(mono(frame, 9.5, tint(TEXT, 0.9), LINE_ONE))
@@ -148,10 +142,8 @@ fn composer(frame: &Frame, shown: f32, local: f32) -> Div {
         .flex()
         .flex_col()
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .h(frame.px(30.0))
                 .px(frame.px(12.0))
                 .border_b_1()
@@ -162,17 +154,13 @@ fn composer(frame: &Frame, shown: f32, local: f32) -> Div {
                 ),
         )
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .gap(frame.px(5.0))
                 .p(frame.px(12.0))
                 .child(mono(frame, 10.5, tint(TEXT, 0.94), first.to_owned()))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
+                    h_flex()
                         .gap(frame.px(3.0))
                         .child(mono(frame, 10.5, tint(TEXT, 0.94), second.to_owned()))
                         .when(writing && local >= TYPE_AT, |row| {
@@ -186,10 +174,8 @@ fn composer(frame: &Frame, shown: f32, local: f32) -> Div {
 
 fn attachment(frame: &Frame, local: f32) -> Div {
     let attached = rise(local, ATTACH_AT, 0.25);
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(frame.px(5.0))
         .opacity(attached)
         .child(IconGlyph::new(Icon::File, frame.px(11.0), solid(VIOLET)))
@@ -198,25 +184,19 @@ fn attachment(frame: &Frame, local: f32) -> Div {
 
 fn footer(frame: &Frame, local: f32) -> Div {
     let all_splits = local >= ALL_SPLITS_AT;
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_between()
         .h(frame.px(36.0))
         .px(frame.px(12.0))
         .border_t_1()
         .border_color(line())
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(6.0))
                 .child(
-                    div()
-                        .flex()
+                    h_flex()
                         .flex_none()
-                        .items_center()
                         .justify_center()
                         .size(frame.px(13.0))
                         .rounded(frame.px(3.0))
@@ -243,9 +223,7 @@ fn footer(frame: &Frame, local: f32) -> Div {
                 )),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .h(frame.px(22.0))
                 .px(frame.px(12.0))
                 .rounded(frame.px(5.0))

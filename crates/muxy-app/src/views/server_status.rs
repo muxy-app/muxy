@@ -3,7 +3,7 @@ use gpui::{
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use muxy_ui::accessibility;
-use muxy_ui::components::ButtonInteraction;
+use muxy_ui::components::{ButtonInteraction, h_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::l10n::translate;
 use muxy_ui::popover;
@@ -59,16 +59,14 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
     let server = model.status_server();
     let remote = (!server.is_local()).then(|| model.server_label(server));
     let text = control_text(remote.as_deref(), status);
-    div()
+    h_flex()
         .id("project-server-status")
         .role(Role::Button)
         .accessibility_id("project-connection-status")
         .aria_label(text.clone())
         .debug_selector(|| "project-connection-status".into())
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .h_full()
         .gap(m.spacing3())
         .pl(m.spacing4())

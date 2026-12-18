@@ -6,7 +6,7 @@ use gpui::{
 };
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
-use muxy_ui::components::{IconButton, IconGlyph};
+use muxy_ui::components::{IconButton, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
@@ -308,9 +308,7 @@ fn badge(server: &RemoteServer, model: &AppModel) -> gpui::Div {
 }
 
 pub(super) fn card(model: &AppModel) -> gpui::Div {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .min_w(px(0.0))
         .rounded(model.servers_page.metrics.radius_lg())
         .bg(model.theme.surface)
@@ -320,10 +318,8 @@ pub(super) fn card(model: &AppModel) -> gpui::Div {
 
 fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     let m = model.servers_page.metrics;
-    div()
-        .flex()
+    h_flex()
         .flex_wrap()
-        .items_center()
         .gap(m.spacing4())
         .pt(m.spacing4())
         .children(model.servers_page.search_input().map(|input| {
@@ -367,9 +363,7 @@ fn sections(
 ) -> AnyElement {
     let m = model.servers_page.metrics;
     let count: usize = shown.iter().map(|(_, members)| members.len()).sum();
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(m.spacing6())
         .pb(m.spacing7())
         .child(toolbar(model, cx))
@@ -409,11 +403,9 @@ fn select_bar(
         )
         .debug_selector(move || id.into())
     };
-    div()
+    h_flex()
         .debug_selector(|| "servers-selection".into())
-        .flex()
         .flex_wrap()
-        .items_center()
         .gap(m.spacing3())
         .min_h(m.control_medium() + m.spacing3() * 2.0 + px(2.0))
         .px(m.spacing6())
@@ -550,9 +542,7 @@ fn group_section(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>
         .iter()
         .enumerate()
         .map(|(index, server)| row(server, index == 0, selected(server), model, cx));
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(model.servers_page.metrics.spacing4())
         .child(heading(section, model, cx))
         .child(card(model).overflow_hidden().children(rows))
@@ -579,14 +569,12 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
     } else {
         tr!("Connect %@", &title)
     };
-    div()
+    h_flex()
         .id(SharedString::from(format!("servers-group-{key}")))
         .debug_selector({
             let key = key.clone();
             move || format!("servers-group-{key}")
         })
-        .flex()
-        .items_center()
         .gap(m.spacing4())
         .on_mouse_down(
             MouseButton::Right,
@@ -623,10 +611,8 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
         ))
         .child(div().flex_1())
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .gap(m.spacing2())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(controls::button(
@@ -691,11 +677,9 @@ fn row(
             }),
         )
         .child(
-            div()
+            h_flex()
                 .flex_none()
                 .h(m.control_small())
-                .flex()
-                .items_center()
                 .gap(m.spacing5())
                 .child(controls::checkbox(
                     style(model),
@@ -727,17 +711,13 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
     let theme = &model.theme;
     let error = super::remote_servers::install_error(server);
     let note = super::remote_servers::install_note(server, model);
-    div()
+    v_flex()
         .flex_1()
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(m.spacing1())
         .child(
-            div()
+            h_flex()
                 .h(m.control_small())
-                .flex()
-                .items_center()
                 .gap(m.spacing4())
                 .child(
                     div()
@@ -790,11 +770,9 @@ fn row_actions(
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
-    div()
+    h_flex()
         .debug_selector(move || format!("servers-row-actions-{id}"))
-        .flex()
         .flex_none()
-        .items_center()
         .gap(model.servers_page.metrics.spacing1())
         .opacity(0.0)
         .group_hover(group, |style| style.opacity(1.0))

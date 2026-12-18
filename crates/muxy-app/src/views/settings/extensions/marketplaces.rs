@@ -1,6 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{Context, InteractiveElement, ParentElement, SharedString, Styled, Window, div};
 use muxy_app_core::extensions::Marketplace;
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::l10n::tr_key;
 use muxy_ui::task::then;
 use muxy_ui::{accessibility, controls, form, tr};
@@ -84,14 +85,12 @@ impl ExtensionsView {
     }
 
     pub(super) fn marketplaces_section(&self, cx: &Context<Self>) -> gpui::Div {
-        let mut rows = div().flex().flex_col().gap(self.metrics.spacing4());
+        let mut rows = v_flex().gap(self.metrics.spacing4());
         for (index, marketplace) in self.marketplaces(cx).into_iter().enumerate() {
             let unavailable = self.unavailable.contains(&marketplace);
             let name = marketplace.to_string();
-            let mut row = div()
+            let mut row = h_flex()
                 .id(SharedString::from(format!("extension-marketplace-{index}")))
-                .flex()
-                .items_center()
                 .gap(self.metrics.spacing5())
                 .child(
                     div()
@@ -120,10 +119,8 @@ impl ExtensionsView {
             rows = rows.child(row);
         }
         let add =
-            div()
-                .flex()
+            h_flex()
                 .flex_wrap()
-                .items_center()
                 .gap(self.metrics.spacing4())
                 .child(div().flex_1().min_w(self.metrics.scaled(180.0)).child(
                     controls::text_field(
@@ -139,9 +136,7 @@ impl ExtensionsView {
                     Self::add_marketplace,
                     cx,
                 ));
-        let content = div()
-            .flex()
-            .flex_col()
+        let content = v_flex()
             .gap(self.metrics.spacing6())
             .child(div().text_color(self.theme.fg_muted).child(tr!(
                 "Browse lists extensions from these GitHub repositories. Muxy reviews only the official marketplace. Extensions from others can ask for any permission they list, so add only repositories you trust."

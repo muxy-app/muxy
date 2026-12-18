@@ -4,6 +4,7 @@ use gpui::{
     div,
 };
 use muxy_app_core::settings::CustomCommand;
+use muxy_ui::components::v_flex;
 use muxy_ui::{controls, form, tr};
 
 use super::{Category, SettingsEvent, SettingsView};
@@ -26,9 +27,7 @@ pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
 }
 
 pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(pane.layout_metrics.scaled(8.0))
         .child(pane.note(&tr!("Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette."), false))
         .child(
@@ -54,9 +53,7 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
 }
 
 fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .child(form::row(
             pane.layout_style(),
             &tr!("Name"),

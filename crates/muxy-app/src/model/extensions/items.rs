@@ -7,7 +7,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div,
 };
 use muxy_app_core::extensions::{Action, Extension, Icon, Side};
-use muxy_ui::components::{ButtonInteraction, SymbolGlyph, TemplateGlyph};
+use muxy_ui::components::{ButtonInteraction, SymbolGlyph, TemplateGlyph, h_flex};
 use muxy_ui::task::then;
 
 use super::AppModel;
@@ -325,10 +325,8 @@ impl AppModel {
     }
 
     pub(crate) fn extension_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .flex()
+        h_flex()
             .flex_none()
-            .items_center()
             .children(
                 self.topbar_items()
                     .into_iter()
@@ -401,13 +399,11 @@ impl AppModel {
             let element_id =
                 gpui::SharedString::from(format!("extension-status-{}-{}", item.owner, item.id));
             elements.push(
-                div()
+                h_flex()
                     .debug_selector(|| "extension-status-item".into())
                     .id(element_id)
                     .relative()
-                    .flex()
                     .flex_none()
-                    .items_center()
                     .gap(metrics.scaled(4.0))
                     .h_full()
                     .px(metrics.scaled(4.0))

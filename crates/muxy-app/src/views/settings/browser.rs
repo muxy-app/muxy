@@ -2,6 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
 use muxy_app_core::browser::SearchEngine;
 use muxy_core::capability::Feature;
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::tr;
 
@@ -82,20 +83,14 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
         .text()
         .trim()
         .to_owned();
-    let mut list = div()
-        .flex()
-        .flex_col()
-        .gap(view.layout_metrics.scaled(6.0))
-        .w_full();
+    let mut list = v_flex().gap(view.layout_metrics.scaled(6.0)).w_full();
     for profile in &view.snapshot.browser_profiles {
         list = list.child(profile_row(view, profile, &name, cx));
     }
     let added = name.clone();
     list.child(
-        div()
-            .flex()
+        h_flex()
             .flex_wrap()
-            .items_center()
             .gap(view.layout_metrics.scaled(8.0))
             .pt(view.layout_metrics.scaled(4.0))
             .child(view.field("browser-profile-name"))
@@ -196,10 +191,8 @@ fn profile_row(
             }),
         ));
     }
-    div()
-        .flex()
+    h_flex()
         .flex_wrap()
-        .items_center()
         .justify_between()
         .gap(view.layout_metrics.scaled(8.0))
         .child(profile_title(view, profile))
@@ -211,9 +204,7 @@ fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
     let theme = &view.theme;
     let metrics = view.style().metrics;
     let id = &profile.id;
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(view.layout_metrics.scaled(6.0))
         .text_size(metrics.font_body())
         .child(muxy_ui::accessibility::label(
@@ -238,11 +229,7 @@ fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
 
 pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let metrics = view.style().metrics;
-    let mut list = div()
-        .flex()
-        .flex_col()
-        .gap(view.layout_metrics.scaled(6.0))
-        .w_full();
+    let mut list = v_flex().gap(view.layout_metrics.scaled(6.0)).w_full();
     if view.snapshot.browser_sources.is_empty() {
         return list
             .child(view.readable_note(
@@ -280,10 +267,8 @@ pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> An
             ));
         }
         list = list.child(
-            div()
-                .flex()
+            h_flex()
                 .flex_wrap()
-                .items_center()
                 .justify_between()
                 .gap(view.layout_metrics.scaled(8.0))
                 .child(div().text_size(metrics.font_body()).child(source.clone()))

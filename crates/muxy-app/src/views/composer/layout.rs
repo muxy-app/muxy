@@ -6,6 +6,7 @@ use gpui::{
     Styled, Window, div, px,
 };
 use muxy_app_core::settings::{ComposerPosition, ComposerPresentation};
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
@@ -92,7 +93,7 @@ impl Composer {
         if !enabled {
             color = theme.fg_dim;
         }
-        div()
+        h_flex()
             .id(id)
             .group(id)
             .debug_selector(move || id.into())
@@ -100,9 +101,7 @@ impl Composer {
             .accessibility_id(id)
             .aria_label(translate(label))
             .aria_disabled(!enabled)
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(box_size)
             .when(id == "composer-more", |button| button.w(m.control_small()))
@@ -251,10 +250,8 @@ impl Composer {
 
     fn metadata(&self, cx: &mut Context<Self>) -> AnyElement {
         let m = self.metrics;
-        div()
-            .flex()
+        h_flex()
             .flex_none()
-            .items_center()
             .gap(m.spacing3())
             .h(m.scaled(22.0))
             .child(
@@ -319,12 +316,10 @@ impl Composer {
 
     fn enhancing_status(&self) -> AnyElement {
         let m = self.metrics;
-        div()
+        h_flex()
             .id("composer-enhancing-status")
             .debug_selector(|| "composer-enhancing-status".into())
-            .flex()
             .flex_none()
-            .items_center()
             .gap(m.spacing3())
             .px(m.spacing4())
             .py(m.spacing3())
@@ -355,10 +350,8 @@ impl Composer {
             theme: &self.theme,
             metrics: &self.metrics,
         };
-        div()
-            .flex()
+        h_flex()
             .flex_none()
-            .items_center()
             .justify_end()
             .gap(m.spacing3())
             .child(controls::button(
@@ -394,11 +387,9 @@ impl Composer {
         let (key, preview) = self.enhanced_preview.as_ref()?;
         let discard_key = key.clone();
         Some(
-            div()
+            v_flex()
                 .id("composer-enhance-preview")
                 .debug_selector(|| "composer-enhance-preview".into())
-                .flex()
-                .flex_col()
                 .flex_shrink(1.)
                 .min_h_0()
                 .overflow_hidden()
@@ -409,10 +400,8 @@ impl Composer {
                 .border_1()
                 .border_color(self.theme.accent.opacity(0.45))
                 .child(
-                    div()
-                        .flex()
+                    h_flex()
                         .flex_none()
-                        .items_center()
                         .gap(m.spacing2())
                         .child(IconGlyph::new(
                             Icon::Sparkles,
@@ -462,11 +451,9 @@ impl Composer {
         let m = self.metrics;
         Some(
             accessibility::announced(
-                div()
+                h_flex()
                     .id("composer-error")
-                    .flex()
                     .flex_none()
-                    .items_center()
                     .gap(m.spacing4())
                     .h(m.scaled(26.0))
                     .px(m.spacing1())
@@ -501,11 +488,9 @@ impl Composer {
 
     fn attachments(&self, cx: &mut Context<Self>) -> AnyElement {
         let m = self.metrics;
-        let mut row = div()
+        let mut row = h_flex()
             .id("composer-attachments")
-            .flex()
             .flex_none()
-            .items_center()
             .gap(m.spacing3())
             .h(m.scaled(28.0))
             .px(m.spacing1())
@@ -518,10 +503,8 @@ impl Composer {
                 .into_owned();
             let remove = tr!("Remove %@", name.as_str());
             row = row.child(
-                div()
-                    .flex()
+                h_flex()
                     .flex_none()
-                    .items_center()
                     .gap(m.spacing2())
                     .px(m.spacing4())
                     .py(m.spacing2())
@@ -553,10 +536,8 @@ impl Composer {
     fn toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let m = self.metrics;
         let enabled = !self.sending;
-        div()
-            .flex()
+        h_flex()
             .flex_none()
-            .items_center()
             .gap(m.spacing2())
             .pt(m.spacing4())
             .child(self.glyph_button(
@@ -609,16 +590,14 @@ impl Composer {
             )
             .child(div().flex_1().min_w(m.spacing4()))
             .child(
-                div()
+                h_flex()
                     .id("composer-send")
                     .debug_selector(|| "composer-send".into())
                     .role(Role::Button)
                     .accessibility_id("composer-send")
                     .aria_label(tr!("Send"))
                     .aria_disabled(!enabled)
-                    .flex()
                     .flex_none()
-                    .items_center()
                     .justify_center()
                     .size(m.control_large())
                     .rounded(m.radius_xl())
@@ -638,12 +617,10 @@ impl Composer {
 
     fn body(&self, cx: &mut Context<Self>) -> AnyElement {
         let m = self.metrics;
-        div()
+        v_flex()
             .id("composer-body")
             .debug_selector(|| "composer-body".into())
             .key_context("Composer")
-            .flex()
-            .flex_col()
             .size_full()
             .min_w_0()
             .min_h_0()
@@ -665,17 +642,13 @@ impl Composer {
                 |body| body.child(self.metadata(cx)),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .flex_1()
                     .min_h_0()
                     .child(
-                        div()
+                        v_flex()
                             .id("composer-editor")
                             .debug_selector(|| "composer-editor".into())
-                            .flex()
-                            .flex_col()
                             .flex_1()
                             .min_w_0()
                             .min_h(m.scaled(48.0))
@@ -684,9 +657,7 @@ impl Composer {
                             .child(self.input.clone()),
                     )
                     .children(self.enhancement_preview(cx).map(|preview| {
-                        div()
-                            .flex()
-                            .flex_col()
+                        v_flex()
                             .flex_shrink(1.)
                             .min_h_0()
                             .pt(m.spacing2())
@@ -759,12 +730,10 @@ impl Composer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let m = self.metrics;
-        div()
+        v_flex()
             .id("floating-composer-card")
             .debug_selector(|| "floating-composer-card".into())
             .relative()
-            .flex()
-            .flex_col()
             .w(dimensions.width)
             .h(dimensions.height)
             .rounded(m.scaled(18.0))

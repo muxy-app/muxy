@@ -2,6 +2,7 @@ use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
     Styled, div,
 };
+use muxy_ui::components::h_flex;
 use muxy_ui::controls;
 
 use super::{SettingsEvent, SettingsView};
@@ -151,11 +152,9 @@ impl SettingsView {
                 view.finish_slider(cx);
             }),
         );
-        div()
+        h_flex()
             .debug_selector(move || format!("settings-slider-row-{id}"))
-            .flex()
             .flex_none()
-            .items_center()
             .gap(self.layout_metrics.scaled(8.0))
             .child(control)
             .child(beside)

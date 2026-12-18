@@ -9,6 +9,7 @@ use muxy_app_core::settings::QuickTerminalSettings;
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
 use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
 use muxy_ui::task::then;
 use muxy_ui::tr;
@@ -141,9 +142,7 @@ pub(super) fn shortcut(
         .shortcut
         .key_combo()
         .map(muxy_core::quick_terminal::keys::KeyCombo::display);
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(view.layout_metrics.scaled(8.0))
         .child(buttons)
         .children(label.map(|label| {
@@ -170,14 +169,10 @@ pub(super) fn size(view: &SettingsView, _: &Setting, cx: &mut Context<SettingsVi
         ("quick-width", tr!("Width"), settings.width, &WIDTH),
         ("quick-height", tr!("Height"), settings.height, &HEIGHT),
     ];
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(view.layout_metrics.scaled(8.0))
         .children(sizes.into_iter().map(|(id, label, value, range)| {
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(view.layout_metrics.scaled(8.0))
                 .child(div().w(view.layout_metrics.scaled(60.0)).child(label))
                 .child(view.slider(
@@ -219,9 +214,7 @@ pub(super) fn blur(
     );
     next.transparency = 18;
     next.blur = 70;
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(view.layout_metrics.scaled(8.0))
         .child(slider)
         .child(controls::button(

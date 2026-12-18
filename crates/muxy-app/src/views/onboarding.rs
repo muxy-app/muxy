@@ -10,7 +10,7 @@ use gpui::{
     Window, div, ease_out_quint, hsla, px,
 };
 use muxy_ui::accessibility;
-use muxy_ui::components::ButtonInteraction;
+use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{NextControl, PreviousControl};
 use muxy_ui::theme::Metrics;
@@ -196,9 +196,7 @@ fn column(step: Step, art_shown: bool, model: &AppModel, cx: &mut Context<AppMod
         )
         .into_any_element()
     };
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .flex_1()
         .min_w(px(0.0))
         .h_full()
@@ -279,20 +277,16 @@ fn footer(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     } else {
         controls::Button::primary(&next_label)
     };
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_between()
         .gap(m.spacing4())
         .px(m.spacing9())
         .py(m.spacing7())
         .child(dots(step, model, cx))
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .gap(m.spacing3())
                 .when_some(step.previous(), |row, _| {
                     row.child(div().debug_selector(|| "onboarding-back".into()).child(
@@ -330,14 +324,12 @@ fn install_is_the_next_move(step: Step, model: &AppModel) -> bool {
 fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     let m = model.metrics;
     let theme = &model.theme;
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing1())
         .children(Step::ALL.into_iter().map(|target| {
             let current = target == step;
-            div()
+            h_flex()
                 .id(("onboarding-dot", target.index()))
                 .debug_selector(move || format!("onboarding-dot-{}", target.index()))
                 .accessibility_id(format!("onboarding-dot-{}", target.index()))
@@ -347,8 +339,6 @@ fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                     target.index() + 1,
                     Step::ALL.len()
                 ))
-                .flex()
-                .items_center()
                 .justify_center()
                 .size(m.scaled(14.0))
                 .rounded_full()

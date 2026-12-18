@@ -1,3 +1,4 @@
+use muxy_ui::components::v_flex;
 use std::fmt::Write as _;
 
 #[cfg(test)]
@@ -228,33 +229,30 @@ pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>
         theme: &model.theme,
         metrics: &model.metrics,
     };
-    let mut content =
-        div()
-            .flex()
-            .flex_col()
-            .gap(model.metrics.spacing3())
-            .child(controls::segmented(
-                style,
-                "worktree-location",
-                &tr!("Location"),
-                &[
-                    Choice::new("default", tr!("Default")),
-                    Choice::new("template", tr!("Template")),
-                    Choice::new("folder", tr!("Folder")),
-                ],
-                form.location_mode,
-                cx.listener(|model, value: &gpui::SharedString, _, cx| {
-                    if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                        form.location_mode = match value.as_ref() {
-                            "template" => "template",
-                            "folder" => "folder",
-                            _ => "default",
-                        };
-                        form.error = None;
-                    }
-                    cx.notify();
-                }),
-            ));
+    let mut content = v_flex()
+        .gap(model.metrics.spacing3())
+        .child(controls::segmented(
+            style,
+            "worktree-location",
+            &tr!("Location"),
+            &[
+                Choice::new("default", tr!("Default")),
+                Choice::new("template", tr!("Template")),
+                Choice::new("folder", tr!("Folder")),
+            ],
+            form.location_mode,
+            cx.listener(|model, value: &gpui::SharedString, _, cx| {
+                if let Some(Overlay::GitForm(form)) = &mut model.overlay {
+                    form.location_mode = match value.as_ref() {
+                        "template" => "template",
+                        "folder" => "folder",
+                        _ => "default",
+                    };
+                    form.error = None;
+                }
+                cx.notify();
+            }),
+        ));
     match form.location_mode {
         "template" => {
             content = content.child(controls::text_field(
@@ -339,9 +337,7 @@ pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -
         theme: &model.theme,
         metrics: &model.metrics,
     };
-    let mut content = div()
-        .flex()
-        .flex_col()
+    let mut content = v_flex()
         .gap(model.metrics.spacing3())
         .text_size(model.metrics.font_footnote());
     if let Some(error) = &form.hooks_error {

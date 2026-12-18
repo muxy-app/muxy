@@ -1,6 +1,7 @@
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
 };
+use muxy_ui::components::v_flex;
 use muxy_ui::{controls, tr};
 
 use super::{SettingsEvent, SettingsView, Snapshot};
@@ -72,9 +73,7 @@ pub(super) fn prompt(
         }),
     )
     .debug_selector(move || format!("{id}-restore"));
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .items_end()
         .gap(view.metrics.spacing3())
         .child(

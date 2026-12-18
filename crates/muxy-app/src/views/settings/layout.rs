@@ -4,7 +4,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, list, px,
 };
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::{controls, navigation, tr};
@@ -159,7 +159,7 @@ impl SettingsView {
     }
 
     pub(super) fn navigation(&self, _: &Window, cx: &mut Context<Self>) -> AnyElement {
-        div()
+        v_flex()
             .debug_selector(|| "settings-navigation".into())
             .flex_none()
             .map(|nav| {
@@ -171,8 +171,6 @@ impl SettingsView {
                         .border_r_1()
                 }
             })
-            .flex()
-            .flex_col()
             .bg(self.theme.sunken())
             .border_color(self.theme.border)
             .child(
@@ -181,9 +179,7 @@ impl SettingsView {
                     .flex_none(),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .min_h(px(0.0))
                     .flex_1()
                     .px(self.layout_metrics.spacing6())
@@ -240,11 +236,9 @@ impl SettingsView {
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AskAgent)),
         );
         if !self.results.editable {
-            return div()
+            return h_flex()
                 .h(self.layout_metrics.scaled(56.0))
                 .flex_none()
-                .flex()
-                .items_center()
                 .justify_end()
                 .gap(self.layout_metrics.spacing4())
                 .child(agent)
@@ -274,10 +268,8 @@ impl SettingsView {
                     }),
             )
             .child(
-                div()
-                    .flex()
+                h_flex()
                     .flex_none()
-                    .items_center()
                     .gap(self.layout_metrics.spacing4())
                     .child(agent)
                     .child(tour)
@@ -325,10 +317,8 @@ impl SettingsView {
         error: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        div()
+        h_flex()
             .debug_selector(move || format!("settings-{id}-error"))
-            .flex()
-            .items_center()
             .gap(self.layout_metrics.spacing4())
             .child(accessibility::announced(
                 self.note(error, true)
@@ -339,15 +329,13 @@ impl SettingsView {
                 true,
             ))
             .child(
-                div()
+                h_flex()
                     .id(SharedString::from(format!("settings-dismiss-{id}-error")))
                     .role(Role::Button)
                     .accessibility_id(format!("settings-dismiss-{id}-error"))
                     .aria_label(tr!("Dismiss"))
                     .debug_selector(move || format!("settings-dismiss-{id}-error"))
-                    .flex()
                     .flex_none()
-                    .items_center()
                     .justify_center()
                     .size(self.metrics.control_small())
                     .rounded(self.metrics.radius_sm())
@@ -393,14 +381,12 @@ impl SettingsView {
                 .into_any_element();
         }
         let view = cx.entity();
-        div()
+        v_flex()
             .relative()
             .w_full()
             .min_w(px(0.0))
             .min_h(px(0.0))
             .h_full()
-            .flex()
-            .flex_col()
             .px(inset)
             .child(self.header(cx))
             .children(

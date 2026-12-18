@@ -9,6 +9,7 @@ use gpui::{
     div, px, size,
 };
 use muxy_app_core::ProjectId;
+use muxy_ui::components::h_flex;
 use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
@@ -222,7 +223,7 @@ fn icon_button(
     let name = entry.name;
     let active = selected.and_then(Icon::from_project) == Some(icon);
     let id = SharedString::from(format!("project-symbol-{name}"));
-    div()
+    h_flex()
         .id(id.clone())
         .role(Role::Button)
         .accessibility_id(id)
@@ -231,8 +232,6 @@ fn icon_button(
         .debug_selector(move || format!("project-symbol-{name}"))
         .size(m.control_large())
         .flex_none()
-        .flex()
-        .items_center()
         .justify_center()
         .rounded(m.radius_sm())
         .cursor_pointer()

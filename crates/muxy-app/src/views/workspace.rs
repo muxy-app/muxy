@@ -7,7 +7,7 @@ use gpui::{
 };
 use muxy_app_core::settings::Keymap;
 use muxy_ui::accessibility;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -521,16 +521,12 @@ impl AppModel {
                 body.child(self.cached_sidebar())
             })
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .flex_1()
                     .min_w(px(0.0))
                     .min_h(px(0.0))
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
+                        v_flex()
                             .flex_none()
                             .bg(theme.bg)
                             .map(|column| {
@@ -681,11 +677,9 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
             )],
         ),
     };
-    div()
+    v_flex()
         .bg(theme.bg)
         .size_full()
-        .flex()
-        .flex_col()
         .items_center()
         .justify_center()
         .gap(m.spacing7())
@@ -705,13 +699,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                 .child(accessibility::label("empty-detail", detail)),
         )
         .when(!actions.is_empty(), |view| {
-            view.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(m.spacing4())
-                    .children(actions),
-            )
+            view.child(h_flex().gap(m.spacing4()).children(actions))
         })
         .into_any_element()
 }
@@ -726,14 +714,12 @@ fn empty_button(
 ) -> gpui::AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
-    let button = div()
+    let button = h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(label.clone())
         .debug_selector(move || id.into())
-        .flex()
-        .items_center()
         .gap(m.spacing4())
         .px(m.spacing6())
         .py(m.spacing3())

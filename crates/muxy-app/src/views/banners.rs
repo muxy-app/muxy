@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
-use muxy_ui::components::{ButtonInteraction, IconGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -18,14 +18,12 @@ pub(crate) fn render(
     }
     let m = model.metrics;
     Some(
-        div()
+        v_flex()
             .absolute()
             .top(m.scaled(40.0))
             .left_0()
             .right_0()
             .px(m.spacing7())
-            .flex()
-            .flex_col()
             .items_center()
             .gap(m.spacing3())
             .children(
@@ -52,15 +50,13 @@ fn problem(
 ) -> AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
-    let close = div()
+    let close = h_flex()
         .id("dismiss-workspace-toast")
         .role(Role::Button)
         .accessibility_id("dismiss-workspace-toast")
         .aria_label(tr!("Dismiss"))
         .debug_selector(|| "dismiss-workspace-toast".into())
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(m.control_small())
         .rounded(m.radius_sm())

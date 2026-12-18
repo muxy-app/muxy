@@ -1,8 +1,8 @@
+use muxy_ui::components::h_flex;
 use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, Modifiers, ParentElement, Pixels, Styled, Task,
-    div,
 };
 use muxy_app_core::settings::Keymap;
 use muxy_core::shortcuts::ShortcutId;
@@ -119,10 +119,8 @@ impl AppModel {
 
 pub(super) fn badge(label: String, size: Pixels, model: &AppModel) -> AnyElement {
     let scale = if label.chars().count() > 1 { 0.4 } else { 0.7 };
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(size)
         .rounded(size * 0.25)

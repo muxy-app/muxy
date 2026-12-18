@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use crate::model::AppModel;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
 
@@ -96,9 +96,7 @@ pub(super) fn chip_body(
     theme: &Theme,
     metrics: Metrics,
 ) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(metrics.spacing3())
         .max_w(px(WIDTH))
         .h(metrics.control_large())
@@ -110,7 +108,7 @@ pub(super) fn chip_body(
         .shadow(muxy_ui::theme::Elevation::Elevated.shadow(theme.bg))
         .text_color(theme.fg)
         .text_size(metrics.font_body())
-        .child(div().flex().flex_none().items_center().child(glyph))
+        .child(h_flex().flex_none().child(glyph))
         .child(
             div()
                 .min_w(px(0.0))

@@ -3,6 +3,7 @@ pub(crate) mod input;
 pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popover;
+use muxy_ui::components::v_flex;
 use muxy_ui::icon::Icon;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -771,9 +772,7 @@ pub(crate) fn placeholder(
     theme: &Theme,
     metrics: Metrics,
 ) -> gpui::AnyElement {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .size_full()
         .items_center()
         .justify_center()

@@ -12,7 +12,7 @@ use gpui::{
 };
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::accessibility;
-use muxy_ui::components::{IconButton, IconGlyph};
+use muxy_ui::components::{IconButton, IconGlyph, h_flex, v_flex};
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::{
@@ -322,10 +322,8 @@ pub(crate) fn floating(
             let _ = press_owner.update(cx, |model, cx| model.raise_floating(&press_id, cx));
         })
         .child(
-            div()
+            v_flex()
                 .debug_selector(|| "agent-sessions-panel".into())
-                .flex()
-                .flex_col()
                 .size_full()
                 .min_h_0()
                 .rounded(model.metrics.radius_xl())
@@ -346,10 +344,8 @@ fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         .input
         .as_ref()
         .is_some_and(|input| !input.read(cx).text().is_empty());
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .h(m.control_large())
         .pl(m.spacing4())
         .pr(m.spacing2())
@@ -388,7 +384,7 @@ fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
 }
 
 fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<Div> {
-    div()
+    v_flex()
         .id("agent-sessions")
         .role(Role::Group)
         .accessibility_id("agent-sessions")
@@ -415,8 +411,6 @@ fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<Div> {
                 cx.notify();
             }
         }))
-        .flex()
-        .flex_col()
         .flex_1()
         .min_h_0()
         .min_w_0()
@@ -447,9 +441,7 @@ fn notices(model: &AppModel) -> Option<Div> {
         )
         .collect();
     (!messages.is_empty()).then(|| {
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .flex_none()
             .gap(m.spacing1())
             .px(m.spacing4())
@@ -490,10 +482,8 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     } else {
         (tr!("No matching sessions"), true)
     };
-    div()
+    v_flex()
         .size_full()
-        .flex()
-        .flex_col()
         .items_center()
         .justify_center()
         .p(m.spacing6())

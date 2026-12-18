@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{Context, ObjectFit, ParentElement, Pixels, RenderImage, Styled, StyledImage, div, img};
+use gpui::{Context, ObjectFit, ParentElement, Pixels, RenderImage, Styled, StyledImage, img};
 use muxy_app_core::extensions::Extension;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::task::then;
 
 use super::ExtensionsView;
@@ -175,10 +175,8 @@ impl ExtensionsView {
         cx: &Context<Self>,
     ) -> gpui::Div {
         let radius = side * 0.22;
-        let tile = div()
-            .flex()
+        let tile = h_flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(side)
             .rounded(radius);
@@ -213,10 +211,8 @@ impl ExtensionsView {
             Some(image) => {
                 rounding(img(image).size_full().object_fit(ObjectFit::Cover)).into_any_element()
             }
-            None => div()
+            None => h_flex()
                 .size_full()
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(IconGlyph::new(
                     Icon::Image,

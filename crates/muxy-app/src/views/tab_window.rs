@@ -6,6 +6,7 @@ use gpui::{
 };
 use muxy_app_core::{Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -200,18 +201,14 @@ fn titlebar(
     .items_center()
     .pl(leading)
     .child(title(tab, model, cx));
-    let bar = div()
+    let bar = h_flex()
         .debug_selector(|| "tab-window-titlebar".into())
-        .flex()
         .flex_none()
-        .items_center()
         .h(m.title_bar_height())
         .child(drag)
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .gap(m.spacing2())
                 .px(m.spacing3())
                 .child(button(
@@ -254,13 +251,11 @@ fn window_controls(
             cx.listener(move |model, _, _, cx| model.close_tab_window(id, cx)),
         )?;
         Some(
-            div()
+            h_flex()
                 .absolute()
                 .top_0()
                 .right_0()
                 .h(model.metrics.title_bar_height())
-                .flex()
-                .items_center()
                 .child(controls)
                 .into_any_element(),
         )
@@ -283,9 +278,7 @@ pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyE
         .as_ref()
         .and_then(|color| muxy_ui::theme::parse_hex(color.as_str()))
         .map(gpui::Hsla::from);
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing3())
         .min_w(px(0.0))
         .when_some(color, |row, color| {
@@ -327,13 +320,11 @@ pub(crate) fn button(
     let m = model.metrics;
     let hover = model.theme.fg.opacity(0.08);
     titlebar::with_tooltip(
-        div()
+        h_flex()
             .id(id)
             .debug_selector(move || id.into())
             .role(Role::Button)
             .aria_label(label.clone())
-            .flex()
-            .items_center()
             .justify_center()
             .size(m.control_medium())
             .rounded(m.radius_md())

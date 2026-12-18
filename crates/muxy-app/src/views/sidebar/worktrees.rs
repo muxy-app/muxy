@@ -4,6 +4,7 @@ use gpui::{
     MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 use muxy_app_core::{Project, ProjectId, ProjectStatus};
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::{
     accessibility::OnPress,
     components::{IconButton, IconGlyph},
@@ -149,18 +150,13 @@ pub(super) fn group(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let mut group = div()
-        .flex()
-        .flex_col()
-        .child(super::project_row(project, index, shortcut, model, cx));
+    let mut group = v_flex().child(super::project_row(project, index, shortcut, model, cx));
     if model.appearance.sidebar_expanded
         && model.expanded_worktrees.contains(&project.id)
         && model.has_worktrees(project)
         && project.status() == ProjectStatus::Available
     {
-        let mut worktrees = div()
-            .flex()
-            .flex_col()
+        let mut worktrees = v_flex()
             .gap(model.metrics.scaled(1.0))
             .pt(model.metrics.spacing1())
             .pb(model.metrics.spacing2())
@@ -193,7 +189,7 @@ fn row(
     let missing = project.status() == ProjectStatus::Missing;
     let unavailable = missing || model.worktree_removing(id);
     let activity = super::super::tab_activity::worktree_status(id, model);
-    div()
+    h_flex()
         .id(SharedString::from(format!("worktree-{id}")))
         .role(Role::TreeItem)
         .accessibility_id(format!("worktree-row-{}", project.name))
@@ -214,8 +210,6 @@ fn row(
                 crate::views::move_drag::ZoneKind::Project(id),
             ))
         })
-        .flex()
-        .items_center()
         .gap(m.spacing3())
         .px(m.spacing2())
         .h(super::row_height(model))
@@ -268,11 +262,9 @@ fn row(
             },
         ))
         .child(
-            div()
+            h_flex()
                 .flex_none()
                 .w(super::tile_size(model))
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(super::super::tab_activity::status_glyph(
                     format!("worktree-activity-{id}"),
@@ -282,11 +274,9 @@ fn row(
                 )),
         )
         .child(
-            div()
+            h_flex()
                 .flex_1()
                 .min_w(px(0.0))
-                .flex()
-                .items_center()
                 .gap(m.spacing2())
                 .child(div().min_w(px(0.0)).truncate().child(project.name.clone()))
                 .when(primary, |label| {
@@ -323,7 +313,7 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
     let key = format!("worktree-creating-{parent}-{index}");
     let selector = key.clone();
     let creating = super::super::tab_activity::Status::Busy(super::super::tab_activity::CREATING);
-    div()
+    h_flex()
         .id(SharedString::from(key.clone()))
         .role(Role::TreeItem)
         .accessibility_id(format!("worktree-creating-{name}"))
@@ -335,19 +325,15 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
             StatefulInteractiveElement::aria_description,
         )
         .debug_selector(move || selector.clone())
-        .flex()
-        .items_center()
         .gap(m.spacing3())
         .px(m.spacing2())
         .h(super::row_height(model))
         .text_size(m.font_body())
         .text_color(model.theme.fg_muted)
         .child(
-            div()
+            h_flex()
                 .flex_none()
                 .w(super::tile_size(model))
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(super::super::tab_activity::status_glyph(
                     key,
@@ -375,15 +361,13 @@ pub(crate) fn new_worktree(
     let theme = &model.theme;
     let group = SharedString::from(format!("new-worktree-{id}"));
     let name = model.state.project(id).map_or("", |project| &project.name);
-    div()
+    h_flex()
         .id(SharedString::from(format!("new-worktree-{id}")))
         .role(Role::Button)
         .accessibility_id(format!("new-worktree-{name}"))
         .aria_label(tr!("New Worktree"))
         .debug_selector(move || format!("new-worktree-{id}"))
         .group(group.clone())
-        .flex()
-        .items_center()
         .gap(m.spacing3())
         .px(m.spacing2())
         .h(super::row_height(model))
@@ -398,11 +382,9 @@ pub(crate) fn new_worktree(
             model.focus_git_form(window, cx);
         }))
         .child(
-            div()
+            h_flex()
                 .w(super::tile_size(model))
                 .flex_none()
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(
                     IconGlyph::new(Icon::Plus, m.font_caption(), theme.fg)

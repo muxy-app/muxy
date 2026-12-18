@@ -11,7 +11,7 @@ use gpui::{
     WindowId, canvas, div, point, px, size,
 };
 use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -1064,7 +1064,7 @@ fn chip(
                 .inset_0(),
             )
         });
-    let placed = div().absolute().flex().flex_col();
+    let placed = v_flex().absolute();
     let placed = match across {
         Side::Start(left) => placed.left(left),
         Side::End(right) => placed.items_end().right(right),

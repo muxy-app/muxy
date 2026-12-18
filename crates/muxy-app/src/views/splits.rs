@@ -1,6 +1,7 @@
 pub(crate) mod drag;
 mod header;
 
+use muxy_ui::components::v_flex;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -253,10 +254,8 @@ fn group_element(
 ) -> Option<AnyElement> {
     let tab = model.tab(group.selected())?;
     Some(
-        div()
+        v_flex()
             .debug_selector(move || format!("tab-group-{}", group.id()))
-            .flex()
-            .flex_col()
             .size_full()
             .min_w(px(0.0))
             .min_h(px(0.0))
@@ -535,7 +534,7 @@ fn pane_element(
             },
         )
     });
-    div()
+    v_flex()
         .id(group.clone())
         .debug_selector(move || format!("pane-{id}"))
         .group(group.clone())
@@ -546,8 +545,6 @@ fn pane_element(
             StatefulInteractiveElement::aria_description,
         )
         .relative()
-        .flex()
-        .flex_col()
         .size_full()
         .min_w(px(0.0))
         .min_h(px(0.0))
@@ -681,12 +678,10 @@ fn offline_notice(
     } else {
         tr!("%@ is disconnected", &name)
     };
-    div()
+    v_flex()
         .debug_selector(move || format!("pane-offline-{id}"))
         .absolute()
         .inset_0()
-        .flex()
-        .flex_col()
         .items_center()
         .justify_center()
         .gap(m.spacing4())

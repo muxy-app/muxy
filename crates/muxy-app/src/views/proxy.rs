@@ -6,7 +6,7 @@ use gpui::{
 };
 use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
 use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::form::{NextControl, PreviousControl, labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
@@ -66,7 +66,7 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
     let theme = &model.theme;
     let anchor = model.proxy.anchor.clone();
     let global = model.proxy.global();
-    div()
+    h_flex()
         .id("proxy-status")
         .role(Role::Button)
         .accessibility_id("proxy-status")
@@ -78,9 +78,7 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
         .aria_expanded(matches!(model.overlay, Some(Overlay::Proxy(_))))
         .debug_selector(|| "proxy-status".into())
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .h_full()
         .gap(m.scaled(5.0))
         .pl(m.spacing4())

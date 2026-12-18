@@ -8,7 +8,7 @@ use gpui::{
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph};
+use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
@@ -242,9 +242,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let error = install_error(server);
     let hint = install_note(server, model);
     let name = server.entry.name.clone();
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .child(
             muxy_ui::popover::row(theme, m, group.clone(), true, false)
                 .group(group.clone())
@@ -271,11 +269,9 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                         .child(server.entry.name.clone()),
                 )
                 .child(
-                    div()
+                    h_flex()
                         .relative()
-                        .flex()
                         .flex_none()
-                        .items_center()
                         .justify_end()
                         .min_w(m.control_small())
                         .child(
@@ -332,14 +328,12 @@ fn edit_button(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let theme = &model.theme;
-    div()
+    h_flex()
         .debug_selector(move || format!("remote-server-edit-{id}"))
         .absolute()
         .top_0()
         .right_0()
         .h_full()
-        .flex()
-        .items_center()
         .opacity(0.0)
         .group_hover(group, |style| style.opacity(1.0))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -485,13 +479,11 @@ pub(crate) fn list(
         })
         .when(!rows.is_empty(), |list| {
             list.child(
-                div()
+                v_flex()
                     .id("remote-servers-rows")
                     .role(Role::Tree)
                     .aria_label(tr!("Servers"))
-                    .flex()
                     .flex_none()
-                    .flex_col()
                     .gap(m.scaled(muxy_ui::popover::ROW_GAP))
                     .children(rows),
             )
@@ -1261,9 +1253,7 @@ fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppMo
         metrics: &m,
     };
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(m.scaled(14.0))
         .child(labeled_toggle(
             style,
@@ -1294,9 +1284,7 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
     let theme = &model.theme;
     let style = Style { theme, metrics: &m };
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(m.scaled(14.0))
         .child(
             div()
@@ -1371,9 +1359,7 @@ fn form_actions(
         theme: &model.theme,
         metrics: &m,
     };
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing3())
         .pt(m.spacing3())
         .child(
