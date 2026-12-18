@@ -4,7 +4,7 @@ use gpui::{
     Stateful, StatefulInteractiveElement, Styled, Window,
 };
 
-use crate::components::{ButtonInteraction, IconGlyph};
+use crate::components::{ButtonInteraction, IconGlyph, h_flex};
 use crate::controls::Style;
 use crate::icon::Icon;
 
@@ -17,15 +17,13 @@ pub fn item(
 ) -> Stateful<Div> {
     let Style { theme, metrics } = style;
     let id = id.into();
-    gpui::div()
+    h_flex()
         .id(id.clone())
         .role(Role::Tab)
         .accessibility_id(id)
         .aria_label(name)
         .aria_selected(selected)
         .button_interaction(on_click)
-        .flex()
-        .items_center()
         .gap(metrics.spacing6())
         .px(metrics.spacing5())
         .h(metrics.control_large())
@@ -65,10 +63,8 @@ pub fn disclosure(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let Style { theme, metrics } = style;
-    gpui::div()
+    h_flex()
         .id(id)
-        .flex()
-        .items_center()
         .h_full()
         .child(IconGlyph::new(
             if expanded {

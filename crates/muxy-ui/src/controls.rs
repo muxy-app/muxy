@@ -1,4 +1,4 @@
-use crate::components::{ButtonInteraction, IconGlyph};
+use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::picker::Picker;
 use crate::text_input::TextInput;
@@ -75,7 +75,7 @@ pub fn toggle(
             theme.fg_muted
         });
 
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-toggle-{id}")))
         .role(Role::Switch)
         .accessibility_id(format!("settings-toggle-{id}"))
@@ -85,9 +85,7 @@ pub fn toggle(
             let selector = format!("settings-toggle-{id}");
             move || selector.clone()
         })
-        .flex()
         .flex_row()
-        .items_center()
         .flex_none()
         .w(metrics.scaled(28.0))
         .h(metrics.scaled(16.0))
@@ -117,7 +115,7 @@ pub fn checkbox(
 ) -> AnyElement {
     let Style { theme, metrics } = style;
     let on = checked || mixed;
-    div()
+    h_flex()
         .id(SharedString::from(format!("checkbox-{id}")))
         .role(Role::CheckBox)
         .accessibility_id(format!("checkbox-{id}"))
@@ -131,9 +129,7 @@ pub fn checkbox(
             let selector = format!("checkbox-{id}");
             move || selector.clone()
         })
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(metrics.scaled(16.0))
         .rounded(metrics.radius_sm())
@@ -243,15 +239,13 @@ pub fn button(
         ButtonKind::Secondary => (theme.surface, theme.border, theme.fg, theme.accent),
         ButtonKind::Danger => (theme.surface, theme.border, theme.danger, theme.danger),
     };
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-button-{id}")))
         .role(Role::Button)
         .accessibility_id(format!("settings-button-{id}"))
         .aria_label(button.name.unwrap_or(button.label).to_owned())
         .aria_disabled(!button.enabled)
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .gap(metrics.spacing3())
         .min_w(px(0.0))
@@ -315,19 +309,15 @@ pub fn picker(
     );
 
     let Some(popover) = popover else {
-        return div()
+        return v_flex()
             .relative()
-            .flex()
-            .flex_col()
             .flex_none()
             .child(field)
             .into_any_element();
     };
 
-    div()
+    v_flex()
         .relative()
-        .flex()
-        .flex_col()
         .flex_none()
         .child(field)
         .child(
@@ -415,15 +405,13 @@ pub fn segmented(
 ) -> AnyElement {
     let Style { theme, metrics } = style;
     let handler = Rc::new(on_select);
-    let mut group = div()
+    let mut group = h_flex()
         .id(SharedString::from(format!("settings-segmented-{id}")))
         .role(Role::RadioGroup)
         .accessibility_id(format!("settings-segmented-{id}"))
         .aria_label(name.to_owned())
-        .flex()
         .flex_row()
         .flex_none()
-        .items_center()
         .gap(px(1.0))
         .p(px(1.0))
         .rounded(metrics.radius_sm())
@@ -436,7 +424,7 @@ pub fn segmented(
         let handler = handler.clone();
         let value = SharedString::from(choice.value.clone());
         group = group.child(
-            div()
+            h_flex()
                 .id(SharedString::from(format!(
                     "settings-segment-{id}-{}",
                     choice.value
@@ -450,9 +438,7 @@ pub fn segmented(
                     let selector = format!("settings-segment-{id}-{}", choice.value);
                     move || selector.clone()
                 })
-                .flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .h(metrics.control_medium() - px(4.0))
                 .px(metrics.spacing4())
@@ -525,7 +511,7 @@ pub fn slider(
     let step = span * SLIDER_STEP;
     let (min, max) = range;
 
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-slider-{id}")))
         .role(Role::Slider)
         .accessibility_id(format!("settings-slider-{id}"))
@@ -540,9 +526,7 @@ pub fn slider(
             on_decrement(&(value - step).max(min), window, cx);
         })
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .w(width)
         .h(metrics.control_medium())
         .cursor_pointer()
@@ -627,10 +611,8 @@ pub fn text_area(
     content_height: Option<f32>,
 ) -> AnyElement {
     let Style { theme, metrics } = style;
-    div()
+    v_flex()
         .id(SharedString::from(format!("settings-area-{id}")))
-        .flex()
-        .flex_col()
         .min_h(px(0.0))
         .p(metrics.spacing4())
         .rounded(metrics.radius_sm())
@@ -656,15 +638,13 @@ pub fn text_field(
     width: Option<f32>,
 ) -> AnyElement {
     let Style { theme, metrics } = style;
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-field-{id}")))
         .debug_selector({
             let selector = format!("settings-field-{id}");
             move || selector.clone()
         })
-        .flex()
         .flex_row()
-        .items_center()
         .h(metrics.control_medium())
         .min_h(metrics.control_medium())
         .max_h(metrics.control_medium())
@@ -699,11 +679,9 @@ pub fn search_field(
     input: &Entity<TextInput>,
 ) -> gpui::Stateful<gpui::Div> {
     let Style { theme, metrics } = style;
-    div()
+    h_flex()
         .id(id)
-        .flex()
         .flex_none()
-        .items_center()
         .gap(metrics.spacing4())
         .h(metrics.control_large())
         .px(metrics.spacing4())

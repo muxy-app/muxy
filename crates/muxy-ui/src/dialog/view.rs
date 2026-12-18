@@ -1,3 +1,4 @@
+use crate::components::{h_flex, v_flex};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -159,10 +160,8 @@ impl Render for Dialog {
         let metrics = &self.request.metrics;
         let window_metrics = Metrics::of_window(window);
         let style = Style { theme, metrics };
-        let mut body = div()
+        let mut body = v_flex()
             .id("dialog-body")
-            .flex()
-            .flex_col()
             .gap(metrics.spacing5())
             .max_h(window_metrics.scaled(480.0))
             .min_h(px(0.0))
@@ -177,12 +176,10 @@ impl Render for Dialog {
             body = body.child(controls::text_field(style, "dialog-input", input, None));
         }
         if let Some(picker) = &self.request.choices.picker {
-            let mut choices = div()
+            let mut choices = v_flex()
                 .id("dialog-choices")
                 .role(Role::RadioGroup)
                 .aria_label(picker.label.clone())
-                .flex()
-                .flex_col()
                 .gap(metrics.spacing5())
                 .child(div().child(picker.label.clone()));
             for (index, label) in picker.items.iter().enumerate() {
@@ -221,9 +218,7 @@ impl Render for Dialog {
             let checked = checkbox.checked;
             let enabled = checkbox.enabled;
             body = body.child(
-                div()
-                    .flex()
-                    .items_center()
+                h_flex()
                     .gap(metrics.spacing4())
                     .when(!enabled, |row| row.opacity(0.5))
                     .child(
@@ -273,16 +268,14 @@ impl Render for Dialog {
                 },
             ));
         }
-        div()
+        h_flex()
             .size_full()
-            .flex()
-            .items_center()
             .justify_center()
             .bg(theme.backdrop)
             .occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                div()
+                v_flex()
                     .id("dialog-card")
                     .role(Role::Dialog)
                     .aria_label(self.title.clone())
@@ -292,8 +285,6 @@ impl Render for Dialog {
                     .max_w_full()
                     .max_h((window.viewport_size().height - px(16.0)).max(px(0.0)))
                     .p(metrics.spacing8())
-                    .flex()
-                    .flex_col()
                     .gap(metrics.spacing8())
                     .rounded(metrics.radius_lg())
                     .bg(theme.bg)

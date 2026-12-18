@@ -15,6 +15,14 @@ use gpui::{
     Styled, Window, div, px,
 };
 
+pub fn h_flex() -> gpui::Div {
+    div().flex().items_center()
+}
+
+pub fn v_flex() -> gpui::Div {
+    div().flex().flex_col()
+}
+
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 pub trait ButtonInteraction: Sized {
@@ -195,15 +203,13 @@ impl RenderOnce for IconButton {
             .accessibility_id
             .unwrap_or_else(|| SharedString::from(self.id.to_string()));
         let name = self.name;
-        let mut button = div()
+        let mut button = h_flex()
             .id(self.id)
             .role(Role::Button)
             .accessibility_id(accessibility_id)
             .aria_label(self.accessible_name.unwrap_or_else(|| name.clone()))
             .group(group.clone())
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(self.box_size)
             .cursor_pointer()
@@ -453,10 +459,8 @@ impl RenderOnce for TemplateGlyph {
             window.scale_factor(),
             cx,
         ) {
-            return div()
-                .flex()
+            return h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(self.size)
                 .child(gpui::img(glyph.image).w(glyph.width).h(glyph.height))

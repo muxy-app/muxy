@@ -1,3 +1,4 @@
+use crate::components::h_flex;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Div, FontWeight, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement,
@@ -38,11 +39,9 @@ pub fn toast(kind: ToastKind, message: &str, body: Option<&str>, theme: &Theme, 
         ToastKind::Error => (Icon::OctagonX, theme.danger),
     };
     let problem = kind != ToastKind::Success;
-    div()
+    h_flex()
         .debug_selector(|| "workspace-toast".into())
         .relative()
-        .flex()
-        .items_center()
         .when(body.is_some() || problem, Styled::items_start)
         .gap(m.spacing3())
         .max_w_full()

@@ -1,5 +1,5 @@
 use crate::accessibility::{self, OnPress};
-use crate::components::{ButtonInteraction, IconGlyph};
+use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::popover::{self, clamp_to_viewport as clamp};
 use crate::theme::{Metrics, Theme};
@@ -184,14 +184,7 @@ impl Popup<'_> {
             .aria_description(description.to_owned())
             .h(m.scaled(44.0))
             .child(IconGlyph::new(icon, m.icon_md(), self.theme.fg))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(m.spacing1())
-                    .child(label)
-                    .child(detail),
-            )
+            .child(v_flex().gap(m.spacing1()).child(label).child(detail))
             .child(div().flex_1().min_w(m.spacing6()))
             .when(marked, |row| {
                 row.child(
@@ -316,13 +309,7 @@ fn panel<C: Copy + 'static, H: Host<C>>(
         .h(bounds.size.height);
     for (index, (item, shortcut)) in items.iter().zip(shortcuts).enumerate() {
         if item.separator_before {
-            panel = panel.child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .flex_col()
-                    .child(popover::divider(theme, m)),
-            );
+            panel = panel.child(v_flex().flex_none().child(popover::divider(theme, m)));
         }
         panel = panel.child(item.render(
             level,
@@ -497,9 +484,7 @@ impl<C: Copy + 'static> Item<C> {
                 theme.fg_muted,
             )),
             Some(Trailing::Checkbox(checked)) => slot.child(
-                div()
-                    .flex()
-                    .items_center()
+                h_flex()
                     .justify_center()
                     .size(m.scaled(ICON))
                     .rounded(m.radius_sm())

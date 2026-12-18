@@ -1,4 +1,4 @@
-use crate::components::IconGlyph;
+use crate::components::{IconGlyph, h_flex, v_flex};
 use crate::drag::{Pointer, track_drag};
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
@@ -469,10 +469,8 @@ impl PanelChrome {
 impl RenderOnce for PanelChrome {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let cover = self.tooltip_cover.clone();
-        let mut title = div()
-            .flex()
+        let mut title = h_flex()
             .flex_row()
-            .items_center()
             .gap(self.metrics.spacing2())
             .min_w(px(0.0))
             .flex_grow(1.);
@@ -489,10 +487,8 @@ impl RenderOnce for PanelChrome {
                 .child(crate::accessibility::label("panel-title", self.title)),
         );
 
-        div()
-            .flex()
+        h_flex()
             .flex_row()
-            .items_center()
             .flex_none()
             .h(self.metrics.scaled(33.0))
             .pl(self.metrics.spacing4())
@@ -559,7 +555,7 @@ fn panel_action(
     let key_handler = handler;
     let focus_for_mouse = focus_handle.clone();
     let focused = focus_handle.is_focused(window);
-    div()
+    h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(accessibility_id)
@@ -567,9 +563,7 @@ fn panel_action(
         .when(selected, |button| button.aria_selected(true))
         .group(group)
         .debug_selector(move || selector.to_string())
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(metrics.control_medium())
         .rounded(metrics.radius_xl())
@@ -734,7 +728,7 @@ impl RenderOnce for PanelFrame {
             .children(self.grip);
         let resize_listener = panel_resize_listener(position, resize_state, self.on_resize);
 
-        let frame = div()
+        let frame = v_flex()
             .id(SharedString::from(format!(
                 "panel-frame-{}",
                 self.placement.id.as_str()
@@ -744,8 +738,6 @@ impl RenderOnce for PanelFrame {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .occlude()
             .relative()
-            .flex()
-            .flex_col()
             .flex_none()
             .min_w(px(0.0))
             .min_h(px(0.0))
@@ -753,9 +745,7 @@ impl RenderOnce for PanelFrame {
             .border_color(self.theme.border)
             .child(self.chrome)
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .flex_grow(1.)
                     .min_w(px(0.0))
                     .min_h(px(0.0))

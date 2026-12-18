@@ -1,3 +1,4 @@
+use crate::components::v_flex;
 use crate::theme::{Metrics, Theme};
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -408,7 +409,7 @@ impl RenderOnce for FloatingCard {
                     .collect::<Vec<_>>()
             });
         let selector = self.id.to_string();
-        div()
+        v_flex()
             .id(self.id)
             .debug_selector(move || selector.clone())
             .absolute()
@@ -416,8 +417,6 @@ impl RenderOnce for FloatingCard {
             .top(px(y * self.unit))
             .w(px(width * self.unit))
             .h(px(height * self.unit))
-            .flex()
-            .flex_col()
             .when(self.framed, |card| {
                 card.rounded(m.radius_xl())
                     .border_1()

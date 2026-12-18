@@ -1,3 +1,4 @@
+use crate::components::{h_flex, v_flex};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
@@ -40,9 +41,7 @@ pub fn advance_focus_within(
 
 pub fn labeled(style: Style, label: &str, control: AnyElement) -> Div {
     let Style { theme, metrics } = style;
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(metrics.spacing3())
         .child(
             div()
@@ -82,9 +81,7 @@ pub fn labeled_toggle(
     value: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(style.metrics.spacing3())
         .child(crate::controls::toggle(style, id, label, value, on_click))
         .child(
@@ -102,11 +99,9 @@ pub fn row(
     stacked: bool,
 ) -> Div {
     let Style { theme, metrics } = style;
-    let text = div()
+    let text = v_flex()
         .flex_1()
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(metrics.spacing2())
         .child(
             div()
@@ -149,9 +144,7 @@ pub fn list_row(
 ) -> Div {
     let metrics = style.metrics;
     let has_items = items.is_some();
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .min_w(px(0.0))
         .child(
             row(style, label, description, action, compact)
