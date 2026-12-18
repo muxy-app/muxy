@@ -18,8 +18,6 @@ pub mod dialog;
 #[path = "dialog/types.rs"]
 mod dialog_types;
 pub mod drag;
-#[cfg(target_os = "linux")]
-pub use muxy_desktop_core::opener::file_manager;
 pub mod field;
 pub mod floating;
 pub mod font;
@@ -78,8 +76,6 @@ pub mod webview;
     reason = "The browser view is built inside a native container"
 )]
 pub mod browser;
-
-pub use muxy_desktop_core::javascript;
 
 #[cfg(test)]
 fn bind_test_keys(cx: &mut gpui::App) {

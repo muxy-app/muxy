@@ -7,8 +7,8 @@ use muxy_app_core::browser::automation::{
     optional_string, string,
 };
 use muxy_app_core::browser::{is_blank, resolve_target, url_host};
+use muxy_desktop_core::javascript::is_async_function_body;
 use muxy_ui::browser::polybrowser::{Cookie, Timestamp};
-use muxy_ui::javascript::is_async_function_body;
 use serde_json::{Value, json};
 
 use super::OpenBrowser;

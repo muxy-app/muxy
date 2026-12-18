@@ -161,7 +161,7 @@ pub(super) fn retry_delay(retry_after: Option<Duration>) -> Duration {
 }
 
 pub(super) fn directory() -> Option<PathBuf> {
-    if cfg!(test) {
+    if cfg!(any(test, feature = "test-support")) {
         return None;
     }
     muxy_core::dirs::muxy_dir()

@@ -7,7 +7,7 @@ use muxy_app_core::browser::automation::{
 };
 use muxy_app_core::extensions::{Action, Extension};
 use muxy_app_core::webview::WebviewDescriptor;
-use muxy_ui::javascript::is_async_function_body;
+use muxy_desktop_core::javascript::is_async_function_body;
 use serde_json::{Value, json};
 
 use super::AppModel;

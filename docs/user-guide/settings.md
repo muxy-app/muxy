@@ -1,8 +1,9 @@
 # Settings
 
 Open Settings with `Cmd+,` on macOS or `Ctrl+,` on Linux and Windows.
-Opening Settings again selects the existing tab. Search for a setting and press
-Return to jump to its section. Settings works while the server is offline.
+Opening Settings again selects the existing tab. Type in the search field to
+filter settings and edit the matches in place. Settings works while the server
+is offline.
 
 Most changes apply immediately. Press Return or leave a text field to save it.
 Use **Save** for custom commands. Closing Settings with the tab’s close button,

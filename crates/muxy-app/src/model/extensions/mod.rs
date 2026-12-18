@@ -331,7 +331,7 @@ impl AppModel {
         self.extensions.runtimes_probed = true;
         let probe = cx.background_executor().spawn(async {
             [
-                (Feature::ExtensionScripts, muxy_ui::javascript::probe()),
+                (Feature::ExtensionScripts, muxy_desktop_core::javascript::probe()),
                 (Feature::ExtensionWebviews, muxy_ui::webview::probe()),
             ]
         });
