@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Point, Task, TitlebarOptions, Window,
+    App, AppContext, Bounds, Context, Pixels, Point, TitlebarOptions, Window,
     WindowBackgroundAppearance, WindowHandle, WindowOptions, point, px, size,
 };
 use muxy_app_core::{
@@ -10,7 +10,6 @@ use muxy_app_core::{
 };
 use muxy_protocol::Feature;
 use muxy_protocol::SessionId;
-use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
@@ -47,7 +46,6 @@ pub(crate) struct TabWindows {
     scope: Option<Surface>,
     focus: HashSet<TabWindowId>,
     grabs: HashMap<TabWindowId, Point<Pixels>>,
-    bounds_save: Option<Task<()>>,
     pub(crate) overlay: Surface,
     pages: HashMap<PaneId, gpui::WindowId>,
     titles: HashMap<TabWindowId, String>,
@@ -349,6 +347,19 @@ impl AppModel {
         opened: Result<WindowHandle<TabWindowView>, String>,
         cx: &mut Context<Self>,
     ) {
+        if self.quitting != Quitting::Idle
+            || self
+                .state
+                .tab_window(id)
+                .is_none_or(|(_, _, window)| window.is_floating())
+        {
+            if let Ok(handle) = opened {
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                });
+            }
+            return;
+        }
         let handle = match opened {
             Ok(handle) => handle,
             Err(error) => {
@@ -356,17 +367,6 @@ impl AppModel {
                 return;
             }
         };
-        if self.quitting != Quitting::Idle
-            || self
-                .state
-                .tab_window(id)
-                .is_none_or(|(_, _, window)| window.is_floating())
-        {
-            cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, _| window.remove_window());
-            });
-            return;
-        }
         self.tab_windows.open.insert(id, handle);
         self.tab_windows.focus.insert(id);
         self.tab_windows.key = Some(id);
@@ -444,11 +444,7 @@ impl AppModel {
         if saved == Some(bounds) || self.state.set_tab_window_bounds(id, Some(bounds)).is_err() {
             return;
         }
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(std::time::Duration::from_millis(200)).await };
-        self.tab_windows.bounds_save = Some(then(cx, timer, move |model, (), cx| {
-            model.save(cx);
-        }));
+        self.save_soon(cx);
     }
 
     pub(crate) fn tab_window_closed(&mut self, id: TabWindowId, cx: &mut Context<Self>) {
