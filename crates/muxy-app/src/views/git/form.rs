@@ -1,10 +1,10 @@
+use crate::views::form::{modal, traversal};
 use gpui::{
-    Anchor, AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, px,
+    Anchor, AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, Window, anchored, deferred, div, point, px,
 };
-use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::form::{NextControl, PreviousControl};
+use muxy_ui::form::{labeled, message};
 use muxy_ui::tr;
 
 use super::{AppModel, Form, Overlay, Repository};
@@ -31,39 +31,25 @@ pub(crate) fn render(
     } else {
         tr!("New Branch")
     };
-    let mut view = muxy_ui::popover::modal_card(
-        theme,
-        m,
-        window.viewport_size(),
-        "git-form-scroll",
-        title.clone(),
-        m.scaled(460.0),
+    let mut view = traversal(
+        modal(model, window, "git-form-scroll", title).debug_selector(|| "git-form".into()),
+        |model, cx| match &model.overlay {
+            Some(Overlay::GitForm(form)) => form.visible_fields(cx),
+            _ => Vec::new(),
+        },
+        cx,
     )
-    .debug_selector(|| "git-form".into())
-    .key_context("Form")
-    .on_action(cx.listener(|model, _: &NextControl, window, cx| {
-        advance_focus(model, false, window, cx);
-    }))
-    .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
-        advance_focus(model, true, window, cx);
-    }))
     .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
         if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
             cx.stop_propagation();
             model.dismiss_overlay(cx);
         }
-    }))
-    .child(
-        div()
-            .text_size(m.font_headline())
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(title),
-    );
+    }));
     if form.worktree {
-        view = view.child(field(
+        view = view.child(labeled(
+            style,
             &tr!("Name"),
             controls::text_field(style, "git-name", &form.name, None),
-            model,
         ));
         let mut choices = [
             Choice::new("new", tr!("Create new branch")),
@@ -86,10 +72,10 @@ pub(crate) fn render(
     if form.worktree && form.existing {
         view = view.child(branch_picker(form, false, model, cx));
     } else {
-        view = view.child(field(
+        view = view.child(labeled(
+            style,
             &tr!("Branch name"),
             controls::text_field(style, "git-branch", &form.branch, None),
-            model,
         ));
         if form.worktree {
             view = view.child(branch_picker(form, true, model, cx));
@@ -105,45 +91,26 @@ pub(crate) fn render(
         .or_else(|| repository.and_then(|r| r.error.as_ref()))
         .or_else(|| repository.and_then(|r| r.load_error(&muxy_protocol::GitAction::Branches)));
     if let Some(error) = error {
-        view = view.child(
-            accessibility::announced(
-                div()
-                    .id("git-form-error")
-                    .accessibility_id("git-form-error")
-                    .debug_selector(|| "git-form-error".into())
-                    .text_size(m.font_footnote())
-                    .text_color(theme.danger),
-                error.clone(),
-                true,
-            )
-            .child(error.clone()),
-        );
-    } else if !ready {
-        let status = tr!("Connect to the server to create.");
-        view = view.child(
-            accessibility::announced(
-                div()
-                    .id("git-form-status")
-                    .text_size(m.font_footnote())
-                    .text_color(theme.fg_muted),
-                status.clone(),
-                false,
-            )
-            .child(status),
-        );
-    } else if busy && form.worktree {
-        let status = tr!("Wait for the running Git action to finish.");
-        view = view.child(
-            accessibility::announced(
-                div()
-                    .id("git-form-status")
-                    .text_size(m.font_footnote())
-                    .text_color(theme.fg_muted),
-                status.clone(),
-                false,
-            )
-            .child(status),
-        );
+        view = view.child(message(
+            style,
+            "git-form-error",
+            error.clone(),
+            theme.danger,
+            true,
+        ));
+    } else if !ready || (busy && form.worktree) {
+        let status = if ready {
+            tr!("Wait for the running Git action to finish.")
+        } else {
+            tr!("Connect to the server to create.")
+        };
+        view = view.child(message(
+            style,
+            "git-form-status",
+            status,
+            theme.fg_muted,
+            false,
+        ));
     }
     view.child(
         div()
@@ -178,28 +145,6 @@ pub(crate) fn render(
     .into_any_element()
 }
 
-fn advance_focus(model: &AppModel, backwards: bool, window: &mut Window, cx: &mut App) {
-    if let Some(Overlay::GitForm(form)) = &model.overlay {
-        muxy_ui::form::advance_focus(&form.visible_fields(cx), backwards, window, cx);
-    }
-}
-
-pub(crate) fn field(label: &str, input: AnyElement, model: &AppModel) -> gpui::Div {
-    let selector = format!("git-field-{label}");
-    div()
-        .debug_selector(move || selector.clone())
-        .flex()
-        .flex_col()
-        .gap(model.metrics.spacing3())
-        .child(
-            div()
-                .text_size(model.metrics.font_footnote())
-                .text_color(model.theme.fg_muted)
-                .child(label.to_owned()),
-        )
-        .child(input)
-}
-
 fn branch_picker(
     form: &Form,
     base: bool,
@@ -225,28 +170,25 @@ fn branch_picker(
     } else {
         None
     };
-    let control = controls::picker_trigger(
-        Style {
-            theme: &model.theme,
-            metrics: &m,
-        },
-        if base { "git-base" } else { "git-existing" },
-        &if base {
-            tr!("Base branch")
-        } else {
-            tr!("Branch")
-        },
-        placeholder.as_ref().map_or(value, SharedString::as_str),
-        None,
-        form.chooser.is_some(),
-        cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)),
-    );
+    let style = Style {
+        theme: &model.theme,
+        metrics: &m,
+    };
     let label = if base {
         tr!("Base branch")
     } else {
         tr!("Branch")
     };
-    let mut field = field(&label, control, model).relative();
+    let control = controls::picker_trigger(
+        style,
+        if base { "git-base" } else { "git-existing" },
+        &label,
+        placeholder.as_ref().map_or(value, SharedString::as_str),
+        None,
+        form.chooser.is_some(),
+        cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)),
+    );
+    let mut field = labeled(style, &label, control).relative();
     if let Some(chooser) = &form.chooser {
         field = field.child(
             deferred(

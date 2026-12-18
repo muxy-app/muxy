@@ -14,7 +14,8 @@ use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
-use super::{AppModel, Form, Overlay, form::field};
+use super::{AppModel, Form, Overlay};
+use muxy_ui::form::labeled;
 
 impl Form {
     #[cfg(test)]
@@ -328,7 +329,7 @@ pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>
                 ),
             )),
     );
-    field(&tr!("Location"), content.into_any_element(), model).into_any_element()
+    labeled(style, &tr!("Location"), content.into_any_element()).into_any_element()
 }
 
 fn location_preview(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
@@ -429,5 +430,5 @@ pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -
             tr!("Loading setup commands…"),
         ));
     }
-    field(&tr!("Setup commands"), content.into_any_element(), model).into_any_element()
+    labeled(style, &tr!("Setup commands"), content.into_any_element()).into_any_element()
 }

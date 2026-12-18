@@ -8,6 +8,7 @@ pub(crate) use ai::AiConfirmation;
 pub(crate) use ai_provider::{AiProviderMenu, provider_icon_path};
 pub(crate) use pr::PullRequestPopover;
 
+use super::form::{bind, input};
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
 use crate::model::{AppModel, git::Repository};
 use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
@@ -19,7 +20,7 @@ use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerSelectionStyle,
     PickerStatus,
 };
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
 fn end_git_interaction(model: &mut AppModel) -> Dismissal {
@@ -492,56 +493,49 @@ impl AppModel {
         } else {
             "default"
         };
-        let name = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_placeholder("feature-x")
-                .with_accessible_label(tr_key!("Name"))
-                .with_accessibility_id("settings-field-git-name")
+        let name = input(self, "git-name", tr_key!("Name"), cx, |input| {
+            input.with_placeholder("feature-x")
         });
-        let existing_branch = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_accessible_label(tr_key!("Branch"))
-        });
-        let template = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
+        let existing_branch = input(
+            self,
+            "git-existing",
+            tr_key!("Branch"),
+            cx,
+            std::convert::identity,
+        );
+        let template = input(self, "git-template", tr_key!("Template"), cx, |input| {
+            input
                 .with_placeholder(muxy_app_core::settings::SUGGESTED_WORKTREE_TEMPLATE)
-                .with_accessible_label(tr_key!("Template"))
-                .with_accessibility_id("settings-field-git-template")
                 .with_text(location.path_template)
         });
-        let branch = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_placeholder("feature-x")
-                .with_accessible_label(tr_key!("Branch name"))
-                .with_accessibility_id("settings-field-git-branch")
+        let branch = input(self, "git-branch", tr_key!("Branch name"), cx, |input| {
+            input.with_placeholder("feature-x")
         });
-        let directory = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
+        let directory = input(self, "git-directory", tr_key!("Folder"), cx, |input| {
+            input
                 .with_placeholder("/path/to/worktrees")
-                .with_accessible_label(tr_key!("Folder"))
-                .with_accessibility_id("settings-field-git-directory")
                 .with_text(location.parent_path)
         });
-        let base = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_accessible_label(tr_key!("Base branch"))
-                .with_text(default)
+        let base = input(self, "git-base", tr_key!("Base branch"), cx, |input| {
+            input.with_text(default)
         });
-        let mut subscriptions = Vec::new();
-        for input in [
+        let subscriptions = [
             &name,
             &branch,
             &existing_branch,
             &template,
             &directory,
             &base,
-        ] {
-            subscriptions.push(cx.subscribe(input, |model, _, event, cx| match event {
-                InputEvent::Submitted => model.submit_git_form(cx),
-                InputEvent::Cancelled => model.dismiss_overlay(cx),
-                InputEvent::Changed => model.git_form_changed(cx),
-            }));
-        }
+        ]
+        .map(|field| {
+            bind(
+                field,
+                Self::submit_git_form,
+                |model, _, cx| model.git_form_changed(cx),
+                cx,
+            )
+        })
+        .into();
         let focus = if worktree {
             name.focus_handle(cx)
         } else {
