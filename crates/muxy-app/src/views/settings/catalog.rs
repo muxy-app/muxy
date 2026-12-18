@@ -12,58 +12,6 @@ pub(super) struct Setting {
 
 const SETTINGS: &[Setting] = &[
     Setting {
-        id: "browser-enabled",
-        label: tr_key!("Enable built-in browser"),
-        description: tr_key!(
-            "Open web pages in browser tabs and let muxy browser commands drive them."
-        ),
-        category: Category::Browser,
-        section: tr_key!("General"),
-    },
-    Setting {
-        id: "browser-terminal-links",
-        label: tr_key!("Open terminal links in the browser"),
-        description: tr_key!(
-            "Command-click a web link in a terminal to open it in a browser tab instead of your system browser."
-        ),
-        category: Category::Browser,
-        section: tr_key!("General"),
-    },
-    Setting {
-        id: "browser-search-engine",
-        label: tr_key!("Search engine"),
-        description: tr_key!("Searches typed in the address bar use this engine."),
-        category: Category::Browser,
-        section: tr_key!("Browsing"),
-    },
-    Setting {
-        id: "browser-home-page",
-        label: tr_key!("Home page"),
-        description: tr_key!(
-            "The page new browser tabs open to. Leave it empty for the start page."
-        ),
-        category: Category::Browser,
-        section: tr_key!("Browsing"),
-    },
-    Setting {
-        id: "browser-profiles",
-        label: tr_key!("Profiles"),
-        description: tr_key!(
-            "Profiles keep cookies and logins apart. New tabs use the default profile."
-        ),
-        category: Category::Browser,
-        section: tr_key!("Profiles"),
-    },
-    Setting {
-        id: "browser-import",
-        label: tr_key!("Import from another browser"),
-        description: tr_key!(
-            "Bring history, bookmarks, or sign-ins from a browser on this computer."
-        ),
-        category: Category::Browser,
-        section: tr_key!("Profiles"),
-    },
-    Setting {
         id: "backup-export",
         label: tr_key!("Export backup"),
         description: tr_key!(
@@ -160,69 +108,6 @@ const SETTINGS: &[Setting] = &[
         description: tr_key!("Vibrancy of the glass background."),
         category: Category::QuickTerminal,
         section: tr_key!("Appearance"),
-    },
-    Setting {
-        id: "server",
-        label: tr_key!("Local server"),
-        description: tr_key!(
-            "The server that keeps this computer's terminals running. Restarting or stopping it ends all of them."
-        ),
-        category: Category::LocalServer,
-        section: tr_key!("Connection"),
-    },
-    Setting {
-        id: "background-activity",
-        label: tr_key!("Keep terminals running after quitting"),
-        description: tr_key!(
-            "macOS ends terminals when Muxy quits unless Muxy may run in the background. Allow it in Login Items settings."
-        ),
-        category: Category::LocalServer,
-        section: tr_key!("Connection"),
-    },
-    Setting {
-        id: "default-shell",
-        label: tr_key!("Default shell (executable path)"),
-        description: tr_key!(
-            "Shell for new sessions. Leave empty to use $SHELL, falling back to /bin/zsh."
-        ),
-        category: Category::LocalServer,
-        section: tr_key!("Sessions"),
-    },
-    Setting {
-        id: "history-budget",
-        label: tr_key!("History budget per session (MiB)"),
-        description: tr_key!(
-            "Retained terminal history, from 0 to 65536 MiB. Saved-history changes take effect at the next server start."
-        ),
-        category: Category::LocalServer,
-        section: tr_key!("Sessions"),
-    },
-    Setting {
-        id: "shell-integration",
-        label: tr_key!("Shell integration"),
-        description: tr_key!(
-            "Enable working-directory tracking and prompt navigation in new sessions."
-        ),
-        category: Category::LocalServer,
-        section: tr_key!("Sessions"),
-    },
-    Setting {
-        id: "resume-programs",
-        label: tr_key!("Resume programs after a restart"),
-        description: tr_key!(
-            "Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash."
-        ),
-        category: Category::LocalServer,
-        section: tr_key!("Sessions"),
-    },
-    Setting {
-        id: "resume-allowlist",
-        label: tr_key!("Programs to resume"),
-        description: tr_key!(
-            "Program names that may resume, separated by commas. Others start a plain shell."
-        ),
-        category: Category::LocalServer,
-        section: tr_key!("Sessions"),
     },
 ];
 

@@ -424,28 +424,16 @@ impl SettingsView {
     }
 
     fn sync_fields(&self, cx: &mut Context<Self>) {
-        let settings = &self.snapshot.settings;
-        let server = self.snapshot.server.as_ref();
-        let shell = server
-            .and_then(|server| server.default_shell.as_ref())
-            .map_or_else(String::new, |path| {
-                String::from_utf8_lossy(&path.0).into_owned()
-            });
-        let resume = server
+        let resume = self
+            .snapshot
+            .server
+            .as_ref()
             .and_then(|server| server.resume_allowlist.as_ref())
             .map_or_else(String::new, |programs| programs.join(", "));
-        let budget = server.map_or_else(String::new, |server| {
-            (server.history_budget_bytes / (1024 * 1024)).to_string()
-        });
-        for (id, value) in [
-            ("default-shell", shell),
-            ("history-budget", budget),
-            ("resume-allowlist", resume),
-            ("browser-home-page", settings.browser.home_page.clone()),
-        ]
-        .into_iter()
-        .chain(fields::inputs().map(|field| (field.setting.id, field.value(&self.snapshot))))
-        .chain(terminal::palette_values(&self.snapshot.terminal))
+        for (id, value) in fields::inputs()
+            .map(|field| (field.setting.id, field.value(&self.snapshot)))
+            .chain([("resume-allowlist", resume)])
+            .chain(terminal::palette_values(&self.snapshot.terminal))
         {
             if !self.dirty.contains(id)
                 && self.dragging() != Some(id)
@@ -839,10 +827,7 @@ fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
         "file-pattern",
         "command-name",
         "command-text",
-        "default-shell",
-        "history-budget",
         "resume-allowlist",
-        "browser-home-page",
         "browser-profile-name",
     ]
     .into_iter()

@@ -2,10 +2,12 @@ use super::catalog::Setting;
 use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::{
-    Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, composer, files,
-    terminal, terminal_lists,
+    Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, browser, composer,
+    files, server, terminal, terminal_lists,
 };
-use crate::model::preferences::{AgentsPanelToggle, Change, ComposerToggle, WorktreeToggle};
+use crate::model::preferences::{
+    AgentsPanelToggle, BrowserChange, Change, ComposerToggle, WorktreeToggle,
+};
 use gpui::{AnyElement, Context, SharedString};
 use muxy_app_core::settings::{
     AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CellHeight, CloseBehavior,
@@ -97,6 +99,34 @@ macro_rules! fields {
 }
 
 fields! {
+    Browser BROWSER {
+        tr_key!("General") => {
+            "browser-enabled", tr_key!("Enable built-in browser"),
+                tr_key!("Open web pages in browser tabs and let muxy browser commands drive them.")
+                => Toggle(|s| s.settings.browser.enabled,
+                    |v| Change::Browser(BrowserChange::Enabled(v)));
+            "browser-terminal-links", tr_key!("Open terminal links in the browser"),
+                tr_key!("Command-click a web link in a terminal to open it in a browser tab instead of your system browser.")
+                => Toggle(|s| s.settings.browser.open_terminal_links,
+                    |v| Change::Browser(BrowserChange::TerminalLinks(v))), if browser::supported;
+        }
+        tr_key!("Browsing") => {
+            "browser-search-engine", tr_key!("Search engine"),
+                tr_key!("Searches typed in the address bar use this engine.")
+                => Stacked(browser::engine), if browser::supported;
+            "browser-home-page", tr_key!("Home page"),
+                tr_key!("The page new browser tabs open to. Leave it empty for the start page.")
+                => Text(|s| s.settings.browser.home_page.clone()), if browser::supported;
+        }
+        tr_key!("Profiles") => {
+            "browser-profiles", tr_key!("Profiles"),
+                tr_key!("Profiles keep cookies and logins apart. New tabs use the default profile.")
+                => Stacked(browser::profiles), if browser::supported;
+            "browser-import", tr_key!("Import from another browser"),
+                tr_key!("Bring history, bookmarks, or sign-ins from a browser on this computer.")
+                => Stacked(browser::sources), if browser::supported;
+        }
+    }
     Ai AI {
         tr_key!("Commit") => {
             "ai-commit-provider", tr_key!("Commit provider"),
@@ -150,6 +180,38 @@ fields! {
             "composer-line-height", tr_key!("Composer line height"),
                 tr_key!("Line spacing from 1.1 to 2.0.")
                 => Scale(|s| s.settings.composer.line_height, (1.1, 2.0), 0.05, "", Commit::Field);
+        }
+    }
+    LocalServer _LOCAL_SERVER {
+        tr_key!("Connection") => {
+            "server", tr_key!("Local server"),
+                tr_key!("The server that keeps this computer's terminals running. Restarting or stopping it ends all of them.")
+                => Custom(server::server_controls);
+            "background-activity", tr_key!("Keep terminals running after quitting"),
+                tr_key!("macOS ends terminals when Muxy quits unless Muxy may run in the background. Allow it in Login Items settings.")
+                => Custom(server::background_activity), if |_| cfg!(target_os = "macos");
+        }
+        tr_key!("Sessions") => {
+            "default-shell", tr_key!("Default shell (executable path)"),
+                tr_key!("Shell for new sessions. Leave empty to use $SHELL, falling back to /bin/zsh.")
+                => Text(|s| s.server.as_ref().and_then(|doc| doc.default_shell.as_ref())
+                    .map_or_else(String::new, |path| String::from_utf8_lossy(&path.0).into_owned())),
+                    if server::ready;
+            "history-budget", tr_key!("History budget per session (MiB)"),
+                tr_key!("Retained terminal history, from 0 to 65536 MiB. Saved-history changes take effect at the next server start.")
+                => Number(server::history_budget, (0.0, 65536.0), 1.0), if server::ready;
+            "shell-integration", tr_key!("Shell integration"),
+                tr_key!("Enable working-directory tracking and prompt navigation in new sessions.")
+                => Toggle(|s| s.server.as_ref().is_some_and(|doc| doc.shell_integration),
+                    Change::ShellIntegration), if server::ready;
+            "resume-programs", tr_key!("Resume programs after a restart"),
+                tr_key!("Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash.")
+                => Toggle(|s| s.server.as_ref().and_then(|doc| doc.resume_programs).unwrap_or_default(),
+                    Change::ResumePrograms), if server::supports_resume;
+            "resume-allowlist", tr_key!("Programs to resume"),
+                tr_key!("Program names that may resume, separated by commas. Others start a plain shell.")
+                => Custom(|pane, _| pane.field_with_width("resume-allowlist", 520.0)),
+                    if |s| server::supports_resume(s) && s.server.as_ref().is_some_and(|doc| doc.resume_allowlist.is_some());
         }
     }
     General GENERAL {
@@ -595,7 +657,7 @@ impl Field {
                     .unwrap_or_else(|| default().into())
             }
             Text(read) => read(snapshot),
-            Number(read, ..) => read(snapshot).to_string(),
+            Number(read, ..) if (self.visible)(snapshot) => read(snapshot).to_string(),
             Color(read) => read(&snapshot.terminal).map_or_else(String::new, terminal::color_text),
             _ => String::new(),
         }

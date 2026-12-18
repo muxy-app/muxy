@@ -308,7 +308,13 @@ impl SettingsView {
             | Category::Ai
             | Category::Appearance
             | Category::Terminal
+            | Category::Browser
             | Category::Composer => fields::matching(self, category).next().is_some(),
+            Category::LocalServer => {
+                fields::matching(self, category).next().is_some()
+                    || server::update_note(self).is_some()
+                    || server::status_note(self).is_some()
+            }
             _ => !self.section_rows(category, cx).is_empty(),
         }
     }

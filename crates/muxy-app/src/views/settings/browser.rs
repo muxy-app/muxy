@@ -3,10 +3,9 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div}
 use muxy_app_core::browser::SearchEngine;
 use muxy_core::capability::Feature;
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::l10n::tr_key;
 use muxy_ui::tr;
 
-use super::{Category, SettingsEvent, SettingsView};
+use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
 use crate::model::preferences::{BrowserChange, Change};
 
 #[derive(Clone, Debug)]
@@ -16,28 +15,20 @@ pub(crate) struct Profile {
     pub default: bool,
 }
 
+pub(super) fn supported(snapshot: &Snapshot) -> bool {
+    snapshot.capabilities.supports(Feature::BrowserPanes)
+}
+
 pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
-    let settings = &view.snapshot.settings.browser;
     let mut rows = Vec::new();
-    let browser = |change| Change::Browser(change);
-    if let Some(reason) = view.snapshot.capabilities.reason(Feature::BrowserPanes) {
-        if view.matches(Category::Browser, tr_key!("Enable built-in browser")) {
-            rows.push(view.note(&reason, false).into_any_element());
+    let reason = view.snapshot.capabilities.reason(Feature::BrowserPanes);
+    for field in fields::matching(view, Category::Browser) {
+        if let Some(reason) = &reason {
+            rows.push(view.note(reason, false).into_any_element());
+            break;
         }
-        return rows;
-    }
-    if view.matches(Category::Browser, tr_key!("Enable built-in browser")) {
-        rows.push(view.row(
-            "browser-enabled",
-            tr_key!("Enable built-in browser"),
-            view.toggle(
-                "browser-enabled",
-                settings.enabled,
-                browser(BrowserChange::Enabled(!settings.enabled)),
-                cx,
-            ),
-        ));
-        if !settings.enabled {
+        rows.push(field.row(view, cx));
+        if field.setting.id == "browser-enabled" && !view.snapshot.settings.browser.enabled {
             rows.push(
                 view.note(
                     &tr!("The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser."),
@@ -47,73 +38,32 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
             );
         }
     }
-    if view.matches(
-        Category::Browser,
-        tr_key!("Open terminal links in the browser"),
-    ) {
-        rows.push(view.row(
-            "browser-terminal-links",
-            tr_key!("Open terminal links in the browser"),
-            view.toggle(
-                "browser-terminal-links",
-                settings.open_terminal_links,
-                browser(BrowserChange::TerminalLinks(!settings.open_terminal_links)),
-                cx,
-            ),
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Search engine")) {
-        let choices: Vec<_> = SearchEngine::ALL
-            .iter()
-            .map(|engine| Choice::new(engine_id(*engine), engine.name()))
-            .collect();
-        rows.push(view.row_with(
-            "browser-search-engine",
-            tr_key!("Search engine"),
-            controls::segmented(
-                view.style(),
-                "browser-search-engine",
-                &tr!("Search engine"),
-                &choices,
-                engine_id(settings.search_engine),
-                cx.listener(|_, selected: &gpui::SharedString, _, cx| {
-                    if let Some(engine) = SearchEngine::ALL
-                        .into_iter()
-                        .find(|engine| engine_id(*engine) == selected.as_ref())
-                    {
-                        cx.emit(SettingsEvent::Change(Change::Browser(
-                            BrowserChange::SearchEngine(engine),
-                        )));
-                    }
-                }),
-            ),
-            true,
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Home page")) {
-        rows.push(view.row(
-            "browser-home-page",
-            tr_key!("Home page"),
-            view.field("browser-home-page"),
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Profiles")) {
-        rows.push(view.row_with(
-            "browser-profiles",
-            tr_key!("Profiles"),
-            profiles(view, cx),
-            true,
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Import from another browser")) {
-        rows.push(view.row_with(
-            "browser-import",
-            tr_key!("Import from another browser"),
-            sources(view, cx),
-            true,
-        ));
-    }
     rows
+}
+
+pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+    let settings = &view.snapshot.settings.browser;
+    let choices: Vec<_> = SearchEngine::ALL
+        .iter()
+        .map(|engine| Choice::new(engine_id(*engine), engine.name()))
+        .collect();
+    controls::segmented(
+        view.style(),
+        "browser-search-engine",
+        &tr!("Search engine"),
+        &choices,
+        engine_id(settings.search_engine),
+        cx.listener(|_, selected: &gpui::SharedString, _, cx| {
+            if let Some(engine) = SearchEngine::ALL
+                .into_iter()
+                .find(|engine| engine_id(*engine) == selected.as_ref())
+            {
+                cx.emit(SettingsEvent::Change(Change::Browser(
+                    BrowserChange::SearchEngine(engine),
+                )));
+            }
+        }),
+    )
 }
 
 fn engine_id(engine: SearchEngine) -> &'static str {
@@ -126,7 +76,7 @@ fn engine_id(engine: SearchEngine) -> &'static str {
     }
 }
 
-fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let name = view.fields["browser-profile-name"]
         .read(cx)
         .text()
@@ -286,7 +236,7 @@ fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
         })
 }
 
-fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let metrics = view.style().metrics;
     let mut list = div()
         .flex()

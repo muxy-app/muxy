@@ -21,7 +21,7 @@ impl Category {
                 tr_key!("Appearance"),
             ],
             Self::Composer => super::fields::COMPOSER,
-            Self::Browser => &[tr_key!("General"), tr_key!("Browsing"), tr_key!("Profiles")],
+            Self::Browser => super::fields::BROWSER,
             Self::Ai => super::fields::AI,
             Self::General => super::fields::GENERAL,
             Self::Appearance => super::fields::APPEARANCE,
