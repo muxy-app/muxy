@@ -187,7 +187,6 @@ fn a_choice_that_cannot_be_saved_still_opens_and_says_so(cx: &mut TestAppContext
 
 #[gpui::test]
 async fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let mut state = AppState::bootstrap().expect("state");
     let project = state
         .add_project(ServerId::local(), crate::test_support::project_directory())

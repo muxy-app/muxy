@@ -91,7 +91,6 @@ fn open_model<'a>(
     names: &[&str],
     cx: &'a mut TestAppContext,
 ) -> (Entity<AppModel>, &'a mut VisualTestContext) {
-    cx.background_executor.allow_parking();
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, cx) = launch(boot, cx);
     let directory = model.read_with(cx, |model, _| model.extensions.registry.directory());
@@ -426,7 +425,6 @@ fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
     let task = model.update(cx, |model, cx| {
         model.load_unpacked_extension(source.path().to_owned(), cx)
     });
-    cx.background_executor.allow_parking();
     pump_until(cx, |cx| {
         model.read_with(cx, |model, _| {
             model.extensions.registry.extensions.contains_key("mine")

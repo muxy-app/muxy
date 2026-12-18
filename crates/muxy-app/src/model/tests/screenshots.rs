@@ -383,7 +383,7 @@ fn render_screens() {
         cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
         let window = cx
             .open_window(size(px(1180.), px(760.)), |window, cx| {
-                cx.new(|cx| AppModel::new(boot, window, cx))
+                cx.new(|cx| test_model(boot, window, cx))
             })
             .expect("workspace");
         let mut test = TestAppContext::single();

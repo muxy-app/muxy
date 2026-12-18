@@ -775,7 +775,6 @@ fn pinning_a_tab_sends_tab_updated(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_read_and_change_their_own_settings(cx: &mut TestAppContext) {
-    cx.background_executor.allow_parking();
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     let directory = view.read_with(cx, |model, _| model.extensions.registry.directory());

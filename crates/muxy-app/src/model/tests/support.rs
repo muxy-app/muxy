@@ -1,10 +1,15 @@
 use super::*;
 
+pub(super) fn test_model(boot: Boot, window: &mut Window, cx: &mut Context<AppModel>) -> AppModel {
+    cx.background_executor().allow_parking();
+    AppModel::new(boot, window, cx)
+}
+
 pub(crate) fn launch(
     boot: Boot,
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = cx.add_window_view(|window, cx| test_model(boot, window, cx));
     cx.simulate_resize(size(px(1200.0), px(800.0)));
     cx.run_until_parked();
     (model, cx)

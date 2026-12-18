@@ -32,7 +32,6 @@ fn call(
         let _ = reply.send(task.await).await;
     })
     .detach();
-    cx.executor().allow_parking();
     for _ in 0..2_000 {
         cx.run_until_parked();
         if let Ok(result) = replied.try_recv() {

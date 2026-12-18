@@ -20,7 +20,6 @@ fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestCont
 }
 
 fn pump_until(cx: &mut VisualTestContext, done: impl Fn(&mut VisualTestContext) -> bool) {
-    cx.executor().allow_parking();
     for _ in 0..2_000 {
         cx.run_until_parked();
         if done(cx) {
@@ -57,7 +56,6 @@ fn call(
         let _ = reply.send(task.await).await;
     })
     .detach();
-    cx.executor().allow_parking();
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         cx.run_until_parked();

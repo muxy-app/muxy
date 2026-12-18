@@ -40,7 +40,6 @@ fn open_model(
     resolve: Option<Resolve>,
     cx: &mut TestAppContext,
 ) -> (tempfile::TempDir, Entity<AppModel>, &mut VisualTestContext) {
-    cx.background_executor.allow_parking();
     let root = tempfile::tempdir().unwrap();
     for name in ["editor", "reader"] {
         package(&root.path().join("extensions").join(name), name, "1.0.0");

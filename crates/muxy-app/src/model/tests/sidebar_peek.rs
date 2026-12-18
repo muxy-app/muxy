@@ -369,7 +369,6 @@ fn toggle_sidebar_on_a_hidden_collapsed_sidebar_expands_it_into_the_island(
 
 #[gpui::test]
 fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContext) {
-    cx.background_executor.allow_parking();
     let root = tempfile::tempdir().expect("directory");
     let directory = root.path().join("extensions/workspace-nav");
     std::fs::create_dir_all(&directory).expect("extension");

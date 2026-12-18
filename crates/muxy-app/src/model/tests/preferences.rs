@@ -1057,7 +1057,6 @@ fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut TestAppContext) {
-    cx.background_executor.allow_parking();
     let (_root, boot) = sidebar_extension_boot();
     let (model, cx) = settings_tab(boot, cx);
     for _ in 0..2000 {
