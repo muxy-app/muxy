@@ -698,14 +698,14 @@ fn repository_chip(
                 .hover(|style| style.text_color(model.theme.fg))
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |model, _, window, cx| {
-                        model.open_git_picker(project, kind, window, cx);
+                    cx.listener(move |model, _, _, cx| {
+                        model.open_git_picker(project, kind, cx);
                     }),
                 )
                 .on_a11y_action(
                     AccessibleAction::Click,
-                    super::sidebar::client_press(cx, move |model, window, cx| {
-                        model.open_git_picker(project, kind, window, cx);
+                    super::sidebar::client_press(cx, move |model, _, cx| {
+                        model.open_git_picker(project, kind, cx);
                     }),
                 )
         })

@@ -171,8 +171,8 @@ impl Screens<'_> {
 
         self.overlay("project-picker", AppModel::open_project_picker);
         self.overlay("new-tab-picker", AppModel::open_new_tab_picker);
-        self.overlay("layout-picker", |model, window, cx| {
-            model.open_layout_picker(PROJECT, window, cx);
+        self.overlay("layout-picker", |model, _, cx| {
+            model.open_layout_picker(PROJECT, cx);
             let request = requests
                 .try_iter()
                 .filter_map(|(_, work)| match work {
@@ -304,8 +304,8 @@ impl Screens<'_> {
         });
         self.overlay("pair", |model, _, cx| model.open_pair_form(None, cx));
 
-        self.overlay("git-branches", |model, window, cx| {
-            model.open_git_picker(PROJECT, Kind::Branches, window, cx);
+        self.overlay("git-branches", |model, _, cx| {
+            model.open_git_picker(PROJECT, Kind::Branches, cx);
             let branches = ["main", "sidebar"].map(|name| muxy_protocol::GitBranch {
                 name: name.into(),
                 current: name == "main",
@@ -326,8 +326,8 @@ impl Screens<'_> {
         self.overlay("git-base-picker", |model, _, cx| {
             model.choose_worktree_branch(true, cx);
         });
-        self.overlay("git-changes", |model, window, cx| {
-            model.open_git_picker(PROJECT, Kind::Changes, window, cx);
+        self.overlay("git-changes", |model, _, cx| {
+            model.open_git_picker(PROJECT, Kind::Changes, cx);
             model.receive_git(
                 &GitRequest {
                     project: PROJECT,

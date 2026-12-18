@@ -16,11 +16,7 @@ fn open_picker(
     project: ProjectId,
 ) -> u64 {
     requests.try_iter().for_each(drop);
-    cx.update(|window, cx| {
-        view.update(cx, |model, cx| {
-            model.open_layout_picker(project, window, cx);
-        });
-    });
+    view.update(cx, |model, cx| model.open_layout_picker(project, cx));
     let request = requests
         .try_iter()
         .find_map(|(_, work)| match work {

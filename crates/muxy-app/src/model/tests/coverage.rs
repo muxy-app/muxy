@@ -132,8 +132,8 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         ),
         (
             "git branches",
-            Box::new(move |model, window, cx| {
-                model.open_git_picker(project, GitKind::Branches, window, cx);
+            Box::new(move |model, _, cx| {
+                model.open_git_picker(project, GitKind::Branches, cx);
                 if let Some(Overlay::Git(picker)) = &model.overlay {
                     anchor(&picker.anchor);
                 }
@@ -194,7 +194,7 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         ("worktrees", Box::new(AppModel::toggle_worktree_switcher)),
         (
             "layouts",
-            Box::new(move |model, window, cx| model.open_layout_picker(project, window, cx)),
+            Box::new(move |model, _, cx| model.open_layout_picker(project, cx)),
         ),
         (
             "server form",

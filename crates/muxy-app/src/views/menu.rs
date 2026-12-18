@@ -213,7 +213,7 @@ impl menu::Host<Command> for AppModel {
                 self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
             }
             Command::ProjectLayouts(project) => {
-                return self.open_layout_picker(project, window, cx);
+                return self.open_layout_picker(project, cx);
             }
             Command::ExistingSessions(project) => return self.open_session_picker(project, cx),
             Command::DetachTerminal(pane) => self.detach_terminal(pane, cx),

@@ -124,7 +124,6 @@ impl AppModel {
         &mut self,
         project: ProjectId,
         kind: Kind,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if matches!(&self.overlay, Some(Overlay::Git(picker)) if picker.project == project && picker.kind == kind)
@@ -141,30 +140,24 @@ impl AppModel {
             Kind::Branches => 440.0,
             Kind::Changes => 400.0,
         };
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig {
-                    width: Some(width),
-                    ..PickerConfig::popover("git-picker", translate(kind.search_placeholder()))
-                },
-                self.theme.clone(),
-                self.metrics,
-                cx,
-            )
-        });
-        picker.focus_handle(cx).focus(window, cx);
-        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
-            PickerEvent::Dismissed => model.dismiss_overlay(cx),
-            PickerEvent::QueryChanged { .. } => model.update_git_picker(cx),
-            PickerEvent::Confirmed(selection) => {
-                model.git_selection(selection.id.as_ref(), None, cx);
-            }
-            PickerEvent::RowAction { row, action } => {
-                model.git_selection(row.as_ref(), Some(action.as_ref()), cx);
-            }
-            PickerEvent::FooterAction(action) => model.git_footer(action.as_ref(), cx),
-            _ => (),
-        });
+        let (picker, events) = self.picker(
+            PickerConfig {
+                width: Some(width),
+                ..PickerConfig::popover("git-picker", translate(kind.search_placeholder()))
+            },
+            |model, event, cx| match event {
+                PickerEvent::QueryChanged { .. } => model.update_git_picker(cx),
+                PickerEvent::Confirmed(selection) => {
+                    model.git_selection(selection.id.as_ref(), None, cx);
+                }
+                PickerEvent::RowAction { row, action } => {
+                    model.git_selection(row.as_ref(), Some(action.as_ref()), cx);
+                }
+                PickerEvent::FooterAction(action) => model.git_footer(action.as_ref(), cx),
+                _ => (),
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::Git(GitPicker {
                 _events: events,
@@ -178,6 +171,7 @@ impl AppModel {
         );
         self.queue_git_refresh(project, vec![GitAction::Summary, kind.action()], cx);
         self.update_git_picker(cx);
+        cx.notify();
     }
 
     #[allow(

@@ -1,7 +1,9 @@
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Render, Styled, Window, div,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Styled, Subscription, Window,
+    div,
 };
+use muxy_ui::picker::{Picker, PickerConfig, PickerEvent};
 use muxy_ui::popover::PopoverAnchor;
 
 use super::menu::{Item, Menu};
@@ -28,7 +30,7 @@ pub(crate) enum Overlay {
     ProjectLogo(super::project_editor::logo::Cropper),
     Projects {
         picker: Entity<super::project_picker::ProjectPicker>,
-        _events: gpui::Subscription,
+        _events: Subscription,
     },
     RemoteServers,
     Agents,
@@ -172,6 +174,21 @@ impl Mark {
 }
 
 impl AppModel {
+    pub(crate) fn picker(
+        &mut self,
+        config: PickerConfig,
+        on_event: impl Fn(&mut Self, &PickerEvent, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> (Entity<Picker>, Subscription) {
+        let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
+        self.focus_owner.request(&picker.focus_handle(cx));
+        let events = cx.subscribe(&picker, move |model, _, event, cx| match event {
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            _ => on_event(model, event, cx),
+        });
+        (picker, events)
+    }
+
     pub(crate) fn open_overlay(&mut self, overlay: Overlay, cx: &mut Context<Self>) {
         if matches!(
             self.surface(),

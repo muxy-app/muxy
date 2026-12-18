@@ -19,9 +19,9 @@ pub(super) fn button(
     .aria_label(tr!("Apply Layout"))
     .accessibility_id("project-layouts-button")
     .debug_selector(|| "project-layouts-button".into())
-    .on_click(cx.listener(move |model, _, window, cx| {
+    .on_click(cx.listener(move |model, _, _, cx| {
         cx.stop_propagation();
-        model.open_layout_picker(project, window, cx);
+        model.open_layout_picker(project, cx);
     }))
     .into_any_element()
 }

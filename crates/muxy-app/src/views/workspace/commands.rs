@@ -820,9 +820,9 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Apply Layout Project Tabs Panes")
     .available(project_available)
-    .run(|model, window, cx| {
+    .run(|model, _, cx| {
         if let Some(project) = model.state.current_project_id() {
-            model.open_layout_picker(project, window, cx);
+            model.open_layout_picker(project, cx);
         }
     }),
     row::<ToggleProjectFocus>(

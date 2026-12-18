@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use gpui::{AppContext, Context, Entity, Focusable, Window};
+use gpui::{Context, Entity};
 use muxy_app_core::project_layouts::{Config, Descriptor};
 use muxy_app_core::{PaneId, ProjectId, ProjectStatus, ServerId, TabId};
 use muxy_ui::icon::Icon;
@@ -101,12 +101,7 @@ impl AppModel {
         request
     }
 
-    pub(crate) fn open_layout_picker(
-        &mut self,
-        project: ProjectId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn open_layout_picker(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         if self.dialogs.is_open() || self.close_request.is_some() || self.quitting != Quitting::Idle
         {
             return;
@@ -121,23 +116,17 @@ impl AppModel {
         let directory = target.directory.clone();
         self.dismiss_overlay(cx);
         let request = self.request_project_layouts(project, cx);
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::new("project-layouts", tr!("Filter layouts…")),
-                self.theme.clone(),
-                self.metrics,
-                cx,
-            )
-        });
-        picker.focus_handle(cx).focus(window, cx);
-        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
-            PickerEvent::Confirmed(selection) => {
-                model.choose_project_layout(selection.id.as_ref(), cx);
-            }
-            PickerEvent::Dismissed => model.dismiss_overlay(cx),
-            PickerEvent::QueryChanged { .. } => model.update_layout_picker(cx),
-            _ => {}
-        });
+        let (picker, events) = self.picker(
+            PickerConfig::new("project-layouts", tr!("Filter layouts…")),
+            |model, event, cx| match event {
+                PickerEvent::Confirmed(selection) => {
+                    model.choose_project_layout(selection.id.as_ref(), cx);
+                }
+                PickerEvent::QueryChanged { .. } => model.update_layout_picker(cx),
+                _ => {}
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::Layouts(LayoutPicker {
                 _events: events,

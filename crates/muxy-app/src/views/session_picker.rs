@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use super::overlays::Overlay;
 use crate::{boot::Work, model::AppModel};
-use gpui::{AppContext, Context, Focusable};
+use gpui::Context;
 use muxy_app_core::{ProjectId, ServerId};
 use muxy_protocol::{ProjectSession, ProjectSessions, SessionId};
 use muxy_ui::icon::Icon;
@@ -32,23 +32,17 @@ pub(crate) struct SessionPicker {
 
 impl AppModel {
     pub(crate) fn open_session_picker(&mut self, project: ProjectId, cx: &mut Context<Self>) {
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::new("project-terminals", tr!("Filter terminals or owners…")),
-                self.theme.clone(),
-                self.metrics,
-                cx,
-            )
-        });
-        self.focus_owner.request(&picker.focus_handle(cx));
-        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
-            PickerEvent::Confirmed(selection) => {
-                model.choose_existing_session(selection.id.as_ref(), cx);
-            }
-            PickerEvent::Dismissed => model.dismiss_overlay(cx),
-            PickerEvent::QueryChanged { .. } => model.update_session_picker(cx),
-            _ => {}
-        });
+        let (picker, events) = self.picker(
+            PickerConfig::new("project-terminals", tr!("Filter terminals or owners…")),
+            |model, event, cx| match event {
+                PickerEvent::Confirmed(selection) => {
+                    model.choose_existing_session(selection.id.as_ref(), cx);
+                }
+                PickerEvent::QueryChanged { .. } => model.update_session_picker(cx),
+                _ => {}
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::Sessions(SessionPicker {
                 _events: events,

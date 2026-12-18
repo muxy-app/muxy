@@ -1,4 +1,4 @@
-use gpui::{AppContext, Context, Entity, Focusable};
+use gpui::{Context, Entity};
 use muxy_app_core::opener::{FileHandler, FileRule, OpenRequest, file_pattern, matches_pattern};
 use muxy_ui::picker::{Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow};
 use muxy_ui::tr;
@@ -28,21 +28,22 @@ impl AppModel {
             return;
         }
         let config = PickerConfig::new("file-opener", tr!("Open %@ with…", &relative));
-        let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
-        self.focus_owner.request(&picker.focus_handle(cx));
-        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
-            PickerEvent::Confirmed(selection) => model.choose_file_opener(&selection.id, cx),
-            PickerEvent::QueryChanged { .. } => model.update_file_chooser(cx),
-            PickerEvent::FooterAction(action) if action.as_ref() == "remember" => {
-                if let Some(Overlay::FileOpener(open)) = &mut model.overlay {
-                    open.remember = !open.remember;
-                    open.picker.update(cx, Picker::focus_query);
+        let (picker, events) = self.picker(
+            config,
+            |model, event, cx| match event {
+                PickerEvent::Confirmed(selection) => model.choose_file_opener(&selection.id, cx),
+                PickerEvent::QueryChanged { .. } => model.update_file_chooser(cx),
+                PickerEvent::FooterAction(action) if action.as_ref() == "remember" => {
+                    if let Some(Overlay::FileOpener(open)) = &mut model.overlay {
+                        open.remember = !open.remember;
+                        open.picker.update(cx, Picker::focus_query);
+                    }
+                    model.update_file_chooser(cx);
                 }
-                model.update_file_chooser(cx);
-            }
-            PickerEvent::Dismissed => model.dismiss_overlay(cx),
-            _ => (),
-        });
+                _ => (),
+            },
+            cx,
+        );
         let mut patterns = handlers.clone();
         patterns.push(FileHandler {
             id: String::new(),

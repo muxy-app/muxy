@@ -1,4 +1,4 @@
-use gpui::{AppContext, Context, Entity, Focusable};
+use gpui::{Context, Entity};
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
     PickerStatus,
@@ -33,21 +33,22 @@ impl AppModel {
         #[cfg(not(test))]
         self.ai.refresh_installed();
         let config = PickerConfig::new("extension-agent", placeholder(&task));
-        let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
-        self.focus_owner.request(&picker.focus_handle(cx));
-        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
-            PickerEvent::Confirmed(selection) => {
-                if let Some(agent) = crate::ai::provider(selection.id.as_ref()) {
-                    model.choose_extension_agent(agent, cx);
+        let (picker, events) = self.picker(
+            config,
+            |model, event, cx| match event {
+                PickerEvent::Confirmed(selection) => {
+                    if let Some(agent) = crate::ai::provider(selection.id.as_ref()) {
+                        model.choose_extension_agent(agent, cx);
+                    }
                 }
-            }
-            PickerEvent::QueryChanged { .. } => model.update_extension_agents(cx),
-            PickerEvent::FooterAction(action) if action.as_ref() == CHECK_AGAIN => {
-                model.refresh_extension_agents(cx);
-            }
-            PickerEvent::Dismissed => model.dismiss_overlay(cx),
-            _ => {}
-        });
+                PickerEvent::QueryChanged { .. } => model.update_extension_agents(cx),
+                PickerEvent::FooterAction(action) if action.as_ref() == CHECK_AGAIN => {
+                    model.refresh_extension_agents(cx);
+                }
+                _ => {}
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::ExtensionAgent(ExtensionAgentPicker {
                 _events: events,
