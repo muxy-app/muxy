@@ -296,7 +296,11 @@ impl AppModel {
                 titlebar: None,
                 focus: false,
                 show: false,
-                kind: WindowKind::PopUp,
+                kind: if cfg!(target_os = "linux") {
+                    WindowKind::Normal
+                } else {
+                    WindowKind::PopUp
+                },
                 is_movable: false,
                 is_resizable: false,
                 is_minimizable: false,
