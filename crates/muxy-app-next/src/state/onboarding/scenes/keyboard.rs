@@ -68,7 +68,7 @@ impl S {
             tick = tick
                 .fill(indigo())
                 .border(EDGE, indigo())
-                .child(Icon::Check.glyph(10., WHITE));
+                .child(Icon::Check.sized(10., WHITE));
         }
         let card = card(24., 214. - 24. * show, 388., 168.)
             .fill(raised())
@@ -82,7 +82,7 @@ impl S {
             compose!(strip(3.).absolute(13., 63.); line(&second, 2.5))
                 .children(writing.then(|| cursor(t, 10.5))),
             compose!(strip(5.).absolute(13., 83.).opacity(attached);
-                Icon::File.glyph(11., violet()), mono(10., violet(), tr!("[Image 1]"))),
+                Icon::File.sized(11., violet()), mono(10., violet(), tr!("[Image 1]"))),
             rule(0., 131., 388., 1.), tick,
             label(10., if all { fg(0.92) } else { MUTED }, tr!("Send to all splits")).absolute(32., 142.),
             chip(22., 12., 5., indigo()).absolute(326., 138.).child(label(10., WHITE, tr!("Send"))));

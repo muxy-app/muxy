@@ -220,7 +220,7 @@ fn toolbar(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>) -> El {
                 k,
                 tr!("Send"),
                 m.control_large(),
-                Icon::ArrowUp.glyph(m.icon_sm(), k.c.text_contrast),
+                Icon::ArrowUp.sized(m.icon_sm(), k.c.text_contrast),
             )
             .radius(k.radius.xl)
             .fill(k.c.bg_accent)
@@ -415,7 +415,7 @@ fn dismiss(s: &S, k: &Kit, floating: bool) -> El {
             k,
             label.as_ref(),
             m.control_small(),
-            Icon::X.glyph(m.space_10(), k.c.icon_faint),
+            Icon::X.sized(m.space_10(), k.c.icon_faint),
         )
     } else {
         Panel::action(k, Icon::X, label.as_ref(), false)
@@ -472,7 +472,7 @@ fn metadata(s: &S, k: &Kit) -> El {
                 k,
                 label,
                 m.control_small(),
-                icon.glyph(m.space_10(), k.c.icon_faint),
+                icon.sized(m.space_10(), k.c.icon_faint),
             )
             .on_press(|d: &mut Desktop, tx: &mut Tx| {
                 act(d, tx, |s, out| {

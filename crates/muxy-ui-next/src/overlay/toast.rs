@@ -100,14 +100,10 @@ impl Toast {
         let c = k.c;
         let m = k.ext::<Metrics>();
         let problem = matches!(self.status, Status::Warning | Status::Danger);
-        let (icon, symbol, ink) = match self.status {
-            Status::Warning => (
-                Icon::TriangleAlert,
-                "exclamationmark.triangle.fill",
-                c.warning.icon,
-            ),
-            Status::Danger => (Icon::OctagonX, "xmark.octagon.fill", c.danger.icon),
-            _ => (Icon::CircleCheck, "checkmark.circle.fill", c.success.icon),
+        let (icon, ink) = match self.status {
+            Status::Warning => (Icon::TriangleAlert, c.warning.icon),
+            Status::Danger => (Icon::OctagonX, c.danger.icon),
+            _ => (Icon::CircleCheck, c.success.icon),
         };
         let width = if problem {
             m.toast_problem()
@@ -141,7 +137,7 @@ impl Toast {
                 body.max_lines(2)
             });
         }
-        let glyph = icon.symbol_glyph(symbol, m.toast_symbol(), ink);
+        let glyph = icon.sized(m.icon_sm(), ink);
         let card = if problem || !self.message.is_empty() {
             row().items_start()
         } else {
@@ -257,7 +253,7 @@ impl<S: 'static> OverlayStack<'_, S> {
             .center()
             .radius(k.radius.md)
             .fill(k.ext::<crate::theme::Colors>().accent_soft)
-            .child(Icon::Lightbulb.glyph(m.icon_xs(), k.c.bg_accent));
+            .child(Icon::Lightbulb.sized(m.icon_xs(), k.c.bg_accent));
         let heading = text(title)
             .font(Metrics::bold(m.space_10()))
             .color(k.c.bg_accent);

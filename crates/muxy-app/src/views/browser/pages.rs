@@ -4,7 +4,7 @@ use gpui::{
 };
 use muxy_app_core::browser::SearchEngine;
 use muxy_ui::accessibility;
-use muxy_ui::components::{IconGlyph, SymbolGlyph};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -82,14 +82,11 @@ pub(super) fn error(
         format!("{title}\n{}", error.message),
         true,
     )
-    .child(
-        SymbolGlyph::new(
-            "exclamationmark.triangle",
-            metrics.icon_xxl(),
-            theme.warning,
-        )
-        .regular(),
-    )
+    .child(IconGlyph::new(
+        Icon::Alert,
+        metrics.icon_xxl(),
+        theme.warning,
+    ))
     .child(
         div()
             .text_size(metrics.font_headline())

@@ -521,7 +521,7 @@ fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) 
     let move_dock = button(
         "agents-panel-move",
         if right {
-            Icon::PanelLeft
+            Icon::Sidebar
         } else {
             Icon::PanelRight
         },
@@ -553,7 +553,7 @@ fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) 
             if right {
                 Icon::PanelRight
             } else {
-                Icon::PanelLeft
+                Icon::Sidebar
             }
         } else {
             Icon::Maximize

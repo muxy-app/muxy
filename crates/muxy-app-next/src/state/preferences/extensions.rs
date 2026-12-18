@@ -521,11 +521,7 @@ impl S {
         }
         tile.fill(k.c.hover)
             .border(k.ext::<Metrics>().stroke(), k.c.border_base)
-            .child(Icon::Puzzle.symbol_glyph(
-                "puzzlepiece.extension.fill",
-                k.ext::<Metrics>().icon_xxl().min(side),
-                k.c.text_muted,
-            ))
+            .child(Icon::Puzzle.sized(k.ext::<Metrics>().icon_xxl().min(side), k.c.text_muted))
     }
     #[allow(
         clippy::too_many_lines,

@@ -717,8 +717,7 @@ impl S {
                 let page=c.page.filter(|&id|self.state.pane_tab(id).is_some()).ok_or("not a tab")?;
                 if a["icon"].is_null(){self.host.icons.remove(&page);}else{
                     let icon=extensions::Icon::parse(&a["icon"]).ok_or("invalid icon")?;
-                    let symbol=match &icon{extensions::Icon::Symbol(s)=>muxy_ui_next::Icon::from_symbol(s),extensions::Icon::Svg(_)=>None}.unwrap_or(muxy_ui_next::Icon::Puzzle);
-                    self.host.icons.insert(page,(symbol,crate::view::rail::image(e,&icon)));
+                    self.host.icons.insert(page,crate::view::rail::art(e,&icon));
                 }
                 out.push(Effect::RedrawShared);
             }

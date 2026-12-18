@@ -281,7 +281,7 @@ fn server(t: f32) -> El {
         let client = card(x, y, 112., 66.)
             .center()
             .gap(M.space_6())
-            .children([icon.glyph(17., c), label(10., tint(paper(), 0.88), title)]);
+            .children([icon.sized(17., c), label(10., tint(paper(), 0.88), title)]);
         scene.push_child(client.opacity(visible));
     }
     let badge =
@@ -358,10 +358,10 @@ fn remote(t: f32) -> El {
         scene.push_child(lock.absolute(x - 15., y_mid - 8.).opacity(locked));
         let info = compose!(col(); bold(11., name), label(9., c, status));
         scene.push_child(compose!(card(322., y, 130., 64.).opacity(shown);
-            compose!(band(11., 0., 118., 64.).gap(M.space_10()); Icon::Network.glyph(18., violet()), info)));
+            compose!(band(11., 0., 118., 64.).gap(M.space_10()); Icon::Network.sized(18., violet()), info)));
     }
     let laptop = compose!(card(40., 108., 132., 92.).center().gap(M.space_7());
-        Icon::AppWindow.glyph(22., cyan()), label(11., fg(0.95), tr!("Local Server")));
+        Icon::AppWindow.sized(22., cyan()), label(11., fg(0.95), tr!("Local Server")));
     let mut list = compose!(card(72., 276., 348., 172.);
         label(10., DIM, tr!("All Projects")).absolute(12., 10.), rule(0., 33., 348., 1.));
     let rows = [
@@ -418,7 +418,7 @@ impl S {
                 .center()
                 .gap(M.space_10());
             scene.push_child(compose!(done;
-                Icon::CircleCheck.glyph(44., green()), bold(13., tr!("Paired")),
+                Icon::CircleCheck.sized(44., green()), bold(13., tr!("Paired")),
                 label(11., MUTED, name).max_w(M.floating_min_height()).truncate()));
         } else {
             let (slot, caption) = if let Some(code) = code {
@@ -451,7 +451,7 @@ fn scanner(t: f32) -> El {
     let beam = tile(184., 2., 1., tint(cyan(), 0.8)).absolute(262., y);
     compose!(col(); drawing(corners), beam.box_shadow(shadow(0., 14., 0., tint(cyan(), 0.55))),
         compose!(rect(252., 182., 204., 204.).center().gap(M.space_8());
-            Icon::Grid.glyph(30., tint(WHITE, 0.3)), label(10.5, DIM, tr!("Your code appears here"))))
+            Icon::Grid.sized(30., tint(WHITE, 0.3)), label(10.5, DIM, tr!("Your code appears here"))))
 }
 fn phone(t: f32) -> El {
     let enter = rise(t, 0.1, 0.7);

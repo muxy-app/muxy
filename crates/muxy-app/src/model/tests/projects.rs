@@ -937,3 +937,16 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
         assert_eq!(project.directory, root.path().join("B"));
     });
 }
+
+#[test]
+fn every_orbit_icon_can_be_saved_as_a_project_icon() {
+    for entry in &muxy_ui::icon::ICONS {
+        let value = entry.icon.project_value();
+        assert_eq!(
+            muxy_protocol::ProjectPatch::Icon(Some(value.clone())).validate(),
+            Ok(()),
+            "{value}"
+        );
+        assert_eq!(muxy_ui::icon::Icon::from_project(&value), Some(entry.icon));
+    }
+}

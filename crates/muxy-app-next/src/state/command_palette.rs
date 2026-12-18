@@ -11,7 +11,7 @@ use muxy_app_core::{ProjectId, ProjectStatus, ServerId};
 use muxy_core::{capability::Feature, shortcuts::ShortcutId as Id, tr};
 use muxy_ui_next::{
     Icon, Kit, OverlayStack, Picker, PickerEvent, PickerFilter, PickerLayout, PickerRow,
-    PickerState,
+    PickerState, orbit,
 };
 
 use super::{
@@ -72,15 +72,18 @@ impl Page {
             }
             Self::Sessions(id) => s.session_rows(id),
             Self::Symbols(id) => {
-                let selected = s.state.project(id).and_then(|p| p.icon.as_deref());
+                let selected = s
+                    .state
+                    .project(id)
+                    .and_then(|p| Icon::from_project(p.icon.as_deref()?));
                 std::iter::once(PickerRow::new("default", tr!("Default")))
-                    .chain(muxy_ui_next::symbols::SYMBOLS.iter().map(|symbol| {
+                    .chain(orbit::ICONS.iter().map(|entry| {
                         let mut row = PickerRow::new(
-                            format!("sf:{}", symbol.symbol),
-                            muxy_core::l10n::translate(symbol.name),
+                            entry.icon.project_value(),
+                            muxy_core::l10n::translate(entry.title),
                         );
-                        row.keywords = format!("{} {}", symbol.name, symbol.symbol);
-                        row.current = selected == Some(row.id.as_str());
+                        row.icon = Some(Icon::Orbit(entry.icon));
+                        row.current = selected == row.icon;
                         row
                     }))
                     .collect()
@@ -376,7 +379,6 @@ pub(super) struct CommandPalette {
     page: Option<Page>,
     title: String,
     picker: PickerState,
-    #[cfg(target_os = "macos")]
     origin: Option<rune::PointerPress>,
     parents: Vec<(Page, String, PickerState)>,
 }
@@ -396,6 +398,7 @@ impl CommandPalette {
         }
         self.title = title;
         let filter = match page {
+            Page::Symbols(_) => PickerFilter::Icons,
             Page::SettingsAgent | Page::Sessions(_) | Page::Worktrees(_) => PickerFilter::Substring,
             _ => PickerFilter::Words,
         };
@@ -405,7 +408,6 @@ impl CommandPalette {
 }
 
 impl WindowUi {
-    #[cfg(target_os = "macos")]
     pub(crate) fn position_symbols(&mut self, origin: Option<rune::PointerPress>) {
         self.palette.origin = origin;
     }
@@ -437,7 +439,6 @@ impl WindowUi {
             name,
             ..Default::default()
         };
-        #[cfg(target_os = "macos")]
         if let Some(Page::Symbols(id)) = self.palette.page {
             let m = k.ext::<muxy_ui_next::theme::Metrics>();
             let removable = s.state.project(id).is_some_and(|p| p.icon.is_some());
@@ -587,7 +588,7 @@ impl S {
         } else {
             Page::Sessions(id)
         };
-        self.show_page(Win::Main, page, tr!("Search symbols…"), out);
+        self.show_page(Win::Main, page, tr!("Search icons…"), out);
     }
 
     fn show_page(&mut self, win: Win, page: Page, title: Cow<'_, str>, out: &mut Effects) {

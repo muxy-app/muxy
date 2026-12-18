@@ -37,7 +37,7 @@ pub(super) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         .child(
             icon_button(
                 "session-provider-filter",
-                Icon::Filter,
+                Icon::ListFilter,
                 tr!("Filter providers"),
                 if filtered {
                     theme.accent

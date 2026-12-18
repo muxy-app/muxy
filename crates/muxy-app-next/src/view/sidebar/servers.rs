@@ -61,7 +61,7 @@ pub(super) fn popup(
                 .key(key)
                 .role("button")
                 .label(&*label)
-                .child(icon.glyph(k.ty.body.size, k.c.text_muted))
+                .child(icon.sized(k.ty.body.size, k.c.text_muted))
                 .child(text(&*label).font(k.ty.body).color(k.c.text_base));
             body.push_child(action.on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 let msg = match icon {

@@ -309,7 +309,7 @@ pub(super) fn zoom_control(
     titlebar::icon_button(
         "toggle-zoom-pane",
         if zoomed {
-            Icon::Restore
+            Icon::Minimize
         } else {
             Icon::Maximize
         },

@@ -601,7 +601,11 @@ A project is a folder on the computer. A session is a terminal running in it.
 
 - `Project.color` is `#rrggbb`. `icon` is an emoji or an SF Symbol name with
   an `sf:` prefix; on Android, map the symbols you support and ignore the
-  rest. `logo` is square PNG data; prefer it over `icon`.
+  rest. `sf:orbit.<name>` names an
+  [Orbit icon](https://saeedvaziry.github.io/orbit-icons/), with dots in place
+  of its hyphens: `sf:orbit.layout.split.2x2` is `layout-split-2x2`. Draw it
+  from the Orbit SVGs, or fall back as for an unknown symbol. `logo` is square
+  PNG data; prefer it over `icon`.
 - Worktrees have `isWorktree` set, and `parentId` names the project they
   belong to.
 - `sessions(projectId:)` includes ended sessions whose output the server

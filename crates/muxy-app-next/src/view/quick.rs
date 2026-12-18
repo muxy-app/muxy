@@ -90,7 +90,7 @@ fn header(s: &S, k: &Kit) -> El {
     let control = k.c.text_base.alpha(muxy_ui_next::theme::BRIDGE_CONTROL);
     let button = |icon: Icon, name: std::borrow::Cow<'_, str>, key, verb| {
         let selected = icon == Icon::Pin && q.pinned;
-        let glyph = icon.glyph(m.icon_sm(), if selected { k.c.text_base } else { muted });
+        let glyph = icon.sized(m.icon_sm(), if selected { k.c.text_base } else { muted });
         let tool = Button::tool(k, name, m.control_medium(), glyph);
         let tool = if selected { tool.fill(control) } else { tool };
         tool.key(key)

@@ -8,28 +8,6 @@ use rune_kit::{
     SegmentedMetrics,
 };
 
-use crate::Icon;
-
-pub(crate) const fn stroke_scale(icon: Icon) -> f32 {
-    const STROKE: f32 = 2.6;
-    match icon {
-        Icon::Minimize => STROKE / 24.0 * 16.0 / 1.25,
-        Icon::PinOff => STROKE / 2.4,
-        Icon::Archive
-        | Icon::Broadcast
-        | Icon::BroadcastOff
-        | Icon::Check
-        | Icon::Eye
-        | Icon::GitBranch
-        | Icon::Keyboard
-        | Icon::PanelBottom
-        | Icon::PanelRight
-        | Icon::Settings
-        | Icon::Trash => STROKE / 2.0,
-        _ => 1.0,
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics(f32);
 
@@ -227,10 +205,6 @@ impl Metrics {
 
     pub const fn popover_text(self, font: TextStyle) -> TextStyle {
         font.lh(font.size * 1.2)
-    }
-
-    pub(crate) const fn toast_symbol(self) -> f32 {
-        self.icon_sm() * if cfg!(target_os = "macos") { 0.97 } else { 1.0 }
     }
 
     text_styles! {

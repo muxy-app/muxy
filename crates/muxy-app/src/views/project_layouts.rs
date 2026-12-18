@@ -12,7 +12,7 @@ pub(super) fn button(
 ) -> AnyElement {
     super::titlebar::icon_button(
         "project-layouts",
-        Icon::LayoutSplit,
+        Icon::LayoutSplit2x2,
         model.tooltip(tr!("Apply Layout"), ShortcutId::ApplyLayout),
         model,
     )

@@ -20,11 +20,10 @@ mod lists;
 #[cfg(target_os = "macos")]
 pub mod menu_bar;
 pub mod motion;
+pub mod orbit;
 mod overlay;
 mod picker;
 mod status;
-#[path = "../../muxy-ui/src/symbols.rs"]
-pub mod symbols;
 mod text;
 mod thumb;
 pub use thumb::ScrollThumb;
@@ -81,11 +80,6 @@ impl Size {
 
 #[cfg(target_os = "macos")]
 pub fn system_symbol(name: &str, size: f32) -> Option<rune::Pixels> {
-    weighted_symbol(name, size, 0.0)
-}
-
-#[cfg(target_os = "macos")]
-fn weighted_symbol(name: &str, size: f32, weight: f64) -> Option<rune::Pixels> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSImage, NSImageSymbolConfiguration, NSImageSymbolScale};
     use objc2_foundation::NSString;
@@ -96,7 +90,7 @@ fn weighted_symbol(name: &str, size: f32, weight: f64) -> Option<rune::Pixels> {
     )?;
     let config = NSImageSymbolConfiguration::configurationWithPointSize_weight_scale(
         f64::from(size),
-        weight,
+        theme::SYMBOL_WEIGHT,
         NSImageSymbolScale::Medium,
     );
     let image = image.imageWithSymbolConfiguration(&config)?;

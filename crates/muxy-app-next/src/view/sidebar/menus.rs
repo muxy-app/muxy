@@ -96,10 +96,8 @@ pub(super) fn attach(
                     msg,
                     Sidebar(A::Rename(_) | A::RenameWorkspace(_) | A::NewWorkspace(_))
                 );
-                #[cfg(target_os = "macos")]
                 let symbols = matches!(msg, Sidebar(A::Symbols(_)));
                 dispatch(d, msg, tx);
-                #[cfg(target_os = "macos")]
                 if symbols {
                     d.model.window_ui(Win::Main).position_symbols(origin);
                 }
@@ -450,11 +448,9 @@ impl Actions<'_> {
             self.row(tr!("Rename…"), Sidebar(A::Rename(id))),
         ]);
         let mut icons = MenuItem::new("icons", tr!("Icon"));
-        if muxy_ui_next::symbols::PROJECT_ICONS {
-            icons
-                .submenu
-                .push(self.row(tr!("Choose Icon…"), Sidebar(A::Symbols(id))));
-        }
+        icons
+            .submenu
+            .push(self.row(tr!("Choose Icon…"), Sidebar(A::Symbols(id))));
         icons
             .submenu
             .push(self.row(tr!("Set Logo…"), project(ProjectCmd::PickLogo(id))));

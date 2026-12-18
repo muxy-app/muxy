@@ -19,7 +19,7 @@ pub(super) fn projects(t: f32, tour: &Tour) -> El {
     let initial = name.chars().take(1).collect::<String>().to_uppercase();
     let web = indigo().mix(pink(), recolor);
     let rows = [
-        (Icon::House.glyph(13., MUTED), tr!("Home")),
+        (Icon::House.sized(13., MUTED), tr!("Home")),
         (letter(15., cyan(), &initial), name.into()),
         (letter(15., web, "W"), "web-app".into()),
         (letter(15., green(), "M"), "mobile".into()),
@@ -49,7 +49,7 @@ pub(super) fn projects(t: f32, tour: &Tour) -> El {
                 .gap(M.space_6())
                 .radius(M.space_5())
                 .fill(bg)
-                .children((i < 2).then(|| Icon::GitBranch.glyph(10., DIM)))
+                .children((i < 2).then(|| Icon::GitBranch.sized(10., DIM)))
                 .child(label(9.5, c, title)),
         );
     }
@@ -82,7 +82,7 @@ pub(super) fn projects(t: f32, tour: &Tour) -> El {
     compose!(col();
         compose!(window(28., 62., 436., 394.); rail, rule(151., 0., 1., 394.),
             label(9.5, DIM, tr!("All Projects")).absolute(12., 30.),
-            compose!(strip(6.).absolute(12., 368.); Icon::Plus.glyph(11., DIM), label(10., DIM, tr!("Add Project"))),
+            compose!(strip(6.).absolute(12., 368.); Icon::Plus.sized(11., DIM), label(10., DIM, tr!("Add Project"))),
             rule(152., 29., 284., 1.), rule(293., 30., 1., 364.),
             tabs(local, 1.-branch, "claude", "dev", "npm run dev", "ready on :5173", "GET /checkout 200", blue()),
             tabs(local-3.4, branch, "login-form", "tests", "cargo test login", "12 passed", "building feature/login", violet()),
@@ -128,7 +128,7 @@ impl S {
         for (i, (name, icon, title)) in offers.into_iter().enumerate() {
             let on = slide > 0.5 && (git >= 0.5) == (i == 1);
             let bg = tint(cyan(), if on { 0.14 } else { 0. });
-            let mark = icon.glyph(12., if on { cyan() } else { DIM });
+            let mark = icon.sized(12., if on { cyan() } else { DIM });
             scene.push_child(
                 tile(20., 20., 5., bg)
                     .absolute(376. + 24. * units(i), 4.)
@@ -150,14 +150,14 @@ impl S {
             let rim = if done { tint(green(), 0.45) } else { LINE };
             let mut status = card(28. + 224. * units(i), 437., 212., 64.).border(EDGE, rim);
             if done {
-                status.push_child(Icon::CircleCheck.glyph(16., green()).absolute(183., 24.));
+                status.push_child(Icon::CircleCheck.sized(16., green()).absolute(183., 24.));
             } else if matches!(phase, Some(Phase::Queued | Phase::Installing)) {
                 let left = 282. * (t % 1.3) / 1.3 - 70.;
                 let bar = tile(70., 2., 0., cyan()).absolute(left, 0.);
                 status.push_child(rect(0., 61., 212., 2.).clip_rounded(0.).child(bar));
             }
             frame.push_child(compose!(status;
-                tile(32., 32., 8., tint(violet(), 0.16)).absolute(13., 16.).child(icon.glyph(16., violet())),
+                tile(32., 32., 8., tint(violet(), 0.16)).absolute(13., 16.).child(icon.sized(16., violet())),
                 compose!(stack(1.).absolute(55., 16.); bold(11.5, title), label(10., c, s))));
         }
         frame.child(window(28., 67., 436., 354.).child(scene))
@@ -184,7 +184,7 @@ fn file_tree() -> El {
             .fill(bg);
         let inset = 6. + depth * 11.;
         tree.push_child(compose!(item.pl(inset).gap(M.space_6());
-            icon.glyph(11., violet()), label(10., fg(0.88), s)));
+            icon.sized(11., violet()), label(10., fg(0.88), s)));
     }
     tree
 }
@@ -196,7 +196,7 @@ fn changes() -> El {
     ];
     let field = tile(164., 40., 5., raised()).border(EDGE, LINE);
     let header = compose!(stack(7.); bold(10.5, tr!("Source Control")),
-        compose!(strip(5.); Icon::GitBranch.glyph(10., pink()), mono(9.5, MUTED, "feature/login")),
+        compose!(strip(5.); Icon::GitBranch.sized(10., pink()), mono(9.5, MUTED, "feature/login")),
         field.child(label(9.5, DIM, tr!("Commit message")).absolute(8., 8.)),
         tile(164., 22., 5., indigo()).child(label(10., WHITE, tr!("Commit"))),
         label(9.5, DIM, tr!("Changes")).mt(M.space_3()));
@@ -242,7 +242,7 @@ pub(super) fn agents(t: f32) -> El {
                 amber(),
             )
         } else if done[i] {
-            (Icon::Check.glyph(11., green()), tr!("Done"), green())
+            (Icon::Check.sized(11., green()), tr!("Done"), green())
         } else {
             let angle = t * TAU * 1.1;
             let arc = Path::arc([375.5, 101. + y], 5.5, angle, angle + TAU * 0.72);
@@ -280,7 +280,7 @@ pub(super) fn agents(t: f32) -> El {
             provider(Claude, 22.).absolute(13., 18.),
             bold(11., tr!("Claude Code needs you")).absolute(46., 15.),
             label(9.5, MUTED, tr!("Allow it to run the test suite?")).absolute(46., 30.),
-            Icon::Bell.glyph(14., amber()).absolute(313., 22.)));
+            Icon::Bell.sized(14., amber()).absolute(313., 22.)));
     for (i, icon) in providers.into_iter().enumerate() {
         let index = units(i);
         let distance = (index + 2. - (t * 2.2) % 16.).abs();

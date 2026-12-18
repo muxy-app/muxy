@@ -99,7 +99,7 @@ fn submit(d: &mut Desktop, id: PaneId, input: &str, tx: &mut Tx) {
 fn address(id: PaneId, c: &Controls, k: &Kit, icon: Option<&rune::Pixels>) -> El {
     let m = k.ext::<Metrics>();
     let glyph = icon.filter(|_| !c.editing).map_or_else(
-        || Icon::Globe.glyph(m.icon_sm(), k.c.text_faint),
+        || Icon::Globe.sized(m.icon_sm(), k.c.text_faint),
         |p| el().size(m.icon_md(), m.icon_md()).pixels(p),
     );
     let input = TextInput::new(
@@ -229,12 +229,7 @@ pub(super) fn build(body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) ->
         .child(if c.loading {
             nav(Icon::X, &tr!("Stop"), None, true)
         } else {
-            nav(
-                Icon::RotateCw,
-                &tr!("Reload"),
-                Some(Id::BrowserReload),
-                true,
-            )
+            nav(Icon::Refresh, &tr!("Reload"), Some(Id::BrowserReload), true)
         })
         .child(address(id, c, k, info.and_then(|i| i.icon.as_ref())));
     let bar = actions(bar, d, id, c, k);
@@ -284,7 +279,7 @@ pub(super) fn cover(mut body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit
             .fill(k.c.bg_base);
         if let Some((url, error)) = &c.error {
             page = page
-                .child(Icon::TriangleAlert.glyph(m.icon_xxl(), k.c.warning.fg))
+                .child(Icon::TriangleAlert.sized(m.icon_xxl(), k.c.warning.fg))
                 .child(Text::Title.truncated(k, tr!("This page can't be opened")))
                 .child(Text::Body.truncated(k, error).color(k.c.text_muted))
                 .child(Text::Caption.truncated(k, url).color(k.c.text_faint))
@@ -297,7 +292,7 @@ pub(super) fn cover(mut body: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit
                 );
         } else {
             page = page
-                .child(Icon::Globe.glyph(m.icon_xxl(), k.c.text_muted))
+                .child(Icon::Globe.sized(m.icon_xxl(), k.c.text_muted))
                 .child(Text::Title.truncated(k, tr!("New Tab")))
                 .child(
                     Text::Body
@@ -630,7 +625,7 @@ fn actions(bar: El, d: &Desktop, id: PaneId, c: &Controls, k: &Kit) -> El {
                 .radius(k.radius.sm)
                 .items_center()
                 .hover_fill(k.c.hover)
-                .child(Icon::CircleUser.glyph(m.icon_md(), k.c.text_muted))
+                .child(Icon::CircleUser.sized(m.icon_md(), k.c.text_muted))
                 .child(
                     Text::Caption
                         .truncated(k, profile)

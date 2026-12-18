@@ -1,3 +1,4 @@
+use muxy_ui::icon::Icon;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -10,7 +11,7 @@ use gpui::{
 };
 use muxy_ui::{
     accessibility,
-    components::SymbolGlyph,
+    components::IconGlyph,
     controls::{self, Choice, Style},
     form,
     text_input::{InputEvent, InputStyle, TextInput},
@@ -1111,8 +1112,8 @@ impl ExtensionsView {
             .flex_none()
             .items_center()
             .gap(self.metrics.spacing4())
-            .child(SymbolGlyph::new(
-                "puzzlepiece.extension",
+            .child(IconGlyph::new(
+                Icon::Puzzle,
                 self.metrics.icon_md(),
                 self.theme.fg_muted,
             ))
@@ -1240,7 +1241,7 @@ impl ExtensionsView {
         &self,
         id: &str,
         label: &'static str,
-        symbol: &'static str,
+        icon: Icon,
         danger: bool,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
@@ -1263,7 +1264,7 @@ impl ExtensionsView {
                 controls::Button::secondary("")
             }
             .named(&label)
-            .icon(symbol)
+            .icon(icon)
             .enabled(!self.busy(cx) && !checking),
             cx.listener(move |view, _, window, cx| {
                 if !view.busy(cx) {
@@ -1297,7 +1298,7 @@ impl ExtensionsView {
             .child(self.icon_button(
                 "extension-load",
                 tr_key!("Load Unpacked…"),
-                "folder",
+                Icon::Folder,
                 false,
                 |view, _, cx| view.load_unpacked(cx),
                 cx,
@@ -1305,7 +1306,7 @@ impl ExtensionsView {
             .child(self.icon_button(
                 "extension-reload",
                 tr_key!("Reload"),
-                "arrow.clockwise",
+                Icon::Refresh,
                 false,
                 |view, _, cx| view.reload(cx),
                 cx,
@@ -1315,7 +1316,7 @@ impl ExtensionsView {
                     self.icon_button(
                         "extension-check-updates",
                         tr_key!("Check for updates"),
-                        "checkmark.circle",
+                        Icon::CheckCircle,
                         false,
                         |view, _, cx| view.check_updates(cx),
                         cx,
@@ -1573,8 +1574,8 @@ impl ExtensionsView {
             .items_center()
             .gap(self.metrics.spacing6())
             .p(self.metrics.spacing9())
-            .child(SymbolGlyph::new(
-                "puzzlepiece.extension",
+            .child(IconGlyph::new(
+                Icon::Puzzle,
                 self.metrics.icon_xxl(),
                 self.theme.fg_muted,
             ))

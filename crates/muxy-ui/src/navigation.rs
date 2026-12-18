@@ -4,8 +4,9 @@ use gpui::{
     Stateful, StatefulInteractiveElement, Styled, Window,
 };
 
-use crate::components::{ButtonInteraction, SymbolGlyph};
+use crate::components::{ButtonInteraction, IconGlyph};
 use crate::controls::Style;
+use crate::icon::Icon;
 
 pub fn item(
     style: Style,
@@ -69,11 +70,11 @@ pub fn disclosure(
         .flex()
         .items_center()
         .h_full()
-        .child(SymbolGlyph::new(
+        .child(IconGlyph::new(
             if expanded {
-                "chevron.down"
+                Icon::ChevronDown
             } else {
-                "chevron.right"
+                Icon::ChevronRight
             },
             metrics.icon_xs(),
             theme.fg_muted,

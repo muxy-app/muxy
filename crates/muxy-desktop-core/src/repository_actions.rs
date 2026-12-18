@@ -32,13 +32,6 @@ impl Action {
         }
     }
 
-    pub fn symbol(self) -> &'static str {
-        match self {
-            Self::Commit => "arrow.up.circle",
-            Self::CreatePullRequest => "arrow.triangle.pull",
-        }
-    }
-
     pub fn key(self) -> &'static str {
         match self {
             Self::Commit => "commit",

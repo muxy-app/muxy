@@ -13,11 +13,7 @@ impl Panel {
         } else {
             k.c.icon_muted
         };
-        let glyph = if icon == crate::Icon::Pin {
-            icon.symbol_glyph("pin", m.space_13(), color)
-        } else {
-            icon.glyph(m.space_13(), color)
-        };
+        let glyph = icon.sized(m.space_13(), color);
         crate::Button::tool(k, label, m.control_medium(), glyph).radius(k.radius.xl)
     }
 
@@ -28,7 +24,7 @@ impl Panel {
             title,
             icon.map(|i| {
                 if i == crate::Icon::Keyboard {
-                    i.glyph(m.space_11(), k.c.icon_muted)
+                    i.sized(m.space_11(), k.c.icon_muted)
                 } else {
                     i.sized(m.caption().size, k.c.icon_muted)
                 }

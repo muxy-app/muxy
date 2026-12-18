@@ -265,7 +265,7 @@ fn cell_view(
             || {
                 badge.glyph(
                     favicon.map_or_else(
-                        || icon.glyph(m.icon_md(), tint),
+                        || icon.sized(m.icon_md(), tint),
                         |p| el().size(m.icon_md(), m.icon_md()).pixels(p),
                     ),
                     k,
@@ -390,7 +390,7 @@ fn close(k: &Kit, id: TabId, title: &str, selected: bool, compact: bool, width: 
                 .center()
                 .hover_fill(k.c.hover)
                 .radius(k.radius.sm)
-                .child(Icon::X.glyph(m.icon_xs(), k.c.icon_muted)),
+                .child(Icon::X.sized(m.icon_xs(), k.c.icon_muted)),
         )
         .key(format!("close-tab-{id}"))
         .on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, TabCmd::Close(id), tx));

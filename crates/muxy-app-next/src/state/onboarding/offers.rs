@@ -218,7 +218,7 @@ impl S {
                     row()
                         .gap(m.space_10())
                         .center_y()
-                        .child(icon.glyph(m.icon_lg(), k.c.text_accent))
+                        .child(icon.sized(m.icon_lg(), k.c.text_accent))
                         .child(
                             text(title)
                                 .font(Metrics::semibold(m.lead()))

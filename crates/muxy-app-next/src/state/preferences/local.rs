@@ -385,7 +385,7 @@ impl S {
                 .items_center()
                 .padding(m.space_12())
                 .gap(m.space_12())
-                .child(Icon::Network.glyph(m.icon_xxl(), k.c.text_muted))
+                .child(Icon::Network.sized(m.icon_xxl(), k.c.text_muted))
                 .child(
                     text(heading.clone())
                         .font(Metrics::semibold(font))

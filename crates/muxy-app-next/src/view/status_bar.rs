@@ -103,7 +103,7 @@ fn bar(s: &S, k: &Kit, cx: &Cx<Desktop>, stack: &mut OverlayStack<Desktop>) -> E
                 .gap(m.space_5())
                 .key("proxy-status")
                 .expanded(s.proxy_form.is_some())
-                .child(Icon::Network.glyph(
+                .child(Icon::Network.sized(
                     m.icon_sm(),
                     if global {
                         k.c.bg_accent
@@ -169,7 +169,7 @@ fn folder(left: El, s: &S, project: &Project, k: &Kit, stack: &mut OverlayStack<
         .role("button")
         .help(label.as_ref())
         .label(label.clone())
-        .child(Icon::Folder.glyph(k.ext::<Metrics>().icon_xs(), k.c.icon_muted))
+        .child(Icon::Folder.sized(k.ext::<Metrics>().icon_xs(), k.c.icon_muted))
         .child(
             Text::Button
                 .truncated(k, short)
@@ -280,7 +280,7 @@ fn route(
     let color = if enabled { color } else { k.c.text_faint };
     let mut chip = chip(k, &name)
         .key(key)
-        .child(icon.glyph(m.icon_xs(), color));
+        .child(icon.sized(m.icon_xs(), color));
     if label.is_empty() {
         chip = chip.px(m.space_2());
     }
@@ -464,7 +464,7 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
                 .key("git-pr-unavailable")
                 .help(tip)
                 .px(k.ext::<Metrics>().space_2())
-                .child(Icon::GitBranch.glyph(k.ext::<Metrics>().icon_xs(), k.c.text_faint))
+                .child(Icon::GitBranch.sized(k.ext::<Metrics>().icon_xs(), k.c.text_faint))
                 .on_press(|d: &mut Desktop, tx: &mut Tx| dispatch(d, Msg::RetryPr, tx))
         }
         Some(Ok(Some(pr))) => pull_request(k, pr, enabled),

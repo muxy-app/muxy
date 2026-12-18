@@ -253,7 +253,7 @@ fn launcher(s: &S, k: &Kit, app: &ProjectApp, stack: &mut OverlayStack<Desktop>)
         .hover_fill(k.c.hover)
         .on_press(|d: &mut Desktop, tx: &mut Tx| command(d, Id::OpenProjectInDefaultApp, tx))
         .child(s.app_icons.get(&app.id).map_or_else(
-            || glyph(app).glyph(m.icon_md(), k.c.text_base),
+            || glyph(app).sized(m.icon_md(), k.c.text_base),
             |image| {
                 el().size(m.icon_md(), m.icon_md())
                     .pixels_fit(image, rune::SurfaceFit::Fit)

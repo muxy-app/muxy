@@ -238,7 +238,7 @@ fn header(
             (Icon::Terminal, ink)
         };
         let glyph = agent.map_or_else(
-            || icon.glyph(m.space_13(), tint),
+            || icon.sized(m.space_13(), tint),
             |(provider, badge)| {
                 let icon = super::activity::provider(provider).sized(m.space_13(), ink);
                 super::activity::decorate(icon, badge, k, cx)
@@ -480,11 +480,9 @@ fn float_actions(actions: El, k: &Kit, tab: &Tab, pane: PaneId, ink: Option<Colo
                 },
             ),
         )
-        .child(
-            button("minimize", Icon::Minimize, tr!("Minimize")).on_press(
-                move |d: &mut Desktop, tx: &mut Tx| floating::act(d, Action::Minimize(id), tx),
-            ),
-        )
+        .child(button("minimize", Icon::Minus, tr!("Minimize")).on_press(
+            move |d: &mut Desktop, tx: &mut Tx| floating::act(d, Action::Minimize(id), tx),
+        ))
         .child(
             button("scope", icon, label).on_press(move |d: &mut Desktop, tx: &mut Tx| {
                 floating::act(d, Action::Scope(id, scope), tx);

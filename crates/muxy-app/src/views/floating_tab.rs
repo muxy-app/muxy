@@ -171,7 +171,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         ))
         .child(tab_window::button(
             "floating-tab-minimize",
-            Icon::Minimize,
+            Icon::Minus,
             &tr!("Minimize"),
             None,
             model,
@@ -179,7 +179,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         ))
         .child(tab_window::button(
             "floating-tab-dock",
-            Icon::AppWindow,
+            Icon::Window,
             &tr!("Dock as Tab"),
             Some(ShortcutId::DockFloatingTerminal),
             model,

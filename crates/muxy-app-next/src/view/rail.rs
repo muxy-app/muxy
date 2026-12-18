@@ -24,8 +24,28 @@ pub(crate) struct Item {
     image: Option<Pixels>,
 }
 
-pub(crate) fn image(ext: &Extension, icon: &Source) -> Option<Pixels> {
-    let Source::Svg(file) = icon else { return None };
+pub(crate) fn art(ext: &Extension, icon: &Source) -> (Icon, Option<Pixels>) {
+    let (glyph, image) = match icon {
+        Source::Symbol(name) => {
+            let glyph = Icon::from_symbol(name);
+            (glyph, glyph.is_none().then(|| native(name)).flatten())
+        }
+        Source::Svg(file) => (None, image(ext, file)),
+    };
+    (glyph.unwrap_or(Icon::Puzzle), image)
+}
+
+#[cfg(target_os = "macos")]
+fn native(name: &str) -> Option<Pixels> {
+    muxy_ui_next::system_symbol(name, Metrics::new(1.).space_13())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn native(_name: &str) -> Option<Pixels> {
+    None
+}
+
+fn image(ext: &Extension, file: &str) -> Option<Pixels> {
     let path = ext.resource(file).ok()?;
     if path.metadata().ok()?.len() > 256 * 1024 {
         return None;
@@ -45,6 +65,7 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
                 Bar::Rail => "rail",
                 Bar::Status(_) => "status",
             };
+            let (icon, image) = art(ext, icon);
             items.push(Item {
                 bar,
                 key: format!("{prefix}:{}:{id}", ext.name),
@@ -52,18 +73,8 @@ pub(crate) fn items(registry: &Registry) -> Vec<Item> {
                 owner: ext.name.clone(),
                 command: command.into(),
                 text,
-                icon: match icon {
-                    Source::Symbol(name) => Icon::from_symbol(name),
-                    Source::Svg(_) => None,
-                }
-                .unwrap_or(Icon::Extensions),
-                image: match icon {
-                    #[cfg(target_os = "macos")]
-                    Source::Symbol(name) if bar == Bar::Header => {
-                        muxy_ui_next::system_symbol(name, Metrics::new(1.).space_13())
-                    }
-                    _ => image(ext, icon),
-                },
+                icon,
+                image,
             });
         };
         for (bar, list) in [
@@ -119,7 +130,7 @@ fn invoke(item: &Item) -> impl Fn(&mut Desktop, &mut Tx) + use<> {
 
 fn glyph(i: &Item, k: &Kit, pixels: f32) -> El {
     i.image.as_ref().map_or_else(
-        || i.icon.glyph(pixels, k.c.icon_muted),
+        || i.icon.sized(pixels, k.c.icon_muted),
         |image| {
             el().size(pixels, pixels)
                 .pixels_fit(image, rune::SurfaceFit::Fit)
@@ -214,7 +225,7 @@ pub(super) fn toggle(s: &S, k: &Kit) -> Option<El> {
         let m = k.ext::<Metrics>();
         Button::toolbar(
             k,
-            Icon::SidebarRight,
+            Icon::PanelRight,
             tr!("Toggle Rail"),
             m.control_medium(),
             m.icon_sm(),

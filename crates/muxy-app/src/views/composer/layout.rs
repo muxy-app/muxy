@@ -8,8 +8,9 @@ use gpui::{
 use muxy_app_core::settings::{ComposerPosition, ComposerPresentation};
 use muxy_ui::{
     accessibility,
-    components::{ButtonInteraction, SymbolGlyph},
+    components::{ButtonInteraction, IconGlyph},
     controls::{self, Style},
+    icon::Icon,
     l10n::{tr_key, translate},
     panel::{PanelAction, PanelChrome, PanelControl, PanelFrame, PanelStyle},
     tr,
@@ -38,7 +39,7 @@ enum Control {
 #[derive(Clone, Copy)]
 struct GlyphButton {
     id: &'static str,
-    symbol: &'static str,
+    icon: Icon,
     label: &'static str,
     control: Control,
     enabled: bool,
@@ -75,7 +76,7 @@ impl Composer {
     ) -> AnyElement {
         let GlyphButton {
             id,
-            symbol,
+            icon,
             label,
             control,
             enabled,
@@ -113,7 +114,7 @@ impl Composer {
                 )
             })
             .rounded(m.radius_xl())
-            .child(SymbolGlyph::new(symbol, glyph_size, color))
+            .child(IconGlyph::new(icon, glyph_size, color))
             .tooltip(muxy_ui::components::tooltip(
                 if id == "composer-close" {
                     muxy_ui::shortcuts::tooltip_text(translate(label), &Close, cx)
@@ -135,8 +136,8 @@ impl Composer {
         PanelChrome::new(
             tr!("Rich Input"),
             Some(
-                SymbolGlyph::new(
-                    "keyboard",
+                IconGlyph::new(
+                    Icon::Keyboard,
                     self.metrics.font_footnote(),
                     self.theme.fg_muted,
                 )
@@ -158,9 +159,9 @@ impl Composer {
                 "composer-broadcast",
                 tr_key!("Broadcast to Split Panes"),
                 if self.settings.broadcast {
-                    "dot.radiowaves.left.and.right"
+                    Icon::Radio
                 } else {
-                    "antenna.radiowaves.left.and.right.slash"
+                    Icon::BroadcastOff
                 },
                 4,
                 |view, cx| {
@@ -174,7 +175,7 @@ impl Composer {
         .with_trailing_action(self.panel_action(
             "composer-floating",
             tr_key!("Use Floating Composer"),
-            "rectangle.on.rectangle",
+            Icon::Copy,
             5,
             |view, cx| {
                 view.settings.presentation = ComposerPresentation::Floating;
@@ -230,16 +231,16 @@ impl Composer {
         &self,
         id: &'static str,
         label: &'static str,
-        symbol: &'static str,
+        icon: Icon,
         index: usize,
         action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
     ) -> PanelAction {
         let view = cx.weak_entity();
-        PanelAction::symbol(
+        PanelAction::icon(
             id,
             translate(label),
-            symbol,
+            icon,
             self.header_focus[index].clone(),
             move |_, cx| {
                 let _ = view.update(cx, |view, cx| action(view, cx));
@@ -282,10 +283,10 @@ impl Composer {
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-expand",
-                    symbol: if self.settings.expanded {
-                        "arrow.down.right.and.arrow.up.left"
+                    icon: if self.settings.expanded {
+                        Icon::Minimize
                     } else {
-                        "arrow.up.left.and.arrow.down.right"
+                        Icon::Maximize
                     },
                     label: if self.settings.expanded {
                         tr_key!("Collapse Composer")
@@ -304,7 +305,7 @@ impl Composer {
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-close",
-                    symbol: "xmark",
+                    icon: Icon::X,
                     label: tr_key!("Close Composer"),
                     control: Control::Metadata,
                     enabled: true,
@@ -332,8 +333,8 @@ impl Composer {
             .border_color(self.theme.border)
             .text_size(m.font_caption())
             .text_color(self.theme.fg_muted)
-            .child(SymbolGlyph::new(
-                "sparkles",
+            .child(IconGlyph::new(
+                Icon::Sparkles,
                 m.font_caption(),
                 self.theme.accent,
             ))
@@ -412,8 +413,8 @@ impl Composer {
                         .flex_none()
                         .items_center()
                         .gap(m.spacing2())
-                        .child(SymbolGlyph::new(
-                            "sparkles",
+                        .child(IconGlyph::new(
+                            Icon::Sparkles,
                             m.font_caption(),
                             self.theme.accent,
                         ))
@@ -428,7 +429,7 @@ impl Composer {
                         .child(self.glyph_button(
                             GlyphButton {
                                 id: "composer-enhance-discard",
-                                symbol: "xmark",
+                                icon: Icon::X,
                                 label: tr_key!("Discard"),
                                 control: Control::Dismiss,
                                 enabled: true,
@@ -473,19 +474,16 @@ impl Composer {
                 error.clone(),
                 true,
             )
-            .child(
-                SymbolGlyph::new(
-                    "exclamationmark.circle.fill",
-                    m.font_caption(),
-                    self.theme.diff_remove,
-                )
-                .regular(),
-            )
+            .child(IconGlyph::new(
+                Icon::AlertCircle,
+                m.font_caption(),
+                self.theme.diff_remove,
+            ))
             .child(div().min_w_0().flex_1().truncate().child(error.clone()))
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-dismiss-error",
-                    symbol: "xmark",
+                    icon: Icon::X,
                     label: tr_key!("Dismiss Error"),
                     control: Control::Dismiss,
                     enabled: true,
@@ -530,7 +528,7 @@ impl Composer {
                     .bg(self.theme.surface)
                     .text_color(self.theme.fg_muted)
                     .text_size(m.font_xs())
-                    .child(SymbolGlyph::new("doc", m.font_xs(), self.theme.fg_muted).regular())
+                    .child(IconGlyph::new(Icon::File, m.font_xs(), self.theme.fg_muted))
                     .child(name)
                     .child(
                         div()
@@ -544,11 +542,7 @@ impl Composer {
                                     cx.notify();
                                 }
                             }))
-                            .child(SymbolGlyph::new(
-                                "xmark",
-                                m.font_micro(),
-                                self.theme.fg_muted,
-                            )),
+                            .child(IconGlyph::new(Icon::X, m.font_micro(), self.theme.fg_muted)),
                     ),
             );
         }
@@ -567,7 +561,7 @@ impl Composer {
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-attach",
-                    symbol: "plus",
+                    icon: Icon::Plus,
                     label: tr_key!("Attach File"),
                     control: Control::Toolbar,
                     enabled: true,
@@ -578,7 +572,7 @@ impl Composer {
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-more",
-                    symbol: "ellipsis",
+                    icon: Icon::More,
                     label: tr_key!("More Composer Actions"),
                     control: Control::Toolbar,
                     enabled: true,
@@ -589,7 +583,7 @@ impl Composer {
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-enhance",
-                    symbol: "sparkles",
+                    icon: Icon::Sparkles,
                     label: tr_key!("Enhance Prompt"),
                     control: Control::Toolbar,
                     enabled: !self.enhancing && !self.sending,
@@ -628,10 +622,11 @@ impl Composer {
                     .size(m.control_large())
                     .rounded(m.radius_xl())
                     .bg(self.theme.accent)
-                    .child(
-                        SymbolGlyph::new("arrow.up", m.font_body(), self.theme.accent_foreground)
-                            .bold(),
-                    )
+                    .child(IconGlyph::new(
+                        Icon::ArrowUp,
+                        m.font_body(),
+                        self.theme.accent_foreground,
+                    ))
                     .when(enabled, |button| {
                         button
                             .button_interaction(cx.listener(|view, _, _, cx| view.submit(true, cx)))

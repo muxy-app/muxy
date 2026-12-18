@@ -254,7 +254,7 @@ fn filter(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, focused: bool) -> E
                 .grow(1.0)
                 .shrink(),
         )
-        .child(Icon::ChevronDown.glyph(m.icon_xs(), k.c.icon_muted));
+        .child(Icon::ChevronDown.sized(m.icon_xs(), k.c.icon_muted));
     let control = |icon, name| {
         Button::toolbar(k, icon, name, m.control_medium(), m.icon_sm())
             .radius(k.radius.md)
@@ -470,7 +470,7 @@ fn server_heading(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, id: ServerI
         .role("heading")
         .label(name.as_ref())
         .description(s.remote_label(id))
-        .child(Icon::Server.glyph(m.icon_sm(), k.c.icon_muted))
+        .child(Icon::Server.sized(m.icon_sm(), k.c.icon_muted))
         .child(
             Text::Caption
                 .truncated(k, name)
@@ -484,7 +484,7 @@ fn server_heading(s: &S, k: &Kit, stack: &mut OverlayStack<Desktop>, id: ServerI
             row()
                 .size(m.control_small(), m.control_small())
                 .center()
-                .child(Icon::Ellipsis.glyph(m.icon_sm(), k.c.icon_muted))
+                .child(Icon::Ellipsis.sized(m.icon_sm(), k.c.icon_muted))
                 .group_opacity(0.0, 1.0),
         );
     menus::attach(s, stack, heading, MenuTarget::Server(id))
@@ -503,7 +503,7 @@ fn new_worktree(k: &Kit, id: ProjectId) -> El {
             row()
                 .w(m.control_small())
                 .center()
-                .child(Icon::Plus.glyph(m.icon_xs(), k.c.text_base)),
+                .child(Icon::Plus.sized(m.icon_xs(), k.c.text_base)),
         )
         .child(Text::Button.truncated(k, label).group_color(k.c.bg_accent))
         .on_press(move |d: &mut Desktop, tx: &mut Tx| {
@@ -625,7 +625,7 @@ fn add_project(k: &Kit, wide: bool) -> El {
         .center()
         .radius(k.radius.md)
         .fill(k.ext::<Colors>().surface)
-        .child(Icon::Plus.glyph(m.icon_sm(), k.c.icon_muted));
+        .child(Icon::Plus.sized(m.icon_sm(), k.c.icon_muted));
     let name = tr!("Add Project");
     let row = Button::target(k, name.as_ref())
         .items_center()
@@ -795,7 +795,7 @@ fn project(
         if missing {
             item = item.layer_opacity(theme::MISSING_OPACITY).child(
                 Icon::TriangleAlert
-                    .glyph(m.icon_xs(), k.c.warning.icon)
+                    .sized(m.icon_xs(), k.c.warning.icon)
                     .pin(None, Some(0.0), Some(0.0), None),
             );
         }
@@ -949,6 +949,9 @@ pub(super) fn project_tile(p: &Project, k: &Kit, size: f32, image: Option<&rune:
         };
     }
     let tile = tile.fill(background);
+    if let Some(icon) = p.icon.as_deref().and_then(Icon::from_project) {
+        return tile.child(icon.sized(m.icon_lg(), foreground));
+    }
     #[cfg(target_os = "macos")]
     if let Some(name) = p.icon.as_deref().and_then(|v| v.strip_prefix("sf:"))
         && let Some(symbol) = muxy_ui_next::system_symbol(name, m.icon_lg())

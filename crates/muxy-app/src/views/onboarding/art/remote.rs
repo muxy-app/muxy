@@ -112,7 +112,7 @@ fn laptop(frame: &Frame) -> Div {
         .items_center()
         .justify_center()
         .gap(frame.px(7.0))
-        .child(IconGlyph::new(Icon::AppWindow, frame.px(22.0), solid(CYAN)))
+        .child(IconGlyph::new(Icon::Window, frame.px(22.0), solid(CYAN)))
         .child(text(frame, 11.0, tint(TEXT, 0.95), tr!("Local Server")))
 }
 

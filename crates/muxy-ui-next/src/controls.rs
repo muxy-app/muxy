@@ -215,7 +215,7 @@ impl Button {
                 k,
                 name,
                 m.control_medium(),
-                icon.glyph(m.icon_lg(), k.c.icon_muted)
+                icon.sized(m.icon_lg(), k.c.icon_muted)
                     .group_color(k.c.text_base),
             )
             .key(id)
@@ -235,7 +235,7 @@ impl Button {
             .ml(m.space_4())
             .px(m.space_8())
             .child(
-                button("window-minimize", Icon::Minimize, crate::tr!("Minimize"))
+                button("window-minimize", Icon::Minus, crate::tr!("Minimize"))
                     .on_press(|_: &mut S, tx: &mut rune::Tx| tx.minimize()),
             )
             .child(
@@ -243,17 +243,13 @@ impl Button {
                     .on_press(|_: &mut S, tx: &mut rune::Tx| tx.toggle_maximized()),
             )
             .child(
-                button(
-                    "window-close",
-                    Icon::WindowClose,
-                    crate::tr!("Close Window"),
-                )
-                .on_press(move |s: &mut S, tx: &mut rune::Tx| close(s, tx)),
+                button("window-close", Icon::X, crate::tr!("Close Window"))
+                    .on_press(move |s: &mut S, tx: &mut rune::Tx| close(s, tx)),
             )
     }
 
     pub fn toolbar(k: &Kit, icon: Icon, label: impl Into<String>, size: f32, points: f32) -> El {
-        Self::tool(k, label, size, icon.glyph(points, k.c.icon_muted))
+        Self::tool(k, label, size, icon.sized(points, k.c.icon_muted))
     }
 
     pub fn keyboard_action(control: El) -> El {

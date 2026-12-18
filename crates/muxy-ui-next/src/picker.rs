@@ -10,6 +10,7 @@ use rune_kit::{
 use crate::{
     Button, ButtonKind, ContentState, Icon, Size, State, Text, TextInput, checkbox,
     keybinding::shortcut,
+    orbit,
     theme::{
         Colors, Metrics, PICKER_LABEL_SHARE, PICKER_THUMB, PICKER_THUMB_ACTIVE,
         PICKER_TRAILING_SHARE,
@@ -27,6 +28,7 @@ pub enum PickerFilter {
     Words,
     Substring,
     External,
+    Icons,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -208,6 +210,10 @@ impl PickerFilter {
     }
 
     fn terms(self, query: &str) -> Vec<String> {
+        if self == Self::Icons {
+            let query = self.normalize(query.trim());
+            return Vec::from_iter((!query.is_empty()).then_some(query));
+        }
         if self == Self::Substring && !query.is_empty() {
             return vec![self.normalize(query)];
         }
@@ -222,6 +228,17 @@ impl PickerFilter {
     fn rank(self, item: &PickerRow, terms: &[String]) -> Option<Rank> {
         if self == Self::External || terms.is_empty() {
             return Some(Rank::Exact);
+        }
+        if self == Self::Icons {
+            let Some(Icon::Orbit(icon)) = item.icon else {
+                return None;
+            };
+            return Some(match orbit::rank(icon.entry(), &terms[0])? {
+                0 => Rank::Exact,
+                1 => Rank::Prefix,
+                2 => Rank::Substring,
+                _ => Rank::Context,
+            });
         }
         let title = self.normalize(&item.title);
         let context = self.normalize(&format!(
@@ -374,7 +391,7 @@ impl PickerState {
                 order.push((section, rank, i));
             }
         }
-        if self.filter == PickerFilter::Fuzzy && !terms.is_empty() {
+        if matches!(self.filter, PickerFilter::Fuzzy | PickerFilter::Icons) && !terms.is_empty() {
             order.sort_unstable();
         }
         self.visible = order.into_iter().map(|(_, _, i)| i).collect();
@@ -665,7 +682,6 @@ impl PickerLayout {
 }
 
 impl Picker<'_> {
-    #[cfg(target_os = "macos")]
     pub fn symbol_grid<S: 'static>(
         &self,
         k: &Kit,
@@ -681,26 +697,13 @@ impl Picker<'_> {
         let mut empty = true;
         for &i in state.visible.iter() {
             let item = &state.rows[i];
-            let Some(name) = item.id.strip_prefix("sf:") else {
+            let Some(icon) = item.icon else {
                 continue;
             };
             empty = false;
-            let size = m.icon_lg();
             let id = item.id.clone();
             let active = item.current;
             let color = if active { k.c.bg_accent } else { k.c.text_base };
-            let glyph = memo(&item.id, (size.to_bits(), color), || {
-                let mut glyph = rune::el().size(size, size);
-                if let Some(image) = crate::system_symbol(name, size) {
-                    let (width, height) = image.size();
-                    let points = |n| f32::from(u16::try_from(n).unwrap_or_default()) / 2.0;
-                    glyph = glyph
-                        .size(points(width), points(height))
-                        .pixels_fit(&image, rune::SurfaceFit::Fit)
-                        .pixels_tint(color);
-                }
-                glyph
-            });
             let mut cell = row()
                 .key(&item.id)
                 .role("button")
@@ -712,7 +715,7 @@ impl Picker<'_> {
                 .radius(k.radius.sm)
                 .hover_fill(k.c.hover)
                 .cursor(rune::Cursor::Pointer)
-                .child(glyph)
+                .child(icon.sized(m.icon_lg(), color))
                 .on_press(move |s: &mut S, tx: &mut Tx| {
                     if access(s).highlight(&id) {
                         notify(s, PickerEvent::Clicked, tx);
@@ -726,7 +729,7 @@ impl Picker<'_> {
         if empty {
             grid.push_child(
                 Text::Body
-                    .truncated(k, tr!("No symbols found"))
+                    .truncated(k, tr!("No icons found"))
                     .color(k.c.text_muted),
             );
         }

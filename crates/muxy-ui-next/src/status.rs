@@ -116,7 +116,7 @@ impl ContentState {
             .role(if actions.is_some() { "status" } else { "alert" })
             .fill(k.c.bg_base)
             .gap(m.space_16())
-            .child(Icon::AppWindow.glyph(m.icon_xxl(), k.c.icon_muted))
+            .child(Icon::AppWindow.sized(m.icon_xxl(), k.c.icon_muted))
             .child(
                 Text::Heading
                     .truncated(k, title)

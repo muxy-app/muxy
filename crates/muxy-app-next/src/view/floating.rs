@@ -118,7 +118,7 @@ pub(super) fn mount(mut root: El, d: &Desktop, k: &Kit, cx: &Cx<Desktop>) -> El 
                 .border(m.stroke(), k.c.border_base)
                 .radius(k.radius.md)
                 .focus_ring(m.focus_width(), -m.focus_width(), k.c.border_focus)
-                .child(icon.glyph(m.icon_md(), k.c.text_base))
+                .child(icon.sized(m.icon_md(), k.c.text_base))
                 .child(Text::Body.truncated(k, title).shrink())
                 .on_press(move |d: &mut Desktop, tx: &mut Tx| act(d, Action::Restore(id), tx));
             pills.push(pill);

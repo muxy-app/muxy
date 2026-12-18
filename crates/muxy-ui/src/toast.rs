@@ -6,7 +6,8 @@ use gpui::{
 
 use crate::{
     accessibility::LiveRegion,
-    components::SymbolGlyph,
+    components::IconGlyph,
+    icon::Icon,
     theme::{Metrics, Theme},
 };
 
@@ -31,10 +32,10 @@ pub fn announced(
 }
 
 pub fn toast(kind: ToastKind, message: &str, body: Option<&str>, theme: &Theme, m: Metrics) -> Div {
-    let (symbol, color) = match kind {
-        ToastKind::Success => ("checkmark.circle.fill", theme.diff_add),
-        ToastKind::Warning => ("exclamationmark.triangle.fill", theme.warning),
-        ToastKind::Error => ("xmark.octagon.fill", theme.danger),
+    let (icon, color) = match kind {
+        ToastKind::Success => (Icon::CheckCircle, theme.diff_add),
+        ToastKind::Warning => (Icon::Alert, theme.warning),
+        ToastKind::Error => (Icon::OctagonX, theme.danger),
     };
     let problem = kind != ToastKind::Success;
     div()
@@ -57,7 +58,7 @@ pub fn toast(kind: ToastKind, message: &str, body: Option<&str>, theme: &Theme, 
         .bg(theme.bg)
         .border_1()
         .border_color(if problem { color } else { theme.border })
-        .child(SymbolGlyph::new(symbol, m.font_body(), color))
+        .child(IconGlyph::new(icon, m.font_body(), color))
         .child(
             div()
                 .min_w(px(0.0))

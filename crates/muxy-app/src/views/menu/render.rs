@@ -5,7 +5,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Toggled, Window, div, point, px,
 };
 use muxy_ui::accessibility::{self, OnPress};
-use muxy_ui::components::SymbolGlyph;
+use muxy_ui::components::IconGlyph;
+use muxy_ui::icon::Icon;
 use muxy_ui::popover;
 use muxy_ui::theme::Metrics;
 use muxy_ui::tr;
@@ -293,8 +294,8 @@ impl Item {
                     .justify_center()
                     .w(m.scaled(CHECKMARK))
                     .when(self.checked == Some(true), |mark| {
-                        mark.child(self.part("check").flex().child(SymbolGlyph::new(
-                            "checkmark",
+                        mark.child(self.part("check").flex().child(IconGlyph::new(
+                            Icon::Check,
                             m.font_caption(),
                             theme.fg,
                         )))
@@ -364,11 +365,9 @@ impl Item {
             .size(size);
         match &self.icon {
             Some(MenuIcon::Image(image)) => slot.child(gpui::img(image.clone()).size(size)),
-            Some(MenuIcon::Glyph(icon)) => slot.child(muxy_ui::components::IconGlyph::new(
-                *icon,
-                m.icon_md(),
-                model.theme.fg_muted,
-            )),
+            Some(MenuIcon::Glyph(icon)) => {
+                slot.child(IconGlyph::new(*icon, m.icon_md(), model.theme.fg_muted))
+            }
             None => slot,
         }
     }
@@ -384,8 +383,8 @@ impl Item {
             .justify_center()
             .size(m.scaled(ICON));
         match self.trailing {
-            Some(Trailing::Check(true)) => slot.child(SymbolGlyph::new(
-                "checkmark",
+            Some(Trailing::Check(true)) => slot.child(IconGlyph::new(
+                Icon::Check,
                 m.font_caption(),
                 theme.fg_muted,
             )),
@@ -397,8 +396,8 @@ impl Item {
                     .size(m.scaled(ICON))
                     .rounded(m.radius_sm())
                     .when(checked, |box_| {
-                        box_.bg(theme.accent).child(SymbolGlyph::new(
-                            "checkmark",
+                        box_.bg(theme.accent).child(IconGlyph::new(
+                            Icon::Check,
                             m.font_xs(),
                             theme.accent_foreground,
                         ))
@@ -429,7 +428,11 @@ impl Item {
             .items_center()
             .justify_end()
             .w(model.metrics.scaled(CHEVRON))
-            .child(SymbolGlyph::new("chevron.right", model.metrics.font_xs(), color).bold())
+            .child(IconGlyph::new(
+                Icon::ChevronRight,
+                model.metrics.font_xs(),
+                color,
+            ))
     }
 }
 
