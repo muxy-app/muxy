@@ -5,7 +5,7 @@ use gpui::{
     Styled, Window, canvas,
 };
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pointer {
     Moved(Point<Pixels>),
     Released(Point<Pixels>),
