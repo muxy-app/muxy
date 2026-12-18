@@ -2,9 +2,8 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, Entity, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    canvas, div, px,
+    AnyElement, Context, Entity, Focusable, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, px,
 };
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
@@ -44,26 +43,6 @@ pub(crate) struct ServerForm {
 }
 
 impl ServerForm {
-    fn visible_fields(model: &AppModel, cx: &gpui::App) -> Vec<FocusHandle> {
-        let Some(Overlay::ServerForm(form)) = &model.overlay else {
-            return Vec::new();
-        };
-        let mut fields = Vec::with_capacity(7);
-        fields.extend([form.name.focus_handle(cx), form.group.focus_handle(cx)]);
-        if form.custom_command {
-            fields.push(form.command.focus_handle(cx));
-        } else {
-            fields.extend(
-                [&form.host, &form.user, &form.port, &form.identity]
-                    .map(|input| input.focus_handle(cx)),
-            );
-            if form.password_login {
-                fields.push(form.password.focus_handle(cx));
-            }
-        }
-        fields
-    }
-
     fn submitted(&self, cx: &gpui::App) -> ServerFields {
         let text = |input: &Entity<TextInput>| input.read(cx).text().to_owned();
         ServerFields {
@@ -1213,7 +1192,7 @@ pub(crate) fn render_form(
         tr!("Add Remote Server")
     };
     let card = form::modal(model, window, "server-form", heading);
-    form::traversal(card, ServerForm::visible_fields, cx)
+    form::traversal(card, model, cx)
         .child(labeled(
             style,
             &tr!("Name"),

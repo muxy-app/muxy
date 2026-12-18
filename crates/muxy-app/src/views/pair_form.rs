@@ -170,59 +170,50 @@ fn render(
         tr!("Pair with Another Computer")
     };
     let card = form::modal(model, window, "pair-form", heading);
-    form::traversal(
-        card,
-        |model, cx| {
-            let Some(Overlay::PairForm(form)) = &model.overlay else {
-                return Vec::new();
-            };
-            [&form.link, &form.name, &form.group]
-                .map(|input| input.focus_handle(cx))
-                .into()
-        },
-        cx,
-    )
-    .child(labeled(
-        style,
-        &tr!("Pairing Link"),
-        text("pair-link", &form.link),
-    ))
-    .child(labeled(style, &tr!("Name"), text("pair-name", &form.name)))
-    .child(labeled(
-        style,
-        &tr!("Group"),
-        text("pair-group", &form.group),
-    ))
-    .child(message(
-        style,
-        "pair-form-status",
-        status,
-        color,
-        form.error.is_some(),
-    ))
-    .child(
-        div()
-            .flex()
-            .items_center()
-            .gap(m.spacing3())
-            .pt(m.spacing3())
-            .child(div().flex_1())
-            .child(controls::button(
-                style,
-                "pair-cancel",
-                controls::Button::secondary(&tr!("Cancel")),
-                cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-            ))
-            .child(
-                controls::button(
+    form::traversal(card, model, cx)
+        .child(labeled(
+            style,
+            &tr!("Pairing Link"),
+            text("pair-link", &form.link),
+        ))
+        .child(labeled(style, &tr!("Name"), text("pair-name", &form.name)))
+        .child(labeled(
+            style,
+            &tr!("Group"),
+            text("pair-group", &form.group),
+        ))
+        .child(message(
+            style,
+            "pair-form-status",
+            status,
+            color,
+            form.error.is_some(),
+        ))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(m.spacing3())
+                .pt(m.spacing3())
+                .child(div().flex_1())
+                .child(controls::button(
                     style,
-                    "pair-submit",
-                    controls::Button::primary(&(if editing { tr!("Save") } else { tr!("Pair") }))
+                    "pair-cancel",
+                    controls::Button::secondary(&tr!("Cancel")),
+                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
+                ))
+                .child(
+                    controls::button(
+                        style,
+                        "pair-submit",
+                        controls::Button::primary(
+                            &(if editing { tr!("Save") } else { tr!("Pair") }),
+                        )
                         .enabled(ready && !pairing),
-                    cx.listener(|model, _, _, cx| model.submit_pair_form(cx)),
-                )
-                .debug_selector(|| "pair-submit".into()),
-            ),
-    )
-    .into_any_element()
+                        cx.listener(|model, _, _, cx| model.submit_pair_form(cx)),
+                    )
+                    .debug_selector(|| "pair-submit".into()),
+                ),
+        )
+        .into_any_element()
 }

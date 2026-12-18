@@ -908,9 +908,7 @@ fn worktree_switcher_refreshes_catalog_without_losing_query_or_selection(cx: &mu
 }
 
 #[gpui::test]
-fn tab_moves_through_the_visible_git_form_fields_and_stays_in_the_branch_chooser(
-    cx: &mut TestAppContext,
-) {
+fn tab_reaches_the_branch_chooser_and_stays_inside_it(cx: &mut TestAppContext) {
     let (mut state, root, _, _directory) = pruning_fixture();
     state.select_project(root).expect("project");
     let (boot, _) = stub_boot(state);
@@ -921,15 +919,6 @@ fn tab_moves_through_the_visible_git_form_fields_and_stays_in_the_branch_chooser
             _ => panic!("the form is open"),
         })
     };
-    let set_modes = |view: &Entity<AppModel>, cx: &mut VisualTestContext, existing, location| {
-        view.update(cx, |model, cx| {
-            if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                form.set_modes(existing, location);
-            }
-            cx.notify();
-        });
-        cx.run_until_parked();
-    };
     let press = |view: &Entity<AppModel>, cx: &mut VisualTestContext, key, expected| {
         cx.simulate_keystrokes(key);
         assert_eq!(focused(view, cx), Some(expected), "after {key}");
@@ -938,25 +927,7 @@ fn tab_moves_through_the_visible_git_form_fields_and_stays_in_the_branch_chooser
     cx.simulate_keystrokes(NEW_WORKTREE);
     cx.run_until_parked();
     assert_eq!(focused(&view, cx), Some("name"));
-    press(&view, cx, "tab", "branch");
-    press(&view, cx, "tab", "name");
-    press(&view, cx, "shift-tab", "branch");
-
-    set_modes(&view, cx, false, "template");
-    press(&view, cx, "tab", "template");
-    press(&view, cx, "tab", "name");
-    press(&view, cx, "shift-tab", "template");
-
-    set_modes(&view, cx, true, "folder");
-    cx.update(|window, cx| {
-        view.update(cx, |model, cx| model.focus_git_form(window, cx));
-    });
-    cx.run_until_parked();
-    press(&view, cx, "tab", "directory");
-    press(&view, cx, "tab", "name");
-
-    set_modes(&view, cx, false, "default");
-    view.update(cx, |model, cx| model.choose_worktree_branch(true, cx));
+    cx.simulate_keystrokes("tab tab tab tab enter");
     cx.run_until_parked();
     assert_eq!(focused(&view, cx), Some("chooser"));
     press(&view, cx, "tab", "chooser");
@@ -978,28 +949,12 @@ fn a_new_branch_form_ignores_the_location_it_does_not_show(cx: &mut TestAppConte
     cx.run_until_parked();
     cx.update(|window, cx| view.update(cx, |model, cx| model.focus_git_form(window, cx)));
     cx.run_until_parked();
-    cx.simulate_keystrokes("tab");
+    cx.simulate_keystrokes("tab tab");
     let focused = cx.update(|window, cx| match &view.read(cx).overlay {
         Some(Overlay::GitForm(form)) => form.focused_input(window, cx),
         _ => panic!("the form is open"),
     });
     assert_eq!(focused, Some("branch"));
-}
-
-#[gpui::test]
-fn with_no_field_focused_tab_takes_the_first_field_and_shift_tab_the_last(cx: &mut TestAppContext) {
-    let cx = cx.add_empty_window();
-    cx.update(|window, cx| {
-        let fields = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
-        muxy_ui::form::advance_focus(&fields, false, window, cx);
-        assert!(fields[0].is_focused(window));
-        window.blur(cx);
-        muxy_ui::form::advance_focus(&fields, true, window, cx);
-        assert!(fields[2].is_focused(window));
-        muxy_ui::form::advance_focus(&fields, false, window, cx);
-        assert!(fields[0].is_focused(window));
-        muxy_ui::form::advance_focus(&[], false, window, cx);
-    });
 }
 
 #[gpui::test]

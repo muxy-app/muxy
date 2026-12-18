@@ -1,9 +1,11 @@
 use std::fmt::Write as _;
 
+#[cfg(test)]
+use gpui::Focusable;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, StatefulInteractiveElement, Styled, div,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div,
 };
 use muxy_app_core::settings::{DEFAULT_WORKTREE_FOLDER, WorktreeLocation};
 use muxy_protocol::{
@@ -54,27 +56,6 @@ impl Form {
         } else {
             &self.branch
         }
-    }
-
-    pub(super) fn visible_fields(&self, cx: &App) -> Vec<FocusHandle> {
-        let mut fields = Vec::new();
-        if self.worktree {
-            fields.push(&self.name);
-        }
-        if !(self.worktree && self.existing) {
-            fields.push(&self.branch);
-        }
-        if self.worktree {
-            match self.location_mode {
-                "template" => fields.push(&self.template),
-                "folder" => fields.push(&self.directory),
-                _ => {}
-            }
-        }
-        fields
-            .into_iter()
-            .map(|input| input.focus_handle(cx))
-            .collect()
     }
 
     pub(super) fn location(&self, cx: &App) -> WorktreeLocation {

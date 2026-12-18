@@ -175,7 +175,8 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
         "ctrl-a"
     });
     cx.simulate_input("../trees/{branch}");
-    click_form(cx, "settings-toggle-worktree-setup");
+    click_form(cx, "settings-field-git-name");
+    cx.simulate_keystrokes("shift-tab shift-tab shift-tab space");
     click_form(cx, "settings-field-git-name");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -238,55 +239,124 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
     );
 }
 
-#[gpui::test]
-fn tab_cycles_only_visible_inputs_in_ssh_and_worktree_forms(cx: &mut TestAppContext) {
-    let (state, project) = registered_current_project();
-    let (boot, _requests) = stub_boot(state);
-    let (view, cx) = launch(boot, cx);
-    let cycle = |cx: &mut VisualTestContext, fields: &[&'static str]| {
-        let stops: Vec<_> = fields
-            .iter()
-            .map(|field| {
-                click_form(cx, field);
-                cx.update(|window, cx| window.focused(cx).expect("focused input"))
-            })
-            .collect();
-        for (field, stop) in fields.iter().zip(&stops) {
-            cx.simulate_keystrokes("tab");
-            cx.update(|window, _| assert!(stop.is_focused(window), "Tab to {field}"));
+fn check_form_cycle(cx: &mut VisualTestContext, controls: &[&'static str]) {
+    let mut stops = Vec::new();
+    for &control in controls {
+        if control.starts_with("settings-field-") {
+            click_form(cx, control);
+        } else {
+            cx.update(Window::focus_next);
         }
+        let stop = cx.update(|window, cx| window.focused(cx).expect("focused control"));
+        assert!(!stops.contains(&stop), "repeated focus at {control}");
+        stops.push(stop);
+    }
+    for (control, stop) in controls.iter().zip(&stops) {
         cx.simulate_keystrokes("tab");
-        for (field, stop) in fields.iter().zip(&stops).rev() {
-            cx.simulate_keystrokes("shift-tab");
-            cx.update(|window, _| assert!(stop.is_focused(window), "Shift-Tab to {field}"));
-        }
-    };
+        cx.update(|window, _| assert!(stop.is_focused(window), "Tab to {control} in {controls:?}"));
+    }
+    cx.simulate_keystrokes("tab");
+    for (control, stop) in controls.iter().zip(&stops).rev() {
+        cx.simulate_keystrokes("shift-tab");
+        cx.update(|window, _| assert!(stop.is_focused(window), "Shift-Tab to {control}"));
+    }
+}
+
+#[gpui::test]
+fn tab_cycles_enabled_controls_in_ssh_and_pair_forms(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| model.open_server_form(None, cx));
-    let mut fields = vec![
+    let mut ssh = vec![
         "settings-field-server-name",
         "settings-field-server-group",
+        "custom-command",
         "settings-field-server-host",
         "settings-field-server-user",
         "settings-field-server-port",
         "settings-field-server-identity",
+        "browse",
+        "password-login",
+        "cancel",
     ];
-    cycle(cx, &fields);
+    check_form_cycle(cx, &ssh);
     click_form(cx, "settings-toggle-server-password-login");
-    fields.push("settings-field-server-password");
-    cycle(cx, &fields);
-    click_form(cx, "settings-toggle-server-custom-command");
-    cycle(
+    ssh.insert(9, "settings-field-server-password");
+    check_form_cycle(cx, &ssh);
+    cx.simulate_keystrokes("tab tab space");
+    cx.simulate_input("ssh example");
+    check_form_cycle(
         cx,
         &[
             "settings-field-server-name",
             "settings-field-server-group",
+            "custom-command",
             "settings-field-server-command",
+            "test",
+            "cancel",
+            "save",
         ],
     );
-    cx.simulate_keystrokes("escape");
-    view.update(cx, |model, cx| model.open_git_form(project, true, cx));
-    cycle(
+    cx.simulate_keystrokes("shift-tab escape");
+    assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
+    view.update(cx, |model, cx| model.open_pair_form(None, cx));
+    let mut pair = vec![
+        "settings-field-pair-link",
+        "settings-field-pair-name",
+        "settings-field-pair-group",
+        "cancel",
+    ];
+    check_form_cycle(cx, &pair);
+    cx.simulate_input("link");
+    pair.push("pair");
+    check_form_cycle(cx, &pair);
+    cx.simulate_keystrokes("shift-tab shift-tab enter");
+    assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
+}
+
+#[gpui::test]
+fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.open_git_form(project, true, cx);
+    });
+    let mut controls = vec![
+        "settings-field-git-name",
+        "new",
+        "existing",
+        "settings-field-git-branch",
+        "base",
+        "default",
+        "template",
+        "folder",
+        "cancel",
+    ];
+    check_form_cycle(cx, &controls);
+    cx.simulate_input("feature");
+    controls.push("create");
+    check_form_cycle(cx, &controls);
+    click_form(cx, "settings-segment-worktree-location-template");
+    controls.pop();
+    controls.insert(8, "settings-field-git-template");
+    check_form_cycle(cx, &controls);
+    click_form(cx, "settings-segment-worktree-branch-mode-existing");
+    click_form(cx, "settings-segment-worktree-location-folder");
+    check_form_cycle(
         cx,
-        &["settings-field-git-name", "settings-field-git-branch"],
+        &[
+            "settings-field-git-name",
+            "new",
+            "existing",
+            "branch",
+            "default",
+            "template",
+            "folder",
+            "settings-field-git-directory",
+            "choose-folder",
+            "cancel",
+        ],
     );
 }

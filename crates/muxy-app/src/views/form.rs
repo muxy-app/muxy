@@ -1,8 +1,8 @@
 use gpui::{
-    App, AppContext, Context, Div, Entity, FocusHandle, FontWeight, InteractiveElement,
-    ParentElement, SharedString, Stateful, Styled, Subscription, Window, div,
+    AppContext, Context, Div, Entity, FontWeight, InteractiveElement, ParentElement, SharedString,
+    Stateful, Styled, Subscription, Window, div,
 };
-use muxy_ui::form::{NextControl, PreviousControl, advance_focus};
+use muxy_ui::form::{NextControl, PreviousControl, advance_focus_within};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 
 use crate::model::AppModel;
@@ -37,16 +37,23 @@ pub(super) fn bind(
 
 pub(super) fn traversal<E: InteractiveElement>(
     element: E,
-    fields: fn(&AppModel, &App) -> Vec<FocusHandle>,
+    model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> E {
     element
         .key_context("Form")
-        .on_action(cx.listener(move |model, _: &NextControl, window, cx| {
-            advance_focus(&fields(model, cx), false, window, cx);
+        .track_focus(&model.overlay_focus)
+        .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
+            if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                cx.stop_propagation();
+                model.dismiss_overlay(cx);
+            }
         }))
-        .on_action(cx.listener(move |model, _: &PreviousControl, window, cx| {
-            advance_focus(&fields(model, cx), true, window, cx);
+        .on_action(cx.listener(|model, _: &NextControl, window, cx| {
+            advance_focus_within(&model.overlay_focus, false, window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
+            advance_focus_within(&model.overlay_focus, true, window, cx);
         }))
 }
 

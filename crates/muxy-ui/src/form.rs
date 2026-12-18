@@ -14,19 +14,6 @@ pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     registry.register(ShortcutId::FormPreviousControl, &PreviousControl);
 }
 
-pub fn advance_focus(fields: &[FocusHandle], backwards: bool, window: &mut Window, cx: &mut App) {
-    let count = fields.len();
-    let next = match fields.iter().position(|field| field.is_focused(window)) {
-        Some(index) if backwards => (index + count - 1) % count,
-        Some(index) => (index + 1) % count,
-        None if backwards => count.wrapping_sub(1),
-        None => 0,
-    };
-    if let Some(field) = fields.get(next) {
-        field.focus(window, cx);
-    }
-}
-
 pub fn advance_focus_within(
     container: &FocusHandle,
     backwards: bool,

@@ -7,7 +7,7 @@ use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::form::{labeled, message};
 use muxy_ui::tr;
 
-use super::{AppModel, Form, Overlay, Repository};
+use super::{AppModel, Form, Repository};
 
 #[allow(clippy::too_many_lines, reason = "Declarative Git creation form")]
 pub(crate) fn render(
@@ -33,18 +33,9 @@ pub(crate) fn render(
     };
     let mut view = traversal(
         modal(model, window, "git-form-scroll", title).debug_selector(|| "git-form".into()),
-        |model, cx| match &model.overlay {
-            Some(Overlay::GitForm(form)) => form.visible_fields(cx),
-            _ => Vec::new(),
-        },
+        model,
         cx,
-    )
-    .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
-        if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
-            cx.stop_propagation();
-            model.dismiss_overlay(cx);
-        }
-    }));
+    );
     if form.worktree {
         view = view.child(labeled(
             style,
