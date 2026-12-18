@@ -3568,6 +3568,8 @@ pub(crate) mod tests {
     mod quick_terminal;
     #[cfg(unix)]
     mod remote_parity;
+    #[cfg(target_os = "macos")]
+    mod screenshots;
     mod servers;
     mod session_links;
     mod session_names;
