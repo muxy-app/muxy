@@ -16,7 +16,7 @@ use muxy_ui::quick_terminal::{
     platform::{self, SystemMutation},
     shortcut_service::QuickTerminalShortcutService,
 };
-use muxy_ui::task::{each, then};
+use muxy_ui::task::{after, each};
 use muxy_ui::tr;
 
 use super::close_check::CloseCheck;
@@ -405,9 +405,7 @@ impl AppModel {
         {
             pane.view.update(cx, |pane, cx| pane.set_focused(false, cx));
         }
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(duration).await };
-        self.quick.transition = Some(then(cx, timer, move |model, (), cx| {
+        self.quick.transition = Some(after(cx, duration, move |model, cx| {
             if model.quick.presentation.complete(transition) {
                 let _ = panel.update(cx, |view, _, _| view.finish_hide(restore_focus));
                 model.sync_visible(cx);
