@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 use super::*;
 use gpui::{Entity, VisualTestContext};
 use muxy_app_core::{Direction, PaneId};
 use serde_json::Map;
+
+use crate::model::tests::pump_until;
 
 fn answer(replies: &Receiver<String>) -> Result<Value, String> {
     let reply: Value =
@@ -48,17 +49,6 @@ fn call(
     args: Value,
 ) -> Result<Value, String> {
     answer(&send(view, cx, "tester", verb, args))
-}
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension work did not finish");
 }
 
 fn three_tabs() -> (AppState, [TabId; 3]) {

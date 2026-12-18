@@ -19,17 +19,6 @@ fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestCont
     (model, cx)
 }
 
-fn pump_until(cx: &mut VisualTestContext, done: impl Fn(&mut VisualTestContext) -> bool) {
-    for _ in 0..2_000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension work did not finish");
-}
-
 fn write_package(root: &Path, name: &str, version: &str) {
     std::fs::create_dir_all(root).unwrap();
     std::fs::write(

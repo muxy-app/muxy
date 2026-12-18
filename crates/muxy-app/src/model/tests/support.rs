@@ -153,6 +153,21 @@ pub(crate) fn redraw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+pub(crate) fn pump_until(
+    cx: &mut VisualTestContext,
+    mut done: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    cx.executor().allow_parking();
+    for _ in 0..2000 {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the background work did not finish");
+}
+
 pub(crate) fn work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
     requests.try_iter().map(|(_, work)| work).collect()
 }

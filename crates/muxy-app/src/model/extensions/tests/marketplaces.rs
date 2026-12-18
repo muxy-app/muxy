@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
@@ -7,18 +6,7 @@ use muxy_app_core::extensions::Marketplace;
 
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::AppModel;
-use crate::model::tests::{launch, stub_boot};
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension job did not finish");
-}
+use crate::model::tests::{launch, pump_until, stub_boot};
 
 fn attempt(
     model: &Entity<AppModel>,

@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use gpui::point;
 
@@ -365,17 +364,6 @@ fn write_package(root: &Path, name: &str) {
         .to_string(),
     )
     .expect("package");
-}
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the tour's extension work did not finish");
 }
 
 fn at_extensions<'a>(
