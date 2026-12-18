@@ -59,7 +59,7 @@ impl AppModel {
         let executor = cx.background_executor().clone();
         let timer = async move { executor.timer(wait).await };
         runtime.retry.timer = Some(then(cx, timer, move |model, (), cx| {
-            model.reconnect_now(server, generation, cx)
+            model.reconnect_now(server, generation, cx);
         }));
     }
 

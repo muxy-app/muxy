@@ -11,7 +11,7 @@ impl AppModel {
             return;
         }
         every(cx, std::time::Duration::from_secs(2), |model, cx| {
-            model.trace_state(cx)
+            model.trace_state(cx);
         })
         .detach();
     }

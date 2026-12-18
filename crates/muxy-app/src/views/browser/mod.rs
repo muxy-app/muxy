@@ -671,13 +671,14 @@ impl BrowserView {
             cx,
             async move { found.recv().await },
             move |view, result, cx| {
-                if let Ok(found) = result {
-                    if let Some(find) = &mut view.find
-                        && find.input.read(cx).text() == asked
-                    {
-                        find.found = Some(found);
-                        cx.notify();
-                    }
+                let Ok(found) = result else {
+                    return;
+                };
+                if let Some(find) = &mut view.find
+                    && find.input.read(cx).text() == asked
+                {
+                    find.found = Some(found);
+                    cx.notify();
                 }
             },
         )

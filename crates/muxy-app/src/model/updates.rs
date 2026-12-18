@@ -123,7 +123,7 @@ impl AppModel {
                 model.check_for_updates(false, cx);
                 model.start_server_update_poll(cx);
                 model.updates.poll = Some(every(cx, Duration::from_secs(3600), |model, cx| {
-                    model.check_for_updates(false, cx)
+                    model.check_for_updates(false, cx);
                 }));
             }
             Err(error) => model

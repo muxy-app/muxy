@@ -78,7 +78,7 @@ impl QuickTerminalRuntime {
         let _ = shortcuts.start();
         let triggers = shortcuts.trigger_receiver();
         let trigger_task = each(cx, triggers, |model, (), cx| {
-            model.toggle_quick_terminal(cx)
+            model.toggle_quick_terminal(cx);
         });
         let (sender, receiver) = async_channel::bounded(16);
         #[cfg(not(test))]
