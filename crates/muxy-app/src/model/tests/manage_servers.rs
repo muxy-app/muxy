@@ -1,5 +1,5 @@
 use super::preferences::settings_tab;
-use super::servers::{connect_remote, entry, page, work};
+use super::servers::{connect_remote, entry, page};
 use super::*;
 use crate::views::settings::SettingsEvent;
 use muxy_app_core::settings::{ServerEntry, Settings};

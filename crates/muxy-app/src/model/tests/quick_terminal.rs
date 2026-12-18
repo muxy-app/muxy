@@ -34,7 +34,7 @@ fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide
         model.quick.visible = true;
         model.sync_visible(cx);
         model.start_attach(quick, Size { cols: 100, rows: 30 }, cx);
-        let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+        let work: Vec<_> = work(&requests);
         assert!(work.iter().any(|work| matches!(work, Work::Attach { pane, session: None, directory, .. } if *pane == quick && *directory == home_project(&model.state).directory)));
         assert_eq!(model.state.window(), &window);
         assert!(!model.visible_panes().contains(&quick));

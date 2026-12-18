@@ -3718,7 +3718,7 @@ pub(crate) mod tests {
             );
             assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.terminal(&pane).is_none());
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            let work: Vec<_> = work(&requests);
             assert!(
                 !work
                     .iter()
@@ -3808,7 +3808,7 @@ pub(crate) mod tests {
             );
             acknowledge_catalog(model, cx);
             assert_eq!(first_project(&model.state).tabs, []);
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            let work: Vec<_> = work(&requests);
             assert!(
                 work.iter()
                     .any(|work| matches!(work, Work::Discard(id, _) if *id == session))
@@ -4222,7 +4222,7 @@ pub(crate) mod tests {
                 let check = model.pending_close.expect("close check");
                 assert_eq!(first_project(&model.state).tabs.len(), 2);
                 assert_eq!(model.state.pending_discards(ServerId::local()), []);
-                let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+                let work: Vec<_> = work(&requests);
                 assert!(!work.iter().any(|work| matches!(work, Work::Discard(_, _))));
                 assert_eq!(
                     work.iter()

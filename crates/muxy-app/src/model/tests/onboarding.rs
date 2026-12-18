@@ -9,7 +9,6 @@ use muxy_protocol::{
 };
 
 use super::preferences::{click_preference, settings_tab};
-use super::servers::work;
 use super::*;
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::onboarding::{OfferState, Step};

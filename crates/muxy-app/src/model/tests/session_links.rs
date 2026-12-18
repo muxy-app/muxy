@@ -2,7 +2,6 @@ use super::*;
 use muxy_app_core::Direction;
 use muxy_app_core::session_link::SessionLink;
 use muxy_protocol::ServerIdentity;
-use servers::work;
 
 type Requests = std::sync::mpsc::Receiver<(u64, Work)>;
 

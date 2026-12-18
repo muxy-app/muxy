@@ -50,7 +50,7 @@ fn late_attachment_replies_after_detach_never_discard_the_existing_session(
             assert_eq!(first_project(&model.state).tabs, []);
             assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            let work: Vec<_> = work(&requests);
             assert!(work.iter().all(non_destructive));
             if succeeds {
                 assert!(work.iter().any(|work| matches!(work, Work::Detach(_))));

@@ -377,13 +377,13 @@ fn leaving_the_page_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut
     });
     work(&requests);
     press(cx, "settings-category-Remote Servers".into());
-    assert!(cancels_code(&sent(&requests)), "the code was only shown");
+    assert!(cancels_code(&work(&requests)), "the code was only shown");
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
     work(&requests);
     press(cx, "settings-category-Clients".into());
-    assert!(reads_access(&sent(&requests)));
+    assert!(reads_access(&work(&requests)));
 }
 
 #[gpui::test]
@@ -396,7 +396,7 @@ fn searching_hides_the_page_and_withdraws_a_shown_code(cx: &mut TestAppContext) 
     press(cx, "settings-search".into());
     cx.simulate_input("theme");
     cx.run_until_parked();
-    assert!(cancels_code(&sent(&requests)), "the code is off screen");
+    assert!(cancels_code(&work(&requests)), "the code is off screen");
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
@@ -419,7 +419,7 @@ fn the_page_reads_access_again_when_its_server_returns(cx: &mut TestAppContext) 
     work(&requests);
     view.update(cx, connect_local);
     assert!(
-        reads_access(&sent(&requests)),
+        reads_access(&work(&requests)),
         "the page is still on screen"
     );
 }
@@ -439,14 +439,14 @@ fn switching_tabs_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut T
     work(&requests);
     view.update(cx, |model, cx| model.select_tab(terminal, cx));
     cx.run_until_parked();
-    assert!(cancels_code(&sent(&requests)), "the code is off screen");
+    assert!(cancels_code(&work(&requests)), "the code is off screen");
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
     work(&requests);
     view.update(cx, |model, cx| model.select_tab(settings, cx));
     cx.run_until_parked();
-    assert!(reads_access(&sent(&requests)), "the list may have changed");
+    assert!(reads_access(&work(&requests)), "the list may have changed");
 }
 
 #[gpui::test]
@@ -468,7 +468,7 @@ fn focusing_a_split_beside_settings_keeps_a_shown_code(cx: &mut TestAppContext) 
     });
     cx.run_until_parked();
     assert!(
-        !cancels_code(&sent(&requests)),
+        !cancels_code(&work(&requests)),
         "the code is still on screen"
     );
     view.read_with(cx, |model, _| {
@@ -499,10 +499,6 @@ fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
     cx.read_from_clipboard().and_then(|item| item.text())
 }
 
-fn sent(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
-    work(requests)
-}
-
 fn asks_for_code(work: &[Work]) -> bool {
     work.iter().any(|work| matches!(work, Work::StartPairing))
 }
@@ -524,7 +520,7 @@ fn copying_the_link_uses_the_code_on_screen(cx: &mut TestAppContext) {
     work(&requests);
     copy_link(&view, cx);
     assert_eq!(clipboard(cx), Some(code.invite.to_link()));
-    let work = sent(&requests);
+    let work = work(&requests);
     assert!(!asks_for_code(&work) && !reads_access(&work), "{work:?}");
     view.read_with(cx, |model, _| {
         assert_eq!(model.notice.as_deref(), Some("Pairing link copied"));
@@ -536,13 +532,13 @@ fn copying_the_link_away_from_the_page_copies_in_place(cx: &mut TestAppContext) 
     let (view, cx, requests) = window_without_tab(cx);
     copy_link(&view, cx);
     assert!(
-        reads_access(&sent(&requests)),
+        reads_access(&work(&requests)),
         "a code may have changed unseen"
     );
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
-    assert!(asks_for_code(&sent(&requests)));
+    assert!(asks_for_code(&work(&requests)));
     let code = offer(now() + 300);
     view.update(cx, |model, cx| model.receive_pairing(Ok(code.clone()), cx));
     cx.run_until_parked();
@@ -552,7 +548,7 @@ fn copying_the_link_away_from_the_page_copies_in_place(cx: &mut TestAppContext) 
         assert!(model.state.settings_tab().is_none(), "no tab opens");
         assert_eq!(model.notice.as_deref(), Some("Pairing link copied"));
     });
-    assert!(!cancels_code(&sent(&requests)), "a copied code stays valid");
+    assert!(!cancels_code(&work(&requests)), "a copied code stays valid");
 }
 
 #[gpui::test]
@@ -567,7 +563,7 @@ fn a_copied_code_outlives_the_page_but_a_shown_one_does_not(cx: &mut TestAppCont
         }
         work(&requests);
         close_servers_tab(&view, cx);
-        assert_eq!(cancels_code(&sent(&requests)), !copied, "copied: {copied}");
+        assert_eq!(cancels_code(&work(&requests)), !copied, "copied: {copied}");
     }
 }
 
@@ -576,12 +572,12 @@ fn copying_again_replaces_a_code_used_meanwhile(cx: &mut TestAppContext) {
     let (view, cx, requests) = window_without_tab(cx);
     for expires_at in [now() + 300, now() + 301] {
         copy_link(&view, cx);
-        assert!(reads_access(&sent(&requests)));
+        assert!(reads_access(&work(&requests)));
         view.update(cx, |model, cx| {
             model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
         });
         assert!(
-            asks_for_code(&sent(&requests)),
+            asks_for_code(&work(&requests)),
             "the used code isn't copied"
         );
         let code = offer(expires_at);
@@ -597,7 +593,7 @@ fn copying_the_link_with_access_off_says_why_not(cx: &mut TestAppContext) {
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
     });
-    assert!(!asks_for_code(&sent(&requests)));
+    assert!(!asks_for_code(&work(&requests)));
     assert_eq!(clipboard(cx), None);
     view.read_with(cx, |model, _| {
         assert!(model.error.is_some(), "the reason shows as a toast");
@@ -609,17 +605,17 @@ fn copying_the_link_with_access_off_says_why_not(cx: &mut TestAppContext) {
 fn a_code_cancelled_before_it_arrives_is_not_copied(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     copy_link(&view, cx);
-    assert!(asks_for_code(&sent(&requests)));
+    assert!(asks_for_code(&work(&requests)));
     view.update(cx, AppModel::cancel_pairing);
     view.update(cx, |model, cx| {
         model.receive_pairing(Ok(offer(now() + 300)), cx);
     });
-    assert!(cancels_code(&sent(&requests)));
+    assert!(cancels_code(&work(&requests)));
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
     assert!(
-        !asks_for_code(&sent(&requests)),
+        !asks_for_code(&work(&requests)),
         "no new code after cancelling"
     );
     assert_eq!(clipboard(cx), None);

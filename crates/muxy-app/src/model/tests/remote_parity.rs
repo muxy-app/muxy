@@ -1,4 +1,4 @@
-use super::servers::{connect_remote, entry, work};
+use super::servers::{connect_remote, entry};
 use super::*;
 
 #[gpui::test]

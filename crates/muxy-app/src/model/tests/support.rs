@@ -139,6 +139,10 @@ pub(in crate::model) fn remote_boot(
     )
 }
 
+pub(crate) fn work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
+    requests.try_iter().map(|(_, work)| work).collect()
+}
+
 pub(in crate::model) fn attachment() -> muxy_client::Attachment {
     attachment_on(1)
 }

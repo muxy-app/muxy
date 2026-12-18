@@ -68,10 +68,6 @@ pub(super) fn connect_remote(
     assert!(model.state.server_home_directory(server).is_some());
 }
 
-pub(super) fn work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
-    requests.try_iter().map(|(_, work)| work).collect()
-}
-
 fn frame(text: &str) -> muxy_protocol::ScreenFrame {
     muxy_protocol::ScreenFrame {
         size: Size { cols: 80, rows: 24 },
