@@ -1,0 +1,135 @@
+use super::*;
+
+pub(in crate::model) fn state_with_project() -> AppState {
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .add_project(ServerId::local(), crate::test_support::directory())
+        .expect("project");
+    let operation = state.project_intents(ServerId::local())[0].operation;
+    state
+        .complete_project_intent(ServerId::local(), operation, true)
+        .expect("acknowledged project");
+    state
+}
+
+pub(in crate::model) fn state_with_home() -> AppState {
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .ensure_home_project(ServerId::local())
+        .expect("home project");
+    let operation = state.project_intents(ServerId::local())[0].operation;
+    state
+        .complete_project_intent(ServerId::local(), operation, true)
+        .expect("acknowledged home");
+    state
+}
+
+pub(in crate::model) fn acknowledge_catalog(model: &mut AppModel, cx: &mut Context<AppModel>) {
+    if let Some(sessions) = &mut model.servers.local.catalog.restore {
+        for session in sessions {
+            if let Some(project) = model
+                .state
+                .panes()
+                .find(|placed| placed.pane.session() == Some(session.id))
+                .and_then(|placed| placed.project)
+            {
+                session.project = project.id;
+            }
+        }
+    }
+
+    while let Some(intent) = model
+        .state
+        .project_intents(ServerId::local())
+        .first()
+        .cloned()
+    {
+        model
+            .state
+            .complete_project_intent(ServerId::local(), intent.operation, true)
+            .expect("fixture server acknowledged project");
+    }
+    send_local_catalog(model, cx);
+}
+
+pub(in crate::model) fn local(generation: u64, update: Update) -> (ServerId, u64, Update) {
+    (ServerId::local(), generation, update)
+}
+
+pub(crate) fn stub_boot(state: AppState) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>) {
+    let (boot, requests, _) = remote_boot(state, Vec::new());
+    (boot, requests)
+}
+
+pub(in crate::model) type Remotes =
+    Rc<std::cell::RefCell<HashMap<ServerId, std::sync::mpsc::Receiver<(u64, Work)>>>>;
+
+pub(in crate::model) fn remote_boot(
+    state: AppState,
+    servers: Vec<muxy_app_core::settings::ServerEntry>,
+) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>, Remotes) {
+    let (work, requests) = std::sync::mpsc::channel();
+    let (_, updates) = async_channel::unbounded();
+    let directory = crate::test_support::directory();
+    let remotes = Remotes::default();
+    let started = Rc::clone(&remotes);
+    let workers = crate::boot::Workers::with(move |server, _| {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        started.borrow_mut().insert(server, receiver);
+        Ok(sender)
+    });
+    let settings = muxy_app_core::settings::Settings {
+        servers,
+        ..muxy_app_core::settings::Settings::default()
+    };
+    (
+        Boot {
+            import_message: None,
+            stopped_in_background: false,
+            show_onboarding: false,
+            fresh: false,
+            composer: muxy_app_core::composer::ComposerStore::load_from(&directory),
+            state,
+            state_path: directory.join("state.json"),
+            settings,
+            terminal: muxy_app_core::settings::TerminalSettings::default(),
+            work,
+            workers,
+            updates,
+        },
+        requests,
+        remotes,
+    )
+}
+
+pub(in crate::model) fn attachment() -> muxy_client::Attachment {
+    attachment_on(1)
+}
+
+pub(in crate::model) fn attachment_on(channel: u32) -> muxy_client::Attachment {
+    let screen = saved_screen();
+    let grid = muxy_client::RunGrid {
+        graphics: muxy_protocol::Graphics::default(),
+        prompts: std::collections::BTreeSet::default(),
+        prompt_state: muxy_client::ScreenPrompts::default(),
+        links: muxy_client::ScreenLinks::default(),
+        size: screen.size,
+        rows: screen.rows.into_iter().map(|row| row.runs).collect(),
+        cursor: screen.cursor,
+        modes: muxy_protocol::Modes::default(),
+        history: std::collections::VecDeque::new(),
+        history_cursor: None,
+        history_total: 0,
+        history_fresh: true,
+    };
+    muxy_client::Attachment {
+        terminal: muxy_client::AttachedTerminal::new(muxy_protocol::ChannelId(channel), grid),
+        server_input: false,
+        title: String::new(),
+        directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
+        process: Some(muxy_protocol::ForegroundProcess {
+            name: "sh".into(),
+            is_shell: true,
+        }),
+    }
+}
