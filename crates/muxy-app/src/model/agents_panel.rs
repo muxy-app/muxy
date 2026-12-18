@@ -855,17 +855,20 @@ impl AppModel {
 
     pub(crate) fn toggle_agents_group(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         let collapsed = &mut self.appearance.agents_panel_collapsed;
-        if collapsed.remove(&project) {
-            self.agents_panel.selected = self
-                .agents_panel_entries()
-                .iter()
-                .find(|entry| matches!(entry, Entry::Agent(agent) if agent.project == project))
-                .map(Entry::key);
-        } else {
+        if !collapsed.remove(&project) {
             collapsed.insert(project);
-            self.agents_panel.selected = Some(EntryKey::Group(project));
         }
         self.save_appearance(cx);
+        self.agents_panel.selected = self
+            .agents_panel_entries()
+            .iter()
+            .find(|entry| match entry {
+                Entry::Agent(agent) => agent.project == project,
+                Entry::Worktree { project: id, .. } | Entry::Group { project: id, .. } => {
+                    *id == project
+                }
+            })
+            .map(Entry::key);
         cx.notify();
     }
 

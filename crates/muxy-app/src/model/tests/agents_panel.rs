@@ -267,6 +267,32 @@ fn a_collapsed_project_folds_its_agents_into_one_heading_with_their_counts(
 }
 
 #[gpui::test]
+fn a_heading_that_could_not_be_saved_unfolded_stays_selected(cx: &mut TestAppContext) {
+    let (view, cx, fixture) = agents(cx);
+    view.update_in(cx, |model, window, cx| {
+        model.toggle_agents_group(fixture.worktree, cx);
+        std::fs::write(
+            model.path.with_file_name("settings.toml"),
+            "invalid settings",
+        )
+        .expect("corrupt file");
+        model.open_agents_selection(window, cx);
+        assert!(
+            model
+                .appearance
+                .agents_panel_collapsed
+                .contains(&fixture.worktree),
+            "the failed save folds the project again"
+        );
+        assert_eq!(
+            model.selected_agents_entry(&model.agents_panel_entries()),
+            Some(EntryKey::Group(fixture.worktree)),
+            "Return retries the same heading instead of opening another agent"
+        );
+    });
+}
+
+#[gpui::test]
 fn clicking_a_heading_folds_it_and_returns_focus_to_the_pane(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
