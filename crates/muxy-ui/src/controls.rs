@@ -73,7 +73,7 @@ pub fn toggle(
         .flex_none()
         .w(metrics.scaled(28.0))
         .h(metrics.scaled(16.0))
-        .px(metrics.scaled(2.0))
+        .px(metrics.spacing1())
         .rounded_full()
         .cursor_pointer()
         .bg(if value { theme.accent } else { theme.surface })
@@ -130,7 +130,7 @@ pub fn checkbox(
         .when(checked, |checkbox| {
             checkbox.child(IconGlyph::new(
                 Icon::Check,
-                metrics.scaled(12.0),
+                metrics.icon_sm(),
                 theme.accent_foreground,
             ))
         })
@@ -378,7 +378,7 @@ pub fn picker_trigger(
     )
     .child(IconGlyph::new(
         Icon::ChevronsUpDown,
-        metrics.font_caption(),
+        metrics.icon_xs(),
         theme.fg_muted,
     ))
     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -672,7 +672,7 @@ pub fn search_field(
         .flex_none()
         .items_center()
         .gap(metrics.spacing4())
-        .h(metrics.spacing10())
+        .h(metrics.control_large())
         .px(metrics.scaled(9.0))
         .bg(theme.bg)
         .border_1()

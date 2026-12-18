@@ -78,7 +78,7 @@ impl SettingsView {
             .role(Role::TabList)
             .aria_label(tr!("Settings"))
             .flex()
-            .gap(self.layout_metrics.scaled(2.0))
+            .gap(self.layout_metrics.spacing1())
             .map(|nav| {
                 if self.compact {
                     nav.flex_wrap()
@@ -177,7 +177,7 @@ impl SettingsView {
             .border_color(self.theme.border)
             .child(
                 self.header_background("settings-sidebar-titlebar")
-                    .h(self.layout_metrics.scaled(12.0))
+                    .h(self.layout_metrics.spacing6())
                     .flex_none(),
             )
             .child(
@@ -186,8 +186,8 @@ impl SettingsView {
                     .flex_col()
                     .min_h(px(0.0))
                     .flex_1()
-                    .px(self.layout_metrics.scaled(12.0))
-                    .gap(self.layout_metrics.scaled(12.0))
+                    .px(self.layout_metrics.spacing6())
+                    .gap(self.layout_metrics.spacing6())
                     .child(
                         controls::search_field(
                             self.layout_style(),
@@ -210,8 +210,8 @@ impl SettingsView {
                                 .border_t_1()
                                 .border_color(self.theme.border)
                                 .py(self.layout_metrics.scaled(14.0))
-                                .px(self.layout_metrics.scaled(8.0))
-                                .text_size(self.layout_metrics.scaled(11.0))
+                                .px(self.layout_metrics.spacing4())
+                                .text_size(self.layout_metrics.font_footnote())
                                 .text_color(self.theme.fg_dim)
                                 .child(tr!(
                                     "%@  Focus navbar",
@@ -223,7 +223,7 @@ impl SettingsView {
                                 )),
                         )
                     })
-                    .when(self.compact, |nav| nav.pb(self.layout_metrics.scaled(12.0))),
+                    .when(self.compact, |nav| nav.pb(self.layout_metrics.spacing6())),
             )
             .into_any_element()
     }
@@ -246,7 +246,7 @@ impl SettingsView {
                 .flex()
                 .items_center()
                 .justify_end()
-                .gap(self.layout_metrics.scaled(8.0))
+                .gap(self.layout_metrics.spacing4())
                 .child(agent)
                 .child(tour)
                 .into_any_element();
@@ -258,13 +258,13 @@ impl SettingsView {
             .flex()
             .items_center()
             .justify_between()
-            .gap(self.layout_metrics.scaled(12.0))
+            .gap(self.layout_metrics.spacing6())
             .child(
                 div()
-                    .rounded(self.layout_metrics.scaled(4.0))
+                    .rounded(self.layout_metrics.radius_sm())
                     .px(self.layout_metrics.scaled(7.0))
-                    .py(self.layout_metrics.scaled(4.0))
-                    .text_size(self.layout_metrics.scaled(14.0))
+                    .py(self.layout_metrics.spacing2())
+                    .text_size(self.layout_metrics.font_headline())
                     .text_color(self.theme.accent)
                     .bg(self.theme.accent_soft)
                     .child(if self.category == Category::LocalServer {
@@ -278,7 +278,7 @@ impl SettingsView {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(self.layout_metrics.scaled(8.0))
+                    .gap(self.layout_metrics.spacing4())
                     .child(agent)
                     .child(tour)
                     .child(self.header_button(
@@ -305,11 +305,11 @@ impl SettingsView {
             .aria_label(label.clone())
             .debug_selector(move || id.into())
             .px(self.layout_metrics.scaled(9.0))
-            .py(self.layout_metrics.scaled(4.0))
-            .rounded(self.layout_metrics.scaled(4.0))
+            .py(self.layout_metrics.spacing2())
+            .rounded(self.layout_metrics.radius_sm())
             .border_1()
             .border_color(self.theme.border)
-            .text_size(self.layout_metrics.scaled(13.0))
+            .text_size(self.layout_metrics.font_emphasis())
             .text_color(self.theme.fg_muted)
             .cursor_pointer()
             .hover(|button| button.bg(self.theme.hover).text_color(self.theme.fg))
@@ -329,7 +329,7 @@ impl SettingsView {
             .debug_selector(move || format!("settings-{id}-error"))
             .flex()
             .items_center()
-            .gap(self.layout_metrics.scaled(8.0))
+            .gap(self.layout_metrics.spacing4())
             .child(accessibility::announced(
                 self.note(error, true)
                     .flex_1()
@@ -368,6 +368,11 @@ impl SettingsView {
     }
 
     pub(super) fn content(&self, cx: &mut Context<Self>) -> AnyElement {
+        let inset = if self.compact {
+            self.layout_metrics.spacing8()
+        } else {
+            self.layout_metrics.spacing10()
+        };
         for anchor in self.picker_anchors.values() {
             anchor.set(None);
         }
@@ -380,11 +385,9 @@ impl SettingsView {
                 .min_w_0()
                 .min_h_0()
                 .h_full()
-                .px(self
-                    .layout_metrics
-                    .scaled(if self.compact { 20.0 } else { 32.0 }))
+                .px(inset)
                 .when(cfg!(target_os = "linux"), |content| {
-                    content.pt(self.layout_metrics.scaled(32.0))
+                    content.pt(self.layout_metrics.spacing10())
                 })
                 .child(extensions.clone())
                 .into_any_element();
@@ -398,9 +401,7 @@ impl SettingsView {
             .h_full()
             .flex()
             .flex_col()
-            .px(self
-                .layout_metrics
-                .scaled(if self.compact { 20.0 } else { 32.0 }))
+            .px(inset)
             .child(self.header(cx))
             .children(
                 ["application", "configuration"]

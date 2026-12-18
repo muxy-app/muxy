@@ -350,7 +350,7 @@ fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         .flex()
         .flex_none()
         .items_center()
-        .h(m.scaled(32.0))
+        .h(m.control_large())
         .pl(m.spacing4())
         .pr(m.spacing2())
         .gap(m.spacing3())

@@ -83,7 +83,7 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
         .items_center()
         .h_full()
         .gap(m.scaled(5.0))
-        .pl(m.scaled(8.0))
+        .pl(m.spacing4())
         .border_l_1()
         .border_color(theme.border)
         .text_color(if global { theme.fg } else { theme.fg_muted })
@@ -103,7 +103,7 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
         )
         .child(IconGlyph::new(
             Icon::Network,
-            m.scaled(12.0),
+            m.icon_sm(),
             if global { theme.accent } else { theme.fg_muted },
         ))
         .child(
@@ -198,7 +198,7 @@ fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
     let style = Style { theme, metrics: &m };
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     popover::body(m)
-        .gap(m.scaled(12.0))
+        .gap(m.spacing6())
         .child(labeled(
             style,
             &tr!("Type"),
@@ -308,7 +308,6 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
     let theme = &model.theme;
     let style = Style { theme, metrics: &m };
     popover::footer(theme, m)
-        .gap(m.spacing3())
         .when(model.proxy.settings.is_some(), |footer| {
             footer.child(
                 controls::button(

@@ -440,7 +440,7 @@ fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElem
         } else {
             Icon::ChevronLeft
         },
-        m.font_body(),
+        m.icon_sm(),
         color,
     );
     let arrow = div()

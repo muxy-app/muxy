@@ -58,7 +58,7 @@ pub fn toast(kind: ToastKind, message: &str, body: Option<&str>, theme: &Theme, 
         .bg(theme.bg)
         .border_1()
         .border_color(if problem { color } else { theme.border })
-        .child(IconGlyph::new(icon, m.font_body(), color))
+        .child(IconGlyph::new(icon, m.icon_sm(), color))
         .child(
             div()
                 .min_w(px(0.0))

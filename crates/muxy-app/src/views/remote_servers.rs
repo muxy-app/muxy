@@ -469,7 +469,7 @@ pub(crate) fn list(
             .accessibility_id(id)
             .aria_label(label.clone())
             .debug_selector(move || id.into())
-            .child(IconGlyph::new(icon, m.font_body(), theme.fg_muted))
+            .child(IconGlyph::new(icon, m.icon_sm(), theme.fg_muted))
             .child(label)
     };
     muxy_ui::popover::surface(theme, m)

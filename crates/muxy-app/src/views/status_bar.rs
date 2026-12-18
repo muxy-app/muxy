@@ -241,7 +241,7 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
             })
             .child(IconGlyph::new(
                 Icon::Folder,
-                model.metrics.font_caption(),
+                model.metrics.icon_xs(),
                 model.theme.fg_muted,
             ))
             .child(
@@ -397,7 +397,7 @@ fn ai_action_chip(
     } else {
         theme.fg_dim
     };
-    let chevron = IconGlyph::new(Icon::ChevronDown, m.font_caption(), menu_color);
+    let chevron = IconGlyph::new(Icon::ChevronDown, m.icon_xs(), menu_color);
     let anchor = model.ai.anchors[action.index()].clone();
     Some(
         div()
@@ -439,7 +439,7 @@ fn ai_action_chip(
                     .child(if running {
                         super::tab_activity::spinner(
                             format!("{id}-progress"),
-                            m.font_caption(),
+                            m.icon_xs(),
                             model,
                         )
                     } else {
@@ -447,7 +447,7 @@ fn ai_action_chip(
                             AiAction::Commit => Icon::Commit,
                             AiAction::CreatePullRequest => Icon::PullRequest,
                         };
-                        IconGlyph::new(icon, m.font_caption(), color).into_any_element()
+                        IconGlyph::new(icon, m.icon_xs(), color).into_any_element()
                     })
                     .child(
                         div()
@@ -526,7 +526,7 @@ fn progress(label: SharedString, model: &AppModel) -> AnyElement {
     accessibility::announced(region, label.clone(), false)
         .child(super::tab_activity::spinner(
             "git-progress",
-            model.metrics.font_caption(),
+            model.metrics.icon_xs(),
             model,
         ))
         .child(
@@ -601,7 +601,7 @@ fn pull_request_chip(
         )
         .child(IconGlyph::new(
             Icon::Branch,
-            model.metrics.font_caption(),
+            model.metrics.icon_xs(),
             color,
         ))
         .child(
@@ -645,7 +645,7 @@ fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> Any
         )
         .child(IconGlyph::new(
             Icon::Branch,
-            model.metrics.font_caption(),
+            model.metrics.icon_xs(),
             model.theme.fg_dim,
         ))
         .into_any_element()
@@ -717,7 +717,7 @@ fn repository_chip(
             .absolute()
             .size_full(),
         )
-        .child(IconGlyph::new(icon, model.metrics.font_caption(), color))
+        .child(IconGlyph::new(icon, model.metrics.icon_xs(), color))
         .child(
             div()
                 .text_size(model.metrics.font_footnote())

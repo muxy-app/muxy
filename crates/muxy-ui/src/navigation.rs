@@ -28,7 +28,7 @@ pub fn item(
         .items_center()
         .gap(metrics.spacing6())
         .px(metrics.spacing5())
-        .h(metrics.spacing10())
+        .h(metrics.control_large())
         .rounded(metrics.scaled(5.0))
         .cursor_pointer()
         .text_size(metrics.font_headline())

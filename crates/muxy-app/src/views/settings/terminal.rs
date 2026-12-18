@@ -107,7 +107,7 @@ pub(super) fn color_control(
     div()
         .flex()
         .items_center()
-        .gap(pane.layout_metrics.scaled(8.0))
+        .gap(pane.layout_metrics.spacing4())
         .child(swatch(pane, color))
         .child(pane.field(id))
         .child(change_button(
@@ -127,21 +127,21 @@ pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>
     div()
         .flex()
         .flex_col()
-        .gap(pane.layout_metrics.scaled(8.0))
+        .gap(pane.layout_metrics.spacing4())
         .child(
             div()
                 .flex()
                 .flex_wrap()
-                .gap(pane.layout_metrics.scaled(8.0))
+                .gap(pane.layout_metrics.spacing4())
                 .children(PALETTE.into_iter().zip(0_u8..).map(|(id, index)| {
                     div()
                         .flex()
                         .items_center()
-                        .gap(pane.layout_metrics.scaled(4.0))
+                        .gap(pane.layout_metrics.spacing2())
                         .child(
                             div()
                                 .w(pane.layout_metrics.scaled(18.0))
-                                .text_size(pane.layout_metrics.scaled(12.0))
+                                .text_size(pane.layout_metrics.font_body())
                                 .text_color(pane.theme.fg_muted)
                                 .child(index.to_string()),
                         )
@@ -181,7 +181,7 @@ pub(super) fn style_font(
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(pane.layout_metrics.scaled(8.0))
+        .gap(pane.layout_metrics.spacing4())
         .child(pane.picker(
             PickerKind::Font(slot),
             current.map_or(default.as_ref(), String::as_str),
@@ -256,7 +256,7 @@ pub(super) fn adjustment_slider(
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(pane.layout_metrics.scaled(8.0))
+        .gap(pane.layout_metrics.spacing4())
         .child(pane.slider(
             Slider::new(id, range, 1.0, suffix, Commit::Terminal),
             value,
@@ -286,12 +286,12 @@ pub(super) fn padding(
     div()
         .flex()
         .flex_col()
-        .gap(pane.layout_metrics.scaled(8.0))
+        .gap(pane.layout_metrics.spacing4())
         .children(items.into_iter().map(|(id, label, value)| {
             div()
                 .flex()
                 .items_center()
-                .gap(pane.layout_metrics.scaled(8.0))
+                .gap(pane.layout_metrics.spacing4())
                 .child(div().w(pane.layout_metrics.scaled(60.0)).child(label))
                 .child(pane.slider(
                     Slider::new(id, (0.0, 64.0), 1.0, "", Commit::Terminal),
@@ -313,14 +313,14 @@ pub(super) fn import_notes(pane: &SettingsView, cx: &mut Context<SettingsView>) 
         .min_w(px(0.0))
         .flex()
         .flex_col()
-        .gap(pane.layout_metrics.scaled(8.0))
+        .gap(pane.layout_metrics.spacing4())
         .children(messages.map(|text| div().min_w(px(0.0)).child(text.to_owned())))
         .into_any_element();
     div()
         .w_full()
         .flex()
         .flex_col()
-        .gap(pane.layout_metrics.scaled(8.0))
+        .gap(pane.layout_metrics.spacing4())
         .child(notes)
         .child(div().flex().child(change_button(
             pane,
