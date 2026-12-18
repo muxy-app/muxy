@@ -424,8 +424,7 @@ fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut T
     cx.run_until_parked();
 
     cx.simulate_keystrokes(ShortcutId::ToggleAgentsPanel.definition().keys[0]);
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     view.read_with(cx, |model, _| {
         assert_eq!(model.agents_panel_placement(), Placement::Docked);
         assert!(model.sidebar_peeking(), "the shortcut reveals the sidebar");
@@ -449,8 +448,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
         model.appearance.sidebar_expanded = false;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     assert!(
         cx.debug_bounds("agents-panel-button").is_some(),
         "the visible panel has a button while the sidebar is collapsed"
@@ -467,8 +465,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |model, _| assert!(model.overlay.is_none()));
 
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     assert!(
         cx.debug_bounds("agents-panel-button").is_some(),
         "escape keeps the button after the first popup opening"
@@ -493,8 +490,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
         model.change_preference(crate::model::preferences::Change::AgentsPanel(true), cx);
         assert!(model.overlay.is_none());
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let button = cx
         .debug_bounds("agents-panel-button")
         .expect("button")
@@ -506,8 +502,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
         assert!(!model.agents_panel_shown());
         assert!(model.overlay.is_none());
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     cx.simulate_click(button, Modifiers::none());
     view.read_with(cx, |model, _| {
         assert!(!model.appearance.agents_panel_visible);
@@ -664,8 +659,7 @@ fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut Tes
     });
     let drag =
         |selector: &'static str, by: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext| {
-            cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            redraw(cx);
             let bounds = cx.debug_bounds(selector).expect(selector);
             let start = bounds.center();
             cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
@@ -704,8 +698,7 @@ fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppCo
         model.appearance.agents_panel_visible = true;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let key = EntryKey::Agent(ServerId::local(), SessionId::new(1).expect("session"));
     let bounds = |cx: &mut VisualTestContext, selector: String| {
         cx.debug_bounds(selector.leak()).expect("bounds")
@@ -730,8 +723,7 @@ fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppCo
         model.appearance.agents_panel_density = AgentsPanelDensity::Compact;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let row = bounds(cx, format!("agents-panel-row-{key}"));
     let title = bounds(cx, format!("agents-panel-title-{key}"));
     assert!(
@@ -759,8 +751,7 @@ fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext)
             update(&mut model.appearance);
             cx.notify();
         });
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        redraw(cx);
     };
     let mut headers = Vec::new();
     let mut glyphs = Vec::new();
@@ -841,8 +832,7 @@ fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
         model.appearance.agents_panel_project_colors = true;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let key = EntryKey::Agent(ServerId::local(), SessionId::new(1).expect("session"));
     let bounds = |cx: &mut VisualTestContext, part: &str| {
         cx.debug_bounds(format!("agents-panel-{part}-{key}").leak())
@@ -878,8 +868,7 @@ fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
         model.set_pane_completed(home_pane, false);
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let row = bounds(cx, format!("agents-panel-row-{finished}")).expect("row");
     let idle = bounds(cx, format!("agents-panel-idle-{finished}")).expect("idle time");
     let working_status = bounds(cx, format!("agents-panel-status-{working}")).expect("glyph");
@@ -902,8 +891,7 @@ fn rows_sit_under_their_project_heading_with_status_on_the_right(cx: &mut TestAp
         model.appearance.agents_panel_visible = true;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let key = EntryKey::Agent(ServerId::local(), SessionId::new(1).expect("session"));
     let bounds = |cx: &mut VisualTestContext, selector: String| {
         cx.debug_bounds(selector.leak()).expect("bounds")
@@ -940,8 +928,7 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
         model.focus_pane(root_pane, cx);
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let home = EntryKey::Agent(ServerId::local(), SessionId::new(3).expect("session"));
     let row = cx
         .debug_bounds(format!("agents-panel-row-{home}").leak())
@@ -1047,8 +1034,7 @@ fn a_worktree_row_shows_its_counts_once(cx: &mut TestAppContext) {
         model.appearance.agents_panel_grouping = AgentsPanelGrouping::Worktrees;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let key = EntryKey::Worktree(fixture.root);
     let bounds = |cx: &mut VisualTestContext, part: &str| {
         cx.debug_bounds(format!("agents-panel-{part}-{key}").leak())

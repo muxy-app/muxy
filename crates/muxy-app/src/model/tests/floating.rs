@@ -11,8 +11,7 @@ fn agents() -> PanelId {
 }
 
 fn drag(cx: &mut VisualTestContext, selector: &'static str, by: gpui::Point<gpui::Pixels>) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let start = cx.debug_bounds(selector).expect(selector).center();
     cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(start + by, Some(gpui::MouseButton::Left), Modifiers::none());
@@ -46,8 +45,7 @@ fn sessions_pop_out_beside_a_docked_panel_and_dock_back(cx: &mut TestAppContext)
         assert!(model.panels.placement(&sessions()).is_none());
         model.set_agents_panel_dock(AgentsPanelDock::Right, window, cx);
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     view.read_with(cx, |model, _| {
         assert!(
             model.panels.placement(&agents()).is_some(),
@@ -82,8 +80,7 @@ fn floating_panels_stack_and_the_clicked_one_comes_to_the_front(cx: &mut TestApp
         model.set_agent_sessions_detached(true, window, cx);
         model.appearance.agent_sessions_frame = Some([500.0, 100.0, 360.0, 400.0]);
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     view.read_with(cx, |model, _| {
         assert_eq!(
             model.floating_members(),

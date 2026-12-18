@@ -60,8 +60,7 @@ fn wait(cx: &mut VisualTestContext, by: Duration) {
         cx.run_until_parked();
         left -= tick;
     }
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
 }
 
 fn peeking(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {

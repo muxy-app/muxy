@@ -86,8 +86,7 @@ fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestApp
 }
 
 fn click_form(cx: &mut VisualTestContext, selector: &'static str) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let bounds = cx.debug_bounds(selector).expect("control");
     let position = gpui::point(bounds.center().x, bounds.bottom() - px(10.0));
     cx.simulate_event(gpui::MouseDownEvent {

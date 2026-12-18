@@ -140,12 +140,16 @@ pub(in crate::model) fn remote_boot(
 }
 
 pub(crate) fn click(cx: &mut VisualTestContext, selector: &str) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let bounds = cx
         .debug_bounds(selector.to_owned().leak())
         .unwrap_or_else(|| panic!("{selector}"));
     cx.simulate_click(bounds.center(), Modifiers::none());
+    cx.run_until_parked();
+}
+
+pub(crate) fn redraw(cx: &mut VisualTestContext) {
+    cx.update(|window, _| window.refresh());
     cx.run_until_parked();
 }
 

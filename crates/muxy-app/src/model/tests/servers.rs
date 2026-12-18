@@ -106,12 +106,6 @@ pub(super) fn from(server: ServerId, update: Update) -> (ServerId, u64, Update) 
     (server, 1, update)
 }
 
-#[cfg(unix)]
-pub(super) fn redraw(cx: &mut VisualTestContext) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-}
-
 fn attach_local_and_remote(
     model: &mut AppModel,
     remote: ServerId,

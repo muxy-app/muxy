@@ -20,11 +20,6 @@ fn float_of(model: &AppModel, pane: PaneId) -> TabWindowId {
     model.state.pane_window(pane).expect("floating tab")
 }
 
-fn redraw(cx: &mut VisualTestContext) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-}
-
 fn floated(
     cx: &mut TestAppContext,
 ) -> (

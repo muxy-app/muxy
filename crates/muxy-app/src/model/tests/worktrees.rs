@@ -712,8 +712,7 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
         })
     };
     let row_top = |id: ProjectId, cx: &mut VisualTestContext| {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        redraw(cx);
         cx.debug_bounds(format!("picker-row-{id}").leak())
             .map(|bounds| bounds.top())
     };

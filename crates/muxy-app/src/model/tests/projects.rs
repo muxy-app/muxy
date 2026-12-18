@@ -836,8 +836,7 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
         assert_eq!(model.state.removed_projects().len(), 1);
         assert!(model.overlay.is_none());
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     click(cx, "add-project");
     view.update(cx, |model, cx| {
         let Some(Overlay::Menu(menu)) = &model.overlay else {
@@ -871,8 +870,7 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     let open_removed = |cx: &mut VisualTestContext| {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        redraw(cx);
         click(cx, "add-project");
         click(cx, "menu-label-Recently Removed");
     };
