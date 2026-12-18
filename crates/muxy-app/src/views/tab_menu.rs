@@ -73,17 +73,12 @@ pub(crate) fn items(
     colors.extend(palette.next().map(Item::separated));
     colors.extend(palette);
     items.push(Item::submenu(tr!("Color"), colors));
-    items.push(
-        item(
-            if tab.pinned {
-                tr!("Unpin Tab")
-            } else {
-                tr!("Pin Tab")
-            },
-            Action::TogglePin,
-        )
-        .separated(),
-    );
+    let pin = if tab.pinned {
+        tr!("Unpin Tab")
+    } else {
+        tr!("Pin Tab")
+    };
+    items.push(item(pin, Action::TogglePin).separated());
     if !tab.pinned {
         items.push(item(tr!("Close Tab"), Action::Close).separated());
     }
@@ -92,13 +87,11 @@ pub(crate) fn items(
         (tr!("Close Tabs to the Left"), TabCloseScope::Left),
         (tr!("Close Tabs to the Right"), TabCloseScope::Right),
     ] {
-        let action = item(label, Action::CloseTabs(scope));
-        let action = if tab.pinned && scope == TabCloseScope::Other {
-            action.separated()
-        } else {
-            action
-        };
-        items.push(action.enabled(!project.closable_tabs(id, scope).is_empty()));
+        items.push(
+            item(label, Action::CloseTabs(scope))
+                .separated_if(tab.pinned && scope == TabCloseScope::Other)
+                .enabled(!project.closable_tabs(id, scope).is_empty()),
+        );
     }
     items
 }

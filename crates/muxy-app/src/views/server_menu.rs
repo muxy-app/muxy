@@ -101,11 +101,7 @@ fn move_items(groups: &[&str], servers: Servers, members: &[&RemoteServer]) -> V
         })
         .collect();
     let none = item(tr!("No Group"), servers, Action::MoveTo(None)).checked_if(shared(None));
-    items.push(if items.is_empty() {
-        none
-    } else {
-        none.separated()
-    });
+    items.push(none.separated_if(!items.is_empty()));
     items.push(item(tr!("New Group…"), servers, Action::NewGroup));
     items
 }
@@ -121,7 +117,7 @@ fn single_server_items(model: &AppModel, server: &RemoteServer, groups: &[&str])
         connection_items(model, servers, &[server])
             .into_iter()
             .enumerate()
-            .map(|(index, row)| if index == 0 { row.separated() } else { row }),
+            .map(|(index, row)| row.separated_if(index == 0)),
     );
     items.push(item(tr!("Edit…"), servers, Action::Edit));
     items.push(Item::submenu(

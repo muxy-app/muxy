@@ -6,7 +6,9 @@ use gpui::{
 };
 use muxy_app_core::PROJECT_COLORS;
 use muxy_ui::menu::{self, Popup};
+
 mod shortcuts;
+
 pub(crate) use menu::{
     CloseSubmenu, ConfirmHighlighted, DismissMenu, HighlightNext, HighlightPrevious, MenuIcon,
     OpenSubmenu, register_shortcuts,
@@ -128,11 +130,195 @@ impl menu::Host<Command> for AppModel {
         }
     }
 
+    #[allow(clippy::too_many_lines, reason = "Exhaustive menu command dispatch")]
     fn finish(&mut self, command: Option<Command>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Overlay::Menu(menu)) = &self.overlay else {
+            return;
+        };
+        let position = menu.position;
+        self.dismiss_overlay(cx);
+        let Some(command) = command else {
+            return;
+        };
         match command {
-            Some(command) => self.perform_menu(command, window, cx),
-            None => self.dismiss_overlay(cx),
+            Command::Tab(id, action) => {
+                use super::tab_menu::Action;
+                match action {
+                    Action::New(side) => self.new_tab_adjacent(id, side, cx),
+                    Action::Rename => return self.open_tab_editor(id, position, window, cx),
+                    Action::ResetTitle => {
+                        self.edit_tab(|state| state.set_tab_title(id, None), cx);
+                    }
+                    Action::SetColor(index) => {
+                        if let Some(color) = palette_color(index) {
+                            self.edit_tab(|state| state.set_tab_color(id, Some(color)), cx);
+                        }
+                    }
+                    Action::ResetColor => {
+                        self.edit_tab(|state| state.set_tab_color(id, None), cx);
+                    }
+                    Action::TogglePin => {
+                        self.edit_tab(|state| state.toggle_tab_pin(id), cx);
+                    }
+                    Action::Close => self.close_tab(id, cx),
+                    Action::MoveToWindow => self.move_tab_to_window(id, None, None, cx),
+                    Action::MoveToProject(project) => {
+                        self.move_tab_to_place(id, muxy_app_core::TabPlace::end(project), cx);
+                    }
+                    Action::ReturnToMainWindow => {
+                        if let Some(window) = self.tab(id).and_then(|tab| tab.window.as_ref()) {
+                            self.return_tab_window(window.id, None, cx);
+                        }
+                    }
+                    Action::CloseTabs(scope) => self.close_tabs(id, scope, cx),
+                }
+            }
+            Command::FocusProject(project) => self.set_project_focus(project, cx),
+            Command::SelectWorkspace(workspace) => self.select_workspace(workspace, cx),
+            Command::NewWorkspace(project) => {
+                return self.open_new_workspace_editor(project, position, window, cx);
+            }
+            Command::RenameWorkspace(id) => {
+                return self.open_workspace_editor(id, position, window, cx);
+            }
+            Command::DeleteWorkspace(id) => self.confirm_delete_workspace(id, cx),
+            Command::ToggleWorkspaceMember(workspace, project) => {
+                let member = self
+                    .state
+                    .workspace(workspace)
+                    .is_some_and(|workspace| workspace.projects.contains(&project));
+                self.edit_workspaces(
+                    |state| state.set_workspace_member(workspace, project, !member),
+                    cx,
+                );
+            }
+            Command::SortProjects(order) => {
+                self.appearance.sidebar_project_order = order;
+                self.save_appearance(cx);
+                cx.notify();
+            }
+            Command::NewWorktree(id) => {
+                self.open_git_form(id, true, cx);
+                self.focus_git_form(window, cx);
+                return;
+            }
+            Command::NewProjectTab(id) => {
+                self.select_project(id, cx);
+                self.new_tab(cx);
+            }
+            Command::Worktrees(id) => {
+                self.toggle_worktree_visibility(id, cx);
+            }
+            Command::RemoveWorktree(id) => {
+                self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
+            }
+            Command::ProjectLayouts(project) => {
+                return self.open_layout_picker(project, window, cx);
+            }
+            Command::ExistingSessions(project) => return self.open_session_picker(project, cx),
+            Command::DetachTerminal(pane) => self.detach_terminal(pane, cx),
+            Command::MovePaneToTab(pane, project) => {
+                self.move_pane_to_new_tab(pane, muxy_app_core::TabPlace::end(project), cx);
+            }
+            Command::MovePaneToWindow(pane) => self.move_pane_to_window(pane, None, None, cx),
+            Command::FloatPane(pane) => {
+                self.float_pane(pane, muxy_app_core::FloatScope::Project, cx);
+            }
+            Command::FloatScope(id, scope) => self.set_float_scope(id, scope, cx),
+            Command::RestartWithProxy(pane, proxy) => self.restart_terminal(pane, proxy, cx),
+            Command::ProxySettings => return self.open_proxy_popover(window, cx),
+            Command::SplitPane(id, direction) => {
+                self.focus_pane(id, cx);
+                if self.active_pane() == Some(id) {
+                    self.split_pane(direction, cx);
+                }
+            }
+            Command::ToggleZoomPane(id) => {
+                self.focus_pane(id, cx);
+                if self.active_pane() == Some(id) {
+                    self.toggle_zoom_pane(cx);
+                }
+            }
+            Command::EqualizeSplits(id) => self.equalize_splits(id, cx),
+            Command::ClosePane(id) => self.close_pane(id, cx),
+            Command::TerminalCopy(id)
+            | Command::TerminalPaste(id)
+            | Command::TerminalSelectAll(id)
+            | Command::TerminalSelectCommandOutput(id) => {
+                if let Some(pane) = self.terminal(&id) {
+                    pane.view.update(cx, |pane, cx| match command {
+                        Command::TerminalCopy(_) => pane.copy_selection(cx),
+                        Command::TerminalPaste(_) => pane.paste_clipboard(cx),
+                        Command::TerminalSelectAll(_) => pane.select_all(cx),
+                        Command::TerminalSelectCommandOutput(_) => {
+                            pane.select_command_output(Some(position), cx);
+                        }
+                        _ => {}
+                    });
+                }
+            }
+            Command::CopyPath(id) => self.copy_project_path(id, cx),
+            Command::RevealPath(id) => self.reveal_project(id, cx),
+            Command::EditProject(id, field) => {
+                return self.open_project_editor(id, field, position, window, cx);
+            }
+            Command::ProjectColor(id, index) => {
+                if let Some(color) = palette_color(index) {
+                    self.edit_project(|state| state.set_project_color(id, color), cx);
+                }
+            }
+            Command::ProjectLogo(id) => self.choose_project_logo(id, cx),
+            Command::RemoveProjectLogo(id) => {
+                self.edit_project(|state| state.set_project_logo(id, None), cx);
+            }
+            Command::RemoveProject(id) => self.confirm_remove_project(id, cx),
+            Command::AddProject(server) => return self.open_project_picker_on(server, window, cx),
+            Command::RestoreRemovedProject(index) => {
+                self.restore_removed_project(index, cx);
+            }
+            Command::RemoteServers(servers, action) => {
+                return self.perform_server_menu(servers, action, position, window, cx);
+            }
+            Command::OpenRemoteCopy => self.open_remote_copy(cx),
+            Command::CopyRemotePath => self.copy_remote_path(cx),
+            Command::Composer(id, command) => {
+                if let Some(composer) = &self.composer.view
+                    && composer.entity_id() == id
+                {
+                    composer.update(cx, |composer, cx| composer.menu_action(command, cx));
+                }
+                return;
+            }
+            Command::OpenInBrowser(pane, index) => self.open_browser_page_in(pane, index, cx),
+            Command::BrowserProfile(pane, index) => {
+                if let Some(profile) = self.settings_browser_profiles().into_iter().nth(index) {
+                    self.switch_browser_profile(pane, profile.id, cx);
+                }
+            }
+            Command::ManageBrowserProfiles => self.show_browser_settings(window, cx),
+            Command::CreateExtension => {
+                return self
+                    .open_extension_agent(crate::extensions::authoring::AgentTask::Create, cx);
+            }
+            Command::ManageExtensions => self.show_extensions_settings(window, cx),
+            Command::HostFilter(filter) => self.set_host_filter(filter, cx),
+            Command::ToggleHost(server) => {
+                self.toggle_host(server, cx);
+                if self.overlay.is_none() {
+                    self.open_host_filter(window, cx);
+                }
+                return;
+            }
+            Command::OpenProjectIn(index) => self.open_project_in(index, cx),
+            Command::BrowserInspect(pane) => {
+                if let Some(view) = self.browser_view(pane)
+                    && let Err(error) = view.read(cx).native.browser().open_devtools()
+                {
+                    self.fail(error.to_string(), cx);
+                }
+            }
         }
+        self.focus_active(window, cx);
     }
 }
 
@@ -196,213 +382,6 @@ impl OverlayView for Menu {
         } else {
             Dismissal::Close
         }
-    }
-}
-
-impl AppModel {
-    #[allow(clippy::too_many_lines, reason = "Exhaustive menu command dispatch")]
-    fn perform_menu(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        let position = match &self.overlay {
-            Some(Overlay::Menu(menu)) => menu.position,
-            _ => gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
-        };
-        self.dismiss_overlay(cx);
-        match command {
-            Command::Tab(id, action) => {
-                use super::tab_menu::Action;
-                match action {
-                    Action::New(side) => self.new_tab_adjacent(id, side, cx),
-                    Action::Rename => {
-                        self.open_tab_editor(id, position, window, cx);
-                        return;
-                    }
-                    Action::ResetTitle => {
-                        self.edit_tab(|state| state.set_tab_title(id, None), cx);
-                    }
-                    Action::SetColor(index) => {
-                        if let Some(color) = palette_color(index) {
-                            self.edit_tab(|state| state.set_tab_color(id, Some(color)), cx);
-                        }
-                    }
-                    Action::ResetColor => {
-                        self.edit_tab(|state| state.set_tab_color(id, None), cx);
-                    }
-                    Action::TogglePin => {
-                        self.edit_tab(|state| state.toggle_tab_pin(id), cx);
-                    }
-                    Action::Close => self.close_tab(id, cx),
-                    Action::MoveToWindow => self.move_tab_to_window(id, None, None, cx),
-                    Action::MoveToProject(project) => {
-                        self.move_tab_to_place(id, muxy_app_core::TabPlace::end(project), cx);
-                    }
-                    Action::ReturnToMainWindow => {
-                        if let Some(window) = self.tab(id).and_then(|tab| tab.window.as_ref()) {
-                            self.return_tab_window(window.id, None, cx);
-                        }
-                    }
-                    Action::CloseTabs(scope) => self.close_tabs(id, scope, cx),
-                }
-            }
-            Command::FocusProject(project) => self.set_project_focus(project, cx),
-            Command::SelectWorkspace(workspace) => self.select_workspace(workspace, cx),
-            Command::NewWorkspace(project) => {
-                self.open_new_workspace_editor(project, position, window, cx);
-                return;
-            }
-            Command::RenameWorkspace(id) => {
-                self.open_workspace_editor(id, position, window, cx);
-                return;
-            }
-            Command::DeleteWorkspace(id) => self.confirm_delete_workspace(id, cx),
-            Command::ToggleWorkspaceMember(workspace, project) => {
-                let member = self
-                    .state
-                    .workspace(workspace)
-                    .is_some_and(|workspace| workspace.projects.contains(&project));
-                self.edit_workspaces(
-                    |state| state.set_workspace_member(workspace, project, !member),
-                    cx,
-                );
-            }
-            Command::SortProjects(order) => {
-                self.appearance.sidebar_project_order = order;
-                self.save_appearance(cx);
-                cx.notify();
-            }
-            Command::NewWorktree(id) => {
-                self.open_git_form(id, true, cx);
-                self.focus_git_form(window, cx);
-                return;
-            }
-            Command::NewProjectTab(id) => {
-                self.select_project(id, cx);
-                self.new_tab(cx);
-            }
-            Command::Worktrees(id) => {
-                self.toggle_worktree_visibility(id, cx);
-            }
-            Command::RemoveWorktree(id) => {
-                self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
-            }
-            Command::ProjectLayouts(project) => {
-                self.open_layout_picker(project, window, cx);
-                return;
-            }
-            Command::ExistingSessions(project) => {
-                self.open_session_picker(project, cx);
-                return;
-            }
-            Command::DetachTerminal(pane) => self.detach_terminal(pane, cx),
-            Command::MovePaneToTab(pane, project) => {
-                self.move_pane_to_new_tab(pane, muxy_app_core::TabPlace::end(project), cx);
-            }
-            Command::MovePaneToWindow(pane) => self.move_pane_to_window(pane, None, None, cx),
-            Command::FloatPane(pane) => {
-                self.float_pane(pane, muxy_app_core::FloatScope::Project, cx);
-            }
-            Command::FloatScope(id, scope) => self.set_float_scope(id, scope, cx),
-            Command::RestartWithProxy(pane, proxy) => self.restart_terminal(pane, proxy, cx),
-            Command::ProxySettings => {
-                self.open_proxy_popover(window, cx);
-                return;
-            }
-            Command::SplitPane(id, direction) => {
-                self.focus_pane(id, cx);
-                if self.active_pane() == Some(id) {
-                    self.split_pane(direction, cx);
-                }
-            }
-            Command::ToggleZoomPane(id) => {
-                self.focus_pane(id, cx);
-                if self.active_pane() == Some(id) {
-                    self.toggle_zoom_pane(cx);
-                }
-            }
-            Command::EqualizeSplits(id) => self.equalize_splits(id, cx),
-            Command::ClosePane(id) => self.close_pane(id, cx),
-            Command::TerminalCopy(id)
-            | Command::TerminalPaste(id)
-            | Command::TerminalSelectAll(id)
-            | Command::TerminalSelectCommandOutput(id) => {
-                if let Some(pane) = self.terminal(&id) {
-                    pane.view.update(cx, |pane, cx| match command {
-                        Command::TerminalCopy(_) => pane.copy_selection(cx),
-                        Command::TerminalPaste(_) => pane.paste_clipboard(cx),
-                        Command::TerminalSelectAll(_) => pane.select_all(cx),
-                        Command::TerminalSelectCommandOutput(_) => {
-                            pane.select_command_output(Some(position), cx);
-                        }
-                        _ => {}
-                    });
-                }
-            }
-            Command::CopyPath(id) => self.copy_project_path(id, cx),
-            Command::RevealPath(id) => self.reveal_project(id, cx),
-            Command::EditProject(id, field) => {
-                self.open_project_editor(id, field, position, window, cx);
-                return;
-            }
-            Command::ProjectColor(id, index) => {
-                if let Some(color) = palette_color(index) {
-                    self.edit_project(|state| state.set_project_color(id, color), cx);
-                }
-            }
-            Command::ProjectLogo(id) => self.choose_project_logo(id, cx),
-            Command::RemoveProjectLogo(id) => {
-                self.edit_project(|state| state.set_project_logo(id, None), cx);
-            }
-            Command::RemoveProject(id) => self.confirm_remove_project(id, cx),
-            Command::AddProject(server) => {
-                self.open_project_picker_on(server, window, cx);
-                return;
-            }
-            Command::RestoreRemovedProject(index) => {
-                self.restore_removed_project(index, cx);
-            }
-            Command::RemoteServers(servers, action) => {
-                self.perform_server_menu(servers, action, position, window, cx);
-                return;
-            }
-            Command::OpenRemoteCopy => self.open_remote_copy(cx),
-            Command::CopyRemotePath => self.copy_remote_path(cx),
-            Command::Composer(id, command) => {
-                if let Some(composer) = &self.composer.view
-                    && composer.entity_id() == id
-                {
-                    composer.update(cx, |composer, cx| composer.menu_action(command, cx));
-                }
-                return;
-            }
-            Command::OpenInBrowser(pane, index) => self.open_browser_page_in(pane, index, cx),
-            Command::BrowserProfile(pane, index) => {
-                if let Some(profile) = self.settings_browser_profiles().into_iter().nth(index) {
-                    self.switch_browser_profile(pane, profile.id, cx);
-                }
-            }
-            Command::ManageBrowserProfiles => self.show_browser_settings(window, cx),
-            Command::CreateExtension => {
-                self.open_extension_agent(crate::extensions::authoring::AgentTask::Create, cx);
-                return;
-            }
-            Command::ManageExtensions => self.show_extensions_settings(window, cx),
-            Command::HostFilter(filter) => self.set_host_filter(filter, cx),
-            Command::ToggleHost(server) => {
-                self.toggle_host(server, cx);
-                if self.overlay.is_none() {
-                    self.open_host_filter(window, cx);
-                }
-                return;
-            }
-            Command::OpenProjectIn(index) => self.open_project_in(index, cx),
-            Command::BrowserInspect(pane) => {
-                if let Some(view) = self.browser_view(pane)
-                    && let Err(error) = view.read(cx).native.browser().open_devtools()
-                {
-                    self.fail(error.to_string(), cx);
-                }
-            }
-        }
-        self.focus_active(window, cx);
     }
 }
 

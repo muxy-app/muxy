@@ -17,13 +17,10 @@ pub(crate) fn items(
     let id = project.id;
     let removable = !state.server_requires_project(id);
     if project.status() != ProjectStatus::Available {
-        if !removable {
-            return Vec::new();
-        }
-        return vec![Item::action(
-            tr!("Remove Project…"),
-            Command::RemoveProject(id),
-        )];
+        return removable
+            .then(|| Item::action(tr!("Remove Project…"), Command::RemoveProject(id)))
+            .into_iter()
+            .collect();
     }
     let mut items = terminal_items(id);
     items.extend([
@@ -57,19 +54,15 @@ fn terminal_items(id: ProjectId) -> Vec<Item> {
 }
 
 fn path_items(project: &Project) -> Vec<Item> {
-    let copy = Item::action(tr!("Copy Path"), Command::CopyPath(project.id));
-    if project.server_id.is_local() {
-        vec![
-            Item::action(
-                crate::opener::reveal_label(),
-                Command::RevealPath(project.id),
-            )
-            .separated(),
-            copy,
-        ]
-    } else {
-        vec![copy.separated()]
+    let id = project.id;
+    let local = project.server_id.is_local();
+    let mut items = Vec::new();
+    if local {
+        items
+            .push(Item::action(crate::opener::reveal_label(), Command::RevealPath(id)).separated());
     }
+    items.push(Item::action(tr!("Copy Path"), Command::CopyPath(id)).separated_if(!local));
+    items
 }
 
 fn icon_items(project: &Project) -> Vec<Item> {
@@ -109,11 +102,7 @@ pub(crate) fn workspace_items(state: &AppState, project: ProjectId) -> Vec<Item>
         })
         .collect();
     let create = Item::action(tr!("New Workspace…"), Command::NewWorkspace(Some(project)));
-    items.push(if items.is_empty() {
-        create
-    } else {
-        create.separated()
-    });
+    items.push(create.separated_if(!items.is_empty()));
     items
 }
 
