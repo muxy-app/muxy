@@ -239,26 +239,29 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
     );
 }
 
-fn check_form_cycle(cx: &mut VisualTestContext, controls: &[&'static str]) {
-    let mut stops = Vec::new();
-    for &control in controls {
-        if control.starts_with("settings-field-") {
-            click_form(cx, control);
-        } else {
-            cx.update(Window::focus_next);
-        }
-        let stop = cx.update(|window, cx| window.focused(cx).expect("focused control"));
-        assert!(!stops.contains(&stop), "repeated focus at {control}");
-        stops.push(stop);
-    }
-    for (control, stop) in controls.iter().zip(&stops) {
+fn focused_control(cx: &mut VisualTestContext) -> String {
+    redraw(cx);
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("accessibility tree");
+    let tree: serde_json::Value = serde_json::from_str(&tree).expect("tree");
+    let focus = tree["gpui_focus"].as_str().expect("focused node");
+    tree["nodes"][focus]["aria"]["label"]
+        .as_str()
+        .expect("label")
+        .to_owned()
+}
+
+fn check_form_cycle(cx: &mut VisualTestContext, first: &'static str, controls: &[&str]) {
+    cx.simulate_accessibility_activation();
+    click_form(cx, first);
+    for &control in controls.iter().skip(1).chain(&controls[..1]) {
         cx.simulate_keystrokes("tab");
-        cx.update(|window, _| assert!(stop.is_focused(window), "Tab to {control} in {controls:?}"));
+        assert_eq!(focused_control(cx), control, "Tab in {controls:?}");
     }
-    cx.simulate_keystrokes("tab");
-    for (control, stop) in controls.iter().zip(&stops).rev() {
+    for &control in controls.iter().rev() {
         cx.simulate_keystrokes("shift-tab");
-        cx.update(|window, _| assert!(stop.is_focused(window), "Shift-Tab to {control}"));
+        assert_eq!(focused_control(cx), control, "Shift-Tab in {controls:?}");
     }
 }
 
@@ -267,49 +270,47 @@ fn tab_cycles_enabled_controls_in_ssh_and_pair_forms(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| model.open_server_form(None, cx));
+    let name = "settings-field-server-name";
     let mut ssh = vec![
-        "settings-field-server-name",
-        "settings-field-server-group",
-        "custom-command",
-        "settings-field-server-host",
-        "settings-field-server-user",
-        "settings-field-server-port",
-        "settings-field-server-identity",
-        "browse",
-        "password-login",
-        "cancel",
+        "Name",
+        "Group",
+        "Custom command",
+        "SSH host",
+        "User",
+        "Port",
+        "Identity file",
+        "Browse…",
+        "Log in with a password",
+        "Cancel",
     ];
-    check_form_cycle(cx, &ssh);
+    check_form_cycle(cx, name, &ssh);
     click_form(cx, "settings-toggle-server-password-login");
-    ssh.insert(9, "settings-field-server-password");
-    check_form_cycle(cx, &ssh);
+    ssh.insert(9, "Password");
+    check_form_cycle(cx, name, &ssh);
     cx.simulate_keystrokes("tab tab space");
     cx.simulate_input("ssh example");
     check_form_cycle(
         cx,
+        name,
         &[
-            "settings-field-server-name",
-            "settings-field-server-group",
-            "custom-command",
-            "settings-field-server-command",
-            "test",
-            "cancel",
-            "save",
+            "Name",
+            "Group",
+            "Custom command",
+            "SSH command",
+            "Test Connection",
+            "Cancel",
+            "Save",
         ],
     );
     cx.simulate_keystrokes("shift-tab escape");
     assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
     view.update(cx, |model, cx| model.open_pair_form(None, cx));
-    let mut pair = vec![
-        "settings-field-pair-link",
-        "settings-field-pair-name",
-        "settings-field-pair-group",
-        "cancel",
-    ];
-    check_form_cycle(cx, &pair);
+    let link = "settings-field-pair-link";
+    let mut pair = vec!["Pairing Link", "Name", "Group", "Cancel"];
+    check_form_cycle(cx, link, &pair);
     cx.simulate_input("link");
-    pair.push("pair");
-    check_form_cycle(cx, &pair);
+    pair.push("Pair");
+    check_form_cycle(cx, link, &pair);
     cx.simulate_keystrokes("shift-tab shift-tab enter");
     assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
 }
@@ -323,40 +324,42 @@ fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
         model.servers.local.connection = ConnectionState::Ready;
         model.open_git_form(project, true, cx);
     });
+    let name = "settings-field-git-name";
     let mut controls = vec![
-        "settings-field-git-name",
-        "new",
-        "existing",
-        "settings-field-git-branch",
-        "base",
-        "default",
-        "template",
-        "folder",
-        "cancel",
+        "Name",
+        "Create new branch",
+        "Use existing branch",
+        "Branch name",
+        "Base branch",
+        "Default",
+        "Template",
+        "Folder",
+        "Cancel",
     ];
-    check_form_cycle(cx, &controls);
+    check_form_cycle(cx, name, &controls);
     cx.simulate_input("feature");
-    controls.push("create");
-    check_form_cycle(cx, &controls);
+    controls.push("Create");
+    check_form_cycle(cx, name, &controls);
     click_form(cx, "settings-segment-worktree-location-template");
     controls.pop();
-    controls.insert(8, "settings-field-git-template");
-    check_form_cycle(cx, &controls);
+    controls.insert(8, "Template");
+    check_form_cycle(cx, name, &controls);
     click_form(cx, "settings-segment-worktree-branch-mode-existing");
     click_form(cx, "settings-segment-worktree-location-folder");
     check_form_cycle(
         cx,
+        name,
         &[
-            "settings-field-git-name",
-            "new",
-            "existing",
-            "branch",
-            "default",
-            "template",
-            "folder",
-            "settings-field-git-directory",
-            "choose-folder",
-            "cancel",
+            "Name",
+            "Create new branch",
+            "Use existing branch",
+            "Branch",
+            "Default",
+            "Template",
+            "Folder",
+            "Folder",
+            "Choose Folder…",
+            "Cancel",
         ],
     );
 }
