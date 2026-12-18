@@ -447,9 +447,8 @@ impl AppModel {
             .map(|(project, tab, pane)| (project.id, tab, pane))
         {
             self.jump_to_pane(project, tab, pane, cx);
-        } else if server.is_local() && !self.quick.visible && self.supports(Feature::QuickTerminal)
-        {
-            self.toggle_quick_terminal(cx);
+        } else if server.is_local() && self.supports(Feature::QuickTerminal) {
+            self.set_quick_terminal_visible(true, cx);
         }
     }
 

@@ -29,7 +29,7 @@ use muxy_ui::theme::Theme;
 pub(crate) struct QuickTerminalRuntime {
     pub(crate) panel: Option<WindowHandle<QuickTerminalView>>,
     pub(crate) visible: bool,
-    opening: Option<bool>,
+    pub(super) opening: Option<bool>,
     recording: bool,
     shortcuts: QuickTerminalShortcutService,
     accessibility: AccessibilityPreferences,
@@ -216,17 +216,25 @@ impl AppModel {
     }
 
     pub(crate) fn toggle_quick_terminal(&mut self, cx: &mut Context<Self>) {
+        let show = !self.quick.opening.unwrap_or(self.quick.visible);
+        self.set_quick_terminal_visible(show, cx);
+    }
+
+    pub(super) fn set_quick_terminal_visible(&mut self, show: bool, cx: &mut Context<Self>) {
         if self.quitting != Quitting::Idle
             || !self.settings.quick_terminal.enabled
             || self.quick.recording
         {
             return;
         }
-        if let Some(show) = &mut self.quick.opening {
-            *show = !*show;
+        if let Some(target) = &mut self.quick.opening {
+            *target = show;
             return;
         }
-        if self.quick.visible {
+        if self.quick.visible == show {
+            return;
+        }
+        if !show {
             self.hide_quick_terminal(true, cx);
             return;
         }
@@ -324,6 +332,7 @@ impl AppModel {
                         match opened {
                             Ok(panel) => {
                                 model.quick.panel = Some(panel);
+                                model.refresh_quick_terminal(cx);
                                 if show && let Err(error) = model.present_quick_terminal(cx) {
                                     model.fail(error, cx);
                                 }

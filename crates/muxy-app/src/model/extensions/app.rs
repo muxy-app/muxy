@@ -152,9 +152,8 @@ impl AppModel {
         }
         match args["action"].as_str().unwrap_or("") {
             "toggle" => self.toggle_quick_terminal(cx),
-            "show" if !self.quick.visible => self.toggle_quick_terminal(cx),
-            "hide" if self.quick.visible => self.hide_quick_terminal(true, cx),
-            "show" | "hide" => {}
+            "show" => self.set_quick_terminal_visible(true, cx),
+            "hide" => self.hide_quick_terminal(true, cx),
             "pin" => {
                 if args["pinned"].as_bool().unwrap_or(true) != self.settings.quick_terminal.pinned {
                     self.toggle_quick_terminal_pin(cx);
@@ -478,4 +477,23 @@ impl AppModel {
         self.confirm_project_layout(project, directory, name, config, cx);
         Ok(Value::Null)
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[gpui::test]
+fn explicit_quick_terminal_actions_while_opening(cx: &mut gpui::TestAppContext) {
+    use crate::model::tests::{launch, state_with_home, stub_boot};
+
+    let (boot, _requests) = stub_boot(state_with_home());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = crate::model::ConnectionState::Ready;
+        model.settings.quick_terminal.enabled = true;
+        for (action, show) in [("show", true), ("show", true), ("hide", false)] {
+            model
+                .quick_terminal_call(&json!({"action": action}), cx)
+                .expect("action");
+            assert_eq!(model.quick.opening, Some(show), "{action}");
+        }
+    });
 }

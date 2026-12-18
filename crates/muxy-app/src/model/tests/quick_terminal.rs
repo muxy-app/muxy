@@ -10,11 +10,14 @@ fn toggling_twice_while_opening_leaves_one_hidden_panel(cx: &mut TestAppContext)
         model.servers.local.connection = ConnectionState::Ready;
         model.settings.quick_terminal.enabled = true;
         model.toggle_quick_terminal(cx);
+        assert_eq!(model.quick.opening, Some(true));
         model.toggle_quick_terminal(cx);
+        assert_eq!(model.quick.opening, Some(false));
     });
     cx.run_until_parked();
     view.read_with(cx, |model, cx| {
         assert!(model.quick.panel.is_some());
+        assert!(model.error.is_none(), "{:?}", model.error);
         assert!(!model.quick.visible);
         assert_eq!(cx.windows().len(), 2);
     });
