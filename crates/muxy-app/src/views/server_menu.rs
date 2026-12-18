@@ -267,31 +267,23 @@ impl AppModel {
             item(tr!("New Tab"), servers, Action::NewTab),
             Item::action(tr!("Add Project…"), Command::AddProject(server)),
         ];
-        let enabled = |item: Item, enabled: bool| if enabled { item } else { item.disabled() };
         if matches!(
             self.status_of(server),
             ServerStatus::Disconnected | ServerStatus::Connecting
         ) {
             items.push(
-                enabled(
-                    item(tr!("Connect"), servers, Action::Connect),
-                    self.connect_enabled(server),
-                )
-                .separated(),
+                item(tr!("Connect"), servers, Action::Connect)
+                    .enabled(self.connect_enabled(server))
+                    .separated(),
             );
         } else {
             let control = self.control_enabled(server);
             items.push(
-                enabled(
-                    item(tr!("Restart Server…"), servers, Action::Restart),
-                    control,
-                )
-                .separated(),
+                item(tr!("Restart Server…"), servers, Action::Restart)
+                    .enabled(control)
+                    .separated(),
             );
-            items.push(enabled(
-                item(tr!("Stop Server…"), servers, Action::Stop),
-                control,
-            ));
+            items.push(item(tr!("Stop Server…"), servers, Action::Stop).enabled(control));
         }
         items
     }

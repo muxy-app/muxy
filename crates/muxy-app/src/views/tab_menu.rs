@@ -45,24 +45,23 @@ pub(crate) fn items(
         return Vec::new();
     };
     let item = |label: SharedString, action| Item::action(label, Command::Tab(id, action));
-    if tab.detached() {
-        let mut items = vec![item(tr!("Move to Main Window"), Action::ReturnToMainWindow)];
-        items.extend(move_to_project(destinations, |project| {
-            Command::Tab(id, Action::MoveToProject(project))
-        }));
-        items.push(item(tr!("Rename Tab"), Action::Rename).separated());
-        items.push(item(tr!("Close Tab"), Action::Close).separated());
-        return items;
-    }
-    let mut items = vec![
-        item(tr!("New Tab to the Left"), Action::New(TabSide::Left)),
-        item(tr!("New Tab to the Right"), Action::New(TabSide::Right)),
-        item(tr!("Move to New Window"), Action::MoveToWindow).separated(),
-    ];
+    let mut items = if tab.detached() {
+        vec![item(tr!("Move to Main Window"), Action::ReturnToMainWindow)]
+    } else {
+        vec![
+            item(tr!("New Tab to the Left"), Action::New(TabSide::Left)),
+            item(tr!("New Tab to the Right"), Action::New(TabSide::Right)),
+            item(tr!("Move to New Window"), Action::MoveToWindow).separated(),
+        ]
+    };
     items.extend(move_to_project(destinations, |project| {
         Command::Tab(id, Action::MoveToProject(project))
     }));
     items.push(item(tr!("Rename Tab"), Action::Rename).separated());
+    if tab.detached() {
+        items.push(item(tr!("Close Tab"), Action::Close).separated());
+        return items;
+    }
     if tab.custom_title.is_some() {
         items.push(item(tr!("Reset Title"), Action::ResetTitle));
     }
@@ -99,11 +98,7 @@ pub(crate) fn items(
         } else {
             action
         };
-        items.push(if project.closable_tabs(id, scope).is_empty() {
-            action.disabled()
-        } else {
-            action
-        });
+        items.push(action.enabled(!project.closable_tabs(id, scope).is_empty()));
     }
     items
 }

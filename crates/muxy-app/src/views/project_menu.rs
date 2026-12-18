@@ -25,13 +25,9 @@ pub(crate) fn items(
             Command::RemoveProject(id),
         )];
     }
-    let mut items = vec![
-        Item::action(tr!("New Terminal Tab"), Command::NewProjectTab(id)),
-        Item::action(tr!("Existing Terminals…"), Command::ExistingSessions(id)),
-        Item::action(tr!("Apply Layout…"), Command::ProjectLayouts(id)),
-        focus.separated(),
-    ];
+    let mut items = terminal_items(id);
     items.extend([
+        focus.separated(),
         Item::action(tr!("Rename…"), Command::EditProject(id, Field::Name)).separated(),
         Item::submenu(tr!("Icon"), icon_items(project)),
         Item::submenu(
@@ -52,6 +48,14 @@ pub(crate) fn items(
     items
 }
 
+fn terminal_items(id: ProjectId) -> Vec<Item> {
+    vec![
+        Item::action(tr!("New Terminal Tab"), Command::NewProjectTab(id)),
+        Item::action(tr!("Existing Terminals…"), Command::ExistingSessions(id)),
+        Item::action(tr!("Apply Layout…"), Command::ProjectLayouts(id)),
+    ]
+}
+
 fn path_items(project: &Project) -> Vec<Item> {
     let copy = Item::action(tr!("Copy Path"), Command::CopyPath(project.id));
     if project.server_id.is_local() {
@@ -70,11 +74,10 @@ fn path_items(project: &Project) -> Vec<Item> {
 
 fn icon_items(project: &Project) -> Vec<Item> {
     let id = project.id;
-    let mut items = vec![Item::action(
-        tr!("Choose Icon…"),
-        Command::EditProject(id, Field::Icon),
-    )];
-    items.push(Item::action(tr!("Set Logo…"), Command::ProjectLogo(id)));
+    let mut items = vec![
+        Item::action(tr!("Choose Icon…"), Command::EditProject(id, Field::Icon)),
+        Item::action(tr!("Set Logo…"), Command::ProjectLogo(id)),
+    ];
     if project.logo.is_some() {
         items.push(Item::action(
             tr!("Remove Logo"),
@@ -126,11 +129,7 @@ pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
             )]
         };
     }
-    let mut items = vec![
-        Item::action(tr!("New Terminal Tab"), Command::NewProjectTab(id)),
-        Item::action(tr!("Existing Terminals…"), Command::ExistingSessions(id)),
-        Item::action(tr!("Apply Layout…"), Command::ProjectLayouts(id)),
-    ];
+    let mut items = terminal_items(id);
     if !primary {
         items.push(
             Item::action(
