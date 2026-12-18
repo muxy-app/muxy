@@ -463,7 +463,7 @@ fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppConte
     cx.executor().advance_clock(Duration::from_millis(300));
     cx.run_until_parked();
     pane.update(cx, |pane, cx| {
-        let page = muxy_protocol::SearchPage {
+        let reply = muxy_protocol::SearchPage {
             matches: vec![muxy_protocol::SearchMatch {
                 row: 200,
                 start: 0,
@@ -473,7 +473,7 @@ fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppConte
             total_rows: 200,
             scanned_rows: 203,
         };
-        pane.receive_search(&request, Ok(page), cx);
+        pane.receive_search(&request, Ok(reply), cx);
         let results = &pane.find.as_ref().unwrap().results;
         assert_eq!(results.counter(), "1 of 1");
         assert_eq!(
