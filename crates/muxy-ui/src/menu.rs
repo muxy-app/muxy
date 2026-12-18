@@ -4,6 +4,15 @@ use std::time::Duration;
 use muxy_core::shortcuts::ShortcutId;
 
 use gpui::{Bounds, Context, Hsla, Pixels, Point, SharedString, Task, Window, actions, px};
+
+#[cfg(target_os = "macos")]
+#[allow(
+    unsafe_code,
+    reason = "Native menu actions are handled on the main dispatch queue"
+)]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::show_native;
 mod render;
 pub use render::Popup;
 

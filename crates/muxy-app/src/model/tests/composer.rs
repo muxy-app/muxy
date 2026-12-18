@@ -270,8 +270,7 @@ fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
     let composer = view.update(cx, |model, cx| {
         let composer = model.composer.view.clone().expect("composer");
         composer.update(cx, |composer, _| composer.sending = true);
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
         let Some(Overlay::Menu(menu)) = &model.overlay else {
             panic!("the composer menu is not open");
         };
@@ -288,8 +287,7 @@ fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
     });
 
     view.update(cx, |model, cx| {
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
     });
     cx.simulate_keystrokes("escape");
     view.update_in(cx, |model, window, cx| {
@@ -314,9 +312,7 @@ fn a_floating_composer_closed_by_its_menu_row_leaves_the_keyboard_to_the_termina
     });
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        let composer = model.composer.view.clone().expect("composer");
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
         model.dismiss_overlay(cx);
         model.dismiss_composer(false, cx);
         assert!(model.composer.closing.is_some());
@@ -337,9 +333,7 @@ fn a_floating_composer_closed_by_its_menu_row_leaves_the_keyboard_to_the_termina
         "ctrl-shift-i"
     });
     view.update(cx, |model, cx| {
-        let composer = model.composer.view.clone().expect("composer");
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
         model.close_composer(cx);
         assert!(model.overlay.is_none());
     });

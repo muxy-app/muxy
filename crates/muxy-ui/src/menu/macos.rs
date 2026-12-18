@@ -23,21 +23,20 @@ define_class!(
     }
 );
 
-pub fn show(
-    items: Vec<Item>,
+pub fn show_native<C: Copy + Send + 'static>(
+    items: Vec<Item<C>>,
     anchor: gpui::Point<gpui::Pixels>,
-    window: &mut gpui::Window,
-    _cx: &mut gpui::App,
-) -> Option<async_channel::Receiver<Option<usize>>> {
+    window: &gpui::Window,
+) -> async_channel::Receiver<Option<C>> {
     let (sender, receiver) = async_channel::bounded(1);
     let location = screen_location(anchor, window);
     DispatchQueue::main().exec_async(move || {
         let result = location.and_then(|location| {
             MainThreadMarker::new().and_then(|mtm| show_on_main(&items, location, mtm))
         });
-        let _ = sender.try_send(result);
+        let _ = sender.try_send(result.and_then(|index| items.get(index)?.command()));
     });
-    Some(receiver)
+    receiver
 }
 
 fn screen_location(anchor: gpui::Point<gpui::Pixels>, window: &gpui::Window) -> Option<NSPoint> {
@@ -55,13 +54,17 @@ fn screen_location(anchor: gpui::Point<gpui::Pixels>, window: &gpui::Window) -> 
     Some(view.window()?.convertPointToScreen(point))
 }
 
-fn show_on_main(items: &[Item], location: NSPoint, mtm: MainThreadMarker) -> Option<usize> {
+fn show_on_main<C: Copy>(
+    items: &[Item<C>],
+    location: NSPoint,
+    mtm: MainThreadMarker,
+) -> Option<usize> {
     let target = MenuTarget::alloc(mtm).set_ivars(Cell::new(None));
     let target: Retained<MenuTarget> = unsafe { msg_send![super(target), init] };
     let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::new());
     menu.setAutoenablesItems(false);
     for (index, entry) in items.iter().enumerate() {
-        if entry.separator {
+        if entry.separator_before {
             menu.addItem(&NSMenuItem::separatorItem(mtm));
         }
         let item = unsafe {
@@ -72,8 +75,8 @@ fn show_on_main(items: &[Item], location: NSPoint, mtm: MainThreadMarker) -> Opt
                 &NSString::new(),
             )
         };
-        item.setEnabled(entry.enabled);
-        item.setState(isize::from(entry.checked));
+        item.setEnabled(!entry.disabled);
+        item.setState(isize::from(entry.toggled().unwrap_or(false)));
         item.setTag(isize::try_from(index).ok()?);
         unsafe {
             item.setTarget(Some(&target));

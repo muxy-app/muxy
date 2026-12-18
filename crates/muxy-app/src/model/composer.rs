@@ -969,24 +969,24 @@ impl AppModel {
             .into_any_element()
     }
 
+    #[cfg(not(target_os = "macos"))]
+    fn composer_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &self.composer.view {
+            self.open_composer_menu(view.read(cx).menu_anchor.get(), cx);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
     fn composer_menu(&mut self, cx: &mut Context<Self>) {
         let Some(view) = &self.composer.view else {
             return;
         };
-        let choices = view.read(cx).menu_items();
+        let choices = view.read(cx).menu_items(view.entity_id());
         let button = view.read(cx).menu_anchor.get();
-        let Ok(shown) = self.window.update(cx, |_, window, cx| {
-            muxy_ui::native_menu::show(
-                choices.iter().map(|(item, _)| item.clone()).collect(),
-                gpui::point(button.left(), button.bottom() + gpui::px(1.0)),
-                window,
-                cx,
-            )
+        let anchor = gpui::point(button.left(), button.bottom() + gpui::px(1.0));
+        let Ok(receiver) = self.window.update(cx, |_, window, _| {
+            muxy_ui::menu::show_native(choices, anchor, window)
         }) else {
-            return;
-        };
-        let Some(receiver) = shown else {
-            self.open_composer_menu(&choices, button, cx);
             return;
         };
         let view = view.downgrade();
@@ -999,8 +999,8 @@ impl AppModel {
                 if active.downgrade() != view {
                     return;
                 }
-                if let Some((_, command)) = selected.and_then(|index| choices.get(index)) {
-                    active.update(cx, |view, cx| view.menu_action(*command, cx));
+                if let Some(crate::views::menu::Command::Composer(_, command)) = selected {
+                    active.update(cx, |view, cx| view.menu_action(command, cx));
                 }
                 model.focus_owner.request(&active.focus_handle(cx));
                 cx.notify();
@@ -1027,38 +1027,17 @@ impl AppModel {
         }
     }
 
+    #[cfg(any(test, not(target_os = "macos")))]
     pub(super) fn open_composer_menu(
         &mut self,
-        choices: &[(
-            muxy_ui::native_menu::Item,
-            crate::views::composer::menu::Command,
-        )],
         button: gpui::Bounds<gpui::Pixels>,
         cx: &mut Context<Self>,
     ) {
-        use crate::views::menu::{Command, Item, Menu};
-
+        use crate::views::menu::Menu;
         let Some(view) = &self.composer.view else {
             return;
         };
-        let composer = view.entity_id();
-        let items = choices
-            .iter()
-            .map(|(choice, command)| {
-                let mut item =
-                    Item::action(choice.label.clone(), Command::Composer(composer, *command));
-                if choice.checked {
-                    item = item.checked_if(true);
-                }
-                if !choice.enabled {
-                    item = item.disabled();
-                }
-                if choice.separator {
-                    item = item.separated();
-                }
-                item
-            })
-            .collect();
+        let items = view.read(cx).menu_items(view.entity_id());
         let mut menu = Menu::new(items, button.bottom_left());
         menu.drops_from = Some(button);
         menu.returns_focus_to = Some(view.focus_handle(cx).downgrade());
