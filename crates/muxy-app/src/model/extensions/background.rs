@@ -1,5 +1,6 @@
 use gpui::Context;
 use muxy_core::capability::Feature;
+use muxy_ui::task::then;
 
 use super::AppModel;
 use super::scripts::{read_source, runtime};
@@ -76,43 +77,37 @@ impl AppModel {
                 read_source(&extension, &path)
                     .map(|source| runtime(&extension.name, "background", &source))
             });
-            cx.spawn(async move |model, cx| {
-                let source = task.await;
-                let _ = model.update(cx, |model, cx| {
-                    model.extensions.loading_backgrounds.remove(&owner);
-                    let current = model
-                        .extensions
-                        .registry
-                        .enabled(&owner)
-                        .is_some_and(|extension| extension.version == version);
-                    if epoch != model.extensions.epoch_for(&owner)
-                        || !current
-                        || model.extensions.backgrounds.contains_key(&owner)
-                    {
-                        model.sync_backgrounds(cx);
-                        return;
+            then(cx, task, move |model, source, cx| {
+                model.extensions.loading_backgrounds.remove(&owner);
+                let current = model
+                    .extensions
+                    .registry
+                    .enabled(&owner)
+                    .is_some_and(|extension| extension.version == version);
+                if epoch != model.extensions.epoch_for(&owner)
+                    || !current
+                    || model.extensions.backgrounds.contains_key(&owner)
+                {
+                    model.sync_backgrounds(cx);
+                    return;
+                }
+                match source.and_then(|source| {
+                    model.start_loaded_extension_script(owner.clone(), None, source, cx)
+                }) {
+                    Ok(script) => {
+                        model.extensions.backgrounds.insert(
+                            owner.clone(),
+                            Background {
+                                script,
+                                version: version.clone(),
+                            },
+                        );
+                        model.extension_log(&owner, format!("[muxy] started {owner} v{version}"));
                     }
-                    match source.and_then(|source| {
-                        model.start_loaded_extension_script(owner.clone(), None, source, cx)
-                    }) {
-                        Ok(script) => {
-                            model.extensions.backgrounds.insert(
-                                owner.clone(),
-                                Background {
-                                    script,
-                                    version: version.clone(),
-                                },
-                            );
-                            model.extension_log(
-                                &owner,
-                                format!("[muxy] started {owner} v{version}"),
-                            );
-                        }
-                        Err(error) => {
-                            model.extension_log(&owner, format!("[muxy] failed to start: {error}"));
-                        }
+                    Err(error) => {
+                        model.extension_log(&owner, format!("[muxy] failed to start: {error}"));
                     }
-                });
+                }
             })
             .detach();
         }

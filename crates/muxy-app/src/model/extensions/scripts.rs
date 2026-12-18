@@ -4,6 +4,7 @@ use muxy_app_core::modal::{ModalItem, ModalOptions, ModalToken};
 use muxy_core::capability::Feature;
 use muxy_protocol::ProjectId;
 use muxy_ui::javascript::{Event, Script};
+use muxy_ui::task::{each, then};
 use muxy_ui::tr;
 use serde_json::{Value, json};
 use std::io::Read;
@@ -163,25 +164,21 @@ impl AppModel {
         let task = crate::extensions::io::run(move || {
             read_source(&extension, &path).map(|source| runtime(&extension.name, "script", &source))
         });
-        cx.spawn(async move |model, cx| {
-            let source = task.await;
-            let _ = model.update(cx, |model, cx| {
-                model.extensions.loading_scripts =
-                    model.extensions.loading_scripts.saturating_sub(1);
-                if project.is_some_and(|project| generation != model.project_generation(project))
-                    || epoch != model.extensions.epoch_for(&owner)
-                    || model.extensions.registry.enabled(&owner).is_none()
-                {
-                    return;
-                }
-                let result = source.and_then(|source| {
-                    model.start_loaded_extension_script(owner.clone(), project, source, cx)
-                });
-                if let Err(error) = result {
-                    model.extension_log(&owner, format!("[muxy] runScript failed: {error}"));
-                    model.fail(error, cx);
-                }
+        then(cx, task, move |model, source, cx| {
+            model.extensions.loading_scripts = model.extensions.loading_scripts.saturating_sub(1);
+            if project.is_some_and(|project| generation != model.project_generation(project))
+                || epoch != model.extensions.epoch_for(&owner)
+                || model.extensions.registry.enabled(&owner).is_none()
+            {
+                return;
+            }
+            let result = source.and_then(|source| {
+                model.start_loaded_extension_script(owner.clone(), project, source, cx)
             });
+            if let Err(error) = result {
+                model.extension_log(&owner, format!("[muxy] runScript failed: {error}"));
+                model.fail(error, cx);
+            }
         })
         .detach();
         Ok(())
@@ -412,48 +409,48 @@ impl AppModel {
         self.open_overlay(Overlay::Native(view.clone()), cx);
         let request = id.clone();
         let weak = view.downgrade();
-        cx.spawn(async move |model, cx| {
-            let selected = result.recv().await.ok().flatten();
-            let _ = model.update(cx, |model, cx| {
-                if matches!(&model.overlay, Some(Overlay::Native(view)) if view.entity_id() == weak.entity_id())
-                {
-                    model.overlay = None;
-                    model.focus_owner.request_active_pane();
-                }
-                let value = selected.map_or(Value::Null, |item| {
-                    json!({"id": item.id, "title": item.title, "subtitle": item.subtitle})
-                });
-                model.deliver_modal_result(&request, value, cx);
-                cx.notify();
-            });
+        let selected = async move { result.recv().await.ok().flatten() };
+        then(cx, selected, move |model, selected, cx| {
+            if matches!(&model.overlay, Some(Overlay::Native(view))
+                if view.entity_id() == weak.entity_id())
+            {
+                model.overlay = None;
+                model.focus_owner.request_active_pane();
+            }
+            let value = selected.map_or(
+                Value::Null,
+                |item| json!({"id": item.id, "title": item.title, "subtitle": item.subtitle}),
+            );
+            model.deliver_modal_result(&request, value, cx);
+            cx.notify();
         })
         .detach();
         let opener = call.reply.clone();
         let request = id.clone();
-        cx.spawn(async move |model, cx| {
-            while let Ok(query) = queries.recv().await {
-                let _ = model.update(cx, |model, cx| {
-                    if let Some(picker) = model
-                        .extensions
-                        .native_modal
-                        .as_mut()
-                        .filter(|picker| picker.token.id == query.token.id)
-                    {
-                        picker.token = query.token;
-                    }
-                    model.extension_evaluate(
-                        &opener,
-                        &format!(
-                            "globalThis.__muxyDeliverModalQuery?.({}, {}, {}, {});",
-                            json!(request),
-                            json!(query.token.revision.to_string()),
-                            json!(query.query),
-                            json!({"caseSensitive":query.options.case_sensitive,"wholeWord":query.options.whole_word,"regex":query.options.regex})
-                        ),
-                        cx,
-                    );
-                });
+        each(cx, queries, move |model, query, cx| {
+            if let Some(picker) = model
+                .extensions
+                .native_modal
+                .as_mut()
+                .filter(|picker| picker.token.id == query.token.id)
+            {
+                picker.token = query.token;
             }
+            model.extension_evaluate(
+                &opener,
+                &format!(
+                    "globalThis.__muxyDeliverModalQuery?.({}, {}, {}, {});",
+                    json!(request),
+                    json!(query.token.revision.to_string()),
+                    json!(query.query),
+                    json!({
+                        "caseSensitive": query.options.case_sensitive,
+                        "wholeWord": query.options.whole_word,
+                        "regex": query.options.regex
+                    })
+                ),
+                cx,
+            );
         })
         .detach();
         Ok(json!({"requestID": id}))
@@ -512,9 +509,10 @@ impl AppModel {
         let (id, result) = self.open_extension_modal(&extension, &call.args, window, cx)?;
         let reply = call.reply.clone();
         let request = id.clone();
-        cx.spawn(async move |model, cx| {
-            let result = result.recv().await.unwrap_or(Value::Null);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(Value::Null) },
+            move |model, result, cx| {
                 model.extension_evaluate(
                     &reply,
                     &format!(
@@ -524,8 +522,8 @@ impl AppModel {
                     ),
                     cx,
                 );
-            });
-        })
+            },
+        )
         .detach();
         Ok(json!({"requestID":id}))
     }

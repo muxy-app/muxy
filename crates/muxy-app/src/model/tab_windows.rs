@@ -10,6 +10,7 @@ use muxy_app_core::{
 };
 use muxy_protocol::Feature;
 use muxy_protocol::SessionId;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
@@ -443,13 +444,10 @@ impl AppModel {
         if saved == Some(bounds) || self.state.set_tab_window_bounds(id, Some(bounds)).is_err() {
             return;
         }
-        self.tab_windows.bounds_save = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
-            let _ = model.update(cx, |model, cx| {
-                model.save(cx);
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(std::time::Duration::from_millis(200)).await };
+        self.tab_windows.bounds_save = Some(then(cx, timer, move |model, (), cx| {
+            model.save(cx);
         }));
     }
 

@@ -4,6 +4,7 @@ use gpui::{Context, Window};
 use muxy_protocol::{GitAction, GitPullRequestAction, ProjectId};
 use muxy_ui::dialog::ADDITIONAL_PROMPT_LIMIT;
 use muxy_ui::l10n::translate;
+use muxy_ui::task::{each, then};
 use muxy_ui::tr;
 
 use super::{AppModel, Work, git::Presence};
@@ -150,10 +151,11 @@ impl AppModel {
     #[cfg(not(test))]
     pub(crate) fn discover_ai_providers(&self, cx: &mut Context<Self>) {
         let generation = self.ai.installed_generation;
-        cx.spawn(async move |this, cx| {
-            let installed = crate::ai::run(|| Ok(Provider::discover())).await;
-            if let Ok(installed) = installed {
-                let _ = this.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { crate::ai::run(|| Ok(Provider::discover())).await },
+            move |model, result, cx| {
+                if let Ok(installed) = result {
                     let previous = model.ai.installed.clone();
                     if model.ai.installed_generation == generation {
                         model.ai.installed = installed;
@@ -164,9 +166,9 @@ impl AppModel {
                         model.sync_preferences(cx);
                         cx.notify();
                     }
-                });
-            }
-        })
+                }
+            },
+        )
         .detach();
     }
 
@@ -381,13 +383,16 @@ impl AppModel {
             Work::ExtensionClient(sender),
             cx,
         );
-        cx.spawn(async move |this, cx| {
-            let result = match receiver.recv().await {
-                Ok(Some(client)) => crate::ai::run(move || operation(client)).await,
-                _ => Err(tr!("Connect to the server first").to_string()),
-            };
-            let _ = this.update(cx, |model, cx| finish(model, result, cx));
-        })
+        then(
+            cx,
+            async move {
+                match receiver.recv().await {
+                    Ok(Some(client)) => crate::ai::run(move || operation(client)).await,
+                    _ => Err(tr!("Connect to the server first").to_string()),
+                }
+            },
+            finish,
+        )
         .detach();
     }
 
@@ -501,16 +506,9 @@ impl AppModel {
         let id = self.ai.next;
         let cancellation = self.ai.start(project, id, action);
         let (progress, steps) = async_channel::unbounded();
-        cx.spawn(async move |model, cx| {
-            while let Ok(step) = steps.recv().await {
-                let updated = model.update(cx, |model, cx| {
-                    model.ai.advance(project, id, step);
-                    cx.notify();
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
+        each(cx, steps, move |model, step, cx| {
+            model.ai.advance(project, id, step);
+            cx.notify();
         })
         .detach();
         self.with_client(

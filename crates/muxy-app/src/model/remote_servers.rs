@@ -4,6 +4,7 @@ use muxy_app_core::settings::ServerEntry;
 use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
 use muxy_ui::l10n::tr_key;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{AppModel, ConnectionState, Quitting, ServerStatus};
@@ -300,15 +301,12 @@ impl AppModel {
             }
             result
         });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.server_probe_generation == generation {
-                    model.server_probe = Some((destination, result));
-                    model.sync_preferences(cx);
-                    cx.notify();
-                }
-            });
+        then(cx, result, move |model, result, cx| {
+            if model.server_probe_generation == generation {
+                model.server_probe = Some((destination, result));
+                model.sync_preferences(cx);
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -589,24 +587,21 @@ impl AppModel {
         let result = cx
             .background_executor()
             .spawn(async move { run(&target, &command, None).map(drop) });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model.servers.get_mut(server) else {
-                    return;
-                };
-                match result {
-                    Ok(()) => {
-                        runtime.install = None;
-                        runtime.failure = None;
-                        runtime.error = None;
-                        model.connect_server(server, cx);
-                    }
-                    Err(error) => runtime.install = Some(Install::Failed(error)),
+        then(cx, result, move |model, result, cx| {
+            let Some(runtime) = model.servers.get_mut(server) else {
+                return;
+            };
+            match result {
+                Ok(()) => {
+                    runtime.install = None;
+                    runtime.failure = None;
+                    runtime.error = None;
+                    model.connect_server(server, cx);
                 }
-                model.sync_preferences(cx);
-                cx.notify();
-            });
+                Err(error) => runtime.install = Some(Install::Failed(error)),
+            }
+            model.sync_preferences(cx);
+            cx.notify();
         })
         .detach();
     }
@@ -625,23 +620,21 @@ impl AppModel {
         let version = cx
             .background_executor()
             .spawn(async move { run(&target, VERSION_COMMAND, None) });
-        cx.spawn(async move |model, cx| {
-            let Ok(printed) = version.await else {
+        then(cx, version, move |model, result, cx| {
+            let Ok(printed) = result else {
                 return;
             };
             let version = printed.trim().trim_start_matches("muxy").trim().to_owned();
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model.servers.get_mut(server) else {
-                    return;
-                };
-                if runtime.generation == generation
-                    && runtime.failure == Some(muxy_client::RemoteReason::Incompatible)
-                    && !version.is_empty()
-                {
-                    runtime.error = Some(incompatible_guidance(&name, Some(&version)));
-                    cx.notify();
-                }
-            });
+            let Some(runtime) = model.servers.get_mut(server) else {
+                return;
+            };
+            if runtime.generation == generation
+                && runtime.failure == Some(muxy_client::RemoteReason::Incompatible)
+                && !version.is_empty()
+            {
+                runtime.error = Some(incompatible_guidance(&name, Some(&version)));
+                cx.notify();
+            }
         })
         .detach();
     }

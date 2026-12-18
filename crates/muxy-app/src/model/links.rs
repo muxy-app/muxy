@@ -3,6 +3,7 @@ use muxy_app_core::{
     Direction, PaneId, Project, ProjectStatus, Tab,
     opener::{FileHandler, FileResolution, OpenContext, OpenRequest, Target, resolve_file},
 };
+use muxy_ui::task::then;
 
 use muxy_ui::tr;
 
@@ -71,13 +72,15 @@ impl AppModel {
                 return;
             }
         };
-        cx.spawn(async move |model, cx| {
-            if let Ok(relative) = result.recv().await {
-                let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await },
+            move |model, result, cx| {
+                if let Ok(relative) = result {
                     model.route_terminal_file(request, relative, cx);
-                });
-            }
-        })
+                }
+            },
+        )
         .detach();
     }
 
@@ -186,19 +189,28 @@ impl AppModel {
         }
         let settings = self.settings.openers.clone();
         let result = crate::opener::submit(move || crate::opener::open(&request, &settings));
+        self.report_open_link(result, cx);
+    }
+
+    pub(super) fn report_open_link(
+        &mut self,
+        result: std::io::Result<async_channel::Receiver<std::io::Result<()>>>,
+        cx: &mut Context<Self>,
+    ) {
         match result {
-            Ok(result) => cx
-                .spawn(async move |model, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = model.update(cx, |model, cx| {
-                            model.fail(
-                                tr!("Could not open link: %@", error.to_string()).to_string(),
-                                cx,
-                            );
-                        });
+            Ok(result) => then(
+                cx,
+                async move { result.recv().await },
+                move |model, result, cx| {
+                    if let Ok(Err(error)) = result {
+                        model.fail(
+                            tr!("Could not open link: %@", error.to_string()).to_string(),
+                            cx,
+                        );
                     }
-                })
-                .detach(),
+                },
+            )
+            .detach(),
             Err(error) => self.fail(
                 tr!("Could not open link: %@", error.to_string()).to_string(),
                 cx,

@@ -11,6 +11,7 @@ use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_protocol::AgentProvider;
 use muxy_ui::l10n::tr_key;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::task::then;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::tr;
 
@@ -191,22 +192,19 @@ impl AppModel {
             let listing = catalog.scan(&roots, &requested.directory);
             (catalog, listing)
         });
-        self.agent_sessions.task = Some(cx.spawn(async move |model, cx| {
-            let (catalog, listing) = scan.await;
-            let _ = model.update(cx, |model, cx| {
-                model.agent_sessions.task = None;
-                model.agent_sessions.catalog = catalog;
-                if model.agent_sessions_scope().as_ref() == Some(&scope) {
-                    model.agent_sessions.listing = listing;
-                    model.filter_agent_sessions(cx);
-                    if model.agent_sessions.listing.pending {
-                        model.refresh_agent_sessions(cx);
-                    }
-                } else {
+        self.agent_sessions.task = Some(then(cx, scan, move |model, (catalog, listing), cx| {
+            model.agent_sessions.task = None;
+            model.agent_sessions.catalog = catalog;
+            if model.agent_sessions_scope().as_ref() == Some(&scope) {
+                model.agent_sessions.listing = listing;
+                model.filter_agent_sessions(cx);
+                if model.agent_sessions.listing.pending {
                     model.refresh_agent_sessions(cx);
                 }
-                cx.notify();
-            });
+            } else {
+                model.refresh_agent_sessions(cx);
+            }
+            cx.notify();
         }));
         cx.notify();
     }

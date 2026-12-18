@@ -2,6 +2,7 @@ use gpui::{AnyWindowHandle, Context};
 use muxy_app_core::ServerId;
 use muxy_client::ClientError;
 use muxy_core::release;
+use muxy_ui::task::then;
 
 use super::remote_servers::{Install, released_version};
 use super::{AppModel, Quitting};
@@ -51,20 +52,17 @@ impl AppModel {
         let printed = cx
             .background_executor()
             .spawn(async move { run(&target, INSTALLED_COMMAND, None) });
-        cx.spawn(async move |model, cx| {
-            let printed = printed.await;
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model.servers.get_mut(server) else {
-                    return;
-                };
-                if runtime.generation != generation || runtime.probes != probe {
-                    return;
-                }
-                runtime.installed = printed.ok().as_deref().and_then(parse_installed);
-                model.restart_for_update(server, cx);
-                model.sync_preferences(cx);
-                cx.notify();
-            });
+        then(cx, printed, move |model, printed, cx| {
+            let Some(runtime) = model.servers.get_mut(server) else {
+                return;
+            };
+            if runtime.generation != generation || runtime.probes != probe {
+                return;
+            }
+            runtime.installed = printed.ok().as_deref().and_then(parse_installed);
+            model.restart_for_update(server, cx);
+            model.sync_preferences(cx);
+            cx.notify();
         })
         .detach();
     }
@@ -179,26 +177,23 @@ impl AppModel {
         let result = cx
             .background_executor()
             .spawn(async move { run(&target, &command, None).map(drop) });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model
-                    .servers
-                    .get_mut(server)
-                    .filter(|runtime| runtime.target == configured)
-                else {
-                    return;
-                };
-                runtime.install = match result {
-                    Ok(()) => None,
-                    Err(error) => Some(Install::UpdateFailed(error)),
-                };
-                if runtime.install.is_none() {
-                    model.probe_installed(server, cx);
-                }
-                model.sync_preferences(cx);
-                cx.notify();
-            });
+        then(cx, result, move |model, result, cx| {
+            let Some(runtime) = model
+                .servers
+                .get_mut(server)
+                .filter(|runtime| runtime.target == configured)
+            else {
+                return;
+            };
+            runtime.install = match result {
+                Ok(()) => None,
+                Err(error) => Some(Install::UpdateFailed(error)),
+            };
+            if runtime.install.is_none() {
+                model.probe_installed(server, cx);
+            }
+            model.sync_preferences(cx);
+            cx.notify();
         })
         .detach();
     }

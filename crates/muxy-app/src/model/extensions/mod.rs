@@ -37,6 +37,7 @@ use muxy_app_core::extensions::{
 use muxy_core::capability::Feature;
 use muxy_desktop_core::extensions::{local, logs};
 use muxy_protocol::ProjectId;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 use serde_json::{Map, Value, json};
 
@@ -334,16 +335,13 @@ impl AppModel {
                 (Feature::ExtensionWebviews, muxy_ui::webview::probe()),
             ]
         });
-        cx.spawn(async move |model, cx| {
-            let found = probe.await;
-            let _ = model.update(cx, |model, cx| {
-                for (feature, capability) in found {
-                    if model.capabilities.has_backend(feature) && !capability.is_supported() {
-                        model.capabilities.set(feature, capability);
-                    }
+        then(cx, probe, move |model, found, cx| {
+            for (feature, capability) in found {
+                if model.capabilities.has_backend(feature) && !capability.is_supported() {
+                    model.capabilities.set(feature, capability);
                 }
-                cx.notify();
-            });
+            }
+            cx.notify();
         })
         .detach();
     }
@@ -407,14 +405,16 @@ impl AppModel {
             let Some(lines) = self.extensions.logs.read_earlier(&owner, &root) else {
                 continue;
             };
-            cx.spawn(async move |model, cx| {
-                if let Ok(lines) = lines.recv().await {
-                    let _ = model.update(cx, |model, cx| {
+            then(
+                cx,
+                async move { lines.recv().await },
+                move |model, result, cx| {
+                    if let Ok(lines) = result {
                         model.extensions.logs.prepend(&owner, lines);
                         cx.notify();
-                    });
-                }
-            })
+                    }
+                },
+            )
             .detach();
         }
     }
@@ -504,9 +504,9 @@ impl AppModel {
 
     pub(crate) fn refresh_installed_extensions(&mut self, cx: &mut Context<Self>) {
         let task = self.refresh_installed_extensions_task(cx);
-        cx.spawn(async move |model, cx| {
-            if let Err(error) = task.await {
-                let _ = model.update(cx, |model, cx| model.fail(error, cx));
+        then(cx, task, move |model, result, cx| {
+            if let Err(error) = result {
+                model.fail(error, cx);
             }
         })
         .detach();

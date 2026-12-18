@@ -40,16 +40,6 @@ impl AppModel {
     pub(super) fn http_fetch(call: Call, cx: &mut Context<Self>) {
         let args = call.args.clone();
         let response = io::network(move || http::fetch(http::validate(&args)?));
-        cx.spawn(async move |model, cx| {
-            let response = response.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.call_live(&call, cx) {
-                    call.reply.send(response, cx);
-                } else {
-                    call.reply.send(Err("extension call expired".into()), cx);
-                }
-            });
-        })
-        .detach();
+        Self::answer_call(call, response, cx);
     }
 }

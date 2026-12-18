@@ -16,6 +16,7 @@ use muxy_ui::quick_terminal::{
     platform::{self, SystemMutation},
     shortcut_service::QuickTerminalShortcutService,
 };
+use muxy_ui::task::{each, then};
 use muxy_ui::tr;
 
 use super::close_check::CloseCheck;
@@ -76,12 +77,8 @@ impl QuickTerminalRuntime {
         );
         let _ = shortcuts.start();
         let triggers = shortcuts.trigger_receiver();
-        let trigger_task = cx.spawn(async move |model, cx| {
-            while triggers.recv().await.is_ok() {
-                if model.update(cx, AppModel::toggle_quick_terminal).is_err() {
-                    break;
-                }
-            }
+        let trigger_task = each(cx, triggers, |model, (), cx| {
+            model.toggle_quick_terminal(cx)
         });
         let (sender, receiver) = async_channel::bounded(16);
         #[cfg(not(test))]
@@ -91,31 +88,26 @@ impl QuickTerminalRuntime {
             drop(sender);
             None
         };
-        let system_task = cx.spawn(async move |model, cx| {
-            while let Ok(mutation) = receiver.recv().await {
-                let _ = model.update(cx, |model, cx| {
-                    match mutation {
-                        SystemMutation::Accessibility => {
-                            model.quick.accessibility = Self::accessibility();
-                            cx.notify();
+        let system_task = each(cx, receiver, move |model, mutation, cx| {
+            match mutation {
+                SystemMutation::Accessibility => {
+                    model.quick.accessibility = Self::accessibility();
+                    cx.notify();
+                }
+                SystemMutation::KeyboardLayout => {
+                    if let Some(shortcut) = platform::canonicalize(model.quick.shortcuts.shortcut())
+                    {
+                        let mut settings = model.settings.quick_terminal.clone();
+                        settings.shortcut = shortcut;
+                        if let Err(error) = model.apply_quick_settings(settings, cx) {
+                            model.fail(error, cx);
                         }
-                        SystemMutation::KeyboardLayout => {
-                            if let Some(shortcut) =
-                                platform::canonicalize(model.quick.shortcuts.shortcut())
-                            {
-                                let mut settings = model.settings.quick_terminal.clone();
-                                settings.shortcut = shortcut;
-                                if let Err(error) = model.apply_quick_settings(settings, cx) {
-                                    model.fail(error, cx);
-                                }
-                            }
-                        }
-                        SystemMutation::Screens => {}
                     }
-                    model.refresh_quick_terminal(cx);
-                    model.prepare_quick_terminal(cx);
-                });
+                }
+                SystemMutation::Screens => {}
             }
+            model.refresh_quick_terminal(cx);
+            model.prepare_quick_terminal(cx);
         });
         Self {
             panel: None,
@@ -404,15 +396,14 @@ impl AppModel {
         {
             pane.view.update(cx, |pane, cx| pane.set_focused(false, cx));
         }
-        self.quick.transition = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(duration).await;
-            let _ = model.update(cx, |model, cx| {
-                if model.quick.presentation.complete(transition) {
-                    let _ = panel.update(cx, |view, _, _| view.finish_hide(restore_focus));
-                    model.sync_visible(cx);
-                    model.refresh_quick_terminal(cx);
-                }
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(duration).await };
+        self.quick.transition = Some(then(cx, timer, move |model, (), cx| {
+            if model.quick.presentation.complete(transition) {
+                let _ = panel.update(cx, |view, _, _| view.finish_hide(restore_focus));
+                model.sync_visible(cx);
+                model.refresh_quick_terminal(cx);
+            }
         }));
     }
 

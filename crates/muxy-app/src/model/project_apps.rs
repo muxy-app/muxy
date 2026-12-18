@@ -5,6 +5,7 @@ use std::sync::Arc;
 use gpui::{Context, Window};
 use muxy_app_core::ProjectStatus;
 use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -73,12 +74,9 @@ impl AppModel {
                 })
                 .collect::<Vec<_>>()
         });
-        cx.spawn(async move |model, cx| {
-            let listed = found.await;
-            let _ = model.update(cx, |model, cx| {
-                model.project_apps.listed = Some(listed);
-                cx.notify();
-            });
+        then(cx, found, move |model, listed, cx| {
+            model.project_apps.listed = Some(listed);
+            cx.notify();
         })
         .detach();
     }
@@ -144,15 +142,16 @@ impl AppModel {
             model.fail(tr!("Could not open project: %@", error).to_string(), cx);
         };
         match result {
-            Ok(result) => cx
-                .spawn(async move |model, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = model.update(cx, |model, cx| {
-                            failed(model, error.to_string(), cx);
-                        });
+            Ok(result) => then(
+                cx,
+                async move { result.recv().await },
+                move |model, result, cx| {
+                    if let Ok(Err(error)) = result {
+                        failed(model, error.to_string(), cx);
                     }
-                })
-                .detach(),
+                },
+            )
+            .detach(),
             Err(error) => failed(self, error.to_string(), cx),
         }
     }

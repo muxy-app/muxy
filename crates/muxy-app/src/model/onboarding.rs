@@ -5,6 +5,7 @@ use gpui::{AppContext as _, Context, Entity};
 use muxy_app_core::qr::QrCode;
 use muxy_app_core::{ProjectId, ServerId};
 use muxy_protocol::{DeviceId, ListenerStatus, RemoteAccessSettings};
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -335,10 +336,11 @@ impl AppModel {
             }
             offer.state = OfferState::Loading;
             let name = offer.name;
-            cx.spawn(async move |model, cx| {
-                let result = io::network(move || fetch(name)).await;
-                let _ = model.update(cx, |model, cx| model.receive_offer(name, result, cx));
-            })
+            then(
+                cx,
+                async move { io::network(move || fetch(name)).await },
+                move |model, result, cx| model.receive_offer(name, result, cx),
+            )
             .detach();
         }
         cx.notify();
@@ -515,12 +517,9 @@ impl AppModel {
             offer.state = OfferState::Enabling;
         }
         let task = self.set_extension_enabled(name, true, cx);
-        cx.spawn(async move |model, cx| {
-            let result = task.await;
-            let _ = model.update(cx, |model, cx| {
-                model.settle_offer(name, result, cx);
-                model.advance_offers(cx);
-            });
+        then(cx, task, move |model, result, cx| {
+            model.settle_offer(name, result, cx);
+            model.advance_offers(cx);
         })
         .detach();
     }

@@ -4,6 +4,7 @@ use std::time::Duration;
 use gpui::{Context, Task, Window};
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::motion::VisibilityMotion;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -137,10 +138,9 @@ impl AppModel {
     }
 
     fn start_tip_timer(&mut self, cx: &mut Context<Self>) {
-        self.tips.hide = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(TIP_DURATION).await;
-            let _ = model.update(cx, Self::hide_tip);
-        }));
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(TIP_DURATION).await };
+        self.tips.hide = Some(then(cx, timer, move |model, (), cx| model.hide_tip(cx)));
     }
 
     pub(crate) fn hover_tip(&mut self, hovered: bool, cx: &mut Context<Self>) {
@@ -160,12 +160,11 @@ impl AppModel {
         };
         toast.motion.hide();
         toast.leaving = true;
-        self.tips.hide = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(TOAST_TRANSITION).await;
-            let _ = model.update(cx, |model, cx| {
-                model.tips.toast = None;
-                cx.notify();
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(TOAST_TRANSITION).await };
+        self.tips.hide = Some(then(cx, timer, move |model, (), cx| {
+            model.tips.toast = None;
+            cx.notify();
         }));
         cx.notify();
     }

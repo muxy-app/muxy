@@ -4,6 +4,7 @@ use muxy_app_core::{PaneContent, PaneId, ProjectId, ServerId, TabId};
 use muxy_protocol::{ActivityKind, AgentProvider, AgentState, AgentTab, SessionId};
 use muxy_ui::floating::{Edges, FloatingDrag, FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::task::{every, then};
 
 use super::AppModel;
 use crate::views::overlays::Overlay;
@@ -631,11 +632,9 @@ impl AppModel {
         if let Some(input) = switch {
             self.focus_agent(agent.project, agent.tab, agent.pane, cx);
             self.agents_panel.switching = Some((agent.key(), std::time::Instant::now()));
-            cx.spawn(async move |model, cx| {
-                cx.background_executor().timer(SWITCH_TIMEOUT).await;
-                let _ = model.update(cx, |_, cx| cx.notify());
-            })
-            .detach();
+            let executor = cx.background_executor().clone();
+            let timer = async move { executor.timer(SWITCH_TIMEOUT).await };
+            then(cx, timer, move |_, (), cx| cx.notify()).detach();
             match self
                 .terminal(&agent.pane)
                 .and_then(|pane| pane.view.read(cx).channel())
@@ -743,25 +742,19 @@ impl AppModel {
         if self.agents_panel.clock.is_some() {
             return;
         }
-        self.agents_panel.clock = Some(cx.spawn(async move |model, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(60))
-                    .await;
-                let tick = model.update(cx, |model, cx| {
-                    if model
-                        .running_agents()
-                        .iter()
-                        .any(|agent| agent.finished_at.is_some())
-                    {
-                        cx.notify();
-                    }
-                });
-                if tick.is_err() {
-                    break;
+        self.agents_panel.clock = Some(every(
+            cx,
+            std::time::Duration::from_secs(60),
+            |model, cx| {
+                if model
+                    .running_agents()
+                    .iter()
+                    .any(|agent| agent.finished_at.is_some())
+                {
+                    cx.notify();
                 }
-            }
-        }));
+            },
+        ));
     }
 
     pub(crate) fn agents_right_placement() -> PanelPlacement {

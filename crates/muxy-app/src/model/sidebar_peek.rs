@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use gpui::{Bounds, Context, Pixels, Point, Task};
 use muxy_ui::motion::VisibilityMotion;
+use muxy_ui::task::then;
 
 use super::AppModel;
 
@@ -170,10 +171,10 @@ impl AppModel {
     }
 
     fn schedule_peek(&mut self, delay: Duration, cx: &mut Context<Self>) {
-        self.sidebar_peek.timer = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(delay).await;
-            let _ = model.update(cx, Self::peek_elapsed);
-        }));
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(delay).await };
+        self.sidebar_peek.timer =
+            Some(then(cx, timer, move |model, (), cx| model.peek_elapsed(cx)));
     }
 
     fn peek_elapsed(&mut self, cx: &mut Context<Self>) {

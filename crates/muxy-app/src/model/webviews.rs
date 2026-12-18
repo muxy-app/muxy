@@ -13,6 +13,7 @@ use muxy_app_core::{
     webview::{ModalOptions, ModalResult, WebviewDescriptor},
 };
 use muxy_core::capability::Feature;
+use muxy_ui::task::then;
 use muxy_ui::webview::Cover;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
@@ -871,17 +872,18 @@ impl AppModel {
         modal.closing = true;
         let id = modal.id.clone();
         let result = modal.surface.view.update(cx, Webview::before_close);
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(modal) = model.webviews.modal.as_mut().filter(|modal| modal.id == id) {
                     modal.closing = false;
                     if !prevent {
                         model.complete_webview_modal(Value::Null, cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 

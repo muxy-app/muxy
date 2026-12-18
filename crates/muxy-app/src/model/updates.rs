@@ -5,6 +5,7 @@ mod tests;
 use std::time::Duration;
 
 use gpui::{Context, Task};
+use muxy_ui::task::{every, then};
 
 use super::{AppModel, ConnectionState, Quitting};
 use crate::boot::Work;
@@ -98,38 +99,36 @@ impl AppModel {
             let pending = installation.restore(&record);
             Ok::<_, Box<dyn std::error::Error + Send + Sync>>((installation, pending))
         });
-        self.updates.task = Some(cx.spawn(async move |model, cx| {
-            let result = detect.await;
-            let _ = model.update(cx, |model, cx| match result {
-                Ok((installation, pending)) => {
-                    match pending {
-                        Ok(Some((update, scheduled))) => { model.updates.ready = Some(update); model.updates.scheduled = scheduled; }
-                        Ok(None) => {},
-                        Err(error) => model.fail(tr!("Could not restore the pending update: %@. Check for updates to retry.", error.to_string()).to_string(), cx),
+        self.updates.task = Some(then(cx, detect, |model, result, cx| match result {
+            Ok((installation, pending)) => {
+                match pending {
+                    Ok(Some((update, scheduled))) => {
+                        model.updates.ready = Some(update);
+                        model.updates.scheduled = scheduled;
                     }
-                    model.updates.installation = Some(installation);
-                    if let Some(server) = model.updates.server.clone() { model.receive_server_info(server, cx); }
-                    model.check_for_updates(false, cx);
-                    model.start_server_update_poll(cx);
-                    model.updates.poll = Some(cx.spawn(async move |model, cx| {
-                        loop {
-                            cx.background_executor()
-                                .timer(Duration::from_secs(3600))
-                                .await;
-                            if model
-                                .update(cx, |model, cx| model.check_for_updates(false, cx))
-                                .is_err()
-                            {
-                                break;
-                            }
-                        }
-                    }));
+                    Ok(None) => {}
+                    Err(error) => model.fail(
+                        tr!(
+                            "Could not restore the pending update: %@. Check for updates to retry.",
+                            error.to_string()
+                        )
+                        .to_string(),
+                        cx,
+                    ),
                 }
-                Err(error) => model.capabilities.set(
-                    Feature::Updates,
-                    Capability::Unavailable(error.to_string()),
-                ),
-            });
+                model.updates.installation = Some(installation);
+                if let Some(server) = model.updates.server.clone() {
+                    model.receive_server_info(server, cx);
+                }
+                model.check_for_updates(false, cx);
+                model.start_server_update_poll(cx);
+                model.updates.poll = Some(every(cx, Duration::from_secs(3600), |model, cx| {
+                    model.check_for_updates(false, cx)
+                }));
+            }
+            Err(error) => model
+                .capabilities
+                .set(Feature::Updates, Capability::Unavailable(error.to_string())),
         }));
     }
 
@@ -218,14 +217,11 @@ impl AppModel {
     }
 
     fn start_server_update_poll(&mut self, cx: &mut Context<Self>) {
-        self.updates.reconcile = Some(cx.spawn(async move |model, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(5)).await;
-                if model.update(cx, AppModel::reconcile_server_update).is_err() {
-                    break;
-                }
-            }
-        }));
+        self.updates.reconcile = Some(every(
+            cx,
+            Duration::from_secs(5),
+            AppModel::reconcile_server_update,
+        ));
         self.reconcile_server_update(cx);
     }
 
@@ -668,24 +664,21 @@ impl AppModel {
             let _ = std::fs::remove_file(record);
             Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
         });
-        self.updates.task = Some(cx.spawn(async move |model, cx| {
-            let result = install.await;
-            let _ = model.update(cx, |model, cx| match result {
-                Ok(()) => {
-                    cx.quit();
-                }
-                Err(error) => {
-                    model.quitting = Quitting::Idle;
-                    model.updates.app_error = Some(
-                        tr!("Could not install the app update: %@", error.to_string()).to_string(),
-                    );
-                    model.connect(cx);
-                    model.fail(
-                        tr!("Could not install the update: %@", error.to_string()).to_string(),
-                        cx,
-                    );
-                }
-            });
+        self.updates.task = Some(then(cx, install, move |model, result, cx| match result {
+            Ok(()) => {
+                cx.quit();
+            }
+            Err(error) => {
+                model.quitting = Quitting::Idle;
+                model.updates.app_error = Some(
+                    tr!("Could not install the app update: %@", error.to_string()).to_string(),
+                );
+                model.connect(cx);
+                model.fail(
+                    tr!("Could not install the update: %@", error.to_string()).to_string(),
+                    cx,
+                );
+            }
         }));
     }
 }

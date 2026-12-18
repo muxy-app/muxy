@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use gpui::{Context, RenderImage, Task};
 use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId};
 use muxy_desktop_core::project_icon::{self, Source};
+use muxy_ui::task::then;
 
 use super::AppModel;
 
@@ -135,9 +136,10 @@ impl AppModel {
             let scan = cx.background_executor().spawn(async move {
                 project_icon::discover(&source).map(crate::views::render_image)
             });
-            let task = cx.spawn(async move |model, cx| {
-                let image = scan.await.map(Arc::new);
-                let _ = model.update(cx, |model, cx| {
+            let task = then(
+                cx,
+                async move { scan.await.map(Arc::new) },
+                move |model, image, cx| {
                     let Some(entry) = model
                         .project_icons
                         .entries
@@ -150,8 +152,8 @@ impl AppModel {
                         cx.drop_image(previous, None);
                     }
                     cx.notify();
-                });
-            });
+                },
+            );
             let previous = self.project_icons.entries.remove(&id);
             let image = previous.and_then(|entry| {
                 if entry.key.directory == key.directory && entry.key.server == key.server {

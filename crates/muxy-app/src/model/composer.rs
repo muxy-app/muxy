@@ -23,6 +23,7 @@ use muxy_client::input::PathQuoting;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -328,15 +329,23 @@ impl AppModel {
         };
         self.dismiss_prompt_enhancement_for(&key, cx);
         let (id, cancellation) = self.start_prompt_enhancement(&key, cx);
-        cx.spawn(async move |model, cx| {
-            let result = crate::ai::run(move || {
-                provider.generate_with_model(&prompt, Some(&model_id), &directory, &cancellation)
-            })
-            .await;
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move {
+                crate::ai::run(move || {
+                    provider.generate_with_model(
+                        &prompt,
+                        Some(&model_id),
+                        &directory,
+                        &cancellation,
+                    )
+                })
+                .await
+            },
+            move |model, result, cx| {
                 model.finish_prompt_enhancement(id, &key, &original, result, cx);
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -604,14 +613,11 @@ impl AppModel {
                 cx.notify();
             });
             self.composer.closing = Some(view);
-            self.composer.exit = Some(cx.spawn(async move |model, cx| {
-                cx.background_executor()
-                    .timer(crate::views::composer::TRANSITION)
-                    .await;
-                let _ = model.update(cx, |model, cx| {
-                    model.composer.closing = None;
-                    cx.notify();
-                });
+            let executor = cx.background_executor().clone();
+            let timer = async move { executor.timer(crate::views::composer::TRANSITION).await };
+            self.composer.exit = Some(then(cx, timer, move |model, (), cx| {
+                model.composer.closing = None;
+                cx.notify();
             }));
         }
         self.composer.subscription = None;
@@ -758,19 +764,16 @@ impl AppModel {
             multiple: true,
             prompt: Some(tr!("Attach")),
         });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.composer.key != key {
-                    return;
-                }
-                match result {
-                    Ok(Ok(Some(paths))) => model.attach_composer_files(paths, cx),
-                    Ok(Ok(None)) => {}
-                    Ok(Err(error)) => model.composer_error(error.to_string(), cx),
-                    Err(error) => model.composer_error(error.to_string(), cx),
-                }
-            });
+        then(cx, result, move |model, result, cx| {
+            if model.composer.key != key {
+                return;
+            }
+            match result {
+                Ok(Ok(Some(paths))) => model.attach_composer_files(paths, cx),
+                Ok(Ok(None)) => {}
+                Ok(Err(error)) => model.composer_error(error.to_string(), cx),
+                Err(error) => model.composer_error(error.to_string(), cx),
+            }
         })
         .detach();
     }
@@ -812,10 +815,10 @@ impl AppModel {
             .unwrap_or_else(PoisonError::into_inner)
             .draft_revision(&key);
         let store = self.composer.store.clone();
-        cx.spawn(async move |model, cx| {
-            let target = key.clone();
-            let result = cx
-                .background_executor()
+        let executor = cx.background_executor().clone();
+        let target = key.clone();
+        let attach = async move {
+            executor
                 .spawn(async move {
                     let source = prepare_image_source(bytes).map_err(|error| error.to_string())?;
                     let mut store = store.lock().unwrap_or_else(PoisonError::into_inner);
@@ -828,30 +831,30 @@ impl AppModel {
                         .map_err(|error| error.to_string())?;
                     Ok((revision, store.draft(&target).cloned().unwrap_or_default()))
                 })
-                .await;
-            let _ = model.update(cx, |model, cx| {
-                if model.composer.key.as_ref() != Some(&key) {
-                    return;
-                }
-                match result {
-                    Ok((revision, draft)) => {
-                        if model
-                            .composer
-                            .store
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .draft_revision(&key)
-                            == revision
-                        {
-                            model.composer.enhancement_previews.remove(&key);
-                            if let Some(view) = &model.composer.view {
-                                view.update(cx, |view, cx| view.set_draft(draft, cx));
-                            }
+                .await
+        };
+        then(cx, attach, move |model, result, cx| {
+            if model.composer.key.as_ref() != Some(&key) {
+                return;
+            }
+            match result {
+                Ok((revision, draft)) => {
+                    if model
+                        .composer
+                        .store
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .draft_revision(&key)
+                        == revision
+                    {
+                        model.composer.enhancement_previews.remove(&key);
+                        if let Some(view) = &model.composer.view {
+                            view.update(cx, |view, cx| view.set_draft(draft, cx));
                         }
                     }
-                    Err(error) => model.composer_error(error, cx),
                 }
-            });
+                Err(error) => model.composer_error(error, cx),
+            }
         })
         .detach();
     }
@@ -982,9 +985,10 @@ impl AppModel {
             return;
         };
         let view = view.downgrade();
-        cx.spawn(async move |model, cx| {
-            let selected = receiver.recv().await.ok().flatten();
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { receiver.recv().await.ok().flatten() },
+            move |model, selected, cx| {
                 let Some(active) = &model.composer.view else {
                     return;
                 };
@@ -996,8 +1000,8 @@ impl AppModel {
                 }
                 model.focus_owner.request(&active.focus_handle(cx));
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
     }
 }

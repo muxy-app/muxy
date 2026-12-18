@@ -3,6 +3,7 @@ use muxy_app_core::extensions::SettingKind;
 use muxy_app_core::project_layouts::{Config, DIRECTORY, discover};
 use muxy_app_core::settings::InterfaceSize;
 use muxy_protocol::ServerPath;
+use muxy_ui::task::then;
 use serde_json::{Map, Value, json};
 
 use super::{AppModel, Call};
@@ -350,10 +351,11 @@ impl AppModel {
             ("settings.set" | "settings.reset", Some(_)) => {
                 let stored = (call.verb == "settings.set").then(|| call.args["value"].clone());
                 let task = self.set_extension_setting(&call.owner, key, stored, cx);
-                cx.spawn(async move |model, cx| {
-                    let result = task.await.map(|()| Value::Null);
-                    let _ = model.update(cx, |_, cx| call.reply.send(result, cx));
-                })
+                then(
+                    cx,
+                    async move { task.await.map(|()| Value::Null) },
+                    move |_, result, cx| call.reply.send(result, cx),
+                )
                 .detach();
                 return;
             }
@@ -436,31 +438,26 @@ impl AppModel {
             let config = Config::parse(&file.content)?;
             Ok((layouts, Some((layout.name, config))))
         });
-        cx.spawn(async move |model, cx| {
-            let result: Result<_, String> = task.await;
-            let _ = model.update(cx, |model, cx| {
-                if !model.call_live(&call, cx) {
-                    call.reply.send(Err("extension call expired".into()), cx);
-                    return;
-                }
-                let reply = result.and_then(|(layouts, chosen)| match chosen {
-                    None => Ok(Value::Array(
-                        layouts
-                            .iter()
-                            .map(|layout| {
-                                json!({
-                                    "name": layout.name,
-                                    "path": String::from_utf8_lossy(&layout.path.0),
-                                })
+        then(cx, task, move |model, result: Result<_, String>, cx| {
+            if !model.call_live(&call, cx) {
+                call.reply.send(Err("extension call expired".into()), cx);
+                return;
+            }
+            let reply = result.and_then(|(layouts, chosen)| match chosen {
+                None => Ok(Value::Array(
+                    layouts
+                        .iter()
+                        .map(|layout| {
+                            json!({
+                                "name": layout.name,
+                                "path": String::from_utf8_lossy(&layout.path.0),
                             })
-                            .collect(),
-                    )),
-                    Some((name, config)) => {
-                        model.confirm_extension_layout(project, &name, config, cx)
-                    }
-                });
-                call.reply.send(reply, cx);
+                        })
+                        .collect(),
+                )),
+                Some((name, config)) => model.confirm_extension_layout(project, &name, config, cx),
             });
+            call.reply.send(reply, cx);
         })
         .detach();
     }

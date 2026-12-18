@@ -1,5 +1,6 @@
 use gpui::{Context, Window};
 use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::task::then;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
 
@@ -126,9 +127,10 @@ impl AppModel {
         popover.closing = true;
         let entity = popover.surface.view.entity_id();
         let result = popover.surface.view.update(cx, Webview::before_close);
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(popover) = model
                     .webviews
                     .popover
@@ -140,8 +142,8 @@ impl AppModel {
                         model.close_extension_popover(cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 

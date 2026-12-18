@@ -12,6 +12,7 @@ use muxy_core::capability::Feature;
 use muxy_desktop_core::app_socket;
 use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -264,12 +265,11 @@ impl AppModel {
                     .unwrap_or(false)
                     && self.browsers.save.is_none()
                 {
-                    self.browsers.save = Some(cx.spawn(async move |model, cx| {
-                        cx.background_executor().timer(ADDRESS_SAVE_DELAY).await;
-                        let _ = model.update(cx, |model, cx| {
-                            model.browsers.save = None;
-                            model.save(cx);
-                        });
+                    let executor = cx.background_executor().clone();
+                    let timer = async move { executor.timer(ADDRESS_SAVE_DELAY).await };
+                    self.browsers.save = Some(then(cx, timer, move |model, (), cx| {
+                        model.browsers.save = None;
+                        model.save(cx);
                     }));
                 }
             }
@@ -527,24 +527,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let result = crate::opener::submit(move || crate::opener::open_url(&url, app.as_deref()));
-        match result {
-            Ok(result) => cx
-                .spawn(async move |model, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = model.update(cx, |model, cx| {
-                            model.fail(
-                                tr!("Could not open link: %@", error.to_string()).to_string(),
-                                cx,
-                            );
-                        });
-                    }
-                })
-                .detach(),
-            Err(error) => self.fail(
-                tr!("Could not open link: %@", error.to_string()).to_string(),
-                cx,
-            ),
-        }
+        self.report_open_link(result, cx);
     }
 
     fn load_favicon(&mut self, pane: PaneId, url: String, cx: &mut Context<Self>) {
@@ -565,15 +548,18 @@ impl AppModel {
         self.browsers
             .favicons_loading
             .insert(url.clone(), vec![pane]);
-        cx.spawn(async move |model, cx| {
-            let image = fetched
-                .recv()
-                .await
-                .ok()
-                .flatten()
-                .map(crate::views::render_image)
-                .map(Arc::new);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move {
+                fetched
+                    .recv()
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(crate::views::render_image)
+                    .map(Arc::new)
+            },
+            move |model, image, cx| {
                 let waiting = model
                     .browsers
                     .favicons_loading
@@ -585,8 +571,8 @@ impl AppModel {
                         view.update(cx, |view, cx| view.set_favicon(image.clone(), cx));
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 

@@ -8,6 +8,7 @@ use gpui::{
 };
 use muxy_app_core::extensions::{Action, Extension, Icon, Side};
 use muxy_ui::components::{ButtonInteraction, SymbolGlyph, TemplateGlyph};
+use muxy_ui::task::then;
 
 use super::AppModel;
 use crate::views::titlebar;
@@ -277,14 +278,12 @@ impl AppModel {
                 })
                 .collect::<Vec<_>>())
         });
-        cx.spawn(async move |model, cx| {
-            let Ok(icons) = load.await else {
+        then(cx, load, move |model, result, cx| {
+            let Ok(icons) = result else {
                 return;
             };
-            let _ = model.update(cx, |model, cx| {
-                model.extensions.items.icons.extend(icons);
-                cx.notify();
-            });
+            model.extensions.items.icons.extend(icons);
+            cx.notify();
         })
         .detach();
     }

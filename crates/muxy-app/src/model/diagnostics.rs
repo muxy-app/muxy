@@ -1,4 +1,5 @@
 use gpui::Context;
+use muxy_ui::task::every;
 
 use super::AppModel;
 use crate::diagnostics::event;
@@ -9,15 +10,8 @@ impl AppModel {
         if !crate::diagnostics::enabled() {
             return;
         }
-        cx.spawn(async move |model, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(2))
-                    .await;
-                if model.update(cx, |model, cx| model.trace_state(cx)).is_err() {
-                    break;
-                }
-            }
+        every(cx, std::time::Duration::from_secs(2), |model, cx| {
+            model.trace_state(cx)
         })
         .detach();
     }

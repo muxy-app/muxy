@@ -6,6 +6,7 @@ use muxy_app_core::extensions::panels::{
 };
 use muxy_ui::floating::{FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::task::then;
 use muxy_ui::tr;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
@@ -1128,9 +1129,10 @@ impl AppModel {
         let entity = panel.surface.view.entity_id();
         let result = panel.surface.view.update(cx, Webview::before_close);
         let id = id.clone();
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(panel) = model
                     .webviews
                     .panels
@@ -1142,8 +1144,8 @@ impl AppModel {
                         model.remove_webview_panel(&id, cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 
