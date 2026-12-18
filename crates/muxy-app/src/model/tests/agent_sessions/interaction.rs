@@ -58,7 +58,7 @@ fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) 
         std::fs::write(path, format!("{metadata}\n")).expect("fixture");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
@@ -79,9 +79,7 @@ fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) 
 fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         populate(model, directory.path(), cx);
@@ -146,9 +144,7 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
 fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         populate(model, directory.path(), cx);
