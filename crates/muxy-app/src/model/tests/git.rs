@@ -243,8 +243,7 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
 fn tab_cycles_only_visible_inputs_in_ssh_and_worktree_forms(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (boot, _requests) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let cycle = |cx: &mut VisualTestContext, fields: &[&'static str]| {
         let stops: Vec<_> = fields
             .iter()
