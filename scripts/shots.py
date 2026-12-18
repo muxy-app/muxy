@@ -16,9 +16,7 @@ from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = Path("crates/muxy-app/src/model/tests/screenshots.rs")
-SUPPORT = Path("crates/muxy-app/src/views/settings/extensions/tests.rs")
 TEST = "model::tests::screenshots::render_screens"
-S2_FIXTURE = "4a318210e9c28985d4e5ca43cba73e34f433ab70"
 
 
 def git(*args):
@@ -120,11 +118,6 @@ def main():
         commits = archive(args.revA, a), archive(args.revB, b)
         if sys.platform != "darwin":
             sys.exit("Headless Metal capture requires macOS")
-        for source, other in ((a, b), (b, a)):
-            if git("hash-object", source / MODULE) == S2_FIXTURE:
-                print(f"Using the other archive's screenshot fixture for S2 ({source.name.upper()})")
-                for fixture in (MODULE, SUPPORT):
-                    shutil.copyfile(other / fixture, source / fixture)
         for folder, commit in zip((a, b), commits):
             capture(folder, results / folder.name, commit)
         labels = [f"{escape(rev)} ({commit[:8]})" for rev, commit in zip((args.revA, args.revB), commits)]
