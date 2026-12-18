@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use gpui::{AnyWindowHandle, Context};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::ServerEntry;
@@ -44,16 +46,24 @@ impl PendingRemote {
     }
 }
 
+static NEXT_INSTALL: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Install {
-    Running,
+    Running(u64),
     Failed(String),
     Updating,
     UpdateFailed(String),
 }
 
+impl Install {
+    pub(crate) fn active(&self) -> bool {
+        matches!(self, Self::Running(_) | Self::Updating)
+    }
+}
+
 pub(crate) use muxy_desktop_core::remote_servers::{
-    VERSION_COMMAND, incompatible_guidance, install_command, released_version, update_command,
+    VERSION_COMMAND, incompatible_guidance, manual_update_command, released_version,
 };
 
 pub(crate) use muxy_desktop_core::remote_servers::{
@@ -577,14 +587,14 @@ impl AppModel {
         let Some(crate::boot::Target::Ssh(target)) = runtime.target.clone() else {
             return;
         };
-        if matches!(runtime.install, Some(Install::Running | Install::Updating)) {
+        if runtime.install.as_ref().is_some_and(Install::active) {
             return;
         }
-        runtime.install = Some(Install::Running);
-        let configured = runtime.target.clone();
+        let token = NEXT_INSTALL.fetch_add(1, Ordering::Relaxed);
+        runtime.install = Some(Install::Running(token));
         self.sync_preferences(cx);
         let run = self.servers.run();
-        let command = install_command(version);
+        let command = crate::remote_install::Source::Release(version.into()).command();
         let result = cx
             .background_executor()
             .spawn(async move { run(&target, &command, None).map(drop) });
@@ -592,7 +602,7 @@ impl AppModel {
             let Some(runtime) = model
                 .servers
                 .get_mut(server)
-                .filter(|runtime| runtime.target == configured)
+                .filter(|runtime| runtime.install == Some(Install::Running(token)))
             else {
                 return;
             };
@@ -646,7 +656,9 @@ impl AppModel {
 
     pub(crate) fn copy_update_command(&mut self, cx: &mut Context<Self>) {
         if let Some(version) = released_version() {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(update_command(version)));
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(manual_update_command(
+                version,
+            )));
             self.show_notice(tr!("Copied the update command").to_string(), cx);
         }
     }

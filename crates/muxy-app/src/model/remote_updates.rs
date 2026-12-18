@@ -9,7 +9,7 @@ use super::{AppModel, Quitting};
 use crate::boot::Work;
 
 pub(crate) use muxy_desktop_core::remote_servers::{
-    INSTALLED_COMMAND, Installed, Outdated, managed_update as update_command, parse_installed,
+    INSTALLED_COMMAND, Installed, Outdated, managed_update, parse_installed,
 };
 
 impl AppModel {
@@ -165,7 +165,7 @@ impl AppModel {
         let Some(target) = runtime.connection_ssh_target().cloned() else {
             return;
         };
-        if matches!(runtime.install, Some(Install::Running | Install::Updating)) {
+        if runtime.install.as_ref().is_some_and(Install::active) {
             return;
         }
         runtime.install = Some(Install::Updating);
@@ -173,7 +173,7 @@ impl AppModel {
         self.sync_preferences(cx);
         cx.notify();
         let run = self.servers.run();
-        let command = update_command(version);
+        let command = managed_update(version);
         let result = cx
             .background_executor()
             .spawn(async move { run(&target, &command, None).map(drop) });
@@ -205,7 +205,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    use super::{INSTALLED_COMMAND, parse_installed, update_command};
+    use super::{INSTALLED_COMMAND, managed_update, parse_installed};
 
     fn executable(path: &Path, script: &str) {
         std::fs::create_dir_all(path.parent().expect("folder")).expect("folder");
@@ -285,7 +285,7 @@ mod tests {
         let path = format!("{}:/usr/bin:/bin", tools.display());
         let arguments = home.join("installer-arguments");
 
-        let updated = shell(&update_command("2.1.0"), &home, &path);
+        let updated = shell(&managed_update("2.1.0"), &home, &path);
         assert!(updated.status.success(), "{updated:?}");
         let directory = bin.display().to_string();
         assert_eq!(
@@ -305,7 +305,7 @@ mod tests {
         let packaged = root.path().join("opt/bin/muxy");
         fake_muxy(&packaged, "2.0.4");
         let path = format!("{}:{path}", packaged.parent().expect("bin").display());
-        let refused = shell(&update_command("2.1.0"), &home, &path);
+        let refused = shell(&managed_update("2.1.0"), &home, &path);
         assert!(!refused.status.success());
         assert!(!arguments.exists());
     }

@@ -88,7 +88,7 @@ pub(crate) fn status_tone(status: ServerStatus, failed: bool, model: &AppModel) 
 pub(crate) fn status_label(server: &RemoteServer) -> SharedString {
     if server.needs_password && server.status == ServerStatus::Disconnected {
         tr!("Password needed")
-    } else if server.install == Some(crate::model::Install::Running) {
+    } else if matches!(server.install, Some(crate::model::Install::Running(_))) {
         tr!("Installing…")
     } else if server.install == Some(crate::model::Install::Updating) {
         tr!("Updating…")
@@ -151,10 +151,10 @@ pub(crate) fn can_update(server: &RemoteServer) -> bool {
             .outdated
             .as_ref()
             .is_some_and(crate::model::Outdated::updatable)
-        && !matches!(
-            server.install,
-            Some(crate::model::Install::Running | crate::model::Install::Updating)
-        )
+        && !server
+            .install
+            .as_ref()
+            .is_some_and(crate::model::Install::active)
 }
 
 pub(crate) fn dot(color: Hsla, model: &AppModel) -> gpui::Div {
@@ -935,10 +935,7 @@ impl AppModel {
         ) {
             return;
         }
-        let source = crate::remote_install::Source::current(
-            crate::model::released_version(),
-            env!("CARGO_MANIFEST_DIR"),
-        );
+        let source = crate::remote_install::Source::current();
         let described = source.clone();
         self.ask_once(
             crate::model::dialogs::Question::InstallFormServer(destination.clone()),

@@ -96,3 +96,43 @@ fn an_updated_remote_switches_servers_only_once_its_terminals_end(cx: &mut TestA
     });
     assert_eq!(restarts(&worker), 0);
 }
+
+#[gpui::test]
+fn recreated_runtime_ignores_the_previous_install(cx: &mut TestAppContext) {
+    let server = ServerId::new();
+    let (mut boot, _, _) = boot_with(vec![entry(server, "box")]);
+    boot.workers = boot.workers.with_run(|_, command, _| {
+        if command.contains("2.1.0") {
+            Ok(String::new())
+        } else {
+            Err("old failure".into())
+        }
+    });
+    let (view, cx) = launch(boot, cx);
+    for version in ["2.1.0", "2.2.0"] {
+        view.update(cx, |model, cx| {
+            model.install_server(server, version, cx);
+            model
+                .set_proxy(
+                    Some(muxy_app_core::settings::ProxySettings {
+                        global: true,
+                        host: "127.0.0.1".into(),
+                        port: 8080,
+                        ..Default::default()
+                    }),
+                    cx,
+                )
+                .unwrap();
+            model.set_proxy(None, cx).unwrap();
+            let runtime = model.servers.get_mut(server).unwrap();
+            assert!(runtime.install.is_none());
+            runtime.error = Some("new failure".into());
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| {
+            let runtime = model.servers.get(server).unwrap();
+            assert_eq!(runtime.error.as_deref(), Some("new failure"));
+            assert!(runtime.install.is_none());
+        });
+    }
+}

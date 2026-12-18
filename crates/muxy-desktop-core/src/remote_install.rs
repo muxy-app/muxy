@@ -11,11 +11,11 @@ pub enum Source {
 }
 
 impl Source {
-    pub fn current(version: Option<&str>, manifest_dir: &str) -> Self {
-        version.map_or_else(
+    pub fn current() -> Self {
+        crate::remote_servers::released_version().map_or_else(
             || {
                 Self::Development(
-                    Path::new(manifest_dir)
+                    Path::new(env!("CARGO_MANIFEST_DIR"))
                         .join("../../target/linux-dev/muxy-dev-linux-x86_64.tar.gz"),
                 )
             },

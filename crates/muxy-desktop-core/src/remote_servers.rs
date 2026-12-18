@@ -7,11 +7,7 @@ pub fn released_version() -> Option<&'static str> {
     (!cfg!(debug_assertions) && version != "2.0.0-beta-0").then_some(version)
 }
 
-pub fn install_command(version: &str) -> String {
-    crate::remote_install::Source::Release(version.into()).command()
-}
-
-pub fn update_command(version: &str) -> String {
+pub fn manual_update_command(version: &str) -> String {
     format!(
         "curl -fsSL {}/v{version}/install-muxy.sh | sh -s -- --version {version} --replace",
         crate::updater::RELEASES
@@ -38,7 +34,13 @@ pub fn incompatible_guidance(name: &str, there: Option<&str>) -> String {
     let protocol = muxy_protocol::CURRENT.0;
     let fix = released_version().map_or_else(
         || tr!("Install a matching build there by hand, from scripts/build-linux-dev.sh."),
-        |version| tr!("Update Muxy on %@: %@", name, update_command(version)),
+        |version| {
+            tr!(
+                "Update Muxy on %@: %@",
+                name,
+                manual_update_command(version)
+            )
+        },
     );
     tr!(
         "%@; this app needs a version that speaks protocol V%lld, like %@. %@",
@@ -50,7 +52,7 @@ pub fn incompatible_guidance(name: &str, there: Option<&str>) -> String {
     .to_string()
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Default, Eq, PartialEq)]
 pub struct ServerFields {
     pub name: String,
     pub host: String,
@@ -61,6 +63,14 @@ pub struct ServerFields {
     pub password_login: bool,
     pub password: String,
     pub group: String,
+}
+
+impl std::fmt::Debug for ServerFields {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ServerFields")
+            .finish_non_exhaustive()
+    }
 }
 
 impl ServerFields {
