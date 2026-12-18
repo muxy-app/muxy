@@ -12,7 +12,6 @@ use muxy_ui::menu::{Host, Item, List, Menu, Popup};
 use muxy_ui::popover;
 use muxy_ui::quick_terminal::panel::{EffectiveAppearance, QuickTerminalConfiguration};
 use muxy_ui::quick_terminal::platform::PanelAdapter;
-use muxy_ui::quick_terminal::view::{AccessibilityRole, bridge_accessibility_model};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 use std::time::Duration;
@@ -518,20 +517,25 @@ fn dispatch_bridge_action(owner: &WeakEntity<AppModel>, action: BridgeAction, cx
 }
 
 fn accessibility_nodes(status: &str) -> impl Iterator<Item = gpui::Stateful<gpui::Div>> {
-    bridge_accessibility_model(status).into_iter().map(|node| {
+    [
         div()
-            .id(node.identifier)
-            .role(if matches!(node.role, AccessibilityRole::Group) {
-                Role::Group
-            } else {
-                Role::Status
-            })
-            .accessibility_id(node.identifier)
-            .aria_label(node.label)
-            .aria_value(node.value)
+            .id("quick-terminal")
+            .role(Role::Group)
+            .accessibility_id("quick-terminal")
+            .aria_label(tr!("Quick Terminal").to_string())
+            .aria_value(String::new())
             .absolute()
-            .inset_0()
-    })
+            .inset_0(),
+        div()
+            .id("quick-terminal-status")
+            .role(Role::Status)
+            .accessibility_id("quick-terminal-status")
+            .aria_label(tr!("Quick Terminal status").to_string())
+            .aria_value(status.to_owned())
+            .absolute()
+            .inset_0(),
+    ]
+    .into_iter()
 }
 
 fn confirmation_dialog(

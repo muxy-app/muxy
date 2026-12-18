@@ -1,7 +1,6 @@
 pub mod panel;
 pub mod platform;
 pub mod shortcut_service;
-pub mod view;
 use async_channel::Receiver;
 use muxy_core::quick_terminal::keys::KeyCombo;
 #[derive(Clone, Debug, Eq, PartialEq)]

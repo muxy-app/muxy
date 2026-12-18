@@ -302,7 +302,8 @@ impl QuickTerminalShortcutService {
         self.error_message.as_deref()
     }
 
-    pub fn try_receive_trigger(&self) -> bool {
+    #[cfg(test)]
+    fn try_receive_trigger(&self) -> bool {
         self.trigger_receiver.try_recv().is_ok()
     }
 

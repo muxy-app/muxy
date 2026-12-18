@@ -5,13 +5,14 @@ use gpui::{
 use muxy_app_core::{PaneId, ServerId};
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT};
+use muxy_core::quick_terminal::presentation::PresentationState;
 use muxy_core::quick_terminal::{ConflictCandidate, QuickTerminalShortcut};
 use muxy_core::shortcuts::ShortcutSettings;
 use muxy_protocol::{SessionId, TerminalColors};
 use muxy_ui::quick_terminal::{
     panel::{
-        AccessibilityPreferences, PanelPresentation, QuickTerminalConfiguration,
-        effective_appearance, transition_duration,
+        AccessibilityPreferences, QuickTerminalConfiguration, effective_appearance,
+        transition_duration,
     },
     platform::{self, SystemMutation},
     shortcut_service::QuickTerminalShortcutService,
@@ -33,7 +34,7 @@ pub(crate) struct QuickTerminalRuntime {
     recording: bool,
     shortcuts: QuickTerminalShortcutService,
     accessibility: AccessibilityPreferences,
-    presentation: PanelPresentation,
+    presentation: PresentationState,
     transition: Option<Task<()>>,
     colors: Option<(SessionId, TerminalColors)>,
     _triggers: Task<()>,
@@ -116,7 +117,7 @@ impl QuickTerminalRuntime {
             recording: false,
             shortcuts,
             accessibility: Self::accessibility(),
-            presentation: PanelPresentation::default(),
+            presentation: PresentationState::default(),
             transition: None,
             colors: None,
             _triggers: trigger_task,
@@ -366,7 +367,7 @@ impl AppModel {
         self.sync_visible(cx);
         self.refresh_quick_terminal(cx);
         let duration = transition_duration(true, self.quick.accessibility.reduce_motion);
-        let transition = self.quick.presentation.request(true);
+        let transition = self.quick.presentation.request_visibility(true);
         panel
             .update(cx, |view, window, cx| {
                 view.begin_show(duration, window, cx);
@@ -390,7 +391,7 @@ impl AppModel {
         let Some(panel) = self.quick.panel else {
             return;
         };
-        let Some(transition) = self.quick.presentation.request(false) else {
+        let Some(transition) = self.quick.presentation.request_visibility(false) else {
             return;
         };
         let duration = transition_duration(false, self.quick.accessibility.reduce_motion);
