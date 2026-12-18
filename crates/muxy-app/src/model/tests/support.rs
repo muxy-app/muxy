@@ -157,7 +157,6 @@ pub(crate) fn pump_until(
     cx: &mut VisualTestContext,
     mut done: impl FnMut(&mut VisualTestContext) -> bool,
 ) {
-    cx.executor().allow_parking();
     for _ in 0..2000 {
         cx.run_until_parked();
         if done(cx) {
