@@ -766,7 +766,6 @@ impl AppModel {
         .into();
         let focus = if custom_command { &command } else { &host };
         self.focus_owner.request(&focus.focus_handle(cx));
-        self.overlay_subscription = None;
         self.open_overlay(
             Overlay::ServerForm(Box::new(ServerForm {
                 server,
@@ -1062,7 +1061,6 @@ impl AppModel {
         );
         let subscription = form::bind(&input, Self::submit_password, |_, _, _| {}, cx);
         self.focus_owner.request(&input.focus_handle(cx));
-        self.overlay_subscription = None;
         self.open_overlay(
             Overlay::Password(Box::new(PasswordPrompt {
                 server,
