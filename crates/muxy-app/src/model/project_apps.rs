@@ -5,6 +5,7 @@ use std::sync::Arc;
 use gpui::{Context, Window};
 use muxy_app_core::ProjectStatus;
 use muxy_ui::popover::PopoverAnchor;
+#[cfg(not(test))]
 use muxy_ui::task::then;
 use muxy_ui::tr;
 
@@ -137,23 +138,10 @@ impl AppModel {
     ) {
         let open = Arc::clone(&self.project_apps.open);
         let result = crate::opener::submit(move || open(&directory, &app));
-        let failed = |model: &mut Self, error: String, cx: &mut Context<Self>| {
+        self.on_open_error(result, cx, |model, error, cx| {
             model.forget_uninstalled_project_apps();
             model.fail(tr!("Could not open project: %@", error).to_string(), cx);
-        };
-        match result {
-            Ok(result) => then(
-                cx,
-                async move { result.recv().await },
-                move |model, result, cx| {
-                    if let Ok(Err(error)) = result {
-                        failed(model, error.to_string(), cx);
-                    }
-                },
-            )
-            .detach(),
-            Err(error) => failed(self, error.to_string(), cx),
-        }
+        });
     }
 
     fn forget_uninstalled_project_apps(&mut self) {

@@ -1,3 +1,5 @@
+use std::io;
+
 use gpui::Context;
 use muxy_app_core::{
     Direction, PaneId, Project, ProjectStatus, Tab,
@@ -194,27 +196,32 @@ impl AppModel {
 
     pub(super) fn report_open_link(
         &mut self,
-        result: std::io::Result<async_channel::Receiver<std::io::Result<()>>>,
+        result: io::Result<async_channel::Receiver<io::Result<()>>>,
         cx: &mut Context<Self>,
     ) {
+        self.on_open_error(result, cx, |model, error, cx| {
+            model.fail(tr!("Could not open link: %@", error).to_string(), cx);
+        });
+    }
+
+    pub(super) fn on_open_error(
+        &mut self,
+        result: io::Result<async_channel::Receiver<io::Result<()>>>,
+        cx: &mut Context<Self>,
+        failed: impl FnOnce(&mut Self, String, &mut Context<Self>) + 'static,
+    ) {
         match result {
-            Ok(result) => then(
+            Ok(receiver) => then(
                 cx,
-                async move { result.recv().await },
+                async move { receiver.recv().await.map_err(io::Error::other)? },
                 move |model, result, cx| {
-                    if let Ok(Err(error)) = result {
-                        model.fail(
-                            tr!("Could not open link: %@", error.to_string()).to_string(),
-                            cx,
-                        );
+                    if let Err(error) = result {
+                        failed(model, error.to_string(), cx);
                     }
                 },
             )
             .detach(),
-            Err(error) => self.fail(
-                tr!("Could not open link: %@", error.to_string()).to_string(),
-                cx,
-            ),
+            Err(error) => failed(self, error.to_string(), cx),
         }
     }
 
@@ -397,4 +404,21 @@ impl AppModel {
             });
         });
     }
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn closed_opener_channel_reports_failure(cx: &mut gpui::TestAppContext) {
+    use super::tests::{launch, state_with_home, stub_boot};
+
+    let (boot, _requests) = stub_boot(state_with_home());
+    let (view, cx) = launch(boot, cx);
+    let (sender, receiver) = async_channel::bounded(1);
+    drop(sender);
+    view.update(cx, |model, cx| {
+        assert!(model.error.is_none());
+        model.report_open_link(Ok(receiver), cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| assert!(model.error.is_some()));
 }
