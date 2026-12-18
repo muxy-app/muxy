@@ -156,9 +156,6 @@ impl AppModel {
             self.settings.add_server(entry, &path)
         }
         .map_err(|error| error.to_string())?;
-        if changed {
-            self.servers.passwords.revoke(server);
-        }
         if replace && let Some(saved) = self.settings.server(server) {
             self.servers.passwords.set(saved, form.password.clone());
         }
@@ -185,7 +182,9 @@ impl AppModel {
             self.sync_visible(cx);
         }
         for entry in listed {
-            self.servers.passwords.retain_for(&entry);
+            if !entry.password_login {
+                self.servers.passwords.revoke(entry.id);
+            }
             let target = self.servers.target(&entry).ok();
             let Some(runtime) = self.servers.get(entry.id) else {
                 self.servers.restart(&entry);

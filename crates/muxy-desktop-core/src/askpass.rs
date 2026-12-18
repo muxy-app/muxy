@@ -14,7 +14,6 @@ const TOKEN: &str = "MUXY_ASKPASS_TOKEN";
 
 #[derive(Default)]
 struct Answer {
-    destination: Option<String>,
     password: Option<String>,
     login: Option<String>,
     host_key: Option<HostKeyAnswer>,
@@ -28,10 +27,15 @@ struct HostKeyAnswer {
 
 pub struct Answers(Arc<Mutex<HashMap<String, Answer>>>);
 
+struct Token {
+    destination: String,
+    value: String,
+}
+
 pub struct Passwords {
     socket: PathBuf,
     listening: bool,
-    tokens: HashMap<ServerId, String>,
+    tokens: HashMap<ServerId, Token>,
     answers: Arc<Mutex<HashMap<String, Answer>>>,
 }
 
@@ -67,15 +71,30 @@ impl Passwords {
         self.answers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn token(&mut self, server: ServerId) -> String {
+    fn token(&mut self, entry: &ServerEntry) -> String {
+        if self
+            .tokens
+            .get(&entry.id)
+            .is_some_and(|token| token.destination != entry.ssh)
+        {
+            self.revoke(entry.id);
+        }
         self.tokens
-            .entry(server)
-            .or_insert_with(|| ServerId::new().to_string())
+            .entry(entry.id)
+            .or_insert_with(|| Token {
+                destination: entry.ssh.clone(),
+                value: ServerId::new().to_string(),
+            })
+            .value
             .clone()
     }
 
-    pub fn askpass(&mut self, server: ServerId, login: String) -> io::Result<muxy_client::Askpass> {
-        let token = self.token(server);
+    pub fn askpass(
+        &mut self,
+        entry: &ServerEntry,
+        login: String,
+    ) -> io::Result<muxy_client::Askpass> {
+        let token = self.token(entry);
         self.answers().entry(token.clone()).or_default().login = Some(login);
         self.program(token)
     }
@@ -93,33 +112,17 @@ impl Passwords {
     pub fn has(&self, server: ServerId) -> bool {
         self.tokens.get(&server).is_some_and(|token| {
             self.answers()
-                .get(token)
+                .get(&token.value)
                 .is_some_and(|answer| answer.password.is_some())
         })
     }
 
     pub fn password(&self, entry: &ServerEntry) -> Option<String> {
-        let token = self.tokens.get(&entry.id)?;
-        let answers = self.answers();
-        let answer = answers.get(token)?;
-        if answer.destination.as_deref() != Some(&entry.ssh) {
-            return None;
-        }
-        answer.password.clone()
-    }
-
-    pub fn retain_for(&mut self, entry: &ServerEntry) {
-        let Some(token) = self.tokens.get(&entry.id) else {
-            return;
-        };
-        let changed = self
-            .answers()
-            .get(token)
-            .and_then(|answer| answer.destination.as_ref())
-            .is_some_and(|destination| destination != &entry.ssh);
-        if !entry.password_login || changed {
-            self.revoke(entry.id);
-        }
+        let token = self
+            .tokens
+            .get(&entry.id)
+            .filter(|token| token.destination == entry.ssh)?;
+        self.answers().get(&token.value)?.password.clone()
     }
 
     pub fn for_test(
@@ -134,7 +137,6 @@ impl Passwords {
         self.answers().insert(
             token.clone(),
             Answer {
-                destination: None,
                 password,
                 login,
                 host_key: Some(HostKeyAnswer {
@@ -157,17 +159,13 @@ impl Passwords {
     }
 
     pub fn set(&mut self, entry: &ServerEntry, password: String) {
-        self.retain_for(entry);
-        let token = self.token(entry.id);
-        let mut answers = self.answers();
-        let answer = answers.entry(token).or_default();
-        answer.destination = Some(entry.ssh.clone());
-        answer.password = Some(password);
+        let token = self.token(entry);
+        self.answers().entry(token).or_default().password = Some(password);
     }
 
     pub fn forget(&mut self, server: ServerId) {
         if let Some(token) = self.tokens.get(&server)
-            && let Some(answer) = self.answers().get_mut(token)
+            && let Some(answer) = self.answers().get_mut(&token.value)
         {
             answer.password = None;
         }
@@ -179,7 +177,7 @@ impl Passwords {
 
     pub fn revoke(&mut self, server: ServerId) {
         if let Some(token) = self.tokens.remove(&server) {
-            self.answers().remove(&token);
+            self.answers().remove(&token.value);
         }
     }
 

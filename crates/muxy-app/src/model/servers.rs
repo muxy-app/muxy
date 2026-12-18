@@ -157,7 +157,7 @@ impl Servers {
         let mut target = ssh_target(entry, self.proxy.as_ref())?;
         if entry.password_login {
             let login = target.login()?;
-            target = target.with_askpass(self.passwords.askpass(entry.id, login)?);
+            target = target.with_askpass(self.passwords.askpass(entry, login)?);
         }
         Ok(Target::Ssh(target))
     }
