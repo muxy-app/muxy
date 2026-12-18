@@ -184,13 +184,12 @@ impl Settings {
             .get(owner)
             .and_then(|panels| panels.get(panel))
             .copied()
-            .map(|layout| PanelLayout {
+            .map_or_default(|layout| PanelLayout {
                 frame: layout
                     .frame
                     .filter(|frame| frame.iter().all(|value| value.is_finite())),
                 ..layout
             })
-            .unwrap_or_default()
     }
 
     pub fn set_panel_layout(

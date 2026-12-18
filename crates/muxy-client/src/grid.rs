@@ -286,8 +286,7 @@ impl RunGrid {
     pub fn row_text(&self, index: usize) -> String {
         self.rows
             .get(index)
-            .map(|runs| runs.iter().map(|run| run.text.as_str()).collect())
-            .unwrap_or_default()
+            .map_or_default(|runs| runs.iter().map(|run| run.text.as_str()).collect())
     }
 
     fn replace_rows(&mut self, rows: &[Row]) {

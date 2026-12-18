@@ -174,8 +174,7 @@ fn strip(frame: &mut Frame<'_>, state: &State, ui: &mut Ui, tabs: &[Label<'_>], 
     }
     let panes: Vec<_> = state
         .active_project()
-        .map(|project| project.tabs.iter().map(|tab| tab.focus).collect())
-        .unwrap_or_default();
+        .map_or_default(|project| project.tabs.iter().map(|tab| tab.focus).collect());
     for ((width, spans), pane) in tabs.iter().zip(panes).take(end).skip(start) {
         let width = (*width).min(area.right().saturating_sub(x));
         let rect = Rect::new(x, area.y, width, 1);

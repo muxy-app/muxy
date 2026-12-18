@@ -46,8 +46,7 @@ impl AppState {
     pub fn dismissed_sessions(&self, server: ServerId) -> BTreeSet<SessionId> {
         self.servers
             .get(&server)
-            .map(|state| state.dismissed.clone())
-            .unwrap_or_default()
+            .map_or_default(|state| state.dismissed.clone())
     }
 
     pub fn dismiss_sessions(
@@ -151,8 +150,7 @@ impl AppState {
     pub fn given_session_names(&self, server: ServerId) -> BTreeMap<SessionId, String> {
         self.servers
             .get(&server)
-            .map(|state| state.given_names.clone())
-            .unwrap_or_default()
+            .map_or_default(|state| state.given_names.clone())
     }
 
     pub fn record_session_name(

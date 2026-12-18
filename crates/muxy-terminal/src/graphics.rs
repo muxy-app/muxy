@@ -211,12 +211,8 @@ fn show(
     };
     let columns = placement
         .columns
-        .map(|columns| format!("c={columns},"))
-        .unwrap_or_default();
-    let rows = placement
-        .rows
-        .map(|rows| format!("r={rows},"))
-        .unwrap_or_default();
+        .map_or_default(|columns| format!("c={columns},"));
+    let rows = placement.rows.map_or_default(|rows| format!("r={rows},"));
     let target = format!("I={}", film_number());
     let number = if film.animated() {
         format!("{target},")

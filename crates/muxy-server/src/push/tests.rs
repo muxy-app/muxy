@@ -83,9 +83,7 @@ fn credentials(number: u32) -> Option<Credentials> {
 }
 
 fn relay_id(number: u32) -> String {
-    credentials(number)
-        .map(|credentials| credentials.id)
-        .unwrap_or_default()
+    credentials(number).map_or_default(|credentials| credentials.id)
 }
 
 const TIMING: Timing = Timing {

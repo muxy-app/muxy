@@ -866,8 +866,7 @@ impl Core {
         let references = shared
             .state
             .as_ref()
-            .map(State::session_references)
-            .unwrap_or_default();
+            .map_or_default(State::session_references);
         shared
             .sessions
             .retain(|session| !references.contains(&session.info.id));

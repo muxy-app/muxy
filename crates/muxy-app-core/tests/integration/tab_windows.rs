@@ -37,8 +37,7 @@ fn first_pane(state: &AppState, tab: TabId) -> TestResult<PaneId> {
 fn listed(state: &AppState, project: ProjectId) -> Vec<TabId> {
     state
         .project(project)
-        .map(|project| project.listed_tabs().map(|tab| tab.id).collect())
-        .unwrap_or_default()
+        .map_or_default(|project| project.listed_tabs().map(|tab| tab.id).collect())
 }
 
 fn two_projects() -> TestResult<(AppState, ProjectId, ProjectId)> {
