@@ -41,6 +41,9 @@ def capture(source, dest, commit):
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target/shots")).resolve()
     env = dict(os.environ, MUXY_SHOTS=str(dest), CARGO_TARGET_DIR=str(target), SEED="0")
     env.pop("RUSTUP_TOOLCHAIN", None)
+    rust_bin = Path(env.get("CARGO_HOME", Path.home() / ".cargo")) / "bin"
+    if (rust_bin / "rustup").is_file():
+        env["PATH"] = str(rust_bin) + os.pathsep + env["PATH"]
     print(f"Capturing {commit[:8]}", flush=True)
     subprocess.run(
         ["cargo", "test", "--locked", "-p", "muxy-app", "--all-features", TEST,
