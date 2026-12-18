@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use muxy_app_core::ServerId;
+use muxy_app_core::{ServerId, settings::ServerEntry};
 use muxy_protocol::transport::{LocalListener, LocalStream};
 
 pub const SOCKET: &str = "MUXY_ASKPASS_SOCKET";
@@ -14,6 +14,7 @@ const TOKEN: &str = "MUXY_ASKPASS_TOKEN";
 
 #[derive(Default)]
 struct Answer {
+    destination: Option<String>,
     password: Option<String>,
     login: Option<String>,
     host_key: Option<HostKeyAnswer>,
@@ -97,9 +98,28 @@ impl Passwords {
         })
     }
 
-    pub fn password(&self, server: ServerId) -> Option<String> {
-        let token = self.tokens.get(&server)?;
-        self.answers().get(token)?.password.clone()
+    pub fn password(&self, entry: &ServerEntry) -> Option<String> {
+        let token = self.tokens.get(&entry.id)?;
+        let answers = self.answers();
+        let answer = answers.get(token)?;
+        if answer.destination.as_deref() != Some(&entry.ssh) {
+            return None;
+        }
+        answer.password.clone()
+    }
+
+    pub fn retain_for(&mut self, entry: &ServerEntry) {
+        let Some(token) = self.tokens.get(&entry.id) else {
+            return;
+        };
+        let changed = self
+            .answers()
+            .get(token)
+            .and_then(|answer| answer.destination.as_ref())
+            .is_some_and(|destination| destination != &entry.ssh);
+        if !entry.password_login || changed {
+            self.revoke(entry.id);
+        }
     }
 
     pub fn for_test(
@@ -114,6 +134,7 @@ impl Passwords {
         self.answers().insert(
             token.clone(),
             Answer {
+                destination: None,
                 password,
                 login,
                 host_key: Some(HostKeyAnswer {
@@ -135,19 +156,20 @@ impl Passwords {
             .offered
     }
 
-    pub fn set(&mut self, server: ServerId, password: String) -> io::Result<()> {
-        self.listen()?;
-        let token = self.token(server);
-        self.answers().entry(token).or_default().password = Some(password);
-        Ok(())
+    pub fn set(&mut self, entry: &ServerEntry, password: String) {
+        self.retain_for(entry);
+        let token = self.token(entry.id);
+        let mut answers = self.answers();
+        let answer = answers.entry(token).or_default();
+        answer.destination = Some(entry.ssh.clone());
+        answer.password = Some(password);
     }
 
     pub fn forget(&mut self, server: ServerId) {
-        if let Some(token) = self.tokens.get(&server) {
-            let token = token.clone();
-            if let Some(answer) = self.answers().get_mut(&token) {
-                answer.password = None;
-            }
+        if let Some(token) = self.tokens.get(&server)
+            && let Some(answer) = self.answers().get_mut(token)
+        {
+            answer.password = None;
         }
     }
 

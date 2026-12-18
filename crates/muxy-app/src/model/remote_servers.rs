@@ -135,27 +135,32 @@ impl AppModel {
         }
         let entry = form.entry(id)?;
         let server = entry.id;
-        let password_login = entry.password_login;
-        if password_login && !form.password.is_empty() {
+        let changed = self
+            .settings
+            .server(server)
+            .is_some_and(|saved| saved.ssh != entry.ssh);
+        if changed && entry.password_login && form.password.is_empty() {
+            return Err(tr!("Enter the password to test logging in with it.").to_string());
+        }
+        let replace = entry.password_login && !form.password.is_empty();
+        if replace {
             self.servers
                 .passwords
-                .set(server, form.password.clone())
+                .listen()
                 .map_err(|error| error.to_string())?;
         }
         let path = self.path.with_file_name("settings.toml");
-        let result = if id.is_some() {
+        if id.is_some() {
             self.settings.update_server(entry, &path)
         } else {
             self.settings.add_server(entry, &path)
-        };
-        if let Err(error) = result {
-            if id.is_none() {
-                self.servers.passwords.forget(server);
-            }
-            return Err(error.to_string());
         }
-        if !password_login {
-            self.servers.passwords.forget(server);
+        .map_err(|error| error.to_string())?;
+        if changed {
+            self.servers.passwords.revoke(server);
+        }
+        if replace && let Some(saved) = self.settings.server(server) {
+            self.servers.passwords.set(saved, form.password.clone());
         }
         self.sync_servers(cx);
         self.connect_on_demand(server, cx);
@@ -172,6 +177,7 @@ impl AppModel {
             .collect();
         let hidden = !unlisted.is_empty();
         for server in unlisted {
+            self.servers.passwords.revoke(server);
             self.disconnect(server, cx);
             self.servers.remove(server);
         }
@@ -179,6 +185,7 @@ impl AppModel {
             self.sync_visible(cx);
         }
         for entry in listed {
+            self.servers.passwords.retain_for(&entry);
             let target = self.servers.target(&entry).ok();
             let Some(runtime) = self.servers.get(entry.id) else {
                 self.servers.restart(&entry);
@@ -271,7 +278,7 @@ impl AppModel {
             }
         };
         let destination = entry.destination().to_owned();
-        let target = match self.test_target(id, &entry, form, trusted_host) {
+        let target = match self.test_target(&entry, form, trusted_host) {
             Ok(target) => target,
             Err(error) => {
                 self.server_probe = Some((destination, ConnectionTest::Failed(error)));
@@ -323,7 +330,6 @@ impl AppModel {
 
     fn test_target(
         &mut self,
-        id: Option<ServerId>,
         entry: &ServerEntry,
         form: &ServerFields,
         trusted_host: Option<String>,
@@ -336,7 +342,7 @@ impl AppModel {
         let target = target.with_host_key_prompt();
         let (password, login) = if entry.password_login {
             let password = if form.password.is_empty() {
-                id.and_then(|id| self.servers.passwords.password(id))
+                self.servers.passwords.password(entry)
             } else {
                 Some(form.password.clone())
             }
@@ -409,9 +415,6 @@ impl AppModel {
         if let Err(error) = self.settings.remove_servers(servers, &path) {
             self.restore_pairings(&taken);
             return Err(error.to_string());
-        }
-        for server in servers {
-            self.servers.passwords.forget(*server);
         }
         self.remote_selection
             .retain(|selected| !servers.contains(selected));
@@ -726,8 +729,18 @@ impl AppModel {
         {
             pending.asked = std::time::Instant::now();
         }
-        match self.servers.passwords.set(server, password) {
-            Ok(()) => self.connect_remote_server(server, cx),
+        let Some(entry) = self
+            .settings
+            .server(server)
+            .filter(|entry| entry.password_login)
+        else {
+            return;
+        };
+        match self.servers.passwords.listen() {
+            Ok(()) => {
+                self.servers.passwords.set(entry, password);
+                self.connect_remote_server(server, cx);
+            }
             Err(error) => {
                 if let Some(runtime) = self.servers.get_mut(server) {
                     runtime.error =
