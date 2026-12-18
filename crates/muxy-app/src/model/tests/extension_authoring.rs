@@ -170,33 +170,21 @@ fn rows(picker: &Entity<Picker>, cx: &VisualTestContext) -> Vec<String> {
 }
 
 #[gpui::test]
-fn an_empty_picker_says_what_to_install(cx: &mut TestAppContext) {
-    let (model, cx) = open_model(cx);
-    model.update(cx, |model, _| model.ai.installed = Vec::new());
-    let picker = open_picker(&model, cx);
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("extension-agent").is_some());
-    assert!(
-        cx.debug_bounds("picker-footer-check-again").is_some(),
-        "Check Again"
-    );
-    picker.read_with(cx, |picker, _| assert_eq!(picker.items(), []));
-}
-
-#[gpui::test]
 fn checking_again_lists_new_agents_and_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, _| model.ai.installed = Vec::new());
     let picker = open_picker(&model, cx);
     cx.run_until_parked();
+    picker.read_with(cx, |picker, _| {
+        assert!(matches!(picker.status(), muxy_ui::picker::PickerStatus::Empty(message) if !message.is_empty()));
+    });
     cx.update(|window, cx| {
         model.update(cx, |model, cx| model.focus.focus(window, cx));
     });
-    model.update(cx, |model, cx| {
+    model.update(cx, |model, _| {
         model.ai.installed = vec![provider("claude").expect("claude")];
-        model.refresh_extension_agents(cx);
     });
-    cx.run_until_parked();
+    click(cx, "picker-footer-check-again");
     assert_eq!(rows(&picker, cx), ["claude"]);
     let focused = cx.update(|window, cx| picker.focus_handle(cx).contains_focused(window, cx));
     assert!(focused, "the picker has the keyboard");

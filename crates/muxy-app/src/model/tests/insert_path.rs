@@ -291,8 +291,11 @@ fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut 
         );
     });
     cx.run_until_parked();
-    assert_eq!(rows(&view, cx), Vec::<String>::new());
-    assert!(is_open(&view, cx));
+    terminal(&view, cx).read_with(cx, |pane, cx| {
+        let picker = pane.insert_path.as_ref().expect("open").picker.read(cx);
+        let failure = muxy_ui::picker::PickerStatus::Error("Still connecting".into());
+        assert_eq!(picker.status(), &failure);
+    });
 
     terminal(&view, cx).update_in(cx, |pane, window, cx| pane.focus.focus(window, cx));
     cx.run_until_parked();

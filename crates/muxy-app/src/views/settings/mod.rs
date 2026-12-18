@@ -877,11 +877,35 @@ pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_interface_size_is_found_by_its_other_names() {
-        assert!(catalog::search_aliases("interface-size").contains("zoom"));
-        assert!(catalog::search_aliases("interface-size").contains("density"));
-        assert_eq!(catalog::search_aliases("sidebar"), "");
+    use crate::model::tests::{accessibility_tree, launch, stub_boot};
+    use gpui::{TestAppContext, VisualTestContext};
+
+    fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
+        let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
+        let (model, cx) = launch(boot, cx);
+        let view = cx.update(|window, cx| {
+            model.update(cx, |model, cx| {
+                model.open_settings(window, cx);
+                model.settings_tab.as_ref().unwrap().view.clone()
+            })
+        });
+        (view, cx)
+    }
+
+    #[gpui::test]
+    fn the_interface_size_is_found_by_its_other_names(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        view.update(cx, |view, _| {
+            for query in ["zoom", "density"] {
+                view.query = query.into();
+                let matches = |id| {
+                    let setting = catalog::setting(id).unwrap();
+                    view.matches_setting(setting.category, setting.label, Some(setting))
+                };
+                assert!(matches("interface-size"));
+                assert!(!matches("sidebar"));
+            }
+        });
     }
 
     #[test]
@@ -894,33 +918,31 @@ mod tests {
         }
     }
 
-    #[test]
-    fn every_picker_and_slider_has_a_name() {
-        let pickers = pickers::FontSlot::ALL
-            .map(PickerKind::Font)
-            .into_iter()
-            .chain(fields::terminal_pickers())
-            .chain([
-                PickerKind::Theme(false),
-                PickerKind::Theme(true),
-                PickerKind::QuickTheme(false),
-                PickerKind::QuickTheme(true),
-                PickerKind::AiProvider(AiAction::Commit),
-                PickerKind::AiProvider(AiAction::CreatePullRequest),
-                PickerKind::PromptProvider,
-                PickerKind::ExtensionSidebar,
-                PickerKind::FileOpener,
-                PickerKind::AppLanguage,
-            ])
-            .map(PickerKind::id);
-        let padding = [
-            "padding-left",
-            "padding-right",
-            "padding-top",
-            "padding-bottom",
-        ];
-        for id in pickers.chain(padding) {
-            assert!(catalog::control_label(id).is_some(), "{id} has no name");
+    #[gpui::test]
+    fn every_picker_and_slider_has_a_name(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        cx.simulate_accessibility_activation();
+        cx.simulate_resize(gpui::size(px(1600.0), px(20000.0)));
+        let mut roles = HashSet::new();
+        for category in Category::ALL {
+            if fields::sections(category).is_empty() {
+                continue;
+            }
+            view.update(cx, |view, cx| view.show_page(category, cx));
+            let tree = accessibility_tree(cx);
+            for node in tree["nodes"].as_object().unwrap().values() {
+                let aria = &node["aria"];
+                if let Some(role @ ("ComboBox" | "Slider")) = aria["role"].as_str() {
+                    assert!(
+                        aria["label"]
+                            .as_str()
+                            .is_some_and(|label| !label.trim().is_empty()),
+                        "{category:?} {node}"
+                    );
+                    roles.insert(role.to_owned());
+                }
+            }
         }
+        assert!(roles.contains("Slider") && roles.contains("ComboBox"));
     }
 }

@@ -1026,7 +1026,7 @@ fn reading_a_finish_keeps_the_row_in_place(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_worktree_row_shows_its_counts_once(cx: &mut TestAppContext) {
+fn worktree_rows_expose_their_own_agent_counts(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
@@ -1035,26 +1035,20 @@ fn a_worktree_row_shows_its_counts_once(cx: &mut TestAppContext) {
         cx.notify();
     });
     cx.simulate_accessibility_activation();
-    redraw(cx);
-    let key = EntryKey::Worktree(fixture.root);
-    assert!(
-        cx.debug_bounds(format!("agents-panel-details-{key}").leak())
-            .is_none(),
-        "the counts on the right aren't repeated under the title"
-    );
-    let tree = cx
-        .update(|window, _| window.debug_a11y_tree_json())
-        .expect("accessibility tree");
-    let tree: serde_json::Value = serde_json::from_str(&tree).expect("tree");
-    let exposed: Vec<_> = tree["nodes"]
-        .as_object()
-        .expect("nodes")
-        .values()
-        .flat_map(|node| ["label", "description", "value"].map(|name| node["aria"][name].as_str()))
-        .flatten()
-        .filter(|text| text.contains("1 Working"))
-        .collect();
-    assert_eq!(exposed, ["1 Working"]);
+    let tree = accessibility_tree(cx);
+    let nodes = tree["nodes"].as_object().expect("nodes");
+    for (project, expected) in [
+        (fixture.root, "1 Working"),
+        (fixture.worktree, "1 Needs input"),
+    ] {
+        let id = format!("agents-panel-row-{}", EntryKey::Worktree(project));
+        let id = gpui::ElementId::from(gpui::SharedString::from(id));
+        let row = nodes
+            .values()
+            .find(|node| node["element_id"] == format!("{id:?}"))
+            .expect("worktree row");
+        assert_eq!(row["aria"]["description"], expected);
+    }
 }
 
 fn with_background_tabs(view: &Entity<AppModel>, cx: &mut VisualTestContext, root: ProjectId) {

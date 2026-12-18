@@ -388,7 +388,7 @@ fn searchable_pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> Termi
     );
     let mut grid = grid();
     grid.history = (0..200).map(|index| row(index, "alpha")).collect();
-    grid.history_total = 200;
+    grid.history_total = grid.history.len() as u64;
     pane.grid = Some(Screen::Detached(grid));
     pane.state = PaneState::Live;
     pane.open_find(
@@ -463,21 +463,29 @@ fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppConte
     cx.executor().advance_clock(Duration::from_millis(300));
     cx.run_until_parked();
     pane.update(cx, |pane, cx| {
+        let grid = pane.grid.as_ref().unwrap();
+        let history = grid.history_total;
+        let visible = u64::from(grid.size.rows);
         let reply = muxy_protocol::SearchPage {
             matches: vec![muxy_protocol::SearchMatch {
-                row: 200,
+                row: history,
                 start: 0,
                 end: 5,
             }],
             next: None,
-            total_rows: 200,
-            scanned_rows: 203,
+            total_rows: history,
+            scanned_rows: history + visible,
         };
         pane.receive_search(&request, Ok(reply), cx);
         let results = &pane.find.as_ref().unwrap().results;
         assert_eq!(results.counter(), "1 of 1");
         assert_eq!(
-            results.highlights(pane.grid.as_ref().unwrap(), 200).len(),
+            results
+                .highlights(
+                    pane.grid.as_ref().unwrap(),
+                    usize::try_from(history).unwrap()
+                )
+                .len(),
             1
         );
     });

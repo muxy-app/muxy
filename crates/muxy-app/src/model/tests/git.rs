@@ -240,16 +240,14 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
 }
 
 fn focused_control(cx: &mut VisualTestContext) -> String {
-    redraw(cx);
-    let tree = cx
-        .update(|window, _| window.debug_a11y_tree_json())
-        .expect("accessibility tree");
-    let tree: serde_json::Value = serde_json::from_str(&tree).expect("tree");
+    let tree = accessibility_tree(cx);
     let focus = tree["gpui_focus"].as_str().expect("focused node");
-    tree["nodes"][focus]["aria"]["label"]
-        .as_str()
-        .expect("label")
-        .to_owned()
+    let aria = &tree["nodes"][focus]["aria"];
+    let label = aria["label"].as_str().expect("label");
+    if matches!(label, "Template" | "Folder") {
+        return format!("{} {label}", aria["role"].as_str().expect("role"));
+    }
+    label.to_owned()
 }
 
 fn check_form_cycle(cx: &mut VisualTestContext, first: &'static str, controls: &[&str]) {
@@ -332,8 +330,8 @@ fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
         "Branch name",
         "Base branch",
         "Default",
-        "Template",
-        "Folder",
+        "RadioButton Template",
+        "RadioButton Folder",
         "Cancel",
     ];
     check_form_cycle(cx, name, &controls);
@@ -342,7 +340,7 @@ fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
     check_form_cycle(cx, name, &controls);
     click_form(cx, "settings-segment-worktree-location-template");
     controls.pop();
-    controls.insert(8, "Template");
+    controls.insert(8, "TextInput Template");
     check_form_cycle(cx, name, &controls);
     click_form(cx, "settings-segment-worktree-branch-mode-existing");
     click_form(cx, "settings-segment-worktree-location-folder");
@@ -355,9 +353,9 @@ fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
             "Use existing branch",
             "Branch",
             "Default",
-            "Template",
-            "Folder",
-            "Folder",
+            "RadioButton Template",
+            "RadioButton Folder",
+            "TextInput Folder",
             "Choose Folder…",
             "Cancel",
         ],

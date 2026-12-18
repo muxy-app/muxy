@@ -164,6 +164,20 @@ pub(crate) fn redraw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+pub(crate) fn accessibility_tree(cx: &mut VisualTestContext) -> serde_json::Value {
+    redraw(cx);
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("accessibility tree");
+    serde_json::from_str(&tree).expect("tree")
+}
+
+pub(super) fn wait_for_extensions(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
+    pump_until(cx, |cx| {
+        model.read_with(cx, |model, _| model.extensions_loaded())
+    });
+}
+
 pub(crate) fn pump_until(
     cx: &mut VisualTestContext,
     mut done: impl FnMut(&mut VisualTestContext) -> bool,

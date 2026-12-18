@@ -1048,9 +1048,7 @@ fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
 fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut TestAppContext) {
     let (_root, boot) = sidebar_extension_boot();
     let (model, cx) = settings_tab(boot, cx);
-    pump_until(cx, |cx| {
-        model.read_with(cx, |model, _| model.extensions_loaded())
-    });
+    wait_for_extensions(&model, cx);
     model.read_with(cx, |model, _| {
         assert_eq!(
             model.extension_sidebars(),

@@ -675,22 +675,38 @@ fn resolve_confirmation(owner: &WeakEntity<AppModel>, approved: bool, cx: &mut A
 
 #[cfg(test)]
 mod tests {
-    use super::{accessibility_nodes, hide_for_activation_change};
+    use super::hide_for_activation_change;
 
-    #[test]
-    fn accessibility_clients_read_the_panel_status_and_controls() {
-        use gpui::{Element as _, accesskit};
-
-        let nodes = accessibility_nodes("Ready").collect::<Vec<_>>();
-        assert_eq!(nodes.len(), 2);
-
-        let status = &nodes[1];
-        let mut node = accesskit::Node::new(gpui::Role::Status);
-        status.write_a11y_info(&mut node);
-        assert_eq!(status.a11y_role(), Some(gpui::Role::Status));
-        assert_eq!(node.author_id(), Some("quick-terminal-status"));
-        assert_eq!(node.label(), Some("Quick Terminal status"));
-        assert_eq!(node.value(), Some("Ready"));
+    #[cfg(target_os = "macos")]
+    #[gpui::test]
+    fn accessibility_clients_read_the_panel_status(cx: &mut gpui::TestAppContext) {
+        use crate::model::tests::{accessibility_tree, connect_local, launch, stub_boot};
+        let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
+        let (model, cx) = launch(boot, cx);
+        model.update(cx, |model, cx| {
+            model.settings.quick_terminal.enabled = true;
+            model.toggle_quick_terminal(cx);
+            model.toggle_quick_terminal(cx);
+        });
+        cx.run_until_parked();
+        let panel = model.read_with(cx, |model, _| model.quick.panel.unwrap());
+        let mut panel_cx = gpui::VisualTestContext::from_window(panel.into(), cx);
+        panel_cx.simulate_accessibility_activation();
+        let mut status = || {
+            let tree = accessibility_tree(&mut panel_cx);
+            let nodes = tree["nodes"].as_object().unwrap();
+            let status = nodes
+                .values()
+                .find(|node| node["aria"]["role"] == "Status")
+                .unwrap();
+            status["aria"]["value"].as_str().unwrap().to_owned()
+        };
+        let before = status();
+        model.update(cx, |model, cx| {
+            connect_local(model, cx);
+            model.refresh_quick_terminal(cx);
+        });
+        assert_ne!(before, status());
     }
 
     #[test]

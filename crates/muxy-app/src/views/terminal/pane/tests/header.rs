@@ -53,13 +53,20 @@ fn the_header_follows_the_color_a_program_paints_the_screen_in(cx: &mut TestAppC
 fn the_header_text_stays_readable_on_light_and_dark_app_backgrounds(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     pane.update(cx, |pane, _| {
-        let palette = Palette::new(true);
-        for (background, text) in [
-            (0xff_ff_ff, palette.background),
-            (0x00_00_00, palette.foreground),
-        ] {
+        use crate::views::terminal::contrast::contrast;
+        pane.palette.foreground = 0xee_dd_cc;
+        pane.palette.background = 0x11_22_33;
+        for background in [0xff_ff_ff, 0x00_00_00] {
             pane.header_background = Some(background);
-            assert_eq!(pane.header_colors().1, gpui::rgb(text).into());
+            let text = pane.header_colors().1;
+            let [first, second] = [pane.palette.foreground, pane.palette.background];
+            let (chosen, other) = if text == gpui::rgb(first).into() {
+                (first, second)
+            } else {
+                assert_eq!(text, gpui::rgb(second).into());
+                (second, first)
+            };
+            assert!(contrast(chosen, background) > contrast(other, background));
         }
     });
 }

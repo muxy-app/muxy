@@ -41,12 +41,6 @@ fn install(model: &mut AppModel, cx: &mut Context<AppModel>) -> OpenRequest {
     }
 }
 
-fn wait_for_extensions(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
-    pump_until(cx, |cx| {
-        model.read_with(cx, |model, _| model.extensions_loaded())
-    });
-}
-
 fn chooser(model: &Entity<AppModel>, cx: &VisualTestContext) -> Entity<muxy_ui::picker::Picker> {
     model.read_with(cx, |model, _| {
         let Some(Overlay::FileOpener(open)) = &model.overlay else {

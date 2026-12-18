@@ -814,6 +814,11 @@ impl Picker {
         self.state.items()
     }
 
+    #[cfg(feature = "test-support")]
+    pub fn status(&self) -> &PickerStatus {
+        self.state.status()
+    }
+
     pub fn selected_row_id(&self) -> Option<&str> {
         self.state.selected_row_id()
     }
