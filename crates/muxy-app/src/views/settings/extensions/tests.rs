@@ -18,6 +18,23 @@ use crate::model::{AppModel, tests::stub_boot};
 use crate::views::overlays::Overlay;
 use muxy_app_core::settings::ExtensionsLayout;
 
+#[cfg(target_os = "macos")]
+impl AppModel {
+    pub(crate) fn show_reader_fixture(&self, cx: &mut gpui::Context<Self>) {
+        let reader = &self.extensions.registry.extensions["reader"];
+        let settings = self.settings_tab.as_ref().expect("settings");
+        let extensions = settings
+            .view
+            .read(cx)
+            .extensions
+            .clone()
+            .expect("extensions page");
+        extensions.update(cx, |view, cx| {
+            view.open_details(ExtensionDetails::from(reader), cx);
+        });
+    }
+}
+
 fn write_package(root: &Path, name: &str, version: &str, permissions: &[&str]) {
     std::fs::create_dir_all(root).unwrap();
     std::fs::write(

@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -12,7 +13,6 @@ const PROJECT: ProjectId = ProjectId::from_u128(1);
 
 fn canned_terminal(channel: u32) -> muxy_client::Attachment {
     let mut attachment = attachment_on(channel);
-    attachment.directory = ServerPath(b"/tmp".to_vec());
     let grid = &mut attachment.terminal.grid;
     for (row, text) in [
         "$ cargo test -p muxy-ui",
@@ -119,6 +119,8 @@ fn connect(model: &mut AppModel, panes: [PaneId; 4], cx: &mut Context<AppModel>)
 struct Screens<'a> {
     cx: HeadlessAppContext,
     window: WindowHandle<AppModel>,
+    visual: VisualTestContext,
+    writers: VecDeque<std::thread::JoinHandle<()>>,
     folder: &'a Path,
     scheme: &'a str,
 }
@@ -132,7 +134,7 @@ impl Screens<'_> {
         self.cx.run_until_parked();
         self.cx
             .update_window(self.window.into(), |_, window, cx| {
-                window.draw(cx).clear(cx)
+                window.draw(cx).clear(cx);
             })
             .expect("draw");
     }
@@ -141,11 +143,21 @@ impl Screens<'_> {
         self.draw();
         self.cx.advance_clock(Duration::from_millis(500));
         self.draw();
-        self.cx
+        let path = self.folder.join(format!("{name}-{}.png", self.scheme));
+        let image = self
+            .cx
             .capture_screenshot(self.window.into())
-            .expect("Metal frame")
-            .save(self.folder.join(format!("{name}-{}.png", self.scheme)))
-            .expect("save PNG");
+            .expect("Metal frame");
+        if self.writers.len() == 4 {
+            self.writers
+                .pop_front()
+                .expect("writer")
+                .join()
+                .expect("PNG writer");
+        }
+        self.writers.push_back(std::thread::spawn(move || {
+            image.save(path).expect("save PNG");
+        }));
     }
 
     fn overlay(
@@ -153,12 +165,112 @@ impl Screens<'_> {
         name: &str,
         action: impl FnOnce(&mut AppModel, &mut Window, &mut Context<AppModel>),
     ) {
-        self.update(action);
+        self.update(|model, window, cx| {
+            action(model, window, cx);
+            assert!(model.overlay.is_some(), "missing {name}");
+        });
         self.capture(name);
         self.update(|model, _, cx| {
-            assert!(model.overlay.is_some(), "missing {name}");
             model.dismiss_overlay(cx);
         });
+    }
+
+    fn pickers(&mut self, requests: &std::sync::mpsc::Receiver<(u64, Work)>) {
+        use crate::views::terminal::insert_path::{Entry, Source};
+        use muxy_app_core::modal::{ModalItem, ModalOptions};
+        use muxy_app_core::opener::{FileHandler, FileLocation, OpenRequest, Target};
+
+        self.overlay("project-picker", AppModel::open_project_picker);
+        self.overlay("new-tab-picker", AppModel::open_new_tab_picker);
+        self.overlay("layout-picker", |model, window, cx| {
+            model.open_layout_picker(PROJECT, window, cx);
+            let request = requests
+                .try_iter()
+                .filter_map(|(_, work)| match work {
+                    Work::ProjectLayouts {
+                        project: PROJECT,
+                        request,
+                    } => Some(request),
+                    _ => None,
+                })
+                .last()
+                .expect("layout request");
+            let entries =
+                ["Development", "Testing"].map(|name| muxy_app_core::project_layouts::Descriptor {
+                    name: name.into(),
+                    path: ServerPath(format!(".muxy/layouts/{name}.yaml").into_bytes()),
+                });
+            model.receive_project_layouts(PROJECT, request, Ok(entries.into()), cx);
+        });
+        self.overlay("file-picker", |model, _, cx| {
+            let context = model
+                .opener_context(model.active_pane().expect("active pane"))
+                .expect("opener context");
+            let target = Target::File(FileLocation {
+                path: context.project_directory.join("README.md"),
+                line: None,
+                column: None,
+            });
+            let handlers = ["Editor", "Preview"].map(|name| FileHandler {
+                id: name.into(),
+                title: name.into(),
+                patterns: vec!["*.md".into()],
+            });
+            model.open_file_chooser(
+                OpenRequest { target, context },
+                "README.md".into(),
+                handlers.into(),
+                cx,
+            );
+        });
+        self.overlay("extension-picker", |model, _, cx| {
+            let view = cx.new(|cx| {
+                let (mut view, _, _) = crate::views::native_modal::NativeModal::new(
+                    ModalOptions {
+                        search_toolbar: true,
+                        ..Default::default()
+                    },
+                    model.theme.clone(),
+                    model.metrics,
+                    cx,
+                );
+                let token = view.token();
+                let items = ["README.md", "Cargo.toml"].map(|name| ModalItem::new(name, name));
+                view.feed(token, items.into(), cx);
+                view.finish(token, cx);
+                view
+            });
+            model.open_overlay(Overlay::Native(view), cx);
+        });
+        self.update(AppModel::insert_path);
+        self.update(|model, _, cx| {
+            let pane = model
+                .terminal(&model.active_pane().expect("pane"))
+                .expect("terminal");
+            pane.view.update(cx, |pane, cx| {
+                pane.browse_paths(
+                    Source {
+                        home: None,
+                        recents: vec![],
+                        list: Ok(Arc::new(|_| {
+                            Ok(vec![
+                                Entry {
+                                    name: "src".into(),
+                                    is_directory: true,
+                                },
+                                Entry {
+                                    name: "README.md".into(),
+                                    is_directory: false,
+                                },
+                            ])
+                        })),
+                    },
+                    cx,
+                );
+            });
+        });
+        self.capture("insert-path");
+        self.update(AppModel::insert_path);
     }
 
     fn overlays(&mut self, tab: TabId) {
@@ -195,10 +307,10 @@ impl Screens<'_> {
         });
         self.overlay("proxy", AppModel::open_proxy_popover);
         self.overlay("remote-server", |model, _, cx| {
-            model.open_server_form(None, cx)
+            model.open_server_form(Some(model.settings.servers[0].id), cx);
         });
         self.overlay("pair", |model, _, cx| model.open_pair_form(None, cx));
-        self.overlay("git", |model, _, cx| model.open_git_form(PROJECT, true, cx));
+
         self.overlay("git-branches", |model, window, cx| {
             model.open_git_picker(PROJECT, Kind::Branches, window, cx);
             let branches = ["main", "sidebar"].map(|name| muxy_protocol::GitBranch {
@@ -215,6 +327,11 @@ impl Screens<'_> {
                 Ok(GitReply::Branches(branches.into())),
                 cx,
             );
+        });
+        self.update(|model, _, cx| model.open_git_form(PROJECT, true, cx));
+        self.capture("git");
+        self.overlay("git-base-picker", |model, _, cx| {
+            model.choose_worktree_branch(true, cx);
         });
         self.overlay("git-changes", |model, window, cx| {
             model.open_git_picker(PROJECT, Kind::Changes, window, cx);
@@ -250,8 +367,10 @@ fn render_screens() {
         );
         let (state, tab, panes) = workspace_state();
         let remote = ServerId::new();
-        let (mut boot, _requests, _remotes) =
-            remote_boot(state, vec![servers::entry(remote, "Build server")]);
+        let mut server = servers::entry(remote, "Build server");
+        server.identity_file = Some("/home/dev/.ssh/id_ed25519".into());
+        let (mut boot, requests, _remotes) = remote_boot(state, vec![server]);
+        boot.settings.appearance.agents_panel_visible = false;
         boot.settings.appearance.sidebar_expanded = true;
         boot.settings.appearance.sidebar_remote_servers = true;
         boot.settings.appearance.tips_visible = false;
@@ -263,7 +382,13 @@ fn render_screens() {
                 cx.new(|cx| AppModel::new(boot, window, cx))
             })
             .expect("workspace");
+        let mut test = TestAppContext::single();
+        test.app = Rc::clone(&cx.app);
+        test.background_executor = cx.background_executor.clone();
+        let visual = VisualTestContext::from_window(window.into(), &test);
         let mut screens = Screens {
+            visual,
+            writers: VecDeque::new(),
             cx,
             window,
             folder: &folder,
@@ -283,22 +408,172 @@ fn render_screens() {
         });
         screens.capture("workspace");
         screens.overlays(tab);
-        screens.update(AppModel::toggle_agents_panel);
+        screens.pickers(&requests);
+        screens.update(|model, window, cx| {
+            model.servers.local.activity.loaded = true;
+            model.receive_activity(
+                ServerId::local(),
+                Ok(muxy_protocol::ActivitySnapshot {
+                    agents: vec![muxy_protocol::AgentActivity {
+                        session: SessionId::new(1).expect("session"),
+                        project: PROJECT,
+                        provider: muxy_protocol::AgentProvider::Claude,
+                        state: muxy_protocol::AgentState::Blocked,
+                        title: Some("Review tests".into()),
+                    }],
+                    ..Default::default()
+                }),
+                cx,
+            );
+            model.toggle_agents_panel(window, cx);
+        });
         screens.capture("agents");
         screens.update(AppModel::toggle_agents_panel);
-        for category in Category::ALL {
-            screens.update(|model, window, cx| model.show_settings_category(category, window, cx));
-            screens.capture(&format!("settings-{category:?}").to_lowercase());
-        }
         screens.update(|model, _, cx| {
             model.show_toast(
                 "Settings saved".into(),
                 Some("Your changes have been applied.".into()),
                 cx,
-            )
+            );
         });
         screens.capture("toast");
+        screens.update(|model, _, _| model.notice = None);
+        screens.settings();
         screens.update(|model, _, cx| model.open_onboarding(cx));
+        screens.draw();
+        screens.cx.advance_clock(Duration::from_secs(4));
         screens.capture("onboarding");
+        for writer in screens.writers {
+            writer.join().expect("PNG writer");
+        }
+    }
+}
+
+impl Screens<'_> {
+    fn settings(&mut self) {
+        self.update(|model, _, _| {
+            let folder = model.path.with_file_name("reader");
+            std::fs::create_dir_all(&folder).expect("extension directory");
+            let manifest = serde_json::json!({
+                "name": "reader", "version": "1.0.0", "muxy": {
+                    "settings": [
+                        {"key": "wrap", "title": "Wrap long lines", "type": "bool", "defaultValue": true},
+                        {"key": "size", "title": "Text size", "type": "number", "defaultValue": 14}
+                    ]
+                }
+            });
+            std::fs::write(folder.join("package.json"), manifest.to_string()).expect("manifest");
+            model.extensions
+                .registry
+                .load_unpacked(&folder)
+                .expect("reader extension");
+            model.extensions
+                .registry
+                .set_enabled("reader", true)
+                .expect("enable reader");
+            model.extension_log("reader", "Reader ready".into());
+        });
+        for category in Category::ALL {
+            self.update(|model, window, cx| model.show_settings_category(category, window, cx));
+            if category == Category::LocalServer {
+                self.update(|model, _, cx| {
+                    model.receive_server_settings(
+                        Ok(muxy_protocol::ServerSettingsDoc {
+                            default_shell: None,
+                            history_budget_bytes: 1024 * 1024,
+                            shell_integration: true,
+                            resume_programs: Some(true),
+                            resume_allowlist: Some(vec!["claude".into()]),
+                        }),
+                        cx,
+                    );
+                });
+            }
+            if category == Category::Clients {
+                self.update(|model, _, cx| {
+                    model.receive_remote_access(
+                        Ok(muxy_protocol::RemoteAccessState {
+                            revision: 1,
+                            settings: muxy_protocol::RemoteAccessSettings {
+                                enabled: true,
+                                port: 7419,
+                            },
+                            status: muxy_protocol::ListenerStatus::Listening,
+                            pairing_expires_at: None,
+                            devices: vec![],
+                            push_notifications: true,
+                            push_kept_until: None,
+                        }),
+                        cx,
+                    );
+                });
+            }
+            self.capture(&format!("settings-{category:?}").to_lowercase());
+            if category == Category::Extensions {
+                self.update(|model, _, cx| model.show_reader_fixture(cx));
+                self.draw();
+                preferences::click_preference(&mut self.visual, "extension-section-link-settings");
+                self.capture("extension-settings");
+            }
+        }
+        self.settings_pickers();
+    }
+
+    fn settings_pickers(&mut self) {
+        for (category, section, selector) in [
+            (Category::Terminal, "Font", "settings-picker-font-family"),
+            (Category::Terminal, "Cursor", "settings-picker-cursor-style"),
+            (
+                Category::Appearance,
+                "Language",
+                "settings-picker-app-language",
+            ),
+            (Category::Appearance, "Themes", "settings-picker-dark-theme"),
+            (
+                Category::Appearance,
+                "Interface",
+                "settings-picker-extension-sidebar",
+            ),
+            (
+                Category::QuickTerminal,
+                "Appearance",
+                "settings-picker-quick-dark-theme",
+            ),
+            (Category::Ai, "Commit", "settings-picker-ai-commit-provider"),
+            (
+                Category::Ai,
+                "Prompt Enhancer",
+                "settings-picker-prompt-provider",
+            ),
+            (Category::General, "Files", "settings-picker-file-opener"),
+        ] {
+            self.update(|model, window, cx| {
+                let settings = model.settings_tab.as_ref().expect("settings");
+                settings.view.update(cx, |view, cx| {
+                    view.select_category(category, Some(section), window, cx);
+                });
+            });
+            self.draw();
+            if selector == "settings-picker-extension-sidebar" {
+                preferences::click_preference(&mut self.visual, "settings-search");
+                self.visual.simulate_input("active sidebar");
+                self.draw();
+            }
+            if category == Category::General {
+                preferences::click_preference(&mut self.visual, "settings-add-file-rule");
+                self.draw();
+            }
+            preferences::click_preference(&mut self.visual, selector);
+            self.capture(selector);
+            self.update(|model, window, cx| {
+                assert!(model.settings_picker_open(), "missing {selector}");
+                model
+                    .settings_tab
+                    .as_ref()
+                    .expect("settings")
+                    .root
+                    .update(cx, |root, cx| root.dismiss_overlay(window, cx));
+            });
+        }
     }
 }
