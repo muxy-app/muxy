@@ -12,7 +12,7 @@ use gpui::{
     canvas, div, point, px, relative,
 };
 use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, TabGroup, TabId};
-use muxy_ui::drag::{Pointer, track_drag};
+use muxy_ui::drag::{Pointer, drag_tracker, track_drag};
 use muxy_ui::tr;
 
 use super::terminal::pane::PaneEvent;
@@ -112,10 +112,7 @@ pub(crate) fn render(
             .size_full()
             .child(content)
             .child(resize_tracker(model, cx))
-            .child(super::tab_strip::drag::track_pointer(
-                model.tab_drag.cells.clone(),
-                cx,
-            ))
+            .child(drag_tracker(cx.processor(AppModel::tab_pointer)))
             .into_any_element(),
     )
 }
