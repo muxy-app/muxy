@@ -34,21 +34,30 @@ impl<'a> Registry<'a> {
     }
 
     pub fn register_dynamic(&mut self, key: &str, action: impl Action, context: Option<&str>) {
-        let Ok(context) = context
+        use std::io::Write;
+
+        let binding = context
             .map(gpui::KeyBindingContextPredicate::parse)
             .transpose()
-        else {
-            return;
-        };
-        if let Ok(binding) = KeyBinding::load(
-            key,
-            Box::new(action),
-            context.map(Into::into),
-            false,
-            None,
-            self.cx,
-        ) {
-            self.bindings.push(binding);
+            .and_then(|predicate| {
+                KeyBinding::load(
+                    key,
+                    Box::new(action),
+                    predicate.map(Into::into),
+                    false,
+                    None,
+                    self.cx,
+                )
+                .map_err(Into::into)
+            });
+        match binding {
+            Ok(binding) => self.bindings.push(binding),
+            Err(error) => {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "muxy: could not bind {key:?} in {context:?}: {error}"
+                );
+            }
         }
     }
 
@@ -79,4 +88,28 @@ pub fn tooltip_text(name: impl Into<SharedString>, action: &dyn Action, cx: &App
         Some(key) => with_key(&name, &key),
         None => name,
     }
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn built_in_shortcuts_load(cx: &mut gpui::TestAppContext) {
+    use muxy_core::shortcuts::{ALL, Defaults};
+
+    cx.update(|cx| {
+        let mut registry = Registry::new(&Defaults, cx);
+        for shortcut in ALL {
+            for &context in shortcut.contexts {
+                for key in Defaults.keys(shortcut.id, context) {
+                    let before = registry.bindings.len();
+                    registry.register_dynamic(&key, gpui::NoAction, context);
+                    assert_eq!(
+                        registry.bindings.len(),
+                        before + 1,
+                        "{} {key} {context:?}",
+                        shortcut.id
+                    );
+                }
+            }
+        }
+    });
 }
