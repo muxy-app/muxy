@@ -724,6 +724,7 @@ fn kitty_images_larger_than_a_screen_are_scaled_to_fit_it() -> Result {
     assert!(image.rgba.len() <= muxy_terminal::MAX_GRAPHICS_BYTES);
     assert!(image.width < width && image.height < height);
     assert_eq!(image.width * 3, image.height * 4);
+    assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
     let (pixels, _) = image.rgba.as_chunks::<4>();
     assert!(pixels.iter().all(|&pixel| pixel == [10, 20, 30, 255]));
     let placement = &graphics.placements[0];

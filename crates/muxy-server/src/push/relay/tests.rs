@@ -38,11 +38,14 @@ fn reply(head: &str, body: &str) -> String {
     )
 }
 
+fn loopback() -> (TcpListener, HttpRelay) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind relay listener");
+    let address = listener.local_addr().expect("read relay address");
+    (listener, HttpRelay::new(Some(format!("http://{address}"))))
+}
+
 fn serve(reply: String) -> (HttpRelay, mpsc::Receiver<Received>) {
-    let Ok(listener) = TcpListener::bind("127.0.0.1:0") else {
-        panic!("no loopback port");
-    };
-    let port = listener.local_addr().map_or(0, |address| address.port());
+    let (listener, relay) = loopback();
     let (sender, received) = mpsc::channel();
     thread::spawn(move || {
         let Ok((stream, _)) = listener.accept() else {
@@ -76,10 +79,7 @@ fn serve(reply: String) -> (HttpRelay, mpsc::Receiver<Received>) {
         let mut stream = reader.into_inner();
         let _ = stream.write_all(reply.as_bytes());
     });
-    (
-        HttpRelay::new(Some(format!("http://127.0.0.1:{port}"))),
-        received,
-    )
+    (relay, received)
 }
 
 fn received(receiver: &mpsc::Receiver<Received>) -> Received {
@@ -234,12 +234,8 @@ fn a_success_without_usable_credentials_is_retried_later() {
 
 #[test]
 fn no_answer_is_unavailable_and_a_missing_relay_sends_nothing() {
-    let Ok(listener) = TcpListener::bind("127.0.0.1:0") else {
-        panic!("no loopback port");
-    };
-    let port = listener.local_addr().map_or(0, |address| address.port());
+    let (listener, relay) = loopback();
     drop(listener);
-    let relay = HttpRelay::new(Some(format!("http://127.0.0.1:{port}")));
     assert_eq!(
         relay.delete(&credentials()),
         Err(RelayError::Unavailable(None))

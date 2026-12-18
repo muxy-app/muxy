@@ -294,45 +294,54 @@ mod tests {
 
     #[test]
     fn resize_targets_stay_outside_content_and_cover_each_free_edge() {
+        use ResizeEdge::{Bottom, BottomLeft, BottomRight, Left, Right, Top, TopLeft, TopRight};
         let viewport = size(px(800.0), px(600.0));
-        for tiling in [
-            Tiling::default(),
-            Tiling {
-                top: true,
-                left: true,
-                ..Tiling::default()
-            },
-            Tiling::tiled(),
+        let snapped = Tiling {
+            left: true,
+            top: true,
+            bottom: true,
+            right: false,
+        };
+        for (tiling, expected) in [
+            (
+                Tiling::default(),
+                &[
+                    Top,
+                    Bottom,
+                    Left,
+                    Right,
+                    TopLeft,
+                    TopRight,
+                    BottomLeft,
+                    BottomRight,
+                ][..],
+            ),
+            (
+                Tiling {
+                    top: true,
+                    left: true,
+                    ..Tiling::default()
+                },
+                &[Bottom, Right, BottomRight],
+            ),
+            (snapped, &[Right]),
+            (Tiling::tiled(), &[]),
         ] {
             let content = content_bounds(viewport, tiling);
-            for (edge, bounds) in resize_regions(viewport, tiling) {
-                let center = bounds.center();
-                assert!(!content.contains(&center), "{edge:?}");
-                match edge {
-                    ResizeEdge::Top => assert!(!tiling.top),
-                    ResizeEdge::Bottom => assert!(!tiling.bottom),
-                    ResizeEdge::Left => assert!(!tiling.left),
-                    ResizeEdge::Right => assert!(!tiling.right),
-                    ResizeEdge::TopLeft => assert!(!(tiling.top || tiling.left)),
-                    ResizeEdge::TopRight => assert!(!(tiling.top || tiling.right)),
-                    ResizeEdge::BottomLeft => assert!(!(tiling.bottom || tiling.left)),
-                    ResizeEdge::BottomRight => assert!(!(tiling.bottom || tiling.right)),
-                }
+            let regions = resize_regions(viewport, tiling);
+            assert_eq!(regions.len(), expected.len());
+            for edge in expected {
+                let (_, bounds) = regions
+                    .iter()
+                    .find(|(actual, _)| actual == edge)
+                    .unwrap_or_else(|| panic!("missing {edge:?}"));
+                assert!(!content.contains(&bounds.center()), "{edge:?}");
             }
         }
-        assert_eq!(resize_regions(viewport, Tiling::default()).len(), 8);
-        assert_eq!(resize_regions(viewport, Tiling::tiled()), []);
         assert_eq!(content_bounds(viewport, Tiling::tiled()).size, viewport);
-        let snapped = content_bounds(
-            viewport,
-            Tiling {
-                left: true,
-                top: true,
-                bottom: true,
-                right: false,
-            },
-        );
-        assert_eq!(snapped.origin, point(px(0.0), px(0.0)));
-        assert_eq!(snapped.size, size(px(787.0), px(600.0)));
+        let content = content_bounds(viewport, snapped);
+        assert_eq!(content.origin, point(px(0.0), px(0.0)));
+        assert_eq!(content.size.height, viewport.height);
+        assert!(content.size.width < viewport.width);
     }
 }

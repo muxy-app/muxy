@@ -303,7 +303,7 @@ fn attachments_that_share_images_get_them_whole_and_others_get_them_fitted() -> 
     }));
 
     fixture.owner.detach(AttachmentId(2));
-    assert_eq!(fixture.owner.full_graphics.images, []);
+    assert_eq!(fixture.owner.full_graphics.images.len(), 0);
     let relisted = fixture.owner.terminal.full_graphics()?;
     assert_ne!(
         relisted.images[0].rgba.as_ptr(),

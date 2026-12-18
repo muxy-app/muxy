@@ -105,7 +105,14 @@ fn stdin_is_written_while_output_is_read() {
     )
     .unwrap();
     assert!(output.status.success());
-    assert_eq!(output.stdout.bytes, input);
+    assert_eq!(output.stdout.bytes.len(), input.len());
+    let mismatch = output
+        .stdout
+        .bytes
+        .iter()
+        .zip(&input)
+        .position(|(actual, expected)| actual != expected);
+    assert_eq!(mismatch, None);
 }
 
 #[test]
