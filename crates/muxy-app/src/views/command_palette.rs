@@ -11,7 +11,7 @@ pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<App
 
 pub(crate) struct Palette {
     _events: gpui::Subscription,
-    pub(crate) palette: Entity<CommandPalette<Handler>>,
+    pub(crate) picker: Entity<CommandPalette<Handler>>,
     pub(crate) dark: bool,
 }
 
@@ -66,8 +66,8 @@ impl AppModel {
         if self.dialogs.is_open() {
             return;
         }
-        if let Some(Overlay::Commands(Palette { palette, .. })) = &self.overlay
-            && !palette.read(cx).is_page(super::theme_picker::PAGE_ID)
+        if let Some(Overlay::Commands(Palette { picker, .. })) = &self.overlay
+            && !picker.read(cx).is_page(super::theme_picker::PAGE_ID)
         {
             self.dismiss_overlay(cx);
             return;
@@ -85,8 +85,8 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Overlay::Commands(Palette { palette, .. })) = &self.overlay
-            && palette.read(cx).is_page(page)
+        if let Some(Overlay::Commands(Palette { picker, .. })) = &self.overlay
+            && picker.read(cx).is_page(page)
         {
             self.dismiss_overlay(cx);
             return;
@@ -149,7 +149,7 @@ impl AppModel {
         self.open_overlay(
             Overlay::Commands(Palette {
                 _events: events,
-                palette,
+                picker: palette,
                 dark,
             }),
             cx,

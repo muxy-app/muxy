@@ -343,14 +343,11 @@ impl AppModel {
                 picker.set_appearance(self.theme.clone(), self.metrics, cx);
             });
         }
-        if let Some(Overlay::Commands(crate::views::command_palette::Palette {
-            palette,
-            dark,
-            ..
-        })) = &self.overlay
-        {
-            let active = self.themes.active_name(self.appearance.theme(*dark), *dark);
-            palette.update(cx, |palette, cx| {
+        if let Some(Overlay::Commands(open)) = &self.overlay {
+            let active = self
+                .themes
+                .active_name(self.appearance.theme(open.dark), open.dark);
+            open.picker.update(cx, |palette, cx| {
                 palette.set_appearance(self.theme.clone(), self.metrics, cx);
                 if palette.is_page(crate::views::theme_picker::PAGE_ID) {
                     palette.set_current(&active, cx);

@@ -76,7 +76,7 @@ fn replaced_file_picker_cannot_confirm_the_next_request(cx: &mut TestAppContext)
     });
     assert_eq!(chooser(&model, cx), current);
     model.read_with(cx, |model, _| {
-        assert_eq!(first_project(&model.state).tabs.len(), 1)
+        assert_eq!(first_project(&model.state).tabs.len(), 1);
     });
 }
 

@@ -118,7 +118,7 @@ impl Overlay {
             Self::Webview => &super::webview::modal::WebviewModal,
             Self::Popover => &super::webview::popover::ExtensionPopover,
             Self::Native(modal) => modal,
-            Self::Commands(palette) => &palette.palette,
+            Self::Commands(palette) => &palette.picker,
             Self::FileOpener(chooser) => &chooser.picker,
             Self::Git(picker) => picker,
             Self::GitForm(form) => form.as_ref(),

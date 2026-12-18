@@ -168,8 +168,8 @@ fn the_switch_project_shortcut_opens_and_closes_its_palette_page(cx: &mut TestAp
     let (view, cx) = launch(boot, cx);
     let key = ShortcutId::SwitchProject.definition().keys[0];
     let page = |model: &AppModel, cx: &gpui::App| match &model.overlay {
-        Some(Overlay::Commands(Palette { palette, .. })) => {
-            Some(palette.read(cx).is_page(ShortcutId::SwitchProject.name()))
+        Some(Overlay::Commands(Palette { picker, .. })) => {
+            Some(picker.read(cx).is_page(ShortcutId::SwitchProject.name()))
         }
         _ => None,
     };
