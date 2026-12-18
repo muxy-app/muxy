@@ -1,11 +1,11 @@
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
+use gpui::{AppContext, Context, Entity, Focusable};
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
     PickerStatus,
 };
 use muxy_ui::tr;
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::extensions::authoring::{AgentTask, clone_name};
 use crate::model::AppModel;
 
@@ -15,18 +15,6 @@ pub(crate) struct ExtensionAgentPicker {
     pub(crate) task: AgentTask,
     pub(crate) picker: Entity<Picker>,
     pub(crate) attempt: u64,
-}
-
-impl OverlayView for ExtensionAgentPicker {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.picker.clone().into_any_element()
-    }
 }
 
 pub(crate) fn placeholder(task: &AgentTask) -> gpui::SharedString {

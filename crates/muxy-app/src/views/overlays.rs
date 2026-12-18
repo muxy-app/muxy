@@ -1,6 +1,6 @@
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Styled, Window, div,
+    ParentElement, Pixels, Point, Render, Styled, Window, div,
 };
 use muxy_ui::popover::PopoverAnchor;
 
@@ -70,6 +70,18 @@ pub(crate) trait OverlayView {
     fn on_close(&self, _model: &mut AppModel, _cx: &mut Context<AppModel>) {}
 }
 
+impl<V: Render + 'static> OverlayView for Entity<V> {
+    fn render(
+        &self,
+        _: Option<Mark>,
+        _: &AppModel,
+        _: &Window,
+        _: &mut Context<AppModel>,
+    ) -> AnyElement {
+        self.clone().into_any_element()
+    }
+}
+
 pub(crate) enum Placement {
     Above(PopoverAnchor),
     Below(PopoverAnchor),
@@ -101,15 +113,15 @@ impl Overlay {
             Self::Webview => &super::webview::modal::WebviewModal,
             Self::Popover => &super::webview::popover::ExtensionPopover,
             Self::Native(modal) => modal,
-            Self::Commands(palette) => palette,
-            Self::FileOpener(chooser) => chooser.as_ref(),
+            Self::Commands(palette) => &palette.palette,
+            Self::FileOpener(chooser) => &chooser.picker,
             Self::Git(picker) => picker,
             Self::GitForm(form) => form.as_ref(),
             Self::AiProvider(menu) => menu,
             Self::PullRequest(popover) => popover,
-            Self::Sessions(picker) => picker,
-            Self::Worktrees(picker) => picker,
-            Self::Layouts(picker) => picker,
+            Self::Sessions(picker) => &picker.picker,
+            Self::Worktrees(picker) => &picker.picker,
+            Self::Layouts(picker) => &picker.picker,
             Self::Menu(menu) => menu,
             Self::ProjectEditor(editor) => editor,
             Self::ProjectIcons(icons) => icons,
@@ -123,7 +135,7 @@ impl Overlay {
             Self::Password(prompt) => prompt.as_ref(),
             Self::Proxy(form) => form.as_ref(),
             Self::Onboarding => &super::onboarding::OnboardingModal,
-            Self::ExtensionAgent(picker) => picker,
+            Self::ExtensionAgent(picker) => &picker.picker,
         }
     }
 

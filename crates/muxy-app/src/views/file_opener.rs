@@ -1,9 +1,9 @@
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
+use gpui::{AppContext, Context, Entity, Focusable};
 use muxy_app_core::opener::{FileHandler, FileRule, OpenRequest, file_pattern, matches_pattern};
 use muxy_ui::picker::{Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow};
 use muxy_ui::tr;
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::model::{AppModel, preferences::Change};
 
 pub(crate) struct FileChooser {
@@ -13,18 +13,6 @@ pub(crate) struct FileChooser {
     handlers: Vec<FileHandler>,
     pattern: String,
     remember: bool,
-}
-
-impl OverlayView for FileChooser {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.picker.clone().into_any_element()
-    }
 }
 
 impl AppModel {

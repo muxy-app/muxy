@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
+use gpui::{AppContext, Context, Entity, Focusable, Window};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::model::AppModel;
 
 pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppModel>)>;
@@ -12,18 +12,6 @@ pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<App
 pub(crate) struct Palette {
     pub(crate) palette: Entity<CommandPalette<Handler>>,
     pub(crate) dark: bool,
-}
-
-impl OverlayView for Palette {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.palette.clone().into_any_element()
-    }
 }
 
 pub(crate) fn with_shortcut(

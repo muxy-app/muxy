@@ -1,10 +1,10 @@
 mod targets;
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::model::{AppModel, PendingRemote, RemoteIntent};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, Render, Subscription,
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
+    Subscription,
 };
 use muxy_app_core::extension_link::ExtensionLink;
 use muxy_app_core::session_link::SessionLink;
@@ -57,18 +57,6 @@ pub(crate) enum PickerEvent {
         directory: String,
     },
     Dismiss,
-}
-
-impl OverlayView for Entity<ProjectPicker> {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &gpui::Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.clone().into_any_element()
-    }
 }
 
 pub(crate) struct ProjectPicker {
