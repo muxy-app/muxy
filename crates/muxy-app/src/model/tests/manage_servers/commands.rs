@@ -40,7 +40,7 @@ fn custom_probes_and_installation_use_the_same_target_without_app_credentials(
             Ok(String::new())
         });
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let form = ServerFields {
         host: "ignored".into(),
         user: "ignored".into(),
@@ -121,7 +121,7 @@ fn a_saved_plain_ssh_command_connects_without_opening_a_tab(cx: &mut TestAppCont
         .expect("destination")
         .with_program("ssh");
     let proxied = direct.clone().with_proxy(proxy);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&server).expect("worker");
     let batch_connection = |expected: &muxy_client::SshTarget| {
         let (generation, request) = worker.try_recv().expect("automatic connection request");
@@ -158,7 +158,7 @@ fn changing_the_proxy_does_not_interrupt_a_remote_stop(cx: &mut TestAppContext) 
     entry.ssh_command = Some("ssh dev@box".into());
     let server = entry.id;
     let (boot, _, remotes) = boot_with(vec![entry]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&server).expect("worker");
     let (generation, Work::ConnectWithSsh(_)) = worker.try_recv().expect("startup connection")
     else {
@@ -202,7 +202,7 @@ fn a_version_probe_reuses_the_ssh_target_that_reached_the_server(cx: &mut TestAp
         runs.send(target.clone()).expect("probe listener");
         Ok("muxy 1.8.4".into())
     });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&server).expect("worker");
     let failed = || {
         Update::ConnectFailed(
@@ -241,7 +241,7 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
     entry.ssh_command = Some("vm ssh one".into());
     let server = entry.id;
     let (boot, _, remotes) = boot_with(vec![entry]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let first = remotes.borrow_mut().remove(&server).expect("worker");
     view.update(cx, |model, cx| {
         connect_local(model, cx);
@@ -290,7 +290,7 @@ fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut T
     let (boot, _, _) = boot_with(vec![]);
     cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings(cx)));
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| model.open_server_form(None, cx));
     click(cx, "settings-toggle-server-custom-command");
     cx.simulate_input("vm ssh 'dev box' --");

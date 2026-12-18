@@ -49,7 +49,7 @@ fn an_updated_remote_switches_servers_only_once_its_terminals_end(cx: &mut TestA
             Ok("/home/dev/.local/bin/muxy\n.muxy/current/muxy\nmuxy 2.1.0\n".into())
         }
     });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&server).expect("worker");
     view.update(cx, |model, cx| {
         connect_local(model, cx);

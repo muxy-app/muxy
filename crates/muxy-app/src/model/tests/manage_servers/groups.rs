@@ -81,7 +81,7 @@ fn a_server_removed_from_the_popover_menu_takes_only_its_projects(cx: &mut TestA
         grouped(devbox, "devbox", None),
     ]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     let (service, tools) = (ProjectId::new(), ProjectId::new());
     view.update(cx, |model, cx| {
@@ -117,7 +117,7 @@ fn the_ungrouped_heading_removes_only_ungrouped_servers(cx: &mut TestAppContext)
         grouped(other, "other", None),
     ]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, |model, cx| {
         connect_local(model, cx);
@@ -140,11 +140,8 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
         grouped(devbox, "devbox", None),
     ]);
     let path = boot.state_path.with_file_name("settings.toml");
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings(cx));
-    });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings(cx)));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, |model, cx| {
         connect_local(model, cx);
@@ -212,7 +209,7 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
 fn a_rows_edit_button_opens_its_form(cx: &mut TestAppContext) {
     let devbox = ServerId::new();
     let (boot, _, _) = boot_with(vec![grouped(devbox, "devbox", None)]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, connect_local);
     press(cx, "remote-servers-section".into());
@@ -235,11 +232,8 @@ fn connecting_several_servers_asks_only_for_the_first_missing_password(cx: &mut 
         entry(open, "open"),
         asking(second, "second"),
     ]);
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings(cx));
-    });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings(cx)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);
         model.reconnect_remote_servers(&[first, open, second], cx);

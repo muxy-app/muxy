@@ -53,8 +53,7 @@ fn servers_tab(
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
     let (boot, requests, _) = remote_boot(AppState::bootstrap().expect("state"), Vec::new());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
     work(&requests);
     cx.update(|window, cx| {
@@ -485,8 +484,7 @@ fn window_without_tab(
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
     let (boot, requests, _) = remote_boot(AppState::bootstrap().expect("state"), Vec::new());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
     work(&requests);
     (view, cx, requests)

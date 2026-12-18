@@ -15,8 +15,7 @@ pub(super) fn tab_window(
 ) -> (Entity<AppModel>, &mut VisualTestContext, PathBuf, Remotes) {
     let (boot, _, remotes) = boot_with(servers);
     let path = boot.state_path.with_file_name("settings.toml");
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1200.0), px(1600.0)));
     view.update(cx, connect_local);
     (view, cx, path, remotes)

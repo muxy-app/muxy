@@ -7,7 +7,7 @@ fn a_changed_known_host_key_is_not_offered_for_trust(cx: &mut TestAppContext) {
     boot.workers = boot
         .workers
         .with_probe(|_| Err("The SSH host key for box changed".into()));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);
         model.test_remote_server(None, &form("", "box"), cx);
