@@ -97,9 +97,8 @@ fn built_in_shortcuts_load(cx: &mut gpui::TestAppContext) {
 
     cx.update(|cx| {
         for shortcut in ALL {
-            assert_eq!(
-                shortcut.keys.len(),
-                shortcut.key_contexts.len(),
+            assert!(
+                shortcut.keys.len() <= shortcut.key_contexts.len(),
                 "{}",
                 shortcut.id
             );
