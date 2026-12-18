@@ -65,3 +65,4 @@ workspace = true
 gpui_platform = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
 muxy-core = { path = "../muxy-core", features = ["test-support"] }
+tempfile = "3"

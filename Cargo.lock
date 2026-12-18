@@ -4836,6 +4836,7 @@ dependencies = [
  "raw-window-handle",
  "roxmltree 0.20.0",
  "serde_json",
+ "tempfile",
  "unicode-segmentation",
  "windows 0.62.2",
  "windows-core 0.62.2",
