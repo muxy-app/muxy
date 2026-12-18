@@ -14,7 +14,7 @@ pub(super) fn browse_languages(pane: &SettingsView, cx: &mut Context<SettingsVie
     .into_any_element()
 }
 
-pub(super) fn sidebar(snapshot: &Snapshot) -> (String, Option<SharedString>) {
+pub(super) fn sidebar(snapshot: &Snapshot) -> (SharedString, Option<SharedString>) {
     let selected = &snapshot.settings.appearance.extension_sidebar;
     let unavailable =
         !selected.is_empty() && !snapshot.sidebars.iter().any(|(id, _)| id == selected);
@@ -31,7 +31,7 @@ pub(super) fn sidebar(snapshot: &Snapshot) -> (String, Option<SharedString>) {
     } else {
         None
     };
-    (sidebar_label(snapshot, selected), note)
+    (sidebar_label(snapshot, selected).into(), note)
 }
 
 pub(super) fn sidebar_label(snapshot: &Snapshot, selected: &str) -> String {
@@ -54,14 +54,14 @@ pub(super) fn sidebar_label(snapshot: &Snapshot, selected: &str) -> String {
         )
 }
 
-pub(super) fn language(snapshot: &Snapshot) -> (String, Option<SharedString>) {
+pub(super) fn language(snapshot: &Snapshot) -> (SharedString, Option<SharedString>) {
     let selected = &snapshot.settings.appearance.language;
     let unavailable =
         !selected.is_empty() && !snapshot.languages.iter().any(|(id, _)| id == selected);
     let note = unavailable.then(|| {
         tr!("The selected language extension is unavailable, so Muxy is temporarily using English.")
     });
-    (language_label(snapshot, selected), note)
+    (language_label(snapshot, selected).into(), note)
 }
 
 pub(super) fn language_label(snapshot: &Snapshot, selected: &str) -> String {

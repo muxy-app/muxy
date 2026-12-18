@@ -15,15 +15,10 @@ pub(super) fn provider_id(action: Action) -> &'static str {
     }
 }
 
-pub(crate) fn prompt_action(id: &str) -> Option<Action> {
-    match id {
-        "ai-commit-prompt" => Some(Action::Commit),
-        "ai-create-pr-prompt" => Some(Action::CreatePullRequest),
-        _ => None,
-    }
-}
-
-pub(super) fn provider_label(snapshot: &Snapshot, key: &str) -> (String, Option<SharedString>) {
+pub(super) fn provider_label(
+    snapshot: &Snapshot,
+    key: &str,
+) -> (SharedString, Option<SharedString>) {
     let installed = |id: &str| snapshot.ai_installed.contains(&id);
     let label: SharedString = match snapshot
         .settings
@@ -47,7 +42,7 @@ pub(super) fn provider_label(snapshot: &Snapshot, key: &str) -> (String, Option<
                 |provider| tr!("Auto · %@", provider.name),
             ),
     };
-    (label.to_string(), None)
+    (label, None)
 }
 
 pub(super) fn prompt(

@@ -31,7 +31,7 @@ pub(crate) enum SettingsOverlay {
         source: PickerRequest,
         _events: Subscription,
     },
-    Providers {
+    FieldPicker {
         picker: Entity<Picker>,
         source: PickerRequest,
         _events: Subscription,
@@ -43,7 +43,7 @@ impl SettingsOverlay {
         match self {
             Self::Themes { source, .. }
             | Self::Fonts { source, .. }
-            | Self::Providers { source, .. } => source,
+            | Self::FieldPicker { source, .. } => source,
         }
     }
 }
@@ -58,10 +58,10 @@ pub(crate) struct SettingsTab {
     _subscriptions: Vec<Subscription>,
 }
 
-fn field_choices(
-    choices: impl Iterator<Item = (String, String)>,
+fn field_choices<L: Into<SharedString>>(
+    choices: impl Iterator<Item = (impl Into<SharedString>, L)>,
     current: &str,
-    unavailable_label: impl FnOnce() -> String,
+    unavailable_label: impl FnOnce() -> L,
 ) -> Vec<PickerRow> {
     let mut rows: Vec<_> = choices
         .map(|(id, label)| {
@@ -122,7 +122,7 @@ impl SettingsTab {
                     SettingsOverlay::Fonts { picker, .. } => {
                         picker.update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
                     }
-                    SettingsOverlay::Providers { .. } => (),
+                    SettingsOverlay::FieldPicker { .. } => (),
                 }
             }
             cx.notify();
@@ -171,7 +171,7 @@ impl SettingsTab {
             Some(SettingsOverlay::Fonts { picker, .. }) => {
                 picker.focus_handle(cx).focus(window, cx);
             }
-            Some(SettingsOverlay::Providers { picker, .. }) => {
+            Some(SettingsOverlay::FieldPicker { picker, .. }) => {
                 picker.focus_handle(cx).focus(window, cx);
             }
             None => {
@@ -332,7 +332,7 @@ impl SettingsTab {
                 },
             );
         picker.focus_handle(cx).focus(window, cx);
-        self.overlay = Some(SettingsOverlay::Providers {
+        self.overlay = Some(SettingsOverlay::FieldPicker {
             _events: events,
             picker,
             source: request,
@@ -486,32 +486,22 @@ impl SettingsTab {
             .ai
             .providers
             .get(key)
-            .map_or_default(|id| id.trim().to_owned());
+            .map_or("", |id| id.trim());
         let picker_id = if action.is_some() {
             "ai-provider"
         } else {
             "prompt-provider"
         };
-        let mut auto = PickerRow::new("", tr!("Auto"));
-        auto.current = current.is_empty();
-        let mut rows: Vec<_> = std::iter::once(auto)
-            .chain(crate::ai::PROVIDERS.iter().map(|provider| {
+        let choices =
+            std::iter::once(("", tr!("Auto"))).chain(crate::ai::PROVIDERS.iter().map(|provider| {
                 let title = if installed.contains(&provider.id) {
                     SharedString::from(provider.name)
                 } else {
                     tr!("%@ · Not installed", provider.name)
                 };
-                let mut row = PickerRow::new(provider.id, title);
-                row.current = provider.id == current;
-                row
-            }))
-            .collect();
-        if !current.is_empty() && crate::ai::provider(&current).is_none() {
-            let mut row = PickerRow::new(current.clone(), tr!("%@ · Unsupported", &current));
-            row.current = true;
-            row.disabled = true;
-            rows.push(row);
-        }
+                (provider.id, title)
+            }));
+        let rows = field_choices(choices, current, || tr!("%@ · Unsupported", current));
         self.open_field_picker(
             request,
             PickerConfig::popover(picker_id, tr!("Search providers…")),
@@ -686,7 +676,7 @@ impl SettingsTab {
         let picker = match overlay {
             SettingsOverlay::Themes { picker, .. } => picker.clone().into_any_element(),
             SettingsOverlay::Fonts { picker, .. } => picker.clone().into_any_element(),
-            SettingsOverlay::Providers { picker, .. } => picker.clone().into_any_element(),
+            SettingsOverlay::FieldPicker { picker, .. } => picker.clone().into_any_element(),
         };
         let picker = pickers::dropdown(picker, overlay.source().clone(), cx);
         Self::actions(cx)

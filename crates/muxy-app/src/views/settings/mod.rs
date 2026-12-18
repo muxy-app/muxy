@@ -20,7 +20,7 @@ pub(crate) mod tab;
 mod terminal;
 mod terminal_lists;
 
-pub(crate) use ai::prompt_action;
+pub(crate) use fields::prompt_action;
 pub(crate) use fields::terminal_field;
 pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
@@ -431,7 +431,7 @@ impl SettingsView {
             .and_then(|server| server.resume_allowlist.as_ref())
             .map_or_else(String::new, |programs| programs.join(", "));
         for (id, value) in fields::inputs()
-            .map(|field| (field.setting.id, field.value(&self.snapshot)))
+            .map(|(field, _)| (field.setting.id, field.value(&self.snapshot)))
             .chain([("resume-allowlist", resume)])
             .chain(terminal::palette_values(&self.snapshot.terminal))
         {
@@ -826,7 +826,7 @@ fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
     .chain(terminal::PALETTE)
     .chain(terminal_lists::EDITOR_FIELDS)
     .map(|id| (id, false))
-    .chain(fields::inputs().map(|field| (field.setting.id, field.multiline())))
+    .chain(fields::inputs().map(|(field, multiline)| (field.setting.id, multiline)))
 }
 
 fn palette_index(id: &str) -> Option<&str> {

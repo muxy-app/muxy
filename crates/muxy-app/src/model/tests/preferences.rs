@@ -1293,7 +1293,7 @@ fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestA
     settings.simulate_input("codex");
     settings.run_until_parked();
     model.read_with(settings, |model, cx| {
-        let Some(crate::views::settings::tab::SettingsOverlay::Providers { picker, .. }) = &model
+        let Some(crate::views::settings::tab::SettingsOverlay::FieldPicker { picker, .. }) = &model
             .settings_tab
             .as_ref()
             .expect("tab")

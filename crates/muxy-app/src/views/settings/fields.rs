@@ -34,7 +34,7 @@ enum Control {
         write: fn(&str) -> Option<Change>,
     },
     Picker(PickerKind, fn(&Snapshot) -> &str),
-    Prompt(fn() -> &'static str),
+    Prompt(Option<Action>),
     Text(fn(&Snapshot) -> String),
     Number(fn(&Snapshot) -> f32, (f32, f32), f32),
     Scale(fn(&Snapshot) -> f32, (f32, f32), f32, Key, Commit),
@@ -47,7 +47,10 @@ enum Control {
     Custom(fn(&SettingsView, &Setting, &mut Context<SettingsView>) -> AnyElement),
     FileRules,
     Registrations,
-    DescribedPicker(PickerKind, fn(&Snapshot) -> (String, Option<SharedString>)),
+    DescribedPicker(
+        PickerKind,
+        fn(&Snapshot) -> (SharedString, Option<SharedString>),
+    ),
 }
 
 use Control::{
@@ -161,7 +164,7 @@ fields! {
                     |s| ai::provider_label(s, Action::Commit.key()));
             "ai-commit-prompt", tr_key!("Commit prompt"),
                 tr_key!("AI drafts only the commit message. Muxy commits, and pushes when you choose to. An empty prompt uses the default. Do not include secrets.")
-                => Prompt(|| Action::Commit.default_prompt());
+                => Prompt(Some(Action::Commit));
         }
         tr_key!("Create Pull Request") => {
             "ai-create-pr-provider", tr_key!("Pull request provider"),
@@ -170,7 +173,7 @@ fields! {
                     |s| ai::provider_label(s, Action::CreatePullRequest.key()));
             "ai-create-pr-prompt", tr_key!("Pull request prompt"),
                 tr_key!("AI drafts the title, summary, branch name, and target branch. You review them before Muxy commits, pushes, and opens the pull request. An empty prompt uses the default.")
-                => Prompt(|| Action::CreatePullRequest.default_prompt());
+                => Prompt(Some(Action::CreatePullRequest));
         }
         tr_key!("Prompt Enhancer") => {
             "prompt-provider", tr_key!("Prompt provider"),
@@ -182,7 +185,7 @@ fields! {
                 => Text(|s| s.settings.ai.prompts.get(crate::prompt::PROMPT_MODEL).cloned().unwrap_or_default());
             "prompt-instructions", tr_key!("Prompt instructions"),
                 tr_key!("Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets.")
-                => Prompt(|| crate::prompt::DEFAULT_INSTRUCTIONS);
+                => Prompt(None);
         }
     }
     Composer {
@@ -231,11 +234,11 @@ fields! {
             "quick-light-theme", tr_key!("Light theme"),
                 tr_key!("Colors for Quick Terminal when macOS uses light appearance. Same as App follows the app's light theme.")
                 => DescribedPicker(PickerKind::QuickTheme(false),
-                    |s| (quick_terminal::theme_label(&s.settings.quick_terminal, false).to_string(), None));
+                    |s| (quick_terminal::theme_label(&s.settings.quick_terminal, false), None));
             "quick-dark-theme", tr_key!("Dark theme"),
                 tr_key!("Colors for Quick Terminal when macOS uses dark appearance. Same as App follows the app's dark theme.")
                 => DescribedPicker(PickerKind::QuickTheme(true),
-                    |s| (quick_terminal::theme_label(&s.settings.quick_terminal, true).to_string(), None));
+                    |s| (quick_terminal::theme_label(&s.settings.quick_terminal, true), None));
             "quick-transparency", tr_key!("Terminal transparency"),
                 tr_key!("Transparency of the terminal background.")
                 => Scale(|s| f32::from(s.settings.quick_terminal.transparency),
@@ -633,14 +636,28 @@ fields! {
 
 pub(crate) fn terminal_field(id: &str) -> bool {
     id.starts_with("palette-")
-        || inputs()
-            .any(|field| field.setting.category == Category::Terminal && field.setting.id == id)
+        || inputs().any(|(field, _)| {
+            field.setting.category == Category::Terminal && field.setting.id == id
+        })
 }
 
-pub(super) fn inputs() -> impl Iterator<Item = &'static Field> {
-    FIELDS
-        .iter()
-        .filter(|field| matches!(field.control, Prompt(_) | Text(_) | Number(..) | Color(_)))
+pub(super) fn inputs() -> impl Iterator<Item = (&'static Field, bool)> {
+    FIELDS.iter().filter_map(|field| match field.control {
+        Prompt(_) => Some((field, true)),
+        Text(_) | Number(..) | Color(_) => Some((field, false)),
+        _ => None,
+    })
+}
+
+pub(crate) fn prompt_action(id: &str) -> Option<Action> {
+    match control(id)? {
+        Prompt(action) => *action,
+        _ => None,
+    }
+}
+
+fn default_prompt(action: Option<Action>) -> &'static str {
+    action.map_or(crate::prompt::DEFAULT_INSTRUCTIONS, Action::default_prompt)
 }
 
 pub(super) fn terminal_pickers() -> impl Iterator<Item = PickerKind> {
@@ -702,14 +719,10 @@ pub(super) fn matching(
 }
 
 impl Field {
-    pub(super) fn multiline(&self) -> bool {
-        matches!(self.control, Prompt(_))
-    }
-
     pub(super) fn value(&self, snapshot: &Snapshot) -> String {
         match self.control {
-            Prompt(default) => {
-                let key = ai::prompt_action(self.setting.id).map_or(self.setting.id, Action::key);
+            Prompt(action) => {
+                let key = action.map_or(self.setting.id, Action::key);
                 snapshot
                     .settings
                     .ai
@@ -717,7 +730,7 @@ impl Field {
                     .get(key)
                     .filter(|prompt| !prompt.trim().is_empty())
                     .cloned()
-                    .unwrap_or_else(|| default().into())
+                    .unwrap_or_else(|| default_prompt(action).into())
             }
             Text(read) => read(snapshot),
             Number(read, ..) if (self.visible)(snapshot) => read(snapshot).to_string(),
@@ -764,9 +777,9 @@ impl Field {
                 )
             }
             Picker(kind, read) => pane.picker(kind, read(snapshot), cx),
-            Prompt(default) => {
+            Prompt(action) => {
                 stacked = true;
-                ai::prompt(pane, id, label, default(), cx)
+                ai::prompt(pane, id, label, default_prompt(action), cx)
             }
             Text(_) => pane.field(id),
             Number(read, range, step) => pane.slider_field(
