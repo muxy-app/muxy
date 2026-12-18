@@ -64,26 +64,10 @@ impl AppModel {
                 })
             }
         });
-        let result = match result {
-            Ok(result) => result,
-            Err(error) => {
-                self.fail(
-                    tr!("Could not open link: %@", error.to_string()).to_string(),
-                    cx,
-                );
-                return;
-            }
-        };
-        then(
-            cx,
-            async move { result.recv().await },
-            move |model, result, cx| {
-                if let Ok(relative) = result {
-                    model.route_terminal_file(request, relative, cx);
-                }
-            },
-        )
-        .detach();
+        self.opener_job(result, cx, move |model, result, cx| match result {
+            Ok(relative) => model.route_terminal_file(request, relative, cx),
+            Err(error) => model.open_link_failed(error.to_string(), cx),
+        });
     }
 
     pub(crate) fn route_terminal_file(
@@ -199,9 +183,11 @@ impl AppModel {
         result: io::Result<async_channel::Receiver<io::Result<()>>>,
         cx: &mut Context<Self>,
     ) {
-        self.on_open_error(result, cx, |model, error, cx| {
-            model.fail(tr!("Could not open link: %@", error).to_string(), cx);
-        });
+        self.on_open_error(result, cx, Self::open_link_failed);
+    }
+
+    fn open_link_failed(&mut self, error: String, cx: &mut Context<Self>) {
+        self.fail(tr!("Could not open link: %@", error).to_string(), cx);
     }
 
     pub(super) fn on_open_error(
@@ -210,18 +196,27 @@ impl AppModel {
         cx: &mut Context<Self>,
         failed: impl FnOnce(&mut Self, String, &mut Context<Self>) + 'static,
     ) {
+        self.opener_job(result, cx, move |model, result, cx| {
+            if let Err(error) = result.flatten() {
+                failed(model, error.to_string(), cx);
+            }
+        });
+    }
+
+    fn opener_job<T: 'static>(
+        &mut self,
+        result: io::Result<async_channel::Receiver<T>>,
+        cx: &mut Context<Self>,
+        apply: impl FnOnce(&mut Self, io::Result<T>, &mut Context<Self>) + 'static,
+    ) {
         match result {
             Ok(receiver) => then(
                 cx,
-                async move { receiver.recv().await.map_err(io::Error::other)? },
-                move |model, result, cx| {
-                    if let Err(error) = result {
-                        failed(model, error.to_string(), cx);
-                    }
-                },
+                async move { receiver.recv().await.map_err(io::Error::other) },
+                apply,
             )
             .detach(),
-            Err(error) => failed(self, error.to_string(), cx),
+            Err(error) => apply(self, Err(error), cx),
         }
     }
 
