@@ -25,7 +25,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
     let reason = view.snapshot.capabilities.reason(Feature::QuickTerminal);
     let mut rows = Vec::new();
     for field in fields::matching(view, Category::QuickTerminal) {
-        let Setting { id, label, .. } = field.setting;
+        let id = field.setting.id;
         if let Some(reason) = &reason {
             let value = match id {
                 "quick-enabled" => {
@@ -53,11 +53,20 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 "quick-blur" => tr!("%lld%%", settings.blur),
                 _ => continue,
             };
-            rows.push(view.row_with_description(
-                id,
-                label,
+            rows.push(field.control_row(
+                view,
                 None,
-                view.stored(id, &value),
+                |label| {
+                    controls::button(
+                        view.style(),
+                        id,
+                        controls::Button::secondary(&value)
+                            .named(&tr!("%@: %@", label, &value))
+                            .enabled(false),
+                        |_, _, _| {},
+                    )
+                    .into_any_element()
+                },
                 view.compact,
             ));
             if rows.len() == 1 {

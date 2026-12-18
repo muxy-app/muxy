@@ -33,7 +33,7 @@ use gpui::{
     Subscription, Window, canvas, div, px,
 };
 use muxy_app_core::settings::{Settings, TerminalSettings};
-use muxy_core::l10n::{searchable, translate};
+use muxy_core::l10n::searchable;
 use muxy_core::tr_key;
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::accessibility;
@@ -628,17 +628,6 @@ impl SettingsView {
         }
     }
 
-    fn row_with_description(
-        &self,
-        id: &str,
-        label: &str,
-        description: Option<&str>,
-        control: AnyElement,
-        stacked: bool,
-    ) -> AnyElement {
-        self.text_row(id, &translate(label), description, control, stacked)
-    }
-
     fn text_row(
         &self,
         id: &str,
@@ -647,51 +636,19 @@ impl SettingsView {
         control: AnyElement,
         stacked: bool,
     ) -> AnyElement {
-        self.framed_row(id, description, |description| {
-            form::row(self.layout_style(), label, description, control, stacked)
-        })
-    }
-
-    fn list_row(
-        &self,
-        id: &str,
-        label: &str,
-        action: AnyElement,
-        items: Option<AnyElement>,
-    ) -> AnyElement {
-        let label = translate(label);
-        self.framed_row(id, None, |description| {
-            form::list_row(
-                self.layout_style(),
-                &label,
-                description,
-                action,
-                items,
-                self.compact,
-            )
-        })
+        self.framed_row(
+            id,
+            None,
+            form::row(self.layout_style(), label, description, control, stacked),
+        )
     }
 
     fn framed_row(
         &self,
         id: &str,
-        description: Option<&str>,
-        body: impl FnOnce(Option<&str>) -> gpui::Div,
+        section: Option<&catalog::Setting>,
+        body: gpui::Div,
     ) -> AnyElement {
-        let setting = catalog::setting(id);
-        let catalog_description = setting.map(|setting| translate(setting.description));
-        let description = description.or(catalog_description.as_deref());
-        let section = setting.filter(|setting| {
-            !fields::FIELDS
-                .iter()
-                .map(|field| &field.setting)
-                .take_while(|previous| previous.id != id)
-                .any(|previous| {
-                    previous.category == setting.category
-                        && previous.section == setting.section
-                        && self.matches_setting(previous.category, previous.label, Some(previous))
-                })
-        });
         let focus = self.results.row_focus[id].clone();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.get() == Some(id);
@@ -708,7 +665,7 @@ impl SettingsView {
             .when_some(section, |row, setting| {
                 row.child(self.subsection_heading(setting.category, setting.section))
             })
-            .child(body(description))
+            .child(body)
             .when_some(self.errors.get(id), |row, error| {
                 row.child(announced_error(self.note(error, true).pt_0(), id, error))
             })
@@ -759,18 +716,6 @@ impl SettingsView {
             .role(gpui::Role::Label)
             .aria_value(text.to_owned())
             .into_any_element()
-    }
-
-    fn stored(&self, id: &str, value: &str) -> AnyElement {
-        controls::button(
-            self.style(),
-            id,
-            controls::Button::secondary(value)
-                .named(&muxy_ui::tr!("%@: %@", &control_name(id), value))
-                .enabled(false),
-            |_, _, _| {},
-        )
-        .into_any_element()
     }
 
     fn field(&self, id: &'static str) -> AnyElement {

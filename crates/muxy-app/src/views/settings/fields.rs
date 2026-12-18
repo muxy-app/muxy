@@ -707,14 +707,30 @@ pub(super) fn choices(pane: &SettingsView, id: &str) -> (String, Vec<(Key, Strin
     )
 }
 
+pub(super) struct MatchedField {
+    pub(super) setting: &'static Setting,
+    control: &'static Control,
+    starts_section: bool,
+}
+
 pub(super) fn matching(
     pane: &SettingsView,
     category: Category,
-) -> impl Iterator<Item = &'static Field> {
-    FIELDS.iter().filter(move |field| {
-        field.setting.category == category
-            && (field.visible)(&pane.snapshot)
-            && pane.matches_setting(category, field.setting.label, Some(&field.setting))
+) -> impl Iterator<Item = MatchedField> {
+    let mut previous = None;
+    FIELDS.iter().filter_map(move |field| {
+        let setting = &field.setting;
+        if setting.category != category
+            || !(field.visible)(&pane.snapshot)
+            || !pane.matches_setting(category, setting.label, Some(setting))
+        {
+            return None;
+        }
+        Some(MatchedField {
+            setting,
+            control: &field.control,
+            starts_section: previous.replace(setting.section) != Some(setting.section),
+        })
     })
 }
 
@@ -738,13 +754,47 @@ impl Field {
             _ => String::new(),
         }
     }
+}
+
+impl MatchedField {
+    fn frame(
+        &self,
+        pane: &SettingsView,
+        description: Option<SharedString>,
+        body: impl FnOnce(&str, Option<&str>) -> gpui::Div,
+    ) -> AnyElement {
+        let description = description.unwrap_or_else(|| translate(self.setting.description));
+        pane.framed_row(
+            self.setting.id,
+            self.starts_section.then_some(self.setting),
+            body(&translate(self.setting.label), Some(&description)),
+        )
+    }
+
+    pub(super) fn control_row(
+        &self,
+        pane: &SettingsView,
+        description: Option<SharedString>,
+        control: impl FnOnce(&str) -> AnyElement,
+        stacked: bool,
+    ) -> AnyElement {
+        self.frame(pane, description, |label, description| {
+            muxy_ui::form::row(
+                pane.layout_style(),
+                label,
+                description,
+                control(label),
+                stacked,
+            )
+        })
+    }
 
     pub(super) fn row(&self, pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-        let Setting { id, label, .. } = self.setting;
+        let Setting { id, label, .. } = *self.setting;
         let snapshot = &pane.snapshot;
         let mut description = None;
         let mut stacked = pane.compact;
-        let control = match self.control {
+        let control = match *self.control {
             Toggle(read, write) => {
                 let value = read(snapshot);
                 pane.toggle(id, value, write(!value), cx)
@@ -798,18 +848,27 @@ impl Field {
             StyleFont(slot) => terminal::style_font(pane, slot, cx),
             List(list) => {
                 let (action, items) = list(pane, cx);
-                return pane.list_row(id, label, action, items);
+                return self.frame(pane, None, |label, description| {
+                    muxy_ui::form::list_row(
+                        pane.layout_style(),
+                        label,
+                        description,
+                        action,
+                        items,
+                        pane.compact,
+                    )
+                });
             }
             Stacked(render) => {
                 stacked = true;
                 render(pane, cx)
             }
-            Custom(render) => render(pane, &self.setting, cx),
+            Custom(render) => render(pane, self.setting, cx),
             FileRules | Registrations => {
-                return pane.framed_row(id, None, |description| {
+                return self.frame(pane, None, |label, description| {
                     files::body(
                         pane,
-                        &translate(label),
+                        label,
                         description,
                         matches!(self.control, FileRules),
                         cx,
@@ -822,12 +881,6 @@ impl Field {
                 pane.picker(kind, &value, cx)
             }
         };
-        pane.row_with_description(
-            id,
-            label,
-            description.as_ref().map(AsRef::as_ref),
-            control,
-            stacked,
-        )
+        self.control_row(pane, description, |_| control, stacked)
     }
 }
