@@ -1,5 +1,5 @@
 use super::fold::fold;
-use super::path_service::{from_native, shown, to_native};
+use super::path_service::{directory_type, from_native, shown, to_native};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -260,17 +260,9 @@ fn scan(root: &str, home: &str, skipped_paths: &[String], cancelled: &AtomicBool
                     is_truncated,
                 };
             }
-            let Ok(file_type) = entry.file_type() else {
+            let Some(file_type) = directory_type(&entry) else {
                 continue;
             };
-            let is_directory = if file_type.is_symlink() {
-                std::fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_dir())
-            } else {
-                file_type.is_dir()
-            };
-            if !is_directory {
-                continue;
-            }
             if entries.len() >= MAX_INDEXED_DIRECTORIES {
                 is_truncated = true;
                 return Index {

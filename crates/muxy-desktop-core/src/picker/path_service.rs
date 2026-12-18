@@ -282,6 +282,12 @@ pub(crate) fn directory_state(path: &str) -> DirectoryState {
     }
 }
 
+pub(super) fn directory_type(entry: &std::fs::DirEntry) -> Option<std::fs::FileType> {
+    let kind = entry.file_type().ok()?;
+    (kind.is_dir() || (kind.is_symlink() && std::fs::metadata(entry.path()).ok()?.is_dir()))
+        .then_some(kind)
+}
+
 pub fn directory_contents(path: &str) -> Result<Vec<DirectoryItem>, std::io::Error> {
     if cfg!(windows) && path == "/" {
         return Ok(drives());
@@ -289,19 +295,15 @@ pub fn directory_contents(path: &str) -> Result<Vec<DirectoryItem>, std::io::Err
     let mut items = Vec::new();
     for entry in std::fs::read_dir(to_native(path))? {
         let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let symlink = entry
-            .file_type()
-            .is_ok_and(|file_type| file_type.is_symlink());
-        if symlink {
-            if std::fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_dir()) {
-                items.push(DirectoryItem::DirectorySymlink(name));
-            }
+        let Some(file_type) = directory_type(&entry) else {
             continue;
-        }
-        if entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
-            items.push(DirectoryItem::Directory(name));
-        }
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        items.push(if file_type.is_symlink() {
+            DirectoryItem::DirectorySymlink(name)
+        } else {
+            DirectoryItem::Directory(name)
+        });
     }
     Ok(items)
 }

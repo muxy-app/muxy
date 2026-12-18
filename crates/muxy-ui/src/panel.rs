@@ -10,7 +10,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -96,31 +95,33 @@ impl PanelPlacement {
 
 #[derive(Debug, Default)]
 pub struct PanelHost {
-    placements: BTreeMap<PanelId, PanelPlacement>,
+    placement: Option<PanelPlacement>,
 }
 
 impl PanelHost {
     pub fn place(&mut self, placement: PanelPlacement) -> Option<PanelId> {
-        self.placements.remove(&placement.id);
-        let displaced = self.placements.pop_first().map(|(id, _)| id);
-        self.placements.insert(placement.id.clone(), placement);
-        displaced
+        let previous = self.placement.replace(placement)?;
+        self.placement(&previous.id)
+            .is_none()
+            .then_some(previous.id)
     }
 
     pub fn remove(&mut self, id: &PanelId) -> Option<PanelPlacement> {
-        self.placements.remove(id)
+        self.placement.take_if(|placement| &placement.id == id)
     }
 
     pub fn placement(&self, id: &PanelId) -> Option<&PanelPlacement> {
-        self.placements.get(id)
+        self.placement
+            .as_ref()
+            .filter(|placement| &placement.id == id)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.placements.is_empty()
+        self.placement.is_none()
     }
 
     pub fn len(&self) -> usize {
-        self.placements.len()
+        usize::from(self.placement.is_some())
     }
 }
 
