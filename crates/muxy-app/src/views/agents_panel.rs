@@ -1259,17 +1259,8 @@ fn group_heading(
         .when(active, |row| row.bg(theme.surface))
         .when(selected, |row| row.bg(theme.hover))
         .hover(|style| style.bg(theme.hover))
-        .when(collapsed.is_some(), |row| {
-            row.on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |model, _, _, cx| {
-                    model.agents_panel.selected = Some(key);
-                    cx.notify();
-                }),
-            )
-        })
-        .on_press(cx.listener(move |model, _, _, cx| {
-            model.toggle_agents_group(project, cx);
+        .on_press(cx.listener(move |model, _, window, cx| {
+            model.press_agents_group(project, window, cx);
         }))
         .child(
             group_label(location, model)

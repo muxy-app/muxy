@@ -869,6 +869,19 @@ impl AppModel {
         cx.notify();
     }
 
+    pub(crate) fn press_agents_group(
+        &mut self,
+        project: ProjectId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_agents_group(project, cx);
+        self.agents_panel.selected = None;
+        if self.agents_panel_placement() != Placement::Popup {
+            self.focus_active(window, cx);
+        }
+    }
+
     pub(crate) fn agents_panel_headings(&self) -> bool {
         self.appearance.agents_panel_grouped
             && self.appearance.agents_panel_grouping == AgentsPanelGrouping::Agents

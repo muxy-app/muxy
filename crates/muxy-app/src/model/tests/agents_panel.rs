@@ -267,6 +267,42 @@ fn a_collapsed_project_folds_its_agents_into_one_heading_with_their_counts(
 }
 
 #[gpui::test]
+fn clicking_a_heading_folds_it_and_returns_focus_to_the_pane(cx: &mut TestAppContext) {
+    let (view, cx, fixture) = agents(cx);
+    view.update(cx, |model, cx| {
+        model.appearance.sidebar_expanded = true;
+        model.appearance.agents_panel_visible = true;
+        model.focus_owner.request_active_pane();
+        cx.notify();
+    });
+    for folded in [true, false] {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let heading = cx
+            .debug_bounds(format!("agents-panel-heading-{}", fixture.worktree).leak())
+            .expect("heading");
+        cx.simulate_click(heading.center(), Modifiers::default());
+        view.update_in(cx, |model, window, cx| {
+            assert_eq!(
+                model
+                    .appearance
+                    .agents_panel_collapsed
+                    .contains(&fixture.worktree),
+                folded
+            );
+            assert!(
+                !model.agents_panel.focus.contains_focused(window, cx),
+                "typing goes to the pane, not the panel"
+            );
+            assert_eq!(
+                model.agents_panel.selected, None,
+                "the clicked heading is not left highlighted beside the active one"
+            );
+        });
+    }
+}
+
+#[gpui::test]
 fn idle_time_comes_from_the_last_finish_of_resting_agents(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, worktree_pane, home_pane] = fixture.panes;
