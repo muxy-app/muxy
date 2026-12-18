@@ -51,6 +51,36 @@ fn chooser(model: &Entity<AppModel>, cx: &VisualTestContext) -> Entity<muxy_ui::
 }
 
 #[gpui::test]
+fn replaced_file_picker_cannot_confirm_the_next_request(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).unwrap();
+    let (boot, _) = stub_boot(state);
+    let (model, cx) = launch(boot, cx);
+    let mut request = model.update(cx, install);
+    model.update(cx, |model, cx| {
+        model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
+    });
+    let old = chooser(&model, cx);
+    request.target = Target::File(FileLocation {
+        path: request.context.project_directory.join("CHANGELOG.md"),
+        line: None,
+        column: None,
+    });
+    model.update(cx, |model, cx| {
+        model.route_terminal_file(request, Some("CHANGELOG.md".into()), cx);
+    });
+    let current = chooser(&model, cx);
+    assert_ne!(old, current);
+    old.update(cx, |_, cx| {
+        cx.emit(PickerEvent::Confirmed(PickerSelection::new("preview:open")));
+    });
+    assert_eq!(chooser(&model, cx), current);
+    model.read_with(cx, |model, _| {
+        assert_eq!(first_project(&model.state).tabs.len(), 1)
+    });
+}
+
+#[gpui::test]
 fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();

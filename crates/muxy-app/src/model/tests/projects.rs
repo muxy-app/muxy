@@ -510,7 +510,7 @@ fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut Tes
     cx.run_until_parked();
     assert!(view.read_with(cx, |model, _| matches!(
         model.overlay,
-        Some(Overlay::Projects(_))
+        Some(Overlay::Projects { .. })
     )));
     cx.simulate_input(&root.join("Alpha").to_string_lossy());
     cx.executor().advance_clock(Duration::from_millis(125));

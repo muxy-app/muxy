@@ -719,7 +719,7 @@ impl AppModel {
         if self.dialogs.is_open() {
             return;
         }
-        if let Some(Overlay::Projects(picker)) = &self.overlay {
+        if let Some(Overlay::Projects { picker, .. }) = &self.overlay {
             let open = picker.read(cx).purpose();
             self.dismiss_overlay(cx);
             if open == purpose {
@@ -843,54 +843,54 @@ impl AppModel {
             picker.reload(cx);
         });
         self.focus_owner.request(&picker.focus_handle(cx));
-        self.overlay_subscription =
-            Some(
-                cx.subscribe(&picker, move |model, picker, event, cx| match event {
-                    PickerEvent::ConfirmTarget { target, secondary } => {
-                        model.confirm_project_target(&picker, *target, *secondary, cx);
-                    }
-                    PickerEvent::Confirm {
-                        path,
-                        create_if_missing,
-                        home_terminal,
-                    } if !server.is_local() => {
-                        model.confirm_remote_project_path(
-                            server,
-                            picker,
-                            path,
-                            *create_if_missing,
-                            *home_terminal,
-                            cx,
-                        );
-                    }
-                    PickerEvent::Confirm {
-                        path,
-                        home_terminal: true,
-                        ..
-                    } => {
-                        model.open_terminal_at(
-                            ServerId::local(),
-                            Path::new(&path_service::to_native(&path_service::standardize(path))),
-                            cx,
-                        );
-                    }
-                    PickerEvent::Confirm {
-                        path,
-                        create_if_missing,
-                        ..
-                    } => {
-                        model.confirm_project_path(path, *create_if_missing, cx);
-                    }
-                    PickerEvent::ChooseFolder { directory } => {
-                        model.choose_project_folder(
-                            PathBuf::from(path_service::to_native(directory)),
-                            cx,
-                        );
-                    }
-                    PickerEvent::Dismiss => model.dismiss_overlay(cx),
-                }),
-            );
-        self.open_overlay(Overlay::Projects(picker), cx);
+        let events = cx.subscribe(&picker, move |model, picker, event, cx| match event {
+            PickerEvent::ConfirmTarget { target, secondary } => {
+                model.confirm_project_target(&picker, *target, *secondary, cx);
+            }
+            PickerEvent::Confirm {
+                path,
+                create_if_missing,
+                home_terminal,
+            } if !server.is_local() => {
+                model.confirm_remote_project_path(
+                    server,
+                    picker,
+                    path,
+                    *create_if_missing,
+                    *home_terminal,
+                    cx,
+                );
+            }
+            PickerEvent::Confirm {
+                path,
+                home_terminal: true,
+                ..
+            } => {
+                model.open_terminal_at(
+                    ServerId::local(),
+                    Path::new(&path_service::to_native(&path_service::standardize(path))),
+                    cx,
+                );
+            }
+            PickerEvent::Confirm {
+                path,
+                create_if_missing,
+                ..
+            } => {
+                model.confirm_project_path(path, *create_if_missing, cx);
+            }
+            PickerEvent::ChooseFolder { directory } => {
+                model.choose_project_folder(PathBuf::from(path_service::to_native(directory)), cx);
+            }
+            PickerEvent::Dismiss => model.dismiss_overlay(cx),
+        });
+        self.open_overlay(
+            Overlay::Projects {
+                picker,
+                _events: events,
+            },
+            cx,
+        );
         cx.notify();
     }
 
@@ -1262,7 +1262,7 @@ impl AppModel {
     }
 
     fn project_picker_error(&mut self, error: String, cx: &mut Context<Self>) {
-        if let Some(Overlay::Projects(picker)) = &self.overlay {
+        if let Some(Overlay::Projects { picker, .. }) = &self.overlay {
             picker.update(cx, |picker, cx| {
                 picker.picker.update(cx, |picker, cx| {
                     picker.set_status(PickerStatus::Error(error.into()), cx);
@@ -1296,7 +1296,7 @@ fn current_picker(
     generation: usize,
     cx: &App,
 ) -> bool {
-    matches!(&model.overlay, Some(Overlay::Projects(current)) if current == picker)
+    matches!(&model.overlay, Some(Overlay::Projects { picker: current, .. }) if current == picker)
         && picker.read(cx).generation == generation
 }
 

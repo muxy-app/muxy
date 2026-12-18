@@ -26,7 +26,10 @@ pub(crate) enum Overlay {
     ProjectEditor(super::project_editor::Editor),
     ProjectIcons(super::project_editor::icons::Icons),
     ProjectLogo(super::project_editor::logo::Cropper),
-    Projects(Entity<super::project_picker::ProjectPicker>),
+    Projects {
+        picker: Entity<super::project_picker::ProjectPicker>,
+        _events: gpui::Subscription,
+    },
     RemoteServers,
     Agents,
     SessionProviders,
@@ -126,7 +129,7 @@ impl Overlay {
             Self::ProjectEditor(editor) => editor,
             Self::ProjectIcons(icons) => icons,
             Self::ProjectLogo(cropper) => cropper,
-            Self::Projects(picker) => picker,
+            Self::Projects { picker, .. } => picker,
             Self::RemoteServers => &super::remote_servers::RemotePopover,
             Self::Agents => &super::agents_panel::AgentsPopup,
             Self::SessionProviders => &super::agent_sessions::ProvidersMenu,
@@ -230,7 +233,6 @@ impl AppModel {
 
     fn overlay_closed(&mut self, returns_to: Option<&FocusHandle>, cx: &mut Context<Self>) {
         self.project_logo_task = None;
-        self.overlay_subscription = None;
         self.focus_owner.overlay_closed(returns_to);
         cx.notify();
     }
@@ -243,7 +245,6 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.project_logo_task = None;
-        self.overlay_subscription = None;
         self.put_overlay(Overlay::Menu(Menu::new(items, position)), cx);
         self.tab_windows.overlay = self.surface_of(window);
         self.overlay_focus.focus(window, cx);

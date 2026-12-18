@@ -34,6 +34,7 @@ enum Target {
 }
 
 pub(crate) struct Editor {
+    _events: gpui::Subscription,
     target: Target,
     input: Entity<TextInput>,
     position: Point<Pixels>,
@@ -147,7 +148,7 @@ impl AppModel {
         });
         input.update(cx, TextInput::select_all_text);
         input.focus_handle(cx).focus(window, cx);
-        self.overlay_subscription = Some(form::bind(
+        let events = form::bind(
             &input,
             Self::submit_project_editor,
             |model, _, cx| {
@@ -157,9 +158,10 @@ impl AppModel {
                 cx.notify();
             },
             cx,
-        ));
+        );
         self.open_overlay(
             Overlay::ProjectEditor(Editor {
+                _events: events,
                 target,
                 input,
                 position,

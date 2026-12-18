@@ -59,7 +59,6 @@ impl AppModel {
             .map(|input| form::bind(input, Self::submit_pair_form, Self::pair_form_changed, cx))
             .into();
         self.focus_owner.request(&link.focus_handle(cx));
-        self.overlay_subscription = None;
         self.open_overlay(
             Overlay::PairForm(Box::new(PairForm {
                 server,

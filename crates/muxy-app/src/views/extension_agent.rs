@@ -12,6 +12,7 @@ use crate::model::AppModel;
 const CHECK_AGAIN: &str = "check-again";
 
 pub(crate) struct ExtensionAgentPicker {
+    _events: gpui::Subscription,
     pub(crate) task: AgentTask,
     pub(crate) picker: Entity<Picker>,
     pub(crate) attempt: u64,
@@ -34,22 +35,22 @@ impl AppModel {
         let config = PickerConfig::new("extension-agent", placeholder(&task));
         let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
         self.focus_owner.request(&picker.focus_handle(cx));
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
-                PickerEvent::Confirmed(selection) => {
-                    if let Some(agent) = crate::ai::provider(selection.id.as_ref()) {
-                        model.choose_extension_agent(agent, cx);
-                    }
+        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
+            PickerEvent::Confirmed(selection) => {
+                if let Some(agent) = crate::ai::provider(selection.id.as_ref()) {
+                    model.choose_extension_agent(agent, cx);
                 }
-                PickerEvent::QueryChanged { .. } => model.update_extension_agents(cx),
-                PickerEvent::FooterAction(action) if action.as_ref() == CHECK_AGAIN => {
-                    model.refresh_extension_agents(cx);
-                }
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
-                _ => {}
-            }));
+            }
+            PickerEvent::QueryChanged { .. } => model.update_extension_agents(cx),
+            PickerEvent::FooterAction(action) if action.as_ref() == CHECK_AGAIN => {
+                model.refresh_extension_agents(cx);
+            }
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            _ => {}
+        });
         self.open_overlay(
             Overlay::ExtensionAgent(ExtensionAgentPicker {
+                _events: events,
                 task,
                 picker,
                 attempt: 0,

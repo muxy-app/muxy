@@ -30,6 +30,7 @@ struct Listing {
 }
 
 pub(crate) struct LayoutPicker {
+    _events: gpui::Subscription,
     pub(crate) picker: Entity<Picker>,
     project: ProjectId,
     directory: PathBuf,
@@ -129,17 +130,17 @@ impl AppModel {
             )
         });
         picker.focus_handle(cx).focus(window, cx);
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
-                PickerEvent::Confirmed(selection) => {
-                    model.choose_project_layout(selection.id.as_ref(), cx);
-                }
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
-                PickerEvent::QueryChanged { .. } => model.update_layout_picker(cx),
-                _ => {}
-            }));
+        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
+            PickerEvent::Confirmed(selection) => {
+                model.choose_project_layout(selection.id.as_ref(), cx);
+            }
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            PickerEvent::QueryChanged { .. } => model.update_layout_picker(cx),
+            _ => {}
+        });
         self.open_overlay(
             Overlay::Layouts(LayoutPicker {
+                _events: events,
                 picker,
                 project,
                 directory,

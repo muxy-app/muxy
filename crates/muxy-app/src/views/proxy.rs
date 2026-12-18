@@ -387,7 +387,6 @@ impl AppModel {
             .map(|input| form::bind(input, Self::submit_proxy_form, Self::proxy_form_changed, cx))
             .into();
         self.focus_owner.request(&host.focus_handle(cx));
-        self.overlay_subscription = None;
         self.open_overlay(
             Overlay::Proxy(Box::new(ProxyForm {
                 kind: current.kind,

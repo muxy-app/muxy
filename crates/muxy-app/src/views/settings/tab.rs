@@ -23,14 +23,17 @@ pub(crate) enum SettingsOverlay {
     Themes {
         picker: Entity<CommandPalette<Handler>>,
         source: PickerRequest,
+        _events: Subscription,
     },
     Fonts {
         picker: Entity<FontPicker>,
         source: PickerRequest,
+        _events: Subscription,
     },
     Providers {
         picker: Entity<Picker>,
         source: PickerRequest,
+        _events: Subscription,
     },
 }
 
@@ -49,7 +52,6 @@ pub(crate) struct SettingsTab {
     pub(crate) view: Entity<SettingsView>,
     pub(crate) overlay: Option<SettingsOverlay>,
     pub(crate) overlay_view: Entity<crate::views::cached::CachedView<Self>>,
-    overlay_subscription: Option<Subscription>,
     active: bool,
     clients_shown: bool,
     _subscriptions: Vec<Subscription>,
@@ -78,7 +80,7 @@ impl SettingsTab {
             }
             if let Some(overlay) = &root.overlay {
                 match overlay {
-                    SettingsOverlay::Themes { picker, source } => {
+                    SettingsOverlay::Themes { picker, source, .. } => {
                         let model = root.model.upgrade();
                         let active =
                             source
@@ -133,7 +135,6 @@ impl SettingsTab {
             view,
             overlay: None,
             overlay_view: crate::views::cached::CachedView::new(|root, _, cx| root.overlay(cx), cx),
-            overlay_subscription: None,
             active: false,
             clients_shown: false,
             _subscriptions: subscriptions,
@@ -162,7 +163,6 @@ impl SettingsTab {
 
     pub(crate) fn dismiss_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.overlay = None;
-        self.overlay_subscription = None;
         self.focus(window, cx);
         cx.notify();
     }
@@ -178,18 +178,15 @@ impl SettingsTab {
             super::PickerKind::Font(slot) => {
                 let active = self.view.read(cx).active_font(slot);
                 let picker = cx.new(|cx| FontPicker::new(active, theme, metrics, cx));
-                self.overlay_subscription = Some(cx.subscribe_in(
-                    &picker,
-                    window,
-                    move |root, _, event, window, cx| {
-                        if let FontEvent::Selected(name) = event {
-                            root.view
-                                .update(cx, |view, cx| view.select_font(slot, name.clone(), cx));
-                        }
-                        root.dismiss_overlay(window, cx);
-                    },
-                ));
+                let events = cx.subscribe_in(&picker, window, move |root, _, event, window, cx| {
+                    if let FontEvent::Selected(name) = event {
+                        root.view
+                            .update(cx, |view, cx| view.select_font(slot, name.clone(), cx));
+                    }
+                    root.dismiss_overlay(window, cx);
+                });
                 self.overlay = Some(SettingsOverlay::Fonts {
+                    _events: events,
                     picker,
                     source: request,
                 });
@@ -213,10 +210,8 @@ impl SettingsTab {
                 picker.update(cx, |picker, cx| {
                     picker.open_root_page(target.page_id(), cx);
                 });
-                self.overlay_subscription = Some(cx.subscribe_in(
-                    &picker,
-                    window,
-                    move |root, picker, event, window, cx| {
+                let events =
+                    cx.subscribe_in(&picker, window, move |root, picker, event, window, cx| {
                         let keep_open = matches!(event, CommandPaletteEvent::Applied(_));
                         if !keep_open {
                             root.dismiss_overlay(window, cx);
@@ -242,9 +237,9 @@ impl SettingsTab {
                                 });
                             });
                         }
-                    },
-                ));
+                    });
                 self.overlay = Some(SettingsOverlay::Themes {
+                    _events: events,
                     picker,
                     source: request,
                 });
@@ -290,7 +285,7 @@ impl SettingsTab {
             })
             .collect();
         picker.update(cx, |picker, cx| picker.set_items(items, cx));
-        self.overlay_subscription = Some(cx.subscribe_in(
+        let events = cx.subscribe_in(
             &picker,
             window,
             move |root, _, event, window, cx| match event {
@@ -303,9 +298,10 @@ impl SettingsTab {
                 PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
                 _ => (),
             },
-        ));
+        );
         picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
+            _events: events,
             picker,
             source: request,
         });
@@ -345,7 +341,7 @@ impl SettingsTab {
             })
             .collect();
         picker.update(cx, |picker, cx| picker.set_items(items, cx));
-        self.overlay_subscription = Some(cx.subscribe_in(
+        let events = cx.subscribe_in(
             &picker,
             window,
             move |root, _, event, window, cx| match event {
@@ -359,9 +355,10 @@ impl SettingsTab {
                 PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
                 _ => (),
             },
-        ));
+        );
         picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
+            _events: events,
             picker,
             source: request,
         });
@@ -417,7 +414,7 @@ impl SettingsTab {
             })
             .collect();
         picker.update(cx, |picker, cx| picker.set_items(items.clone(), cx));
-        self.overlay_subscription = Some(cx.subscribe_in(
+        let events = cx.subscribe_in(
             &picker,
             window,
             move |root, picker, event, window, cx| match event {
@@ -441,9 +438,10 @@ impl SettingsTab {
                 PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
                 _ => (),
             },
-        ));
+        );
         picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
+            _events: events,
             picker,
             source: request,
         });
@@ -483,7 +481,7 @@ impl SettingsTab {
             })
             .collect();
         picker.update(cx, |picker, cx| picker.set_items(items, cx));
-        self.overlay_subscription = Some(cx.subscribe_in(
+        let events = cx.subscribe_in(
             &picker,
             window,
             move |root, _, event, window, cx| match event {
@@ -497,9 +495,10 @@ impl SettingsTab {
                 PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
                 _ => (),
             },
-        ));
+        );
         picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
+            _events: events,
             picker,
             source: request,
         });
@@ -558,7 +557,7 @@ impl SettingsTab {
             items.push(PickerItem::Row(row).disabled(true));
         }
         picker.update(cx, |picker, cx| picker.set_items(items.clone(), cx));
-        self.overlay_subscription = Some(cx.subscribe_in(
+        let events = cx.subscribe_in(
             &picker,
             window,
             move |root, picker, event, window, cx| match event {
@@ -587,9 +586,10 @@ impl SettingsTab {
                 PickerEvent::Dismissed => root.dismiss_overlay(window, cx),
                 _ => (),
             },
-        ));
+        );
         picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
+            _events: events,
             picker,
             source: request,
         });
@@ -607,7 +607,6 @@ impl SettingsTab {
                     root.reload_terminal(cx);
                 } else {
                     root.overlay = None;
-                    root.overlay_subscription = None;
                     root.view.update(cx, SettingsView::cancel_quick_recording);
                     let _ = root.model.update(cx, AppModel::flush_preferences);
                 }

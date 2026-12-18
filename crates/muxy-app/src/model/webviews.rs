@@ -824,7 +824,6 @@ impl AppModel {
     }
 
     fn show_webview_modal(&mut self, modal: Modal, cx: &mut Context<Self>) {
-        self.overlay_subscription = None;
         self.open_overlay(Overlay::Webview, cx);
         self.modal_event("modal.opened", &modal, cx);
         self.webviews.modal = Some(modal);

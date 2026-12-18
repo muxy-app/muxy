@@ -25,6 +25,7 @@ struct Listing {
 }
 
 pub(crate) struct SessionPicker {
+    _events: gpui::Subscription,
     pub(crate) project: ProjectId,
     pub(crate) picker: gpui::Entity<Picker>,
 }
@@ -40,16 +41,22 @@ impl AppModel {
             )
         });
         self.focus_owner.request(&picker.focus_handle(cx));
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
-                PickerEvent::Confirmed(selection) => {
-                    model.choose_existing_session(selection.id.as_ref(), cx);
-                }
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
-                PickerEvent::QueryChanged { .. } => model.update_session_picker(cx),
-                _ => {}
-            }));
-        self.open_overlay(Overlay::Sessions(SessionPicker { project, picker }), cx);
+        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
+            PickerEvent::Confirmed(selection) => {
+                model.choose_existing_session(selection.id.as_ref(), cx);
+            }
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            PickerEvent::QueryChanged { .. } => model.update_session_picker(cx),
+            _ => {}
+        });
+        self.open_overlay(
+            Overlay::Sessions(SessionPicker {
+                _events: events,
+                project,
+                picker,
+            }),
+            cx,
+        );
         self.refresh_session_picker(cx);
         cx.notify();
     }

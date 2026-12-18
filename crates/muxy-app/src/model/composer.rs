@@ -1033,7 +1033,6 @@ impl AppModel {
         let mut menu = Menu::new(items, button.bottom_left());
         menu.drops_from = Some(button);
         menu.returns_focus_to = Some(view.focus_handle(cx).downgrade());
-        self.overlay_subscription = None;
         self.open_overlay(crate::views::overlays::Overlay::Menu(menu), cx);
         self.focus_owner.request(&self.overlay_focus);
         cx.notify();

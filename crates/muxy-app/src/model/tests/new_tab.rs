@@ -15,7 +15,7 @@ fn open_new_tab(cx: &mut VisualTestContext) {
 
 fn picker_purpose(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Option<Purpose> {
     view.read_with(cx, |model, cx| match &model.overlay {
-        Some(Overlay::Projects(picker)) => Some(picker.read(cx).purpose()),
+        Some(Overlay::Projects { picker, .. }) => Some(picker.read(cx).purpose()),
         _ => None,
     })
 }
@@ -300,7 +300,7 @@ fn typed_paths_add_a_project_with_a_terminal_and_open_another_when_reopened(
     open_add_project(cx);
     assert!(view.read_with(cx, |model, _| matches!(
         model.overlay,
-        Some(Overlay::Projects(_))
+        Some(Overlay::Projects { .. })
     )));
     cx.simulate_input(&folder.to_string_lossy());
     load_folders(cx);
@@ -460,7 +460,7 @@ fn folder_clicks_still_browse_and_footer_actions_choose_home_or_project(cx: &mut
         load_folders(cx);
         assert!(view.read_with(cx, |model, _| matches!(
             model.overlay,
-            Some(Overlay::Projects(_))
+            Some(Overlay::Projects { .. })
         )));
         let [primary, secondary] = compact_footer_bounds(cx);
         cx.simulate_click(
@@ -526,7 +526,7 @@ fn project_and_home_terminals_are_rolled_back_when_they_cannot_be_saved(cx: &mut
         view.read_with(cx, |model, _| {
             assert_eq!(model.state, state);
             assert!(model.error.is_some());
-            assert!(matches!(model.overlay, Some(Overlay::Projects(_))));
+            assert!(matches!(model.overlay, Some(Overlay::Projects { .. })));
             assert_eq!(store::load(&path).expect("saved state"), state);
         });
     }
@@ -556,7 +556,7 @@ fn invalid_terminal_paths_never_create_folders_projects_or_tabs(cx: &mut TestApp
             assert!(!cx.has_pending_prompt());
             view.read_with(cx, |model, _| {
                 assert_eq!(model.state.projects(), []);
-                assert!(matches!(model.overlay, Some(Overlay::Projects(_))));
+                assert!(matches!(model.overlay, Some(Overlay::Projects { .. })));
             });
         }
     }
@@ -935,7 +935,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
             view.read_with(cx, |model, _| {
                 assert_eq!(model.state.projects().len(), 1);
                 assert!(model.state.home_project(server).is_none());
-                assert!(matches!(model.overlay, Some(Overlay::Projects(_))));
+                assert!(matches!(model.overlay, Some(Overlay::Projects { .. })));
             });
         }
     }

@@ -48,6 +48,7 @@ impl Kind {
     }
 }
 pub(crate) struct GitPicker {
+    _events: gpui::Subscription,
     pub(crate) project: ProjectId,
     pub(crate) kind: Kind,
     pub(crate) picker: Entity<Picker>,
@@ -152,21 +153,21 @@ impl AppModel {
             )
         });
         picker.focus_handle(cx).focus(window, cx);
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
-                PickerEvent::QueryChanged { .. } => model.update_git_picker(cx),
-                PickerEvent::Confirmed(selection) => {
-                    model.git_selection(selection.id.as_ref(), None, cx);
-                }
-                PickerEvent::RowAction { row, action } => {
-                    model.git_selection(row.as_ref(), Some(action.as_ref()), cx);
-                }
-                PickerEvent::FooterAction(action) => model.git_footer(action.as_ref(), cx),
-                _ => (),
-            }));
+        let events = cx.subscribe(&picker, |model, _, event, cx| match event {
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            PickerEvent::QueryChanged { .. } => model.update_git_picker(cx),
+            PickerEvent::Confirmed(selection) => {
+                model.git_selection(selection.id.as_ref(), None, cx);
+            }
+            PickerEvent::RowAction { row, action } => {
+                model.git_selection(row.as_ref(), Some(action.as_ref()), cx);
+            }
+            PickerEvent::FooterAction(action) => model.git_footer(action.as_ref(), cx),
+            _ => (),
+        });
         self.open_overlay(
             Overlay::Git(GitPicker {
+                _events: events,
                 project,
                 kind,
                 picker,
@@ -544,7 +545,6 @@ impl AppModel {
         let _ = self
             .window
             .update(cx, |_, window, cx| focus.focus(window, cx));
-        self.overlay_subscription = None;
         let form = Form {
             project,
             worktree,

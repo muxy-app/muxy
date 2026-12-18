@@ -221,7 +221,6 @@ impl AppModel {
                 }
                 match result {
                     Ok(source) => {
-                        model.overlay_subscription = None;
                         let cropper = Cropper::new(project, source, cx);
                         model.open_overlay(Overlay::ProjectLogo(cropper), cx);
                         model.focus_owner.request(&model.overlay_focus);

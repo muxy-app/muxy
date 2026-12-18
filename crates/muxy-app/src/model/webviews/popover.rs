@@ -97,7 +97,6 @@ impl AppModel {
             surface,
             closing: false,
         });
-        self.overlay_subscription = None;
         self.open_overlay(Overlay::Popover, cx);
         self.popover_event("popover.opened", owner, popover, cx);
         cx.notify();

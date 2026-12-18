@@ -10,6 +10,7 @@ use crate::model::AppModel;
 pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppModel>)>;
 
 pub(crate) struct Palette {
+    _events: gpui::Subscription,
     pub(crate) palette: Entity<CommandPalette<Handler>>,
     pub(crate) dark: bool,
 }
@@ -126,7 +127,7 @@ impl AppModel {
             });
         }
         let dark = self.dark;
-        self.overlay_subscription = Some(cx.subscribe_in(
+        let events = cx.subscribe_in(
             &palette,
             window,
             move |model, palette, event, window, cx| {
@@ -143,9 +144,16 @@ impl AppModel {
                     handler(model, window, cx);
                 }
             },
-        ));
+        );
         palette.focus_handle(cx).focus(window, cx);
-        self.open_overlay(Overlay::Commands(Palette { palette, dark }), cx);
+        self.open_overlay(
+            Overlay::Commands(Palette {
+                _events: events,
+                palette,
+                dark,
+            }),
+            cx,
+        );
         cx.notify();
     }
 }

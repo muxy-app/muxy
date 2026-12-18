@@ -409,7 +409,6 @@ impl AppModel {
             waiter: None,
         });
         view.focus_handle(cx).focus(window, cx);
-        self.overlay_subscription = None;
         self.open_overlay(Overlay::Native(view.clone()), cx);
         let request = id.clone();
         let weak = view.downgrade();

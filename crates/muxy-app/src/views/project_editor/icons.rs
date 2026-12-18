@@ -19,6 +19,7 @@ use muxy_ui::{
 };
 
 pub(crate) struct Icons {
+    _events: gpui::Subscription,
     project: ProjectId,
     input: Entity<TextInput>,
     position: Point<Pixels>,
@@ -40,26 +41,26 @@ impl AppModel {
                 .with_accessibility_id("settings-field-project-symbol-search")
         });
         input.focus_handle(cx).focus(window, cx);
-        self.overlay_subscription =
-            Some(cx.subscribe(&input, |model, input, event, cx| match event {
-                InputEvent::Cancelled => model.dismiss_overlay(cx),
-                InputEvent::Changed => {
-                    if let Some(Overlay::ProjectIcons(picker)) = &mut model.overlay {
-                        picker.matches = muxy_ui::icon::matching(input.read(cx).text());
-                        picker.error = None;
-                    }
-                    cx.notify();
+        let events = cx.subscribe(&input, |model, input, event, cx| match event {
+            InputEvent::Cancelled => model.dismiss_overlay(cx),
+            InputEvent::Changed => {
+                if let Some(Overlay::ProjectIcons(picker)) = &mut model.overlay {
+                    picker.matches = muxy_ui::icon::matching(input.read(cx).text());
+                    picker.error = None;
                 }
-                InputEvent::Submitted => {
-                    if let Some(Overlay::ProjectIcons(picker)) = &model.overlay
-                        && let Some(entry) = picker.matches.first()
-                    {
-                        model.choose_project_icon(Some(entry.icon), cx);
-                    }
+                cx.notify();
+            }
+            InputEvent::Submitted => {
+                if let Some(Overlay::ProjectIcons(picker)) = &model.overlay
+                    && let Some(entry) = picker.matches.first()
+                {
+                    model.choose_project_icon(Some(entry.icon), cx);
                 }
-            }));
+            }
+        });
         self.open_overlay(
             Overlay::ProjectIcons(Icons {
+                _events: events,
                 project,
                 input,
                 position,
