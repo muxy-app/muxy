@@ -16,7 +16,7 @@ use gpui::{
     div, img, prelude::FluentBuilder, px,
 };
 use muxy_app_core::webview::{ACKNOWLEDGEMENT_TIMEOUT, CloseRequests};
-use muxy_ui::task::{each, then};
+use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 use muxy_ui::webview::{Event, NativeWebview, OptionMenu, assets::Source};
@@ -514,9 +514,7 @@ impl Webview {
             json!(self.instance),
             json!(self.panel_instance)
         ));
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(ACKNOWLEDGEMENT_TIMEOUT).await };
-        then(cx, timer, move |view, (), _| {
+        after(cx, ACKNOWLEDGEMENT_TIMEOUT, move |view, _| {
             for id in view.closes.expire(Instant::now()) {
                 view.resolve_close(id, false);
             }

@@ -14,7 +14,7 @@ use muxy_protocol::{
     ChannelId, ExitReason, ForegroundProcess, HistoryPage, InputModes, MetadataEvent, MouseAction,
     MouseEvent, SavedScreen, ScreenFrame, ScrollDirection, ServerPath, Size,
 };
-use muxy_ui::task::then;
+use muxy_ui::task::{after, then};
 use muxy_ui::tr;
 
 use super::{
@@ -589,9 +589,7 @@ impl TerminalPane {
             self.scroll_settle = None;
             return;
         }
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(SCROLL_SETTLE).await };
-        self.scroll_settle = Some(then(cx, timer, move |pane, (), cx| {
+        self.scroll_settle = Some(after(cx, SCROLL_SETTLE, move |pane, cx| {
             pane.scroll_settle = None;
             if pane.scroll.rests_at_bottom()
                 && pane.selecting.is_none()
@@ -625,9 +623,7 @@ impl TerminalPane {
         if self.image_retry.is_some() {
             return;
         }
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(IMAGE_RETRY).await };
-        self.image_retry = Some(then(cx, timer, move |pane, (), cx| {
+        self.image_retry = Some(after(cx, IMAGE_RETRY, move |pane, cx| {
             pane.images.retry();
             pane.image_retry = None;
             cx.notify();
@@ -653,9 +649,7 @@ impl TerminalPane {
         let wait = due
             .saturating_duration_since(cx.background_executor().now())
             .max(SHORTEST_IMAGE_FRAME);
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(wait).await };
-        let task = then(cx, timer, move |pane, (), cx| {
+        let task = after(cx, wait, move |pane, cx| {
             pane.image_animation = None;
             cx.notify();
         });
@@ -979,9 +973,7 @@ impl TerminalPane {
             }
             MetadataEvent::Bell => {
                 self.bell_flashing = true;
-                let executor = cx.background_executor().clone();
-                let timer = async move { executor.timer(Duration::from_millis(1250)).await };
-                self.bell_expiry = Some(then(cx, timer, move |pane, (), cx| {
+                self.bell_expiry = Some(after(cx, Duration::from_millis(1250), move |pane, cx| {
                     pane.bell_flashing = false;
                     cx.emit(PaneEvent::Bell);
                 }));
@@ -1581,9 +1573,7 @@ impl TerminalPane {
         if self.selection_scroll.is_some() {
             return;
         }
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(Duration::from_millis(50)).await };
-        self.selection_scroll = Some(then(cx, timer, move |pane, (), cx| {
+        self.selection_scroll = Some(after(cx, Duration::from_millis(50), move |pane, cx| {
             pane.selection_scroll = None;
             if pane.scroll_selection(cx) {
                 pane.schedule_selection_scroll(cx);

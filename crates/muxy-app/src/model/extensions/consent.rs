@@ -6,7 +6,7 @@ use muxy_app_core::extensions::{
 };
 use muxy_ui::dialog::ConsentResponse;
 use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::task::then;
+use muxy_ui::task::after;
 use muxy_ui::tr;
 use serde_json::{Value, json};
 
@@ -282,9 +282,10 @@ impl AppModel {
                 self.extensions
                     .waiting
                     .push_back(Waiting::Consent { id, call, request });
-                let executor = cx.background_executor().clone();
-                let timer = async move { executor.timer(PROMPT_TIMEOUT).await };
-                then(cx, timer, move |model, (), cx| model.expire_prompt(id, cx)).detach();
+                after(cx, PROMPT_TIMEOUT, move |model, cx| {
+                    model.expire_prompt(id, cx)
+                })
+                .detach();
                 self.next_prompt(window, cx);
             }
         }

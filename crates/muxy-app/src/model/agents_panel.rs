@@ -4,7 +4,7 @@ use muxy_app_core::{PaneContent, PaneId, ProjectId, ServerId, TabId};
 use muxy_protocol::{ActivityKind, AgentProvider, AgentState, AgentTab, SessionId};
 use muxy_ui::floating::{Edges, FloatingDrag, FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
-use muxy_ui::task::{every, then};
+use muxy_ui::task::{after, every};
 
 use super::AppModel;
 use crate::views::overlays::Overlay;
@@ -632,9 +632,7 @@ impl AppModel {
         if let Some(input) = switch {
             self.focus_agent(agent.project, agent.tab, agent.pane, cx);
             self.agents_panel.switching = Some((agent.key(), std::time::Instant::now()));
-            let executor = cx.background_executor().clone();
-            let timer = async move { executor.timer(SWITCH_TIMEOUT).await };
-            then(cx, timer, move |_, (), cx| cx.notify()).detach();
+            after(cx, SWITCH_TIMEOUT, move |_, cx| cx.notify()).detach();
             match self
                 .terminal(&agent.pane)
                 .and_then(|pane| pane.view.read(cx).channel())

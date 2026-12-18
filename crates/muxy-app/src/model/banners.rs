@@ -1,5 +1,5 @@
 use super::AppModel;
-use muxy_ui::task::then;
+use muxy_ui::task::after;
 use muxy_ui::toast::ToastKind;
 
 pub(crate) const TOAST_TRANSITION: std::time::Duration = std::time::Duration::from_millis(200);
@@ -181,9 +181,7 @@ impl AppModel {
             toast.closing = true;
             toast.motion.hide();
         }
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(TOAST_TRANSITION).await };
-        self.problem_task = Some(then(cx, timer, move |model, (), cx| {
+        self.problem_task = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
             if model
                 .problem_toast
                 .as_ref()

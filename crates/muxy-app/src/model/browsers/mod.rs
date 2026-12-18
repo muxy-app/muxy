@@ -12,7 +12,7 @@ use muxy_core::capability::Feature;
 use muxy_desktop_core::app_socket;
 use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
-use muxy_ui::task::then;
+use muxy_ui::task::{after, then};
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -265,9 +265,7 @@ impl AppModel {
                     .unwrap_or(false)
                     && self.browsers.save.is_none()
                 {
-                    let executor = cx.background_executor().clone();
-                    let timer = async move { executor.timer(ADDRESS_SAVE_DELAY).await };
-                    self.browsers.save = Some(then(cx, timer, move |model, (), cx| {
+                    self.browsers.save = Some(after(cx, ADDRESS_SAVE_DELAY, move |model, cx| {
                         model.browsers.save = None;
                         model.save(cx);
                     }));

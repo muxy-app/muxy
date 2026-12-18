@@ -30,6 +30,19 @@ pub fn each<T: 'static, M: 'static>(
     })
 }
 
+pub fn after<T: 'static>(
+    cx: &Context<T>,
+    duration: Duration,
+    apply: impl FnOnce(&mut T, &mut Context<T>) + 'static,
+) -> Task<()> {
+    let executor = cx.background_executor().clone();
+    then(
+        cx,
+        async move { executor.timer(duration).await },
+        move |this, (), cx| apply(this, cx),
+    )
+}
+
 pub fn every<T: 'static>(
     cx: &Context<T>,
     interval: Duration,

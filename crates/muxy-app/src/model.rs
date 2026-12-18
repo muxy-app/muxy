@@ -72,7 +72,7 @@ use muxy_app_core::{
 use muxy_client::ClientEvent;
 use muxy_desktop_core::picker::search::SearchService;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
-use muxy_ui::task::{each, then};
+use muxy_ui::task::{after, each};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
 use crate::navigation::{Location, Step};
@@ -2080,11 +2080,13 @@ impl AppModel {
     }
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(std::time::Duration::from_millis(200)).await };
-        self.deferred_save = Some(then(cx, timer, move |model, (), cx| {
-            model.save(cx);
-        }));
+        self.deferred_save = Some(after(
+            cx,
+            std::time::Duration::from_millis(200),
+            move |model, cx| {
+                model.save(cx);
+            },
+        ));
     }
 
     fn sync_references(&mut self, cx: &mut Context<Self>) {

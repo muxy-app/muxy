@@ -1,7 +1,7 @@
 use gpui::{Context, Task};
 use muxy_app_core::ServerId;
 use muxy_client::{Backoff, RemoteReason};
-use muxy_ui::task::then;
+use muxy_ui::task::after;
 
 use super::{AppModel, ConnectionState, Quitting};
 
@@ -56,9 +56,7 @@ impl AppModel {
         let wait = Backoff::Background.delay(runtime.retry.attempts);
         runtime.retry.attempts = runtime.retry.attempts.saturating_add(1);
         let generation = runtime.generation;
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(wait).await };
-        runtime.retry.timer = Some(then(cx, timer, move |model, (), cx| {
+        runtime.retry.timer = Some(after(cx, wait, move |model, cx| {
             model.reconnect_now(server, generation, cx);
         }));
     }

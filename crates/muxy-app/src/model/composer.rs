@@ -24,7 +24,7 @@ use muxy_client::input::PathQuoting;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
-use muxy_ui::task::then;
+use muxy_ui::task::{after, then};
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -614,12 +614,14 @@ impl AppModel {
                 cx.notify();
             });
             self.composer.closing = Some(view);
-            let executor = cx.background_executor().clone();
-            let timer = async move { executor.timer(crate::views::composer::TRANSITION).await };
-            self.composer.exit = Some(then(cx, timer, move |model, (), cx| {
-                model.composer.closing = None;
-                cx.notify();
-            }));
+            self.composer.exit = Some(after(
+                cx,
+                crate::views::composer::TRANSITION,
+                move |model, cx| {
+                    model.composer.closing = None;
+                    cx.notify();
+                },
+            ));
         }
         self.composer.subscription = None;
         self.composer.key = None;

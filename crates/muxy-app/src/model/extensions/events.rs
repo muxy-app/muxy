@@ -4,7 +4,7 @@ use std::time::Duration;
 use gpui::{Context, Task, Window};
 use muxy_app_core::{PaneContent, PaneId, Project, ProjectId, Tab, TabId};
 use muxy_protocol::{AgentProvider, AgentState};
-use muxy_ui::task::then;
+use muxy_ui::task::{after, then};
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
@@ -213,9 +213,7 @@ impl AppModel {
                     {
                         continue;
                     }
-                    let executor = cx.background_executor().clone();
-                    let timer = async move { executor.timer(TITLE_DEBOUNCE).await };
-                    let settle = then(cx, timer, move |model, (), cx| {
+                    let settle = after(cx, TITLE_DEBOUNCE, move |model, cx| {
                         let events = &mut model.extensions.events;
                         if let Some((title, _)) = events.pending_titles.remove(&pane) {
                             events.titles.insert(pane, title);

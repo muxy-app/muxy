@@ -21,7 +21,7 @@ use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent as ListEvent, PickerFooterStyle, PickerItem,
     PickerLeading, PickerRow, PickerStatus,
 };
-use muxy_ui::task::{each, then};
+use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 use std::path::{Path, PathBuf};
@@ -257,9 +257,7 @@ impl ProjectPicker {
         }
 
         self.sync_picker(cx);
-        let executor = cx.background_executor().clone();
-        let timer = async move { executor.timer(LOADING_MESSAGE_DELAY).await };
-        then(cx, timer, move |picker, (), cx| {
+        after(cx, LOADING_MESSAGE_DELAY, move |picker, cx| {
             if picker.generation == generation {
                 picker.session.show_loading_message();
                 picker.sync_picker(cx);

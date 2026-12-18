@@ -13,7 +13,7 @@ use muxy_ui::components::{IconButton, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
 use muxy_ui::shortcuts::key_for;
-use muxy_ui::task::then;
+use muxy_ui::task::after;
 use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -287,9 +287,7 @@ impl TerminalPane {
             return;
         }
         if self.find_refresh.is_none() {
-            let executor = cx.background_executor().clone();
-            let timer = async move { executor.timer(REFRESH).await };
-            self.find_refresh = Some(then(cx, timer, move |pane, (), cx| {
+            self.find_refresh = Some(after(cx, REFRESH, move |pane, cx| {
                 pane.find_refresh = None;
                 if matches!(pane.state, PaneState::Connecting | PaneState::Disconnected)
                     || (live_only && pane.scroll.view.is_some())
