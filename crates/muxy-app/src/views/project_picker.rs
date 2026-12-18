@@ -21,6 +21,7 @@ use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent as ListEvent, PickerFooterStyle, PickerItem,
     PickerLeading, PickerRow, PickerStatus,
 };
+use muxy_ui::task::{each, then};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 use std::path::{Path, PathBuf};
@@ -256,14 +257,13 @@ impl ProjectPicker {
         }
 
         self.sync_picker(cx);
-        cx.spawn(async move |picker, cx| {
-            cx.background_executor().timer(LOADING_MESSAGE_DELAY).await;
-            let _ = picker.update(cx, |picker, cx| {
-                if picker.generation == generation {
-                    picker.session.show_loading_message();
-                    picker.sync_picker(cx);
-                }
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(LOADING_MESSAGE_DELAY).await };
+        then(cx, timer, move |picker, (), cx| {
+            if picker.generation == generation {
+                picker.session.show_loading_message();
+                picker.sync_picker(cx);
+            }
         })
         .detach();
 
@@ -1141,32 +1141,19 @@ impl AppModel {
         opened: async_channel::Receiver<Vec<String>>,
         cx: &mut Context<Self>,
     ) {
-        cx.spawn(async move |this, cx| {
-            while let Ok(urls) = opened.recv().await {
-                if this
-                    .update(cx, |model, cx| {
-                        model.raise_window(cx);
-                        if let Some(link) =
-                            urls.iter().rev().find_map(|url| SessionLink::parse(url))
-                        {
-                            model.open_session_link(link, cx);
-                        }
-                        if let Some(link) =
-                            urls.iter().rev().find_map(|url| ExtensionLink::parse(url))
-                        {
-                            model.open_extension_link(link.name, cx);
-                        }
-                        model
-                            .pending_folders
-                            .extend(urls.iter().filter_map(|url| folder_from_url(url)));
-                        if model.can_open_local_folders() {
-                            model.resume_folders(ServerId::local(), cx);
-                        }
-                    })
-                    .is_err()
-                {
-                    break;
-                }
+        each(cx, opened, move |model, urls, cx| {
+            model.raise_window(cx);
+            if let Some(link) = urls.iter().rev().find_map(|url| SessionLink::parse(url)) {
+                model.open_session_link(link, cx);
+            }
+            if let Some(link) = urls.iter().rev().find_map(|url| ExtensionLink::parse(url)) {
+                model.open_extension_link(link.name, cx);
+            }
+            model
+                .pending_folders
+                .extend(urls.iter().filter_map(|url| folder_from_url(url)));
+            if model.can_open_local_folders() {
+                model.resume_folders(ServerId::local(), cx);
             }
         })
         .detach();

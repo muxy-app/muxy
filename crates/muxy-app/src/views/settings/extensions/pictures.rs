@@ -7,6 +7,7 @@ use std::sync::Arc;
 use gpui::{Context, ObjectFit, ParentElement, Pixels, RenderImage, Styled, StyledImage, div, img};
 use muxy_app_core::extensions::Extension;
 use muxy_ui::components::IconGlyph;
+use muxy_ui::task::then;
 
 use super::ExtensionsView;
 use crate::extensions::pictures::{self, Size, Source};
@@ -132,12 +133,15 @@ impl ExtensionsView {
             }
         }
         let source = source.clone();
-        cx.spawn(async move |view, cx| {
-            let result = crate::extensions::io::pictures(move || {
-                pictures::load(&source, size).map(crate::views::render_image)
-            })
-            .await;
-            let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move {
+                crate::extensions::io::pictures(move || {
+                    pictures::load(&source, size).map(crate::views::render_image)
+                })
+                .await
+            },
+            move |view, result, cx| {
                 let state = match result {
                     Ok(image) => State::Ready(Arc::new(image)),
                     Err(error) => {
@@ -158,8 +162,8 @@ impl ExtensionsView {
                     drop_later(vec![image], cx);
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
         None
     }

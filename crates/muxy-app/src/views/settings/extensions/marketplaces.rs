@@ -2,6 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{Context, InteractiveElement, ParentElement, SharedString, Styled, Window, div};
 use muxy_app_core::extensions::Marketplace;
 use muxy_ui::l10n::tr_key;
+use muxy_ui::task::then;
 use muxy_ui::{accessibility, controls, form, tr};
 
 use super::{ExtensionsView, Mutation, Tab};
@@ -43,27 +44,21 @@ impl ExtensionsView {
         });
         self.mutation = Some(Mutation::AddMarketplace);
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
-            let _ = view.update(cx, |view, cx| {
-                view.mutation = None;
-                match result {
-                    Ok(true) => {
-                        view.marketplace_input
-                            .update(cx, |input, cx| input.set_text("", cx));
-                        view.sync_marketplaces(cx);
-                    }
-                    Ok(false) => view.sync_marketplaces(cx),
-                    Err(error) => {
-                        view.error = Some(error);
-                        view.sync_marketplaces(cx);
-                    }
+        then(cx, super::settled(task), move |view, result, cx| {
+            view.mutation = None;
+            match result {
+                Ok(true) => {
+                    view.marketplace_input
+                        .update(cx, |input, cx| input.set_text("", cx));
+                    view.sync_marketplaces(cx);
                 }
-                cx.notify();
-            });
+                Ok(false) => view.sync_marketplaces(cx),
+                Err(error) => {
+                    view.error = Some(error);
+                    view.sync_marketplaces(cx);
+                }
+            }
+            cx.notify();
         })
         .detach();
         cx.notify();
@@ -78,17 +73,11 @@ impl ExtensionsView {
         });
         self.mutation = Some(Mutation::RemoveMarketplace);
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
-            let _ = view.update(cx, |view, cx| {
-                view.mutation = None;
-                view.error = result.err();
-                view.sync_marketplaces(cx);
-                cx.notify();
-            });
+        then(cx, super::settled(task), move |view, result, cx| {
+            view.mutation = None;
+            view.error = result.err();
+            view.sync_marketplaces(cx);
+            cx.notify();
         })
         .detach();
         cx.notify();

@@ -15,6 +15,7 @@ use gpui::{
     div, img, prelude::FluentBuilder, px,
 };
 use muxy_app_core::webview::{ACKNOWLEDGEMENT_TIMEOUT, CloseRequests};
+use muxy_ui::task::{each, then};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 use muxy_ui::webview::{Event, NativeWebview, OptionMenu, assets::Source};
@@ -159,13 +160,7 @@ impl Webview {
         Ok(cx.new(move |cx| {
             cx.on_release(|view: &mut Self, cx| view.clear_snapshot(cx))
                 .detach();
-            let events = cx.spawn(async move |view: gpui::WeakEntity<Self>, cx| {
-                while let Ok(event) = events.recv().await {
-                    if view.update(cx, |view, cx| view.handle(event, cx)).is_err() {
-                        break;
-                    }
-                }
-            });
+            let events = each(cx, events, Self::handle);
             Self {
                 native: Rc::new(native),
                 focus: cx.focus_handle(),
@@ -518,15 +513,12 @@ impl Webview {
             json!(self.instance),
             json!(self.panel_instance)
         ));
-        cx.spawn(async move |view, cx| {
-            cx.background_executor()
-                .timer(ACKNOWLEDGEMENT_TIMEOUT)
-                .await;
-            let _ = view.update(cx, |view, _| {
-                for id in view.closes.expire(Instant::now()) {
-                    view.resolve_close(id, false);
-                }
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(ACKNOWLEDGEMENT_TIMEOUT).await };
+        then(cx, timer, move |view, (), _| {
+            for id in view.closes.expire(Instant::now()) {
+                view.resolve_close(id, false);
+            }
         })
         .detach();
         receiver

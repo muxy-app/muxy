@@ -4,6 +4,7 @@ use gpui::{Bounds, Context, Pixels, Task, point, px, size};
 use muxy_ui::scrollbar::{
     MINIMUM_THUMB_LENGTH, REVEAL_DURATION, ScrollbarRevealState, ThumbGeometry, WIDTH,
 };
+use muxy_ui::task::then;
 
 use super::pane::TerminalPane;
 
@@ -120,13 +121,14 @@ impl TerminalPane {
         self.scrollbar
             .reveal
             .reveal(now.duration_since(self.scrollbar.epoch));
-        self.scrollbar.hide = Some(cx.spawn(async move |pane, cx| {
-            executor.timer(REVEAL_DURATION).await;
-            let _ = pane.update(cx, |pane, cx| {
+        self.scrollbar.hide = Some(then(
+            cx,
+            async move { executor.timer(REVEAL_DURATION).await },
+            move |pane, (), cx| {
                 pane.scrollbar.hide = None;
                 cx.notify();
-            });
-        }));
+            },
+        ));
         if !shown {
             cx.notify();
         }

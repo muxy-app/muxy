@@ -10,6 +10,7 @@ use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
 use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
 use muxy_ui::controls;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> gpui::SharedString {
@@ -256,9 +257,11 @@ impl SettingsView {
             Ok((recorder, receiver)) => {
                 self.recording = None;
                 cx.emit(SettingsEvent::QuickRecording(true));
-                let task = cx.spawn(async move |view, cx| {
-                    if let Ok(event) = receiver.recv().await {
-                        let _ = view.update(cx, |view, cx| {
+                let task = then(
+                    cx,
+                    async move { receiver.recv().await },
+                    move |view, result, cx| {
+                        if let Ok(event) = result {
                             use muxy_ui::quick_terminal::ShortcutRecordingEvent;
                             view.cancel_quick_recording(cx);
                             match event {
@@ -278,9 +281,9 @@ impl SettingsView {
                             }
                             view.results.dirty = true;
                             cx.notify();
-                        });
-                    }
-                });
+                        }
+                    },
+                );
                 self.quick_recording = Some((recorder, task));
             }
             Err(error) => {

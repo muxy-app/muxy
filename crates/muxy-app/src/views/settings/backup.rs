@@ -1,5 +1,6 @@
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use muxy_ui::controls;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{Category, SettingsEvent, SettingsView, catalog::Setting, fields, tab::SettingsTab};
@@ -197,55 +198,55 @@ impl SettingsTab {
                 .detach();
             }
             Action::Legacy => {
-                cx.spawn(async move |root, cx| {
-                    let result = cx
-                        .background_executor()
+                let executor = cx.background_executor().clone();
+                let work = async move {
+                    executor
                         .spawn(async move {
                             crate::backup::prepare_installed(&profile)
                                 .map(Some)
                                 .map_err(|error| error.to_string())
                         })
-                        .await;
-                    let _ = root.update(cx, |root, cx| root.backup_prepared(result, cx));
-                })
-                .detach();
+                        .await
+                };
+                then(cx, work, Self::backup_prepared).detach();
             }
             Action::LegacyProjects => {
-                cx.spawn(async move |root, cx| {
-                    let import = cx
-                        .background_executor()
+                let executor = cx.background_executor().clone();
+                let work = async move {
+                    executor
                         .spawn(async move {
                             crate::backup::installed_projects().map_err(|error| error.to_string())
                         })
-                        .await;
-                    let _ = root.update(cx, |root, cx| {
-                        let result = import.and_then(|import| {
-                            let (projects, workspaces) = root
-                                .model
-                                .update(cx, |model, cx| model.import_legacy_projects(&import, cx))
-                                .map_err(|error| error.to_string())??;
-                            import
-                                .summary(projects, workspaces)
-                                .map(Some)
-                                .map_err(|error| error.to_string())
-                        });
-                        root.backup_finished(result, cx);
+                        .await
+                };
+                then(cx, work, move |root, import, cx| {
+                    let result = import.and_then(|import| {
+                        let (projects, workspaces) = root
+                            .model
+                            .update(cx, |model, cx| model.import_legacy_projects(&import, cx))
+                            .map_err(|error| error.to_string())??;
+                        import
+                            .summary(projects, workspaces)
+                            .map(Some)
+                            .map_err(|error| error.to_string())
                     });
+                    root.backup_finished(result, cx);
                 })
                 .detach();
             }
             Action::Confirm | Action::Cancel => {
                 let import = self.view.update(cx, |view, _| view.backup_import.take());
-                cx.spawn(async move |root, cx| {
-                    let result = cx.background_executor().spawn(async move {
+                let executor = cx.background_executor().clone();
+                let work = async move {
+                    executor.spawn(async move {
                         if matches!(action, Action::Cancel) {
                             crate::backup::cancel_pending(&profile).map(|()| Some(tr!("Import cancelled.").to_string()))
                         } else if let Some(import) = import {
                                 crate::backup::stage(&profile, &import).map(|()| Some(tr!("Import ready. Quit and reopen Muxy to restore it. A recovery copy will be saved in Backups. Restart the server from Settings to apply server settings.").to_string()))
                         } else { Ok(None) }.map_err(|error| error.to_string())
-                    }).await;
-                    let _ = root.update(cx, |root, cx| root.backup_finished(result, cx));
-                }).detach();
+                    }).await
+                };
+                then(cx, work, Self::backup_finished).detach();
             }
         }
     }

@@ -3,6 +3,7 @@ use std::ops::Range;
 use gpui::{Context, Task};
 use muxy_app_core::opener::Target;
 use muxy_protocol::{LinkSpan, Run};
+use muxy_ui::task::then;
 
 use super::{
     pane::TerminalPane,
@@ -350,11 +351,15 @@ impl TerminalPane {
         }) else {
             return;
         };
-        self.link_hover.task = Some(cx.spawn(async move |pane, cx| {
-            if let Ok(found) = result.recv().await {
-                let _ = pane.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
-            }
-        }));
+        self.link_hover.task = Some(then(
+            cx,
+            async move { result.recv().await },
+            move |pane, result, cx| {
+                if let Ok(found) = result {
+                    pane.link_resolved(&candidate, found, cx);
+                }
+            },
+        ));
     }
 
     pub(crate) fn link_resolved(

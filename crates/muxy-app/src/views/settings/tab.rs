@@ -3,6 +3,7 @@ use gpui::{
     MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, WeakEntity, Window, div,
 };
+use muxy_ui::task::then;
 
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::command_palette::{CommandPalette, CommandPaletteEvent};
@@ -672,9 +673,9 @@ impl SettingsTab {
         else {
             return;
         };
-        cx.spawn(async move |root, cx| {
-            let result = cx
-                .background_executor()
+        let executor = cx.background_executor().clone();
+        let open = async move {
+            executor
                 .spawn(async move {
                     std::fs::OpenOptions::new()
                         .create(true)
@@ -682,21 +683,20 @@ impl SettingsTab {
                         .open(&path)?;
                     crate::opener::open_in_text_editor(&path)
                 })
-                .await;
-            let _ = root.update(cx, |root, cx| {
-                root.view.update(cx, |view, cx| {
-                    view.set_error(
-                        "configuration",
-                        result
-                            .err()
-                            .map(|error| {
-                                tr!("Could not open %@: %@", filename, error.to_string())
-                                    .to_string()
-                            })
-                            .as_deref(),
-                        cx,
-                    );
-                });
+                .await
+        };
+        then(cx, open, move |root, result, cx| {
+            root.view.update(cx, |view, cx| {
+                view.set_error(
+                    "configuration",
+                    result
+                        .err()
+                        .map(|error| {
+                            tr!("Could not open %@: %@", filename, error.to_string()).to_string()
+                        })
+                        .as_deref(),
+                    cx,
+                );
             });
         })
         .detach();

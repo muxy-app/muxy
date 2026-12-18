@@ -11,6 +11,7 @@ use muxy_protocol::{
 };
 use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Choice, Style};
+use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
@@ -216,29 +217,26 @@ impl AppModel {
             multiple: false,
             prompt: Some(tr!("Choose Folder")),
         });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.git.interaction != context {
-                    return;
-                }
-                if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                    match result {
-                        Ok(Ok(Some(paths))) => {
-                            if let Some(path) = paths.first() {
-                                form.location_mode = "folder";
-                                form.directory.update(cx, |input, cx| {
-                                    input.set_text(path.to_string_lossy().into_owned(), cx);
-                                });
-                            }
+        then(cx, result, move |model, result, cx| {
+            if model.git.interaction != context {
+                return;
+            }
+            if let Some(Overlay::GitForm(form)) = &mut model.overlay {
+                match result {
+                    Ok(Ok(Some(paths))) => {
+                        if let Some(path) = paths.first() {
+                            form.location_mode = "folder";
+                            form.directory.update(cx, |input, cx| {
+                                input.set_text(path.to_string_lossy().into_owned(), cx);
+                            });
                         }
-                        Ok(Ok(None)) => (),
-                        Ok(Err(error)) => form.error = Some(error.to_string()),
-                        Err(error) => form.error = Some(error.to_string()),
                     }
+                    Ok(Ok(None)) => (),
+                    Ok(Err(error)) => form.error = Some(error.to_string()),
+                    Err(error) => form.error = Some(error.to_string()),
                 }
-                cx.notify();
-            });
+            }
+            cx.notify();
         })
         .detach();
     }

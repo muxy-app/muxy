@@ -6,6 +6,7 @@ use muxy_app_core::modal::{ModalItem, ModalOptions, ModalQuery, ModalState, Moda
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerStatus,
 };
+use muxy_ui::task::then;
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 
@@ -104,16 +105,13 @@ impl NativeModal {
         let Some(query) = query else {
             return;
         };
-        self.debounce = Some(cx.spawn(async move |modal, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(150))
-                .await;
-            let _ = modal.update(cx, |modal, _| {
-                if modal.state.token() == query.token {
-                    while modal.pending_queries.try_recv().is_ok() {}
-                    let _ = modal.queries.try_send(query);
-                }
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(std::time::Duration::from_millis(150)).await };
+        self.debounce = Some(then(cx, timer, move |modal, (), _| {
+            if modal.state.token() == query.token {
+                while modal.pending_queries.try_recv().is_ok() {}
+                let _ = modal.queries.try_send(query);
+            }
         }));
     }
 

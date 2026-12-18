@@ -13,6 +13,7 @@ use muxy_protocol::{
     ChannelId, ExitReason, ForegroundProcess, HistoryPage, InputModes, MetadataEvent, MouseAction,
     MouseEvent, SavedScreen, ScreenFrame, ScrollDirection, ServerPath, Size,
 };
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{
@@ -533,16 +534,13 @@ impl TerminalPane {
             let made = cx
                 .background_executor()
                 .spawn(async move { conversion.run() });
-            cx.spawn(async move |pane, cx| {
-                let converted = made.await;
-                let _ = pane.update(cx, |pane, cx| {
-                    if pane.images.converted(converted)
-                        && let Some((channel, seq)) = pane.unacked.take()
-                    {
-                        cx.emit(PaneEvent::Ack(channel, seq));
-                    }
-                    cx.notify();
-                });
+            then(cx, made, move |pane, converted, cx| {
+                if pane.images.converted(converted)
+                    && let Some((channel, seq)) = pane.unacked.take()
+                {
+                    cx.emit(PaneEvent::Ack(channel, seq));
+                }
+                cx.notify();
             })
             .detach();
         }
@@ -590,18 +588,17 @@ impl TerminalPane {
             self.scroll_settle = None;
             return;
         }
-        self.scroll_settle = Some(cx.spawn(async move |pane, cx| {
-            cx.background_executor().timer(SCROLL_SETTLE).await;
-            let _ = pane.update(cx, |pane, cx| {
-                pane.scroll_settle = None;
-                if pane.scroll.rests_at_bottom()
-                    && pane.selecting.is_none()
-                    && !pane.scrollbar_dragging()
-                    && pane.screen_keeps_selection()
-                {
-                    pane.scroll_to_bottom(cx);
-                }
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(SCROLL_SETTLE).await };
+        self.scroll_settle = Some(then(cx, timer, move |pane, (), cx| {
+            pane.scroll_settle = None;
+            if pane.scroll.rests_at_bottom()
+                && pane.selecting.is_none()
+                && !pane.scrollbar_dragging()
+                && pane.screen_keeps_selection()
+            {
+                pane.scroll_to_bottom(cx);
+            }
         }));
     }
 
@@ -627,13 +624,12 @@ impl TerminalPane {
         if self.image_retry.is_some() {
             return;
         }
-        self.image_retry = Some(cx.spawn(async move |pane, cx| {
-            cx.background_executor().timer(IMAGE_RETRY).await;
-            let _ = pane.update(cx, |pane, cx| {
-                pane.images.retry();
-                pane.image_retry = None;
-                cx.notify();
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(IMAGE_RETRY).await };
+        self.image_retry = Some(then(cx, timer, move |pane, (), cx| {
+            pane.images.retry();
+            pane.image_retry = None;
+            cx.notify();
         }));
     }
 
@@ -656,12 +652,11 @@ impl TerminalPane {
         let wait = due
             .saturating_duration_since(cx.background_executor().now())
             .max(SHORTEST_IMAGE_FRAME);
-        let task = cx.spawn(async move |pane, cx| {
-            cx.background_executor().timer(wait).await;
-            let _ = pane.update(cx, |pane, cx| {
-                pane.image_animation = None;
-                cx.notify();
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(wait).await };
+        let task = then(cx, timer, move |pane, (), cx| {
+            pane.image_animation = None;
+            cx.notify();
         });
         self.image_animation = Some((due, task));
     }
@@ -983,14 +978,11 @@ impl TerminalPane {
             }
             MetadataEvent::Bell => {
                 self.bell_flashing = true;
-                self.bell_expiry = Some(cx.spawn(async move |pane, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(1250))
-                        .await;
-                    let _ = pane.update(cx, |pane, cx| {
-                        pane.bell_flashing = false;
-                        cx.emit(PaneEvent::Bell);
-                    });
+                let executor = cx.background_executor().clone();
+                let timer = async move { executor.timer(Duration::from_millis(1250)).await };
+                self.bell_expiry = Some(then(cx, timer, move |pane, (), cx| {
+                    pane.bell_flashing = false;
+                    cx.emit(PaneEvent::Bell);
                 }));
                 cx.emit(PaneEvent::Bell);
                 return;
@@ -1588,16 +1580,13 @@ impl TerminalPane {
         if self.selection_scroll.is_some() {
             return;
         }
-        self.selection_scroll = Some(cx.spawn(async move |pane, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(50))
-                .await;
-            let _ = pane.update(cx, |pane, cx| {
-                pane.selection_scroll = None;
-                if pane.scroll_selection(cx) {
-                    pane.schedule_selection_scroll(cx);
-                }
-            });
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(Duration::from_millis(50)).await };
+        self.selection_scroll = Some(then(cx, timer, move |pane, (), cx| {
+            pane.selection_scroll = None;
+            if pane.scroll_selection(cx) {
+                pane.schedule_selection_scroll(cx);
+            }
         }));
     }
 

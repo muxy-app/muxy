@@ -14,6 +14,7 @@ use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
+use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
@@ -1012,10 +1013,14 @@ impl AppModel {
                 return;
             }
         };
-        cx.spawn(async move |model, cx| {
-            let answer = receiver.recv().await.unwrap_or(Ok(None));
-            drop(dialog);
-            let _ = model.update(cx, |model, cx| match answer {
+        then(
+            cx,
+            async move {
+                let answer = receiver.recv().await.unwrap_or(Ok(None));
+                drop(dialog);
+                answer
+            },
+            move |model, answer, cx| match answer {
                 Ok(Some(path)) => model.set_server_identity(&path, cx),
                 Ok(None) => {}
                 Err(error) => {
@@ -1026,8 +1031,8 @@ impl AppModel {
                     }
                     cx.notify();
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 

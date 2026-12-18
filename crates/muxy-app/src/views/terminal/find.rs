@@ -13,6 +13,7 @@ use muxy_ui::components::IconButton;
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
 use muxy_ui::shortcuts::key_for;
+use muxy_ui::task::then;
 use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -286,30 +287,27 @@ impl TerminalPane {
             return;
         }
         if self.find_refresh.is_none() {
-            self.find_refresh = Some(cx.spawn(async move |pane, cx| {
-                cx.background_executor().timer(REFRESH).await;
-                let _ = pane.update(cx, |pane, cx| {
-                    pane.find_refresh = None;
-                    if matches!(pane.state, PaneState::Connecting | PaneState::Disconnected)
-                        || (live_only && pane.scroll.view.is_some())
-                    {
-                        return;
-                    }
-                    if pane
-                        .find
-                        .as_ref()
-                        .is_some_and(|find| find.results.pending.is_some())
-                    {
-                        pane.schedule_find(live_only, cx);
-                        return;
-                    }
-                    if let Some(request) =
-                        pane.find.as_mut().and_then(|find| find.results.restart())
-                    {
-                        cx.emit(PaneEvent::Search(request));
-                    }
-                    cx.notify();
-                });
+            let executor = cx.background_executor().clone();
+            let timer = async move { executor.timer(REFRESH).await };
+            self.find_refresh = Some(then(cx, timer, move |pane, (), cx| {
+                pane.find_refresh = None;
+                if matches!(pane.state, PaneState::Connecting | PaneState::Disconnected)
+                    || (live_only && pane.scroll.view.is_some())
+                {
+                    return;
+                }
+                if pane
+                    .find
+                    .as_ref()
+                    .is_some_and(|find| find.results.pending.is_some())
+                {
+                    pane.schedule_find(live_only, cx);
+                    return;
+                }
+                if let Some(request) = pane.find.as_mut().and_then(|find| find.results.restart()) {
+                    cx.emit(PaneEvent::Search(request));
+                }
+                cx.notify();
             }));
         }
         cx.notify();

@@ -19,6 +19,7 @@ use muxy_ui::browser::polybrowser::{
 };
 use muxy_ui::browser::{Event, NativeBrowser, Options};
 use muxy_ui::l10n::tr_key;
+use muxy_ui::task::{each, then};
 use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
@@ -162,13 +163,7 @@ impl BrowserView {
                     .with_text(display_address(&url))
             });
             let subscriptions = address_subscriptions(&address, window, cx);
-            let events = cx.spawn(async move |view: gpui::WeakEntity<Self>, cx| {
-                while let Ok(event) = events.recv().await {
-                    if view.update(cx, |view, cx| view.handle(event, cx)).is_err() {
-                        break;
-                    }
-                }
-            });
+            let events = each(cx, events, Self::handle);
             Self {
                 native: Rc::new(native),
                 focus: cx.focus_handle(),
@@ -445,9 +440,10 @@ impl BrowserView {
             cx.notify();
             return;
         }
-        cx.spawn(async move |view, cx| {
-            let result = result.recv().await;
-            let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move { result.recv().await },
+            move |view, result, cx| {
                 if view.selection_generation != generation {
                     return;
                 }
@@ -478,8 +474,8 @@ impl BrowserView {
                     ),
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -671,18 +667,20 @@ impl BrowserView {
         {
             return;
         }
-        cx.spawn(async move |view, cx| {
-            if let Ok(found) = found.recv().await {
-                let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move { found.recv().await },
+            move |view, result, cx| {
+                if let Ok(found) = result {
                     if let Some(find) = &mut view.find
                         && find.input.read(cx).text() == asked
                     {
                         find.found = Some(found);
                         cx.notify();
                     }
-                });
-            }
-        })
+                }
+            },
+        )
         .detach();
     }
 

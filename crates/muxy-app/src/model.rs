@@ -72,6 +72,7 @@ use muxy_app_core::{
 use muxy_client::ClientEvent;
 use muxy_desktop_core::picker::search::SearchService;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
+use muxy_ui::task::{each, then};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
 use crate::navigation::{Location, Step};
@@ -646,16 +647,7 @@ impl AppModel {
     pub(crate) fn new(boot: Boot, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let stopped_in_background = boot.stopped_in_background;
         let show_onboarding = boot.show_onboarding;
-        let events = cx.spawn(async move |this, cx| {
-            while let Ok(update) = boot.updates.recv().await {
-                if this
-                    .update(cx, |model, cx| model.receive(update, cx))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        let events = each(cx, boot.updates, Self::receive);
         let appearance = cx.observe_window_appearance(window, |model: &mut Self, window, cx| {
             model.dark = crate::theme::is_dark(window);
             model.refresh_theme(cx);
@@ -2088,11 +2080,10 @@ impl AppModel {
     }
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {
-        self.deferred_save = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
-            let _ = model.update(cx, AppModel::save);
+        let executor = cx.background_executor().clone();
+        let timer = async move { executor.timer(std::time::Duration::from_millis(200)).await };
+        self.deferred_save = Some(then(cx, timer, move |model, (), cx| {
+            model.save(cx);
         }));
     }
 

@@ -2,6 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{AppContext, Context, IntoElement, ParentElement, Styled, div};
 use muxy_app_core::extensions::{Extension, SettingKind};
 use muxy_desktop_core::extensions::logs::log_file;
+use muxy_ui::task::then;
 use muxy_ui::{
     controls, form,
     l10n::tr_key,
@@ -86,16 +87,10 @@ impl ExtensionsView {
         let task = self.model.update(cx, |model, cx| {
             model.set_extension_setting(owner, key, value, cx)
         });
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
+        then(cx, super::settled(task), move |view, result, cx| {
             if let Err(error) = result {
-                let _ = view.update(cx, |view, cx| {
-                    view.error = Some(error);
-                    cx.notify();
-                });
+                view.error = Some(error);
+                cx.notify();
             }
         })
         .detach();

@@ -9,6 +9,7 @@ use gpui::{
     ParentElement, Pixels, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
     Subscription, WeakEntity, Window, canvas, div, point, px,
 };
+use muxy_ui::task::then;
 use muxy_ui::{
     accessibility,
     components::IconGlyph,
@@ -40,6 +41,12 @@ mod marketplaces;
 mod pictures;
 #[cfg(test)]
 mod tests;
+
+async fn settled<T: 'static>(
+    task: gpui::Result<gpui::Task<Result<T, String>>>,
+) -> Result<T, String> {
+    task.map_err(|error| error.to_string())?.await
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -355,11 +362,13 @@ impl ExtensionsView {
         let revision = self.revision;
         self.loading = Some(Loading::Details(name.clone()));
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result =
+        then(
+            cx,
+            async move {
                 crate::extensions::io::network(move || marketplace::detail_from(&source, &name))
-                    .await;
-            let _ = view.update(cx, |view, cx| {
+                    .await
+            },
+            move |view, result, cx| {
                 if view.revision != revision {
                     return;
                 }
@@ -381,8 +390,8 @@ impl ExtensionsView {
                     }
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
         cx.notify();
     }
@@ -691,35 +700,29 @@ impl ExtensionsView {
         self.mutation = Some(mutation);
         self.completed = None;
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
-            let _ = view.update(cx, |view, cx| {
-                view.mutation = None;
-                view.completed = result.is_ok().then_some(mutation);
-                view.error = result.err();
-                cx.notify();
-            });
+        then(cx, settled(task), move |view, result, cx| {
+            view.mutation = None;
+            view.completed = result.is_ok().then_some(mutation);
+            view.error = result.err();
+            cx.notify();
         })
         .detach();
     }
 
     fn reveal(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
         match crate::opener::submit(move || crate::opener::reveal(&path)) {
-            Ok(result) => cx
-                .spawn(async move |view, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = view.update(cx, |view, cx| {
-                            view.error = Some(
-                                tr!("Could not show the file: %@", error.to_string()).to_string(),
-                            );
-                            cx.notify();
-                        });
+            Ok(result) => then(
+                cx,
+                async move { result.recv().await },
+                move |view, result, cx| {
+                    if let Ok(Err(error)) = result {
+                        view.error =
+                            Some(tr!("Could not show the file: %@", error.to_string()).to_string());
+                        cx.notify();
                     }
-                })
-                .detach(),
+                },
+            )
+            .detach(),
             Err(error) => {
                 self.error =
                     Some(tr!("Could not show the file: %@", error.to_string()).to_string());
@@ -736,18 +739,12 @@ impl ExtensionsView {
         self.mutation = Some(Mutation::Reload);
         self.completed = None;
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
-            let _ = view.update(cx, |view, cx| {
-                view.pictures.forget_files(cx);
-                view.mutation = None;
-                view.completed = result.is_ok().then_some(Mutation::Reload);
-                view.error = result.err();
-                cx.notify();
-            });
+        then(cx, settled(task), move |view, result, cx| {
+            view.pictures.forget_files(cx);
+            view.mutation = None;
+            view.completed = result.is_ok().then_some(Mutation::Reload);
+            view.error = result.err();
+            cx.notify();
         })
         .detach();
         cx.notify();
@@ -770,12 +767,15 @@ impl ExtensionsView {
         self.mutation = Some(Mutation::Publish);
         self.published = None;
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(PublishFailure::Failed(error.to_string())),
-            };
-            let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move {
+                match task {
+                    Ok(task) => task.await,
+                    Err(error) => Err(PublishFailure::Failed(error.to_string())),
+                }
+            },
+            move |view, result, cx| {
                 view.mutation = None;
                 match result {
                     Ok(request) => {
@@ -795,8 +795,8 @@ impl ExtensionsView {
                     }
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
         cx.notify();
     }
