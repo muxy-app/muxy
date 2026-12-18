@@ -1,8 +1,8 @@
 use crate::accessibility::{self, OnPress};
-use crate::components::IconGlyph;
+use crate::components::{ButtonInteraction, IconGlyph};
 use crate::icon::Icon;
-use crate::popover;
-use crate::theme::Metrics;
+use crate::popover::{self, clamp_to_viewport as clamp};
+use crate::theme::{Metrics, Theme};
 use crate::tr;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -15,8 +15,14 @@ use super::{
     CloseSubmenu, ConfirmHighlighted, DismissMenu, HighlightNext, HighlightPrevious, Host, Item,
     Level, Menu, MenuIcon, OpenSubmenu, Trailing, activate, hover, update,
 };
-use crate::popover::clamp_to_viewport as clamp;
-use crate::theme::Theme;
+
+type Row = gpui::Stateful<gpui::Div>;
+
+#[derive(Debug, Clone, Copy)]
+pub enum List {
+    Anchored(&'static str),
+    Pointer(&'static str),
+}
 
 const CHECKMARK: f32 = 12.0;
 const SWATCH: f32 = 10.0;
@@ -31,11 +37,16 @@ pub struct Popup<'a> {
 }
 
 impl Popup<'_> {
-    fn bind<C: Copy + 'static, H: Host<C>>(
-        &self,
-        view: gpui::Stateful<gpui::Div>,
-        cx: &Context<H>,
-    ) -> gpui::Stateful<gpui::Div> {
+    fn surface(&self, id: impl Into<gpui::ElementId>, level: &Level) -> Row {
+        popover::surface(self.theme, self.metrics)
+            .id(id)
+            .role(Role::Menu)
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .overflow_y_scroll()
+            .track_scroll(&level.scroll)
+    }
+
+    fn bind<C: Copy + 'static, H: Host<C>>(&self, view: Row, cx: &Context<H>) -> Row {
         view.key_context("Menu")
             .track_focus(self.focus)
             .on_action(cx.listener(|host, _: &DismissMenu, window, cx| {
@@ -52,16 +63,144 @@ impl Popup<'_> {
                 update::<C, _>(host, cx, |menu| menu.move_highlight(true));
             }))
             .on_action(cx.listener(|host, _: &ConfirmHighlighted, window, cx| {
-                activate::<C, _>(host, None, window, cx)
+                activate::<C, _>(host, None, window, cx);
             }))
-            .on_action(
-                cx.listener(|host, _: &OpenSubmenu, _, cx| {
-                    update(host, cx, Menu::<C>::open_submenu)
-                }),
-            )
+            .on_action(cx.listener(|host, _: &OpenSubmenu, _, cx| {
+                update(host, cx, Menu::<C>::open_submenu);
+            }))
             .on_action(cx.listener(|host, _: &CloseSubmenu, _, cx| {
-                update(host, cx, Menu::<C>::close_submenu)
+                update(host, cx, Menu::<C>::close_submenu);
             }))
+    }
+
+    pub fn list<C: Copy + 'static, H: Host<C>>(
+        &self,
+        menu: &Menu<C>,
+        list: List,
+        window: &Window,
+        cx: &Context<H>,
+        decorate: impl Fn(C, SharedString, Row) -> Row,
+    ) -> Row {
+        let Self {
+            theme, metrics: m, ..
+        } = *self;
+        let (List::Anchored(id) | List::Pointer(id)) = list;
+        let level = &menu.levels[0];
+        let panel = self.surface(id, level).debug_selector(move || id.into());
+        let mut panel = self.bind::<C, _>(panel, cx);
+        let viewport = window.viewport_size();
+        if matches!(list, List::Anchored(_)) {
+            panel = panel
+                .when_some(
+                    menu.items.first().filter(|item| item.is_heading()),
+                    |view, header| view.aria_label(header.label.clone()),
+                )
+                .max_h((viewport.height - m.scaled(40.0)).max(px(0.0)));
+        } else {
+            let width = m
+                .scaled(220.0)
+                .min((viewport.width - px(16.0)).max(px(0.0)));
+            let origin = clamp(
+                menu.position,
+                gpui::size(width, height(&menu.items, m)),
+                viewport,
+            );
+            panel = panel
+                .accessibility_id(id)
+                .absolute()
+                .left(origin.x)
+                .top(origin.y)
+                .w(width)
+                .max_h((viewport.height - px(16.0)).max(px(0.0)))
+                .on_mouse_down_out(
+                    cx.listener(|host, _, window, cx| host.finish(None, window, cx)),
+                );
+        }
+        for (index, item) in menu.items.iter().enumerate() {
+            if item.separator_before {
+                panel = panel.child(popover::divider(theme, m));
+            }
+            if item.is_heading() {
+                panel = panel.child(popover::header(theme, m).child(item.label.clone()));
+                continue;
+            }
+            let Some(command) = item.command() else {
+                continue;
+            };
+            let row = popover::row(
+                theme,
+                m,
+                (id, index),
+                !item.disabled,
+                level.highlighted == Some(index),
+            )
+            .role(Role::MenuItem)
+            .when(!item.disabled, |row| {
+                let click = cx.listener(move |host, _, window, cx| {
+                    activate::<C, _>(host, Some((0, index)), window, cx);
+                });
+                if matches!(list, List::Anchored(_)) {
+                    row.button_interaction(click)
+                } else {
+                    row.on_press(click)
+                }
+            });
+            panel = panel.child(decorate(command, item.label.clone(), row));
+        }
+        panel
+    }
+
+    pub fn choice(
+        &self,
+        row: Row,
+        icon: impl IntoElement,
+        title: SharedString,
+        checked: bool,
+    ) -> Row {
+        let m = self.metrics;
+        let check = IconGlyph::new(Icon::Check, m.font_footnote(), self.theme.accent);
+        row.aria_label(title.clone())
+            .when(checked, |row| row.aria_toggled(Toggled::True))
+            .child(icon)
+            .child(div().text_size(m.font_body()).child(title))
+            .child(div().flex_1().min_w(m.spacing6()))
+            .child(div().opacity(if checked { 1.0 } else { 0.0 }).child(check))
+    }
+
+    pub fn detail(
+        &self,
+        row: Row,
+        icon: Icon,
+        label: SharedString,
+        description: &str,
+        marked: bool,
+    ) -> Row {
+        let m = self.metrics;
+        let detail = div()
+            .text_size(m.font_caption())
+            .text_color(self.theme.fg_muted)
+            .child(description.to_owned());
+        row.aria_label(label.clone())
+            .aria_description(description.to_owned())
+            .h(m.scaled(44.0))
+            .child(IconGlyph::new(icon, m.icon_md(), self.theme.fg))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(m.spacing1())
+                    .child(label)
+                    .child(detail),
+            )
+            .child(div().flex_1().min_w(m.spacing6()))
+            .when(marked, |row| {
+                row.child(
+                    div()
+                        .size(m.scaled(6.0))
+                        .rounded_full()
+                        .bg(self.theme.accent),
+                )
+            })
     }
 
     pub fn render<C: Copy + 'static, H: Host<C>>(
@@ -161,12 +300,10 @@ fn panel<C: Copy + 'static, H: Host<C>>(
         format!("context-submenu-{level}")
     };
     let columns = Columns::of(items);
-    let mut panel = popover::surface(theme, m)
-        .id(SharedString::from(name.clone()))
+    let mut panel = popup
+        .surface(SharedString::from(name.clone()), state)
         .debug_selector(move || name)
-        .role(Role::Menu)
         .aria_label(tr!("Menu"))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_mouse_move(cx.listener(|host, event: &MouseMoveEvent, _, _| {
             if let Some(menu) = host.menu() {
                 menu.pointer = Some(event.position);
@@ -176,10 +313,8 @@ fn panel<C: Copy + 'static, H: Host<C>>(
         .left(bounds.origin.x)
         .top(bounds.origin.y)
         .w(bounds.size.width)
-        .h(bounds.size.height)
-        .overflow_y_scroll()
-        .track_scroll(&state.scroll);
-    for (index, item) in items.iter().enumerate() {
+        .h(bounds.size.height);
+    for (index, (item, shortcut)) in items.iter().zip(shortcuts).enumerate() {
         if item.separator_before {
             panel = panel.child(
                 div()
@@ -193,13 +328,17 @@ fn panel<C: Copy + 'static, H: Host<C>>(
             level,
             index,
             state.highlighted == Some(index),
-            shortcuts[index].clone(),
+            shortcut.clone(),
             columns,
             popup,
             cx,
         ));
     }
     panel.into_any_element()
+}
+
+fn center(slot: gpui::Div) -> gpui::Div {
+    slot.flex().flex_none().items_center().justify_center()
 }
 
 impl<C: Copy + 'static> Item<C> {
@@ -272,21 +411,16 @@ impl<C: Copy + 'static> Item<C> {
         })
         .font_weight(FontWeight::NORMAL)
         .when(columns.checkmarks, |row| {
-            row.child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .w(m.scaled(CHECKMARK))
-                    .when(self.checked == Some(true), |mark| {
-                        mark.child(self.part("check").flex().child(IconGlyph::new(
-                            Icon::Check,
-                            m.font_caption(),
-                            theme.fg,
-                        )))
-                    }),
-            )
+            row.child(center(div()).w(m.scaled(CHECKMARK)).when(
+                self.checked == Some(true),
+                |mark| {
+                    mark.child(self.part("check").flex().child(IconGlyph::new(
+                        Icon::Check,
+                        m.font_caption(),
+                        theme.fg,
+                    )))
+                },
+            ))
         })
         .when(columns.swatches, |row| {
             row.child(
@@ -342,13 +476,7 @@ impl<C: Copy + 'static> Item<C> {
     fn leading_icon(&self, popup: &Popup) -> gpui::Div {
         let m = popup.metrics;
         let size = m.scaled(ICON);
-        let slot = self
-            .part("icon")
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(size);
+        let slot = center(self.part("icon")).size(size);
         match &self.icon {
             Some(MenuIcon::Image(image)) => slot.child(gpui::img(image.clone()).size(size)),
             Some(MenuIcon::Glyph(icon)) => {
@@ -361,13 +489,7 @@ impl<C: Copy + 'static> Item<C> {
     fn trailing_mark(&self, popup: &Popup) -> gpui::Div {
         let m = popup.metrics;
         let theme = popup.theme;
-        let slot = self
-            .part("trailing")
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(m.scaled(ICON));
+        let slot = center(self.part("trailing")).size(m.scaled(ICON));
         match self.trailing {
             Some(Trailing::Check(true)) => slot.child(IconGlyph::new(
                 Icon::Check,

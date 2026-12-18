@@ -1,9 +1,8 @@
 use std::cell::RefCell;
 use std::time::Duration;
 
-use muxy_core::shortcuts::ShortcutId;
-
 use gpui::{Bounds, Context, Hsla, Pixels, Point, SharedString, Task, Window, actions, px};
+use muxy_core::shortcuts::ShortcutId;
 
 #[cfg(target_os = "macos")]
 #[allow(
@@ -14,7 +13,7 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::show_native;
 mod render;
-pub use render::Popup;
+pub use render::{List, Popup};
 
 actions!(
     menu,
@@ -40,6 +39,7 @@ pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
 const SUBMENU_GRACE: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Debug)]
+#[must_use]
 pub struct Item<C> {
     label: SharedString,
     kind: Kind<C>,
@@ -136,8 +136,12 @@ impl<C: Copy> Item<C> {
         self
     }
 
-    pub fn separated(mut self) -> Self {
-        self.separator_before = true;
+    pub fn separated(self) -> Self {
+        self.separated_if(true)
+    }
+
+    pub fn separated_if(mut self, separate: bool) -> Self {
+        self.separator_before = separate;
         self
     }
 
@@ -171,6 +175,7 @@ impl<C: Copy> Item<C> {
 }
 
 #[derive(Debug)]
+#[must_use]
 pub struct Menu<C> {
     pub items: Vec<Item<C>>,
     pub position: Point<Pixels>,
@@ -179,8 +184,7 @@ pub struct Menu<C> {
     pub returns_focus_to: Option<gpui::WeakFocusHandle>,
     levels: Vec<Level>,
     pointer: Option<Point<Pixels>>,
-    pending: Option<(usize, usize)>,
-    grace: Option<Task<()>>,
+    grace: Option<(usize, usize, Task<()>)>,
     panels: RefCell<Vec<Bounds<Pixels>>>,
 }
 
@@ -188,13 +192,6 @@ pub struct Menu<C> {
 struct Level {
     highlighted: Option<usize>,
     scroll: gpui::ScrollHandle,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Hover {
-    Changed,
-    Unchanged,
-    Waiting,
 }
 
 impl<C: Copy> Menu<C> {
@@ -207,24 +204,23 @@ impl<C: Copy> Menu<C> {
             returns_focus_to: None,
             levels: vec![Level::default()],
             pointer: None,
-            pending: None,
             grace: None,
             panels: RefCell::default(),
         }
     }
 
+    pub fn highlight_first(mut self) -> Self {
+        self.move_highlight(true);
+        self
+    }
+
     fn items_at(&self, level: usize) -> Option<&[Item<C>]> {
-        if level >= self.levels.len() {
-            return None;
-        }
-        let mut items = self.items.as_slice();
-        for opened in &self.levels[..level] {
-            items = opened
-                .highlighted
-                .and_then(|index| items.get(index))
-                .and_then(Item::submenu_items)?;
-        }
-        Some(items)
+        let (_, parents) = self.levels.get(..=level)?.split_last()?;
+        parents
+            .iter()
+            .try_fold(self.items.as_slice(), |items, parent| {
+                items.get(parent.highlighted?)?.submenu_items()
+            })
     }
 
     fn item(&self, level: usize, index: usize) -> Option<&Item<C>> {
@@ -244,26 +240,24 @@ impl<C: Copy> Menu<C> {
     }
 
     fn move_highlight(&mut self, forward: bool) -> bool {
-        self.pending = None;
+        self.grace = None;
         let level = self.active();
         let Some(items) = self.items_at(level) else {
             return false;
         };
-        let current = self.levels[level].highlighted;
-        let start = current.unwrap_or(if forward {
-            items.len().saturating_sub(1)
-        } else {
-            0
-        });
-        let index = (1..=items.len())
+        let n = items.len();
+        let start = self.levels[level]
+            .highlighted
+            .map_or(0, |i| i + usize::from(forward));
+        let index = (0..n)
             .map(|step| {
                 if forward {
-                    (start + step) % items.len()
+                    (start + step) % n
                 } else {
-                    (start + items.len() - step) % items.len()
+                    (start + n - 1 - step) % n
                 }
             })
-            .find(|&index| !items[index].disabled);
+            .find(|&i| !items[i].disabled);
         let child = index.map(|i| child_index(items, i));
         self.levels.truncate(level + 1);
         self.levels[level].highlighted = index;
@@ -274,7 +268,7 @@ impl<C: Copy> Menu<C> {
     }
 
     fn open_submenu(&mut self) -> bool {
-        self.pending = None;
+        self.grace = None;
         let level = self.active();
         let Some(children) = self
             .highlighted_item()
@@ -297,7 +291,7 @@ impl<C: Copy> Menu<C> {
     }
 
     fn close_submenu(&mut self) -> bool {
-        self.pending = None;
+        self.grace = None;
         if self.levels.len() < 2 {
             return false;
         }
@@ -331,44 +325,15 @@ impl<C: Copy> Menu<C> {
         true
     }
 
-    fn hover(&mut self, level: usize, index: usize, position: Point<Pixels>) -> Hover {
-        let previous = self.pointer.replace(position);
-        if level >= self.levels.len() {
-            return Hover::Unchanged;
-        }
-        let elsewhere =
-            self.levels.len() > level + 1 && self.levels[level].highlighted != Some(index);
-        if elsewhere
-            && let Some(previous) = previous
-            && let Some(&[.., parent, submenu]) = self.panels.borrow().get(..=level + 1)
-            && heading_into(previous, position, parent, submenu)
-        {
-            self.pending = Some((level, index));
-            return Hover::Waiting;
-        }
-        self.pending = None;
-        if self.point_at(level, index) {
-            Hover::Changed
-        } else {
-            Hover::Unchanged
-        }
-    }
-
     fn leave(&mut self, level: usize, index: usize) -> bool {
-        if self.pending == Some((level, index)) {
-            self.pending = None;
+        if matches!(&self.grace, Some((l, i, _)) if (*l, *i) == (level, index)) {
+            self.grace = None;
         }
         if self.levels.len() == level + 1 && self.levels[level].highlighted == Some(index) {
             self.levels[level].highlighted = None;
             return true;
         }
         false
-    }
-
-    fn settle(&mut self) -> bool {
-        self.pending
-            .take()
-            .is_some_and(|(level, index)| self.point_at(level, index))
     }
 }
 
@@ -439,15 +404,25 @@ fn hover<C: Copy + 'static, H: Host<C>>(
     let Some(menu) = host.menu() else {
         return;
     };
-    match menu.hover(level, index, position) {
-        Hover::Changed => cx.notify(),
-        Hover::Unchanged => {}
-        Hover::Waiting => {
-            menu.grace = Some(cx.spawn(async move |host, cx| {
-                cx.background_executor().timer(SUBMENU_GRACE).await;
-                let _ = host.update(cx, |host, cx| update(host, cx, Menu::<C>::settle));
-            }))
-        }
+    let previous = menu.pointer.replace(position);
+    menu.grace = None;
+    if menu.levels.len() > level + 1
+        && menu.levels[level].highlighted != Some(index)
+        && let Some(previous) = previous
+        && let Some(&[.., parent, submenu]) = menu.panels.borrow().get(..=level + 1)
+        && heading_into(previous, position, parent, submenu)
+    {
+        let timer = cx.spawn(async move |host, cx| {
+            cx.background_executor().timer(SUBMENU_GRACE).await;
+            let _ = host.update(cx, |host, cx| {
+                update::<C, _>(host, cx, |menu| menu.point_at(level, index));
+            });
+        });
+        menu.grace = Some((level, index, timer));
+        return;
+    }
+    if menu.point_at(level, index) {
+        cx.notify();
     }
 }
 
@@ -470,7 +445,7 @@ fn activate<C: Copy, H: Host<C>>(
     if let Some(command) = item.command() {
         host.finish(Some(command), window, cx);
     } else {
-        menu.pending = None;
+        menu.grace = None;
         let changed = match row {
             Some((level, index)) => menu.point_at(level, index),
             None => menu.open_submenu(),
@@ -478,5 +453,37 @@ fn activate<C: Copy, H: Host<C>>(
         if changed {
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn navigation_skips_inert_rows_and_closes_only_the_innermost_level() {
+        let leaf = Item::submenu("Leaf", vec![Item::action("Run", 1)]);
+        let branch = Item::submenu(
+            "Branch",
+            vec![
+                Item::heading("Group"),
+                leaf,
+                Item::action("Blocked", 2).disabled(),
+                Item::action("Other", 3).separated(),
+            ],
+        );
+        let mut menu = Menu::new(vec![branch], Point::default()).highlight_first();
+        assert!(menu.open_submenu());
+        menu.move_highlight(false);
+        assert_eq!(menu.highlighted_item().and_then(Item::command), Some(3));
+        menu.move_highlight(true);
+        assert!(menu.open_submenu());
+        assert_eq!(menu.highlighted_item().and_then(Item::command), Some(1));
+        menu.leave(2, 0);
+        assert!(menu.close_submenu());
+        menu.move_highlight(true);
+        assert_eq!(menu.highlighted_item().and_then(Item::command), Some(3));
+        assert!(menu.close_submenu());
+        assert!(!menu.close_submenu());
     }
 }

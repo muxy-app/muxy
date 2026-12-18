@@ -2,13 +2,13 @@ use crate::model::AppModel;
 use crate::views::terminal::pane::TerminalPane;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, WeakEntity,
-    Window, div, px,
+    AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, Role, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
 };
 use muxy_ui::accessibility;
 use muxy_ui::components::IconButton;
 use muxy_ui::icon::Icon;
+use muxy_ui::menu::{Host, Item, List, Menu, Popup};
 use muxy_ui::popover;
 use muxy_ui::quick_terminal::panel::{EffectiveAppearance, QuickTerminalConfiguration};
 use muxy_ui::quick_terminal::platform::PanelAdapter;
@@ -34,6 +34,14 @@ pub(crate) struct QuickTerminalViewModel {
     pub pinned: bool,
 }
 
+#[derive(Clone, Copy)]
+enum MenuAction {
+    Copy,
+    Paste,
+    SelectAll,
+    SelectOutput,
+}
+
 pub(crate) struct QuickTerminalView {
     panel: Result<PanelAdapter, String>,
     owner: WeakEntity<AppModel>,
@@ -41,7 +49,7 @@ pub(crate) struct QuickTerminalView {
     model: QuickTerminalViewModel,
     visible: bool,
     pub(crate) confirm_close: bool,
-    menu: Option<(gpui::Point<gpui::Pixels>, usize)>,
+    menu: Option<Menu<MenuAction>>,
     menu_focus: gpui::FocusHandle,
     confirmation_focus: gpui::FocusHandle,
     _activation_subscription: Subscription,
@@ -151,23 +159,14 @@ impl QuickTerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.menu = Some((position, 0));
+        let items = vec![
+            Item::action(tr!("Copy"), MenuAction::Copy),
+            Item::action(tr!("Paste"), MenuAction::Paste),
+            Item::action(tr!("Select All"), MenuAction::SelectAll),
+            Item::action(tr!("Select Command Output"), MenuAction::SelectOutput),
+        ];
+        self.menu = Some(Menu::new(items, position).highlight_first());
         self.menu_focus.focus(window);
-        cx.notify();
-    }
-
-    fn menu_command(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let position = self.menu.take().map(|(position, _)| position);
-        if let Some(terminal) = &self.terminal {
-            terminal.update(cx, |pane, cx| match index {
-                0 => pane.copy_selection(cx),
-                1 => pane.paste_clipboard(cx),
-                2 => pane.select_all(cx),
-                3 => pane.select_command_output(position, cx),
-                _ => {}
-            });
-        }
-        self.focus_terminal(window, cx);
         cx.notify();
     }
 
@@ -617,86 +616,44 @@ fn confirmation_dialog(
         .into_any_element()
 }
 
-impl QuickTerminalView {
-    fn render_menu(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        use crate::views::menu::{
-            ConfirmHighlighted, DismissMenu, HighlightNext, HighlightPrevious,
-        };
-        let (position, highlighted) = self.menu?;
-        let theme = &self.model.theme;
-        let m = self.model.metrics;
-        let width = m
-            .scaled(220.0)
-            .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
-        let height = m
-            .scaled(popover::PADDING * 2.0 + popover::ROW_HEIGHT * 4.0 + popover::ROW_GAP * 3.0)
-            + px(2.0);
-        let origin = crate::views::overlays::clamp(
-            position,
-            gpui::size(width, height),
-            window.viewport_size(),
-        );
-        let mut menu = popover::surface(theme, m)
-            .id("quick-context-menu")
-            .role(Role::Menu)
-            .accessibility_id("quick-context-menu")
-            .debug_selector(|| "quick-context-menu".into())
-            .key_context("Menu")
-            .track_focus(&self.menu_focus)
-            .absolute()
-            .left(origin.x)
-            .top(origin.y)
-            .w(width)
-            .max_h((window.viewport_size().height - px(16.0)).max(px(0.0)))
-            .overflow_y_scroll()
-            .on_action(cx.listener(|view, _: &DismissMenu, window, cx| {
-                view.menu = None;
-                view.focus_terminal(window, cx);
-                cx.notify();
-            }))
-            .on_action(cx.listener(|view, _: &HighlightNext, _, cx| {
-                if let Some((_, index)) = &mut view.menu {
-                    *index = (*index + 1) % 4;
-                }
-                cx.notify();
-            }))
-            .on_action(cx.listener(|view, _: &HighlightPrevious, _, cx| {
-                if let Some((_, index)) = &mut view.menu {
-                    *index = (*index + 3) % 4;
-                }
-                cx.notify();
-            }))
-            .on_action(cx.listener(|view, _: &ConfirmHighlighted, window, cx| {
-                if let Some((_, index)) = view.menu {
-                    view.menu_command(index, window, cx);
-                }
-            }))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down_out(cx.listener(|view, _, window, cx| {
-                view.menu = None;
-                view.focus_terminal(window, cx);
-                cx.notify();
-            }));
-        for (index, label) in [
-            tr!("Copy"),
-            tr!("Paste"),
-            tr!("Select All"),
-            tr!("Select Command Output"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            menu = menu.child(
-                popover::row(theme, m, ("quick-menu", index), true, highlighted == index)
-                    .role(Role::MenuItem)
-                    .aria_label(label.clone())
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.menu_command(index, window, cx);
-                    }))
-                    .child(label),
-            );
+impl Host<MenuAction> for QuickTerminalView {
+    fn menu(&mut self) -> Option<&mut Menu<MenuAction>> {
+        self.menu.as_mut()
+    }
+
+    fn finish(&mut self, command: Option<MenuAction>, window: &mut Window, cx: &mut Context<Self>) {
+        let position = self.menu.take().map(|menu| menu.position);
+        if let (Some(action), Some(terminal)) = (command, &self.terminal) {
+            terminal.update(cx, |pane, cx| match action {
+                MenuAction::Copy => pane.copy_selection(cx),
+                MenuAction::Paste => pane.paste_clipboard(cx),
+                MenuAction::SelectAll => pane.select_all(cx),
+                MenuAction::SelectOutput => pane.select_command_output(position, cx),
+            });
         }
-        Some(menu.into_any_element())
+        self.focus_terminal(window, cx);
+        cx.notify();
+    }
+}
+
+impl QuickTerminalView {
+    fn render_menu(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let popup = Popup {
+            theme: &self.model.theme,
+            metrics: self.model.metrics,
+            focus: &self.menu_focus,
+        };
+        Some(
+            popup
+                .list(
+                    self.menu.as_ref()?,
+                    List::Pointer("quick-context-menu"),
+                    window,
+                    cx,
+                    |_, label, row| row.aria_label(label.clone()).child(label),
+                )
+                .into_any_element(),
+        )
     }
 }
 
