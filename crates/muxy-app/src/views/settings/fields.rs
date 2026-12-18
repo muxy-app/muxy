@@ -3,7 +3,7 @@ use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::{
     Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, browser, composer,
-    files, server, terminal, terminal_lists,
+    files, quick_terminal, server, terminal, terminal_lists,
 };
 use crate::model::preferences::{
     AgentsPanelToggle, BrowserChange, Change, ComposerToggle, WorktreeToggle,
@@ -44,7 +44,7 @@ enum Control {
     StyleFont(FontSlot),
     List(ListRenderer),
     Stacked(fn(&SettingsView, &mut Context<SettingsView>) -> AnyElement),
-    Custom(fn(&SettingsView, &mut Context<SettingsView>) -> AnyElement),
+    Custom(fn(&SettingsView, &Setting, &mut Context<SettingsView>) -> AnyElement),
     FileRules,
     Registrations,
     DescribedPicker(PickerKind, fn(&Snapshot) -> (String, Option<SharedString>)),
@@ -182,6 +182,43 @@ fields! {
                 => Scale(|s| s.settings.composer.line_height, (1.1, 2.0), 0.05, "", Commit::Field);
         }
     }
+    QuickTerminal QUICK_TERMINAL {
+        tr_key!("General") => {
+            "quick-enabled", tr_key!("Enable Quick Terminal"),
+                tr_key!("Show a persistent home-directory shell with a shortcut.")
+                => Custom(quick_terminal::toggle);
+            "quick-pinned", tr_key!("Pin Quick Terminal"),
+                tr_key!("Keep Quick Terminal open and above other windows when it loses focus. Same as its pin button.")
+                => Custom(quick_terminal::toggle);
+        }
+        tr_key!("Shortcut") => {
+            "quick-shortcut", tr_key!("Open Quick Terminal"),
+                tr_key!("Record a system-wide shortcut to open Quick Terminal.")
+                => Custom(quick_terminal::shortcut);
+        }
+        tr_key!("Size") => {
+            "quick-size", tr_key!("Terminal size"),
+                tr_key!("Width 480–1200; height 280–800 pixels.")
+                => Custom(quick_terminal::size);
+        }
+        tr_key!("Appearance") => {
+            "quick-light-theme", tr_key!("Light theme"),
+                tr_key!("Colors for Quick Terminal when macOS uses light appearance. Same as App follows the app's light theme.")
+                => DescribedPicker(PickerKind::QuickTheme(false),
+                    |s| (quick_terminal::theme_label(&s.settings.quick_terminal, false).to_string(), None));
+            "quick-dark-theme", tr_key!("Dark theme"),
+                tr_key!("Colors for Quick Terminal when macOS uses dark appearance. Same as App follows the app's dark theme.")
+                => DescribedPicker(PickerKind::QuickTheme(true),
+                    |s| (quick_terminal::theme_label(&s.settings.quick_terminal, true).to_string(), None));
+            "quick-transparency", tr_key!("Terminal transparency"),
+                tr_key!("Transparency of the terminal background.")
+                => Scale(|s| f32::from(s.settings.quick_terminal.transparency),
+                    (0.0, 55.0), 1.0, "%", Commit::Quick);
+            "quick-blur", tr_key!("Background vibrancy"),
+                tr_key!("Vibrancy of the glass background.")
+                => Custom(quick_terminal::blur);
+        }
+    }
     LocalServer _LOCAL_SERVER {
         tr_key!("Connection") => {
             "server", tr_key!("Local server"),
@@ -210,7 +247,7 @@ fields! {
                     Change::ResumePrograms), if server::supports_resume;
             "resume-allowlist", tr_key!("Programs to resume"),
                 tr_key!("Program names that may resume, separated by commas. Others start a plain shell.")
-                => Custom(|pane, _| pane.field_with_width("resume-allowlist", 520.0)),
+                => Custom(|pane, setting, _| pane.field_with_width(setting.id, 520.0)),
                     if |s| server::supports_resume(s) && s.server.as_ref().is_some_and(|doc| doc.resume_allowlist.is_some());
         }
     }
@@ -260,7 +297,7 @@ fields! {
                 => DescribedPicker(PickerKind::AppLanguage, appearance::language);
             "more-languages", tr_key!("More languages"),
                 tr_key!("Find and install language packs in Extensions.")
-                => Custom(appearance::browse_languages);
+                => Custom(|pane, _, cx| appearance::browse_languages(pane, cx));
         }
         tr_key!("Themes") => {
             "light-theme", tr_key!("Light theme"),
@@ -423,10 +460,10 @@ fields! {
                 => TerminalToggle(|s| s.terminal.options.background_opacity_cells);
             "window-padding-x", tr_key!("Horizontal padding (points)"),
                 tr_key!("Adjust the space to the left and right of terminal text.")
-                => Custom(|pane, cx| terminal::padding(pane, true, cx));
+                => Custom(|pane, _, cx| terminal::padding(pane, true, cx));
             "window-padding-y", tr_key!("Vertical padding (points)"),
                 tr_key!("Adjust the space above and below terminal text.")
-                => Custom(|pane, cx| terminal::padding(pane, false, cx));
+                => Custom(|pane, _, cx| terminal::padding(pane, false, cx));
             "window-padding-balance", tr_key!("Balance padding"),
                 tr_key!("Distribute unused cell space equally around the terminal grid.")
                 => TerminalToggle(|s| s.terminal.options.padding_balance);
@@ -563,7 +600,7 @@ fields! {
         tr_key!("Reset") => {
             "terminal-reset", tr_key!("Reset terminal settings"),
                 tr_key!("Return every setting on this page, including key bindings, to its default.")
-                => Custom(terminal::reset);
+                => Custom(|pane, _, cx| terminal::reset(pane, cx));
         }
     }
 }
@@ -728,7 +765,7 @@ impl Field {
                 stacked = true;
                 render(pane, cx)
             }
-            Custom(render) => render(pane, cx),
+            Custom(render) => render(pane, &self.setting, cx),
             FileRules | Registrations => {
                 return pane.framed_row(id, None, |description| {
                     files::body(

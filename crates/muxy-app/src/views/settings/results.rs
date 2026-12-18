@@ -308,6 +308,7 @@ impl SettingsView {
             | Category::Ai
             | Category::Appearance
             | Category::Terminal
+            | Category::QuickTerminal
             | Category::Browser
             | Category::Composer => fields::matching(self, category).next().is_some(),
             Category::LocalServer => {

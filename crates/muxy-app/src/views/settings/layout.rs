@@ -14,12 +14,7 @@ use super::{Category, SettingsEvent, SettingsView};
 impl Category {
     fn sections(self) -> &'static [&'static str] {
         match self {
-            Self::QuickTerminal => &[
-                tr_key!("General"),
-                tr_key!("Shortcut"),
-                tr_key!("Size"),
-                tr_key!("Appearance"),
-            ],
+            Self::QuickTerminal => super::fields::QUICK_TERMINAL,
             Self::Composer => super::fields::COMPOSER,
             Self::Browser => super::fields::BROWSER,
             Self::Ai => super::fields::AI,

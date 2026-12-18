@@ -47,68 +47,6 @@ const SETTINGS: &[Setting] = &[
         category: Category::Backup,
         section: tr_key!("Configuration"),
     },
-    Setting {
-        id: "quick-enabled",
-        label: tr_key!("Enable Quick Terminal"),
-        description: tr_key!("Show a persistent home-directory shell with a shortcut."),
-        category: Category::QuickTerminal,
-        section: tr_key!("General"),
-    },
-    Setting {
-        id: "quick-pinned",
-        label: tr_key!("Pin Quick Terminal"),
-        description: tr_key!(
-            "Keep Quick Terminal open and above other windows when it loses focus. Same as its pin button."
-        ),
-        category: Category::QuickTerminal,
-        section: tr_key!("General"),
-    },
-    Setting {
-        id: "quick-shortcut",
-        label: tr_key!("Open Quick Terminal"),
-        description: tr_key!("Record a system-wide shortcut to open Quick Terminal."),
-        category: Category::QuickTerminal,
-        section: tr_key!("Shortcut"),
-    },
-    Setting {
-        id: "quick-size",
-        label: tr_key!("Terminal size"),
-        description: tr_key!("Width 480–1200; height 280–800 pixels."),
-        category: Category::QuickTerminal,
-        section: tr_key!("Size"),
-    },
-    Setting {
-        id: "quick-light-theme",
-        label: tr_key!("Light theme"),
-        description: tr_key!(
-            "Colors for Quick Terminal when macOS uses light appearance. Same as App follows the app's light theme."
-        ),
-        category: Category::QuickTerminal,
-        section: tr_key!("Appearance"),
-    },
-    Setting {
-        id: "quick-dark-theme",
-        label: tr_key!("Dark theme"),
-        description: tr_key!(
-            "Colors for Quick Terminal when macOS uses dark appearance. Same as App follows the app's dark theme."
-        ),
-        category: Category::QuickTerminal,
-        section: tr_key!("Appearance"),
-    },
-    Setting {
-        id: "quick-transparency",
-        label: tr_key!("Terminal transparency"),
-        description: tr_key!("Transparency of the terminal background."),
-        category: Category::QuickTerminal,
-        section: tr_key!("Appearance"),
-    },
-    Setting {
-        id: "quick-blur",
-        label: tr_key!("Background vibrancy"),
-        description: tr_key!("Vibrancy of the glass background."),
-        category: Category::QuickTerminal,
-        section: tr_key!("Appearance"),
-    },
 ];
 
 pub(super) fn control_label(id: &str) -> Option<&'static str> {

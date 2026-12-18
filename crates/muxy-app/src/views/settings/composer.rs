@@ -28,12 +28,16 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
     rows
 }
 
-pub(super) fn images(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+pub(super) fn images(
+    view: &SettingsView,
+    setting: &super::catalog::Setting,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
     let settings = &view.snapshot.settings.composer;
     controls::segmented(
         view.style(),
-        ComposerToggle::Images.id(),
-        &tr!("Image submission"),
+        setting.id,
+        &muxy_ui::l10n::translate(setting.label),
         &[
             Choice {
                 enabled: view
