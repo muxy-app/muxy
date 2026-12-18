@@ -1,403 +1,80 @@
+mod orbit;
 mod raster;
+mod sf;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod sfsymbol;
 pub mod svg;
 
+pub use orbit::{ICONS, Icon, Orbit};
 pub use raster::tinted_svg;
 #[cfg(target_os = "macos")]
-pub use raster::{tinted, tinted_symbol, tinted_symbol_weight};
+pub use raster::tinted_symbol;
 
 use gpui::SharedString;
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Icon {
-    AppWindow,
-    Archive,
-    ArrowUp,
-    ArrowUpDown,
-    Bell,
-    BellDot,
-    Broadcast,
-    BroadcastOff,
-    Bug,
-    ChevronDown,
-    ChevronLeft,
-    ChevronRight,
-    ChevronUp,
-    Check,
-    CircleX,
-    Code,
-    CircleUser,
-    Columns,
-    Cpu,
-    Ellipsis,
-    Folder,
-    FolderOpen,
-    GitBranch,
-    Globe,
-    Grid,
-    House,
-    Eye,
-    Keyboard,
-    LayoutSplit,
-    Lightbulb,
-    Maximize,
-    Minimize,
-    Move,
-    Network,
-    Palette,
-    PanelBottom,
-    PanelLeft,
-    PanelRight,
-    SidebarRight,
-    Pin,
-    PinOff,
-    Plus,
-    Puzzle,
-    Restore,
-    RotateCw,
-    Rows,
-    Search,
-    Settings,
-    Terminal,
-    TerminalStack,
-    Trash,
-    X,
-    Book,
-    Checklist,
-    CircleDashed,
-    Dashboard,
-    Database,
-    Dollar,
-    ExternalLink,
-    Filter,
-    Gauge,
-    History,
-    Info,
-    LogOut,
-    PlaySquare,
-    Refresh,
-    Sliders,
-    Sparkles,
-    Timer,
-    Tower,
-    ArrowDownCircle,
-    ArrowUpCircle,
-    ChevronsUpDown,
-    Circle,
-    CircleAlert,
-    CircleCheck,
-    Clock,
-    File,
-    GitMerge,
-    GitPullRequest,
-    Mic,
-    OctagonX,
-    Overlap,
-    Pause,
-    Pencil,
-    Play,
-    Quote,
-    Stop,
-    TriangleAlert,
-    Layers,
-    Activity,
-    Monitor,
-    Server,
-}
-
 impl Icon {
-    pub fn path(self) -> SharedString {
-        let name = match self {
-            Self::AppWindow => "app-window",
-            Self::Archive => "archive",
-            Self::ArrowUp => "arrow-up",
-            Self::ArrowUpDown => "arrow-up-down",
-            Self::Bell => "bell",
-            Self::BellDot => "bell-dot",
-            Self::Broadcast => "broadcast",
-            Self::BroadcastOff => "broadcast-off",
-            Self::Bug => "bug",
-            Self::ChevronDown => "chevron-down",
-            Self::ChevronLeft => "chevron-left",
-            Self::ChevronRight => "chevron-right",
-            Self::ChevronUp => "chevron-up",
-            Self::Check => "check",
-            Self::CircleX => "circle-x",
-            Self::Code => "code",
-            Self::CircleUser => "circle-user",
-            Self::Columns => "columns-2",
-            Self::Cpu => "cpu",
-            Self::Ellipsis => "ellipsis",
-            Self::Folder => "folder",
-            Self::FolderOpen => "folder-open",
-            Self::GitBranch => "git-branch",
-            Self::Globe => "globe",
-            Self::Grid => "grid-2x2",
-            Self::LayoutSplit => "layout-split-2x2",
-            Self::House => "house",
-            Self::Eye => "eye",
-            Self::Keyboard => "keyboard",
-            Self::Lightbulb => "lightbulb",
-            Self::Maximize => "maximize",
-            Self::Minimize => "window-minimize",
-            Self::Move => "move",
-            Self::Network => "network",
-            Self::Palette => "palette",
-            Self::PanelBottom => "panel-bottom",
-            Self::PanelLeft => "panel-left",
-            Self::PanelRight => "panel-right",
-            Self::SidebarRight => "sidebar-right",
-            Self::Pin => "pin",
-            Self::PinOff => "pin-off",
-            Self::Plus => "plus",
-            Self::Puzzle => "puzzle",
-            Self::Restore => "restore",
-            Self::RotateCw | Self::Refresh => "rotate-cw",
-            Self::Rows => "rows-2",
-            Self::Search => "search",
-            Self::Settings => "settings",
-            Self::TerminalStack => "terminal-stack",
-            Self::Terminal => "terminal",
-            Self::Trash => "trash",
-            Self::X => "x",
-            Self::Book => "book-text",
-            Self::Checklist => "list-checks",
-            Self::CircleDashed => "circle-dashed",
-            Self::Dashboard => "layout-dashboard",
-            Self::Database => "database",
-            Self::Dollar => "circle-dollar-sign",
-            Self::ExternalLink => "square-arrow-out-up-right",
-            Self::Filter => "list-filter",
-            Self::Gauge => "gauge",
-            Self::History => "history",
-            Self::Info => "info",
-            Self::LogOut => "log-out",
-            Self::PlaySquare => "square-play",
+    pub fn entry(self) -> &'static Orbit {
+        &ICONS[self as usize]
+    }
 
-            Self::Sliders => "sliders-horizontal",
-            Self::Sparkles => "sparkles",
-            Self::Timer => "timer",
-            Self::Tower => "radio-tower",
-            Self::ArrowDownCircle => "circle-arrow-down",
-            Self::ArrowUpCircle => "circle-arrow-up",
-            Self::ChevronsUpDown => "chevrons-up-down",
-            Self::Circle => "circle",
-            Self::CircleAlert => "circle-alert",
-            Self::CircleCheck => "circle-check",
-            Self::Clock => "clock",
-            Self::File => "file",
-            Self::GitMerge => "git-merge",
-            Self::GitPullRequest => "git-pull-request",
-            Self::Mic => "mic",
-            Self::OctagonX => "octagon-x",
-            Self::Overlap => "copy",
-            Self::Pause => "pause",
-            Self::Pencil => "pencil",
-            Self::Play => "play",
-            Self::Quote => "text-quote",
-            Self::Stop => "square",
-            Self::TriangleAlert => "triangle-alert",
-            Self::Layers => "layers",
-            Self::Activity => "activity",
-            Self::Monitor => "monitor",
-            Self::Server => "server",
-        };
-        SharedString::from(format!("icons/{name}.svg"))
+    pub fn name(self) -> &'static str {
+        self.entry().name
+    }
+
+    pub fn path(self) -> SharedString {
+        SharedString::new_static(self.entry().path)
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        ICONS
+            .binary_search_by(|entry| entry.name.cmp(name))
+            .ok()
+            .map(|index| ICONS[index].icon)
     }
 
     pub fn from_symbol(symbol: &str) -> Option<Self> {
-        Some(match symbol.strip_suffix(".fill").unwrap_or(symbol) {
-            "house" => Self::House,
-            "folder" => Self::Folder,
-            "arrow.triangle.branch" => Self::GitBranch,
-            "network" => Self::Network,
-            "bell" => Self::Bell,
-            "puzzlepiece.extension" => Self::Puzzle,
-            "paintpalette" => Self::Palette,
-            "lightbulb" => Self::Lightbulb,
-            "magnifyingglass" => Self::Search,
-            "gearshape" => Self::Settings,
-            "plus" => Self::Plus,
-            "arrow.up" => Self::ArrowUp,
-            "ellipsis" => Self::Ellipsis,
-            "keyboard" => Self::Keyboard,
-            "dot.radiowaves.left.and.right" => Self::Broadcast,
-            "antenna.radiowaves.left.and.right.slash" => Self::BroadcastOff,
-            "rectangle.bottomhalf.inset.filled" => Self::PanelBottom,
-            "rectangle.righthalf.inset.filled" => Self::PanelRight,
-            "pin" => Self::Pin,
-            "pin.slash" => Self::PinOff,
-            "terminal" => Self::Terminal,
-            "archivebox" => Self::Archive,
-            "eye" => Self::Eye,
-            "trash" => Self::Trash,
-            "xmark" => Self::X,
-            "arrow.up.left.and.arrow.down.right" => Self::Maximize,
-            "minus" => Self::Minimize,
-            "arrow.down.right.and.arrow.up.left" => Self::Restore,
-            "cpu" => Self::Cpu,
-            "ladybug" => Self::Bug,
-            "square.grid.2x2" => Self::Grid,
-            "square.split.2x1" => Self::Columns,
-            "square.split.1x2" => Self::Rows,
-            "globe" => Self::Globe,
-            "arrow.up.forward.app" | "arrow.up.right.square" => Self::ExternalLink,
-            "person.crop.circle" => Self::CircleUser,
-            "sidebar.left" => Self::PanelLeft,
-            "sidebar.right" => Self::SidebarRight,
-            "arrow.up.arrow.down" => Self::ArrowUpDown,
-            "macwindow.badge.plus" => Self::AppWindow,
-            "chevron.down" => Self::ChevronDown,
-            "chevron.left" => Self::ChevronLeft,
-            "chevron.right" => Self::ChevronRight,
-            "chevron.up" => Self::ChevronUp,
-            "checkmark" => Self::Check,
-            "text.book.closed" => Self::Book,
-            "checklist" => Self::Checklist,
-            "circle.dashed" => Self::CircleDashed,
-            "rectangle.3.group" => Self::Dashboard,
-            "cylinder.split.1x2" => Self::Database,
-            "dollarsign.circle" => Self::Dollar,
-            "line.3.horizontal.decrease" => Self::Filter,
-            "gauge.with.dots.needle.33percent" => Self::Gauge,
-            "clock.arrow.circlepath" => Self::History,
-            "info.circle" => Self::Info,
-            "rectangle.portrait.and.arrow.right" => Self::LogOut,
-            "play.rectangle" | "play.rectangle.on.rectangle" => Self::PlaySquare,
-            "arrow.clockwise" => Self::Refresh,
-            "slider.horizontal.3" => Self::Sliders,
-            "sparkles" => Self::Sparkles,
-            "timer" => Self::Timer,
-            "tower.broadcast" | "antenna.radiowaves.left.and.right" => Self::Tower,
-            "xmark.circle" => Self::CircleX,
-            "arrow.down.circle" => Self::ArrowDownCircle,
-            "arrow.up.circle" => Self::ArrowUpCircle,
-            "chevron.up.chevron.down" => Self::ChevronsUpDown,
-            "circle" => Self::Circle,
-            "exclamationmark.circle" => Self::CircleAlert,
-            "checkmark.circle" => Self::CircleCheck,
-            "clock" => Self::Clock,
-            "doc" | "doc.text" => Self::File,
-            "arrow.triangle.merge" => Self::GitMerge,
-            "arrow.triangle.pull" => Self::GitPullRequest,
-            "mic" => Self::Mic,
-            "xmark.octagon" => Self::OctagonX,
-            "rectangle.on.rectangle" => Self::Overlap,
-            "pause" => Self::Pause,
-            "pencil" | "pencil.circle" => Self::Pencil,
-            "play" => Self::Play,
-            "text.quote" => Self::Quote,
-            "stop" => Self::Stop,
-            "exclamationmark.triangle" => Self::TriangleAlert,
-            "square.3.layers.3d" => Self::Layers,
-            "waveform.path.ecg" => Self::Activity,
-            "display" => Self::Monitor,
-            "server.rack" => Self::Server,
-            _ => return None,
-        })
+        Self::named(symbol).or_else(|| sf::orbit(symbol))
+    }
+
+    pub fn from_project(icon: &str) -> Option<Self> {
+        match muxy_core::project_icon::orbit_name(icon) {
+            Some(name) => Self::named(&name),
+            None => icon.strip_prefix("sf:").and_then(sf::orbit),
+        }
+    }
+
+    pub fn project_value(self) -> String {
+        muxy_core::project_icon::orbit(self.name())
     }
 }
 
-#[cfg(target_os = "macos")]
-impl Icon {
-    pub fn sf_symbol(self) -> Option<&'static str> {
-        Some(match self {
-            Self::FolderOpen => return None,
-            Self::AppWindow => "macwindow.badge.plus",
-            Self::Archive => "archivebox",
-            Self::ArrowUp => "arrow.up",
-            Self::ArrowUpDown => "arrow.up.arrow.down",
-            Self::Bell => "bell",
-            Self::BellDot => "bell.badge",
-            Self::Broadcast => "dot.radiowaves.left.and.right",
-            Self::BroadcastOff => "antenna.radiowaves.left.and.right.slash",
-            Self::Bug => "ladybug",
-            Self::ChevronDown => "chevron.down",
-            Self::ChevronLeft => "chevron.left",
-            Self::ChevronRight => "chevron.right",
-            Self::ChevronUp => "chevron.up",
-            Self::Check => "checkmark",
-            Self::CircleX => "xmark.circle.fill",
-            Self::Code => "chevron.left.forwardslash.chevron.right",
-            Self::CircleUser => "person.crop.circle",
-            Self::Columns => "square.split.2x1",
-            Self::Cpu => "cpu",
-            Self::Ellipsis => "ellipsis",
-            Self::Folder => "folder",
-            Self::GitBranch => "arrow.triangle.branch",
-            Self::Globe => "globe",
-            Self::Grid => "square.grid.2x2",
-            Self::LayoutSplit => "rectangle.split.2x2",
-            Self::House => "house.fill",
-            Self::Eye => "eye",
-            Self::Keyboard => "keyboard",
-            Self::Lightbulb => "lightbulb",
-            Self::Maximize => "arrow.up.left.and.arrow.down.right",
-            Self::Minimize => "minus",
-            Self::Move => "arrow.up.and.down.and.arrow.left.and.right",
-            Self::Network => "network",
-            Self::Palette => "paintpalette",
-            Self::PanelBottom => "rectangle.bottomhalf.inset.filled",
-            Self::PanelLeft => "sidebar.left",
-            Self::PanelRight => "rectangle.righthalf.inset.filled",
-            Self::SidebarRight => "sidebar.right",
-            Self::Pin => "pin.fill",
-            Self::PinOff => "pin.slash",
-            Self::Plus => "plus",
-            Self::Puzzle => "puzzlepiece.extension",
-            Self::Restore => "arrow.down.right.and.arrow.up.left",
-            Self::RotateCw | Self::Refresh => "arrow.clockwise",
-            Self::Rows => "square.split.1x2",
-            Self::Search => "magnifyingglass",
-            Self::Settings => "gearshape",
-            Self::TerminalStack => "square.stack",
-            Self::Terminal => "terminal",
-            Self::Trash => "trash",
-            Self::X => "xmark",
-            Self::Book => "text.book.closed",
-            Self::Checklist => "checklist",
-            Self::CircleDashed => "circle.dashed",
-            Self::Dashboard => "rectangle.3.group",
-            Self::Database => "cylinder.split.1x2",
-            Self::Dollar => "dollarsign.circle",
-            Self::ExternalLink => "arrow.up.right.square",
-            Self::Filter => "line.3.horizontal.decrease",
-            Self::Gauge => "gauge.with.dots.needle.33percent",
-            Self::History => "clock.arrow.circlepath",
-            Self::Info => "info.circle",
-            Self::LogOut => "rectangle.portrait.and.arrow.right",
-            Self::PlaySquare => "play.rectangle",
+pub fn matching(query: &str) -> Vec<&'static Orbit> {
+    let query = query.trim().to_lowercase();
+    let mut ranked: Vec<_> = ICONS
+        .iter()
+        .filter_map(|entry| Some((rank(entry, &query)?, entry)))
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.into_iter().map(|(_, entry)| entry).collect()
+}
 
-            Self::Sliders => "slider.horizontal.3",
-            Self::Sparkles => "sparkles",
-            Self::Timer => "timer",
-            Self::Tower => "tower.broadcast",
-            Self::ArrowDownCircle => "arrow.down.circle",
-            Self::ArrowUpCircle => "arrow.up.circle",
-            Self::ChevronsUpDown => "chevron.up.chevron.down",
-            Self::Circle => "circle.fill",
-            Self::CircleAlert => "exclamationmark.circle.fill",
-            Self::CircleCheck => "checkmark.circle.fill",
-            Self::Clock => "clock",
-            Self::File => "doc",
-            Self::GitMerge => "arrow.triangle.merge",
-            Self::GitPullRequest => "arrow.triangle.pull",
-            Self::Mic => "mic",
-            Self::OctagonX => "xmark.octagon.fill",
-            Self::Overlap => "rectangle.on.rectangle",
-            Self::Pause => "pause.fill",
-            Self::Pencil => "pencil",
-            Self::Play => "play.fill",
-            Self::Quote => "text.quote",
-            Self::Stop => "stop.fill",
-            Self::TriangleAlert => "exclamationmark.triangle.fill",
-            Self::Layers => "square.3.layers.3d",
-            Self::Activity => "waveform.path.ecg",
-            Self::Monitor => "display",
-            Self::Server => "server.rack",
-        })
+fn rank(entry: &Orbit, query: &str) -> Option<u8> {
+    if query.is_empty() || entry.name == query {
+        Some(0)
+    } else if entry.name.starts_with(query) {
+        Some(1)
+    } else if entry.name.contains(query)
+        || entry.title.to_lowercase().contains(query)
+        || muxy_core::l10n::translate(entry.title)
+            .to_lowercase()
+            .contains(query)
+    {
+        Some(2)
+    } else {
+        entry.keywords.contains(query).then_some(3)
     }
 }
+
+#[cfg(test)]
+mod tests;

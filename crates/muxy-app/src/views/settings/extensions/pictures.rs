@@ -1,3 +1,4 @@
+use muxy_ui::icon::Icon;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -5,7 +6,7 @@ use std::sync::Arc;
 
 use gpui::{Context, ObjectFit, ParentElement, Pixels, RenderImage, Styled, StyledImage, div, img};
 use muxy_app_core::extensions::Extension;
-use muxy_ui::components::SymbolGlyph;
+use muxy_ui::components::IconGlyph;
 
 use super::ExtensionsView;
 use crate::extensions::pictures::{self, Size, Source};
@@ -186,8 +187,8 @@ impl ExtensionsView {
                 .bg(self.theme.hover)
                 .border_1()
                 .border_color(self.theme.border)
-                .child(SymbolGlyph::new(
-                    "puzzlepiece.extension.fill",
+                .child(IconGlyph::new(
+                    Icon::Puzzle,
                     side * 0.5,
                     self.theme.fg_muted,
                 )),
@@ -211,10 +212,11 @@ impl ExtensionsView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(
-                    SymbolGlyph::new("photo", self.metrics.icon_xxl(), self.theme.fg_dim)
-                        .or("puzzlepiece.extension"),
-                )
+                .child(IconGlyph::new(
+                    Icon::Image,
+                    self.metrics.icon_xxl(),
+                    self.theme.fg_dim,
+                ))
                 .into_any_element(),
         }
     }

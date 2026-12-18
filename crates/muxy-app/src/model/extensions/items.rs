@@ -12,7 +12,7 @@ use muxy_ui::components::{ButtonInteraction, SymbolGlyph, TemplateGlyph};
 use super::AppModel;
 use crate::views::titlebar;
 
-const FALLBACK: &str = "puzzlepiece.extension";
+const FALLBACK: &str = "puzzle";
 const MAX_ICON_BYTES: u64 = 256 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -1,3 +1,4 @@
+use muxy_ui::icon::Icon;
 use std::borrow::Cow;
 
 use gpui::prelude::FluentBuilder;
@@ -8,7 +9,7 @@ use gpui::{
 use muxy_app_core::extensions::Extension;
 use muxy_ui::{
     accessibility,
-    components::{ButtonInteraction, SymbolGlyph},
+    components::{ButtonInteraction, IconGlyph},
 };
 
 use super::pictures::Art;
@@ -134,8 +135,8 @@ impl ExtensionsView {
                     .aria_label(tr!("Back to Extensions"))
                     .flex_row_reverse()
                     .gap(self.metrics.spacing3())
-                    .child(SymbolGlyph::new(
-                        "chevron.left",
+                    .child(IconGlyph::new(
+                        Icon::ChevronLeft,
                         self.metrics.icon_sm(),
                         self.theme.fg_muted,
                     )),
@@ -415,7 +416,7 @@ impl ExtensionsView {
         let mut actions = vec![self.icon_button(
             "extension-reload",
             tr_key!("Reload"),
-            "arrow.clockwise",
+            Icon::Refresh,
             false,
             |view, _, cx| view.reload(cx),
             cx,
@@ -424,7 +425,7 @@ impl ExtensionsView {
             actions.push(self.icon_button(
                 &format!("extension-agent-{name}"),
                 label,
-                "sparkles",
+                Icon::Sparkles,
                 false,
                 move |view, _, cx| view.agent_task(task.clone(), cx),
                 cx,
@@ -439,7 +440,7 @@ impl ExtensionsView {
             actions.push(self.icon_button(
                 "extension-reveal-folder",
                 crate::opener::reveal_key(),
-                "folder",
+                Icon::Folder,
                 false,
                 move |view, _, cx| view.reveal(folder.clone(), cx),
                 cx,
@@ -448,7 +449,7 @@ impl ExtensionsView {
             actions.push(self.icon_button(
                 "extension-publish",
                 tr_key!("Publish…"),
-                "arrow.up.circle",
+                Icon::CircleArrowUp,
                 false,
                 move |view, _, cx| view.publish(&owner, cx),
                 cx,
@@ -463,7 +464,7 @@ impl ExtensionsView {
             actions.push(self.icon_button(
                 "extension-open-pull-request",
                 tr_key!("Open Pull Request"),
-                "arrow.up.forward.app",
+                Icon::External,
                 false,
                 move |view, _, _| {
                     if let Err(error) = crate::opener::open_url(&url, None) {
@@ -480,7 +481,7 @@ impl ExtensionsView {
             } else {
                 tr_key!("Uninstall")
             },
-            "trash",
+            Icon::Trash,
             true,
             move |view, _, cx| view.remove(&name, cx),
             cx,
@@ -546,7 +547,7 @@ impl ExtensionsView {
             a: 1.0,
             ..self.theme.raised()
         };
-        let step = |id: &'static str, symbol: &'static str, name: SharedString, to: usize| {
+        let step = |id: &'static str, icon: Icon, name: SharedString, to: usize| {
             div()
                 .id(id)
                 .role(gpui::Role::Button)
@@ -570,11 +571,7 @@ impl ExtensionsView {
                     view.screenshot = to;
                     cx.notify();
                 }))
-                .child(SymbolGlyph::new(
-                    symbol,
-                    self.metrics.icon_sm(),
-                    self.theme.fg,
-                ))
+                .child(IconGlyph::new(icon, self.metrics.icon_sm(), self.theme.fg))
         };
         let main = div()
             .id("extension-screenshot")
@@ -601,7 +598,7 @@ impl ExtensionsView {
                 main.child(
                     step(
                         "extension-screenshot-previous",
-                        "chevron.left",
+                        Icon::ChevronLeft,
                         tr!("Previous screenshot"),
                         (index + count - 1) % count,
                     )
@@ -610,7 +607,7 @@ impl ExtensionsView {
                 .child(
                     step(
                         "extension-screenshot-next",
-                        "chevron.right",
+                        Icon::ChevronRight,
                         tr!("Next screenshot"),
                         (index + 1) % count,
                     )
@@ -719,14 +716,11 @@ impl ExtensionsView {
                 },
                 cx,
             )
-            .child(
-                SymbolGlyph::new(
-                    "arrow.up.right",
-                    self.metrics.icon_xs(),
-                    self.theme.fg_muted,
-                )
-                .or("arrow.up.right.square"),
-            )
+            .child(IconGlyph::new(
+                Icon::ArrowUpRight,
+                self.metrics.icon_xs(),
+                self.theme.fg_muted,
+            ))
         };
         let links: Vec<_> = [
             about

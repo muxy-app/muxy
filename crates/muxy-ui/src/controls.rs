@@ -1,4 +1,5 @@
-use crate::components::{ButtonInteraction, SymbolGlyph};
+use crate::components::{ButtonInteraction, IconGlyph};
+use crate::icon::Icon;
 use crate::picker::Picker;
 use crate::text_input::TextInput;
 use crate::theme::{Metrics, Theme};
@@ -127,8 +128,8 @@ pub fn checkbox(
             theme.border_solid()
         })
         .when(checked, |checkbox| {
-            checkbox.child(crate::components::IconGlyph::new(
-                crate::icon::Icon::Check,
+            checkbox.child(IconGlyph::new(
+                Icon::Check,
                 metrics.scaled(12.0),
                 theme.accent_foreground,
             ))
@@ -161,7 +162,7 @@ pub struct Button<'a> {
     kind: ButtonKind,
     label: &'a str,
     name: Option<&'a str>,
-    icon: Option<&'static str>,
+    icon: Option<Icon>,
     enabled: bool,
 }
 
@@ -195,8 +196,8 @@ impl<'a> Button<'a> {
     }
 
     #[must_use]
-    pub fn icon(mut self, symbol: &'static str) -> Self {
-        self.icon = Some(symbol);
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -258,12 +259,8 @@ pub fn button(
                 .focus(|style| style.border_color(focus))
                 .button_interaction(on_click)
         })
-        .when_some(button.icon, |element, symbol| {
-            element.child(SymbolGlyph::new(
-                symbol,
-                metrics.font_footnote(),
-                foreground,
-            ))
+        .when_some(button.icon, |element, icon| {
+            element.child(IconGlyph::new(icon, metrics.font_footnote(), foreground))
         })
         .when(!button.label.is_empty(), |element| {
             element.child(
@@ -380,8 +377,8 @@ pub fn picker_trigger(
             .text_color(theme.fg)
             .child(SharedString::from(label.to_owned())),
     )
-    .child(SymbolGlyph::new(
-        "chevron.up.chevron.down",
+    .child(IconGlyph::new(
+        Icon::ChevronsUpDown,
         metrics.font_caption(),
         theme.fg_muted,
     ))
@@ -682,8 +679,8 @@ pub fn search_field(
         .border_1()
         .border_color(theme.border_solid())
         .rounded(metrics.scaled(5.0))
-        .child(SymbolGlyph::new(
-            "magnifyingglass",
+        .child(IconGlyph::new(
+            Icon::Search,
             metrics.icon_md(),
             theme.fg_muted,
         ))

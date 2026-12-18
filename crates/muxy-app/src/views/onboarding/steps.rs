@@ -123,7 +123,7 @@ fn confirmation(text: SharedString, model: &AppModel) -> Div {
         .gap(m.spacing3())
         .min_w(px(0.0))
         .child(IconGlyph::new(
-            Icon::CircleCheck,
+            Icon::CheckCircle,
             m.icon_md(),
             model.theme.diff_add,
         ))
@@ -215,13 +215,13 @@ fn server(model: &AppModel) -> Div {
         .child(points(
             [
                 point(
-                    Icon::Restore,
+                    Icon::Minimize,
                     tr!("Quit whenever you like"),
                     tr!("Close the window or quit the app, and your terminals keep running."),
                     model,
                 ),
                 point(
-                    Icon::Overlap,
+                    Icon::Copy,
                     tr!("One terminal, any client"),
                     tr!("Open the same terminal from several apps at once."),
                     model,
@@ -275,7 +275,7 @@ fn projects(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                     model,
                 ),
                 point(
-                    Icon::GitBranch,
+                    Icon::Branch,
                     tr!("Worktrees built in"),
                     tr!(
                         "Press %@ to give a branch its own tabs and terminals.",
@@ -284,7 +284,7 @@ fn projects(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                     model,
                 ),
                 point(
-                    Icon::LayoutSplit,
+                    Icon::LayoutSplit2x2,
                     tr!("Layouts you can share"),
                     tr!("Keep a layout in .muxy/layouts to reopen the same workspace."),
                     model,
@@ -374,7 +374,7 @@ fn offer_card(index: usize, model: &AppModel, cx: &mut Context<AppModel>) -> Any
         )
     } else {
         (
-            Icon::GitBranch,
+            Icon::Branch,
             tr!("Git"),
             tr!("Stage, commit, and manage pull requests in a Source Control panel."),
         )
@@ -510,7 +510,7 @@ fn agents(model: &AppModel) -> Div {
                     model,
                 ),
                 point(
-                    Icon::Dashboard,
+                    Icon::Layout,
                     tr!("All of them at a glance"),
                     tr!(
                         "Press %@ for the agents panel, with every running agent in one list.",
@@ -600,7 +600,7 @@ fn remote(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                     model,
                 ),
                 point(
-                    Icon::Tower,
+                    Icon::RadioTower,
                     tr!("Find them later"),
                     tr!("The Servers section at the bottom of the sidebar manages every server."),
                     model,

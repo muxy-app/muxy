@@ -209,7 +209,7 @@ impl AppModel {
             .filter(|(_, layout)| layout.name.to_lowercase().contains(&query))
             .map(|(index, layout)| {
                 let mut row = PickerRow::new(index.to_string(), layout.name.clone());
-                row.leading = Some(PickerLeading::Icon(Icon::LayoutSplit));
+                row.leading = Some(PickerLeading::Icon(Icon::LayoutSplit2x2));
                 row.detail = Some(String::from_utf8_lossy(&layout.path.0).into_owned().into());
                 PickerItem::Row(row)
             })

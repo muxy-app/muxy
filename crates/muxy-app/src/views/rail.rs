@@ -28,7 +28,7 @@ pub(super) fn toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Any
                 IconButton::new(
                     "toggle-rail",
                     tr!("Toggle Rail"),
-                    Icon::SidebarRight,
+                    Icon::PanelRight,
                     m.font_body(),
                     m.scaled(22.0),
                     theme.fg_muted,

@@ -32,10 +32,10 @@ impl Action {
         }
     }
 
-    pub(crate) fn symbol(self) -> &'static str {
+    pub(crate) fn icon(self) -> muxy_ui::icon::Icon {
         match self {
-            Self::Commit => "arrow.up.circle",
-            Self::CreatePullRequest => "arrow.triangle.pull",
+            Self::Commit => muxy_ui::icon::Icon::Commit,
+            Self::CreatePullRequest => muxy_ui::icon::Icon::PullRequest,
         }
     }
 

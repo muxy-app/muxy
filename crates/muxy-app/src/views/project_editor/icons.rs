@@ -11,7 +11,8 @@ use gpui::{
 use muxy_app_core::ProjectId;
 use muxy_ui::{
     accessibility,
-    components::{ButtonInteraction, SymbolGlyph},
+    components::{ButtonInteraction, IconGlyph},
+    icon::{Icon, Orbit},
     l10n::tr_key,
     text_input::{InputEvent, InputStyle, TextInput},
     tr,
@@ -21,7 +22,7 @@ pub(crate) struct Icons {
     project: ProjectId,
     input: Entity<TextInput>,
     position: Point<Pixels>,
-    matches: Vec<&'static muxy_ui::symbols::Symbol>,
+    matches: Vec<&'static Orbit>,
     error: Option<String>,
 }
 
@@ -35,7 +36,7 @@ impl AppModel {
     ) {
         let input = cx.new(|cx| {
             TextInput::new(InputStyle::compact(&self.theme, &self.metrics), cx)
-                .with_placeholder_key(tr_key!("Search symbols…"))
+                .with_placeholder_key(tr_key!("Search icons…"))
                 .with_accessibility_id("settings-field-project-symbol-search")
         });
         input.focus_handle(cx).focus(window);
@@ -44,16 +45,16 @@ impl AppModel {
                 InputEvent::Cancelled => model.dismiss_overlay(cx),
                 InputEvent::Changed => {
                     if let Some(Overlay::ProjectIcons(picker)) = &mut model.overlay {
-                        picker.matches = muxy_ui::symbols::matching(input.read(cx).text());
+                        picker.matches = muxy_ui::icon::matching(input.read(cx).text());
                         picker.error = None;
                     }
                     cx.notify();
                 }
                 InputEvent::Submitted => {
                     if let Some(Overlay::ProjectIcons(picker)) = &model.overlay
-                        && let Some(symbol) = picker.matches.first()
+                        && let Some(entry) = picker.matches.first()
                     {
-                        model.choose_project_symbol(Some(symbol.symbol), cx);
+                        model.choose_project_icon(Some(entry.icon), cx);
                     }
                 }
             }));
@@ -62,7 +63,7 @@ impl AppModel {
                 project,
                 input,
                 position,
-                matches: muxy_ui::symbols::matching(""),
+                matches: muxy_ui::icon::matching(""),
                 error: None,
             }),
             cx,
@@ -70,13 +71,13 @@ impl AppModel {
         cx.notify();
     }
 
-    fn choose_project_symbol(&mut self, symbol: Option<&str>, cx: &mut Context<Self>) {
+    fn choose_project_icon(&mut self, icon: Option<Icon>, cx: &mut Context<Self>) {
         let Some(Overlay::ProjectIcons(picker)) = &self.overlay else {
             return;
         };
         let project = picker.project;
         if self.edit_project(
-            |state| state.set_project_icon(project, symbol.map(|symbol| format!("sf:{symbol}"))),
+            |state| state.set_project_icon(project, icon.map(Icon::project_value)),
             cx,
         ) {
             self.dismiss_overlay(cx);
@@ -164,14 +165,14 @@ fn render(
                                     .matches
                                     .iter()
                                     .copied()
-                                    .map(|symbol| symbol_button(symbol, selected, model, cx)),
+                                    .map(|entry| icon_button(entry, selected, model, cx)),
                             ),
                         )
                         .when(picker.matches.is_empty(), |grid| {
                             grid.child(div().text_color(theme.fg_muted).child(
                                 accessibility::label(
                                     "project-symbols-empty",
-                                    tr!("No symbols found"),
+                                    tr!("No icons found"),
                                 ),
                             ))
                         }),
@@ -195,11 +196,11 @@ fn render(
                 .debug_selector(|| "remove-project-icon".into())
                 .when(selected.is_some(), |button| {
                     button.button_interaction(
-                        cx.listener(|model, _, _, cx| model.choose_project_symbol(None, cx)),
+                        cx.listener(|model, _, _, cx| model.choose_project_icon(None, cx)),
                     )
                 })
-                .child(SymbolGlyph::new(
-                    "xmark.circle",
+                .child(IconGlyph::new(
+                    Icon::XCircle,
                     m.font_caption(),
                     theme.fg_muted,
                 ))
@@ -208,22 +209,23 @@ fn render(
         .into_any_element()
 }
 
-fn symbol_button(
-    symbol: &'static muxy_ui::symbols::Symbol,
+fn icon_button(
+    entry: &'static Orbit,
     selected: Option<&str>,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let name = symbol.symbol;
-    let active = selected.and_then(|value| value.strip_prefix("sf:")) == Some(name);
+    let icon = entry.icon;
+    let name = entry.name;
+    let active = selected.and_then(Icon::from_project) == Some(icon);
     let id = SharedString::from(format!("project-symbol-{name}"));
     div()
         .id(id.clone())
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label(muxy_ui::l10n::translate(symbol.name))
+        .aria_label(muxy_ui::l10n::translate(entry.title))
         .aria_selected(active)
         .debug_selector(move || format!("project-symbol-{name}"))
         .size(m.control_large())
@@ -236,19 +238,16 @@ fn symbol_button(
         .when(active, |button| button.bg(theme.accent_soft))
         .hover(|style| style.bg(theme.hover))
         .tooltip(muxy_ui::components::tooltip(
-            muxy_ui::l10n::translate(symbol.name),
+            muxy_ui::l10n::translate(entry.title),
             theme,
         ))
-        .child(
-            SymbolGlyph::new(
-                name,
-                m.font_title_large(),
-                if active { theme.accent } else { theme.fg },
-            )
-            .regular(),
-        )
+        .child(IconGlyph::new(
+            icon,
+            m.font_title_large(),
+            if active { theme.accent } else { theme.fg },
+        ))
         .button_interaction(cx.listener(move |model, _, _, cx| {
-            model.choose_project_symbol(Some(name), cx);
+            model.choose_project_icon(Some(icon), cx);
         }))
         .into_any_element()
 }

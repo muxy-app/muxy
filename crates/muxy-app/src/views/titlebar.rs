@@ -363,7 +363,7 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
             muxy_ui::components::IconButton::new(
                 "toggle-sidebar",
                 tr!("Toggle Sidebar"),
-                Icon::PanelLeft,
+                Icon::Sidebar,
                 m.font_body(),
                 m.scaled(22.0),
                 theme.fg_muted,

@@ -92,7 +92,7 @@ pub(super) fn render(
                     button("browser-stop", Icon::X, tr!("Stop"), true)
                         .on_click(cx.listener(|view, _, _, cx| view.stop(cx)))
                 } else {
-                    button("browser-reload", Icon::RotateCw, tr!("Reload"), true)
+                    button("browser-reload", Icon::Refresh, tr!("Reload"), true)
                         .shortcut(key_for(&BrowserReload, cx))
                         .on_click(cx.listener(|view, _, _, cx| view.reload(cx)))
                 })
@@ -126,7 +126,7 @@ fn element_picker_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> A
     } else {
         view.theme.fg_dim
     };
-    let glyph = IconGlyph::new(Icon::Overlap, view.metrics.icon_md(), color);
+    let glyph = IconGlyph::new(Icon::Copy, view.metrics.icon_md(), color);
     let tooltip = if view.selecting_element {
         tr!("Click an element to copy its HTML and text. Press Escape to cancel")
     } else {
@@ -150,11 +150,7 @@ fn element_picker_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> A
 }
 
 fn external_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> AnyElement {
-    let glyph = IconGlyph::new(
-        Icon::ExternalLink,
-        view.metrics.icon_md(),
-        view.theme.fg_muted,
-    );
+    let glyph = IconGlyph::new(Icon::External, view.metrics.icon_md(), view.theme.fg_muted);
     toolbar_button(
         view,
         "browser-external",

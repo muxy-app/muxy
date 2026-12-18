@@ -5,8 +5,9 @@ use gpui::{
 };
 use muxy_protocol::{GitAction, GitMergeMethod, GitPullRequest, GitPullRequestAction, ProjectId};
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, SymbolGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph};
 use muxy_ui::controls::{self, Style};
+use muxy_ui::icon::Icon;
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -453,22 +454,20 @@ fn header(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let Style { theme, metrics: m } = style;
-    let (symbol, state, state_color) = match (pr.state.as_str(), pr.draft) {
-        ("OPEN", true) => ("pencil.circle", tr!("Draft · Open"), theme.fg_muted),
-        ("OPEN", false) if pr.checks.failing > 0 => {
-            ("xmark.octagon.fill", tr!("Open"), theme.danger)
-        }
-        ("OPEN", false) if pr.checks.pending > 0 => ("clock", tr!("Open"), theme.warning),
-        ("OPEN", false) => ("arrow.triangle.pull", tr!("Open"), theme.diff_add),
-        ("MERGED", _) => ("checkmark.circle.fill", tr!("Merged"), theme.accent),
-        _ => ("xmark.circle", tr!("Closed"), theme.danger),
+    let (icon, state, state_color) = match (pr.state.as_str(), pr.draft) {
+        ("OPEN", true) => (Icon::Pencil, tr!("Draft · Open"), theme.fg_muted),
+        ("OPEN", false) if pr.checks.failing > 0 => (Icon::OctagonX, tr!("Open"), theme.danger),
+        ("OPEN", false) if pr.checks.pending > 0 => (Icon::Clock, tr!("Open"), theme.warning),
+        ("OPEN", false) => (Icon::PullRequest, tr!("Open"), theme.diff_add),
+        ("MERGED", _) => (Icon::CheckCircle, tr!("Merged"), theme.accent),
+        _ => (Icon::XCircle, tr!("Closed"), theme.danger),
     };
     div()
         .flex()
         .flex_none()
         .items_center()
         .gap(m.spacing4())
-        .child(SymbolGlyph::new(symbol, m.font_headline(), state_color))
+        .child(IconGlyph::new(icon, m.font_headline(), state_color))
         .child(
             div()
                 .flex()
@@ -508,8 +507,8 @@ fn header(
                         }))
                 })
                 .when(busy, |button| button.opacity(0.4))
-                .child(SymbolGlyph::new(
-                    "arrow.clockwise",
+                .child(IconGlyph::new(
+                    Icon::Refresh,
                     m.font_footnote(),
                     theme.fg_muted,
                 )),
@@ -632,7 +631,7 @@ fn render_pr(
         .child(controls::button(
             style,
             "pr-open",
-            controls::Button::secondary(&tr!("Open on GitHub")).icon("arrow.up.right.square"),
+            controls::Button::secondary(&tr!("Open on GitHub")).icon(Icon::External),
             cx.listener(move |model, _, _, cx| model.open_pull_request_url(project, cx)),
         ))
         .when(pr.state == "OPEN", |surface| {
@@ -645,7 +644,7 @@ fn render_pr(
                             style,
                             "pr-update-branch",
                             controls::Button::secondary(&tr!("Update from %@", &pr.base_branch))
-                                .icon("arrow.down.circle")
+                                .icon(Icon::CircleArrowDown)
                                 .enabled(!busy && !has_local_changes),
                             cx.listener(move |model, _, _, cx| {
                                 model.request_pull_request_action(
@@ -672,7 +671,7 @@ fn render_pr(
                     style,
                     "pr-merge",
                     controls::Button::primary(&merge_action_label(merge_method))
-                        .icon("arrow.triangle.merge")
+                        .icon(Icon::Merge)
                         .enabled(can_merge(pr) && !busy),
                     cx.listener(move |model, _, _, cx| {
                         model.request_pull_request_action(
@@ -691,7 +690,7 @@ fn render_pr(
                     style,
                     "pr-close",
                     controls::Button::danger(&tr!("Close PR"))
-                        .icon("xmark.circle")
+                        .icon(Icon::XCircle)
                         .enabled(!busy),
                     cx.listener(move |model, _, _, cx| {
                         model.request_pull_request_action(

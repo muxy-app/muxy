@@ -685,11 +685,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
         .items_center()
         .justify_center()
         .gap(m.spacing7())
-        .child(IconGlyph::new(
-            Icon::AppWindow,
-            m.icon_xxl(),
-            theme.fg_muted,
-        ))
+        .child(IconGlyph::new(Icon::Window, m.icon_xxl(), theme.fg_muted))
         .child(
             div()
                 .text_size(m.font_headline())

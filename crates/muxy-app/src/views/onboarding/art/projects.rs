@@ -115,7 +115,7 @@ fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Hsla) -> D
             52.0,
             slide(0),
             div()
-                .child(IconGlyph::new(Icon::House, frame.px(13.0), muted()))
+                .child(IconGlyph::new(Icon::Home, frame.px(13.0), muted()))
                 .into_any_element(),
             &tr!("Home"),
             false,
@@ -218,7 +218,7 @@ fn worktrees(frame: &Frame, y: f32, expanded: f32, on_worktree: f32) -> Vec<Div>
             .rounded(frame.px(5.0))
             .when(selected, |row| row.bg(tint(0xff_ff_ff, 0.08)))
             .when(index < 2, |row| {
-                row.child(IconGlyph::new(Icon::GitBranch, frame.px(10.0), dim()))
+                row.child(IconGlyph::new(Icon::Branch, frame.px(10.0), dim()))
             })
             .child(text(frame, 9.5, color, name.clone()))
         })

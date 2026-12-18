@@ -10,6 +10,7 @@ pub mod hex;
 pub mod l10n;
 pub mod paths;
 pub mod process;
+pub mod project_icon;
 pub mod release;
 pub mod sha256;
 pub mod shortcuts;

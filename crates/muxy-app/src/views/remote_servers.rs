@@ -528,7 +528,7 @@ pub(crate) fn list(
         .child(
             action(
                 "remote-copy-pair-link",
-                Icon::Overlap,
+                Icon::Copy,
                 tr!("Copy My Pair Link"),
             )
             .on_click(cx.listener(|model, _, _, cx| model.copy_pairing_link(cx))),

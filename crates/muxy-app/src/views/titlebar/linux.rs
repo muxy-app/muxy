@@ -4,6 +4,7 @@ use gpui::{
     ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
     svg,
 };
+use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 
@@ -53,7 +54,7 @@ pub(in crate::views) fn controls(
                 controls.child(button(
                     "window-minimize",
                     tr!("Minimize"),
-                    "icons/window-minimize.svg",
+                    Icon::Minus,
                     theme,
                     metrics,
                     |_, window, _| window.minimize_window(),
@@ -68,9 +69,9 @@ pub(in crate::views) fn controls(
                         tr!("Maximize")
                     },
                     if window.is_maximized() {
-                        "icons/window-restore.svg"
+                        Icon::WindowRestore
                     } else {
-                        "icons/window-maximize.svg"
+                        Icon::Square
                     },
                     theme,
                     metrics,
@@ -80,7 +81,7 @@ pub(in crate::views) fn controls(
             .child(button(
                 "window-close",
                 tr!("Close Window"),
-                "icons/window-close.svg",
+                Icon::X,
                 theme,
                 metrics,
                 close,
@@ -91,7 +92,7 @@ pub(in crate::views) fn controls(
 fn button(
     id: &'static str,
     label: SharedString,
-    icon: &'static str,
+    icon: Icon,
     theme: &Theme,
     metrics: Metrics,
     action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -121,7 +122,7 @@ fn button(
         .tooltip(muxy_ui::components::tooltip(label, theme))
         .child(
             svg()
-                .path(icon)
+                .path(icon.path())
                 .size(metrics.scaled(16.0))
                 .flex_none()
                 .text_color(theme.fg_muted)

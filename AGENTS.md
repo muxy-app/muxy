@@ -30,3 +30,7 @@ about what a change needs.
   `cargo fmt --all`.
 - `cargo xcheck` and `cargo xtest` are aliases for the workspace Clippy and
   test runs.
+- UI icons are [Orbit Icons](https://saeedvaziry.github.io/orbit-icons/).
+  `python3 scripts/sync-orbit-icons.py <orbit-icons checkout>` copies the
+  SVGs and regenerates `crates/muxy-ui/src/icon/orbit.rs`, so don't edit that
+  file by hand. Only the `provider-*.svg` icons are drawn separately.

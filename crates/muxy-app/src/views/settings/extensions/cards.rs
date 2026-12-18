@@ -5,9 +5,10 @@ use gpui::{
 };
 use muxy_app_core::extensions::{Extension, Marketplace};
 use muxy_app_core::settings::ExtensionsLayout;
+use muxy_ui::icon::Icon;
 use muxy_ui::{
     accessibility,
-    components::{ButtonInteraction, SymbolGlyph},
+    components::{ButtonInteraction, IconGlyph},
     controls::{self, Choice},
 };
 
@@ -198,10 +199,7 @@ impl ExtensionsView {
 
     fn layout_toggle(&self, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
         let current = self.layout(cx);
-        let option = |layout: ExtensionsLayout,
-                      id: &'static str,
-                      (symbol, fallback): (&'static str, &'static str),
-                      name| {
+        let option = |layout: ExtensionsLayout, id: &'static str, icon: Icon, name| {
             let selected = layout == current;
             div()
                 .id(id)
@@ -228,18 +226,15 @@ impl ExtensionsView {
                 .button_interaction(cx.listener(move |view, _, _, cx| {
                     view.set_layout(layout, cx);
                 }))
-                .child(
-                    SymbolGlyph::new(
-                        symbol,
-                        self.metrics.icon_md(),
-                        if selected {
-                            self.theme.accent
-                        } else {
-                            self.theme.fg_muted
-                        },
-                    )
-                    .or(fallback),
-                )
+                .child(IconGlyph::new(
+                    icon,
+                    self.metrics.icon_md(),
+                    if selected {
+                        self.theme.accent
+                    } else {
+                        self.theme.fg_muted
+                    },
+                ))
         };
         div()
             .id("extension-layout")
@@ -257,13 +252,13 @@ impl ExtensionsView {
             .child(option(
                 ExtensionsLayout::Grid,
                 "extension-layout-grid",
-                ("square.grid.2x2", "square.grid.2x2"),
+                Icon::Grid,
                 tr!("Grid"),
             ))
             .child(option(
                 ExtensionsLayout::List,
                 "extension-layout-list",
-                ("list.bullet", "square.split.1x2"),
+                Icon::List,
                 tr!("List"),
             ))
     }
@@ -774,8 +769,8 @@ impl ExtensionsView {
                         cx.stop_propagation();
                     })
             }))
-            .child(SymbolGlyph::new(
-                "chevron.right",
+            .child(IconGlyph::new(
+                Icon::ChevronRight,
                 self.metrics.icon_sm(),
                 self.theme.fg_muted,
             ))

@@ -261,7 +261,13 @@ fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
             .left_0()
             .size_full(),
         )
-        .child(footer_icon(ID, Icon::Filter, theme.fg_muted, None, model))
+        .child(footer_icon(
+            ID,
+            Icon::ListFilter,
+            theme.fg_muted,
+            None,
+            model,
+        ))
         .into_any_element()
 }
 
@@ -536,7 +542,7 @@ impl AppModel {
         ];
         for (index, server) in self.known_servers().into_iter().enumerate() {
             let item = Item::action(self.server_label(server), Command::ToggleHost(server))
-                .icon(MenuIcon::Glyph(Icon::Server))
+                .icon(MenuIcon::Glyph(Icon::Servers))
                 .checkbox(self.server_shown(server));
             items.push(if index == 0 { item.separated() } else { item });
         }
@@ -835,7 +841,7 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
         .pl(m.spacing2())
         .gap(m.spacing2())
         .child(
-            IconGlyph::new(Icon::Server, m.icon_sm(), theme.fg_muted)
+            IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted)
                 .hover_in_group(group.clone(), theme.fg),
         )
         .on_mouse_down(
@@ -913,8 +919,7 @@ fn server_menu_button(
                 .size_full(),
         )
         .child(
-            IconGlyph::new(Icon::Ellipsis, m.icon_xs(), theme.fg_dim)
-                .hover_in_group(group, theme.fg),
+            IconGlyph::new(Icon::More, m.icon_xs(), theme.fg_dim).hover_in_group(group, theme.fg),
         )
         .into_any_element()
 }
@@ -1470,8 +1475,8 @@ fn project_row(
             )
         })
         .when(missing, |row| {
-            row.child(div().absolute().top_0().right_0().child(SymbolGlyph::new(
-                "exclamationmark.triangle.fill",
+            row.child(div().absolute().top_0().right_0().child(IconGlyph::new(
+                Icon::Alert,
                 m.font_caption(),
                 theme.warning,
             )))
@@ -1549,6 +1554,16 @@ pub(crate) fn project_color(project: &Project) -> gpui::Rgba {
     parse_hex(project.color.as_str()).unwrap_or(gpui::rgb(0x80_80_80))
 }
 
+fn draws_project_icon(icon: &str) -> bool {
+    if let Some(name) = muxy_core::project_icon::orbit_name(icon) {
+        Icon::named(&name).is_some()
+    } else if let Some(symbol) = icon.strip_prefix("sf:") {
+        muxy_ui::components::draws_symbol(symbol)
+    } else {
+        true
+    }
+}
+
 pub(crate) fn project_tile(
     project: &Project,
     model: &AppModel,
@@ -1568,9 +1583,11 @@ pub(crate) fn project_tile(
     } else if let Some(icon) = project
         .icon
         .as_ref()
-        .filter(|icon| muxy_ui::symbols::PROJECT_ICONS || !icon.starts_with("sf:"))
+        .filter(|icon| draws_project_icon(icon))
     {
-        if let Some(symbol) = icon.strip_prefix("sf:") {
+        if let Some(glyph) = Icon::from_project(icon) {
+            IconGlyph::new(glyph, m.font_title_large() * scale, foreground).into_any_element()
+        } else if let Some(symbol) = icon.strip_prefix("sf:") {
             SymbolGlyph::new(symbol.to_owned(), m.font_title_large() * scale, foreground)
                 .into_any_element()
         } else {

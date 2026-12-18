@@ -69,24 +69,21 @@ impl IconGlyph {
 }
 
 impl RenderOnce for IconGlyph {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let scale = window.scale_factor();
-        let (width, height) = natural_size(self.icon, self.size, scale);
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         match self.hover {
-            None => layer(self.icon, self.size, self.color, scale).into_any_element(),
+            None => svg_layer(self.icon, self.size, self.color).into_any_element(),
             Some((group, hover_color)) => div()
                 .relative()
                 .flex()
                 .flex_none()
-                .w(width)
-                .h(height)
+                .size(self.size)
                 .child(
-                    layer(self.icon, self.size, self.color, scale)
+                    svg_layer(self.icon, self.size, self.color)
                         .absolute()
                         .group_hover(group.clone(), |style| style.opacity(0.0)),
                 )
                 .child(
-                    layer(self.icon, self.size, hover_color, scale)
+                    svg_layer(self.icon, self.size, hover_color)
                         .absolute()
                         .opacity(0.0)
                         .group_hover(group, |style| style.opacity(1.0)),
@@ -94,35 +91,6 @@ impl RenderOnce for IconGlyph {
                 .into_any_element(),
         }
     }
-}
-
-#[cfg(target_os = "macos")]
-fn natural_size(icon: Icon, size: Pixels, scale: f32) -> (Pixels, Pixels) {
-    crate::icon::tinted(icon, size, gpui::black(), scale)
-        .map_or((size, size), |glyph| (glyph.width, glyph.height))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn natural_size(_icon: Icon, size: Pixels, _scale: f32) -> (Pixels, Pixels) {
-    (size, size)
-}
-
-#[cfg(target_os = "macos")]
-fn layer(icon: Icon, size: Pixels, color: Hsla, scale: f32) -> gpui::Div {
-    let Some(glyph) = crate::icon::tinted(icon, size, color, scale) else {
-        return svg_layer(icon, size, color);
-    };
-    div().flex_none().w(glyph.width).h(glyph.height).child(
-        gpui::img(glyph.image)
-            .w(glyph.width)
-            .h(glyph.height)
-            .flex_none(),
-    )
-}
-
-#[cfg(not(target_os = "macos"))]
-fn layer(icon: Icon, size: Pixels, color: Hsla, _scale: f32) -> gpui::Div {
-    svg_layer(icon, size, color)
 }
 
 fn svg_layer(icon: Icon, size: Pixels, color: Hsla) -> gpui::Div {
@@ -421,7 +389,6 @@ pub struct SymbolGlyph {
     fallback: Option<SharedString>,
     size: Pixels,
     color: Hsla,
-    weight: f32,
     hover: Option<(SharedString, Hsla)>,
 }
 
@@ -432,7 +399,6 @@ impl SymbolGlyph {
             fallback: None,
             size,
             color,
-            weight: 0.3,
             hover: None,
         }
     }
@@ -448,34 +414,14 @@ impl SymbolGlyph {
         self.hover = Some((group.into(), color));
         self
     }
-
-    #[must_use]
-    pub fn bold(mut self) -> Self {
-        self.weight = 0.4;
-        self
-    }
-
-    #[must_use]
-    pub fn regular(mut self) -> Self {
-        self.weight = 0.0;
-        self
-    }
 }
 
 impl RenderOnce for SymbolGlyph {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let scale = window.scale_factor();
         let layer = |color| {
-            symbol_layer(&self.symbol, self.size, color, scale, self.weight)
-                .or_else(|| {
-                    symbol_layer(
-                        self.fallback.as_ref()?,
-                        self.size,
-                        color,
-                        scale,
-                        self.weight,
-                    )
-                })
+            symbol_layer(&self.symbol, self.size, color, scale)
+                .or_else(|| symbol_layer(self.fallback.as_ref()?, self.size, color, scale))
                 .unwrap_or_else(|| div().flex_none().size(self.size))
         };
         let base = layer(self.color);
@@ -554,29 +500,27 @@ impl RenderOnce for TemplateGlyph {
                 .child(gpui::img(glyph.image).w(glyph.width).h(glyph.height))
                 .into_any_element();
         }
-        symbol_layer(
-            &self.fallback,
-            self.size,
-            self.color,
-            window.scale_factor(),
-            0.3,
-        )
-        .unwrap_or_else(|| div().flex_none().size(self.size))
-        .into_any_element()
+        symbol_layer(&self.fallback, self.size, self.color, window.scale_factor())
+            .unwrap_or_else(|| div().flex_none().size(self.size))
+            .into_any_element()
     }
 }
 
+fn symbol_layer(symbol: &SharedString, size: Pixels, color: Hsla, scale: f32) -> Option<gpui::Div> {
+    if let Some(icon) = Icon::from_symbol(symbol) {
+        return Some(svg_layer(icon, size, color));
+    }
+    native_symbol_layer(symbol, size, color, scale)
+}
+
 #[cfg(target_os = "macos")]
-fn symbol_layer(
+fn native_symbol_layer(
     symbol: &SharedString,
     size: Pixels,
     color: Hsla,
     scale: f32,
-    weight: f32,
 ) -> Option<gpui::Div> {
-    let Some(glyph) = crate::icon::tinted_symbol_weight(symbol, size, color, scale, weight) else {
-        return bundled_layer(symbol, size, color);
-    };
+    let glyph = crate::icon::tinted_symbol(symbol, size, color, scale)?;
     Some(
         div().flex_none().w(glyph.width).h(glyph.height).child(
             gpui::img(glyph.image)
@@ -588,18 +532,17 @@ fn symbol_layer(
 }
 
 #[cfg(not(target_os = "macos"))]
-fn symbol_layer(
-    symbol: &SharedString,
-    size: Pixels,
-    color: Hsla,
+fn native_symbol_layer(
+    _symbol: &SharedString,
+    _size: Pixels,
+    _color: Hsla,
     _scale: f32,
-    _weight: f32,
 ) -> Option<gpui::Div> {
-    bundled_layer(symbol, size, color)
+    None
 }
 
-fn bundled_layer(symbol: &SharedString, size: Pixels, color: Hsla) -> Option<gpui::Div> {
-    Icon::from_symbol(symbol).map(|icon| svg_layer(icon, size, color))
+pub fn draws_symbol(symbol: &str) -> bool {
+    Icon::from_symbol(symbol).is_some() || cfg!(target_os = "macos")
 }
 
 impl std::fmt::Debug for IconButton {

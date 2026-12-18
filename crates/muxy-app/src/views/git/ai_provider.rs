@@ -5,8 +5,9 @@ use gpui::{
     Subscription, Toggled, Window, div, px, svg,
 };
 use muxy_protocol::ProjectId;
-use muxy_ui::components::{ButtonInteraction, SymbolGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph};
 use muxy_ui::controls::{self, Style};
+use muxy_ui::icon::Icon;
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::popover;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
@@ -158,7 +159,7 @@ pub(crate) fn provider_icon_path(provider: Provider) -> SharedString {
 fn provider_icon(provider: Option<Provider>, model: &AppModel) -> AnyElement {
     let size = model.metrics.icon_md();
     match provider {
-        None => SymbolGlyph::new("sparkles", size, model.theme.fg).into_any_element(),
+        None => IconGlyph::new(Icon::Sparkles, size, model.theme.fg).into_any_element(),
         Some(provider) => {
             let path = provider_icon_path(provider);
             if provider.id == "claude" {
@@ -236,7 +237,11 @@ fn provider_row(
     .child(
         div()
             .opacity(if configured == id { 1.0 } else { 0.0 })
-            .child(SymbolGlyph::new("checkmark", m.font_footnote(), model.theme.accent).bold()),
+            .child(IconGlyph::new(
+                Icon::Check,
+                m.font_footnote(),
+                model.theme.accent,
+            )),
     )
     .into_any_element()
 }
@@ -415,7 +420,7 @@ fn render_provider_menu(
                 .button_interaction(cx.listener(|model, _, window, cx| {
                     model.edit_project_pr_prompt(window, cx);
                 }))
-                .child(SymbolGlyph::new("text.quote", m.icon_md(), theme.fg))
+                .child(IconGlyph::new(Icon::Quote, m.icon_md(), theme.fg))
                 .child(
                     div()
                         .flex()

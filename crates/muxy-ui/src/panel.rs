@@ -1,4 +1,4 @@
-use crate::components::{IconGlyph, SymbolGlyph};
+use crate::components::IconGlyph;
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use crate::tr;
@@ -337,7 +337,6 @@ type PanelActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 enum PanelActionContent {
     Glyph(SharedString),
-    Symbol(SharedString),
     Icon(Icon),
     Element(AnyElement),
 }
@@ -351,19 +350,15 @@ pub enum PanelControl {
 }
 
 impl PanelControl {
-    fn appearance(self) -> (SharedString, &'static str) {
+    fn appearance(self) -> (SharedString, Icon) {
         match self {
-            Self::Move(PanelPosition::Right) => {
-                (tr!("Move to Bottom"), "rectangle.bottomhalf.inset.filled")
-            }
-            Self::Move(PanelPosition::Bottom) => {
-                (tr!("Move to Right"), "rectangle.righthalf.inset.filled")
-            }
-            Self::Mode(PanelMode::Pinned) => (tr!("Float Panel"), "pin.slash"),
-            Self::Mode(PanelMode::Floating) => (tr!("Dock Panel"), "pin"),
-            Self::Detach(false) => (tr!("Pop Out Panel"), "arrow.up.left.and.arrow.down.right"),
-            Self::Detach(true) => (tr!("Dock Panel"), "rectangle.righthalf.inset.filled"),
-            Self::Close => (tr!("Close"), "xmark"),
+            Self::Move(PanelPosition::Right) => (tr!("Move to Bottom"), Icon::PanelBottom),
+            Self::Move(PanelPosition::Bottom) => (tr!("Move to Right"), Icon::PanelRight),
+            Self::Mode(PanelMode::Pinned) => (tr!("Float Panel"), Icon::PinOff),
+            Self::Mode(PanelMode::Floating) => (tr!("Dock Panel"), Icon::Pin),
+            Self::Detach(false) => (tr!("Pop Out Panel"), Icon::Maximize),
+            Self::Detach(true) => (tr!("Dock Panel"), Icon::PanelRight),
+            Self::Close => (tr!("Close"), Icon::X),
         }
     }
 }
@@ -386,26 +381,8 @@ impl PanelAction {
         focus_handle: FocusHandle,
         handler: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
-        let (label, symbol) = control.appearance();
-        Self::symbol(id, label, symbol, focus_handle, handler)
-    }
-
-    pub fn symbol(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        symbol: impl Into<SharedString>,
-        focus_handle: FocusHandle,
-        handler: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            shortcut: None,
-            content: PanelActionContent::Symbol(symbol.into()),
-            focus_handle: focus_handle.tab_stop(true),
-            handler: Rc::new(handler),
-            selected: false,
-        }
+        let (label, icon) = control.appearance();
+        Self::icon(id, label, icon, focus_handle, handler)
     }
 
     pub fn new(
@@ -640,13 +617,6 @@ fn panel_action(
                 glyph.hover_in_group(group.clone(), theme.fg)
             })
             .into_any_element(),
-        PanelActionContent::Symbol(symbol) => {
-            SymbolGlyph::new(symbol, metrics.font_emphasis(), color)
-                .when(!selected, |glyph| {
-                    glyph.hover_in_group(group.clone(), theme.fg)
-                })
-                .into_any_element()
-        }
         PanelActionContent::Element(element) => element,
         PanelActionContent::Glyph(glyph) => div().child(glyph).into_any_element(),
     };
@@ -934,29 +904,5 @@ impl std::fmt::Debug for PanelFrame {
             .field("placement", &self.placement)
             .field("sizing", &self.sizing)
             .finish_non_exhaustive()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{PanelControl, PanelMode, PanelPosition};
-
-    #[test]
-    fn every_header_control_has_an_icon_on_every_platform() {
-        for control in [
-            PanelControl::Move(PanelPosition::Right),
-            PanelControl::Move(PanelPosition::Bottom),
-            PanelControl::Mode(PanelMode::Pinned),
-            PanelControl::Mode(PanelMode::Floating),
-            PanelControl::Detach(false),
-            PanelControl::Detach(true),
-            PanelControl::Close,
-        ] {
-            let (_, symbol) = control.appearance();
-            assert!(
-                crate::icon::Icon::from_symbol(symbol).is_some(),
-                "{control:?} uses '{symbol}', which only macOS draws"
-            );
-        }
     }
 }

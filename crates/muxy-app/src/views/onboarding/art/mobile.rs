@@ -312,7 +312,7 @@ fn paired_card(frame: &Frame, name: &str) -> Div {
         .justify_center()
         .gap(frame.px(10.0))
         .child(IconGlyph::new(
-            Icon::CircleCheck,
+            Icon::CheckCircle,
             frame.px(44.0),
             solid(GREEN),
         ))
