@@ -581,6 +581,7 @@ impl AppModel {
             return;
         }
         runtime.install = Some(Install::Running);
+        let configured = runtime.target.clone();
         self.sync_preferences(cx);
         let run = self.servers.run();
         let command = install_command(version);
@@ -588,7 +589,11 @@ impl AppModel {
             .background_executor()
             .spawn(async move { run(&target, &command, None).map(drop) });
         then(cx, result, move |model, result, cx| {
-            let Some(runtime) = model.servers.get_mut(server) else {
+            let Some(runtime) = model
+                .servers
+                .get_mut(server)
+                .filter(|runtime| runtime.target == configured)
+            else {
                 return;
             };
             match result {
