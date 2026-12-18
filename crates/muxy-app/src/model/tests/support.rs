@@ -1,5 +1,16 @@
 use super::*;
 
+pub(crate) fn launch(
+    boot: Boot,
+    cx: &mut TestAppContext,
+) -> (Entity<AppModel>, &mut VisualTestContext) {
+    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
+    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    cx.run_until_parked();
+    (model, cx)
+}
+
 pub(in crate::model) fn state_with_project() -> AppState {
     let mut state = AppState::bootstrap().expect("state");
     state
