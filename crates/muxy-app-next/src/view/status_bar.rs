@@ -414,7 +414,7 @@ fn git(mut left: El, s: &S, k: &Kit) -> El {
     let ai = |key, provider, name: Cow<'_, str>| {
         let choose = tr!("Choose Provider for %@", name.as_ref());
         let icon = if key == "ai-commit-status" {
-            Icon::ArrowUpCircle
+            Icon::Commit
         } else {
             Icon::GitPullRequest
         };

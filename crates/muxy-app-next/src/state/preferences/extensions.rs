@@ -75,7 +75,7 @@ fn icon_button(k: &Kit, icon: Icon, label: impl Into<String>) -> El {
 fn actions(k: &Kit, packaged: bool) -> El {
     let mut bar = row().gap(k.ext::<Metrics>().space_6());
     for (icon, label) in [
-        (Icon::FolderOpen, tr!("Load Unpacked…")),
+        (Icon::Folder, tr!("Load Unpacked…")),
         (Icon::Refresh, tr!("Reload")),
         (Icon::CircleCheck, tr!("Check for updates")),
     ] {
@@ -85,7 +85,7 @@ fn actions(k: &Kit, packaged: bool) -> El {
         let button = icon_button(k, icon, label);
         bar.push_child(
             button.on_press(move |d: &mut Desktop, tx: &mut Tx| match icon {
-                Icon::FolderOpen => tx.open_folder(
+                Icon::Folder => tx.open_folder(
                     rune::FileDialogOptions::new(),
                     |d: &mut Desktop, r: rune::FileDialogResult, tx: &mut Tx| {
                         if let Ok(Some(path)) = r {
@@ -877,7 +877,7 @@ impl S {
             .radius(k.radius.sm);
         for (icon, label, choice) in [
             (Icon::Grid, tr!("Grid"), ExtensionsLayout::Grid),
-            (Icon::Rows, tr!("List"), ExtensionsLayout::List),
+            (Icon::List, tr!("List"), ExtensionsLayout::List),
         ] {
             let selected = grid == (choice == ExtensionsLayout::Grid);
             toggle.push_child(

@@ -1067,8 +1067,6 @@
 "Hide Others" = "Hide Others";
 "Hide agents panel" = "Hide agents panel";
 "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off." = "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.";
-"Hides the panel" = "Hides the panel";
-"Hides when it loses focus" = "Hides when it loses focus";
 "Hiding apps is not available on this platform." = "Hiding apps is not available on this platform.";
 "Highlighter" = "Highlighter";
 "History" = "History";
@@ -1536,7 +1534,6 @@
 "Opener exited with %@" = "Opener exited with %@";
 "Opener timed out" = "Opener timed out";
 "Opening PR" = "Opening PR";
-"Opens Settings" = "Opens Settings";
 "Opens the browser tab's page in the default browser." = "Opens the browser tab's page in the default browser.";
 "Opens the list of servers in the command palette." = "Opens the list of servers in the command palette.";
 "Option as Alt" = "Option as Alt";
@@ -2095,7 +2092,6 @@
 "Starting the server and reconnecting to Muxy." = "Starting the server and reconnecting to Muxy.";
 "Status" = "Status";
 "Status Bar" = "Status Bar";
-"Stays open when it loses focus" = "Stays open when it loses focus";
 "Stethoscope" = "Stethoscope";
 "Still connecting to %@. Try again in a moment." = "Still connecting to %@. Try again in a moment.";
 "Stop" = "Stop";
