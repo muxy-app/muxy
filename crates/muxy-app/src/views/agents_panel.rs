@@ -157,7 +157,7 @@ fn idle_time(agent: &RunningAgent, model: &AppModel) -> Option<AnyElement> {
             .debug_selector(move || format!("agents-panel-idle-{key}"))
             .flex_none()
             .text_size(model.metrics.font_footnote())
-            .text_color(model.theme.fg_dim)
+            .text_color(model.theme.fg_muted)
             .child(age)
             .into_any_element(),
     )
@@ -345,7 +345,7 @@ fn row_text(entry: &Entry, title: String, background: bool, model: &AppModel) ->
                 .debug_selector(move || format!("agents-panel-details-{key}"))
                 .truncate()
                 .text_size(m.font_footnote())
-                .text_color(theme.fg_dim)
+                .text_color(theme.fg_muted)
                 .child(details),
         )
 }
@@ -450,7 +450,7 @@ fn rows(
                     .px(m.spacing4())
                     .py(m.spacing3())
                     .text_size(m.font_footnote())
-                    .text_color(theme.fg_dim)
+                    .text_color(theme.fg_muted)
                     .child(accessibility::label(
                         "agents-panel-empty",
                         tr!("No agents running"),
@@ -510,7 +510,7 @@ fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) 
             id,
             tooltip,
             icon,
-            m.icon_xs(),
+            m.icon_sm(),
             m.control_small(),
             theme.fg_muted,
             theme.fg,
@@ -649,7 +649,7 @@ fn header(
             div()
                 .debug_selector(|| "agents-panel-name".into())
                 .flex_none()
-                .text_size(m.font_caption())
+                .text_size(m.font_footnote())
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.fg_muted)
                 .child(tr!("Agents")),
@@ -660,7 +660,7 @@ fn header(
                 .min_w(px(0.0))
                 .truncate()
                 .text_size(m.font_footnote())
-                .text_color(theme.fg_dim)
+                .text_color(theme.fg_muted)
                 .when(!summary.is_empty(), |text| {
                     text.child(accessibility::label("agents-panel-summary", summary))
                 }),

@@ -311,14 +311,14 @@ pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>
             };
             content = content.child(
                 div()
-                    .text_size(model.metrics.font_caption())
+                    .text_size(model.metrics.font_footnote())
                     .child(accessibility::label("git-location-default", description)),
             );
         }
     }
     content = content.child(location_preview(form, model, cx)).child(
         div()
-            .text_size(model.metrics.font_caption())
+            .text_size(model.metrics.font_footnote())
             .text_color(model.theme.fg_muted)
             .child(accessibility::label(
                 "git-location-hint",
@@ -331,7 +331,7 @@ pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>
 }
 
 fn location_preview(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let preview = div().text_size(model.metrics.font_caption());
+    let preview = div().text_size(model.metrics.font_footnote());
     match model.worktree_directory(form, cx) {
         Ok(path) => preview
             .text_color(model.theme.fg_muted)
@@ -362,7 +362,7 @@ pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -
         .flex()
         .flex_col()
         .gap(model.metrics.spacing3())
-        .text_size(model.metrics.font_caption());
+        .text_size(model.metrics.font_footnote());
     if let Some(error) = &form.hooks_error {
         let error = tr!(
             "Setup hooks unavailable: %@. You can create without hooks.",

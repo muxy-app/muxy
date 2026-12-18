@@ -35,13 +35,11 @@ impl OverlayView for ServerPopover {
 }
 
 fn status_color(status: ServerStatus, model: &AppModel) -> Hsla {
-    match status {
-        ServerStatus::Connected => model.theme.accent,
-        ServerStatus::Disconnected => model.theme.danger,
-        ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
-            model.theme.warning
-        }
-    }
+    super::remote_servers::status_tone(
+        status,
+        model.server_error(model.status_server()).is_some(),
+        model,
+    )
 }
 
 fn control_text(remote: Option<&str>, status: ServerStatus) -> SharedString {
@@ -91,13 +89,10 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
             .absolute()
             .size_full(),
         )
-        .child(
-            div()
-                .size(m.scaled(5.0))
-                .flex_none()
-                .rounded_full()
-                .bg(status_color(status, model)),
-        )
+        .child(super::remote_servers::dot(
+            status_color(status, model),
+            model,
+        ))
         .child(
             div()
                 .text_size(m.font_footnote())
@@ -121,7 +116,9 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         || model.server_error(server).map(str::to_owned),
         super::remote_servers::install_error,
     );
-    let note = remote.as_ref().and_then(super::remote_servers::update_note);
+    let note = remote
+        .as_ref()
+        .and_then(|remote| super::remote_servers::install_note(remote, model));
     let width = m
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
@@ -159,9 +156,9 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 .text_color(theme.danger)
                 .child(accessibility::label("server-popover-error", error))
         }))
-        .children(note.map(|note| {
+        .children(note.map(|(note, color)| {
             div()
-                .text_color(theme.warning)
+                .text_color(color)
                 .child(accessibility::label("server-popover-update", note))
         }))
         .child(

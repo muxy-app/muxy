@@ -130,13 +130,7 @@ fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyEle
                 .absolute()
                 .size_full(),
             )
-            .child(
-                div()
-                    .size(m.scaled(5.0))
-                    .flex_none()
-                    .rounded_full()
-                    .bg(color),
-            )
+            .child(super::remote_servers::dot(color, model))
             .child(
                 div()
                     .text_size(m.font_footnote())

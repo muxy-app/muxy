@@ -21,7 +21,7 @@ use muxy_ui::tr;
 use super::command_palette::Handler;
 use super::form;
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
-use super::server_menu::{Action, Servers, server_actions};
+use super::server_menu::{Servers, server_actions};
 use super::sidebar::client_button;
 use crate::model::{AppModel, ConnectionTest, RemoteServer, ServerFields, ServerStatus};
 
@@ -102,7 +102,7 @@ pub(crate) fn status_tone(status: ServerStatus, failed: bool, model: &AppModel) 
             theme.warning
         }
         ServerStatus::Disconnected if failed => theme.danger,
-        ServerStatus::Disconnected => theme.fg_dim,
+        ServerStatus::Disconnected => theme.fg,
     }
 }
 
@@ -130,29 +130,40 @@ pub(crate) fn install_error(server: &RemoteServer) -> Option<String> {
     }
 }
 
-pub(crate) fn update_note(server: &RemoteServer) -> Option<SharedString> {
+pub(crate) fn install_note(
+    server: &RemoteServer,
+    model: &AppModel,
+) -> Option<(SharedString, Hsla)> {
+    if server.missing && crate::model::released_version().is_none() {
+        return Some((
+            tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."),
+            model.theme.fg_muted,
+        ));
+    }
     let outdated = server.outdated.as_ref()?;
     let running = outdated.running.as_str();
-    if server.entry.paired.is_some() {
-        return Some(tr!(
+    let note = if server.entry.paired.is_some() {
+        tr!(
             "Muxy %@ there is older than this app. Update Muxy on that computer.",
             running
-        ));
-    }
-    if let Some(installed) = outdated.waiting() {
-        return Some(tr!(
+        )
+    } else if let Some(installed) = outdated.waiting() {
+        tr!(
             "Muxy %@ is installed there. Its server switches to it once no terminals are running there.",
             installed
-        ));
-    }
-    Some(match &outdated.installed {
-        Some(installed) if !installed.managed => tr!(
+        )
+    } else if let Some(installed) = &outdated.installed
+        && !installed.managed
+    {
+        tr!(
             "Muxy %@ there is older than this app. Update %@ with the tool that installed it.",
             running,
             installed.path.as_str()
-        ),
-        _ => tr!("Muxy %@ there is older than this app.", running),
-    })
+        )
+    } else {
+        tr!("Muxy %@ there is older than this app.", running)
+    };
+    Some((note, model.theme.warning))
 }
 
 pub(crate) fn can_update(server: &RemoteServer) -> bool {
@@ -250,9 +261,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let id = server.entry.id;
     let group = SharedString::from(format!("remote-server-{id}"));
     let error = install_error(server);
-    let hint = (server.missing && crate::model::released_version().is_none())
-        .then(|| tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."))
-        .or_else(|| update_note(server));
+    let hint = install_note(server, model);
     let name = server.entry.name.clone();
     div()
         .flex()
@@ -322,7 +331,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
             )
             .child(error)
         }))
-        .children(hint.map(|hint| {
+        .children(hint.map(|(hint, _)| {
             div()
                 .debug_selector(move || format!("remote-server-hint-{id}"))
                 .px(m.scaled(muxy_ui::popover::ROW_PADDING) + m.scaled(12.0))
@@ -576,19 +585,13 @@ pub(crate) fn command(model: &AppModel, cx: &Context<AppModel>) -> Command<Handl
 }
 
 pub(crate) fn server_commands(model: &AppModel, server: &RemoteServer) -> Registry<Handler> {
-    use ServerStatus::{Restarting, Stopping};
-
     let servers = Servers::One(server.entry.id);
     let mut commands = Registry::default();
     for (action, label) in server_actions(model, server) {
         let handler: Handler = Rc::new(move |model, window, cx| {
             model.perform_server_menu(servers, action, window.mouse_position(), window, cx);
         });
-        let (display, label) = match (action, server.status) {
-            (Action::Reconnect, Stopping | Restarting) => (Action::Connect, tr!("Connect")),
-            _ => (action, label),
-        };
-        let (command, keywords) = display.command();
+        let (command, keywords) = action.command();
         commands.register(Command::new(command, label, handler).keywords(keywords));
     }
     commands

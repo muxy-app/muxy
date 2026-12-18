@@ -726,7 +726,7 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
     let m = model.servers_page.metrics;
     let theme = &model.theme;
     let error = super::remote_servers::install_error(server);
-    let note = super::remote_servers::update_note(server);
+    let note = super::remote_servers::install_note(server, model);
     div()
         .flex_1()
         .min_w(px(0.0))
@@ -770,10 +770,10 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
             )
             .child(error)
         }))
-        .children(note.map(|note| {
+        .children(note.map(|(note, color)| {
             div()
                 .text_size(m.font_footnote())
-                .text_color(theme.warning)
+                .text_color(color)
                 .line_clamp(2)
                 .child(accessibility::label(
                     SharedString::from(format!("servers-row-update-{}", server.entry.id)),
