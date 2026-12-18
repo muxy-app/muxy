@@ -155,19 +155,15 @@ impl AppModel {
         if !proxied && self.proxy.settings.is_none() {
             return Item::action(tr!("Set Up Proxy…"), Command::ProxySettings);
         }
-        let item = Item::action(
+        Item::action(
             if proxied {
                 tr!("Remove Proxy")
             } else {
                 tr!("Apply Proxy")
             },
             Command::RestartWithProxy(pane, !proxied),
-        );
-        if self.can_restart_terminal(pane, !proxied) {
-            item
-        } else {
-            item.disabled()
-        }
+        )
+        .enabled(self.can_restart_terminal(pane, !proxied))
     }
 
     pub(crate) fn pane_uses_proxy(&self, pane: PaneId) -> bool {

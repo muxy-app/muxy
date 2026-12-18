@@ -249,18 +249,14 @@ impl AppModel {
     fn pane_move_items(&self, id: PaneId, project: &Project, tab: &Tab) -> Vec<Item> {
         let missing = project.status() == ProjectStatus::Missing;
         let alone = tab.panes.len() < 2;
-        let mut to_tab = Item::action(
+        let to_tab = Item::action(
             tr!("Move to New Tab"),
             Command::MovePaneToTab(id, project.id),
         )
-        .separated();
-        let mut to_window = Item::action(tr!("Move to New Window"), Command::MovePaneToWindow(id));
-        if missing || (alone && !tab.detached()) {
-            to_tab = to_tab.disabled();
-        }
-        if missing || (alone && tab.detached() && !tab.floating()) {
-            to_window = to_window.disabled();
-        }
+        .separated_if(true)
+        .enabled(!missing && (!alone || tab.detached()));
+        let to_window = Item::action(tr!("Move to New Window"), Command::MovePaneToWindow(id))
+            .enabled(!missing && (!alone || !tab.detached() || tab.floating()));
         let mut items = Vec::new();
         if tab.detached() {
             let label = if tab.floating() {
@@ -273,7 +269,7 @@ impl AppModel {
                     label,
                     Command::Tab(tab.id, crate::views::tab_menu::Action::ReturnToMainWindow),
                 )
-                .separated(),
+                .separated_if(true),
             );
         }
         items.extend([to_tab, to_window]);
@@ -289,11 +285,10 @@ impl AppModel {
 
     fn float_items(&self, id: PaneId, project: &Project, tab: &Tab) -> Vec<Item> {
         let Some(window) = tab.window.as_ref().filter(|window| window.is_floating()) else {
-            let mut float = Item::action(tr!("Float Pane"), Command::FloatPane(id));
-            if project.status() == ProjectStatus::Missing {
-                float = float.disabled();
-            }
-            return vec![float];
+            return vec![
+                Item::action(tr!("Float Pane"), Command::FloatPane(id))
+                    .enabled(project.status() != ProjectStatus::Missing),
+            ];
         };
         let (label, scope) = match self.float_scope(window.id) {
             Some(muxy_app_core::FloatScope::AllProjects) => (
@@ -328,70 +323,44 @@ impl AppModel {
             return;
         };
         let pane = pane.view.read(cx);
-        let mut copy = Item::action(tr!("Copy"), Command::TerminalCopy(id));
-        if pane.selection.is_none() {
-            copy = copy.disabled();
-        }
-        let mut paste = Item::action(tr!("Paste"), Command::TerminalPaste(id));
-        if pane.state != PaneState::Live {
-            paste = paste.disabled();
-        }
-        let mut all = Item::action(tr!("Select All"), Command::TerminalSelectAll(id));
-        if pane.displayed_grid().is_none() {
-            all = all.disabled();
-        }
-        let mut output = Item::action(
-            tr!("Select Command Output"),
-            Command::TerminalSelectCommandOutput(id),
-        );
-        if pane.state != PaneState::Live {
-            output = output.disabled();
-        }
-        let mut detach = Item::action(tr!("Detach Terminal"), Command::DetachTerminal(id));
-        if !self.can_detach_terminal(id) {
-            detach = detach.disabled();
-        }
-        let mut split_right =
-            Item::action(tr!("Split Right"), Command::SplitPane(id, Direction::Right)).separated();
-        let mut split_down =
-            Item::action(tr!("Split Down"), Command::SplitPane(id, Direction::Down));
-        let mut zoom = Item::action(
-            if tab.zoomed == Some(id) {
-                tr!("Restore Pane")
-            } else {
-                tr!("Maximize Pane")
-            },
-            Command::ToggleZoomPane(id),
-        );
-        let mut equalize = Item::action(tr!("Equalize Splits"), Command::EqualizeSplits(id));
-        let mut close = Item::action(tr!("Close Pane"), Command::ClosePane(id));
-        if project.status() == ProjectStatus::Missing {
-            split_right = split_right.disabled();
-            split_down = split_down.disabled();
-            equalize = equalize.disabled();
-            close = close.disabled();
-        }
-        if tab.panes.len() < 2 && tab.zoomed.is_none() {
-            zoom = zoom.disabled();
-        }
-        if tab.panes.len() < 2 {
-            equalize = equalize.disabled();
-        }
-        if tab.pinned && tab.panes.len() == 1 {
-            close = close.disabled();
-        }
+        let live = pane.state == PaneState::Live;
+        let available = project.status() != ProjectStatus::Missing;
+        let split = tab.panes.len() >= 2;
         let mut items = vec![
-            copy,
-            paste,
-            all,
-            output,
-            split_right,
-            split_down,
-            zoom,
-            equalize,
+            Item::action(tr!("Copy"), Command::TerminalCopy(id)).enabled(pane.selection.is_some()),
+            Item::action(tr!("Paste"), Command::TerminalPaste(id)).enabled(live),
+            Item::action(tr!("Select All"), Command::TerminalSelectAll(id))
+                .enabled(pane.displayed_grid().is_some()),
+            Item::action(
+                tr!("Select Command Output"),
+                Command::TerminalSelectCommandOutput(id),
+            )
+            .enabled(live),
+            Item::action(tr!("Split Right"), Command::SplitPane(id, Direction::Right))
+                .separated_if(true)
+                .enabled(available),
+            Item::action(tr!("Split Down"), Command::SplitPane(id, Direction::Down))
+                .enabled(available),
+            Item::action(
+                if tab.zoomed == Some(id) {
+                    tr!("Restore Pane")
+                } else {
+                    tr!("Maximize Pane")
+                },
+                Command::ToggleZoomPane(id),
+            )
+            .enabled(split || tab.zoomed.is_some()),
+            Item::action(tr!("Equalize Splits"), Command::EqualizeSplits(id))
+                .enabled(available && split),
         ];
         items.extend(self.pane_move_items(id, project, tab));
-        items.extend([self.proxy_menu_item(id).separated(), detach, close]);
+        items.extend([
+            self.proxy_menu_item(id).separated_if(true),
+            Item::action(tr!("Detach Terminal"), Command::DetachTerminal(id))
+                .enabled(self.can_detach_terminal(id)),
+            Item::action(tr!("Close Pane"), Command::ClosePane(id))
+                .enabled(available && (!tab.pinned || split)),
+        ]);
         let model = cx.entity().downgrade();
         let window = self.window_for_pane(id);
         cx.defer(move |cx| {

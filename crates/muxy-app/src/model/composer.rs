@@ -1013,6 +1013,7 @@ impl AppModel {
 
         if let Some(Overlay::Menu(menu)) = &self.overlay
             && menu
+                .popup
                 .items
                 .iter()
                 .any(|item| matches!(item.command(), Some(Command::Composer(..))))
@@ -1036,8 +1037,8 @@ impl AppModel {
         };
         let items = view.read(cx).menu_items(view.entity_id());
         let mut menu = Menu::new(items, button.bottom_left());
-        menu.drops_from = Some(button);
-        menu.returns_focus_to = Some(view.focus_handle(cx).downgrade());
+        menu.popup.drops_from = Some(button);
+        menu.popup.returns_focus_to = Some(view.focus_handle(cx).downgrade());
         self.open_overlay(crate::views::overlays::Overlay::Menu(menu), cx);
         self.focus_owner.request(&self.overlay_focus);
         cx.notify();

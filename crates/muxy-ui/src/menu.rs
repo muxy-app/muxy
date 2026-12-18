@@ -89,7 +89,7 @@ impl<C: Copy> Item<C> {
     }
 
     pub fn heading(label: impl Into<SharedString>) -> Self {
-        Self::new(label, Kind::Heading).disabled()
+        Self::new(label, Kind::Heading).enabled(false)
     }
 
     fn new(label: impl Into<SharedString>, kind: Kind<C>) -> Self {
@@ -127,17 +127,9 @@ impl<C: Copy> Item<C> {
         })
     }
 
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.disabled = !enabled || self.is_heading();
         self
-    }
-
-    pub fn separated(self) -> Self {
-        self.separated_if(true)
     }
 
     pub fn separated_if(mut self, separate: bool) -> Self {
@@ -465,8 +457,8 @@ mod tests {
             vec![
                 Item::heading("Group"),
                 leaf,
-                Item::action("Blocked", 2).disabled(),
-                Item::action("Other", 3).separated(),
+                Item::action("Blocked", 2).enabled(false),
+                Item::action("Other", 3).separated_if(true),
             ],
         );
         let mut menu = Menu::new(vec![branch], Point::default()).highlight_first();

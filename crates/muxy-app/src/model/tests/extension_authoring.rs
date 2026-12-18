@@ -78,6 +78,7 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
             panic!("no menu");
         };
         let commands: Vec<_> = menu
+            .popup
             .items
             .iter()
             .filter_map(crate::views::menu::Item::command)
@@ -86,7 +87,10 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
             commands.as_slice(),
             [Command::CreateExtension, Command::ManageExtensions]
         ));
-        assert_eq!(menu.rises_from.map(|bounds| bounds.size), Some(button.size));
+        assert_eq!(
+            menu.popup.rises_from.map(|bounds| bounds.size),
+            Some(button.size)
+        );
         assert!(
             model.settings_tab.is_none(),
             "the button no longer jumps to Settings"

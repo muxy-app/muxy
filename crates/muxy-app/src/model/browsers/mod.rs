@@ -592,20 +592,21 @@ impl AppModel {
                 let url = self
                     .browser_view(pane)
                     .map_or_default(|view| view.read(cx).page.url.clone());
-                let mut items = vec![Item::action(
-                    tr!("Open in Default Browser"),
-                    Command::OpenInBrowser(pane, None),
-                )];
+                let enabled = !muxy_app_core::browser::is_blank(&url);
+                let mut items = vec![
+                    Item::action(
+                        tr!("Open in Default Browser"),
+                        Command::OpenInBrowser(pane, None),
+                    )
+                    .enabled(enabled),
+                ];
                 for (index, app) in crate::opener::web_browsers(installed_browsers)
                     .iter()
                     .enumerate()
                 {
                     let item =
                         Item::action(app.name.clone(), Command::OpenInBrowser(pane, Some(index)));
-                    items.push(if index == 0 { item.separated() } else { item });
-                }
-                if muxy_app_core::browser::is_blank(&url) {
-                    items = items.into_iter().map(Item::disabled).collect();
+                    items.push(item.enabled(enabled).separated_if(index == 0));
                 }
                 items
             }
@@ -626,7 +627,7 @@ impl AppModel {
                     .collect();
                 items.push(
                     Item::action(tr!("Manage Profiles…"), Command::ManageBrowserProfiles)
-                        .separated(),
+                        .separated_if(true),
                 );
                 items
             }

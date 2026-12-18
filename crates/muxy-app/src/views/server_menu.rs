@@ -175,7 +175,9 @@ pub(crate) fn single_server_items(
             if model.control_enabled(server.entry.id) {
                 let paired = server.entry.paired.is_some();
                 if !paired {
-                    items.push(item(tr!("Restart Server…"), servers, Action::Restart).separated());
+                    items.push(
+                        item(tr!("Restart Server…"), servers, Action::Restart).separated_if(true),
+                    );
                 }
                 items.push(item(tr!("Stop Server…"), servers, Action::Stop).separated_if(paired));
             }
@@ -269,7 +271,9 @@ impl AppModel {
                     tr!("Move to Group"),
                     move_items(&groups, servers, several),
                 ));
-                items.push(item(remove_label(several.len()), servers, Action::Remove).separated());
+                items.push(
+                    item(remove_label(several.len()), servers, Action::Remove).separated_if(true),
+                );
                 items
             }
         };
@@ -307,14 +311,14 @@ impl AppModel {
             items.push(
                 item(tr!("Connect"), servers, Action::Connect)
                     .enabled(self.connect_enabled(server))
-                    .separated(),
+                    .separated_if(true),
             );
         } else {
             let control = self.control_enabled(server);
             items.push(
                 item(tr!("Restart Server…"), servers, Action::Restart)
                     .enabled(control)
-                    .separated(),
+                    .separated_if(true),
             );
             items.push(item(tr!("Stop Server…"), servers, Action::Stop).enabled(control));
         }
@@ -352,10 +356,10 @@ impl AppModel {
         let members: Vec<_> = members.iter().collect();
         let mut items = connection_items(self, servers, &members);
         if named {
-            items.push(item(tr!("Rename Group…"), servers, Action::RenameGroup).separated());
+            items.push(item(tr!("Rename Group…"), servers, Action::RenameGroup).separated_if(true));
             items.push(item(tr!("Delete Group…"), servers, Action::DeleteGroup));
         }
-        items.push(item(remove_label(members.len()), servers, Action::Remove).separated());
+        items.push(item(remove_label(members.len()), servers, Action::Remove).separated_if(true));
         self.open_server_items(items, position, window, cx);
     }
 

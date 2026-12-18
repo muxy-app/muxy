@@ -38,12 +38,12 @@ impl Composer {
                 item(tr!("Clear After Sending"), Command::ClearAfter),
                 self.settings.clear_after_sending,
             )
-            .separated(),
+            .separated_if(true),
             check(
                 item(tr!("Clear on Close"), Command::ClearClose),
                 self.settings.clear_on_close,
             ),
-            item(presentation, Command::Presentation).separated(),
+            item(presentation, Command::Presentation).separated_if(true),
         ];
         if floating {
             items.push(item(tr!("Reset Composer Size"), Command::ResetSize));

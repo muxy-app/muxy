@@ -837,7 +837,11 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
         let Some(Overlay::Menu(menu)) = &model.overlay else {
             panic!("Add Project menu");
         };
-        assert_eq!(menu.items.len(), 1, "only Folder…, the project is back");
+        assert_eq!(
+            menu.popup.items.len(),
+            1,
+            "only Folder…, the project is back"
+        );
         acknowledge_catalog(model, cx);
         assert_eq!(model.state.removed_projects(), []);
     });

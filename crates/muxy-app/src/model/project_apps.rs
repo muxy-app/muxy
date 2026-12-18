@@ -186,7 +186,7 @@ impl AppModel {
             .collect();
         editors.sort_by_key(|(_, listed)| listed.app.name.to_lowercase());
         if !editors.is_empty() {
-            items.push(Item::heading(tr!("Editors & IDEs")).separated());
+            items.push(Item::heading(tr!("Editors & IDEs")).separated_if(true));
             items.extend(
                 editors
                     .into_iter()
@@ -200,7 +200,7 @@ impl AppModel {
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.drops_from = anchor;
+            menu.popup.drops_from = anchor;
         }
     }
 }

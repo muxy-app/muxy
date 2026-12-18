@@ -248,7 +248,7 @@ fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
         let Some(Overlay::Menu(menu)) = &model.overlay else {
             panic!("the composer menu is not open");
         };
-        assert_eq!(menu.drops_from, Some(button));
+        assert_eq!(menu.popup.drops_from, Some(button));
         composer
     });
 

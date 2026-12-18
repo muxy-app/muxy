@@ -88,21 +88,8 @@ pub(crate) fn color_items(current: Option<&str>, command: impl Fn(usize) -> Comm
 
 #[derive(Debug)]
 pub(crate) struct Menu {
-    popup: menu::Menu<Command>,
+    pub(crate) popup: menu::Menu<Command>,
     pub(crate) over_remote_servers: bool,
-}
-
-impl std::ops::Deref for Menu {
-    type Target = menu::Menu<Command>;
-    fn deref(&self) -> &Self::Target {
-        &self.popup
-    }
-}
-
-impl std::ops::DerefMut for Menu {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.popup
-    }
 }
 
 impl Menu {
@@ -114,7 +101,8 @@ impl Menu {
     }
 
     pub(crate) fn restores_removed_projects(&self) -> bool {
-        self.items
+        self.popup
+            .items
             .iter()
             .filter_map(Item::submenu_items)
             .flatten()
@@ -125,7 +113,7 @@ impl Menu {
 impl menu::Host<Command> for AppModel {
     fn menu(&mut self) -> Option<&mut menu::Menu<Command>> {
         match &mut self.overlay {
-            Some(Overlay::Menu(menu)) => Some(menu),
+            Some(Overlay::Menu(menu)) => Some(&mut menu.popup),
             _ => None,
         }
     }
@@ -135,7 +123,7 @@ impl menu::Host<Command> for AppModel {
         let Some(Overlay::Menu(menu)) = &self.overlay else {
             return;
         };
-        let position = menu.position;
+        let position = menu.popup.position;
         self.dismiss_overlay(cx);
         let Some(command) = command else {
             return;
@@ -336,11 +324,12 @@ impl OverlayView for Menu {
             focus: &model.overlay_focus,
         };
         let tab = self
+            .popup
             .items
             .iter()
             .any(|item| matches!(item.command(), Some(Command::Tab(..))));
         let layer = popup.render(
-            self,
+            &self.popup,
             if tab { 230.0 } else { 180.0 },
             |command, cx| command.shortcut(model, cx),
             || mark.map(|mark| mark.of(model)),
@@ -373,7 +362,7 @@ impl OverlayView for Menu {
     }
 
     fn returns_focus_to(&self, _: &AppModel, _: &App) -> Option<FocusHandle> {
-        self.returns_focus_to.as_ref()?.upgrade()
+        self.popup.returns_focus_to.as_ref()?.upgrade()
     }
 
     fn on_dismiss(&self, _: &mut AppModel, _: &mut Context<AppModel>) -> Dismissal {

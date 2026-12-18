@@ -24,8 +24,8 @@ pub(crate) fn items(
     }
     let mut items = terminal_items(id);
     items.extend([
-        focus.separated(),
-        Item::action(tr!("Rename…"), Command::EditProject(id, Field::Name)).separated(),
+        focus.separated_if(true),
+        Item::action(tr!("Rename…"), Command::EditProject(id, Field::Name)).separated_if(true),
         Item::submenu(tr!("Icon"), icon_items(project)),
         Item::submenu(
             tr!("Color"),
@@ -36,11 +36,15 @@ pub(crate) fn items(
         Item::submenu(tr!("Workspaces"), workspace_items(state, id)),
     ]);
     if let Some(visible) = worktrees {
-        items.push(Item::submenu(tr!("Worktrees"), worktree_toggle_items(id, visible)).separated());
+        items.push(
+            Item::submenu(tr!("Worktrees"), worktree_toggle_items(id, visible)).separated_if(true),
+        );
     }
     items.extend(path_items(project));
     if removable {
-        items.push(Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).separated());
+        items.push(
+            Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).separated_if(true),
+        );
     }
     items
 }
@@ -58,8 +62,9 @@ fn path_items(project: &Project) -> Vec<Item> {
     let local = project.server_id.is_local();
     let mut items = Vec::new();
     if local {
-        items
-            .push(Item::action(crate::opener::reveal_label(), Command::RevealPath(id)).separated());
+        items.push(
+            Item::action(crate::opener::reveal_label(), Command::RevealPath(id)).separated_if(true),
+        );
     }
     items.push(Item::action(tr!("Copy Path"), Command::CopyPath(id)).separated_if(!local));
     items
@@ -84,7 +89,7 @@ fn worktree_toggle_items(id: ProjectId, visible: bool) -> Vec<Item> {
     let mut items =
         vec![Item::action(tr!("Show Worktrees"), Command::Worktrees(id)).checked_if(visible)];
     if visible {
-        items.push(Item::action(tr!("New Worktree…"), Command::NewWorktree(id)).separated());
+        items.push(Item::action(tr!("New Worktree…"), Command::NewWorktree(id)).separated_if(true));
     }
     items
 }
@@ -125,7 +130,7 @@ pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
                 tr!("Rename Worktree…"),
                 Command::EditProject(id, Field::Name),
             )
-            .separated(),
+            .separated_if(true),
         );
     }
     items.extend(path_items(project));
@@ -135,7 +140,7 @@ pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
                 tr!("Remove Worktree and Files…"),
                 Command::RemoveWorktree(id),
             )
-            .separated(),
+            .separated_if(true),
         );
     }
     items

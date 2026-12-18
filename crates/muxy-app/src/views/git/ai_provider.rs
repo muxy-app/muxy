@@ -85,7 +85,8 @@ impl AppModel {
             items.push(item.separated_if(i == 0));
         }
         if action == Action::CreatePullRequest {
-            items.push(Item::action(tr!("Edit Project Prompt…"), Choice::Prompt).separated());
+            items
+                .push(Item::action(tr!("Edit Project Prompt…"), Choice::Prompt).separated_if(true));
         }
         self.open_overlay(
             Overlay::AiProvider(AiProviderMenu {

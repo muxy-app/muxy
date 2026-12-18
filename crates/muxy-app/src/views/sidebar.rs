@@ -493,14 +493,14 @@ impl AppModel {
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.rises_from = anchor;
+            menu.popup.rises_from = anchor;
         }
     }
 
     pub(crate) fn menu_rises_from(&self, anchor: &muxy_ui::popover::PopoverAnchor) -> bool {
         matches!(
             &self.overlay,
-            Some(Overlay::Menu(menu)) if menu.rises_from.is_some() && menu.rises_from == anchor.get()
+            Some(Overlay::Menu(menu)) if menu.popup.rises_from.is_some() && menu.popup.rises_from == anchor.get()
         )
     }
 
@@ -533,7 +533,7 @@ impl AppModel {
             let item = Item::action(self.server_label(server), Command::ToggleHost(server))
                 .icon(MenuIcon::Glyph(Icon::Servers))
                 .checkbox(self.server_shown(server));
-            items.push(if index == 0 { item.separated() } else { item });
+            items.push(item.separated_if(index == 0));
         }
         let anchor = self.host_filter_anchor.get();
         let position = anchor.map_or_else(
@@ -542,7 +542,7 @@ impl AppModel {
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.rises_from = anchor;
+            menu.popup.rises_from = anchor;
         }
     }
 
@@ -571,7 +571,7 @@ impl AppModel {
         let mut items = vec![Item::action(tr!("Folder…"), Command::AddProject(server))];
         let removed = self.restorable_projects(server);
         if !removed.is_empty() {
-            items.push(Item::submenu(tr!("Recently Removed"), removed).separated());
+            items.push(Item::submenu(tr!("Recently Removed"), removed).separated_if(true));
         }
         items
     }
@@ -1058,16 +1058,17 @@ fn filter_items(model: &AppModel) -> Vec<Item> {
                 Command::FocusProject(Some(parent)),
             )
             .checked_if(focused)
-            .separated(),
+            .separated_if(true),
         );
     }
     if focused {
         let server = model.status_server();
         items.push(
-            Item::submenu(tr!("Add Project"), model.project_source_items(server)).separated(),
+            Item::submenu(tr!("Add Project"), model.project_source_items(server))
+                .separated_if(true),
         );
     }
-    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated());
+    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated_if(true));
     if let Some(id) = active {
         items.push(Item::action(
             tr!("Rename Workspace…"),

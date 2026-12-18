@@ -51,15 +51,15 @@ pub(crate) fn items(
         vec![
             item(tr!("New Tab to the Left"), Action::New(TabSide::Left)),
             item(tr!("New Tab to the Right"), Action::New(TabSide::Right)),
-            item(tr!("Move to New Window"), Action::MoveToWindow).separated(),
+            item(tr!("Move to New Window"), Action::MoveToWindow).separated_if(true),
         ]
     };
     items.extend(move_to_project(destinations, |project| {
         Command::Tab(id, Action::MoveToProject(project))
     }));
-    items.push(item(tr!("Rename Tab"), Action::Rename).separated());
+    items.push(item(tr!("Rename Tab"), Action::Rename).separated_if(true));
     if tab.detached() {
-        items.push(item(tr!("Close Tab"), Action::Close).separated());
+        items.push(item(tr!("Close Tab"), Action::Close).separated_if(true));
         return items;
     }
     if tab.custom_title.is_some() {
@@ -70,7 +70,7 @@ pub(crate) fn items(
     })
     .into_iter();
     let mut colors = vec![item(tr!("Default"), Action::ResetColor).checked_if(tab.color.is_none())];
-    colors.extend(palette.next().map(Item::separated));
+    colors.extend(palette.next().map(|item| item.separated_if(true)));
     colors.extend(palette);
     items.push(Item::submenu(tr!("Color"), colors));
     let pin = if tab.pinned {
@@ -78,9 +78,9 @@ pub(crate) fn items(
     } else {
         tr!("Pin Tab")
     };
-    items.push(item(pin, Action::TogglePin).separated());
+    items.push(item(pin, Action::TogglePin).separated_if(true));
     if !tab.pinned {
-        items.push(item(tr!("Close Tab"), Action::Close).separated());
+        items.push(item(tr!("Close Tab"), Action::Close).separated_if(true));
     }
     for (label, scope) in [
         (tr!("Close Other Tabs"), TabCloseScope::Other),

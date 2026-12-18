@@ -530,12 +530,8 @@ impl AppModel {
             .remote_files(server, cx)
             .is_ok_and(|files| files.reaches(&file.path));
         self.remote_links.menu = Some((pane, server, file.path.clone()));
-        let mut copy = Item::action(tr!("Open a Copy"), Command::OpenRemoteCopy);
-        if !reachable {
-            copy = copy.disabled();
-        }
         let items = vec![
-            copy,
+            Item::action(tr!("Open a Copy"), Command::OpenRemoteCopy).enabled(reachable),
             Item::action(tr!("Copy Path"), Command::CopyRemotePath),
         ];
         let model = cx.entity().downgrade();
