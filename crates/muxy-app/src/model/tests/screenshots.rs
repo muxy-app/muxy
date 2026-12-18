@@ -306,6 +306,10 @@ impl Screens<'_> {
             model.open_extension_agent(crate::extensions::authoring::AgentTask::Create, cx);
         });
         self.overlay("proxy", AppModel::open_proxy_popover);
+        self.overlay("servers-popup", AppModel::toggle_remote_popover);
+        self.overlay("server-palette", |model, window, cx| {
+            model.open_remote_servers(model.settings.servers[0].id, window, cx);
+        });
         self.overlay("remote-server", |model, _, cx| {
             model.open_server_form(Some(model.settings.servers[0].id), cx);
         });
