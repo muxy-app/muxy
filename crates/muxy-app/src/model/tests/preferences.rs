@@ -801,6 +801,23 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
     });
 }
 
+#[gpui::test]
+fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAppContext) {
+    let (model, cx) = restored_settings_tab_with_keys(cx);
+    click(cx, "settings-search");
+    cx.simulate_input("cursor-style");
+    click(cx, "settings-picker-cursor-style");
+    cx.simulate_input("BLOCK out");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| {
+        assert_eq!(
+            model.terminal.options.cursor_style,
+            Some(muxy_protocol::CursorShape::Hollow)
+        );
+    });
+}
+
 fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let tab = state
