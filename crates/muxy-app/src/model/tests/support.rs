@@ -164,6 +164,11 @@ pub(crate) fn redraw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+pub(crate) fn accessibility_id(id: String) -> String {
+    let element = gpui::ElementId::from(gpui::SharedString::from(id));
+    format!("{element:?}")
+}
+
 pub(crate) fn accessibility_tree(cx: &mut VisualTestContext) -> serde_json::Value {
     redraw(cx);
     let tree = cx

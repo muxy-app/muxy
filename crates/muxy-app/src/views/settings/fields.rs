@@ -754,6 +754,22 @@ impl Field {
 }
 
 impl MatchedField {
+    #[cfg(test)]
+    pub(super) fn control_ids(self) -> impl Iterator<Item = String> {
+        let id = self.setting.id;
+        let slider = matches!(self.control, Number(..) | Scale(..) | Adjustment(_))
+            .then(|| format!("settings-slider-{id}"));
+        let picker = match *self.control {
+            Picker(kind, _) | DescribedPicker(kind, _) => Some(kind.id()),
+            TerminalChoice(..) | Adjustment(_) => Some(id),
+            StyleFont(slot) => Some(slot.id()),
+            _ => None,
+        };
+        slider
+            .into_iter()
+            .chain(picker.map(|id| format!("settings-picker-{id}")))
+    }
+
     fn frame(&self, pane: &SettingsView, body: gpui::Div) -> AnyElement {
         pane.framed_row(
             self.setting.id,

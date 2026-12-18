@@ -1042,10 +1042,10 @@ fn worktree_rows_expose_their_own_agent_counts(cx: &mut TestAppContext) {
         (fixture.worktree, "1 Needs input"),
     ] {
         let id = format!("agents-panel-row-{}", EntryKey::Worktree(project));
-        let id = gpui::ElementId::from(gpui::SharedString::from(id));
+        let id = accessibility_id(id);
         let row = nodes
             .values()
-            .find(|node| node["element_id"] == format!("{id:?}"))
+            .find(|node| node["element_id"] == id)
             .expect("worktree row");
         assert_eq!(row["aria"]["description"], expected);
     }

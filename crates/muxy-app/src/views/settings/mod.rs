@@ -877,7 +877,7 @@ pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>
 mod tests {
     use super::*;
 
-    use crate::model::tests::{accessibility_tree, launch, stub_boot};
+    use crate::model::tests::{accessibility_id, accessibility_tree, launch, stub_boot};
     use gpui::{TestAppContext, VisualTestContext};
 
     fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
@@ -923,26 +923,33 @@ mod tests {
         let (view, cx) = settings(cx);
         cx.simulate_accessibility_activation();
         cx.simulate_resize(gpui::size(px(1600.0), px(20000.0)));
-        let mut roles = HashSet::new();
         for category in Category::ALL {
             if fields::sections(category).is_empty() {
                 continue;
             }
             view.update(cx, |view, cx| view.show_page(category, cx));
             let tree = accessibility_tree(cx);
+            let mut named = HashSet::new();
             for node in tree["nodes"].as_object().unwrap().values() {
                 let aria = &node["aria"];
-                if let Some(role @ ("ComboBox" | "Slider")) = aria["role"].as_str() {
+                if matches!(aria["role"].as_str(), Some("ComboBox" | "Slider")) {
                     assert!(
                         aria["label"]
                             .as_str()
                             .is_some_and(|label| !label.trim().is_empty()),
                         "{category:?} {node}"
                     );
-                    roles.insert(role.to_owned());
+                    named.insert(node["element_id"].as_str().unwrap());
                 }
             }
+            view.read_with(cx, |view, _| {
+                for id in
+                    fields::matching(view, category).flat_map(fields::MatchedField::control_ids)
+                {
+                    let id = accessibility_id(id);
+                    assert!(named.contains(id.as_str()), "missing {id:?}");
+                }
+            });
         }
-        assert!(roles.contains("Slider") && roles.contains("ComboBox"));
     }
 }
