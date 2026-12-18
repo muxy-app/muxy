@@ -896,6 +896,7 @@
 "Enter a user name without @ or :" = "Enter a user name without @ or :";
 "Enter a worktree name." = "Enter a worktree name.";
 "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address" = "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address";
+"Enter the password for the new address." = "Enter the password for the new address.";
 "Enter the password to test logging in with it." = "Enter the password to test logging in with it.";
 "Enter the proxy's host name or address, without http://" = "Enter the proxy's host name or address, without http://";
 "Enter the user name for this password" = "Enter the user name for this password";

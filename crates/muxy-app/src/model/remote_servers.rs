@@ -140,7 +140,7 @@ impl AppModel {
             .server(server)
             .is_some_and(|saved| saved.ssh != entry.ssh);
         if changed && entry.password_login && form.password.is_empty() {
-            return Err(tr!("Enter the password to test logging in with it.").to_string());
+            return Err(tr!("Enter the password for the new address.").to_string());
         }
         let replace = entry.password_login && !form.password.is_empty();
         if replace {

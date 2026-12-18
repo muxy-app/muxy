@@ -55,10 +55,9 @@ fn changed_destination_requires_a_password_on_save(cx: &mut TestAppContext) {
         };
         let original = askpass(model);
         for host in ["other@box", "dev@other", "ssh://dev@box:2222"] {
-            assert!(
-                model
-                    .save_remote_server(Some(id), &password_form(host, ""), cx)
-                    .is_err()
+            assert_eq!(
+                model.save_remote_server(Some(id), &password_form(host, ""), cx),
+                Err(tr!("Enter the password for the new address.").to_string())
             );
             assert_eq!(model.settings.server(id).unwrap().ssh, "dev@box");
         }
