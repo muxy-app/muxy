@@ -513,11 +513,7 @@ impl S {
         .child(toggle)
     }
     fn artwork(&self, k: &Kit, source: Option<Source>, side: f32) -> El {
-        let tile = row()
-            .size(side, side)
-            .center()
-            .fill(k.ext::<Colors>().surface)
-            .radius(k.radius.lg);
+        let tile = row().size(side, side).center().radius(k.radius.lg);
         if let Some(key) = source
             && let Some(p) = self.host.store.images.get(&key)
         {
