@@ -214,8 +214,7 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
     boot.settings.projects.search_root = Some(root.path().into());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
     });
 
     open_new_tab(cx);
@@ -387,8 +386,7 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
             model.active_pane().expect("normal home pane"),
             home_directory,
         ));
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         for (pane, _) in &expected {
             model.start_attach(*pane, Size { cols: 80, rows: 24 }, cx);
         }
@@ -508,8 +506,7 @@ fn project_and_home_terminals_are_rolled_back_when_they_cannot_be_saved(cx: &mut
     boot.settings.projects.search_root = Some(root.path().into());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
     });
     open_new_tab(cx);
     cx.simulate_input(&folder.to_string_lossy());
@@ -582,8 +579,7 @@ fn new_tab_in_project_offers_every_project_while_the_current_server_is_disconnec
     boot.settings.projects.search_root = Some(root.path().into());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, server, vec![], &[(project, "api")], cx);
         model.select_project(project, cx);
         model.disconnect_remote_servers(&[server], cx);
@@ -608,8 +604,7 @@ fn new_tab_in_project_browses_the_current_projects_server(cx: &mut TestAppContex
     boot.settings.projects.search_root = Some(root.path().into());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, server, vec![], &[(project, "api")], cx);
     });
     open_new_tab(cx);
@@ -927,8 +922,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
     );
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, server, vec![], &[], cx);
     });
     let created = Arc::new(Mutex::new(Vec::new()));
@@ -1141,8 +1135,7 @@ fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppC
     boot.fresh = true;
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert!(!model.fresh_launch);
         let home = home_project(&model.state);
         assert_eq!(home.name, "Home");

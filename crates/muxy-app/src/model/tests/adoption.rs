@@ -89,8 +89,7 @@ fn two_servers_in(
     boot.settings.appearance.sidebar_expanded = sidebar_expanded;
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[(api, "api")], cx);
     });
     (view, cx, requests, remotes)
@@ -369,8 +368,7 @@ fn new_tab_with_nothing_shown_selected_opens_this_computers_home(cx: &mut TestAp
     );
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[(api, "api")], cx);
         model.select_project(api, cx);
         model.toggle_host(remote, cx);
@@ -441,8 +439,7 @@ fn hiding_other_servers_from_an_older_version_becomes_this_computer_only(cx: &mu
         .insert(remote, true);
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[(api, "api")], cx);
         assert_eq!(model.appearance.sidebar_hosts, HostFilter::Chosen);
         assert_eq!(model.shown_servers(), [ServerId::local()]);

@@ -27,8 +27,7 @@ fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide
     let (boot, requests) = stub_boot(state_with_home());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         model.new_tab(cx);
         let window = model.state.window().clone();
         let quick = model.state.ensure_quick_terminal();
@@ -85,8 +84,7 @@ fn quick_terminal_disable_queues_cleanup_offline_and_preserves_preferences(
                 .try_iter()
                 .any(|(_, work)| matches!(work, Work::Discard(_, _)))
         );
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert!(
             requests
                 .try_iter()
@@ -289,8 +287,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
             .state
             .set_pane_session(pane, Some(stale))
             .expect("session");
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert!(model.state.quick_terminal().is_none());
 
         let pane = model.state.ensure_quick_terminal();
@@ -346,8 +343,7 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let pane = model.state.ensure_quick_terminal();
         let session = SessionId::new(703).expect("session");
         model
@@ -393,8 +389,7 @@ fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppCon
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let mut settings = model.settings.quick_terminal.clone();
         let other = if model.dark { "Muxy Light" } else { "Muxy" };
         settings.set_theme(model.dark, Some(other.into()));
@@ -440,8 +435,7 @@ fn quick_terminal_takes_session_titles_and_marks_completions_only_while_hidden(
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let quick = model.state.ensure_quick_terminal();
         let session = SessionId::new(703).expect("session");
         model
@@ -567,8 +561,7 @@ fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         requests.try_iter().for_each(drop);
 
         let quick = model

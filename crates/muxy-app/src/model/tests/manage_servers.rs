@@ -35,11 +35,6 @@ fn listed(path: &std::path::Path) -> Vec<ServerEntry> {
     Settings::load(path).expect("settings").servers
 }
 
-fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
-    model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-    acknowledge_catalog(model, cx);
-}
-
 #[gpui::test]
 fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());

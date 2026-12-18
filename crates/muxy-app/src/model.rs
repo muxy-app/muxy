@@ -3698,8 +3698,7 @@ pub(crate) mod tests {
         let (boot, requests) = stub_boot(state_with_project());
         let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let pane = model.active_pane().expect("pane");
             let session = SessionId::new(42).expect("session");
@@ -3892,8 +3891,7 @@ pub(crate) mod tests {
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             assert!(model.error.is_none());
             model.connect(cx);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert!(
                 requests
                     .try_iter()
@@ -4102,8 +4100,7 @@ pub(crate) mod tests {
         let (boot, requests) = stub_boot(state_with_project());
         let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let pane = model.active_pane().expect("pane");
             let mut attachment = attachment();
@@ -4305,8 +4302,7 @@ pub(crate) mod tests {
         let (boot, requests) = stub_boot(state);
         let (view, cx) = launch(boot, cx);
         let renewed = view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert_eq!(
                 model.state.pane_session(pane),
                 Some((ServerId::local(), session))
@@ -4355,8 +4351,7 @@ pub(crate) mod tests {
                 cx,
             );
             assert_eq!(model.servers.local.connection, ConnectionState::Connecting);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert_eq!(model.servers.local.connection, ConnectionState::Ready);
             assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert_eq!(first_project(&model.state).tabs[0].panes[0].id, renewed);
@@ -4462,8 +4457,7 @@ pub(crate) mod tests {
                 cx,
             );
             model.connect(cx);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert_eq!(
                 first_project(&model.state).tabs[0].layout.leaves(),
                 vec![left]
@@ -4503,8 +4497,7 @@ pub(crate) mod tests {
         let (boot, _requests) = stub_boot(state);
         let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.receive(
                 (
                     ServerId::local(),
@@ -4848,8 +4841,7 @@ pub(crate) mod tests {
         let (boot, requests) = stub_boot(state_with_project());
         let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let tab = model.active_tab().expect("tab");
             let pane = model.active_pane().expect("pane");

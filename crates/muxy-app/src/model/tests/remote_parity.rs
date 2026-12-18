@@ -17,8 +17,7 @@ fn remotes_stopped_by_the_user_or_needing_a_password_wait_for_connect(cx: &mut T
             .count()
     };
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[], cx);
     });
     connects(&worker);

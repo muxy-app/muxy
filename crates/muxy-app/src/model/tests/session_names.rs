@@ -50,8 +50,7 @@ fn renaming_a_tab_names_its_sessions_and_clears_only_what_the_server_took(cx: &m
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let home = project_id(&model.state);
         let (renamed, other) = (
             SessionId::new(701).expect("session"),

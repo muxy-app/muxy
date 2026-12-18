@@ -122,8 +122,7 @@ fn attach_local_and_remote(
     session: SessionId,
     cx: &mut Context<AppModel>,
 ) -> (PaneId, PaneId) {
-    model.receive(from(ServerId::local(), Update::Connected(vec![])), cx);
-    acknowledge_catalog(model, cx);
+    connect_local(model, cx);
     let api = ProjectId::new();
     connect_remote(model, remote, vec![], &[(api, "api")], cx);
     model.select_project(api, cx);
@@ -359,16 +358,14 @@ fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) 
                 next: None,
             }),
         };
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let changed = ClientEvent::SessionsChanged { revision: 100 };
         model.receive(local(1, Update::Event(changed)), cx);
         model.receive(local(1, page(100)), cx);
         listings(&requests);
         model.disconnect(ServerId::local(), cx);
         model.connect(cx);
-        model.receive(local(2, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert_eq!(listings(&requests), 1);
         model.receive(local(2, page(5)), cx);
         assert_eq!(
@@ -409,8 +406,7 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
             .count()
     };
     view.update(cx, |model, cx| {
-        model.receive(from(ServerId::local(), Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let local_home = project_id(&model.state);
         let api = ProjectId::new();
         connect_remote(model, remote, vec![], &[(api, "api")], cx);
@@ -442,8 +438,7 @@ fn requests_lost_when_the_server_stops_show_no_banner(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(Vec::new())), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let lost = muxy_client::ClientError::Disconnected;
         model.receive(local(1, Update::ReferencesSynced(Err(lost))), cx);
         let lost = muxy_client::ClientError::Disconnected;

@@ -266,8 +266,7 @@ fn a_link_with_a_server_opens_that_servers_terminal(cx: &mut TestAppContext) {
         remote_boot(state_with_project(), vec![servers::entry(remote, "devbox")]);
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, remote, vec![], &[(api, "api")], cx);
         let _ = work(&requests);
         let _ = work(&remotes.borrow()[&remote]);

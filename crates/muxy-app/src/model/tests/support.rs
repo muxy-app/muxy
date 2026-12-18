@@ -67,6 +67,12 @@ pub(in crate::model) fn acknowledge_catalog(model: &mut AppModel, cx: &mut Conte
     send_local_catalog(model, cx);
 }
 
+pub(crate) fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
+    let generation = model.generation(ServerId::local());
+    model.receive(local(generation, Update::Connected(Vec::new())), cx);
+    acknowledge_catalog(model, cx);
+}
+
 pub(in crate::model) fn local(generation: u64, update: Update) -> (ServerId, u64, Update) {
     (ServerId::local(), generation, update)
 }

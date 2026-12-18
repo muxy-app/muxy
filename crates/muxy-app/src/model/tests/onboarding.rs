@@ -14,11 +14,6 @@ use super::*;
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::onboarding::{OfferState, Step};
 
-fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
-    model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-    acknowledge_catalog(model, cx);
-}
-
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
@@ -910,11 +905,8 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
     view.read_with(cx, |model, _| assert!(model.client_access.restore_off));
     work(&requests);
     view.update(cx, |model, cx| {
-        let server = ServerId::local();
-        model.connect_server(server, cx);
-        let generation = model.generation(server);
-        model.receive((server, generation, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        model.connect_server(ServerId::local(), cx);
+        connect_local(model, cx);
     });
     cx.run_until_parked();
     assert!(

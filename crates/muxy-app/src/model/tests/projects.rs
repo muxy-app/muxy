@@ -96,8 +96,7 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut
     );
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, server, vec![], &[(project, "api")], cx);
         model
             .state
@@ -208,8 +207,7 @@ fn one_x_projects_join_the_running_app_and_keep_what_is_there(cx: &mut TestAppCo
     let (boot, requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         requests.try_iter().for_each(drop);
         let import = crate::backup::projects_from(legacy.path()).expect("1.x projects");
         assert_eq!(model.import_legacy_projects(&import, cx), Ok((1, 1)));
@@ -303,8 +301,7 @@ fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
     let (boot, requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(Vec::new())), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
         for (id, pane) in [(first, first_pane), (second, second_pane)] {
             let expected = &model.state.project(id).expect("project").directory;
@@ -401,8 +398,7 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut T
             .any(|(_, work)| matches!(work, Work::Discard(_, _)))
     );
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
     });
     assert!(
         requests

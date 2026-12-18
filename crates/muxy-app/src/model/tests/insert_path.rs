@@ -50,8 +50,7 @@ fn attached(
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         model.new_tab(cx);
         let pane = model.active_pane().expect("pane");
         model.receive(
