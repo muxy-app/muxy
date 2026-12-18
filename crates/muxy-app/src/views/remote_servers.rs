@@ -20,6 +20,8 @@ use muxy_ui::tr;
 use super::command_palette::Handler;
 use super::form;
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
+use super::server_menu::{Action, Servers, server_actions};
+use super::sidebar::client_button;
 use crate::model::{AppModel, ConnectionTest, RemoteServer, ServerFields, ServerStatus};
 
 pub(crate) struct ServerForm {
@@ -251,7 +253,6 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
         .then(|| tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."))
         .or_else(|| update_note(server));
     let name = server.entry.name.clone();
-    let owner = cx.weak_entity();
     div()
         .flex()
         .flex_col()
@@ -297,13 +298,12 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                         )
                         .child(edit_button(id, &name, group, model, cx)),
                 )
-                .child(accessibility::hidden_button(
+                .child(client_button(
                     format!("remote-server-actions-{id}"),
                     tr!("Actions for %@", &name),
-                    move |position, window, cx| {
-                        let _ = owner.update(cx, |model, cx| {
-                            model.open_server_menu(id, false, position, window, cx);
-                        });
+                    cx,
+                    move |model, position, window, cx| {
+                        model.open_server_menu(id, false, position, window, cx);
                     },
                 )),
         )
@@ -381,7 +381,6 @@ fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppMode
     let key = group.unwrap_or_default();
     let selector = format!("remote-group-{key}");
     let title = group.map_or_else(|| tr!("Ungrouped"), |group| group.to_owned().into());
-    let owner = cx.weak_entity();
     muxy_ui::popover::header(&model.theme, m)
         .debug_selector(move || selector.clone())
         .pt(m.spacing3())
@@ -396,13 +395,12 @@ fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppMode
             SharedString::from(format!("remote-group-title-{key}")),
             title.clone(),
         ))
-        .child(accessibility::hidden_button(
+        .child(client_button(
             format!("remote-group-actions-{key}"),
             tr!("Actions for %@", &title),
-            move |position, window, cx| {
-                let _ = owner.update(cx, |model, cx| {
-                    model.open_group_menu(hidden_name.as_deref(), position, window, cx);
-                });
+            cx,
+            move |model, position, window, cx| {
+                model.open_group_menu(hidden_name.as_deref(), position, window, cx);
             },
         ))
         .into_any_element()
@@ -576,125 +574,38 @@ pub(crate) fn command(model: &AppModel, cx: &Context<AppModel>) -> Command<Handl
     ))
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "One palette page of a server's actions"
-)]
+pub(crate) fn server_commands(model: &AppModel, server: &RemoteServer) -> Registry<Handler> {
+    use ServerStatus::{Restarting, Stopping};
+
+    let servers = Servers::One(server.entry.id);
+    let mut commands = Registry::default();
+    for (action, label) in server_actions(model, server) {
+        let handler: Handler = Rc::new(move |model, window, cx| {
+            model.perform_server_menu(servers, action, window.mouse_position(), window, cx);
+        });
+        let (display, label) = match (action, server.status) {
+            (Action::Reconnect, Stopping | Restarting) => (Action::Connect, tr!("Connect")),
+            _ => (action, label),
+        };
+        let (command, keywords) = display.command();
+        commands.register(Command::new(command, label, handler).keywords(keywords));
+    }
+    commands
+}
+
 fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> Command<Handler> {
     let id = server.entry.id;
     let title = format!("{}  ·  {}", server.entry.name, status_label(server));
     Command::list(format!("remote-{id}"), title, move |cx| {
-        let mut actions = Registry::default();
         let Some(model) = model.upgrade() else {
-            return actions;
+            return Registry::default();
         };
         let model = model.read(cx);
-        let Some(server) = model
+        model
             .remote_servers()
-            .into_iter()
+            .iter()
             .find(|server| server.entry.id == id)
-        else {
-            return actions;
-        };
-        let handler =
-            |action: fn(&mut AppModel, ServerId, &mut Window, &mut Context<AppModel>)| -> Handler {
-                Rc::new(move |model, window, cx| action(model, id, window, cx))
-            };
-        actions.register(
-            Command::new(
-                "new-tab",
-                tr!("New Tab"),
-                handler(|model, id, _, cx| model.new_home_tab(id, cx)),
-            )
-            .keywords("New Tab"),
-        );
-        actions.register(
-            Command::new(
-                "add-project",
-                tr!("Add Project…"),
-                handler(|model, id, _, cx| model.open_remote_project_picker(id, cx)),
-            )
-            .keywords("Add Project"),
-        );
-        let connected = matches!(
-            server.status,
-            ServerStatus::Connected | ServerStatus::Connecting
-        );
-        actions.register(
-            Command::new(
-                "connect",
-                if connected {
-                    tr!("Reconnect")
-                } else {
-                    tr!("Connect")
-                },
-                handler(|model, id, _, cx| model.reconnect_remote_server(id, cx)),
-            )
-            .keywords(if connected { "Reconnect" } else { "Connect" }),
-        );
-        if model.can_disconnect_remote(id) {
-            actions.register(
-                Command::new(
-                    "disconnect",
-                    tr!("Disconnect"),
-                    handler(|model, id, _, cx| model.disconnect_remote_servers(&[id], cx)),
-                )
-                .keywords("Disconnect"),
-            );
-        }
-        actions.register(
-            Command::new(
-                "edit",
-                tr!("Edit…"),
-                handler(|model, id, _, cx| model.open_server_form(Some(id), cx)),
-            )
-            .keywords("Edit"),
-        );
-        if server.missing && crate::model::released_version().is_some() {
-            actions.register(
-                Command::new(
-                    "install",
-                    tr!("Install Muxy…"),
-                    handler(|model, id, window, cx| {
-                        model.confirm_install_server(id, window.window_handle(), cx);
-                    }),
-                )
-                .keywords("Install Muxy"),
-            );
-        }
-        if can_update(&server) {
-            actions.register(
-                Command::new(
-                    "update",
-                    tr!("Update Muxy…"),
-                    handler(|model, id, window, cx| {
-                        model.confirm_update_server(id, window.window_handle(), cx);
-                    }),
-                )
-                .keywords("Update Muxy"),
-            );
-        }
-        if server.incompatible && crate::model::released_version().is_some() {
-            actions.register(
-                Command::new(
-                    "copy-update-command",
-                    tr!("Copy Update Command"),
-                    handler(|model, _, _, cx| model.copy_update_command(cx)),
-                )
-                .keywords("Copy Update Command"),
-            );
-        }
-        actions.register(
-            Command::new(
-                "remove",
-                tr!("Remove…"),
-                handler(|model, id, window, cx| {
-                    model.confirm_forget_servers(vec![id], window.window_handle(), cx);
-                }),
-            )
-            .keywords("Remove"),
-        );
-        actions
+            .map_or_else(Registry::default, |server| server_commands(model, server))
     })
     .keywords(
         [

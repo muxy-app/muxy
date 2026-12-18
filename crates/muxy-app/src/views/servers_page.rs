@@ -16,6 +16,7 @@ use muxy_ui::tr;
 
 use super::remote_servers::{dot, status_color, status_label};
 use super::server_menu::{Action, Servers, connect_choice};
+use super::sidebar::client_button;
 use crate::model::{AppModel, RemoteServer, ServerStatus};
 
 pub(crate) struct ServersPage {
@@ -578,7 +579,6 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
     } else {
         tr!("Connect %@", &title)
     };
-    let owner = cx.weak_entity();
     div()
         .id(SharedString::from(format!("servers-group-{key}")))
         .debug_selector({
@@ -613,13 +613,12 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
                 .text_color(theme.fg_muted)
                 .child(section.members.len().to_string()),
         )
-        .child(accessibility::hidden_button(
+        .child(client_button(
             format!("servers-group-actions-{key}"),
             tr!("Actions for %@", &title),
-            move |position, window, cx| {
-                let _ = owner.update(cx, |model, cx| {
-                    model.open_group_menu(hidden_name.as_deref(), position, window, cx);
-                });
+            cx,
+            move |model, position, window, cx| {
+                model.open_group_menu(hidden_name.as_deref(), position, window, cx);
             },
         ))
         .child(div().flex_1())
@@ -667,7 +666,6 @@ fn row(
     let theme = &model.theme;
     let id = server.entry.id;
     let group = SharedString::from(format!("servers-row-{id}"));
-    let owner = cx.weak_entity();
     div()
         .id(group.clone())
         .role(Role::Group)
@@ -713,13 +711,12 @@ fn row(
         )
         .child(row_text(server, model))
         .child(row_actions(id, &server.entry.name, group, model, cx))
-        .child(accessibility::hidden_button(
+        .child(client_button(
             format!("servers-actions-{id}"),
             tr!("Actions for %@", server.entry.name.as_str()),
-            move |position, window, cx| {
-                let _ = owner.update(cx, |model, cx| {
-                    model.open_server_menu(id, true, position, window, cx);
-                });
+            cx,
+            move |model, position, window, cx| {
+                model.open_server_menu(id, true, position, window, cx);
             },
         ))
         .into_any_element()

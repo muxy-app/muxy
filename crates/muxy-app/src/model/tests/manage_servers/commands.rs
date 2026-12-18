@@ -312,3 +312,66 @@ fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut T
     assert_eq!(edited.ssh_command.as_deref(), Some("vm ssh 'other box' --"));
     assert_eq!(edited.ssh, "");
 }
+
+#[gpui::test]
+fn palette_matches_server_menu_and_connect_preserves_a_retry(cx: &mut TestAppContext) {
+    use crate::views::menu::Command;
+    use crate::views::remote_servers::server_commands;
+    use crate::views::server_menu::{Action, single_server_items};
+
+    let id = ServerId::new();
+    let (boot, _, _remotes) = boot_with(vec![entry(id, "box")]);
+    let (view, cx) = launch(boot, cx);
+    let compare = |model: &AppModel, server: &RemoteServer| {
+        let menu: Vec<_> = single_server_items(model, server, &[])
+            .iter()
+            .filter_map(|item| match item.command()? {
+                Command::RemoteServers(_, Action::Restart | Action::Stop) => None,
+                Command::RemoteServers(_, action) => Some(action.command().0),
+                other => panic!("unexpected server command {other:?}"),
+            })
+            .collect();
+        let palette = server_commands(model, server);
+        let ids: Vec<_> = palette
+            .items("")
+            .into_iter()
+            .map(|item| item.row_data().expect("server action").id)
+            .collect();
+        assert_eq!(ids, menu);
+        palette
+    };
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| {
+            connect_local(model, cx);
+            let failure = Update::ConnectFailed(
+                "offline".into(),
+                Some(muxy_client::RemoteReason::Unreachable),
+            );
+            model.receive((id, model.generation(id), failure), cx);
+            let mut server = model.remote_servers().remove(0);
+            assert_eq!(server.status, ServerStatus::Disconnected);
+            let palette = compare(model, &server);
+            server.missing = true;
+            compare(model, &server);
+
+            model.reconnect_waiting(cx);
+            let retry = model.generation(id);
+            assert_eq!(model.status_of(id), ServerStatus::Connecting);
+            palette.action("connect").expect("connect")(model, window, cx);
+            assert_eq!(model.generation(id), retry);
+            model.receive((id, retry, Update::Connected(vec![])), cx);
+            let mut server = model.remote_servers().remove(0);
+            assert_eq!(server.status, ServerStatus::Connected);
+            compare(model, &server);
+            server.outdated = Some(Outdated {
+                running: "1.0.0".into(),
+                installed: Some(muxy_desktop_core::remote_servers::Installed {
+                    version: "1.0.0".into(),
+                    path: "/bin/muxy".into(),
+                    managed: true,
+                }),
+            });
+            compare(model, &server);
+        });
+    });
+}

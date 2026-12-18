@@ -106,44 +106,81 @@ fn move_items(groups: &[&str], servers: Servers, members: &[&RemoteServer]) -> V
     items
 }
 
-fn single_server_items(model: &AppModel, server: &RemoteServer, groups: &[&str]) -> Vec<Item> {
-    let controls = model.control_enabled(server.entry.id);
-    let servers = Servers::One(server.entry.id);
-    let mut items = vec![
-        item(tr!("New Tab"), servers, Action::NewTab),
-        item(tr!("Add Project…"), servers, Action::AddProject),
-    ];
-    items.extend(
-        connection_items(model, servers, &[server])
-            .into_iter()
-            .enumerate()
-            .map(|(index, row)| row.separated_if(index == 0)),
-    );
-    items.push(item(tr!("Edit…"), servers, Action::Edit));
-    items.push(Item::submenu(
-        tr!("Move to Group"),
-        move_items(groups, servers, &[server]),
-    ));
-    if controls && server.entry.paired.is_none() {
-        items.push(item(tr!("Restart Server…"), servers, Action::Restart).separated());
-        items.push(item(tr!("Stop Server…"), servers, Action::Stop));
-    } else if controls {
-        items.push(item(tr!("Stop Server…"), servers, Action::Stop).separated());
+impl Action {
+    pub(crate) fn command(self) -> (&'static str, &'static str) {
+        match self {
+            Self::NewTab => ("new-tab", "New Tab"),
+            Self::AddProject => ("add-project", "Add Project"),
+            Self::Connect => ("connect", "Connect"),
+            Self::Reconnect => ("connect", "Reconnect"),
+            Self::Disconnect => ("disconnect", "Disconnect"),
+            Self::Edit => ("edit", "Edit"),
+            Self::Install => ("install", "Install Muxy"),
+            Self::Update => ("update", "Update Muxy"),
+            Self::CopyUpdateCommand => ("copy-update-command", "Copy Update Command"),
+            Self::Remove => ("remove", "Remove"),
+            Self::MoveTo(_)
+            | Self::NewGroup
+            | Self::RenameGroup
+            | Self::DeleteGroup
+            | Self::Restart
+            | Self::Stop => unreachable!("menu-only server action"),
+        }
     }
+}
+
+pub(crate) fn server_actions(
+    model: &AppModel,
+    server: &RemoteServer,
+) -> Vec<(Action, SharedString)> {
+    let (label, connect) = connect_choice(&[server]);
+    let mut actions = vec![
+        (Action::NewTab, tr!("New Tab")),
+        (Action::AddProject, tr!("Add Project…")),
+        (connect, label),
+    ];
+    if model.can_disconnect_remote(server.entry.id) {
+        actions.push((Action::Disconnect, tr!("Disconnect")));
+    }
+    actions.push((Action::Edit, tr!("Edit…")));
     if server.missing && crate::model::released_version().is_some() {
-        items.push(item(tr!("Install Muxy…"), servers, Action::Install));
+        actions.push((Action::Install, tr!("Install Muxy…")));
     }
     if super::remote_servers::can_update(server) {
-        items.push(item(tr!("Update Muxy…"), servers, Action::Update));
+        actions.push((Action::Update, tr!("Update Muxy…")));
     }
     if server.incompatible && crate::model::released_version().is_some() {
-        items.push(item(
-            tr!("Copy Update Command"),
-            servers,
-            Action::CopyUpdateCommand,
-        ));
+        actions.push((Action::CopyUpdateCommand, tr!("Copy Update Command")));
     }
-    items.push(item(tr!("Remove…"), servers, Action::Remove).separated());
+    actions.push((Action::Remove, tr!("Remove…")));
+    actions
+}
+
+pub(crate) fn single_server_items(
+    model: &AppModel,
+    server: &RemoteServer,
+    groups: &[&str],
+) -> Vec<Item> {
+    let servers = Servers::One(server.entry.id);
+    let actions = server_actions(model, server);
+    let mut items = Vec::with_capacity(actions.len() + 3);
+    for (action, label) in actions {
+        let separated = matches!(action, Action::Connect | Action::Reconnect | Action::Remove);
+        items.push(item(label, servers, action).separated_if(separated));
+        if matches!(action, Action::Edit) {
+            items.push(Item::submenu(
+                tr!("Move to Group"),
+                move_items(groups, servers, &[server]),
+            ));
+            if model.control_enabled(server.entry.id) {
+                let paired = server.entry.paired.is_some();
+                if !paired {
+                    items.push(item(tr!("Restart Server…"), servers, Action::Restart).separated());
+                }
+                items.push(item(tr!("Stop Server…"), servers, Action::Stop).separated_if(paired));
+            }
+        }
+    }
     items
 }
 
