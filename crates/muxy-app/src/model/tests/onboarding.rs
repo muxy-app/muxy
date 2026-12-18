@@ -23,9 +23,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     cx.background_executor.allow_parking();
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
-    (view, cx)
+    launch(boot, cx)
 }
 
 fn step(view: &Entity<AppModel>, cx: &VisualTestContext) -> Option<Step> {
@@ -50,8 +48,7 @@ fn launch_opens_the_tour_until_it_is_completed(cx: &mut TestAppContext) {
 #[gpui::test]
 fn launch_stays_quiet_once_the_tour_is_completed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     view.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
         assert!(model.onboarding.tour.is_none());
@@ -222,9 +219,7 @@ fn the_window_still_moves_after_the_focused_button_is_gone(cx: &mut TestAppConte
 fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     lose_focus_to_a_button_that_is_gone(&view, cx);
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
@@ -237,7 +232,7 @@ fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppCon
 #[gpui::test]
 fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let registry = model.command_registry(true, cx);
         assert!(registry.command("show_welcome_tour").is_some());
@@ -250,8 +245,7 @@ fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppCo
 #[gpui::test]
 fn the_command_opens_the_tour_and_reopens_it_after_finishing(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     cx.dispatch_action(crate::views::workspace::ShowWelcomeTour);
     cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
@@ -593,7 +587,7 @@ fn at_mobile(
 ) {
     let (mut boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
     work(&requests);
     view.update(cx, |model, cx| model.show_onboarding_step(Step::Mobile, cx));
@@ -734,12 +728,6 @@ fn a_code_answered_after_leaving_the_step_is_thrown_away(cx: &mut TestAppContext
     );
 }
 
-fn bind_default_keys(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&muxy_app_core::settings::Keymap::default(), cx);
-    });
-}
-
 fn keyboard_in_tour(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> bool {
     view.update_in(cx, |model, window, cx| {
         model.overlay_focus.contains_focused(window, cx)
@@ -771,7 +759,6 @@ fn a_pending_window_move_survives_the_art_redrawing(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx) = open(cx);
     for id in [
         muxy_core::shortcuts::ShortcutId::ToggleSidebar,
@@ -789,7 +776,6 @@ fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestApp
 
 #[gpui::test]
 fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx) = at_extensions(cx, stage, &[]);
     cx.run_until_parked();
     let button = cx.debug_bounds("onboarding-install").expect("install");
@@ -804,7 +790,6 @@ fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppCo
 
 #[gpui::test]
 fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
@@ -823,7 +808,6 @@ fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn right_on_the_last_step_does_not_finish_the_tour(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
         model.show_onboarding_step(Step::Shortcuts, cx);

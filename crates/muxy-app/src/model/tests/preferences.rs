@@ -22,7 +22,7 @@ pub(super) fn settings_tab(
         muxy_app_core::settings::TerminalSettings::load_native(&config)
             .expect("isolated terminal configuration");
     }
-    let (model, main) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, main) = launch(boot, cx);
     main.update(|window, cx| model.update(cx, |model, cx| model.open_settings(window, cx)));
     main.run_until_parked();
     (model, main)
@@ -73,8 +73,8 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
         .open_terminal_tab(project_id(&state))
         .expect("terminal");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (model, cx) = settings_tab(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1080.0)));
     let original = model.read_with(cx, |model, _| {
         assert_eq!(first_project(&model.state).tabs.len(), 2);
         (model.active_tab().unwrap(), settings_view(model))
@@ -140,7 +140,6 @@ fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppCon
         .open_terminal_tab(project_id(&state))
         .expect("terminal");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (model, cx) = settings_tab(boot, cx);
     model.update(cx, AppModel::open_quick_terminal_settings);
     cx.run_until_parked();
@@ -194,8 +193,8 @@ fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) 
         .expect("settings");
     let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1080.0)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("settings-view").is_some());
     model.read_with(cx, |model, _| assert_eq!(model.active_tab(), Some(tab)));
@@ -219,8 +218,8 @@ fn restored_settings_tab_with_keys(
         .expect("settings");
     let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1080.0)));
     cx.run_until_parked();
     (model, cx)
 }
@@ -314,8 +313,8 @@ fn clicking_from_one_settings_field_to_another_keeps_the_keyboard(cx: &mut TestA
 #[gpui::test]
 fn settings_fields_save_on_blur_tab_close_and_quit(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, settings) = settings_tab(boot, cx);
+    settings.simulate_resize(size(px(1920.0), px(1080.0)));
     click_preference(settings, "settings-field-width");
     settings.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-a 1 2 0 0"
@@ -801,7 +800,7 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
     let second = state.open_terminal_tab(home).expect("tab");
     state.select_tab(home, first).expect("select");
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     model.update(cx, |model, cx| {
         let view = model.terminal(&pane).expect("pane").view.clone();
         view.update(cx, |pane, _| pane.terminal.font_size = 20.0);
@@ -1174,8 +1173,8 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
 #[gpui::test]
 fn reloading_keeps_a_cli_change_and_an_unsaved_field_of_the_same_section(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, settings) = settings_tab(boot, cx);
+    settings.simulate_resize(size(px(1920.0), px(1080.0)));
     click_preference(settings, "settings-field-width");
     settings.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-a 1 4 0 0"

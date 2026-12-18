@@ -18,7 +18,7 @@ fn attached_terminal(
         .set_pane_session(pane, Some(session))
         .expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -231,7 +231,7 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
 fn overlays_mark_exactly_when_their_variant_says(cx: &mut TestAppContext) {
     let (state, project) = git::registered_current_project();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, _| {
         model.servers.local.connection = ConnectionState::Ready;

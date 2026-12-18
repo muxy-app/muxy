@@ -44,7 +44,7 @@ fn late_attachment_replies_after_detach_never_discard_the_existing_session(
     for succeeds in [false, true] {
         let (state, pane) = terminal_state();
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             let (_, session) = model.state.pane_session(pane).expect("session");

@@ -92,7 +92,7 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
 fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppContext) {
     let (mut boot, requests) = stub_boot(state_with_project());
     boot.settings.quick_terminal.enabled = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, _, cx| {
         model.new_tab(cx);
         without(
@@ -137,7 +137,7 @@ fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppConte
 #[gpui::test]
 fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         without(model, &[Feature::BrowserPanes, Feature::SshRemotes]);
         let tabs = first_project(&model.state).tabs.len();
@@ -184,8 +184,7 @@ fn windows_reports_why_each_missing_feature_is_unavailable() {
 #[gpui::test]
 fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.new_tab(cx);
         without(model, &[Feature::AppHiding]);
@@ -216,7 +215,7 @@ fn preferences_for_features_without_a_backend_survive_use_and_edits(cx: &mut Tes
         .save(&path)
         .expect("quick terminal");
     let imported = Settings::load(&path).expect("imported settings");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, _, cx| {
         without(model, &[Feature::ClipboardImages, Feature::QuickTerminal]);
         model.toggle_quick_terminal(cx);

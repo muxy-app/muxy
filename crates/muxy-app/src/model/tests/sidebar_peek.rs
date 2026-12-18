@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui::{
     Bounds, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, TestAppContext,
-    VisualTestContext, point, px, size,
+    VisualTestContext, point, px,
 };
 use muxy_app_core::settings::SidebarCollapsedStyle;
 
@@ -41,8 +41,7 @@ fn open_boot(
     boot.settings.appearance.sidebar_collapsed_style = sidebar.collapsed;
     boot.settings.appearance.sidebar_auto_hide = sidebar.auto_hide;
     boot.settings.appearance.sidebar_header_visible = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     (view, cx)

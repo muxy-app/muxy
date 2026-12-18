@@ -17,7 +17,7 @@ fn git_refreshes_coalesce_and_disconnected_mutations_are_not_queued(cx: &mut Tes
     let (state, _, _, _, _) = two_projects();
     let project = state.current_project_id().expect("project");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         requests.try_iter().for_each(drop);
@@ -46,7 +46,7 @@ fn git_refreshes_coalesce_and_disconnected_mutations_are_not_queued(cx: &mut Tes
 fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestAppContext) {
     let (state, first, second, _, _) = two_projects();
     let (boot, _) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.git_request(first, GitAction::CreateBranch("old".into()), cx);
@@ -118,9 +118,7 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
     let (state, project) = registered_current_project();
     let (boot, requests) = stub_boot(state);
     let settings_path = boot.state_path.with_file_name("settings.toml");
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let hooks = vec![muxy_protocol::WorktreeHook {
         command: "echo setup".into(),
         name: Some("Setup".into()),

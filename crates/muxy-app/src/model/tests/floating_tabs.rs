@@ -50,8 +50,7 @@ fn floated(
     state.open_terminal_tab(other).expect("tab");
     let _ = state.select_project(home);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.float_pane(pane, FloatScope::Project, cx);
     });
@@ -759,10 +758,7 @@ fn minimized_panes_keep_keyboard_focus_across_redraws_and_restore_with_enter_or_
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _, _, _, pane) = floated(cx);
-    let id = view.update(cx, |model, cx| {
-        crate::views::workspace::bind_keys(&model.settings.keymap, cx);
-        float_of(model, pane)
-    });
+    let id = view.read_with(cx, |model, _| float_of(model, pane));
     for key in ["enter", "space"] {
         view.update(cx, |model, cx| model.minimize_float(id, cx));
         redraw(cx);

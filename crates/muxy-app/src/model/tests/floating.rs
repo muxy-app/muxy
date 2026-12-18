@@ -2,13 +2,6 @@ use super::*;
 use muxy_app_core::settings::{AgentsPanelDock, Appearance};
 use muxy_ui::panel::PanelId;
 
-fn window(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    (view, cx)
-}
-
 fn sessions() -> PanelId {
     PanelId::new(super::super::agent_sessions::PANEL)
 }
@@ -42,7 +35,8 @@ fn saved(model: &AppModel) -> Appearance {
 
 #[gpui::test]
 fn sessions_pop_out_beside_a_docked_panel_and_dock_back(cx: &mut TestAppContext) {
-    let (view, cx) = window(cx);
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.set_agents_panel_dock(AgentsPanelDock::Right, window, cx);
         model.toggle_agent_sessions(window, cx);
@@ -89,7 +83,8 @@ fn sessions_pop_out_beside_a_docked_panel_and_dock_back(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn floating_panels_stack_and_the_clicked_one_comes_to_the_front(cx: &mut TestAppContext) {
-    let (view, cx) = window(cx);
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.set_agents_panel_detached(true, window, cx);
         model.appearance.agents_panel_frame = Some([100.0, 100.0, 300.0, 300.0]);
@@ -125,7 +120,8 @@ fn floating_panels_stack_and_the_clicked_one_comes_to_the_front(cx: &mut TestApp
 
 #[gpui::test]
 fn a_detached_panel_moves_within_the_window_and_keeps_its_minimum(cx: &mut TestAppContext) {
-    let (view, cx) = window(cx);
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.set_agent_sessions_detached(true, window, cx);
         model.appearance.agent_sessions_frame = Some([100.0, 100.0, 360.0, 400.0]);
@@ -163,7 +159,8 @@ fn a_detached_panel_moves_within_the_window_and_keeps_its_minimum(cx: &mut TestA
 
 #[gpui::test]
 fn hiding_a_floating_panel_drops_it_from_the_stack(cx: &mut TestAppContext) {
-    let (view, cx) = window(cx);
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.set_agent_sessions_detached(true, window, cx);
         model.set_agents_panel_detached(true, window, cx);

@@ -30,8 +30,7 @@ fn attached_composer(
         .expect("session");
     let (mut boot, requests) = stub_boot(state);
     boot.settings.composer.clear_after_sending = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -142,8 +141,7 @@ fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut
     let (mut boot, requests) = stub_boot(state);
     boot.settings.composer.broadcast = true;
     boot.settings.composer.clear_after_sending = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         for (index, pane) in [first, second, third].into_iter().enumerate() {
@@ -208,7 +206,7 @@ fn switching_panes_clears_the_composer_error(cx: &mut TestAppContext) {
     let second = state.split_pane(first, Direction::Right).expect("split");
     state.focus_pane(first).expect("focus");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_composer(window, cx);
         let composer = model.composer.view.clone().expect("composer");

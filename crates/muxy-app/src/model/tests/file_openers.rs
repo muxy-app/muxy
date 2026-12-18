@@ -55,8 +55,7 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (model, cx) = launch(boot, cx);
     let request = model.update(cx, install);
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -151,8 +150,7 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (model, cx) = launch(boot, cx);
     let request = model.update(cx, install);
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -265,7 +263,7 @@ fn renamed_file_rules_keep_priority_when_replacing_an_existing_pattern(cx: &mut 
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     model.update(cx, |model, cx| {
         install(model, cx);
         model.settings.openers.file_rules = [

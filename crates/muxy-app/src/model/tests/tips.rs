@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, px};
 use muxy_app_core::settings::SidebarCollapsedStyle;
 
 use super::*;
@@ -11,8 +11,7 @@ use crate::model::tips::{FIRST_TIP_DELAY, TIP_DURATION, TIP_INTERVAL};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     (view, cx)
@@ -154,15 +153,10 @@ fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppC
 #[gpui::test]
 fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &mut TestAppContext) {
     for footer in [true, false] {
-        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (view, cx) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.sidebar_expanded = true;
-            model.appearance.sidebar_footer_visible = footer;
-            model
-        });
-        cx.simulate_resize(size(px(1200.0), px(800.0)));
-        cx.run_until_parked();
+        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        boot.settings.appearance.sidebar_expanded = true;
+        boot.settings.appearance.sidebar_footer_visible = footer;
+        let (view, cx) = launch(boot, cx);
         assert_eq!(cx.debug_bounds("sidebar-extensions").is_some(), footer);
         assert_eq!(cx.debug_bounds("settings-button").is_some(), footer);
         assert!(!view.read_with(cx, |model, _| model.settings_button_in_top_bar()));
@@ -179,16 +173,11 @@ fn hidden_top_bar_buttons_leave_the_sidebar_toggle_and_a_narrower_title_bar(
 ) {
     let mut widths = Vec::new();
     for shown in [true, false] {
-        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (_view, cx) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.sidebar_expanded = false;
-            model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Hidden;
-            model.appearance.top_bar_buttons_visible = shown;
-            model
-        });
-        cx.simulate_resize(size(px(1200.0), px(800.0)));
-        cx.run_until_parked();
+        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        boot.settings.appearance.sidebar_expanded = false;
+        boot.settings.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Hidden;
+        boot.settings.appearance.top_bar_buttons_visible = shown;
+        let (_view, cx) = launch(boot, cx);
         for button in [
             "nav-back",
             "nav-forward",

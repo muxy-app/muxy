@@ -70,7 +70,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
             .expect("session");
     }
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         attach(model, first, 100, cx);
@@ -118,7 +118,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
 #[gpui::test]
 fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
@@ -145,7 +145,7 @@ fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppCont
 #[gpui::test]
 fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, Vec::new(), cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
@@ -166,7 +166,7 @@ fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext)
 #[gpui::test]
 fn the_proxy_is_saved_privately_and_removed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let path = model.path.with_file_name("proxy.toml");
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
@@ -200,7 +200,7 @@ fn a_pinned_tab_with_one_terminal_can_restart_with_the_proxy(cx: &mut TestAppCon
         .expect("session");
     state.toggle_tab_pin(tab).expect("pin");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, Vec::new(), cx);
         assert!(model.proxy_needs_newer_server());
@@ -251,7 +251,7 @@ fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
     state.set_pane_proxy(source, true).expect("proxy");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.panes.new_pane_directory = muxy_app_core::settings::NewPaneDirectory::Current;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let (saved, new) = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         let mut data = attachment();
@@ -277,7 +277,7 @@ fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
     assert_eq!(saved.starting_proxy(new), Some(true));
 
     let (boot, requests) = stub_boot(saved);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         model.set_proxy(Some(proxy(false)), cx).expect("saved");
@@ -300,7 +300,7 @@ fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut Test
         .expect("session");
     state.set_pane_proxy(pane, true).expect("proxy");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let (saved, restarted) = view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         attach(model, pane, 100, cx);
@@ -317,7 +317,7 @@ fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut Test
     assert_eq!(saved.starting_proxy(restarted), Some(false));
 
     let (boot, requests) = stub_boot(saved);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");

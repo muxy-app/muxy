@@ -14,7 +14,7 @@ use crate::views::overlays::Overlay;
 
 fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(state_with_home());
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     model.update(cx, |model, _| model.ai.installed = PROVIDERS.to_vec());
     (model, cx)
 }

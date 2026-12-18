@@ -156,7 +156,7 @@ fn an_unconfigured_servers_last_project_is_not_a_tab_target(cx: &mut TestAppCont
     state.open_terminal_tab(id).expect("tab");
     let active = state.window().active_pane;
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert!(model.state.current_project().is_none());
         assert!(model.state.window().active_pane.is_none());
@@ -184,7 +184,7 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut Te
     let remote = ServerId::new();
     let state = state_with_project();
     let (boot, local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let session = SessionId::new(1).expect("session");
     let (local_pane, remote_pane) = view.update(cx, |model, cx| {
         attach_local_and_remote(model, remote, session, cx)
@@ -274,7 +274,7 @@ fn show_local_and_remote(
         .expect("session");
     let (mut boot, local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
     boot.settings.appearance.sidebar_expanded = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     let scene = view.update(cx, |model, cx| {
         let sessions = vec![SessionInfo {
@@ -342,7 +342,7 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
 #[gpui::test]
 fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let listings = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
         work(requests)
             .iter()
@@ -400,7 +400,7 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
     let remote = ServerId::new();
     let state = state_with_project();
     let (boot, _local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     let edits = || {
         work(&worker)
@@ -440,7 +440,7 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
 #[gpui::test]
 fn requests_lost_when_the_server_stops_show_no_banner(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(Vec::new())), cx);
         acknowledge_catalog(model, cx);
@@ -469,7 +469,7 @@ fn requests_lost_when_the_server_stops_show_no_banner(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let project = ProjectId::new();
         model.receive(local(1, Update::Connected(Vec::new())), cx);
@@ -525,7 +525,7 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
 #[gpui::test]
 fn a_first_catalog_names_the_catalog_the_server_kept(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let info = muxy_protocol::ServerInfo {
             unreadable: vec![muxy_protocol::UnreadableFile {

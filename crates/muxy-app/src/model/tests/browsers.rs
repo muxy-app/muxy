@@ -34,7 +34,7 @@ fn a_disabled_browser_opens_nothing_and_lists_nothing(cx: &mut TestAppContext) {
         .expect("browser");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.browser.enabled = false;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, AppModel::new_browser_tab);
     cx.run_until_parked();
     view.read_with(cx, |model, _| {

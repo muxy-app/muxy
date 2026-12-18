@@ -47,7 +47,7 @@ fn listed(
 #[gpui::test]
 fn the_palette_lists_the_commands_only_a_menu_bar_offered(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert_eq!(listed(model, &APP, cx), [Some(false); 6]);
         assert_eq!(listed(model, &TERMINAL, cx), [Some(true); 10]);
@@ -65,7 +65,7 @@ fn the_palette_lists_the_commands_only_a_menu_bar_offered(cx: &mut TestAppContex
 #[gpui::test]
 fn the_palette_leaves_out_commands_this_build_cannot_run(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let install = ShortcutId::InstallCommandLineTool.name();
     view.update(cx, |model, cx| {
         for feature in [Feature::Updates, Feature::CommandLineTool] {
@@ -87,8 +87,7 @@ fn the_palette_leaves_out_commands_this_build_cannot_run(cx: &mut TestAppContext
 #[gpui::test]
 fn palette_queries_still_run_the_commands_they_found_first(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.new_tab(cx);
         model.split_pane(Direction::Right, cx);
@@ -120,7 +119,7 @@ fn menu_actions(items: &[gpui::MenuItem], actions: &mut Vec<(String, Box<dyn gpu
 #[gpui::test]
 fn every_menu_item_has_a_label_and_a_handler_in_the_workspace(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, AppModel::new_tab);
     cx.run_until_parked();
     cx.update(|window, cx| {
@@ -142,7 +141,7 @@ fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext
     use crate::views::menu::{Command, Item};
 
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1200.0), px(600.0)));
     for scale in [1.0, 1.25, 1.5] {
         for (label, label_id, shortcut_id) in [
@@ -231,9 +230,8 @@ fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext
         let (model, cx) = if already_open {
             preferences::settings_tab(boot, cx)
         } else {
-            cx.add_window_view(|window, cx| AppModel::new(boot, window, cx))
+            launch(boot, cx)
         };
-        cx.run_until_parked();
         let windows = cx.update(|_, cx| cx.windows().len());
         let original = model.read_with(cx, |model, _| {
             model.settings_tab.as_ref().map(|tab| tab.view.clone())
@@ -332,7 +330,7 @@ fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let directory = tempfile::tempdir().expect("directory");
     view.update(cx, |model, cx| {
         let before = model.state.clone();
@@ -382,7 +380,7 @@ fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
 #[gpui::test]
 fn project_commands_are_unavailable_when_no_projects_exist(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert_eq!(model.state.projects(), []);
         assert_eq!(

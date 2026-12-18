@@ -46,7 +46,7 @@ fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mu
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
@@ -99,7 +99,7 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
     let session = SessionId::new(42).expect("session");
     let sibling = state.split_pane(pane, Direction::Right).expect("split");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         simulate_notifications(model, cx);
         model.servers.local.connection = ConnectionState::Ready;
@@ -177,7 +177,7 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
@@ -220,7 +220,7 @@ fn opening_an_alert_raises_the_window_only_for_a_terminal_it_shows(cx: &mut Test
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.receive_attached(ServerId::local(), pane, session, attachment(), true, cx);

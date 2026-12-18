@@ -51,7 +51,7 @@ fn project_sort_date_added_keeps_undated_projects_stable_ahead_of_new_projects(
         }
     }
     let (boot, _requests) = stub_boot(serde_json::from_value(stored).expect("legacy state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
         model.appearance.sidebar_project_order = ProjectOrder::DateAdded;
         assert_eq!(parent_ids(model), [one, two_a, ten, two_b]);

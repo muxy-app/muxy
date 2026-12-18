@@ -55,7 +55,7 @@ pub(super) fn connected(
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, &mut VisualTestContext, Sent) {
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let mut sent = Sent(requests, Vec::new());
     view.update(cx, |model, _| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -700,9 +700,7 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
 
     let (state, root, _, _directory) = pruning_fixture();
     let (boot, requests) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     let mut sent = Sent(requests, Vec::new());
     view.update(cx, |model, _| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -801,7 +799,6 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
 
 fn open_worktree_switcher(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Entity<Picker> {
     view.update_in(cx, |model, window, cx| {
-        crate::views::workspace::bind_keys(&model.settings.keymap, cx);
         model.toggle_worktree_switcher(window, cx);
         let Some(Overlay::Worktrees(switcher)) = &model.overlay else {
             panic!("worktree switcher did not open");
@@ -918,8 +915,7 @@ fn tab_moves_through_the_visible_git_form_fields_and_stays_in_the_branch_chooser
     let (mut state, root, _, _directory) = pruning_fixture();
     state.select_project(root).expect("project");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let focused = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         cx.update(|window, cx| match &view.read(cx).overlay {
             Some(Overlay::GitForm(form)) => form.focused_input(window, cx),
@@ -973,8 +969,7 @@ fn a_new_branch_form_ignores_the_location_it_does_not_show(cx: &mut TestAppConte
     let (mut state, root, _, _directory) = pruning_fixture();
     state.select_project(root).expect("project");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.open_git_form(root, false, cx);
         if let Some(Overlay::GitForm(form)) = &mut model.overlay {
@@ -1015,8 +1010,7 @@ fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_wor
     let (mut state, root, [worktree, ..], _directory) = pruning_fixture();
     state.select_project(worktree).expect("worktree");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let form = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.read_with(cx, |model, _| match &model.overlay {
             Some(Overlay::GitForm(form)) => Some(form.target()),
@@ -1070,8 +1064,7 @@ fn new_worktree_form_stays_closed_when_the_parent_is_no_longer_a_repository(
     let (mut state, root, [worktree, ..], _directory) = pruning_fixture();
     state.select_project(worktree).expect("worktree");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
         model.git.projects.entry(root).or_default().loaded = true;
         assert_eq!(model.new_worktree_target(), None, "the command is disabled");

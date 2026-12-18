@@ -87,9 +87,7 @@ fn two_servers_in(
     let (mut boot, requests, remotes) =
         remote_boot(state_with_project(), vec![entry(remote, "devbox")]);
     boot.settings.appearance.sidebar_expanded = sidebar_expanded;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         acknowledge_catalog(model, cx);
@@ -369,7 +367,7 @@ fn new_tab_with_nothing_shown_selected_opens_this_computers_home(cx: &mut TestAp
         AppState::bootstrap().expect("state"),
         vec![entry(remote, "devbox")],
     );
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         acknowledge_catalog(model, cx);
@@ -441,7 +439,7 @@ fn hiding_other_servers_from_an_older_version_becomes_this_computer_only(cx: &mu
         .appearance
         .sidebar_servers_expanded
         .insert(remote, true);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         acknowledge_catalog(model, cx);

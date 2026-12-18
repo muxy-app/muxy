@@ -64,7 +64,7 @@ fn ready(
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, &mut VisualTestContext, Requests) {
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -206,7 +206,7 @@ fn a_link_to_the_quick_terminal_shows_it_instead_of_opening_a_tab(cx: &mut TestA
 #[gpui::test]
 fn a_link_that_starts_the_app_waits_for_the_server_and_restored_tabs(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.open_session_link(link(7), cx);
         assert_eq!(located(&requests), []);
@@ -264,7 +264,7 @@ fn a_link_with_a_server_opens_that_servers_terminal(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (boot, requests, remotes) =
         remote_boot(state_with_project(), vec![servers::entry(remote, "devbox")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         acknowledge_catalog(model, cx);

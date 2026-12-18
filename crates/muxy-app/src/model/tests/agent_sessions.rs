@@ -41,7 +41,7 @@ fn session(model: &AppModel, directory: &std::path::Path) -> Session {
 fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         assert!(
@@ -91,7 +91,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
 fn resume_is_transactional_and_uses_the_selected_project(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         let session = session(model, directory.path());
@@ -163,7 +163,7 @@ fn background_discovery_does_not_publish_after_hiding(cx: &mut TestAppContext) {
     std::fs::create_dir_all(&sessions).expect("sessions");
     std::fs::write(sessions.join("session.jsonl"), format!("{}\n", serde_json::json!({"type":"meta","meta":{"id":"session-123","cwd":state.current_project().expect("project").directory}}))).expect("fixture");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
@@ -209,7 +209,7 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
     }
     state.select_project(home).expect("home");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
@@ -245,9 +245,7 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
 #[gpui::test]
 fn titlebar_toggle_and_resize_persist_without_saving_during_drag(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let button = cx
         .debug_bounds("toggle-agent-sessions")
         .expect("titlebar toggle")
@@ -286,8 +284,7 @@ fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContex
         .expect("project");
     state.select_project(project_id(&state)).expect("home");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         model.select_project(project, cx);
@@ -346,9 +343,7 @@ fn a_user_shortcut_toggles_the_panel(cx: &mut TestAppContext) {
             Some("ctrl-alt-shift-y".parse().expect("chord")),
         )
         .expect("binding");
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     cx.simulate_keystrokes("ctrl-alt-shift-y");
     view.read_with(cx, |model, _| {
         assert!(model.appearance.agent_sessions_visible);
@@ -364,8 +359,7 @@ fn header_moves_pins_and_floats_the_panel(cx: &mut TestAppContext) {
     use muxy_app_core::settings::{AgentSessionsPosition, Appearance};
     let panel = PanelId::new(super::super::agent_sessions::PANEL);
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
     });

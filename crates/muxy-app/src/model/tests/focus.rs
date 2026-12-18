@@ -17,7 +17,7 @@ fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTes
             .expect("session");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         for (index, pane) in [first, second].into_iter().enumerate() {
@@ -66,7 +66,7 @@ fn project_workspace(
         .set_pane_session(pane, SessionId::new(100))
         .expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         let session = model.state.pane_session(pane).expect("session").1;
@@ -223,8 +223,7 @@ fn with_no_pane_the_workspace_keeps_the_keyboard_but_leaves_other_surfaces_alone
     cx: &mut TestAppContext,
 ) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         assert!(model.active_pane().is_none());
         assert!(model.focus.is_focused(window));

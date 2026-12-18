@@ -40,7 +40,7 @@ fn attach_panes(model: &mut AppModel, panes: &[PaneId], cx: &mut Context<AppMode
 fn zoom_and_tab_switch_detach_only_hidden_leaves_and_restore_all(cx: &mut TestAppContext) {
     let (state, first_tab, panes) = split_state();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert_eq!(model.grids.len(), 3);
         attach_panes(model, &panes, cx);
@@ -113,8 +113,7 @@ fn equalize_splits_evens_resized_panes_from_the_shortcut_and_the_terminal_menu(
 ) {
     let (state, tab, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     let resize = |model: &mut AppModel, cx: &mut Context<AppModel>| {
         model.state.set_ratio(tab, &[], 0.8).expect("ratio");
@@ -187,7 +186,7 @@ fn scroll_first_pane(
 fn a_hidden_tab_comes_back_scrolled_where_it_was_left(cx: &mut TestAppContext) {
     let (state, first_tab, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let top_row = |model: &AppModel, pane: PaneId, cx: &gpui::App| {
             let pane = model.terminal(&pane).expect("terminal").view.read(cx);
@@ -214,7 +213,7 @@ fn a_hidden_tab_comes_back_scrolled_where_it_was_left(cx: &mut TestAppContext) {
 fn a_tab_hidden_just_above_the_bottom_comes_back_at_the_bottom(cx: &mut TestAppContext) {
     let (state, first_tab, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         scroll_first_pane(model, &panes, 0.25, cx);
         let pane = model.terminal(&panes[0]).expect("terminal").view.read(cx);
@@ -234,7 +233,7 @@ fn scroll_on_output_notices_output_attached_while_the_tab_was_hidden_again(
 ) {
     let (state, first_tab, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         scroll_first_pane(model, &panes, 4.0, cx);
         model.terminal.options.scroll_on_output = true;
@@ -261,7 +260,7 @@ fn scroll_on_output_notices_output_attached_while_the_tab_was_hidden_again(
 fn closing_one_pane_discards_only_its_session_and_last_closes_tab(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         attach_panes(model, &panes, cx);
         let _ = requests.try_iter().collect::<Vec<_>>();
@@ -300,7 +299,7 @@ fn closing_one_pane_discards_only_its_session_and_last_closes_tab(cx: &mut TestA
 fn closing_tab_checks_every_hidden_pane_and_cancel_keeps_all(cx: &mut TestAppContext) {
     let (state, tab, panes) = split_state();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         attach_panes(model, &panes, cx);
         model.toggle_zoom_pane(cx);
@@ -341,7 +340,7 @@ fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
             .expect("session");
         let (mut boot, requests) = stub_boot(state);
         boot.settings.panes.new_pane_directory = setting;
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             let mut data = attachment();
@@ -422,7 +421,7 @@ fn a_panes_record_ends_with_the_pane_or_when_it_has_nothing_to_keep(cx: &mut Tes
     let hidden = first_project(&state).tabs[0].panes[0].id;
     state.open_terminal_tab(project_id(&state)).expect("tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.set_pane_completed(hidden, true);
         model.set_pane_zoom(hidden, Some(20.0));
@@ -453,8 +452,7 @@ fn click_selector(cx: &mut VisualTestContext, selector: &str) {
 fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| attach_panes(model, &panes, cx));
     cx.run_until_parked();
     for pane in panes {
@@ -520,8 +518,7 @@ fn a_lone_pane_keeps_its_header_without_the_maximize_button(cx: &mut TestAppCont
     state.open_terminal_tab(project_id(&state)).expect("tab");
     let pane = first_project(&state).tabs[0].panes[0].id;
     let (boot, _requests) = stub_boot(state);
-    let (_view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (_view, cx) = launch(boot, cx);
     assert!(shown(cx, "header", pane));
     assert!(shown(cx, "split-right", pane));
     assert!(shown(cx, "close", pane));
@@ -534,8 +531,7 @@ fn a_lone_pane_keeps_its_header_without_the_maximize_button(cx: &mut TestAppCont
 fn closing_a_pane_from_its_header_keeps_focus_on_the_active_pane(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| attach_panes(model, &panes, cx));
     cx.run_until_parked();
     for (pane, dimmed) in [(panes[0], true), (panes[1], true), (panes[2], false)] {
@@ -563,8 +559,7 @@ fn a_pinned_tabs_last_pane_offers_no_close(cx: &mut TestAppContext) {
     state.toggle_tab_pin(tab).expect("pin");
     let pane = first_project(&state).tabs[0].panes[0].id;
     let (boot, _requests) = stub_boot(state);
-    let (_view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (_view, cx) = launch(boot, cx);
     assert!(shown(cx, "split-right", pane));
     assert!(!shown(cx, "close", pane));
 }
@@ -578,7 +573,7 @@ fn a_pane_running_an_agent_shows_the_agents_icon_in_its_header(cx: &mut TestAppC
     let agent = state.window().active_pane.expect("pane");
     let shell = state.split_pane(agent, Direction::Right).expect("split");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let local = ServerId::local();
         model.servers.local.connection = ConnectionState::Ready;
@@ -619,8 +614,7 @@ fn a_pane_header_names_the_shell_while_its_tab_keeps_its_title(cx: &mut TestAppC
     let (state, tab, panes) = split_state();
     let pane = panes[0];
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     let report = |event: MetadataEvent, cx: &mut VisualTestContext| {
         view.update(cx, |model, cx| {
             let terminal = model.terminal(&pane).expect("terminal").view.clone();
@@ -670,8 +664,7 @@ fn a_pane_header_shows_its_folder_unless_the_title_already_does(cx: &mut TestApp
         .to_string_lossy()
         .into_owned();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     let report = |event: MetadataEvent, cx: &mut VisualTestContext| {
         view.update(cx, |model, cx| {
             let terminal = model.terminal(&pane).expect("terminal").view.clone();
@@ -727,8 +720,7 @@ fn a_narrow_pane_header_cuts_its_folder_before_its_title(cx: &mut TestAppContext
     let (state, _, panes) = split_state();
     let pane = panes[0];
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| attach_panes(model, &panes, cx));
     let folder = format!("/srv/{}", "deep/".repeat(40));
     let folder = folder.trim_end_matches('/').to_owned();
@@ -770,9 +762,7 @@ fn with_pane_headers_off_panes_have_no_header_but_stay_dimmed(cx: &mut TestAppCo
     let (state, _, panes) = split_state();
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.appearance.pane_headers = false;
-    let (_view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    cx.run_until_parked();
+    let (_view, cx) = launch(boot, cx);
     for pane in panes {
         assert!(!shown(cx, "header", pane), "{pane}");
         assert!(!shown(cx, "split-right", pane), "{pane}");
@@ -786,7 +776,7 @@ fn with_pane_headers_off_panes_have_no_header_but_stay_dimmed(cx: &mut TestAppCo
 fn the_pane_headers_setting_is_saved(cx: &mut TestAppContext) {
     let (state, _, _) = split_state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert!(model.appearance.pane_headers);
         model.change_preference(crate::model::preferences::Change::PaneHeaders(false), cx);
@@ -804,7 +794,7 @@ fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppC
     state.set_ratio(tab, &[], 0.15).expect("ratio");
     state.focus_pane(panes[0]).expect("focus");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| attach_panes(model, &panes, cx));
     cx.run_until_parked();
@@ -851,8 +841,7 @@ fn only_the_focused_tab_is_underlined(cx: &mut TestAppContext) {
     let hidden = state.open_terminal_tab(home).expect("tab");
     state.select_tab(home, shown).expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (_view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (_view, cx) = launch(boot, cx);
     assert!(
         cx.debug_bounds(format!("tab-focused-{shown}").leak())
             .is_some()
@@ -872,9 +861,7 @@ fn only_terminal_panes_get_a_header(cx: &mut TestAppContext) {
     let settings = state.window().active_pane.expect("settings pane");
     let terminal = state.split_pane(settings, Direction::Right).expect("split");
     let (boot, _requests) = stub_boot(state);
-    let (_view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    cx.run_until_parked();
+    let (_view, cx) = launch(boot, cx);
     assert!(shown(cx, "header", terminal));
     assert!(!shown(cx, "header", settings));
 }
@@ -942,7 +929,7 @@ fn new_tabs_start_in_the_focused_panes_directory_only_when_configured_and_in_its
             .expect("session");
         let (mut boot, _requests) = stub_boot(state);
         boot.settings.panes.new_pane_directory = setting;
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             let expected: &[u8] = if inherit { &tmp } else { b"/fallback" };
@@ -986,7 +973,7 @@ fn a_new_tab_from_a_tab_window_starts_in_that_windows_pane_directory(cx: &mut Te
         .expect("session");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.panes.new_pane_directory = muxy_app_core::settings::NewPaneDirectory::Current;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.move_tab_to_window(detached, None, None, cx);
     });
@@ -1037,8 +1024,7 @@ fn a_pane_header_meets_its_terminal_at_every_interface_size(cx: &mut TestAppCont
         let pane = first_project(&state).tabs[0].panes[0].id;
         let (mut boot, _) = stub_boot(state);
         boot.settings.appearance.interface_size = size;
-        let (_, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-        cx.run_until_parked();
+        let (_, cx) = launch(boot, cx);
         let header = cx
             .debug_bounds(format!("pane-header-{pane}").leak())
             .expect("header");
