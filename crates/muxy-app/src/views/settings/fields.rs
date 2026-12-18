@@ -364,7 +364,7 @@ fields! {
                 ]);
             "cursor-style-blink", tr_key!("Cursor blinking"),
                 tr_key!("Choose the initial blink behavior. Terminal programs can change it.")
-                => TerminalChoice(|t| t.options.cursor_blink.map(|v| v.to_string()).unwrap_or_default(),
+                => TerminalChoice(|t| t.options.cursor_blink.map_or_default(|v| v.to_string()),
                     &[("", tr_key!("Default")), ("true", tr_key!("On")), ("false", tr_key!("Off"))]);
             "adjust-cursor-thickness", tr_key!("Cursor thickness"),
                 tr_key!("Thicken bar, underline, and outlined cursors. Use 1 for one extra physical pixel, or 100%% to double thickness.")
