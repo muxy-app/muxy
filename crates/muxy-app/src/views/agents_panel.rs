@@ -1,13 +1,13 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, DispatchPhase, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, px,
+    AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock, AgentsPanelIcon};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::accessibility::{self, OnPress};
 use muxy_ui::components::{IconButton, IconGlyph};
+use muxy_ui::drag::{Pointer, drag_tracker};
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::{PanelFrame, PanelSizeBounds, PanelSizing, PanelStyle};
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
@@ -723,7 +723,7 @@ fn body(
         .min_h(px(0.0))
         .child(header(placement, &agents, model, cx))
         .child(rows(&entries, inset(placement, model), model, cx, window))
-        .child(drag_tracker(cx))
+        .child(drag_tracker(cx.processor(AppModel::agents_panel_pointer)))
 }
 
 pub(crate) fn right_panel_content(
@@ -1098,46 +1098,26 @@ fn resize_handle(
         .into_any_element()
 }
 
-fn drag_tracker(cx: &mut Context<AppModel>) -> AnyElement {
-    let weak = cx.weak_entity();
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            let moving = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = moving.update(cx, |model, cx| {
-                    if model.agents_panel.drag.is_none() {
-                        return;
-                    }
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        model.move_agents_panel_drag(event.position, window, cx);
-                    } else {
-                        model.finish_agents_panel_drag(cx);
-                    }
-                    cx.stop_propagation();
-                });
-            });
-            let ending = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let _ = ending.update(cx, |model, cx| {
-                    if model.agents_panel.drag.is_some() {
-                        model.move_agents_panel_drag(event.position, window, cx);
-                        model.finish_agents_panel_drag(cx);
-                        cx.stop_propagation();
-                    }
-                });
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .into_any_element()
+impl AppModel {
+    fn agents_panel_pointer(
+        &mut self,
+        pointer: Pointer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.agents_panel.drag.is_none() {
+            return false;
+        }
+        match pointer {
+            Pointer::Moved(at) => self.move_agents_panel_drag(at, window, cx),
+            Pointer::Released(at) => {
+                self.move_agents_panel_drag(at, window, cx);
+                self.finish_agents_panel_drag(cx);
+            }
+            Pointer::Lost => self.finish_agents_panel_drag(cx),
+        }
+        true
+    }
 }
 
 pub(crate) fn floating(
