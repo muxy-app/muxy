@@ -1,4 +1,4 @@
-use super::{Category, SettingsView, appearance, keyboard, server, terminal};
+use super::{Category, SettingsView, fields, keyboard, server};
 use gpui::{
     AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ListAlignment, ListState,
     ParentElement, Pixels, Styled, Window, div, px,
@@ -63,9 +63,9 @@ impl Results {
                 .into_iter()
                 .map(|category| (category, cx.focus_handle()))
                 .collect(),
-            row_focus: super::catalog::SETTINGS
+            row_focus: fields::FIELDS
                 .iter()
-                .map(|setting| setting.id)
+                .map(|field| field.setting.id)
                 .chain(muxy_core::shortcuts::ALL.iter().map(|shortcut| shortcut.id))
                 .map(|id| (id.to_owned(), cx.focus_handle()))
                 .collect(),
@@ -150,19 +150,14 @@ impl SettingsView {
             {
                 self.results.state.scroll_to_reveal_item(*item);
             }
-            focus.focus(window);
+            focus.focus(window, cx);
         } else {
             muxy_ui::form::advance_focus_within(&self.focus, backwards, window, cx);
         }
         cx.notify();
     }
 
-    pub(super) fn refresh_results(
-        &mut self,
-        overdraw: Pixels,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn refresh_results(&mut self, overdraw: Pixels, cx: &mut Context<Self>) {
         if !self.results.dirty && self.results.overdraw == overdraw {
             return;
         }
@@ -203,7 +198,7 @@ impl SettingsView {
                     items.push(Item::CommandsHeading);
                     items.extend(commands.into_iter().map(Item::CustomCommand));
                 }
-            } else if !self.section_rows(category, window, cx).is_empty() {
+            } else if self.has_rows(category, cx) {
                 items.push(Item::Section(category));
             }
         }
@@ -308,20 +303,36 @@ impl SettingsView {
         }
     }
 
-    fn section_rows(
-        &self,
-        category: Category,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    fn has_rows(&self, category: Category, cx: &mut Context<Self>) -> bool {
         match category {
-            Category::General | Category::Appearance => appearance::rows(self, category, cx),
+            Category::General
+            | Category::Ai
+            | Category::Appearance
+            | Category::Terminal
+            | Category::Backup
+            | Category::QuickTerminal
+            | Category::Browser
+            | Category::Composer => fields::matching(self, category).next().is_some(),
+            Category::LocalServer => {
+                fields::matching(self, category).next().is_some()
+                    || server::update_note(self).is_some()
+                    || server::status_note(self).is_some()
+            }
+            _ => !self.section_rows(category, cx).is_empty(),
+        }
+    }
+
+    fn section_rows(&self, category: Category, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        match category {
+            Category::General | Category::Ai | Category::Appearance | Category::Terminal => {
+                fields::matching(self, category)
+                    .map(|field| field.row(self, cx))
+                    .collect()
+            }
             Category::Composer => super::composer::rows(self, cx),
             Category::Browser => super::browser::rows(self, cx),
-            Category::Ai => super::ai::rows(self, cx),
             Category::Backup => super::backup::rows(self, cx),
             Category::About => super::about::rows(self, cx),
-            Category::Terminal => terminal::rows(self, window, cx),
             Category::Keyboard | Category::Commands => Vec::new(),
             Category::Extensions => {
                 if self.matches(
@@ -423,12 +434,7 @@ impl SettingsView {
         .into_any_element()
     }
 
-    pub(super) fn result(
-        &mut self,
-        index: usize,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn result(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         match self.results.items[index] {
             Item::Section(category) => div()
                 .w_full()
@@ -436,7 +442,7 @@ impl SettingsView {
                 .track_focus(&self.results.focus[&category])
                 .debug_selector(move || format!("settings-section-{}", category.label()))
                 .child(self.section_heading(category, index == 0))
-                .children(self.section_rows(category, window, cx))
+                .children(self.section_rows(category, cx))
                 .into_any_element(),
             Item::CommandsHeading => div()
                 .w_full()

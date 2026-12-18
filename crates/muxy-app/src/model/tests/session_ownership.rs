@@ -22,8 +22,7 @@ fn session_availability_coalesces_refreshes_and_retries_changes_during_a_fetch(
     let state = state_with_project();
     let project = project_id(&state);
     let (boot, requests) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.refresh_existing_sessions(cx);

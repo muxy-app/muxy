@@ -116,16 +116,16 @@ impl Command {
                     bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
                 })
             })?;
-        Some(crate::views::command_palette::chord_label(chord))
+        Some(crate::views::command_palette::chord_label(chord.as_str()))
     }
 }
 
 pub(crate) fn application_handles(chord: &KeyChord, cx: &App) -> bool {
-    let Ok(key) = gpui::Keystroke::parse(chord.as_str()) else {
+    let Ok(key) = gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS) else {
         return true;
     };
     let mut contexts = [
-        gpui::KeyContext::new_with_defaults(),
+        gpui::KeyContext::new_with_defaults(cx.platform_info().os),
         gpui::KeyContext::default(),
         gpui::KeyContext::default(),
     ];

@@ -1,7 +1,4 @@
-use crate::quick_terminal::panel::{
-    AccessibilityPreferences, PanelGeometryRequest, QuickTerminalConfiguration,
-    resolve_panel_geometry,
-};
+use crate::quick_terminal::panel::{AccessibilityPreferences, QuickTerminalConfiguration};
 use crate::quick_terminal::platform::SystemMutation;
 use crate::quick_terminal::shortcut_service::{
     ShortcutBackend, ShortcutBackendFactory, ShortcutState,
@@ -11,7 +8,9 @@ use crate::tr;
 use block2::RcBlock;
 use gpui::{Window, px, size};
 use muxy_core::quick_terminal::QuickTerminalShortcut;
-use muxy_core::quick_terminal::geometry::{Point, Rect};
+use muxy_core::quick_terminal::geometry::{
+    Point, Rect, collapsed_rect, cutout_rect, panel_frame, preferred_screen_index,
+};
 use muxy_core::quick_terminal::keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
@@ -233,15 +232,6 @@ fn special_key_name(virtual_key_code: u16) -> Option<&'static str> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct PanelTelemetry {
-    pub screen_index: usize,
-    pub screen_name: String,
-    pub frame: Rect,
-    pub collapsed_cutout: Option<Rect>,
-    pub active_space_intent: bool,
-}
-
 #[derive(Debug)]
 struct FocusSnapshot {
     window: Option<Retained<NSWindow>>,
@@ -256,7 +246,6 @@ pub struct PanelAdapter {
     target_frame: Option<NSRect>,
     collapsed_mask_frame: Option<NSRect>,
     collapsed_mask_radius: f64,
-    telemetry: Option<PanelTelemetry>,
     focus_snapshot: Option<FocusSnapshot>,
 }
 
@@ -313,13 +302,11 @@ impl PanelAdapter {
             target_frame: None,
             collapsed_mask_frame: None,
             collapsed_mask_radius: 14.0,
-            telemetry: None,
             focus_snapshot: None,
         })
     }
 
     #[allow(
-        clippy::too_many_lines,
         clippy::cast_possible_truncation,
         reason = "Native screen coordinates convert to GPUI pixels after screen clamping"
     )]
@@ -327,17 +314,13 @@ impl PanelAdapter {
         &mut self,
         configuration: QuickTerminalConfiguration,
         window: &mut Window,
-    ) -> Result<PanelTelemetry, String> {
+    ) -> Result<(), String> {
         let mtm = MainThreadMarker::new()
             .ok_or_else(|| "Quick Terminal geometry requires the main thread".to_owned())?;
         let screens = NSScreen::screens(mtm);
         let frames = screens
             .iter()
             .map(|screen| rect_from_ns(screen.frame()))
-            .collect::<Vec<_>>();
-        let visible_frames = screens
-            .iter()
-            .map(|screen| rect_from_ns(screen.visibleFrame()))
             .collect::<Vec<_>>();
         let application = NSApplication::sharedApplication(mtm);
         let key_window = application
@@ -351,7 +334,7 @@ impl PanelAdapter {
         let main_screen =
             NSScreen::mainScreen(mtm).and_then(|screen| screen_index(&screens, &screen));
         let mouse = NSEvent::mouseLocation();
-        let selected_index = muxy_core::quick_terminal::geometry::preferred_screen_index(
+        let selected_index = preferred_screen_index(
             Point {
                 x: mouse.x,
                 y: mouse.y,
@@ -366,24 +349,25 @@ impl PanelAdapter {
             return Err(tr!("selected Quick Terminal display disappeared").to_string());
         }
         let selected = screens.objectAtIndex(selected_index);
-        let insets = selected.safeAreaInsets();
-        let left = selected.auxiliaryTopLeftArea().size.width;
-        let right = selected.auxiliaryTopRightArea().size.width;
-        let (_, frame, collapsed_cutout) = resolve_panel_geometry(PanelGeometryRequest {
-            mouse: Point {
-                x: mouse.x,
-                y: mouse.y,
-            },
-            screens: &frames,
-            visible_frames: &visible_frames,
-            key_window: Some(selected_index),
-            main_window: None,
-            main_screen: None,
-            preferred_size: configuration.preferred_size(),
-            safe_area_top: insets.top,
-            auxiliary_widths: (insets.top > 0.0).then_some((left, right)),
-        })
-        .ok_or_else(|| "failed to resolve Quick Terminal geometry".to_owned())?;
+        let screen = frames[selected_index];
+        let frame = panel_frame(
+            screen,
+            rect_from_ns(selected.visibleFrame()),
+            configuration.preferred_size(),
+        );
+        let panel_top = frame.origin.y + frame.size.height;
+        let screen_top = screen.origin.y + screen.size.height;
+        let collapsed_cutout = if (panel_top - screen_top).abs() < f64::EPSILON {
+            cutout_rect(
+                screen,
+                selected.safeAreaInsets().top,
+                Some(selected.auxiliaryTopLeftArea().size.width),
+                Some(selected.auxiliaryTopRightArea().size.width),
+            )
+            .map(|cutout| collapsed_rect(cutout, frame))
+        } else {
+            None
+        };
         let (collapsed, collapsed_radius) = collapsed_cutout.map_or_else(
             || {
                 let width = frame.size.width.min(180.0);
@@ -420,15 +404,7 @@ impl PanelAdapter {
                 std::time::Duration::ZERO,
             );
         }
-        let telemetry = PanelTelemetry {
-            screen_index: selected_index,
-            screen_name: selected.localizedName().to_string(),
-            frame,
-            collapsed_cutout,
-            active_space_intent: true,
-        };
-        self.telemetry = Some(telemetry.clone());
-        Ok(telemetry)
+        Ok(())
     }
 
     pub fn sync_bounds(&self, revealed: bool) {
@@ -516,25 +492,9 @@ impl PanelAdapter {
             .setCollectionBehavior(collection_behavior(pinned));
     }
 
-    pub fn telemetry(&self) -> Option<&PanelTelemetry> {
-        self.telemetry.as_ref()
-    }
-
-    pub fn is_key(&self) -> bool {
-        self.window.isKeyWindow()
-    }
-
     #[allow(clippy::unused_self, reason = "Shared panel backend interface")]
     pub fn is_active(&self, active: bool) -> bool {
         active
-    }
-
-    pub fn native_frame(&self) -> Rect {
-        rect_from_ns(self.window.frame())
-    }
-
-    pub fn is_visible(&self) -> bool {
-        self.window.isVisible()
     }
 }
 

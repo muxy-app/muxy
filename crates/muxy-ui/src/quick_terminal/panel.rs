@@ -1,11 +1,7 @@
 use gpui::WindowBackgroundAppearance;
-use muxy_core::quick_terminal::geometry::{
-    Rect, Size, collapsed_rect, cutout_rect, panel_frame, preferred_screen_index,
-};
+use muxy_core::quick_terminal::geometry::Size;
 use muxy_core::quick_terminal::limits;
-use muxy_core::quick_terminal::presentation::{
-    PresentationState, PresentationTransition, should_capture_focus, should_restore_focus,
-};
+use muxy_core::quick_terminal::presentation::{should_capture_focus, should_restore_focus};
 use std::time::Duration;
 
 pub const SHOW_DURATION: Duration = Duration::from_millis(340);
@@ -80,8 +76,6 @@ impl QuickTerminalConfiguration {
 pub struct EffectiveAppearance {
     pub background: WindowBackgroundAppearance,
     pub tint_alpha_percent: u8,
-    pub effective_transparency: i64,
-    pub effective_blur: i64,
 }
 
 pub fn effective_appearance(
@@ -106,8 +100,6 @@ pub fn effective_appearance(
     EffectiveAppearance {
         background,
         tint_alpha_percent: u8::try_from(100 - effective_transparency).unwrap_or(100),
-        effective_transparency,
-        effective_blur,
     }
 }
 
@@ -119,63 +111,6 @@ pub fn transition_duration(shows_panel: bool, reduce_motion: bool) -> Duration {
     } else {
         HIDE_DURATION
     }
-}
-
-#[derive(Debug, Default)]
-pub struct PanelPresentation {
-    state: PresentationState,
-}
-
-impl PanelPresentation {
-    pub fn request(&mut self, visible: bool) -> Option<PresentationTransition> {
-        self.state.request_visibility(visible)
-    }
-
-    pub fn complete(&mut self, transition: PresentationTransition) -> bool {
-        self.state.complete(transition)
-    }
-
-    pub fn target_is_visible(&self) -> bool {
-        self.state.target_is_visible
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct PanelGeometryRequest<'a> {
-    pub mouse: muxy_core::quick_terminal::geometry::Point,
-    pub screens: &'a [Rect],
-    pub visible_frames: &'a [Rect],
-    pub key_window: Option<usize>,
-    pub main_window: Option<usize>,
-    pub main_screen: Option<usize>,
-    pub preferred_size: Size,
-    pub safe_area_top: f64,
-    pub auxiliary_widths: Option<(f64, f64)>,
-}
-
-pub fn resolve_panel_geometry(
-    request: PanelGeometryRequest<'_>,
-) -> Option<(usize, Rect, Option<Rect>)> {
-    let index = preferred_screen_index(
-        request.mouse,
-        request.screens,
-        request.key_window,
-        request.main_window,
-        request.main_screen,
-    )?;
-    let screen = *request.screens.get(index)?;
-    let visible = *request.visible_frames.get(index)?;
-    let frame = panel_frame(screen, visible, request.preferred_size);
-    let panel_top = frame.origin.y + frame.size.height;
-    let screen_top = screen.origin.y + screen.size.height;
-    let collapsed = ((panel_top - screen_top).abs() < f64::EPSILON)
-        .then_some(request.auxiliary_widths)
-        .flatten()
-        .and_then(|(left, right)| {
-            cutout_rect(screen, request.safe_area_top, Some(left), Some(right))
-        })
-        .map(|cutout| collapsed_rect(cutout, frame));
-    Some((index, frame, collapsed))
 }
 
 pub fn capture_focus(has_snapshot: bool, panel_is_key: bool) -> bool {

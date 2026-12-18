@@ -16,10 +16,7 @@ fn three_projects() -> (AppState, [ProjectId; 3], TabId) {
 fn open(state: AppState, cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.appearance.sidebar_expanded = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    cx.run_until_parked();
-    (view, cx)
+    launch(boot, cx)
 }
 
 fn row(cx: &mut VisualTestContext, selector: String) -> Option<gpui::Bounds<gpui::Pixels>> {

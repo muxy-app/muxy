@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import slow_test_guard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+DESKTOP_PACKAGES = {"muxy-app", "muxy-ui", "muxy-desktop-core"}
 
 
 def packages(metadata):
@@ -29,7 +30,7 @@ def packages(metadata):
         package = by_name[name]
         for dependency in package["dependencies"]:
             dep = dependency["name"]
-            if dep in {"muxy-app", "muxy-ui"} or dep.startswith("gpui"):
+            if dep in DESKTOP_PACKAGES or dep.startswith("gpui"):
                 raise ValueError(f"{name} brings desktop dependency {dep} into the headless graph")
             if dep in by_name:
                 pending.append(dep)
@@ -52,6 +53,7 @@ def main():
     if args.packages:
         print("\n".join(selected))
         return
+    run(sys.executable, "scripts/check-desktop-core-deps.py")
     host = subprocess.check_output(["rustc", "-vV"], text=True)
     expected_arch = {"x86_64-unknown-linux-gnu": "x86_64", "aarch64-unknown-linux-gnu": "aarch64"}.get(args.target)
     if platform.system() != "Linux" or platform.machine() != expected_arch or f"host: {args.target}\n" not in host:

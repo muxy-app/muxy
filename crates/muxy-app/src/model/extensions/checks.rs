@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use gpui::{Context, Task};
 use muxy_app_core::extensions::Registry;
+use muxy_ui::task::{every, then};
 
 use super::AppModel;
 use crate::extensions::{io, marketplace};
@@ -10,7 +11,7 @@ use crate::extensions::{io, marketplace};
 #[cfg(test)]
 type Resolve = fn(&[String]) -> Result<BTreeMap<String, String>, String>;
 
-pub(crate) const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+pub(crate) const UPDATE_CHECK_INTERVAL: Duration = Duration::from_hours(6);
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) enum UpdateCheck {
@@ -70,14 +71,11 @@ impl AppModel {
 
     pub(super) fn start_extension_update_checks(&mut self, cx: &mut Context<Self>) {
         self.check_extension_updates(cx);
-        self.extensions.checks.schedule = Some(cx.spawn(async move |model, cx| {
-            loop {
-                cx.background_executor().timer(UPDATE_CHECK_INTERVAL).await;
-                if model.update(cx, Self::check_extension_updates).is_err() {
-                    break;
-                }
-            }
-        }));
+        self.extensions.checks.schedule = Some(every(
+            cx,
+            UPDATE_CHECK_INTERVAL,
+            Self::check_extension_updates,
+        ));
     }
 
     pub(crate) fn check_extension_updates(&mut self, cx: &mut Context<Self>) {
@@ -119,14 +117,17 @@ impl AppModel {
             return;
         }
         self.extensions.checks.status = UpdateCheck::Checking;
-        self.extensions.checks.task = Some(cx.spawn(async move |model, cx| {
-            let result = io::network(move || {
-                let mut versions = resolve(&names)?;
-                versions.retain(|name, _| names.binary_search(name).is_ok());
-                Ok(versions)
-            })
-            .await;
-            let _ = model.update(cx, |model, cx| {
+        self.extensions.checks.task = Some(then(
+            cx,
+            async move {
+                io::network(move || {
+                    let mut versions = resolve(&names)?;
+                    versions.retain(|name, _| names.binary_search(name).is_ok());
+                    Ok(versions)
+                })
+                .await
+            },
+            move |model, result, cx| {
                 let extensions = &mut model.extensions;
                 extensions.checks.task = None;
                 match result {
@@ -144,8 +145,8 @@ impl AppModel {
                     }
                 }
                 cx.notify();
-            });
-        }));
+            },
+        ));
         cx.notify();
     }
 }

@@ -6,7 +6,7 @@ use gpui::{
 };
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
-use muxy_ui::components::{IconButton, IconGlyph};
+use muxy_ui::components::{IconButton, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
@@ -16,6 +16,7 @@ use muxy_ui::tr;
 
 use super::remote_servers::{dot, status_color, status_label};
 use super::server_menu::{Action, Servers, connect_choice};
+use super::sidebar::client_button;
 use crate::model::{AppModel, RemoteServer, ServerStatus};
 
 pub(crate) struct ServersPage {
@@ -91,8 +92,7 @@ impl AppModel {
                 .client_access()
                 .state
                 .as_ref()
-                .map(|state| state.settings.port.to_string())
-                .unwrap_or_default();
+                .map_or_default(|state| state.settings.port.to_string());
             let input = cx.new(|cx| {
                 TextInput::new(style, cx)
                     .with_accessible_label(tr_key!("Port"))
@@ -160,8 +160,7 @@ impl AppModel {
     fn servers_query(&self, cx: &gpui::App) -> String {
         self.servers_page
             .search_input()
-            .map(|input| input.read(cx).text().to_owned())
-            .unwrap_or_default()
+            .map_or_default(|input| input.read(cx).text().to_owned())
     }
 
     fn shown_server_ids(&self, cx: &gpui::App) -> Vec<ServerId> {
@@ -309,9 +308,7 @@ fn badge(server: &RemoteServer, model: &AppModel) -> gpui::Div {
 }
 
 pub(super) fn card(model: &AppModel) -> gpui::Div {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .min_w(px(0.0))
         .rounded(model.servers_page.metrics.radius_lg())
         .bg(model.theme.surface)
@@ -321,10 +318,8 @@ pub(super) fn card(model: &AppModel) -> gpui::Div {
 
 fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     let m = model.servers_page.metrics;
-    div()
-        .flex()
+    h_flex()
         .flex_wrap()
-        .items_center()
         .gap(m.spacing4())
         .pt(m.spacing4())
         .children(model.servers_page.search_input().map(|input| {
@@ -368,9 +363,7 @@ fn sections(
 ) -> AnyElement {
     let m = model.servers_page.metrics;
     let count: usize = shown.iter().map(|(_, members)| members.len()).sum();
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(m.spacing6())
         .pb(m.spacing7())
         .child(toolbar(model, cx))
@@ -410,11 +403,9 @@ fn select_bar(
         )
         .debug_selector(move || id.into())
     };
-    div()
+    h_flex()
         .debug_selector(|| "servers-selection".into())
-        .flex()
         .flex_wrap()
-        .items_center()
         .gap(m.spacing3())
         .min_h(m.control_medium() + m.spacing3() * 2.0 + px(2.0))
         .px(m.spacing6())
@@ -551,9 +542,7 @@ fn group_section(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>
         .iter()
         .enumerate()
         .map(|(index, server)| row(server, index == 0, selected(server), model, cx));
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(model.servers_page.metrics.spacing4())
         .child(heading(section, model, cx))
         .child(card(model).overflow_hidden().children(rows))
@@ -580,15 +569,12 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
     } else {
         tr!("Connect %@", &title)
     };
-    let owner = cx.weak_entity();
-    div()
+    h_flex()
         .id(SharedString::from(format!("servers-group-{key}")))
         .debug_selector({
             let key = key.clone();
             move || format!("servers-group-{key}")
         })
-        .flex()
-        .items_center()
         .gap(m.spacing4())
         .on_mouse_down(
             MouseButton::Right,
@@ -615,21 +601,18 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
                 .text_color(theme.fg_muted)
                 .child(section.members.len().to_string()),
         )
-        .child(accessibility::hidden_button(
+        .child(client_button(
             format!("servers-group-actions-{key}"),
             tr!("Actions for %@", &title),
-            move |position, window, cx| {
-                let _ = owner.update(cx, |model, cx| {
-                    model.open_group_menu(hidden_name.as_deref(), position, window, cx);
-                });
+            cx,
+            move |model, position, window, cx| {
+                model.open_group_menu(hidden_name.as_deref(), position, window, cx);
             },
         ))
         .child(div().flex_1())
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .gap(m.spacing2())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(controls::button(
@@ -669,7 +652,6 @@ fn row(
     let theme = &model.theme;
     let id = server.entry.id;
     let group = SharedString::from(format!("servers-row-{id}"));
-    let owner = cx.weak_entity();
     div()
         .id(group.clone())
         .role(Role::Group)
@@ -695,11 +677,9 @@ fn row(
             }),
         )
         .child(
-            div()
+            h_flex()
                 .flex_none()
                 .h(m.control_small())
-                .flex()
-                .items_center()
                 .gap(m.spacing5())
                 .child(controls::checkbox(
                     style(model),
@@ -715,13 +695,12 @@ fn row(
         )
         .child(row_text(server, model))
         .child(row_actions(id, &server.entry.name, group, model, cx))
-        .child(accessibility::hidden_button(
+        .child(client_button(
             format!("servers-actions-{id}"),
             tr!("Actions for %@", server.entry.name.as_str()),
-            move |position, window, cx| {
-                let _ = owner.update(cx, |model, cx| {
-                    model.open_server_menu(id, true, position, window, cx);
-                });
+            cx,
+            move |model, position, window, cx| {
+                model.open_server_menu(id, true, position, window, cx);
             },
         ))
         .into_any_element()
@@ -731,18 +710,14 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
     let m = model.servers_page.metrics;
     let theme = &model.theme;
     let error = super::remote_servers::install_error(server);
-    let note = super::remote_servers::update_note(server);
-    div()
+    let note = super::remote_servers::install_note(server, model);
+    v_flex()
         .flex_1()
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(m.spacing1())
         .child(
-            div()
+            h_flex()
                 .h(m.control_small())
-                .flex()
-                .items_center()
                 .gap(m.spacing4())
                 .child(
                     div()
@@ -775,10 +750,10 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
             )
             .child(error)
         }))
-        .children(note.map(|note| {
+        .children(note.map(|(note, color)| {
             div()
                 .text_size(m.font_footnote())
-                .text_color(theme.warning)
+                .text_color(color)
                 .line_clamp(2)
                 .child(accessibility::label(
                     SharedString::from(format!("servers-row-update-{}", server.entry.id)),
@@ -795,11 +770,9 @@ fn row_actions(
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
-    div()
+    h_flex()
         .debug_selector(move || format!("servers-row-actions-{id}"))
-        .flex()
         .flex_none()
-        .items_center()
         .gap(model.servers_page.metrics.spacing1())
         .opacity(0.0)
         .group_hover(group, |style| style.opacity(1.0))

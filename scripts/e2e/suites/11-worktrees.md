@@ -251,6 +251,7 @@ The app checks folders when its window becomes active, so this restarts it.
 3. **Shot** `t11-15-missing`. Check: "Project folder is missing".
 4. If the `gamma` row shows `>`, click it: `$E click-element $VM 'Expand Worktrees'`.
    Open the `wt-dir` row's menu: `$E click-element $VM wt-dir --right`.
+   On Windows append `--role item` to distinguish the row from the window title.
    If it fails with "has no place on screen" (Wayland can't place the dimmed row of a
    missing folder), take **Shot** `t11-15-row`, find the dimmed `wt-dir` row, and
    right-click the middle of its name by pixels instead: `$E right-click $VM <x> <y>`.

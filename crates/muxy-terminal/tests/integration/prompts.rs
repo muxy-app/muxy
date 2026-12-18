@@ -28,13 +28,13 @@ fn prompt_rows_survive_history_reads_compression_and_screen_switches() -> TestRe
     );
     assert_eq!(terminal.screen()?, screen);
     assert_eq!(terminal.screen_prompts()?, prompts);
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     terminal.feed(b"\x1b[?1049h");
-    assert!(terminal.screen_prompts()?.is_empty());
+    assert_eq!(terminal.screen_prompts()?, Vec::<u16>::new());
     terminal.feed(b"\x1b[?1049l");
     assert_eq!(terminal.screen_prompts()?, prompts);
     terminal.feed(b"\x1b[2J\x1b[H");
-    assert!(terminal.screen_prompts()?.is_empty());
+    assert_eq!(terminal.screen_prompts()?, Vec::<u16>::new());
     Ok(())
 }
 

@@ -20,7 +20,7 @@ fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut Tes
             .expect("session");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     for answer in ["Cancel", "Close"] {
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
@@ -57,7 +57,7 @@ fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut Tes
 fn tab_edits_and_bulk_close_roll_back_on_save_failure(cx: &mut TestAppContext) {
     let (state, ids) = fixture();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let previous = model.state.clone();
         let path = model.path.clone();

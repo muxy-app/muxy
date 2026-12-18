@@ -1,7 +1,7 @@
 use muxy_core::shortcuts::ShortcutId;
 
 use crate::accessibility::OnPress;
-use crate::components::{IconGlyph, SymbolGlyph};
+use crate::components::{IconGlyph, SymbolGlyph, h_flex, v_flex};
 use crate::controls::{self, Style};
 use crate::icon::Icon;
 use crate::popover;
@@ -45,12 +45,6 @@ pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     registry.register(ShortcutId::PopoverDismiss, &Dismiss);
     registry.register(ShortcutId::PopoverNextTab, &NextTab);
     registry.register(ShortcutId::PopoverPreviousTab, &PreviousTab);
-}
-
-pub fn key_bindings() -> Vec<gpui::KeyBinding> {
-    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults);
-    register_shortcuts(&mut registry);
-    registry.into_bindings()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -485,7 +479,7 @@ pub struct PickerState {
 impl PickerState {
     pub fn new(tabs: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         let tabs = tabs.into_iter().map(Into::into).collect::<Vec<_>>();
-        assert!(!tabs.is_empty());
+        assert!(!tabs.is_empty(), "a picker needs at least one tab");
         let active_tab = tabs[0].clone();
         let tab_states = tabs
             .iter()
@@ -820,6 +814,11 @@ impl Picker {
         self.state.items()
     }
 
+    #[cfg(feature = "test-support")]
+    pub fn status(&self) -> &PickerStatus {
+        self.state.status()
+    }
+
     pub fn selected_row_id(&self) -> Option<&str> {
         self.state.selected_row_id()
     }
@@ -1139,7 +1138,7 @@ impl Picker {
                         highlighted || row.selected,
                     )
                 } else {
-                    div()
+                    h_flex()
                         .id(element_id)
                         .pl(row_inset)
                         .pr(row_inset)
@@ -1147,8 +1146,6 @@ impl Picker {
                             self.config.presentation != PickerPresentation::Modal,
                             |element| element.rounded(self.metrics.scaled(layout.row_radius)),
                         )
-                        .flex()
-                        .items_center()
                         .gap(self.metrics.scaled(layout.item_gap))
                         .text_color(if row.disabled {
                             self.theme.fg_dim
@@ -1241,11 +1238,9 @@ impl Picker {
                     content = content.child(div().w(self.metrics.icon_sm()));
                 }
                 content = content.child(
-                    div()
+                    h_flex()
                         .min_w(px(0.0))
                         .flex_1()
-                        .flex()
-                        .items_center()
                         .gap(self.metrics.spacing4())
                         .child(
                             div()
@@ -1357,14 +1352,12 @@ impl Picker {
                 }
                 let mut hidden_actions = Vec::new();
                 if !row.actions.is_empty() {
-                    let mut actions = div()
+                    let mut actions = h_flex()
                         .absolute()
                         .top_0()
                         .right(row_inset)
                         .h_full()
                         .pl(self.metrics.spacing2())
-                        .flex()
-                        .items_center()
                         .gap(self.metrics.spacing1())
                         .bg(if self.config.presentation == PickerPresentation::Popover {
                             self.theme.bg.blend(self.theme.hover)
@@ -1401,7 +1394,7 @@ impl Picker {
                         };
                         let icon_only = action.icon.is_some();
                         actions = actions.child(
-                            div()
+                            h_flex()
                                 .id(SharedString::from(format!(
                                     "picker-action-{}-{}",
                                     row_id, action.id
@@ -1421,8 +1414,6 @@ impl Picker {
                                     )
                                 })
                                 .when(!icon_only, |element| element.px(action_padding))
-                                .flex()
-                                .items_center()
                                 .justify_center()
                                 .rounded(self.metrics.radius_sm())
                                 .when(disabled, |element| element.opacity(0.4))
@@ -1472,11 +1463,9 @@ impl Picker {
             return div().into_any_element();
         }
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
-        let mut strip = div()
+        let mut strip = h_flex()
             .id("picker-tabs")
             .role(Role::TabList)
-            .flex()
-            .items_center()
             .border_1()
             .border_color(self.theme.border)
             .rounded(self.metrics.scaled(layout.row_radius))
@@ -1485,7 +1474,7 @@ impl Picker {
             let selected = tab.id.as_ref() == self.state.active_tab();
             let id = tab.id.clone();
             strip = strip.child(
-                div()
+                h_flex()
                     .id(SharedString::from(format!("picker-tab-{}", tab.id)))
                     .role(Role::Tab)
                     .accessibility_id(format!("picker-tab-{}", tab.id))
@@ -1493,8 +1482,6 @@ impl Picker {
                     .aria_selected(selected)
                     .px(self.metrics.spacing5())
                     .h(self.metrics.scaled(layout.tab_height))
-                    .flex()
-                    .items_center()
                     .cursor_pointer()
                     .text_size(self.metrics.font_body())
                     .font_weight(if selected {
@@ -1522,9 +1509,7 @@ impl Picker {
 
     fn render_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let strip = self.render_tab_strip(cx);
-        div()
-            .flex()
-            .items_center()
+        h_flex()
             .px(self.metrics.spacing5())
             .pt(self.metrics.spacing4())
             .pb(self.metrics.spacing2())
@@ -1536,10 +1521,8 @@ impl Picker {
         if self.config.presentation == PickerPresentation::Popover {
             popover::header(&self.theme, self.metrics)
         } else {
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .px(self.metrics.spacing4())
                 .gap(self.metrics.spacing3())
                 .border_b_1()
@@ -1554,13 +1537,11 @@ impl Picker {
         let footer = if self.config.presentation == PickerPresentation::Popover {
             popover::footer(&self.theme, self.metrics)
         } else {
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .justify_end()
                 .p(self.metrics.spacing3())
-                .gap(self.metrics.spacing2())
+                .gap(self.metrics.spacing3())
                 .border_t_1()
                 .border_color(self.theme.border)
         };
@@ -1569,7 +1550,11 @@ impl Picker {
                 .debug_selector(|| "picker-footer".into())
                 .when(
                     self.config.footer_style == PickerFooterStyle::Compact,
-                    |footer| footer.p(self.metrics.spacing2()),
+                    |footer| {
+                        footer
+                            .p(self.metrics.spacing2())
+                            .gap(self.metrics.spacing2())
+                    },
                 )
                 .children(
                     self.config
@@ -1647,10 +1632,8 @@ impl Picker {
     fn render_footer_label(&self, action: &PickerAction, shortcut: &SharedString) -> AnyElement {
         let label_id = format!("picker-footer-label-{}", action.id);
         let shortcut_id = format!("picker-footer-shortcut-{}", action.id);
-        div()
-            .flex()
+        h_flex()
             .min_w(px(0.0))
-            .items_center()
             .gap(self.metrics.spacing2())
             .child(
                 div()
@@ -1817,7 +1800,7 @@ impl Render for Picker {
         if !self.focused {
             self.focused = true;
             let input = self.input.focus_handle(cx);
-            window.defer(cx, move |window, _| window.focus(&input));
+            window.defer(cx, move |window, cx| window.focus(&input, cx));
         }
         let viewport = window.viewport_size();
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
@@ -1895,7 +1878,7 @@ impl Render for Picker {
                 )
                 .when(self.can_navigate_back, |element| {
                     element.child(
-                        div()
+                        h_flex()
                             .id("picker-back")
                             .debug_selector(|| "picker-back".into())
                             .role(Role::Button)
@@ -1903,8 +1886,6 @@ impl Render for Picker {
                             .aria_label(tr!("Back"))
                             .size(self.metrics.control_small())
                             .flex_none()
-                            .flex()
-                            .items_center()
                             .justify_center()
                             .rounded(self.metrics.radius_sm())
                             .cursor_pointer()
@@ -1922,7 +1903,7 @@ impl Render for Picker {
                 .child(
                     div()
                         .min_w(px(0.0))
-                        .flex_grow()
+                        .flex_grow(1.)
                         .when(has_inline_tabs, |element| {
                             element.pr(self.metrics.spacing5())
                         })
@@ -1950,15 +1931,13 @@ impl Render for Picker {
             }),
         )
         .w_full()
-        .flex_grow()
+        .flex_grow(1.)
         .min_h(px(0.0))
         .py(self.metrics.scaled(layout.list_vertical_inset));
-        let list = div()
+        let list = v_flex()
             .relative()
             .min_h(px(0.0))
-            .flex_grow()
-            .flex()
-            .flex_col()
+            .flex_grow(1.)
             .child(list)
             .when_some(self.render_scrollbar(cx), |element, scrollbar| {
                 element.child(scrollbar)
@@ -1981,13 +1960,11 @@ impl Render for Picker {
             panel = panel.child(footer);
         }
         match self.config.presentation {
-            PickerPresentation::Modal => div()
+            PickerPresentation::Modal => v_flex()
                 .absolute()
                 .top_0()
                 .left_0()
                 .size_full()
-                .flex()
-                .flex_col()
                 .items_center()
                 .when(geometry.backdrop, |element| element.bg(self.theme.backdrop))
                 .pt(px(geometry.top))
@@ -1999,10 +1976,8 @@ impl Render for Picker {
 }
 
 fn status_message(message: impl Into<SharedString>, color: Hsla, metrics: Metrics) -> AnyElement {
-    div()
-        .flex_grow()
-        .flex()
-        .items_center()
+    h_flex()
+        .flex_grow(1.)
         .justify_center()
         .text_size(metrics.font_body())
         .text_color(color)
@@ -2081,10 +2056,7 @@ mod gpui_regression_tests {
         presentation: PickerPresentation,
         completion_on_tab: bool,
     ) -> (Entity<Host>, &mut VisualTestContext) {
-        cx.update(|cx| {
-            cx.bind_keys(text_input::key_bindings());
-            cx.bind_keys(key_bindings());
-        });
+        cx.update(crate::bind_test_keys);
         let (host, cx) = cx.add_window_view(|_, cx| {
             let popover = cx.new(|cx| {
                 Picker::new(
@@ -2120,7 +2092,7 @@ mod gpui_regression_tests {
             }
         });
         let popover = host.read_with(cx, |host, _| host.popover.clone());
-        cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx)));
+        cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx), cx));
         cx.run_until_parked();
         (host, cx)
     }
@@ -2129,7 +2101,7 @@ mod gpui_regression_tests {
     fn the_search_field_can_take_the_keyboard_back(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);
         let popover = host.read_with(cx, |host, _| host.popover.clone());
-        cx.update(|window, _| window.blur());
+        cx.update(Window::blur);
         cx.run_until_parked();
         popover.update(cx, Picker::focus_query);
         cx.run_until_parked();
@@ -2269,7 +2241,7 @@ mod gpui_regression_tests {
             } else {
                 "down up enter alt-enter ctrl-shift-enter tab shift-tab"
             });
-            assert!(host.read_with(cx, |host, _| host.events.clone()).is_empty());
+            assert_eq!(host.read_with(cx, |host, _| host.events.clone()), []);
         }
         popover.update(cx, |popover, cx| {
             popover.set_status(PickerStatus::Empty("No results".into()), cx);

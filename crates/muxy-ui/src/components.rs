@@ -10,13 +10,20 @@ use crate::accessibility::OnPress;
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use gpui::{
-    App, AppContext, ClickEvent, Context, ElementId, FocusHandle, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    App, AppContext, ClickEvent, Context, ElementId, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 
+pub fn h_flex() -> gpui::Div {
+    div().flex().items_center()
+}
+
+pub fn v_flex() -> gpui::Div {
+    div().flex().flex_col()
+}
+
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
-type KeyHandler = Box<dyn Fn(&mut Window, &mut App) + 'static>;
 
 pub trait ButtonInteraction: Sized {
     #[must_use]
@@ -118,10 +125,8 @@ pub struct IconButton {
     hover_color: Hsla,
     tooltip: Option<Tooltip>,
     shortcut: Option<SharedString>,
-    focus_handle: Option<FocusHandle>,
     selected: Option<(bool, Hsla, Pixels)>,
     on_click: Option<ClickHandler>,
-    on_key: Option<KeyHandler>,
 }
 
 impl IconButton {
@@ -147,10 +152,8 @@ impl IconButton {
             hover_color,
             tooltip: None,
             shortcut: None,
-            focus_handle: None,
             selected: None,
             on_click: None,
-            on_key: None,
         }
     }
 
@@ -179,11 +182,6 @@ impl IconButton {
         self
     }
 
-    pub fn focus_handle(mut self, focus_handle: FocusHandle) -> Self {
-        self.focus_handle = Some(focus_handle);
-        self
-    }
-
     pub fn selected(mut self, selected: bool, background: Hsla, radius: Pixels) -> Self {
         self.selected = Some((selected, background, radius));
         self
@@ -196,33 +194,22 @@ impl IconButton {
         self.on_click = Some(Box::new(handler));
         self
     }
-
-    pub fn on_key(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_key = Some(Box::new(handler));
-        self
-    }
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let group = SharedString::from(format!("icon-button-{}", self.id));
-        let focused = self
-            .focus_handle
-            .as_ref()
-            .is_some_and(|focus_handle| focus_handle.is_focused(window));
         let accessibility_id = self
             .accessibility_id
             .unwrap_or_else(|| SharedString::from(self.id.to_string()));
         let name = self.name;
-        let mut button = div()
+        let mut button = h_flex()
             .id(self.id)
             .role(Role::Button)
             .accessibility_id(accessibility_id)
             .aria_label(self.accessible_name.unwrap_or_else(|| name.clone()))
             .group(group.clone())
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(self.box_size)
             .cursor_pointer()
@@ -235,31 +222,12 @@ impl RenderOnce for IconButton {
         }
         if let Some((selected, background, radius)) = self.selected {
             button = button.aria_selected(selected);
-            if selected || focused {
+            if selected {
                 button = button.rounded(radius).bg(background);
             }
         }
-        if let Some(focus_handle) = self.focus_handle {
-            let focus_for_mouse = focus_handle.clone();
-            button = button.track_focus(&focus_handle).on_mouse_down(
-                MouseButton::Left,
-                move |_, window, cx| {
-                    window.focus(&focus_for_mouse);
-                    cx.stop_propagation();
-                },
-            );
-        }
         if let Some(handler) = self.on_click {
             button = button.on_press(move |event, window, cx| handler(event, window, cx));
-        }
-        if let Some(handler) = self.on_key {
-            button =
-                button
-                    .key_context("Button")
-                    .on_action(move |_: &ActivateButton, window, cx| {
-                        handler(window, cx);
-                        cx.stop_propagation();
-                    });
         }
         if let Some(mut tooltip) = self.tooltip {
             if let Some(key) = self.shortcut {
@@ -307,13 +275,13 @@ impl Tooltip {
             .debug_selector(move || format!("tooltip:{text}"))
             .max_w(metrics.scaled(320.0))
             .line_clamp(4)
-            .px(metrics.scaled(8.0))
-            .py(metrics.scaled(4.0))
+            .px(metrics.spacing4())
+            .py(metrics.spacing2())
             .rounded(metrics.scaled(5.0))
             .bg(self.background)
             .border_1()
             .border_color(self.border)
-            .text_size(metrics.scaled(11.0))
+            .text_size(metrics.font_footnote())
             .text_color(self.foreground)
             .shadow(crate::theme::Elevation::Elevated.shadow(self.theme_background))
             .child(self.text.clone())
@@ -491,10 +459,8 @@ impl RenderOnce for TemplateGlyph {
             window.scale_factor(),
             cx,
         ) {
-            return div()
-                .flex()
+            return h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(self.size)
                 .child(gpui::img(glyph.image).w(glyph.width).h(glyph.height))

@@ -2,6 +2,7 @@ use gpui::{Context, Window};
 use muxy_app_core::PaneContent;
 use muxy_app_core::extensions::{api, event_permission};
 use muxy_protocol::{ErrorCode, ExecRequest, FilesRequest, GitRequest, ServerPath};
+use muxy_ui::task::then;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call, Reply, envelope, events::strings};
@@ -9,6 +10,21 @@ use super::{AppModel, Call, Reply, envelope, events::strings};
 const GH_USER_TTL: std::time::Duration = std::time::Duration::from_secs(300);
 
 impl AppModel {
+    pub(super) fn answer_call(
+        call: Call,
+        future: impl Future<Output = Result<Value, String>> + 'static,
+        cx: &Context<Self>,
+    ) {
+        then(cx, future, move |model, result, cx| {
+            if model.call_live(&call, cx) {
+                call.reply.send(result, cx);
+            } else {
+                call.reply.send(Err("extension call expired".into()), cx);
+            }
+        })
+        .detach();
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "Keep the extension API routing table together"
@@ -188,17 +204,7 @@ impl AppModel {
     fn extension_browser_call(&mut self, call: Call, window: &mut Window, cx: &mut Context<Self>) {
         let args = crate::model::browsers::automation::extension_args(&call.verb, &call.args);
         let reply = self.browser_call(&call.verb, &args, window, cx);
-        cx.spawn(async move |model, cx| {
-            let result = reply.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.call_live(&call, cx) {
-                    call.reply.send(result, cx);
-                } else {
-                    call.reply.send(Err("extension call expired".into()), cx);
-                }
-            });
-        })
-        .detach();
+        Self::answer_call(call, reply, cx);
     }
 
     fn console(&mut self, call: &Call) {
@@ -260,17 +266,7 @@ impl AppModel {
                 .storage
                 .call(extension, &operation.verb, &operation.args)
         });
-        cx.spawn(async move |model, cx| {
-            let result = task.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.call_live(&call, cx) {
-                    call.reply.send(result, cx);
-                } else {
-                    call.reply.send(Err("extension call expired".into()), cx);
-                }
-            });
-        })
-        .detach();
+        Self::answer_call(call, task, cx);
     }
 
     fn extension_notify(&mut self, call: &Call, cx: &mut Context<Self>) -> Result<Value, String> {
@@ -319,21 +315,15 @@ impl AppModel {
             ("paneID", pane),
             (
                 "projectID",
-                project
-                    .map(|project| super::events::root_of(project).to_string())
-                    .unwrap_or_default(),
+                project.map_or_default(|project| super::events::root_of(project).to_string()),
             ),
             (
                 "worktreeID",
-                project
-                    .map(|project| project.id.to_string())
-                    .unwrap_or_default(),
+                project.map_or_default(|project| project.id.to_string()),
             ),
             (
                 "worktreePath",
-                project
-                    .map(|project| project.directory.display().to_string())
-                    .unwrap_or_default(),
+                project.map_or_default(|project| project.directory.display().to_string()),
             ),
             ("tabID", tab),
             ("source", call.owner.clone()),
@@ -402,9 +392,9 @@ impl AppModel {
                 return;
             }
         };
-        cx.spawn(async move |model, cx| {
+        then(cx, task, move |model, result, cx| {
             let missing = "GitHub CLI (gh) is not installed. Install it from cli.github.com.";
-            let user = match task.await {
+            let user = match result {
                 Ok(result) if result.exit_code == 0 => {
                     serde_json::from_str::<Value>(&result.stdout)
                         .ok()
@@ -431,12 +421,10 @@ impl AppModel {
                 }
                 Err(error) => Err(error),
             };
-            let _ = model.update(cx, |model, cx| {
-                if let Ok(user) = &user {
-                    model.extensions.gh_user = Some((std::time::Instant::now(), user.clone()));
-                }
-                call.reply.send(user, cx);
-            });
+            if let Ok(user) = &user {
+                model.extensions.gh_user = Some((std::time::Instant::now(), user.clone()));
+            }
+            call.reply.send(user, cx);
         })
         .detach();
     }
@@ -514,17 +502,14 @@ impl AppModel {
                 return;
             }
         };
-        cx.spawn(async move |model, cx| {
-            let created = task.await;
-            let _ = model.update(cx, |model, cx| match created {
-                Ok(result) if result.exit_code == 0 && model.call_live(&call, cx) => {
-                    finish(model, call, cx);
-                }
-                Ok(_) => call
-                    .reply
-                    .send(Err("could not create directory".into()), cx),
-                Err(error) => call.reply.send(Err(error), cx),
-            });
+        then(cx, task, move |model, created, cx| match created {
+            Ok(result) if result.exit_code == 0 && model.call_live(&call, cx) => {
+                finish(model, call, cx);
+            }
+            Ok(_) => call
+                .reply
+                .send(Err("could not create directory".into()), cx),
+            Err(error) => call.reply.send(Err(error), cx),
         })
         .detach();
     }
@@ -559,39 +544,36 @@ impl AppModel {
             trace.stage(format_args!("phase=reply success={}", result.is_ok()));
             (result, catalog, trace)
         });
-        cx.spawn(async move |model, cx| {
-            let (mut result, catalog, trace) = task.await;
+        then(cx, task, move |model, (mut result, catalog, trace), cx| {
             trace.stage(format_args!("phase=delivering"));
-            let _ = model.update(cx, |model, cx| {
-                if model.call_live(&call, cx) {
-                    if let Some(catalog) = catalog {
-                        match catalog {
-                            Ok(page) => {
-                                model.receive_catalog(model.call_server(&call), Ok(page), cx);
-                            }
-                            Err(error) => {
-                                result = Err(format!(
-                                    "Operation finished, but could not refresh worktrees: {error}"
-                                ));
-                            }
+            if model.call_live(&call, cx) {
+                if let Some(catalog) = catalog {
+                    match catalog {
+                        Ok(page) => {
+                            model.receive_catalog(model.call_server(&call), Ok(page), cx);
+                        }
+                        Err(error) => {
+                            result = Err(format!(
+                                "Operation finished, but could not refresh worktrees: {error}"
+                            ));
                         }
                     }
-                    if result.is_ok()
-                        && matches!(
-                            call.verb.as_str(),
-                            "worktrees.switch" | "git.worktree.switch"
-                        )
-                    {
-                        result = model.switch_extension_worktree(&call, cx);
-                    }
-                    if result.is_ok() {
-                        model.retarget_extension_files(&call, result.as_ref().ok(), cx);
-                    }
-                    call.reply.send(result, cx);
-                } else {
-                    call.reply.send(Err("extension call expired".into()), cx);
                 }
-            });
+                if result.is_ok()
+                    && matches!(
+                        call.verb.as_str(),
+                        "worktrees.switch" | "git.worktree.switch"
+                    )
+                {
+                    result = model.switch_extension_worktree(&call, cx);
+                }
+                if result.is_ok() {
+                    model.retarget_extension_files(&call, result.as_ref().ok(), cx);
+                }
+                call.reply.send(result, cx);
+            } else {
+                call.reply.send(Err("extension call expired".into()), cx);
+            }
         })
         .detach();
     }
@@ -658,28 +640,25 @@ impl AppModel {
                 Ok(json!({"stdout":result.stdout,"stderr":result.stderr,"exitCode":result.exit_code,"timedOut":result.timed_out,"truncated":result.truncated}))
             })
         });
-        cx.spawn(async move |model, cx| {
-            let result = task.await;
-            let _ = model.update(cx, |model, cx| {
-                model.extensions.jobs.remove(&key);
-                if !model.call_live(&call, cx) {
-                    call.reply.send(Err("extension call expired".into()), cx);
-                    return;
-                }
-                if call.verb == "exec.start" {
-                    model.extension_evaluate(
-                        &call.reply,
-                        &format!(
-                            "globalThis.__muxyResolveExec?.({}, {});",
-                            json!(id),
-                            envelope(result)
-                        ),
-                        cx,
-                    );
-                } else {
-                    call.reply.send(result, cx);
-                }
-            });
+        then(cx, task, move |model, result, cx| {
+            model.extensions.jobs.remove(&key);
+            if !model.call_live(&call, cx) {
+                call.reply.send(Err("extension call expired".into()), cx);
+                return;
+            }
+            if call.verb == "exec.start" {
+                model.extension_evaluate(
+                    &call.reply,
+                    &format!(
+                        "globalThis.__muxyResolveExec?.({}, {});",
+                        json!(id),
+                        envelope(result)
+                    ),
+                    cx,
+                );
+            } else {
+                call.reply.send(result, cx);
+            }
         })
         .detach();
     }

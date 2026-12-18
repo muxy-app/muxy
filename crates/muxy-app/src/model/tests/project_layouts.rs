@@ -16,11 +16,7 @@ fn open_picker(
     project: ProjectId,
 ) -> u64 {
     requests.try_iter().for_each(drop);
-    cx.update(|window, cx| {
-        view.update(cx, |model, cx| {
-            model.open_layout_picker(project, window, cx);
-        });
-    });
+    view.update(cx, |model, cx| model.open_layout_picker(project, cx));
     let request = requests
         .try_iter()
         .find_map(|(_, work)| match work {
@@ -63,7 +59,7 @@ fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut Tes
     state.prepare_creation(first_pane, &crate::test_support::project_directory());
     let other_tabs = state.project(second).expect("other").tabs.clone();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -109,14 +105,9 @@ fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut Tes
                 .pending_discards(ServerId::local())
                 .contains(&session)
         );
-        assert!(
-            model
-                .state
-                .pending_cancellations(ServerId::local())
-                .is_empty()
-        );
+        assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
     });
-    let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+    let work: Vec<_> = drain_work(&requests);
     assert!(
         work.iter()
             .any(|work| matches!(work, Work::Discard(id, _) if *id == session))
@@ -133,7 +124,7 @@ fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut Tes
 fn project_layouts_reject_bad_files_stale_replies_and_failed_saves(cx: &mut TestAppContext) {
     let (state, first, _, _, _) = projects::two_projects();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -203,7 +194,7 @@ fn project_layout_commands_survive_restore_and_run_once_even_for_hidden_tabs(
     let state =
         serde_json::from_str(&serde_json::to_string(&state).expect("encode")).expect("restore");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -255,7 +246,7 @@ fn project_layout_commands_survive_restore_and_run_once_even_for_hidden_tabs(
 fn project_layout_replacement_rejects_panes_added_during_confirmation(cx: &mut TestAppContext) {
     let (state, project, _, first_pane, _) = projects::two_projects();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);

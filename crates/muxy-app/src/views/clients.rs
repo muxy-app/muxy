@@ -1,3 +1,4 @@
+use muxy_ui::components::{h_flex, v_flex};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -115,13 +116,11 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     } else {
         note(&tr!("Loading clients…"), false, model)
     };
-    div()
+    v_flex()
         .id("clients-tab")
         .debug_selector(|| "clients-tab".into())
         .w_full()
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(m.spacing4())
         .pt(m.spacing4())
         .pb(m.spacing7())
@@ -197,20 +196,16 @@ fn row(
 ) -> AnyElement {
     let m = model.servers_page.metrics;
     let theme = &model.theme;
-    div()
+    h_flex()
         .debug_selector(move || format!("{id}-row"))
         .min_w(px(0.0))
-        .flex()
-        .items_center()
         .justify_between()
         .gap(m.spacing6())
         .px(m.spacing6())
         .py(m.spacing5())
         .when(!first, |row| row.border_t_1().border_color(theme.border))
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .min_w(px(0.0))
                 .gap(m.spacing1())
@@ -235,28 +230,21 @@ fn stacked(
 ) -> AnyElement {
     let m = model.servers_page.metrics;
     let theme = &model.theme;
-    div()
+    v_flex()
         .debug_selector(move || format!("{id}-row"))
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(m.spacing4())
         .px(m.spacing6())
         .py(m.spacing5())
         .border_t_1()
         .border_color(theme.border)
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(m.spacing1())
-                .child(label)
-                .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .text_color(theme.fg_muted)
-                        .child(description),
-                ),
+            v_flex().gap(m.spacing1()).child(label).child(
+                div()
+                    .text_size(m.font_footnote())
+                    .text_color(theme.fg_muted)
+                    .child(description),
+            ),
         )
         .child(div().min_w(px(0.0)).child(content))
         .into_any_element()
@@ -303,10 +291,8 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
             ))
             .into_any_element();
     };
-    div()
+    v_flex()
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(model.servers_page.metrics.scaled(10.0))
         .child(code(pairing.code.clone(), model.servers_page.metrics))
         .child(div().min_w(px(0.0)).text_color(model.theme.fg_muted).child(accessibility::label(
@@ -400,24 +386,18 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
     }
     let now = now();
     let busy = model.client_access().busy;
-    div()
+    v_flex()
         .min_w(px(0.0))
-        .flex()
-        .flex_col()
         .gap(model.servers_page.metrics.scaled(8.0))
         .children(state.devices.iter().map(|device| {
             let id = device.id;
-            div()
+            h_flex()
                 .min_w(px(0.0))
-                .flex()
-                .items_center()
                 .justify_between()
                 .gap(model.servers_page.metrics.scaled(12.0))
                 .debug_selector(move || format!("clients-paired-{id}"))
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
+                    v_flex()
                         .flex_1()
                         .min_w(px(0.0))
                         .child(div().truncate().child(accessibility::label(

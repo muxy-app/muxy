@@ -169,7 +169,7 @@ impl AppModel {
     pub(in crate::model) fn bind_extension_keys(&self, cx: &mut Context<Self>) {
         cx.clear_key_bindings();
         crate::views::workspace::bind_keys(&self.settings.keymap, cx);
-        let mut registry = muxy_ui::shortcuts::Registry::new(&self.settings.keymap);
+        let mut registry = muxy_ui::shortcuts::Registry::new(&self.settings.keymap, cx);
         for (command, key) in self.extension_bindings() {
             registry.register_dynamic(key.as_str(), command, Some("WorkspaceTabs"));
         }
@@ -180,13 +180,14 @@ impl AppModel {
                 Some("WorkspaceTabs && !TextInput && !Menu && !Picker && !CommandPalette"),
             );
         }
-        cx.bind_keys(registry.into_bindings());
+        let bindings = registry.into_bindings();
+        cx.bind_keys(bindings);
     }
 
     pub(in crate::model) fn extension_keystrokes(&self) -> Vec<gpui::Keystroke> {
         self.extension_bindings()
             .iter()
-            .filter_map(|(_, key)| gpui::Keystroke::parse(key.as_str()).ok())
+            .filter_map(|(_, key)| gpui::Keystroke::parse_with_os(key.as_str(), crate::OS).ok())
             .collect()
     }
 

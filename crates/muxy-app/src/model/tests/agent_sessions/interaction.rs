@@ -58,7 +58,7 @@ fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) 
         std::fs::write(path, format!("{metadata}\n")).expect("fixture");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
@@ -79,9 +79,7 @@ fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) 
 fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         populate(model, directory.path(), cx);
@@ -98,7 +96,7 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     click(cx, "session-provider-filter");
     click(cx, "session-select-none");
     view.read_with(cx, |model, _| {
-        assert!(model.appearance.agent_sessions_providers.is_empty());
+        assert_eq!(model.appearance.agent_sessions_providers, []);
         assert!(
             model
                 .agent_sessions
@@ -129,15 +127,15 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     click(cx, "reset-session-filters");
     view.read_with(cx, |model, cx| {
         assert_eq!(model.agent_sessions.filtered, [0, 1, 2]);
-        assert!(
+        assert_eq!(
             model
                 .agent_sessions
                 .input
                 .as_ref()
                 .expect("input")
                 .read(cx)
-                .text()
-                .is_empty()
+                .text(),
+            ""
         );
     });
 }
@@ -146,9 +144,7 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
 fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         populate(model, directory.path(), cx);
@@ -178,12 +174,12 @@ fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContex
             Some("codex resume session-1")
         );
         let input = model.agent_sessions.input.as_ref().expect("input");
-        model.focus_owner.place(&input.focus_handle(cx), window);
+        model.focus_owner.place(&input.focus_handle(cx), window, cx);
     });
     cx.simulate_keystrokes("escape");
     view.update_in(cx, |model, window, cx| {
         let input = model.agent_sessions.input.as_ref().expect("input");
-        assert!(input.read(cx).text().is_empty());
+        assert_eq!(input.read(cx).text(), "");
         assert!(input.focus_handle(cx).is_focused(window));
     });
     cx.simulate_keystrokes("escape");

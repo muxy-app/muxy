@@ -5,7 +5,7 @@ use gpui::{
 };
 use muxy_protocol::{GitAction, GitMergeMethod, GitPullRequest, GitPullRequestAction, ProjectId};
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::{tr_key, translate};
@@ -262,9 +262,7 @@ impl AppModel {
 }
 
 fn detail_row(m: Metrics, theme: &Theme, label: &str, value: String, color: Hsla) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing3())
         .text_size(m.font_footnote())
         .child(
@@ -314,14 +312,12 @@ fn merge_selector(
 ) -> AnyElement {
     let Style { theme, metrics: m } = style;
     let project = popover.project;
-    let mut selector = div()
+    let mut selector = h_flex()
         .id("pr-merge-method")
         .role(Role::RadioGroup)
         .accessibility_id("pr-merge-method")
         .aria_label(tr!("Merge method"))
-        .flex()
         .flex_none()
-        .items_center()
         .p(m.spacing1())
         .rounded(m.radius_md())
         .bg(theme.hover)
@@ -389,10 +385,8 @@ fn merge_removal(
 ) -> AnyElement {
     let Style { theme, metrics: m } = style;
     let project = popover.project;
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing3())
         .text_size(m.font_footnote())
         .text_color(theme.fg_muted)
@@ -462,16 +456,12 @@ fn header(
         ("MERGED", _) => (Icon::CheckCircle, tr!("Merged"), theme.accent),
         _ => (Icon::XCircle, tr!("Closed"), theme.danger),
     };
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing4())
         .child(IconGlyph::new(icon, m.font_headline(), state_color))
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .min_w(px(0.0))
                 .gap(m.spacing1())
@@ -486,15 +476,13 @@ fn header(
                 ),
         )
         .child(
-            div()
+            h_flex()
                 .id("pr-refresh")
                 .role(Role::Button)
                 .accessibility_id("pr-refresh")
                 .aria_label(tr!("Refresh"))
                 .aria_disabled(busy)
-                .flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(m.control_small())
                 .rounded(m.radius_sm())
@@ -518,18 +506,13 @@ fn header(
 
 fn details(pr: &GitPullRequest, has_local_changes: bool, style: Style<'_>) -> AnyElement {
     let Style { theme, metrics: m } = style;
-    let mut details = div()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .gap(m.spacing3())
-        .child(detail_row(
-            *m,
-            theme,
-            &tr!("Base"),
-            pr.base_branch.clone(),
-            theme.fg,
-        ));
+    let mut details = v_flex().flex_none().gap(m.spacing3()).child(detail_row(
+        *m,
+        theme,
+        &tr!("Base"),
+        pr.base_branch.clone(),
+        theme.fg,
+    ));
     if let Some((label, color)) = merge_status(pr, theme) {
         details = details.child(detail_row(*m, theme, &tr!("Merge"), label.into(), color));
     }

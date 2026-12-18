@@ -73,10 +73,7 @@ pub async fn ask(
     cx: &mut AsyncApp,
 ) -> io::Result<Option<PromptResponse>> {
     #[cfg(any(test, feature = "test-support"))]
-    if cx
-        .update(|cx| cx.has_global::<Simulated>())
-        .unwrap_or_default()
-    {
+    if cx.update(|cx| cx.has_global::<Simulated>()) {
         return simulated(parent.window, question, cx).await;
     }
     let style = parent.style();
@@ -169,10 +166,7 @@ pub async fn choose(
     cx: &mut AsyncApp,
 ) -> io::Result<Option<usize>> {
     #[cfg(any(test, feature = "test-support"))]
-    if cx
-        .update(|cx| cx.has_global::<Simulated>())
-        .unwrap_or_default()
-    {
+    if cx.update(|cx| cx.has_global::<Simulated>()) {
         return simulated_choice(parent.window, title, message, buttons, cx).await;
     }
     let options = DialogOptions {

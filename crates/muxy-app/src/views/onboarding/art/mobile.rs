@@ -1,5 +1,5 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -110,17 +110,13 @@ fn screen(frame: &Frame) -> Div {
     let local = cycle(frame.t, PERIOD);
     let tapped = rise(local, 3.2, 0.2);
     let answered = local >= 3.4;
-    div()
+    v_flex()
         .size_full()
-        .flex()
-        .flex_col()
         .gap(frame.px(9.0))
         .pt(frame.px(30.0))
         .px(frame.px(10.0))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .justify_between()
                 .child(
                     text(frame, 11.5, tint(TEXT, 0.97), "muxy").font_weight(FontWeight::SEMIBOLD),
@@ -128,9 +124,7 @@ fn screen(frame: &Frame) -> Div {
                 .child(div().size(frame.px(6.0)).rounded_full().bg(solid(GREEN))),
         )
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .gap(frame.px(7.0))
                 .p(frame.px(9.0))
                 .rounded(frame.px(10.0))
@@ -142,9 +136,7 @@ fn screen(frame: &Frame) -> Div {
                     tint(AMBER, 0.45)
                 })
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
+                    h_flex()
                         .gap(frame.px(5.0))
                         .child(gpui::img("icons/provider-claude.svg").size(frame.px(11.0)))
                         .child(text(
@@ -172,9 +164,7 @@ fn screen(frame: &Frame) -> Div {
 
 fn answer_button(frame: &Frame, tapped: f32, answered: bool) -> Div {
     let flash = span(tapped, 0.0, 1.0, 0.5);
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .justify_center()
         .h(frame.px(24.0))
         .rounded(frame.px(6.0))
@@ -198,9 +188,7 @@ fn answer_button(frame: &Frame, tapped: f32, answered: bool) -> Div {
 fn output(frame: &Frame, local: f32) -> Div {
     let run = "❯ npm test";
     let finished = local > 6.6;
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(frame.px(4.0))
         .pt(frame.px(4.0))
         .opacity(progress(local, 3.6, 0.3) * (1.0 - progress(local, PERIOD - 0.5, 0.4)))
@@ -265,6 +253,7 @@ fn waiting_card(frame: &Frame) -> Div {
             .rounded_full()
             .bg(tint(CYAN, 0.8))
             .shadow(vec![gpui::BoxShadow {
+                inset: false,
                 color: tint(CYAN, 0.55),
                 offset: gpui::point(gpui::px(0.0), gpui::px(0.0)),
                 blur_radius: frame.px(14.0),

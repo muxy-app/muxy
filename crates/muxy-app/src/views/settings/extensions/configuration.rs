@@ -1,6 +1,9 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{AppContext, Context, IntoElement, ParentElement, Styled, div};
 use muxy_app_core::extensions::{Extension, SettingKind};
+use muxy_desktop_core::extensions::logs::log_file;
+use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::task::then;
 use muxy_ui::{
     controls, form,
     l10n::tr_key,
@@ -85,16 +88,10 @@ impl ExtensionsView {
         let task = self.model.update(cx, |model, cx| {
             model.set_extension_setting(owner, key, value, cx)
         });
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
+        then(cx, super::settled(task), move |view, result, cx| {
             if let Err(error) = result {
-                let _ = view.update(cx, |view, cx| {
-                    view.error = Some(error);
-                    cx.notify();
-                });
+                view.error = Some(error);
+                cx.notify();
             }
         })
         .detach();
@@ -109,7 +106,7 @@ impl ExtensionsView {
         if extension.manifest.settings.is_empty() {
             return None;
         }
-        let mut rows = div().flex().flex_col();
+        let mut rows = v_flex();
         for setting in &extension.manifest.settings {
             let id = setting_id(&extension.name, &setting.key);
             let control = if setting.kind == SettingKind::Bool {
@@ -155,7 +152,7 @@ impl ExtensionsView {
         background: Option<bool>,
         cx: &Context<Self>,
     ) -> gpui::Div {
-        let file = crate::model::extensions::log_file(&extension.directory);
+        let file = log_file(&extension.directory);
         let shown = file.clone();
         self.section_with_actions(
             &tr!("Logs"),
@@ -165,15 +162,11 @@ impl ExtensionsView {
                 move |view, _, cx| view.reveal(shown.clone(), cx),
                 cx,
             ),
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .gap(self.metrics.spacing4())
                 .when_some(background, |logs, running| {
                     logs.child(
-                        div()
-                            .flex()
-                            .items_center()
+                        h_flex()
                             .gap(self.metrics.spacing4())
                             .child(tr!("Background script"))
                             .child(self.badge(
@@ -187,9 +180,7 @@ impl ExtensionsView {
                     )
                 })
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
+                    v_flex()
                         .font_family(".SystemUIFontMonospaced")
                         .text_size(self.metrics.font_footnote())
                         .text_color(self.theme.fg_muted)

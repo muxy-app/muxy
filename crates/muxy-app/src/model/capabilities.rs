@@ -5,7 +5,7 @@ use super::AppModel;
 
 fn backend(feature: Feature) -> Capability {
     match feature {
-        Feature::ExtensionScripts => muxy_ui::javascript::CAPABILITY,
+        Feature::ExtensionScripts => muxy_desktop_core::javascript::CAPABILITY,
         Feature::ExtensionWebviews => muxy_ui::webview::CAPABILITY,
         Feature::QuickTerminal => muxy_ui::quick_terminal::platform::CAPABILITY,
         Feature::Notifications => muxy_ui::notifications::CAPABILITY,

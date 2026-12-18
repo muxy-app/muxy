@@ -1,8 +1,6 @@
 use super::*;
 use gpui::EntityInputHandler;
 use muxy_protocol::{KeyAction, TerminalInput};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Sent {
@@ -11,34 +9,18 @@ enum Sent {
 }
 
 fn pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> TerminalPane {
-    let mut pane = TerminalPane::new(
-        Palette::new(true),
-        muxy_app_core::settings::TerminalSettings::default(),
-        cx,
-    );
-    prepare_mouse(&mut pane);
+    let mut pane = live_pane(cx);
     pane.server_input = true;
-    pane.focus.focus(window);
+    pane.focus.focus(window, cx);
     pane
 }
 
-fn record(
-    pane: &gpui::Entity<TerminalPane>,
-    cx: &mut gpui::VisualTestContext,
-) -> Rc<RefCell<Vec<Sent>>> {
-    let sent = Rc::new(RefCell::new(Vec::new()));
-    cx.update(|_, cx| {
-        let output = sent.clone();
-        cx.subscribe(pane, move |_, event, _| match event {
-            PaneEvent::Input(_, bytes) => output.borrow_mut().push(Sent::Raw(bytes.clone())),
-            PaneEvent::TerminalInput(_, input) => {
-                output.borrow_mut().push(Sent::Terminal(input.clone()));
-            }
-            _ => {}
-        })
-        .detach();
-    });
-    sent
+fn record(pane: &Entity<TerminalPane>, cx: &mut TestAppContext) -> Rc<RefCell<Vec<Sent>>> {
+    super::record(pane, cx, |event| match event {
+        PaneEvent::Input(_, bytes) => Some(Sent::Raw(bytes.clone())),
+        PaneEvent::TerminalInput(_, input) => Some(Sent::Terminal(input.clone())),
+        _ => None,
+    })
 }
 
 #[gpui::test]
@@ -72,6 +54,7 @@ fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut Tes
     let sent = record(&pane, cx);
     cx.simulate_keystrokes("a");
     cx.simulate_event(gpui::KeyDownEvent {
+        prefer_character_input: false,
         keystroke: gpui::Keystroke {
             key: "a".into(),
             key_char: Some("a".into()),
@@ -105,7 +88,7 @@ fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut Tes
     cx.simulate_keystrokes("cmd-backspace cmd-left cmd-right cmd-k");
     for key in ["cmd-backspace", "cmd-left", "cmd-right", "cmd-k"] {
         cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse(key).unwrap(),
+            keystroke: gpui::Keystroke::parse_with_os(key, crate::OS).unwrap(),
         });
     }
     cx.run_until_parked();
@@ -143,6 +126,7 @@ fn nonprinting_keys_infer_repeat_when_cocoa_loses_the_held_flag(cx: &mut TestApp
     ] {
         for _ in 0..2 {
             cx.simulate_event(gpui::KeyDownEvent {
+                prefer_character_input: false,
                 keystroke: gpui::Keystroke::parse(name).unwrap(),
                 is_held: false,
             });
@@ -184,6 +168,7 @@ fn composition_commits_once_without_a_fictitious_key_or_paste(cx: &mut TestAppCo
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
     cx.simulate_event(gpui::KeyDownEvent {
+        prefer_character_input: false,
         keystroke: gpui::Keystroke {
             key: "n".into(),
             key_char: Some("n".into()),
@@ -222,12 +207,12 @@ fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAp
     assert!(sent.borrow().is_empty());
     cx.update(|window, cx| {
         pane.update(cx, |pane, _| pane.composition.text.clear());
-        cx.focus_handle().focus(window);
+        cx.focus_handle().focus(window, cx);
     });
     cx.simulate_keystrokes("cmd-backspace cmd-k");
     assert!(sent.borrow().is_empty());
     cx.update(|window, cx| {
-        pane.update(cx, |pane, _| pane.focus.focus(window));
+        pane.update(cx, |pane, cx| pane.focus.focus(window, cx));
         cx.bind_keys([gpui::KeyBinding::new(
             "cmd-k",
             muxy_ui::text_input::Copy,
@@ -249,7 +234,7 @@ fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAp
     cx.simulate_keystrokes("cmd-k shift-enter");
     for key in ["cmd-k", "shift-enter"] {
         cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse(key).unwrap(),
+            keystroke: gpui::Keystroke::parse_with_os(key, crate::OS).unwrap(),
         });
     }
     cx.run_until_parked();

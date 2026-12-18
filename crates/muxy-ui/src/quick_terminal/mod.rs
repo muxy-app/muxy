@@ -1,7 +1,6 @@
 pub mod panel;
 pub mod platform;
 pub mod shortcut_service;
-pub mod view;
 use async_channel::Receiver;
 use muxy_core::quick_terminal::keys::KeyCombo;
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -25,29 +24,6 @@ pub struct ShortcutRecording {
 impl ShortcutRecording {
     pub fn record(&self, keystroke: &gpui::Keystroke) -> bool {
         platform::record(&self.native, keystroke)
-    }
-}
-
-#[derive(Debug)]
-pub enum ShortcutRecordingAction {
-    Ignore,
-    Capture(ShortcutCapture),
-    Cancel,
-    Reject(String),
-}
-
-pub fn shortcut_recording_action(
-    active_generation: u64,
-    event_generation: u64,
-    event: ShortcutRecordingEvent,
-) -> ShortcutRecordingAction {
-    if active_generation != event_generation {
-        return ShortcutRecordingAction::Ignore;
-    }
-    match event {
-        ShortcutRecordingEvent::Captured(capture) => ShortcutRecordingAction::Capture(capture),
-        ShortcutRecordingEvent::Cancelled => ShortcutRecordingAction::Cancel,
-        ShortcutRecordingEvent::Rejected(error) => ShortcutRecordingAction::Reject(error),
     }
 }
 

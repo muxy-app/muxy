@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn an_unchanged_frame_writes_nothing() {
         let (mut terminal, output) = terminal();
-        assert!(!draw(&mut terminal, &output, "idle").is_empty());
+        assert_ne!(draw(&mut terminal, &output, "idle"), "");
         assert_eq!(draw(&mut terminal, &output, "idle"), "");
         assert_eq!(draw(&mut terminal, &output, "idle"), "");
     }

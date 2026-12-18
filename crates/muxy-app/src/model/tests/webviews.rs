@@ -5,7 +5,7 @@ use super::*;
 #[gpui::test]
 fn popovers_mark_the_area_they_cover(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_remote_popover(window, cx);
     });

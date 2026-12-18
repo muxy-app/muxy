@@ -3,6 +3,7 @@ use gpui::{
     AnyElement, Context, Div, Focusable, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div,
 };
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::tr;
 
 use super::{AppModel, provider_icon};
@@ -124,15 +125,13 @@ fn row(
         .px(m.spacing2())
         .pb(m.scaled(1.0))
         .child(
-            div()
+            h_flex()
                 .id(("agent-session", index))
                 .role(Role::TreeItem)
                 .aria_label(title.clone())
                 .aria_description(format!("{} · {}", session.provider.name(), age(&session)))
                 .aria_selected(selected)
                 .debug_selector(move || format!("agent-session-{index}"))
-                .flex()
-                .items_center()
                 .gap(m.spacing3())
                 .px(m.spacing3())
                 .py(m.spacing2())
@@ -149,9 +148,7 @@ fn row(
                         .child(provider_icon(session.provider, m.icon_sm(), model)),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
+                    v_flex()
                         .flex_1()
                         .min_w_0()
                         .child(

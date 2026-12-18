@@ -7,7 +7,7 @@ use gpui::{
 };
 use muxy_app_core::settings::Keymap;
 use muxy_ui::accessibility;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -151,11 +151,14 @@ pub(crate) struct SelectProject {
 }
 
 pub(crate) fn bind_keys(keymap: &Keymap, cx: &mut App) {
-    cx.bind_keys(workspace_bindings(keymap));
+    cx.bind_keys(workspace_bindings(keymap, cx));
 }
 
-fn workspace_bindings(keymap: &impl muxy_core::shortcuts::ShortcutSettings) -> Vec<KeyBinding> {
-    let mut registry = muxy_ui::shortcuts::Registry::new(keymap);
+fn workspace_bindings(
+    keymap: &impl muxy_core::shortcuts::ShortcutSettings,
+    cx: &App,
+) -> Vec<KeyBinding> {
+    let mut registry = muxy_ui::shortcuts::Registry::new(keymap, cx);
     commands::bind_shortcuts(&mut registry);
     registry.register(ShortcutId::ComposerSubmit, &super::composer::Submit);
     registry.register(ShortcutId::ComposerInsert, &super::composer::Insert);
@@ -264,13 +267,13 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn focus_active(&self, window: &mut Window, cx: &App) {
+    pub(crate) fn focus_active(&self, window: &mut Window, cx: &mut App) {
         if let Some(view) = self.active_pane().and_then(|id| self.browser_view(id)) {
-            let view = view.read(cx);
-            if !view.focus.contains_focused(window, cx) {
+            let focus = view.read(cx).focus.clone();
+            if !focus.contains_focused(window, cx) {
                 self.blur_webviews(cx);
-                view.focus.focus(window);
-                view.native.focus();
+                focus.focus(window, cx);
+                view.read(cx).native.focus();
             }
             return;
         }
@@ -280,21 +283,21 @@ impl AppModel {
             .is_some_and(|pane| self.state.is_settings_pane(pane))
             && let Some(settings) = &self.settings_tab
         {
-            settings.root.read(cx).focus(window, cx);
+            settings.root.update(cx, |root, cx| root.focus(window, cx));
             return;
         }
         if let Some(surface) = self
             .active_pane()
             .and_then(|id| self.webviews.panes.get(&id))
         {
-            surface.view.read(cx).focus.focus(window);
+            surface.view.read(cx).focus.clone().focus(window, cx);
             surface.view.read(cx).native.focus();
             return;
         }
         if let Some(pane) = self.active_pane().and_then(|id| self.grids.get(&id)) {
             pane.focus(window, cx);
         } else {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
     }
 }
@@ -402,7 +405,7 @@ impl AppModel {
             }
         }
         match self.focus_owner.take(overlay) {
-            Some(Next::Element(focus)) => focus.focus(window),
+            Some(Next::Element(focus)) => focus.focus(window, cx),
             Some(Next::ActivePane) => self.focus_active(window, cx),
             None if !overlay && self.active_pane().is_none() && window.focused(cx).is_none() => {
                 self.focus_active(window, cx);
@@ -462,6 +465,7 @@ impl AppModel {
     ) -> gpui::AnyElement {
         let _span = crate::profiler::span(crate::profiler::Metric::WorkspaceRender);
         self.metrics.apply_to_window(window);
+        #[cfg(target_os = "macos")]
         self.sync_traffic_lights(window);
         self.sync_floating_stack();
         {
@@ -517,16 +521,12 @@ impl AppModel {
                 body.child(self.cached_sidebar())
             })
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .flex_1()
                     .min_w(px(0.0))
                     .min_h(px(0.0))
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
+                        v_flex()
                             .flex_none()
                             .bg(theme.bg)
                             .map(|column| {
@@ -677,11 +677,9 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
             )],
         ),
     };
-    div()
+    v_flex()
         .bg(theme.bg)
         .size_full()
-        .flex()
-        .flex_col()
         .items_center()
         .justify_center()
         .gap(m.spacing7())
@@ -701,13 +699,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
                 .child(accessibility::label("empty-detail", detail)),
         )
         .when(!actions.is_empty(), |view| {
-            view.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(m.spacing4())
-                    .children(actions),
-            )
+            view.child(h_flex().gap(m.spacing4()).children(actions))
         })
         .into_any_element()
 }
@@ -722,14 +714,12 @@ fn empty_button(
 ) -> gpui::AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
-    let button = div()
+    let button = h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(label.clone())
         .debug_selector(move || id.into())
-        .flex()
-        .items_center()
         .gap(m.spacing4())
         .px(m.spacing6())
         .py(m.spacing3())

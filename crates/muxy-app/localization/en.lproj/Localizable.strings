@@ -896,6 +896,7 @@
 "Enter a user name without @ or :" = "Enter a user name without @ or :";
 "Enter a worktree name." = "Enter a worktree name.";
 "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address" = "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address";
+"Enter the password for the new address." = "Enter the password for the new address.";
 "Enter the password to test logging in with it." = "Enter the password to test logging in with it.";
 "Enter the proxy's host name or address, without http://" = "Enter the proxy's host name or address, without http://";
 "Enter the user name for this password" = "Enter the user name for this password";
@@ -1067,8 +1068,6 @@
 "Hide Others" = "Hide Others";
 "Hide agents panel" = "Hide agents panel";
 "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off." = "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.";
-"Hides the panel" = "Hides the panel";
-"Hides when it loses focus" = "Hides when it loses focus";
 "Hiding apps is not available on this platform." = "Hiding apps is not available on this platform.";
 "Highlighter" = "Highlighter";
 "History" = "History";
@@ -1536,7 +1535,6 @@
 "Opener exited with %@" = "Opener exited with %@";
 "Opener timed out" = "Opener timed out";
 "Opening PR" = "Opening PR";
-"Opens Settings" = "Opens Settings";
 "Opens the browser tab's page in the default browser." = "Opens the browser tab's page in the default browser.";
 "Opens the list of servers in the command palette." = "Opens the list of servers in the command palette.";
 "Option as Alt" = "Option as Alt";
@@ -2095,7 +2093,6 @@
 "Starting the server and reconnecting to Muxy." = "Starting the server and reconnecting to Muxy.";
 "Status" = "Status";
 "Status Bar" = "Status Bar";
-"Stays open when it loses focus" = "Stays open when it loses focus";
 "Stethoscope" = "Stethoscope";
 "Still connecting to %@. Try again in a moment." = "Still connecting to %@. Try again in a moment.";
 "Stop" = "Stop";
@@ -2191,7 +2188,6 @@
 "The extension could not be installed." = "The extension could not be installed.";
 "The extension kept an open view. Save or close it before continuing." = "The extension kept an open view. Save or close it before continuing.";
 "The extension kept an open view. Save or close it before reloading." = "The extension kept an open view. Save or close it before reloading.";
-"The extension view could not be closed. Try reloading again." = "The extension view could not be closed. Try reloading again.";
 "The extension was updated but could not be enabled: %@" = "The extension was updated but could not be enabled: %@";
 "The extension's files changed while checking them. Publish again." = "The extension's files changed while checking them. Publish again.";
 "The extension's page could not be loaded." = "The extension's page could not be loaded.";

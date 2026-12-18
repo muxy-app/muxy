@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
@@ -63,15 +63,11 @@ pub(super) fn toast(
 fn heading(model: &AppModel) -> gpui::Div {
     let m = model.metrics;
     let theme = &model.theme;
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing3())
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(m.control_small())
                 .rounded(m.radius_md())

@@ -42,7 +42,7 @@ fn refresh_keeps_selection_and_scroll_while_changed_files_wait_for_a_batch(
         .expect("deferred session");
     let key = (deferred.provider, deferred.id.clone());
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         model.agent_sessions.listing = complete;

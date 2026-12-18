@@ -2,10 +2,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Styled, Window, WindowId, canvas, px,
+    AnyElement, Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent, Pixels,
+    Point, Styled, Window, WindowId, canvas, px,
 };
 use muxy_app_core::{Layout, PaneId, ProjectId, TabId};
+use muxy_ui::drag::{Pointer, track_drag};
 
 mod target;
 pub(crate) use target::{DropTarget, target_at};
@@ -410,33 +411,52 @@ impl AppModel {
         self.hold_move(Moving::Pane(pane), window, position, local, cx);
     }
 
-    fn release_pane_drag(
+    fn pane_pointer(
         &mut self,
-        event: &MouseUpEvent,
+        pointer: Pointer,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
+        let Some(drag) = &self.layout_drag.pane else {
+            return false;
+        };
+        if drag.window != window.window_handle().window_id() {
+            return false;
+        }
+        let position = match pointer {
+            Pointer::Moved(at) => {
+                self.move_pane_drag(at, window, cx);
+                return true;
+            }
+            Pointer::Lost => {
+                if self.layout_drag.cancel() {
+                    cx.notify();
+                }
+                self.cancel_move(cx);
+                return false;
+            }
+            Pointer::Released(at) => at,
+        };
         self.validate_layout_drag(cx);
         let Some(drag) = &self.layout_drag.pane else {
-            return;
+            return false;
         };
         if drag.active {
-            self.move_pane_drag(event.position, window, cx);
+            self.move_pane_drag(position, window, cx);
         }
         if self.move_drag.target().is_some() {
             self.layout_drag.cancel();
             self.finish_move(cx);
-            cx.stop_propagation();
-            return;
+            return true;
         }
         self.cancel_move(cx);
         let Some(drag) = &self.layout_drag.pane else {
-            return;
+            return false;
         };
         if !drag.active {
-            self.move_pane_drag(event.position, window, cx);
-        } else if !target::within(event.position, drag.geometry.0)
-            || (event.position - drag.position).magnitude() > 8.0
+            self.move_pane_drag(position, window, cx);
+        } else if !target::within(position, drag.geometry.0)
+            || (position - drag.position).magnitude() > 8.0
         {
             self.set_drop_preview(None, cx);
         }
@@ -447,18 +467,12 @@ impl AppModel {
                 && let Some(pane) = self.grids.get(&drag.pane)
             {
                 pane.view
-                    .update(cx, |pane, cx| pane.command_click(event.position, cx));
+                    .update(cx, |pane, cx| pane.command_click(position, cx));
             }
             cx.notify();
-            cx.stop_propagation();
+            return true;
         }
-    }
-
-    fn drags_pane_in(&self, window: &Window) -> bool {
-        self.layout_drag
-            .pane
-            .as_ref()
-            .is_some_and(|drag| drag.window == window.window_handle().window_id())
+        false
     }
 
     pub(crate) fn finish_layout_drop(&mut self, cx: &mut Context<Self>) {
@@ -469,49 +483,17 @@ impl AppModel {
 }
 
 pub(crate) fn track_pointer(cx: &Context<AppModel>) -> AnyElement {
-    let weak = cx.weak_entity();
+    let on_down = cx.listener(AppModel::begin_pane_drag);
+    let on_pointer = cx.processor(AppModel::pane_pointer);
     canvas(
         |_, _, _| (),
         move |_, (), window, _| {
-            let starting = weak.clone();
             window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                 if phase == DispatchPhase::Capture {
-                    let _ =
-                        starting.update(cx, |model, cx| model.begin_pane_drag(event, window, cx));
+                    on_down(event, window, cx);
                 }
             });
-            let moving = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = moving.update(cx, |model, cx| {
-                    if !model.drags_pane_in(window) {
-                        return;
-                    }
-                    if event.pressed_button != Some(MouseButton::Left) {
-                        if model.layout_drag.cancel() {
-                            cx.notify();
-                        }
-                        model.cancel_move(cx);
-                        return;
-                    }
-                    model.move_pane_drag(event.position, window, cx);
-                    cx.stop_propagation();
-                });
-            });
-            let ending = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let _ = ending.update(cx, |model, cx| {
-                    if !model.drags_pane_in(window) {
-                        return;
-                    }
-                    model.release_pane_drag(event, window, cx);
-                });
-            });
+            track_drag(window, on_pointer);
         },
     )
     .absolute()

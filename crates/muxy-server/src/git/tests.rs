@@ -101,10 +101,9 @@ fn the_first_home_worktree_reserves_its_downgrade_placeholder_before_git_runs() 
     ));
     assert!(create(&repo.registry).is_err());
     assert!(!target.exists());
-    assert!(
-        run(&repo.path, &["branch", "--list", "feature"])
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        run(&repo.path, &["branch", "--list", "feature"]).unwrap(),
+        b""
     );
     repo.registry.catalog = Arc::new(crate::catalog::Catalog::with_home_and_projects(
         &repo.path,

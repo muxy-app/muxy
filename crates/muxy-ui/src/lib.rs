@@ -12,13 +12,13 @@ pub mod command_palette;
 pub mod components;
 pub mod controls;
 #[cfg(target_os = "linux")]
-mod dbus;
+use muxy_desktop_core::dbus;
 #[cfg_attr(not(target_os = "macos"), path = "dialog/portable.rs")]
 pub mod dialog;
 #[path = "dialog/types.rs"]
 mod dialog_types;
-#[cfg(target_os = "linux")]
-pub mod file_manager;
+pub mod drag;
+pub mod field;
 pub mod floating;
 pub mod font;
 pub mod form;
@@ -26,6 +26,7 @@ pub mod icon;
 #[cfg(target_os = "macos")]
 pub mod keyboard;
 pub mod l10n;
+pub mod menu;
 pub mod motion;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
@@ -40,6 +41,7 @@ pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod spinner;
+pub mod task;
 pub mod text_input;
 pub mod theme;
 pub mod toast;
@@ -66,12 +68,6 @@ pub mod notifications;
 #[allow(unsafe_code, reason = "Native clipboard item preservation")]
 pub mod pasteboard;
 
-#[allow(
-    unsafe_code,
-    reason = "Native menu actions are handled on the main dispatch queue"
-)]
-pub mod native_menu;
-
 #[allow(unsafe_code, reason = "Main-thread WebKit and native view integration")]
 pub mod webview;
 
@@ -81,8 +77,11 @@ pub mod webview;
 )]
 pub mod browser;
 
-#[allow(
-    unsafe_code,
-    reason = "JavaScriptCore contexts confined to script threads"
-)]
-pub mod javascript;
+#[cfg(test)]
+fn bind_test_keys(cx: &mut gpui::App) {
+    let mut registry = shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);
+    text_input::register_shortcuts(&mut registry);
+    picker::register_shortcuts(&mut registry);
+    let bindings = registry.into_bindings();
+    cx.bind_keys(bindings);
+}

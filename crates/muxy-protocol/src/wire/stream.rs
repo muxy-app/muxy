@@ -90,7 +90,7 @@ mod tests {
             let mut decoder = Decoder::new(&mut reader);
             assert!(matches!(decoder.next(), Err(WireError::FrameTooLarge)));
             assert_eq!(decoder.buffer.capacity(), 0);
-            assert!(reader.is_empty());
+            assert_eq!(reader, []);
         }
         assert_eq!(MAX_FRAME, 16 * 1024 * 1024);
     }

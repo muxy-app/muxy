@@ -245,8 +245,7 @@ fn os_message(error: &io::Error) -> String {
     let text = error.to_string();
     let suffix = error
         .raw_os_error()
-        .map(|code| format!(" (os error {code})"))
-        .unwrap_or_default();
+        .map_or_default(|code| format!(" (os error {code})"));
     text.strip_suffix(&suffix).unwrap_or(&text).to_owned()
 }
 

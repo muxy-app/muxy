@@ -13,6 +13,7 @@ use muxy_app_core::{
     webview::{ModalOptions, ModalResult, WebviewDescriptor},
 };
 use muxy_core::capability::Feature;
+use muxy_ui::task::then;
 use muxy_ui::webview::Cover;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
@@ -125,7 +126,8 @@ impl AppModel {
                         self.webview_panel_shown(id) && panel.surface.view == view
                     });
             if live {
-                self.focus_owner.place(&view.read(cx).focus, window);
+                self.focus_owner
+                    .place(&view.read(cx).focus.clone(), window, cx);
             }
         }
         self.webviews.occlusions.borrow_mut().clear();
@@ -729,7 +731,8 @@ impl AppModel {
         if let Some(pane) = pane {
             self.focus_pane(pane, cx);
         }
-        self.focus_owner.place(&view.read(cx).focus, window);
+        self.focus_owner
+            .place(&view.read(cx).focus.clone(), window, cx);
         if !in_overlay {
             let outside: Vec<_> = self
                 .webviews
@@ -805,7 +808,7 @@ impl AppModel {
             opener.entity_id(),
             opener.read(cx).native.generation(),
         )?;
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.show_webview_modal(
             Modal {
                 id: id.clone(),
@@ -822,7 +825,6 @@ impl AppModel {
     }
 
     fn show_webview_modal(&mut self, modal: Modal, cx: &mut Context<Self>) {
-        self.overlay_subscription = None;
         self.open_overlay(Overlay::Webview, cx);
         self.modal_event("modal.opened", &modal, cx);
         self.webviews.modal = Some(modal);
@@ -870,17 +872,18 @@ impl AppModel {
         modal.closing = true;
         let id = modal.id.clone();
         let result = modal.surface.view.update(cx, Webview::before_close);
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(modal) = model.webviews.modal.as_mut().filter(|modal| modal.id == id) {
                     modal.closing = false;
                     if !prevent {
                         model.complete_webview_modal(Value::Null, cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -916,10 +919,7 @@ impl AppModel {
                 {
                     return;
                 }
-                let Ok(reply) = view.update(cx, Webview::before_close) else {
-                    prevent = true;
-                    break;
-                };
+                let reply = view.update(cx, Webview::before_close);
                 if reply.recv().await.unwrap_or(true) {
                     prevent = true;
                     break;
@@ -1173,7 +1173,7 @@ fn surface_shortcuts(keymap: &muxy_app_core::settings::Keymap) -> Vec<gpui::Keys
                 .filter(|context| context.is_none() || **context == Some("WorkspaceTabs"))
                 .flat_map(|context| keymap.keys(shortcut.id, *context))
         })
-        .filter_map(|key| gpui::Keystroke::parse(&key).ok())
+        .filter_map(|key| gpui::Keystroke::parse_with_os(&key, crate::OS).ok())
         .collect()
 }
 
@@ -1462,7 +1462,7 @@ impl AppModel {
             cx,
         )?;
         let (completion, result) = async_channel::bounded(1);
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.show_webview_modal(
             Modal {
                 id: id.clone(),
@@ -1510,8 +1510,7 @@ mod open_failure_tests {
     use muxy_core::capability::{Capability, Feature};
 
     use super::{Registered, Source};
-    use crate::model::AppModel;
-    use crate::model::tests::stub_boot;
+    use crate::model::tests::{launch, stub_boot};
 
     #[gpui::test]
     fn a_tab_that_cannot_open_in_a_missing_project_leaves_nothing_behind(cx: &mut TestAppContext) {
@@ -1523,7 +1522,7 @@ mod open_failure_tests {
             .add_project(ServerId::local(), folder.clone())
             .expect("project");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model
                 .capabilities

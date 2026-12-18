@@ -15,7 +15,7 @@ fn open_new_tab(cx: &mut VisualTestContext) {
 
 fn picker_purpose(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Option<Purpose> {
     view.read_with(cx, |model, cx| match &model.overlay {
-        Some(Overlay::Projects(picker)) => Some(picker.read(cx).purpose()),
+        Some(Overlay::Projects { picker, .. }) => Some(picker.read(cx).purpose()),
         _ => None,
     })
 }
@@ -57,8 +57,7 @@ fn saved_projects_open_tabs_and_win_over_folders_and_pending_searches(cx: &mut T
     state.select_project(home_project(&state).id).expect("home");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
 
     open_new_tab(cx);
     cx.simulate_input("other");
@@ -71,7 +70,7 @@ fn saved_projects_open_tabs_and_win_over_folders_and_pending_searches(cx: &mut T
         assert_eq!(current.id, project);
         assert_eq!(current.tabs.len(), 1);
         assert_eq!(model.state.projects().len(), 2);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
         assert!(model.overlay.is_none());
     });
     std::fs::remove_dir(root.path().join("Needle saved")).expect("remove saved folder");
@@ -117,9 +116,7 @@ fn folder_search_runs_below_saved_project_matches_and_without_them(cx: &mut Test
     state.select_project(home_project(&state).id).expect("home");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     let project_row: &str = format!("picker-row-{project}").leak();
 
     open_new_tab(cx);
@@ -188,8 +185,7 @@ fn saved_local_paths_with_trailing_spaces_open_tabs_in_their_project(cx: &mut Te
         .expect("project");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     for query in ["Saved".to_owned(), format!("{}/", folder.display())] {
         open_new_tab(cx);
         cx.simulate_input(&query);
@@ -203,7 +199,7 @@ fn saved_local_paths_with_trailing_spaces_open_tabs_in_their_project(cx: &mut Te
         assert_eq!(current.id, project);
         assert_eq!(current.directory, folder);
         assert_eq!(current.tabs.len(), 2);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
     });
 }
 
@@ -216,12 +212,9 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
     std::fs::create_dir_all(&folder).expect("folder");
     let (mut boot, requests) = stub_boot(state_with_home());
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
     });
 
     open_new_tab(cx);
@@ -235,7 +228,7 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
         assert_ne!(home_project(&model.state).directory, folder);
         assert_eq!(home_project(&model.state).tabs.len(), 1);
         assert_eq!(model.state.projects().len(), 1);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
         assert!(model.overlay.is_none());
         model.start_attach(
             model.active_pane().expect("pane"),
@@ -286,9 +279,7 @@ fn typed_paths_add_a_project_with_a_terminal_and_open_another_when_reopened(
     std::fs::create_dir(&folder).expect("folder");
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
 
     open_add_project(cx);
     cx.simulate_input(&root.path().join("Al").to_string_lossy());
@@ -309,7 +300,7 @@ fn typed_paths_add_a_project_with_a_terminal_and_open_another_when_reopened(
     open_add_project(cx);
     assert!(view.read_with(cx, |model, _| matches!(
         model.overlay,
-        Some(Overlay::Projects(_))
+        Some(Overlay::Projects { .. })
     )));
     cx.simulate_input(&folder.to_string_lossy());
     load_folders(cx);
@@ -343,9 +334,7 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
         .expect("project");
     let (mut boot, requests) = stub_boot(state);
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     let mut expected = Vec::new();
 
     for (query, complete, folder) in [
@@ -375,13 +364,9 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
             assert_eq!(home_project(&model.state).tabs.len(), expected.len() + 1);
             assert_eq!(model.state.projects().len(), 2);
             assert_eq!(model.state.project_intents(ServerId::local()).len(), 1);
-            assert!(
-                model
-                    .state
-                    .project(project)
-                    .expect("saved project")
-                    .tabs
-                    .is_empty()
+            assert_eq!(
+                model.state.project(project).expect("saved project").tabs,
+                []
             );
             assert!(model.overlay.is_none());
             let pane = model.active_pane().expect("pane");
@@ -401,8 +386,7 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
             model.active_pane().expect("normal home pane"),
             home_directory,
         ));
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         for (pane, _) in &expected {
             model.start_attach(*pane, Size { cols: 80, rows: 24 }, cx);
         }
@@ -459,9 +443,7 @@ fn folder_clicks_still_browse_and_footer_actions_choose_home_or_project(cx: &mut
     std::fs::create_dir_all(folder.join("Child")).expect("folder");
     let (mut boot, _requests) = stub_boot(state_with_home());
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
 
     open_new_tab(cx);
     cx.simulate_input(&root.path().join("Missing").to_string_lossy());
@@ -478,7 +460,7 @@ fn folder_clicks_still_browse_and_footer_actions_choose_home_or_project(cx: &mut
         load_folders(cx);
         assert!(view.read_with(cx, |model, _| matches!(
             model.overlay,
-            Some(Overlay::Projects(_))
+            Some(Overlay::Projects { .. })
         )));
         let [primary, secondary] = compact_footer_bounds(cx);
         cx.simulate_click(
@@ -522,11 +504,9 @@ fn project_and_home_terminals_are_rolled_back_when_they_cannot_be_saved(cx: &mut
     std::fs::write(root.path().join("blocked"), "file").expect("blocked storage");
     let (mut boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
     });
     open_new_tab(cx);
     cx.simulate_input(&folder.to_string_lossy());
@@ -546,7 +526,7 @@ fn project_and_home_terminals_are_rolled_back_when_they_cannot_be_saved(cx: &mut
         view.read_with(cx, |model, _| {
             assert_eq!(model.state, state);
             assert!(model.error.is_some());
-            assert!(matches!(model.overlay, Some(Overlay::Projects(_))));
+            assert!(matches!(model.overlay, Some(Overlay::Projects { .. })));
             assert_eq!(store::load(&path).expect("saved state"), state);
         });
     }
@@ -564,8 +544,7 @@ fn invalid_terminal_paths_never_create_folders_projects_or_tabs(cx: &mut TestApp
     std::fs::write(root.path().join("notes.txt"), "notes").expect("file");
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
 
     open_new_tab(cx);
     for key in ShortcutId::PopoverConfirm.definition().keys {
@@ -576,8 +555,8 @@ fn invalid_terminal_paths_never_create_folders_projects_or_tabs(cx: &mut TestApp
             cx.run_until_parked();
             assert!(!cx.has_pending_prompt());
             view.read_with(cx, |model, _| {
-                assert!(model.state.projects().is_empty());
-                assert!(matches!(model.overlay, Some(Overlay::Projects(_))));
+                assert_eq!(model.state.projects(), []);
+                assert!(matches!(model.overlay, Some(Overlay::Projects { .. })));
             });
         }
     }
@@ -598,12 +577,9 @@ fn new_tab_in_project_offers_every_project_while_the_current_server_is_disconnec
         vec![servers::entry(server, "buildbox")],
     );
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, server, vec![], &[(project, "api")], cx);
         model.select_project(project, cx);
         model.disconnect_remote_servers(&[server], cx);
@@ -626,12 +602,9 @@ fn new_tab_in_project_browses_the_current_projects_server(cx: &mut TestAppContex
         vec![servers::entry(server, "buildbox")],
     );
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, server, vec![], &[(project, "api")], cx);
     });
     open_new_tab(cx);
@@ -669,9 +642,7 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppCo
         vec![servers::entry(server, "buildbox")],
     );
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.connect_server(server, cx);
         model.receive(
@@ -736,12 +707,8 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppCo
         assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
     }
 
-    let add_project = cx.debug_bounds("add-project").expect("add_project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
-    let local = cx.debug_bounds("menu-label-Folder…").expect("Local");
-    cx.simulate_click(local.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
+    click(cx, "menu-label-Folder…");
     cx.simulate_input(&root.path().to_string_lossy());
     load_folders(cx);
     cx.simulate_keystrokes("enter");
@@ -759,14 +726,9 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppCo
 #[gpui::test]
 fn the_add_project_row_follows_the_project_list_and_opens_the_source_menu(cx: &mut TestAppContext) {
     for expanded in [true, false] {
-        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (_view, window) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.sidebar_expanded = expanded;
-            model
-        });
-        window.simulate_resize(size(px(1200.0), px(800.0)));
-        window.run_until_parked();
+        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        boot.settings.appearance.sidebar_expanded = expanded;
+        let (_view, window) = launch(boot, cx);
         let list = window
             .debug_bounds("projects-scroll")
             .expect("project list");
@@ -787,10 +749,7 @@ fn new_home_tab_adds_tabs_to_the_home_project(cx: &mut TestAppContext) {
         "ctrl-shift-n"
     };
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, window) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    window.simulate_resize(size(px(1200.0), px(800.0)));
-    window.run_until_parked();
+    let (view, window) = launch(boot, cx);
     for _ in 0..2 {
         window.simulate_keystrokes(keys);
         window.run_until_parked();
@@ -806,44 +765,24 @@ fn new_home_tab_adds_tabs_to_the_home_project(cx: &mut TestAppContext) {
 fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
     cx: &mut TestAppContext,
 ) {
-    let (boot, _requests) = stub_boot(state_with_project());
-    let (_view, window) = cx.add_window_view(|window, cx| {
-        let mut model = AppModel::new(boot, window, cx);
-        model.appearance.sidebar_expanded = true;
-        model.appearance.sidebar_header_visible = true;
-        model.appearance.sidebar_focus = true;
-        model
-    });
-    window.simulate_resize(size(px(1200.0), px(800.0)));
-    window.run_until_parked();
+    let (mut boot, _requests) = stub_boot(state_with_project());
+    boot.settings.appearance.sidebar_expanded = true;
+    boot.settings.appearance.sidebar_header_visible = true;
+    boot.settings.appearance.sidebar_focus = true;
+    let (_view, window) = launch(boot, cx);
     assert!(window.debug_bounds("add-project").is_none());
-    let filter = window
-        .debug_bounds("sidebar-project-filter")
-        .expect("filter");
-    window.simulate_click(filter.center(), Modifiers::none());
-    window.run_until_parked();
-    let add = window
-        .debug_bounds("menu-label-Add Project")
-        .expect("Add Project");
-    window.simulate_click(add.center(), Modifiers::none());
-    window.run_until_parked();
+    click(window, "sidebar-project-filter");
+    click(window, "menu-label-Add Project");
     assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 
 #[gpui::test]
 fn a_focused_collapsed_sidebar_keeps_its_add_project_row(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (_view, window) = cx.add_window_view(|window, cx| {
-        let mut model = AppModel::new(boot, window, cx);
-        model.appearance.sidebar_expanded = false;
-        model.appearance.sidebar_focus = true;
-        model
-    });
-    window.simulate_resize(size(px(1200.0), px(800.0)));
-    window.run_until_parked();
-    let row = window.debug_bounds("add-project").expect("add project row");
-    window.simulate_click(row.center(), Modifiers::none());
-    window.run_until_parked();
+    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    boot.settings.appearance.sidebar_expanded = false;
+    boot.settings.appearance.sidebar_focus = true;
+    let (_view, window) = launch(boot, cx);
+    click(window, "add-project");
     assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 
@@ -854,9 +793,7 @@ fn the_finder_action_adds_the_chosen_folder_and_cancelling_adds_nothing(cx: &mut
     std::fs::create_dir(&chosen).expect("folder");
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
 
     open_new_tab(cx);
     load_folders(cx);
@@ -869,15 +806,15 @@ fn the_finder_action_adds_the_chosen_folder_and_cancelling_adds_nothing(cx: &mut
         open_add_project(cx);
         load_folders(cx);
         crate::views::project_picker::CHOSEN_FOLDER.set(answer);
-        let finder = cx.debug_bounds("picker-footer-finder").expect("Finder");
-        cx.simulate_click(finder.center(), Modifiers::none());
-        cx.run_until_parked();
+        click(cx, "picker-footer-finder");
         assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
         assert_eq!(
             crate::views::project_picker::ASKED_FOLDER.take(),
-            Some(PathBuf::from(crate::picker::path_service::standardize(
-                &root.path().to_string_lossy()
-            )))
+            Some(PathBuf::from(
+                muxy_desktop_core::picker::path_service::standardize(
+                    &root.path().to_string_lossy()
+                )
+            ))
         );
     }
     view.read_with(cx, |model, _| {
@@ -893,8 +830,7 @@ fn the_command_palette_and_shortcuts_open_and_switch_each_picker(cx: &mut TestAp
     let root = tempfile::tempdir().expect("root");
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
 
     for (query, purpose) in [
         ("Open Project", Purpose::AddProject),
@@ -924,9 +860,9 @@ fn show_remote_folder_picker(
     created: Arc<Mutex<Vec<String>>>,
     cx: &mut VisualTestContext,
 ) {
-    use crate::picker::path_service::{DirectoryItem, TypedPathState};
-    use crate::picker::remote::RemoteFolders;
     use crate::views::project_picker::ProjectPicker;
+    use muxy_desktop_core::picker::path_service::{DirectoryItem, TypedPathState};
+    use muxy_desktop_core::picker::remote::RemoteFolders;
 
     let folders = RemoteFolders::new(
         "buildbox".into(),
@@ -968,12 +904,9 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
         state_with_project(),
         vec![servers::entry(server, "buildbox")],
     );
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         servers::connect_remote(model, server, vec![], &[], cx);
     });
     let created = Arc::new(Mutex::new(Vec::new()));
@@ -992,7 +925,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
             view.read_with(cx, |model, _| {
                 assert_eq!(model.state.projects().len(), 1);
                 assert!(model.state.home_project(server).is_none());
-                assert!(matches!(model.overlay, Some(Overlay::Projects(_))));
+                assert!(matches!(model.overlay, Some(Overlay::Projects { .. })));
             });
         }
     }
@@ -1007,7 +940,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
         assert_eq!(current.directory, std::path::Path::new("/home/dev"));
         assert_eq!(current.tabs.len(), 1);
         assert_eq!(model.state.projects().len(), 2);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
         assert!(model.overlay.is_none());
         let pane = model.active_pane().expect("remote home pane");
         let mut saved = store::load(&model.path).expect("saved state");
@@ -1064,12 +997,8 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
 #[gpui::test]
 fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    let add_project = cx.debug_bounds("add-project").expect("Add Project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
+    click(cx, "add-project");
     assert!(cx.debug_bounds("menu-label-Folder…").is_some());
     assert!(cx.debug_bounds("menu-label-Remote").is_none());
     assert!(cx.debug_bounds("menu-shortcut-Folder…").is_some());
@@ -1079,6 +1008,7 @@ fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppC
             Some(
                 Keystroke::parse(ShortcutId::AddProject.definition().keys[0])
                     .expect("shortcut")
+                    .display(crate::OS)
                     .to_string()
             )
         );
@@ -1100,9 +1030,7 @@ fn add_project_offers_saved_projects_and_opens_a_tab_in_them(cx: &mut TestAppCon
     state.select_project(project_id(&state)).expect("select");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.projects.search_root = Some(root.path().into());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
 
     open_add_project(cx);
     cx.simulate_input("Needle");
@@ -1159,9 +1087,9 @@ fn add_project_offers_saved_projects_and_opens_a_tab_in_them(cx: &mut TestAppCon
 #[gpui::test]
 fn new_home_tab_recreates_deleted_home_and_reuses_existing_home(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        assert!(model.state.projects().is_empty());
+        assert_eq!(model.state.projects(), []);
         assert!(model.state.current_project().is_none());
 
         model.new_home_tab(ServerId::local(), cx);
@@ -1187,10 +1115,9 @@ fn new_home_tab_recreates_deleted_home_and_reuses_existing_home(cx: &mut TestApp
 fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.fresh = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert!(!model.fresh_launch);
         let home = home_project(&model.state);
         assert_eq!(home.name, "Home");
@@ -1201,7 +1128,7 @@ fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppC
 
     let (mut boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.fresh = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         requests.try_iter().for_each(drop);

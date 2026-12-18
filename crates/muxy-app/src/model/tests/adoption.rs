@@ -1,5 +1,3 @@
-#[cfg(not(windows))]
-use super::servers::work;
 use super::servers::{connect_remote, entry, page};
 use super::*;
 use muxy_app_core::settings::HostFilter;
@@ -18,7 +16,7 @@ fn asked_for_sessions(
     requests: &std::sync::mpsc::Receiver<(u64, Work)>,
     project: ProjectId,
 ) -> bool {
-    work(requests)
+    drain_work(requests)
         .iter()
         .any(|work| matches!(work, Work::ProjectSessions { project: asked } if *asked == project))
 }
@@ -87,12 +85,9 @@ fn two_servers_in(
     let (mut boot, requests, remotes) =
         remote_boot(state_with_project(), vec![entry(remote, "devbox")]);
     boot.settings.appearance.sidebar_expanded = sidebar_expanded;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[(api, "api")], cx);
     });
     (view, cx, requests, remotes)
@@ -120,14 +115,14 @@ fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_ot
         );
         model.receive(listing(remote, api, Vec::new()), cx);
         model.receive(listing(ServerId::local(), local_home, Vec::new()), cx);
-        let _ = work(&requests);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&requests);
+        let _ = drain_work(&remotes.borrow()[&remote]);
 
         for server in [ServerId::local(), remote] {
             let changed = Update::Event(ClientEvent::SessionsChanged { revision: 7 });
             model.receive((server, 1, changed), cx);
         }
-        let asked: Vec<_> = work(&remotes.borrow()[&remote])
+        let asked: Vec<_> = drain_work(&remotes.borrow()[&remote])
             .into_iter()
             .filter_map(|work| match work {
                 Work::ProjectSessions { project } => Some(project),
@@ -244,7 +239,7 @@ fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
             .next()
             .expect("opened");
         model.detach_terminal(pane, cx);
-        assert!(sessions_in(model, local_home).is_empty());
+        assert_eq!(sessions_in(model, local_home), []);
         assert!(
             model
                 .state
@@ -282,12 +277,8 @@ fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
         "every host starts shown"
     );
 
-    let filter = cx.debug_bounds("sidebar-host-filter").expect("filter");
-    cx.simulate_click(filter.center(), Modifiers::none());
-    cx.run_until_parked();
-    let host = cx.debug_bounds("menu-item-3").expect("the other computer");
-    cx.simulate_click(host.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "sidebar-host-filter");
+    click(cx, "menu-item-3");
     view.read_with(cx, |model, _| {
         assert!(
             matches!(model.overlay, Some(Overlay::Menu(_))),
@@ -323,7 +314,7 @@ fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
         assert!(!saved.server_expanded(remote));
 
         model.toggle_host(ServerId::local(), cx);
-        assert!(model.sidebar_projects().is_empty());
+        assert_eq!(model.sidebar_projects().len(), 0);
         model.select_project(api, cx);
         assert!(model.server_shown(remote), "opening it shows it");
         assert!(!model.server_shown(ServerId::local()));
@@ -369,10 +360,9 @@ fn new_tab_with_nothing_shown_selected_opens_this_computers_home(cx: &mut TestAp
         AppState::bootstrap().expect("state"),
         vec![entry(remote, "devbox")],
     );
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[(api, "api")], cx);
         model.select_project(api, cx);
         model.toggle_host(remote, cx);
@@ -441,10 +431,9 @@ fn hiding_other_servers_from_an_older_version_becomes_this_computer_only(cx: &mu
         .appearance
         .sidebar_servers_expanded
         .insert(remote, true);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[(api, "api")], cx);
         assert_eq!(model.appearance.sidebar_hosts, HostFilter::Chosen);
         assert_eq!(model.shown_servers(), [ServerId::local()]);
@@ -511,14 +500,10 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
         cx.debug_bounds(format!("pane-offline-{pane}").leak())
             .is_some()
     );
-    let _ = work(&remotes.borrow()[&remote]);
-    let connect = cx
-        .debug_bounds(format!("pane-connect-{pane}").leak())
-        .expect("Connect");
-    cx.simulate_click(connect.center(), Modifiers::none());
-    cx.run_until_parked();
+    let _ = drain_work(&remotes.borrow()[&remote]);
+    click(cx, format!("pane-connect-{pane}").leak());
     assert!(
-        work(&remotes.borrow()[&remote])
+        drain_work(&remotes.borrow()[&remote])
             .iter()
             .any(|work| matches!(work, Work::Connect))
     );
@@ -535,19 +520,19 @@ fn editing_a_disconnected_servers_project_connects_it(cx: &mut TestAppContext) {
     let (view, cx, _requests, remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         model.disconnect_remote_servers(&[remote], cx);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&remotes.borrow()[&remote]);
         assert!(model.edit_project(|state| state.rename_project(api, "web"), cx));
         assert!(
-            work(&remotes.borrow()[&remote])
+            drain_work(&remotes.borrow()[&remote])
                 .iter()
                 .any(|work| matches!(work, Work::Connect)),
             "the rename waits for it, so it connects"
         );
         model.disconnect_remote_servers(&[remote], cx);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&remotes.borrow()[&remote]);
         assert!(model.edit_project(|_| Ok(()), cx));
         assert!(
-            !work(&remotes.borrow()[&remote])
+            !drain_work(&remotes.borrow()[&remote])
                 .iter()
                 .any(|work| matches!(work, Work::Connect)),
             "an edit that adds nothing for it leaves it disconnected"

@@ -9,6 +9,7 @@ use muxy_protocol::{
     GitAction, GitRequest, GitWorktree, OperationId, ProjectId, ServerPath, WorktreeAction,
     WorktreeIntent,
 };
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{AppModel, Work, git::Repository};
@@ -390,21 +391,18 @@ impl AppModel {
                     _ => Err(ClientError::Disconnected),
                 }
             });
-            cx.spawn(async move |model, cx| {
-                let result = task.await;
-                let _ = model.update(cx, |model, cx| {
-                    let result = result.map(|(worktrees, eligible)| {
-                        if model.git.worktrees.running == Some((root, generation)) {
-                            model
-                                .git
-                                .worktrees
-                                .candidates
-                                .retain(|id| eligible.contains(id));
-                        }
-                        worktrees
-                    });
-                    model.worktrees_synced(root, generation, result, cx);
+            then(cx, task, move |model, result, cx| {
+                let result = result.map(|(worktrees, eligible)| {
+                    if model.git.worktrees.running == Some((root, generation)) {
+                        model
+                            .git
+                            .worktrees
+                            .candidates
+                            .retain(|id| eligible.contains(id));
+                    }
+                    worktrees
                 });
+                model.worktrees_synced(root, generation, result, cx);
             })
             .detach();
             break;

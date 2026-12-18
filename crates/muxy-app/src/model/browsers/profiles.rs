@@ -2,6 +2,7 @@ use gpui::Context;
 use muxy_ui::browser::polybrowser::{
     self, ExternalProfile, ImportOptions, Profile, ProfileId, ProfileManager,
 };
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use crate::model::AppModel;
@@ -77,13 +78,12 @@ impl AppModel {
         self.browsers.profile_list = self
             .browser_profiles()
             .and_then(|profiles| profiles.list().map_err(|error| error.to_string()))
-            .map(|profiles| {
+            .map_or_default(|profiles| {
                 profiles
                     .into_iter()
                     .map(|profile| (profile.id().to_string(), profile.name().to_owned()))
                     .collect()
-            })
-            .unwrap_or_default();
+            });
     }
 
     pub(crate) fn settings_browser_profiles(&self) -> Vec<SettingsProfile> {
@@ -189,9 +189,10 @@ impl AppModel {
             muxy_ui::browser::close_profile(&profile, move |result| {
                 let _ = sender.try_send(result);
             });
-            cx.spawn(async move |model, cx| {
-                let result = closed.recv().await;
-                let _ = model.update(cx, |model, cx| {
+            then(
+                cx,
+                async move { closed.recv().await },
+                move |model, result, cx| {
                     let result = result
                         .map_err(|error| error.to_string())
                         .and_then(|result| result.map_err(|error| error.to_string()));
@@ -203,8 +204,8 @@ impl AppModel {
                     model.refresh_browser_profiles();
                     model.sync_preferences(cx);
                     cx.notify();
-                });
-            })
+                },
+            )
             .detach();
             Ok(())
         }
@@ -260,17 +261,18 @@ impl AppModel {
             let _ = sender.try_send(result);
         })
         .map_err(|error| error.to_string())?;
-        cx.spawn(async move |model, cx| {
-            let result = cleared.recv().await;
-            let _ = model.update(cx, |model, cx| match result {
+        then(
+            cx,
+            async move { cleared.recv().await },
+            move |model, result, cx| match result {
                 Ok(Ok(())) => {
                     let notice = tr!("Cleared browsing data for “%@”", &name).to_string();
                     model.show_notice(notice, cx);
                 }
                 Ok(Err(error)) => model.fail(error.to_string(), cx),
                 Err(_) => {}
-            });
-        })
+            },
+        )
         .detach();
         Ok(())
     }
@@ -302,24 +304,21 @@ impl AppModel {
                     .map_err(|error| error.to_string())
             }
         });
-        cx.spawn(async move |model, cx| {
-            let outcome = read.await;
-            let _ = model.update(cx, |model, cx| match outcome {
-                Ok(Imported::History(report)) => model.show_notice(
-                    tr!(
-                        "Imported %lld visits and %lld bookmarks from %@",
-                        report.visits_added,
-                        report.bookmarks_added,
-                        &label
-                    )
-                    .to_string(),
-                    cx,
-                ),
-                Ok(Imported::Cookies(cookies)) => {
-                    model.write_imported_cookies(&profile, cookies, label, cx);
-                }
-                Err(error) => model.fail(error, cx),
-            });
+        then(cx, read, move |model, outcome, cx| match outcome {
+            Ok(Imported::History(report)) => model.show_notice(
+                tr!(
+                    "Imported %lld visits and %lld bookmarks from %@",
+                    report.visits_added,
+                    report.bookmarks_added,
+                    &label
+                )
+                .to_string(),
+                cx,
+            ),
+            Ok(Imported::Cookies(cookies)) => {
+                model.write_imported_cookies(&profile, cookies, label, cx);
+            }
+            Err(error) => model.fail(error, cx),
         })
         .detach();
         Ok(())
@@ -345,9 +344,10 @@ impl AppModel {
             return;
         }
         let name = profile.name().to_owned();
-        cx.spawn(async move |model, cx| {
-            let result = written.recv().await;
-            let _ = model.update(cx, |model, cx| match result {
+        then(
+            cx,
+            async move { written.recv().await },
+            move |model, result, cx| match result {
                 Ok(Ok(count)) => model.show_notice(
                     tr!(
                         "Imported %lld cookies from %@ into “%@”",
@@ -360,8 +360,8 @@ impl AppModel {
                 ),
                 Ok(Err(error)) => model.fail(error.to_string(), cx),
                 Err(_) => {}
-            });
-        })
+            },
+        )
         .detach();
     }
 }

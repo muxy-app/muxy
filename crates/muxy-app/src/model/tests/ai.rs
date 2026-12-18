@@ -1,7 +1,7 @@
 use super::git::registered_current_project;
 use super::*;
 use crate::ai::PROVIDERS;
-use crate::repository_actions::Action;
+use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::{GitAction, GitPullRequestAction, GitReply, GitRequest, GitSummary};
 
 fn feature_changes() -> GitSummary {
@@ -49,7 +49,7 @@ fn load(model: &mut AppModel, project: ProjectId, summary: GitSummary, cx: &mut 
 fn confirming_a_stale_branch_does_not_start_work(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.update(|window, cx| {
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;

@@ -1,9 +1,13 @@
 # Settings
 
-Open the Settings tab with `Cmd+,`. Opening Settings again selects the existing
-tab. Use the search box to find a setting. Changes apply immediately, and
-Settings works while the server is offline. Close it with the tab’s close button
-or `Cmd+W`; pending edits are saved.
+Open Settings with `Cmd+,` on macOS or `Ctrl+,` on Linux and Windows.
+Opening Settings again selects the existing tab. Type in the search field to
+filter settings and edit the matches in place. Settings works while the server
+is offline.
+
+Most changes apply immediately. Press Return or leave a text field to save it.
+Use **Save** for custom commands. Closing Settings with the tab’s close button,
+`Cmd+W` on macOS, or `Ctrl+Shift+W` on Linux and Windows saves pending field edits.
 
 On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to open
 **Settings → About** in the same Settings tab.
@@ -12,19 +16,21 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 
 | Section | What's in it |
 | --- | --- |
-| General | Closing behavior, file types, defaults, and opener rules, window size, worktree locations |
-| Quick Terminal | Global shortcut, pinning, size, transparency |
-| Composer | Clearing, image submission, font |
-| Appearance | Language, light and dark themes, interface size, sidebar, sidebar header, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
-| Keyboard | Every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
-| Commands | Your own commands, each run in a new tab, with optional shortcuts |
-| Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
-| Browser | The [built-in browser](../features/browser.md): terminal links, search engine, home page, profiles, import |
-| Servers | This computer's [server](../features/server.md#settings): connect, restart and stop, shell, history, shell integration, and [program resume](../features/server.md#program-resume); the [phones](../features/mobile.md) and computers paired as clients; and [remote servers](../features/remote-servers.md) |
-| Extensions | Installed extensions and the marketplace |
-| AI | Tools and prompts for [Git](../features/git.md) actions, and for rewriting the Rich Input |
-| Backup & Restore | Export, restore, and import from 1.x |
-| About | App name, version, channel, Check for Updates |
+| General | Closing tabs and panes, file types and opener rules, default window size, worktree locations |
+| Quick Terminal | Enablement, pinning, global shortcut, size, light and dark themes, transparency and vibrancy where supported |
+| Composer | Clearing, font, line height and image submission |
+| Appearance | App language, themes, interface size, sidebar, status bar, rail, pane headers, Open in App, top bar buttons, tips, worktrees and the agents panel |
+| Keyboard | Record or reset [app shortcuts](keyboard-shortcuts.md) |
+| Commands | Create shell commands that run in new tabs and assign optional shortcuts |
+| Terminal | Fonts, spacing, transparency, vibrancy, padding, colors, contrast, cursor, selection, scrolling, mouse, Option keys, working directory, recent paths and key bindings |
+| Browser | Enable the [built-in browser](../features/browser.md), open terminal links, choose a search engine and home page, manage profiles and import browser data |
+| Local Server | Connect, restart or stop [this computer’s server](../features/server.md#settings), set the shell and history budget, configure shell integration and [program resume](../features/server.md#program-resume) |
+| Remote Servers | Search, add, pair with and connect to [remote servers](../features/remote-servers.md) |
+| Clients | Allow connections, set the listening port, pair [phones](../features/mobile.md) and computers, and revoke access |
+| Extensions | Manage installed extensions and their permissions, or browse the marketplace |
+| AI | Providers and prompts for [commits and pull requests](../features/git.md), plus the provider, model and instructions for enhancing prompts |
+| Backup & Restore | Export, restore, import from Muxy 1.x and open configuration files |
+| About | App name, version, channel and Check for Updates |
 
 To pair phones and computers, see [Mobile](../features/mobile.md) and
 [Remote servers](../features/remote-servers.md#pair-with-another-computer).
@@ -32,8 +38,10 @@ To pair phones and computers, see [Mobile](../features/mobile.md) and
 ## Files
 
 Settings are plain files in Muxy's
-[profile folder](../features/server.md#files). **Edit in…** at the top of a
-section opens its file.
+[profile folder](../features/server.md#files). Use **Edit in settings.toml** at the top of
+an app preferences page, **Edit in terminal.toml** on Terminal or **Edit in
+server.toml** on Local Server. **Backup & Restore → Configuration files**
+also opens any of these files in your system editor.
 
 | File | Holds |
 | --- | --- |
@@ -78,7 +86,7 @@ Use **Settings → Terminal** for:
   this is brightened or darkened, keeping its hue, so dim colors that themes
   and programs pick stay readable. `1` turns it off and `4.5` suits body text.
   Concealed text and text drawn in its own background color stay hidden.
-- Copy on select, clearing selection when typing or copying, mouse reporting,
+- Copy on select, extra word selection characters, clearing selection when typing or copying, mouse reporting,
   separate trackpad and mouse wheel speeds, and scrolling to live output.
 - **Smooth output scrolling** (off by default): new output slides the view up
   instead of jumping. Full-screen programs, AI agents, and bursts of more than
@@ -206,9 +214,11 @@ again to pick another app.
 - **Export…** saves a `.muxy` file with your settings, `terminal.toml`, themes,
   server settings, extension preferences, remote server list, and local
   projects with their layouts.
-- **Choose file…** under **Restore backup** restores on the next launch. Muxy
-  keeps a recovery copy in the profile's `Backups/` folder. Existing projects
-  are kept and get the saved layouts.
+- Under **Restore backup**, click **Choose file…** and review the summary.
+  Select **Restore on next launch** and reopen Muxy to apply the backup.
+  **Cancel import** cancels a pending restore. Muxy keeps a recovery copy in
+  the profile’s `Backups/` folder and applies saved layouts to existing projects.
+  Restart the local server to apply its restored settings.
 - Backups never include running terminals, paired phones, extension packages,
   remote projects, or project files.
 
@@ -219,7 +229,8 @@ file…** takes a 1.x `.muxy` backup or `settings.json`. Muxy imports supported
 settings, shortcuts, custom commands, local projects, workspaces, worktrees, and
 terminal tabs, and lists what it skipped. Projects, tabs, and workspaces you
 already have are kept. **Import installed 1.x** also brings the default shell
-and extensions.
+and extensions. Use **Import projects and workspaces** to bring over only
+those parts of an installed 1.x profile.
 
 ## Extensions
 

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Point, Task, TitlebarOptions, Window,
+    App, AppContext, Bounds, Context, Pixels, Point, TitlebarOptions, Window,
     WindowBackgroundAppearance, WindowHandle, WindowOptions, point, px, size,
 };
 use muxy_app_core::{
@@ -46,7 +46,6 @@ pub(crate) struct TabWindows {
     scope: Option<Surface>,
     focus: HashSet<TabWindowId>,
     grabs: HashMap<TabWindowId, Point<Pixels>>,
-    bounds_save: Option<Task<()>>,
     pub(crate) overlay: Surface,
     pages: HashMap<PaneId, gpui::WindowId>,
     titles: HashMap<TabWindowId, String>,
@@ -292,7 +291,6 @@ impl AppModel {
                 });
             }
         }
-        self.tab_windows.opening.retain(|id| wanted.contains(id));
         let state = &self.state;
         self.tab_windows
             .pages
@@ -302,7 +300,7 @@ impl AppModel {
                 continue;
             }
             let model = cx.weak_entity();
-            cx.defer(move |cx| open_tab_window(&model, id, cx));
+            cx.defer(move |cx| open_tab_window(model, id, cx));
         }
     }
 
@@ -311,7 +309,7 @@ impl AppModel {
         id: TabWindowId,
         cx: &mut Context<Self>,
     ) -> Option<(WindowOptions, Option<Point<Pixels>>)> {
-        if !self.tab_windows.opening.remove(&id) || self.quitting != Quitting::Idle {
+        if self.quitting != Quitting::Idle {
             return None;
         }
         let (_, tab, saved) = self
@@ -349,6 +347,19 @@ impl AppModel {
         opened: Result<WindowHandle<TabWindowView>, String>,
         cx: &mut Context<Self>,
     ) {
+        if self.quitting != Quitting::Idle
+            || self
+                .state
+                .tab_window(id)
+                .is_none_or(|(_, _, window)| window.is_floating())
+        {
+            if let Ok(handle) = opened {
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                });
+            }
+            return;
+        }
         let handle = match opened {
             Ok(handle) => handle,
             Err(error) => {
@@ -356,16 +367,6 @@ impl AppModel {
                 return;
             }
         };
-        if self
-            .state
-            .tab_window(id)
-            .is_none_or(|(_, _, window)| window.is_floating())
-        {
-            cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, _| window.remove_window());
-            });
-            return;
-        }
         self.tab_windows.open.insert(id, handle);
         self.tab_windows.focus.insert(id);
         self.tab_windows.key = Some(id);
@@ -443,14 +444,7 @@ impl AppModel {
         if saved == Some(bounds) || self.state.set_tab_window_bounds(id, Some(bounds)).is_err() {
             return;
         }
-        self.tab_windows.bounds_save = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
-            let _ = model.update(cx, |model, cx| {
-                model.save(cx);
-            });
-        }));
+        self.save_soon(cx);
     }
 
     pub(crate) fn tab_window_closed(&mut self, id: TabWindowId, cx: &mut Context<Self>) {
@@ -921,32 +915,49 @@ pub(crate) fn dropped_bounds(size: gpui::Size<Pixels>) -> WindowBounds {
     }
 }
 
-fn open_tab_window(model: &gpui::WeakEntity<AppModel>, id: TabWindowId, cx: &mut App) {
-    let Ok(Some((options, grab))) = model.update(cx, |model, cx| model.tab_window_options(id, cx))
-    else {
+fn open_tab_window(model: gpui::WeakEntity<AppModel>, id: TabWindowId, cx: &mut App) {
+    let Ok(Some((options, grab))) = model.update(cx, |model, cx| {
+        let options = model.tab_window_options(id, cx);
+        if options.is_none() {
+            model.tab_windows.opening.remove(&id);
+        }
+        options
+    }) else {
         return;
     };
     let owner = model.clone();
-    let opened = cx
-        .open_window(options, move |window, cx| {
-            let closing = owner.clone();
-            window.on_window_should_close(cx, move |_, cx| {
-                let closing = closing.clone();
-                cx.defer(move |cx| {
-                    let _ = closing.update(cx, |model, cx| model.close_tab_window(id, cx));
-                });
-                false
+    let opened = cx.open_window(options, move |window, cx| {
+        let closing = owner.clone();
+        window.on_window_should_close(cx, move |_, cx| {
+            let closing = closing.clone();
+            cx.defer(move |cx| {
+                let _ = closing.update(cx, |model, cx| model.close_tab_window(id, cx));
             });
-            if let Some(grab) = grab
-                && let Some(cursor) = crate::views::move_drag::cursor()
-            {
-                muxy_ui::screen::move_window_to(window, cursor, grab);
-                muxy_ui::screen::keep_on_screen(window);
-            }
-            cx.new(|cx| TabWindowView::new(owner, id, window, cx))
-        })
-        .map_err(|error| error.to_string());
-    let _ = model.update(cx, |model, cx| model.tab_window_opened(id, opened, cx));
+            false
+        });
+        if let Some(grab) = grab
+            && let Some(cursor) = crate::views::move_drag::cursor()
+        {
+            muxy_ui::screen::move_window_to(window, cursor, grab);
+            muxy_ui::screen::keep_on_screen(window);
+        }
+        cx.new(|cx| TabWindowView::new(owner, id, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        let opened = opened.await.map_err(|error| error.to_string());
+        let handle = opened.as_ref().ok().copied();
+        if model
+            .update(cx, |model, cx| {
+                model.tab_windows.opening.remove(&id);
+                model.tab_window_opened(id, opened, cx);
+            })
+            .is_err()
+            && let Some(handle) = handle
+        {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    })
+    .detach();
 }
 
 fn refused(error: &muxy_client::ClientError) -> bool {

@@ -3,46 +3,19 @@ use gpui::{
     LayoutId, Pixels, Window,
 };
 
-use super::{Metric, PROFILE, Profile, Span};
+use super::{Metric, span};
 
 pub(crate) fn workspace(child: impl IntoElement) -> AnyElement {
     let child = child.into_any_element();
-    let Some(profile) = PROFILE
-        .get()
-        .filter(|profile| profile.active.load(std::sync::atomic::Ordering::Relaxed))
-    else {
-        return child;
-    };
-    Measured { child, profile }.into_any_element()
+    if muxy_desktop_core::profiler::is_active() {
+        Measured { child }.into_any_element()
+    } else {
+        child
+    }
 }
 
 struct Measured {
     child: AnyElement,
-    profile: &'static Profile,
-}
-
-impl Measured {
-    fn span(&self, metric: Metric) -> Span<'static> {
-        Span(
-            self.profile
-                .active
-                .load(std::sync::atomic::Ordering::Relaxed)
-                .then(|| {
-                    (
-                        &self.profile.stats[metric as usize],
-                        std::time::Instant::now(),
-                    )
-                }),
-        )
-    }
-}
-
-impl IntoElement for Measured {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Measured {
@@ -64,7 +37,7 @@ impl Element for Measured {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let _span = self.span(Metric::WorkspaceLayout);
+        let _span = span(Metric::WorkspaceLayout);
         (self.child.request_layout(window, cx), ())
     }
 
@@ -77,7 +50,7 @@ impl Element for Measured {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let _span = self.span(Metric::WorkspacePrepaint);
+        let _span = span(Metric::WorkspacePrepaint);
         self.child.prepaint(window, cx);
     }
 
@@ -91,7 +64,7 @@ impl Element for Measured {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let _span = self.span(Metric::WorkspacePaint);
+        let _span = span(Metric::WorkspacePaint);
         self.child.paint(window, cx);
     }
 }

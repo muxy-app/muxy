@@ -1,36 +1,16 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
-mod ai;
-mod app_socket;
-mod askpass;
-mod backup;
-mod boot;
 mod cli_install;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
 mod console;
-mod diagnostics;
-mod extensions;
-mod favicon;
-#[cfg(any(target_os = "linux", windows))]
-mod instance;
 #[cfg(test)]
 mod localization_tests;
 mod model;
 mod navigation;
-mod opener;
-mod picker;
 mod profiler;
-mod project_icon;
 mod prompt;
-mod proxy;
-mod remote_install;
-mod repository_actions;
-mod server;
-#[cfg(test)]
-mod test_support;
 mod theme;
-mod updater;
 mod views {
     pub(crate) mod agent_sessions;
     pub(crate) mod agents_panel;
@@ -47,6 +27,7 @@ mod views {
     pub(crate) mod floating;
     pub(crate) mod floating_tab;
     pub(crate) mod font_picker;
+    mod form;
     pub(crate) mod git;
     pub(crate) mod menu;
     pub(crate) mod move_drag;
@@ -101,6 +82,13 @@ mod views {
     pub(crate) mod webview;
     pub(crate) mod workspace;
     pub(crate) mod worktree_picker;
+
+    pub(crate) fn render_image(mut pixels: image::RgbaImage) -> gpui::RenderImage {
+        for pixel in pixels.pixels_mut() {
+            pixel.0.swap(0, 2);
+        }
+        gpui::RenderImage::new([image::Frame::new(pixels)])
+    }
 }
 
 use std::cell::Cell;
@@ -109,11 +97,19 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Application, Bounds, Menu, MenuItem, OsAction, SystemMenuType,
-    TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
+    App, AppContext, Bounds, Menu, MenuItem, OsAction, SystemMenuType, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
 };
 
 use model::AppModel;
+#[cfg(any(target_os = "linux", windows))]
+use muxy_desktop_core::instance;
+#[cfg(test)]
+use muxy_desktop_core::test_support;
+use muxy_desktop_core::{
+    ai, askpass, backup, boot, diagnostics, extensions, opener, proxy, remote_install, server,
+    updater,
+};
 use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{
@@ -128,8 +124,13 @@ use views::workspace::{
     Zoom, bind_keys,
 };
 
-#[cfg(windows)]
-pub(crate) const NO_WINDOW: u32 = windows::Win32::System::Threading::CREATE_NO_WINDOW.0;
+const OS: gpui::OperatingSystem = if cfg!(target_os = "macos") {
+    gpui::OperatingSystem::Mac
+} else if cfg!(windows) {
+    gpui::OperatingSystem::Windows
+} else {
+    gpui::OperatingSystem::Linux
+};
 
 fn main() -> ExitCode {
     if std::env::args_os()
@@ -164,9 +165,24 @@ fn run_askpass() -> Option<ExitCode> {
     let socket = std::env::var_os(askpass::SOCKET)?;
     let prompt = std::env::args_os()
         .nth(1)
-        .map(|prompt| prompt.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|prompt| prompt.to_string_lossy().into_owned());
     Some(askpass::run(&socket, &prompt))
+}
+
+#[cfg(any(target_os = "linux", windows))]
+fn claim_instance(
+    opened: &async_channel::Sender<Vec<String>>,
+) -> io::Result<Option<instance::Instance>> {
+    let arguments = std::env::args_os().skip(1);
+    #[cfg(windows)]
+    let arguments =
+        arguments.filter(|argument| argument != muxy_ui::notifications::ACTIVATION_ARGUMENT);
+    instance::claim(arguments, opened)
+}
+
+fn startup_error(error: impl std::fmt::Display) -> ExitCode {
+    let _ = writeln!(io::stderr(), "muxy-app: {error}");
+    ExitCode::FAILURE
 }
 
 fn run() -> ExitCode {
@@ -185,20 +201,14 @@ fn run() -> ExitCode {
         .and_then(|executable| muxy_client::local::bundle::acquire_runtime(&executable))
     {
         Ok(lease) => lease,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "muxy-app: {error}");
-            return ExitCode::FAILURE;
-        }
+        Err(error) => return startup_error(error),
     };
     let (opened, opened_urls) = async_channel::unbounded();
     #[cfg(any(target_os = "linux", windows))]
-    let _instance = match instance::claim(std::env::args_os().skip(1), &opened) {
+    let _instance = match claim_instance(&opened) {
         Ok(Some(instance)) => instance,
         Ok(None) => return ExitCode::SUCCESS,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "muxy-app: {error}");
-            return ExitCode::FAILURE;
-        }
+        Err(error) => return startup_error(error),
     };
     muxy_ui::browser::polybrowser::init();
     let profile = profiler::init();
@@ -206,15 +216,12 @@ fn run() -> ExitCode {
         let _span = profiler::span(profiler::Metric::BootLoad);
         match boot::Boot::load() {
             Ok(boot) => boot,
-            Err(error) => {
-                let _ = writeln!(io::stderr(), "muxy-app: {error}");
-                return ExitCode::FAILURE;
-            }
+            Err(error) => return startup_error(error),
         }
     };
     #[cfg(target_os = "macos")]
     muxy_ui::native_scroll::use_overlay_scrollers();
-    let application = Application::new().with_assets(muxy_ui::assets::Assets);
+    let application = gpui_platform::application().with_assets(muxy_ui::assets::Assets);
     application.on_open_urls(move |urls| {
         let _ = opened.try_send(urls);
     });
@@ -222,7 +229,7 @@ fn run() -> ExitCode {
     let startup_exit_code = exit_code.clone();
     application.run(move |cx: &mut App| {
         if let Some(profile) = profile {
-            profile.finish_on_quit(cx);
+            profiler::finish_on_quit(profile, cx);
         }
         bind_keys(&boot.settings.keymap, cx);
         cx.on_action(|_: &HideApp, cx| cx.hide());
@@ -244,7 +251,7 @@ fn run() -> ExitCode {
             }),
             ..window_options()
         };
-        if let Err(error) = cx.open_window(options, |window, cx| {
+        let open = cx.open_window(options, move |window, cx| {
             #[cfg(target_os = "linux")]
             window.set_window_title(app_name());
             let model = cx.new(|cx| AppModel::new(boot, window, cx));
@@ -262,12 +269,18 @@ fn run() -> ExitCode {
                 false
             });
             model
-        }) {
-            let _ = writeln!(io::stderr(), "muxy-app: could not open window: {error}");
-            startup_exit_code.set(ExitCode::FAILURE);
-            cx.quit();
-        }
-        cx.activate(true);
+        });
+        cx.spawn(async move |cx| {
+            if let Err(error) = open.await {
+                startup_exit_code.set(startup_error(format_args!(
+                    "could not open window: {error}"
+                )));
+                cx.update(|cx| cx.quit());
+            } else {
+                cx.update(|cx| cx.activate(true));
+            }
+        })
+        .detach();
     });
     exit_code.get()
 }
@@ -419,10 +432,12 @@ fn menus() -> Vec<Menu> {
     ];
     vec![
         Menu {
+            disabled: false,
             name: app_name().into(),
             items: app_items,
         },
         Menu {
+            disabled: false,
             name: tr!("Edit"),
             items: vec![
                 MenuItem::os_action(tr!("Cut"), text_input::Cut, OsAction::Cut),
@@ -444,6 +459,7 @@ fn menus() -> Vec<Menu> {
             ],
         },
         Menu {
+            disabled: false,
             name: tr!("File"),
             items: vec![
                 menu_item(NewTab),
@@ -458,10 +474,12 @@ fn menus() -> Vec<Menu> {
             ],
         },
         Menu {
+            disabled: false,
             name: tr!("View"),
             items: view_items,
         },
         Menu {
+            disabled: false,
             name: "Window".into(),
             items: window_items,
         },

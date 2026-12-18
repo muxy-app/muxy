@@ -1,3 +1,4 @@
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -9,6 +10,7 @@ use gpui::{
     ParentElement, Pixels, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
     Subscription, WeakEntity, Window, canvas, div, point, px,
 };
+use muxy_ui::task::then;
 use muxy_ui::{
     accessibility,
     components::IconGlyph,
@@ -40,6 +42,12 @@ mod marketplaces;
 mod pictures;
 #[cfg(test)]
 mod tests;
+
+async fn settled<T: 'static>(
+    task: gpui::Result<gpui::Task<Result<T, String>>>,
+) -> Result<T, String> {
+    task.map_err(|error| error.to_string())?.await
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -344,8 +352,7 @@ impl ExtensionsView {
     fn installed_from(&self, name: &str, cx: &gpui::App) -> Marketplace {
         self.model
             .upgrade()
-            .map(|model| model.read(cx).extensions.registry.source(name))
-            .unwrap_or_default()
+            .map_or_default(|model| model.read(cx).extensions.registry.source(name))
     }
 
     fn details(&mut self, source: Marketplace, name: String, cx: &mut Context<Self>) {
@@ -356,11 +363,13 @@ impl ExtensionsView {
         let revision = self.revision;
         self.loading = Some(Loading::Details(name.clone()));
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result =
+        then(
+            cx,
+            async move {
                 crate::extensions::io::network(move || marketplace::detail_from(&source, &name))
-                    .await;
-            let _ = view.update(cx, |view, cx| {
+                    .await
+            },
+            move |view, result, cx| {
                 if view.revision != revision {
                     return;
                 }
@@ -382,8 +391,8 @@ impl ExtensionsView {
                     }
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
         cx.notify();
     }
@@ -585,11 +594,7 @@ impl ExtensionsView {
         cx.spawn(async move |view, cx| {
             let mut prevented = false;
             for surface in checks {
-                let Ok(check) = surface.update(cx, crate::views::webview::Webview::before_close)
-                else {
-                    prevented = true;
-                    break;
-                };
+                let check = surface.update(cx, crate::views::webview::Webview::before_close);
                 if check.recv().await.unwrap_or(true) {
                     prevented = true;
                     break;
@@ -696,35 +701,29 @@ impl ExtensionsView {
         self.mutation = Some(mutation);
         self.completed = None;
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
-            let _ = view.update(cx, |view, cx| {
-                view.mutation = None;
-                view.completed = result.is_ok().then_some(mutation);
-                view.error = result.err();
-                cx.notify();
-            });
+        then(cx, settled(task), move |view, result, cx| {
+            view.mutation = None;
+            view.completed = result.is_ok().then_some(mutation);
+            view.error = result.err();
+            cx.notify();
         })
         .detach();
     }
 
     fn reveal(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
         match crate::opener::submit(move || crate::opener::reveal(&path)) {
-            Ok(result) => cx
-                .spawn(async move |view, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = view.update(cx, |view, cx| {
-                            view.error = Some(
-                                tr!("Could not show the file: %@", error.to_string()).to_string(),
-                            );
-                            cx.notify();
-                        });
+            Ok(result) => then(
+                cx,
+                async move { result.recv().await },
+                move |view, result, cx| {
+                    if let Ok(Err(error)) = result {
+                        view.error =
+                            Some(tr!("Could not show the file: %@", error.to_string()).to_string());
+                        cx.notify();
                     }
-                })
-                .detach(),
+                },
+            )
+            .detach(),
             Err(error) => {
                 self.error =
                     Some(tr!("Could not show the file: %@", error.to_string()).to_string());
@@ -741,18 +740,12 @@ impl ExtensionsView {
         self.mutation = Some(Mutation::Reload);
         self.completed = None;
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(error.to_string()),
-            };
-            let _ = view.update(cx, |view, cx| {
-                view.pictures.forget_files(cx);
-                view.mutation = None;
-                view.completed = result.is_ok().then_some(Mutation::Reload);
-                view.error = result.err();
-                cx.notify();
-            });
+        then(cx, settled(task), move |view, result, cx| {
+            view.pictures.forget_files(cx);
+            view.mutation = None;
+            view.completed = result.is_ok().then_some(Mutation::Reload);
+            view.error = result.err();
+            cx.notify();
         })
         .detach();
         cx.notify();
@@ -775,12 +768,15 @@ impl ExtensionsView {
         self.mutation = Some(Mutation::Publish);
         self.published = None;
         self.error = None;
-        cx.spawn(async move |view, cx| {
-            let result = match task {
-                Ok(task) => task.await,
-                Err(error) => Err(PublishFailure::Failed(error.to_string())),
-            };
-            let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move {
+                match task {
+                    Ok(task) => task.await,
+                    Err(error) => Err(PublishFailure::Failed(error.to_string())),
+                }
+            },
+            move |view, result, cx| {
                 view.mutation = None;
                 match result {
                     Ok(request) => {
@@ -800,8 +796,8 @@ impl ExtensionsView {
                     }
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
         cx.notify();
     }
@@ -987,9 +983,7 @@ impl Render for ExtensionsView {
             (&self.list_scroll, "extension-list-scroll")
         };
 
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .size_full()
             .min_w_0()
             .min_h_0()
@@ -1021,10 +1015,10 @@ impl Render for ExtensionsView {
                         .size_full(),
                     )
                     .child(
-                        div()
+                        v_flex()
                             .id(scroll_id)
                             .track_scroll(scroll)
-                            .on_scroll_wheel(cx.listener(|view, _, _, cx| {
+                            .on_scroll(cx.listener(|view, _, _, cx| {
                                 if view.selected.is_some() {
                                     view.jumped = None;
                                     cx.notify();
@@ -1032,8 +1026,6 @@ impl Render for ExtensionsView {
                             }))
                             .size_full()
                             .overflow_y_scroll()
-                            .flex()
-                            .flex_col()
                             .gap(self.metrics.spacing7())
                             .py(self.metrics.spacing7())
                             .children(children),
@@ -1107,10 +1099,8 @@ impl ExtensionsView {
     }
 
     fn header(&self, installed: &[(Extension, bool, bool)], cx: &Context<Self>) -> gpui::Div {
-        let heading = div()
-            .flex()
+        let heading = h_flex()
             .flex_none()
-            .items_center()
             .gap(self.metrics.spacing4())
             .child(IconGlyph::new(
                 Icon::Puzzle,
@@ -1140,9 +1130,9 @@ impl ExtensionsView {
                 status.children(self.update_status(cx))
             });
         let actions = installed_tab.then(|| self.header_actions(installed, cx));
-        let row = || div().flex().items_center().gap(self.metrics.spacing6());
+        let row = || h_flex().gap(self.metrics.spacing6());
         let compact = self.compact();
-        let header = div().flex().flex_col().gap(self.metrics.spacing6());
+        let header = v_flex().gap(self.metrics.spacing6());
         if compact {
             header
                 .child(row().child(heading).child(div().flex_1()).children(actions))
@@ -1290,10 +1280,8 @@ impl ExtensionsView {
             .upgrade()
             .map_or(0, |model| model.read(cx).extension_update_count());
         let packaged = installed.iter().any(|(_, _, unpacked)| !unpacked);
-        div()
-            .flex()
+        h_flex()
             .flex_none()
-            .items_center()
             .gap(self.metrics.spacing3())
             .child(self.icon_button(
                 "extension-load",
@@ -1339,9 +1327,7 @@ impl ExtensionsView {
                         tr!("%@ updates available", updates.to_string())
                     })
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
+                        h_flex()
                             .justify_center()
                             .min_w(self.metrics.scaled(16.0))
                             .h(self.metrics.scaled(16.0))
@@ -1404,10 +1390,8 @@ impl ExtensionsView {
             .flex_col()
             .gap(self.metrics.spacing6())
             .child(
-                div()
-                    .flex()
+                h_flex()
                     .flex_wrap()
-                    .items_center()
                     .justify_between()
                     .gap(self.metrics.spacing6())
                     .child(
@@ -1466,13 +1450,11 @@ impl ExtensionsView {
             ))
         } else {
             rules.iter().enumerate().fold(
-                div().flex().flex_col().gap(self.metrics.spacing3()),
+                v_flex().gap(self.metrics.spacing3()),
                 |list, (index, rule)| list.child(self.rule_row(owner, index, rule, cx)),
             )
         };
-        let content = div()
-            .flex()
-            .flex_col()
+        let content = v_flex()
             .gap(self.metrics.spacing6())
             .when(trusted, |column| column.child(self.trusted_row(owner, cx)))
             .child(content);
@@ -1481,10 +1463,8 @@ impl ExtensionsView {
 
     fn trusted_row(&self, owner: &str, cx: &Context<Self>) -> gpui::Div {
         let owner = owner.to_owned();
-        div()
-            .flex()
+        h_flex()
             .flex_wrap()
-            .items_center()
             .justify_between()
             .gap(self.metrics.spacing6())
             .px(self.metrics.spacing5())
@@ -1523,9 +1503,7 @@ impl ExtensionsView {
         };
         let (owner, removed) = (owner.to_owned(), rule.clone());
         let name = tr!("Remove %@ %@ %@", &decision, rule.gate.name(), &scope);
-        div()
-            .flex()
-            .items_center()
+        h_flex()
             .gap(self.metrics.spacing6())
             .px(self.metrics.spacing5())
             .py(self.metrics.spacing3())

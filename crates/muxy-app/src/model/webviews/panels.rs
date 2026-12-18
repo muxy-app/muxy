@@ -6,6 +6,7 @@ use muxy_app_core::extensions::panels::{
 };
 use muxy_ui::floating::{FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::task::then;
 use muxy_ui::tr;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
@@ -393,7 +394,7 @@ impl AppModel {
                     view.update_content(data.clone(), &self.theme, self.metrics, cx);
                 }
                 if self.overlay.is_none() {
-                    view.focus.focus(window);
+                    view.focus.focus(window, cx);
                 }
             });
             if panel.detached {
@@ -422,7 +423,7 @@ impl AppModel {
         if self.overlay.is_none()
             && let Some(panel) = self.webviews.panels.get(&id)
         {
-            panel.surface.view.read(cx).focus.focus(window);
+            panel.surface.view.read(cx).focus.clone().focus(window, cx);
         }
         self.focus_owner.settle();
         self.panel_event("panel.opened", &owner, kind, instance.as_deref(), cx);
@@ -1053,8 +1054,7 @@ impl AppModel {
     }
 
     pub(crate) fn place_panel(&mut self, placement: PanelPlacement, cx: &mut Context<Self>) {
-        if let Some(displacement) = self.panels.place(placement) {
-            let id = displacement.displaced.id;
+        if let Some(id) = self.panels.place(placement) {
             if id.as_str() == crate::views::composer::PANEL {
                 self.dismiss_composer(false, cx);
             } else if id.as_str() == crate::model::agents_panel::PANEL {
@@ -1129,9 +1129,10 @@ impl AppModel {
         let entity = panel.surface.view.entity_id();
         let result = panel.surface.view.update(cx, Webview::before_close);
         let id = id.clone();
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(panel) = model
                     .webviews
                     .panels
@@ -1143,8 +1144,8 @@ impl AppModel {
                         model.remove_webview_panel(&id, cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -1283,7 +1284,7 @@ pub(super) fn panel_id(owner: &str, kind: &str, instance: Option<&str>) -> Panel
 
 #[cfg(test)]
 mod tests {
-    use super::{AppModel, PanelScope, panel_id};
+    use super::{PanelScope, panel_id};
 
     #[gpui::test]
     fn detached_panels_cannot_expand_project_scope_when_there_is_no_project(
@@ -1291,7 +1292,7 @@ mod tests {
     ) {
         let (boot, _work) =
             crate::model::tests::stub_boot(muxy_app_core::AppState::bootstrap().expect("state"));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = crate::model::tests::launch(boot, cx);
         view.update_in(cx, |model, window, cx| {
             model.register_demo_panels();
             let args = serde_json::json!({"panelID":"right", "options":{"mode":"detached", "scope":"project"}});

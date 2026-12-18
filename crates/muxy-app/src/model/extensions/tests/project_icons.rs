@@ -98,7 +98,7 @@ fn project_icons_wait_for_remote_creation_and_retry_after_file_reconnection(
         paired: None,
     };
     let (boot, _requests, _remotes) = crate::model::tests::remote_boot(state, vec![server]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let (client, requests) = files_client();
     view.update(cx, |model, cx| {
         let runtime = model.servers.get_mut(remote).expect("server");

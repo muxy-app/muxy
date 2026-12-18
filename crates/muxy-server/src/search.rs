@@ -186,6 +186,6 @@ mod tests {
                 end: 7
             }]
         );
-        assert!(row_matches(&runs, "cd", false).is_empty());
+        assert_eq!(row_matches(&runs, "cd", false), []);
     }
 }

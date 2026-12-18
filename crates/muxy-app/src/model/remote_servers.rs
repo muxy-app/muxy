@@ -1,9 +1,12 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use gpui::{AnyWindowHandle, Context};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::ServerEntry;
 use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
 use muxy_ui::l10n::tr_key;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{AppModel, ConnectionState, Quitting, ServerStatus};
@@ -43,110 +46,29 @@ impl PendingRemote {
     }
 }
 
+static NEXT_INSTALL: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Install {
-    Running,
+    Running(u64),
     Failed(String),
     Updating,
     UpdateFailed(String),
 }
 
-pub(crate) fn released_version() -> Option<&'static str> {
-    let version = env!("CARGO_PKG_VERSION");
-    (!cfg!(debug_assertions) && version != "2.0.0-beta-0").then_some(version)
-}
-
-pub(super) fn install_command(version: &str) -> String {
-    crate::remote_install::Source::Release(version.into()).command()
-}
-
-pub(crate) fn update_command(version: &str) -> String {
-    format!(
-        "curl -fsSL {}/v{version}/install-muxy.sh | sh -s -- --version {version} --replace",
-        crate::updater::RELEASES
-    )
-}
-
-const VERSION_COMMAND: &str = "sh -c 'export PATH=\"$PATH:$HOME/.local/bin\"; exec muxy --version'";
-
-pub(crate) fn incompatible_guidance(name: &str, there: Option<&str>) -> String {
-    let here = env!("CARGO_PKG_VERSION");
-    if there == Some(here) {
-        return tr!(
-            "Muxy on %@ is %@, but its running server is another version. Restart it there, which ends its terminals: pkill -x muxy-server",
-            name,
-            here
-        )
-        .to_string();
-    }
-    let there = there.map_or_else(
-        || tr!("Muxy on %@ is another version", name),
-        |version| tr!("Muxy on %@ is %@", name, version),
-    );
-    let protocol = muxy_protocol::CURRENT.0;
-    let fix = released_version().map_or_else(
-        || tr!("Install a matching build there by hand, from scripts/build-linux-dev.sh."),
-        |version| tr!("Update Muxy on %@: %@", name, update_command(version)),
-    );
-    tr!(
-        "%@; this app needs a version that speaks protocol V%lld, like %@. %@",
-        &there,
-        protocol,
-        here,
-        &fix
-    )
-    .to_string()
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct ServerFields {
-    pub(crate) name: String,
-    pub(crate) host: String,
-    pub(crate) ssh_command: Option<String>,
-    pub(crate) user: String,
-    pub(crate) port: String,
-    pub(crate) identity_file: String,
-    pub(crate) password_login: bool,
-    pub(crate) password: String,
-    pub(crate) group: String,
-}
-
-impl ServerFields {
-    pub(crate) fn destination(&self) -> Result<String, String> {
-        match &self.ssh_command {
-            Some(command) => Ok(command.trim().to_owned()),
-            None => join_destination(&self.host, &self.user, &self.port),
-        }
-    }
-
-    pub(crate) fn probe_key(&self) -> String {
-        self.destination()
-            .unwrap_or_else(|_| self.host.trim().to_owned())
-    }
-
-    fn entry(&self, id: Option<ServerId>) -> Result<ServerEntry, String> {
-        let destination = self.destination()?;
-        let name = match self.name.trim() {
-            "" => destination.clone(),
-            name => name.to_owned(),
-        };
-        let mut entry = ServerEntry::new(name, String::new());
-        if self.ssh_command.is_some() {
-            entry.ssh_command = Some(destination);
-        } else {
-            entry.ssh = destination;
-            entry.identity_file =
-                Some(self.identity_file.trim().to_owned()).filter(|path| !path.is_empty());
-            entry.password_login = self.password_login;
-        }
-        if let Some(id) = id {
-            entry.id = id;
-        }
-        entry.group = group_name(&self.group);
-        entry.validate().map_err(|error| error.to_string())?;
-        Ok(entry)
+impl Install {
+    pub(crate) fn active(&self) -> bool {
+        matches!(self, Self::Running(_) | Self::Updating)
     }
 }
+
+pub(crate) use muxy_desktop_core::remote_servers::{
+    VERSION_COMMAND, incompatible_guidance, manual_update_command, released_version,
+};
+
+pub(crate) use muxy_desktop_core::remote_servers::{
+    ServerFields, join_destination, split_destination,
+};
 
 pub(crate) fn by_group<'a, T>(
     servers: &'a [T],
@@ -164,77 +86,7 @@ pub(crate) fn by_group<'a, T>(
     groups
 }
 
-fn group_name(typed: &str) -> Option<String> {
-    Some(typed.trim().to_owned()).filter(|group| !group.is_empty())
-}
-
-pub(crate) fn join_destination(host: &str, user: &str, port: &str) -> Result<String, String> {
-    let (host, user, port) = (host.trim(), user.trim(), port.trim());
-    let invalid =
-        || tr!("Enter an SSH host: a ~/.ssh/config alias, a host name, or an address").to_string();
-    let destination = if user.is_empty() && port.is_empty() {
-        host.to_owned()
-    } else {
-        if host.contains('@') || host.starts_with("ssh://") {
-            return Err(
-                tr!("Put the user and port either in the host or in their own fields").to_string(),
-            );
-        }
-        if user.contains('@') || user.contains(':') {
-            return Err(tr!("Enter a user name without @ or :").to_string());
-        }
-        let login = if user.is_empty() {
-            host.to_owned()
-        } else {
-            format!("{user}@{host}")
-        };
-        if port.is_empty() {
-            login
-        } else {
-            let port: u16 = port
-                .parse()
-                .ok()
-                .filter(|port| *port > 0)
-                .ok_or_else(|| tr!("Use a port from 1 to 65535").to_string())?;
-            let login = if host.contains(':') && !host.starts_with('[') {
-                login.replacen(host, &format!("[{host}]"), 1)
-            } else {
-                login
-            };
-            format!("ssh://{login}:{port}")
-        }
-    };
-    SshTarget::new(&destination).map_err(|_| invalid())?;
-    Ok(destination)
-}
-
-pub(crate) fn split_destination(destination: &str) -> (String, String, String) {
-    let Some(rest) = destination.strip_prefix("ssh://") else {
-        return match destination.split_once('@') {
-            Some((user, host)) => (host.into(), user.into(), String::new()),
-            None => (destination.into(), String::new(), String::new()),
-        };
-    };
-    let (user, address) = rest.rsplit_once('@').unwrap_or(("", rest));
-    let (host, port) = match address.rsplit_once(':') {
-        Some((host, port)) if port.parse::<u16>().is_ok() && !host.ends_with(':') => {
-            (host.trim_start_matches('[').trim_end_matches(']'), port)
-        }
-        _ => (address, ""),
-    };
-    (host.into(), user.into(), port.into())
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum ConnectionTest {
-    Testing,
-    UntrustedHost(String),
-    Installing,
-    NotInstalled(String),
-    InstallFailed(String),
-    Succeeded(String),
-    Failed(String),
-}
+pub(crate) use muxy_desktop_core::remote_servers::{ConnectionTest, group_name};
 
 impl AppModel {
     pub(crate) fn remote_servers(&self) -> Vec<RemoteServer> {
@@ -283,27 +135,29 @@ impl AppModel {
         }
         let entry = form.entry(id)?;
         let server = entry.id;
-        let password_login = entry.password_login;
-        if password_login && !form.password.is_empty() {
+        let changed = self
+            .settings
+            .server(server)
+            .is_some_and(|saved| saved.ssh != entry.ssh);
+        if changed && entry.password_login && form.password.is_empty() {
+            return Err(tr!("Enter the password for the new address.").to_string());
+        }
+        let replace = entry.password_login && !form.password.is_empty();
+        if replace {
             self.servers
                 .passwords
-                .set(server, form.password.clone())
+                .listen()
                 .map_err(|error| error.to_string())?;
         }
         let path = self.path.with_file_name("settings.toml");
-        let result = if id.is_some() {
+        if id.is_some() {
             self.settings.update_server(entry, &path)
         } else {
             self.settings.add_server(entry, &path)
-        };
-        if let Err(error) = result {
-            if id.is_none() {
-                self.servers.passwords.forget(server);
-            }
-            return Err(error.to_string());
         }
-        if !password_login {
-            self.servers.passwords.forget(server);
+        .map_err(|error| error.to_string())?;
+        if replace && let Some(saved) = self.settings.server(server) {
+            self.servers.passwords.set(saved, form.password.clone());
         }
         self.sync_servers(cx);
         self.connect_on_demand(server, cx);
@@ -320,6 +174,7 @@ impl AppModel {
             .collect();
         let hidden = !unlisted.is_empty();
         for server in unlisted {
+            self.servers.passwords.revoke(server);
             self.disconnect(server, cx);
             self.servers.remove(server);
         }
@@ -327,6 +182,9 @@ impl AppModel {
             self.sync_visible(cx);
         }
         for entry in listed {
+            if !entry.password_login {
+                self.servers.passwords.revoke(entry.id);
+            }
             let target = self.servers.target(&entry).ok();
             let Some(runtime) = self.servers.get(entry.id) else {
                 self.servers.restart(&entry);
@@ -419,7 +277,7 @@ impl AppModel {
             }
         };
         let destination = entry.destination().to_owned();
-        let target = match self.test_target(id, &entry, form, trusted_host) {
+        let target = match self.test_target(&entry, form, trusted_host) {
             Ok(target) => target,
             Err(error) => {
                 self.server_probe = Some((destination, ConnectionTest::Failed(error)));
@@ -459,22 +317,18 @@ impl AppModel {
             }
             result
         });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.server_probe_generation == generation {
-                    model.server_probe = Some((destination, result));
-                    model.sync_preferences(cx);
-                    cx.notify();
-                }
-            });
+        then(cx, result, move |model, result, cx| {
+            if model.server_probe_generation == generation {
+                model.server_probe = Some((destination, result));
+                model.sync_preferences(cx);
+                cx.notify();
+            }
         })
         .detach();
     }
 
     fn test_target(
         &mut self,
-        id: Option<ServerId>,
         entry: &ServerEntry,
         form: &ServerFields,
         trusted_host: Option<String>,
@@ -487,7 +341,7 @@ impl AppModel {
         let target = target.with_host_key_prompt();
         let (password, login) = if entry.password_login {
             let password = if form.password.is_empty() {
-                id.and_then(|id| self.servers.passwords.password(id))
+                self.servers.passwords.password(entry)
             } else {
                 Some(form.password.clone())
             }
@@ -560,9 +414,6 @@ impl AppModel {
         if let Err(error) = self.settings.remove_servers(servers, &path) {
             self.restore_pairings(&taken);
             return Err(error.to_string());
-        }
-        for server in servers {
-            self.servers.passwords.forget(*server);
         }
         self.remote_selection
             .retain(|selected| !servers.contains(selected));
@@ -738,34 +589,36 @@ impl AppModel {
         let Some(crate::boot::Target::Ssh(target)) = runtime.target.clone() else {
             return;
         };
-        if matches!(runtime.install, Some(Install::Running | Install::Updating)) {
+        if runtime.install.as_ref().is_some_and(Install::active) {
             return;
         }
-        runtime.install = Some(Install::Running);
+        let token = NEXT_INSTALL.fetch_add(1, Ordering::Relaxed);
+        runtime.install = Some(Install::Running(token));
         self.sync_preferences(cx);
         let run = self.servers.run();
-        let command = install_command(version);
+        let command = crate::remote_install::Source::Release(version.into()).command();
         let result = cx
             .background_executor()
             .spawn(async move { run(&target, &command, None).map(drop) });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model.servers.get_mut(server) else {
-                    return;
-                };
-                match result {
-                    Ok(()) => {
-                        runtime.install = None;
-                        runtime.failure = None;
-                        runtime.error = None;
-                        model.connect_server(server, cx);
-                    }
-                    Err(error) => runtime.install = Some(Install::Failed(error)),
+        then(cx, result, move |model, result, cx| {
+            let Some(runtime) = model
+                .servers
+                .get_mut(server)
+                .filter(|runtime| runtime.install == Some(Install::Running(token)))
+            else {
+                return;
+            };
+            match result {
+                Ok(()) => {
+                    runtime.install = None;
+                    runtime.failure = None;
+                    runtime.error = None;
+                    model.connect_server(server, cx);
                 }
-                model.sync_preferences(cx);
-                cx.notify();
-            });
+                Err(error) => runtime.install = Some(Install::Failed(error)),
+            }
+            model.sync_preferences(cx);
+            cx.notify();
         })
         .detach();
     }
@@ -784,30 +637,30 @@ impl AppModel {
         let version = cx
             .background_executor()
             .spawn(async move { run(&target, VERSION_COMMAND, None) });
-        cx.spawn(async move |model, cx| {
-            let Ok(printed) = version.await else {
+        then(cx, version, move |model, result, cx| {
+            let Ok(printed) = result else {
                 return;
             };
             let version = printed.trim().trim_start_matches("muxy").trim().to_owned();
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model.servers.get_mut(server) else {
-                    return;
-                };
-                if runtime.generation == generation
-                    && runtime.failure == Some(muxy_client::RemoteReason::Incompatible)
-                    && !version.is_empty()
-                {
-                    runtime.error = Some(incompatible_guidance(&name, Some(&version)));
-                    cx.notify();
-                }
-            });
+            let Some(runtime) = model.servers.get_mut(server) else {
+                return;
+            };
+            if runtime.generation == generation
+                && runtime.failure == Some(muxy_client::RemoteReason::Incompatible)
+                && !version.is_empty()
+            {
+                runtime.error = Some(incompatible_guidance(&name, Some(&version)));
+                cx.notify();
+            }
         })
         .detach();
     }
 
     pub(crate) fn copy_update_command(&mut self, cx: &mut Context<Self>) {
         if let Some(version) = released_version() {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(update_command(version)));
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(manual_update_command(
+                version,
+            )));
             self.show_notice(tr!("Copied the update command").to_string(), cx);
         }
     }
@@ -875,8 +728,18 @@ impl AppModel {
         {
             pending.asked = std::time::Instant::now();
         }
-        match self.servers.passwords.set(server, password) {
-            Ok(()) => self.connect_remote_server(server, cx),
+        let Some(entry) = self
+            .settings
+            .server(server)
+            .filter(|entry| entry.password_login)
+        else {
+            return;
+        };
+        match self.servers.passwords.listen() {
+            Ok(()) => {
+                self.servers.passwords.set(entry, password);
+                self.connect_remote_server(server, cx);
+            }
             Err(error) => {
                 if let Some(runtime) = self.servers.get_mut(server) {
                     runtime.error =

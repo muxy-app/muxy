@@ -2,8 +2,8 @@
 #[allow(unsafe_code, clippy::expect_used)]
 mod probe {
     use gpui::{
-        AppContext, Application, Context, Focusable, InteractiveElement, IntoElement,
-        ParentElement, Render, Styled, Window, WindowKind, WindowOptions, div, px,
+        AppContext, Context, Focusable, InteractiveElement, IntoElement, ParentElement, Render,
+        Styled, Window, WindowKind, WindowOptions, div, px,
     };
     use muxy_ui::quick_terminal::{
         panel::QuickTerminalConfiguration, platform::macos::PanelAdapter,
@@ -47,8 +47,8 @@ mod probe {
     }
 
     pub(super) fn run() {
-        Application::new().run(|cx| {
-            cx.open_window(
+        gpui_platform::application().run(|cx| {
+            let open = cx.open_window(
                 WindowOptions {
                     kind: WindowKind::PopUp,
                     titlebar: None,
@@ -86,7 +86,7 @@ mod probe {
                             cx,
                         )
                     });
-                    input.read(cx).focus_handle(cx).focus(window);
+                    input.read(cx).focus_handle(cx).focus(window, cx);
                     panel.show(Duration::ZERO);
                     let controls = Rc::new(Cell::new(0));
                     let probe = cx.new(|_| Probe {
@@ -108,25 +108,26 @@ mod probe {
                             key(&native, "a", NSEventModifierFlags::empty(), 0);
                             key(&native, "B", NSEventModifierFlags::Shift, 11);
                             key(&native, "l", NSEventModifierFlags::Control, 37);
-                            check
-                                .update(cx, |probe, cx| {
-                                    assert_eq!(probe.input.read(cx).text(), "aB".repeat(round));
-                                    assert_eq!(probe.controls.get(), round);
-                                    if round == 1 {
-                                        probe.panel.begin_hide(Duration::ZERO);
-                                        probe.panel.finish_hide(false);
-                                        probe.panel.show(Duration::ZERO);
-                                    }
-                                })
-                                .expect("verify input");
+                            check.update(cx, |probe, cx| {
+                                assert_eq!(probe.input.read(cx).text(), "aB".repeat(round));
+                                assert_eq!(probe.controls.get(), round);
+                                if round == 1 {
+                                    probe.panel.begin_hide(Duration::ZERO);
+                                    probe.panel.finish_hide(false);
+                                    probe.panel.show(Duration::ZERO);
+                                }
+                            });
                         }
-                        cx.update(|cx| cx.quit()).expect("quit");
+                        cx.update(|cx| cx.quit());
                     })
                     .detach();
                     probe
                 },
-            )
-            .expect("open");
+            );
+            cx.spawn(async move |_| {
+                open.await.expect("open");
+            })
+            .detach();
         });
     }
 }

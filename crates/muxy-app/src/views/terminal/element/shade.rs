@@ -132,6 +132,7 @@ pub(super) fn paint(sprites: &[Sprite], window: &mut Window) {
     for sprite in sprites {
         let _ = window.paint_image(
             sprite.bounds,
+            sprite.bounds,
             gpui::Corners::all(px(0.0)),
             sprite.image.clone(),
             0,

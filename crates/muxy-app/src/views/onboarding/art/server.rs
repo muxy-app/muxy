@@ -1,5 +1,5 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -210,9 +210,7 @@ fn hub(frame: &Frame) -> Div {
         .child(div().h(gpui::px(1.0)).bg(line()))
         .children(sessions.map(|(name, period, phase)| {
             let level = wave(frame.t + phase, period);
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(6.0))
                 .child(
                     div()

@@ -8,7 +8,7 @@ use gpui::{
 use muxy_app_core::qr::{QUIET_ZONE, QrCode};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
@@ -39,9 +39,7 @@ pub(super) fn body(
 
 fn intro(title: SharedString, text: SharedString, model: &AppModel) -> Div {
     let m = model.metrics;
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .gap(m.spacing4())
         .child(
             div()
@@ -62,7 +60,7 @@ fn intro(title: SharedString, text: SharedString, model: &AppModel) -> Div {
 }
 
 fn column(model: &AppModel) -> Div {
-    div().flex().flex_col().gap(model.metrics.spacing8())
+    v_flex().gap(model.metrics.spacing8())
 }
 
 fn point(icon: Icon, title: SharedString, text: SharedString, model: &AppModel) -> Div {
@@ -73,10 +71,8 @@ fn point(icon: Icon, title: SharedString, text: SharedString, model: &AppModel) 
         .items_start()
         .gap(m.spacing6())
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(m.scaled(28.0))
                 .rounded(m.radius_md())
@@ -84,9 +80,7 @@ fn point(icon: Icon, title: SharedString, text: SharedString, model: &AppModel) 
                 .child(IconGlyph::new(icon, m.icon_md(), theme.accent)),
         )
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .min_w(px(0.0))
                 .gap(m.spacing1())
@@ -108,18 +102,12 @@ fn point(icon: Icon, title: SharedString, text: SharedString, model: &AppModel) 
 }
 
 fn points(items: impl IntoIterator<Item = Div>, model: &AppModel) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(model.metrics.spacing7())
-        .children(items)
+    v_flex().gap(model.metrics.spacing7()).children(items)
 }
 
 fn confirmation(text: SharedString, model: &AppModel) -> Div {
     let m = model.metrics;
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing3())
         .min_w(px(0.0))
         .child(IconGlyph::new(
@@ -252,9 +240,7 @@ fn projects(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
             model,
         ))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(model.metrics.spacing6())
                 .child(action(
                     "onboarding-add-project",
@@ -322,7 +308,7 @@ fn extensions(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
             model,
         ))
         .child(
-            div().flex().flex_col().gap(m.spacing4()).children(
+            v_flex().gap(m.spacing4()).children(
                 (0..model.onboarding.offers.len()).map(|index| offer_card(index, model, cx)),
             ),
         )
@@ -336,9 +322,7 @@ fn extensions(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                 )),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(m.spacing4())
                 .when(!all_enabled, |row| {
                     row.child(action(
@@ -402,10 +386,8 @@ fn offer_card(index: usize, model: &AppModel, cx: &mut Context<AppModel>) -> Any
         OfferState::Failed(error) | OfferState::Unavailable(error) => Some(error.clone()),
         _ => None,
     };
-    div()
+    v_flex()
         .debug_selector(move || format!("onboarding-offer-card-{name}"))
-        .flex()
-        .flex_col()
         .gap(m.spacing3())
         .p(m.spacing6())
         .rounded(m.radius_lg())
@@ -413,9 +395,7 @@ fn offer_card(index: usize, model: &AppModel, cx: &mut Context<AppModel>) -> Any
         .border_color(theme.border)
         .bg(theme.sunken())
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(m.spacing5())
                 .child(IconGlyph::new(icon, m.icon_lg(), theme.accent))
                 .child(
@@ -573,9 +553,7 @@ fn remote(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
             model,
         ))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(model.metrics.spacing6())
                 .child(action(
                     "onboarding-add-server",
@@ -662,7 +640,7 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     let theme = &model.theme;
     let tour = model.onboarding.tour.as_ref();
     let access = model.client_access();
-    let column = div().flex().flex_col().gap(m.spacing4());
+    let column = v_flex().gap(m.spacing4());
     if access.pairing.is_some() {
         return column
             .child(
@@ -691,9 +669,7 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     };
     column
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(m.spacing6())
                 .child(action(
                     "onboarding-pair",
@@ -721,15 +697,11 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
 fn numbered(number: &'static str, title: SharedString, model: &AppModel) -> Div {
     let m = model.metrics;
     let theme = &model.theme;
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing4())
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(m.scaled(16.0))
                 .rounded_full()
@@ -758,14 +730,12 @@ fn store_code(
 ) -> impl IntoElement {
     let m = model.metrics;
     let theme = &model.theme;
-    div()
+    v_flex()
         .id(id)
         .debug_selector(move || id.into())
         .accessibility_id(id)
         .role(gpui::Role::Link)
         .aria_label(name.clone())
-        .flex()
-        .flex_col()
         .items_center()
         .gap(m.spacing3())
         .p(m.spacing4())
@@ -813,9 +783,7 @@ fn shortcuts(model: &AppModel) -> Div {
             model,
         ))
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .gap(m.spacing2())
                 .children(rows.into_iter().map(|(id, label)| {
                     shortcut_row(id, label, model)
@@ -826,9 +794,7 @@ fn shortcuts(model: &AppModel) -> Div {
 fn shortcut_row(id: ShortcutId, label: SharedString, model: &AppModel) -> Div {
     let m = model.metrics;
     let theme = &model.theme;
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .justify_between()
         .gap(m.spacing6())
         .h(m.scaled(28.0))
@@ -842,9 +808,7 @@ fn shortcut_row(id: ShortcutId, label: SharedString, model: &AppModel) -> Div {
         )
         .child(div().flex().flex_none().gap(m.spacing1()).children(
             key_caps(id, model).into_iter().map(|cap| {
-                div()
-                    .flex()
-                    .items_center()
+                h_flex()
                     .justify_center()
                     .min_w(m.scaled(20.0))
                     .h(m.scaled(20.0))

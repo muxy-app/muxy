@@ -13,17 +13,11 @@ fn listed(model: &AppModel, project: ProjectId) -> Vec<TabId> {
     model
         .state
         .project(project)
-        .map(|project| project.listed_tabs().map(|tab| tab.id).collect())
-        .unwrap_or_default()
+        .map_or_default(|project| project.listed_tabs().map(|tab| tab.id).collect())
 }
 
 fn float_of(model: &AppModel, pane: PaneId) -> TabWindowId {
     model.state.pane_window(pane).expect("floating tab")
-}
-
-fn redraw(cx: &mut VisualTestContext) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
 }
 
 fn floated(
@@ -51,8 +45,7 @@ fn floated(
     state.open_terminal_tab(other).expect("tab");
     let _ = state.select_project(home);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.float_pane(pane, FloatScope::Project, cx);
     });
@@ -209,12 +202,7 @@ fn a_float_shows_a_bar_of_its_own_without_pane_headers(cx: &mut TestAppContext) 
     redraw(cx);
     assert!(cx.debug_bounds("floating-tab-bar").is_some());
     let id = view.read_with(cx, |model, _| float_of(model, pane));
-    let scope = cx
-        .debug_bounds("floating-tab-scope")
-        .expect("scope")
-        .center();
-    cx.simulate_click(scope, Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "floating-tab-scope");
     view.read_with(cx, |model, _| {
         assert_eq!(model.float_scope(id), Some(FloatScope::AllProjects));
     });
@@ -568,7 +556,7 @@ fn minimize_and_restore(cx: &mut TestAppContext, headers: bool) {
     cx.simulate_click(pill.center(), Modifiers::none());
     redraw(cx);
     view.read_with(cx, |model, cx| {
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         assert!(model.float_shown(id));
         assert_eq!(model.key_float(), Some(id));
         assert_eq!(model.active_pane(), Some(pane));
@@ -599,14 +587,14 @@ fn minimized_floats_follow_project_scope_and_stay_minimized_when_toggled(cx: &mu
         let id = float_of(model, pane);
         model.minimize_float(id, cx);
         model.select_project(other, cx);
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         model.select_project(home, cx);
         assert_eq!(model.minimized_floats(), [id]);
         model.set_float_scope(id, FloatScope::AllProjects, cx);
         model.select_project(other, cx);
         assert_eq!(model.minimized_floats(), [id]);
         model.toggle_floats(cx);
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         model.toggle_floats(cx);
         assert_eq!(model.minimized_floats(), [id]);
         assert!(!model.float_shown(id));
@@ -627,7 +615,7 @@ fn revealing_a_minimized_pane_restores_it_over_its_project(cx: &mut TestAppConte
         assert_eq!(model.state.current_project_id(), Some(home));
         assert_eq!(model.key_float(), Some(id));
         assert!(model.float_shown(id));
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
     });
     redraw(cx);
     assert!(cx.debug_bounds("floating-tab").is_some());
@@ -677,7 +665,7 @@ fn several_minimized_floats_restore_independently_and_docking_removes_the_pill(
         assert!(model.float_shown(first));
         assert_eq!(model.minimized_floats(), [second]);
         model.return_tab_window(second, None, cx);
-        assert!(model.minimized_floats().is_empty());
+        assert_eq!(model.minimized_floats(), []);
         assert!(model.state.pane(main).is_some());
     });
 }
@@ -706,7 +694,8 @@ fn minimized_floats_scroll_in_a_small_window_and_restore_inside_it(cx: &mut Test
     });
     let before = bounds(cx, format!("minimized-float-{last}"));
     assert!(before.right() > row.right());
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
+        source: gpui::ScrollSource::Pointer,
         position: row.center(),
         delta: gpui::ScrollDelta::Pixels(point(px(-1000.0), px(0.0))),
         modifiers: Modifiers::none(),
@@ -759,16 +748,13 @@ fn minimized_panes_keep_keyboard_focus_across_redraws_and_restore_with_enter_or_
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _, _, _, pane) = floated(cx);
-    let id = view.update(cx, |model, cx| {
-        crate::views::workspace::bind_keys(&model.settings.keymap, cx);
-        float_of(model, pane)
-    });
+    let id = view.read_with(cx, |model, _| float_of(model, pane));
     for key in ["enter", "space"] {
         view.update(cx, |model, cx| model.minimize_float(id, cx));
         redraw(cx);
         let focus = cx.update(|window, cx| {
-            window.blur();
-            window.focus_prev();
+            window.blur(cx);
+            window.focus_prev(cx);
             window.focused(cx).expect("minimized pane is a tab stop")
         });
         redraw(cx);

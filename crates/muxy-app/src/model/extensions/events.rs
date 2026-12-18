@@ -4,6 +4,7 @@ use std::time::Duration;
 use gpui::{Context, Task, Window};
 use muxy_app_core::{PaneContent, PaneId, Project, ProjectId, Tab, TabId};
 use muxy_protocol::{AgentProvider, AgentState};
+use muxy_ui::task::{after, then};
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
@@ -212,15 +213,12 @@ impl AppModel {
                     {
                         continue;
                     }
-                    let settle = cx.spawn(async move |model, cx| {
-                        cx.background_executor().timer(TITLE_DEBOUNCE).await;
-                        let _ = model.update(cx, |model, cx| {
-                            let events = &mut model.extensions.events;
-                            if let Some((title, _)) = events.pending_titles.remove(&pane) {
-                                events.titles.insert(pane, title);
-                                model.sync_extension_events(cx);
-                            }
-                        });
+                    let settle = after(cx, TITLE_DEBOUNCE, move |model, cx| {
+                        let events = &mut model.extensions.events;
+                        if let Some((title, _)) = events.pending_titles.remove(&pane) {
+                            events.titles.insert(pane, title);
+                            model.sync_extension_events(cx);
+                        }
                     });
                     events.pending_titles.insert(pane, (title, settle));
                 }
@@ -650,18 +648,15 @@ impl AppModel {
             trace.stage(format_args!("phase=reply errors={}", errors.len()));
             errors
         });
-        cx.spawn(async move |model, cx| {
-            let errors = task.await;
-            let _ = model.update(cx, |model, cx| {
-                if epoch != model.extensions.events.watch_epoch {
-                    return;
-                }
-                model.extensions.events.watch_pending = false;
-                for error in errors {
-                    model.extension_log("", format!("[muxy] file watcher: {error}"));
-                }
-                model.sync_extension_file_watches(cx);
-            });
+        then(cx, task, move |model, errors, cx| {
+            if epoch != model.extensions.events.watch_epoch {
+                return;
+            }
+            model.extensions.events.watch_pending = false;
+            for error in errors {
+                model.extension_log("", format!("[muxy] file watcher: {error}"));
+            }
+            model.sync_extension_file_watches(cx);
         })
         .detach();
     }

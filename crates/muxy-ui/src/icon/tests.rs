@@ -56,7 +56,7 @@ fn searches_titles_names_keywords_and_translated_titles() {
         assert_eq!(names(entry.name)[0], entry.name);
     }
     assert!(names("git").contains(&"branch"));
-    assert!(names("no such icon").is_empty());
+    assert_eq!(names("no such icon"), Vec::<&str>::new());
 
     set_language(Some(Arc::new(Language::new(
         HashMap::from([("Folder Open".into(), "Dossier ouvert".into())]),
@@ -66,5 +66,5 @@ fn searches_titles_names_keywords_and_translated_titles() {
     assert_eq!(names(" DOSSIER OUVERT "), ["folder-open"]);
     assert_eq!(names("Folder Open"), ["folder-open"]);
     set_language(None);
-    assert!(names("dossier").is_empty());
+    assert_eq!(names("dossier"), Vec::<&str>::new());
 }

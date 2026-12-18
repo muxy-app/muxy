@@ -5,7 +5,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 
 use super::*;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{click, launch, pump_until, stub_boot};
 use crate::views::settings::SettingsView;
 
 fn package(path: &Path, name: &str, version: &str) {
@@ -15,17 +15,6 @@ fn package(path: &Path, name: &str, version: &str) {
         serde_json::json!({"name": name, "version": version, "muxy": {}}).to_string(),
     )
     .unwrap();
-}
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("extension check did not finish");
 }
 
 fn idle(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
@@ -49,11 +38,10 @@ fn open_model(
     Registry::load(root.path()).load_unpacked(&dev).unwrap();
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().unwrap());
     boot.state_path = root.path().join("state.json");
-    let (model, cx) = cx.add_window_view(|window, cx| {
-        let mut model = AppModel::new(boot, window, cx);
-        model.extensions.checks.resolve = resolve;
-        model
+    let _seed = cx.update(|cx| {
+        cx.observe_new::<AppModel>(move |model, _, _| model.extensions.checks.resolve = resolve)
     });
+    let (model, cx) = launch(boot, cx);
     idle(&model, cx);
     (root, model, cx)
 }
@@ -212,9 +200,7 @@ fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
     });
     cx.simulate_click(button.center(), gpui::Modifiers::none());
     cx.run_until_parked();
-    let manage = cx.debug_bounds("menu-item-1").expect("Manage Extensions");
-    cx.simulate_click(manage.center(), gpui::Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "menu-item-1");
     assert!(cx.debug_bounds("settings-view").is_some());
     pump_until(cx, |cx| {
         model.read_with(cx, |model, _| {

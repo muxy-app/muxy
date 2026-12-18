@@ -1,9 +1,9 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Decorations, Div, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
-    svg,
+    ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, svg,
 };
+use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -38,12 +38,10 @@ pub(in crate::views) fn controls(
     }
     let capabilities = window.window_controls();
     Some(
-        div()
+        h_flex()
             .id("window-controls")
             .debug_selector(|| "window-controls".into())
-            .flex()
             .flex_none()
-            .items_center()
             .h_full()
             .gap(metrics.scaled(BUTTON_GAP))
             .ml(metrics.scaled(GROUP_MARGIN))
@@ -98,7 +96,7 @@ fn button(
     action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let foreground = theme.fg;
-    div()
+    h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
@@ -106,8 +104,6 @@ fn button(
         .group(id)
         .debug_selector(move || id.into())
         .flex_none()
-        .flex()
-        .items_center()
         .justify_center()
         .size(metrics.scaled(BUTTON_SIZE))
         .rounded_full()

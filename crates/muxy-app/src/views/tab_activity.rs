@@ -8,6 +8,7 @@ use muxy_app_core::{
     activity::{ActivityIndicator, indicator},
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
+use muxy_ui::components::h_flex;
 use muxy_ui::l10n::{tr_key, translate};
 #[cfg(target_os = "macos")]
 use muxy_ui::spinner::{MotionObserver, NativeSpinner};
@@ -260,11 +261,9 @@ fn decorated(
         _ => None,
     };
     let completion = format!("{kind}-completion-{id}");
-    div()
+    h_flex()
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(size)
         .child(if matches!(status, Status::Progress(_)) {
@@ -618,12 +617,10 @@ pub(super) fn status_glyph_in(
     } else {
         format!("{id}-{kind}")
     };
-    div()
+    h_flex()
         .id(SharedString::from(id))
         .debug_selector(move || selector.clone())
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .min_w(size)
         .h(size)
@@ -679,11 +676,7 @@ fn progress_ring(size: Pixels, fraction: f32, color: Hsla) -> AnyElement {
     .into_any_element()
 }
 
-fn ring_path(
-    bounds: Bounds<Pixels>,
-    fraction: f32,
-    line_width: Pixels,
-) -> Option<gpui::Path<Pixels>> {
+fn ring_path(bounds: Bounds<Pixels>, fraction: f32, line_width: Pixels) -> Option<gpui::Path> {
     let center = bounds.center();
     let radius = (bounds.size.width.min(bounds.size.height) - line_width) / 2.0;
     let mut builder = PathBuilder::stroke(line_width);

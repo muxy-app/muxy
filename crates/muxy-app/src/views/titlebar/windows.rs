@@ -2,6 +2,7 @@ use gpui::{
     Div, InteractiveElement, IntoElement, ParentElement, Rgba, Stateful, Styled, Window,
     WindowControlArea, div, px, rgb, svg,
 };
+use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::Theme;
 
@@ -61,14 +62,12 @@ fn button(
     } else {
         foreground
     };
-    div()
+    h_flex()
         .id(id)
         .group(id)
         .debug_selector(move || id.into())
         .window_control_area(area)
         .flex_none()
-        .flex()
-        .items_center()
         .justify_center()
         .w(px(BUTTON_WIDTH))
         .h_full()

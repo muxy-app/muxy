@@ -4,7 +4,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, list, px,
 };
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::{controls, navigation, tr};
@@ -14,44 +14,9 @@ use super::{Category, SettingsEvent, SettingsView};
 impl Category {
     fn sections(self) -> &'static [&'static str] {
         match self {
-            Self::QuickTerminal => &[
-                tr_key!("General"),
-                tr_key!("Shortcut"),
-                tr_key!("Size"),
-                tr_key!("Appearance"),
-            ],
-            Self::Composer => &[tr_key!("Behavior"), tr_key!("Text")],
-            Self::Browser => &[tr_key!("General"), tr_key!("Browsing"), tr_key!("Profiles")],
-            Self::Ai => &[
-                tr_key!("Commit"),
-                tr_key!("Create Pull Request"),
-                tr_key!("Prompt Enhancer"),
-            ],
-            Self::General => &[
-                tr_key!("Closing terminals"),
-                tr_key!("Files"),
-                tr_key!("Window size"),
-                tr_key!("Worktrees"),
-            ],
-            Self::Appearance => &[
-                tr_key!("Language"),
-                tr_key!("Themes"),
-                tr_key!("Interface"),
-                tr_key!("Agents Panel"),
-            ],
             Self::Keyboard => &[tr_key!("Shortcuts")],
-            Self::Terminal => super::terminal::SECTIONS,
-            Self::LocalServer
-            | Self::RemoteServers
-            | Self::Clients
-            | Self::Extensions
-            | Self::Commands
-            | Self::About => &[],
-            Self::Backup => &[
-                tr_key!("Backup & Restore"),
-                tr_key!("Migration"),
-                tr_key!("Configuration"),
-            ],
+            Self::LocalServer => &[],
+            _ => super::fields::sections(self),
         }
     }
 }
@@ -79,7 +44,7 @@ impl SettingsView {
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |search, cx| search.set_text("", cx));
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         if category == Category::LocalServer {
             cx.emit(SettingsEvent::ReadServer);
         }
@@ -113,7 +78,7 @@ impl SettingsView {
             .role(Role::TabList)
             .aria_label(tr!("Settings"))
             .flex()
-            .gap(self.layout_metrics.scaled(2.0))
+            .gap(self.layout_metrics.spacing1())
             .map(|nav| {
                 if self.compact {
                     nav.flex_wrap()
@@ -188,13 +153,13 @@ impl SettingsView {
         let focus = self.focus.clone();
         div()
             .id(id)
-            .on_mouse_down(gpui::MouseButton::Left, move |_, window, _| {
-                focus.focus(window);
+            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                focus.focus(window, cx);
             })
     }
 
     pub(super) fn navigation(&self, _: &Window, cx: &mut Context<Self>) -> AnyElement {
-        div()
+        v_flex()
             .debug_selector(|| "settings-navigation".into())
             .flex_none()
             .map(|nav| {
@@ -206,23 +171,19 @@ impl SettingsView {
                         .border_r_1()
                 }
             })
-            .flex()
-            .flex_col()
             .bg(self.theme.sunken())
             .border_color(self.theme.border)
             .child(
                 self.header_background("settings-sidebar-titlebar")
-                    .h(self.layout_metrics.scaled(12.0))
+                    .h(self.layout_metrics.spacing6())
                     .flex_none(),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .min_h(px(0.0))
                     .flex_1()
-                    .px(self.layout_metrics.scaled(12.0))
-                    .gap(self.layout_metrics.scaled(12.0))
+                    .px(self.layout_metrics.spacing6())
+                    .gap(self.layout_metrics.spacing6())
                     .child(
                         controls::search_field(
                             self.layout_style(),
@@ -245,9 +206,9 @@ impl SettingsView {
                                 .border_t_1()
                                 .border_color(self.theme.border)
                                 .py(self.layout_metrics.scaled(14.0))
-                                .px(self.layout_metrics.scaled(8.0))
-                                .text_size(self.layout_metrics.scaled(11.0))
-                                .text_color(self.theme.fg_dim)
+                                .px(self.layout_metrics.spacing4())
+                                .text_size(self.layout_metrics.font_footnote())
+                                .text_color(self.theme.fg_muted)
                                 .child(tr!(
                                     "%@  Focus navbar",
                                     self.snapshot
@@ -258,7 +219,7 @@ impl SettingsView {
                                 )),
                         )
                     })
-                    .when(self.compact, |nav| nav.pb(self.layout_metrics.scaled(12.0))),
+                    .when(self.compact, |nav| nav.pb(self.layout_metrics.spacing6())),
             )
             .into_any_element()
     }
@@ -275,13 +236,11 @@ impl SettingsView {
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AskAgent)),
         );
         if !self.results.editable {
-            return div()
+            return h_flex()
                 .h(self.layout_metrics.scaled(56.0))
                 .flex_none()
-                .flex()
-                .items_center()
                 .justify_end()
-                .gap(self.layout_metrics.scaled(8.0))
+                .gap(self.layout_metrics.spacing4())
                 .child(agent)
                 .child(tour)
                 .into_any_element();
@@ -293,13 +252,13 @@ impl SettingsView {
             .flex()
             .items_center()
             .justify_between()
-            .gap(self.layout_metrics.scaled(12.0))
+            .gap(self.layout_metrics.spacing6())
             .child(
                 div()
-                    .rounded(self.layout_metrics.scaled(4.0))
+                    .rounded(self.layout_metrics.radius_sm())
                     .px(self.layout_metrics.scaled(7.0))
-                    .py(self.layout_metrics.scaled(4.0))
-                    .text_size(self.layout_metrics.scaled(14.0))
+                    .py(self.layout_metrics.spacing2())
+                    .text_size(self.layout_metrics.font_headline())
                     .text_color(self.theme.accent)
                     .bg(self.theme.accent_soft)
                     .child(if self.category == Category::LocalServer {
@@ -309,11 +268,9 @@ impl SettingsView {
                     }),
             )
             .child(
-                div()
-                    .flex()
+                h_flex()
                     .flex_none()
-                    .items_center()
-                    .gap(self.layout_metrics.scaled(8.0))
+                    .gap(self.layout_metrics.spacing4())
                     .child(agent)
                     .child(tour)
                     .child(self.header_button(
@@ -340,11 +297,11 @@ impl SettingsView {
             .aria_label(label.clone())
             .debug_selector(move || id.into())
             .px(self.layout_metrics.scaled(9.0))
-            .py(self.layout_metrics.scaled(4.0))
-            .rounded(self.layout_metrics.scaled(4.0))
+            .py(self.layout_metrics.spacing2())
+            .rounded(self.layout_metrics.radius_sm())
             .border_1()
             .border_color(self.theme.border)
-            .text_size(self.layout_metrics.scaled(13.0))
+            .text_size(self.layout_metrics.font_emphasis())
             .text_color(self.theme.fg_muted)
             .cursor_pointer()
             .hover(|button| button.bg(self.theme.hover).text_color(self.theme.fg))
@@ -360,11 +317,9 @@ impl SettingsView {
         error: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        div()
+        h_flex()
             .debug_selector(move || format!("settings-{id}-error"))
-            .flex()
-            .items_center()
-            .gap(self.layout_metrics.scaled(8.0))
+            .gap(self.layout_metrics.spacing4())
             .child(accessibility::announced(
                 self.note(error, true)
                     .flex_1()
@@ -374,15 +329,13 @@ impl SettingsView {
                 true,
             ))
             .child(
-                div()
+                h_flex()
                     .id(SharedString::from(format!("settings-dismiss-{id}-error")))
                     .role(Role::Button)
                     .accessibility_id(format!("settings-dismiss-{id}-error"))
                     .aria_label(tr!("Dismiss"))
                     .debug_selector(move || format!("settings-dismiss-{id}-error"))
-                    .flex()
                     .flex_none()
-                    .items_center()
                     .justify_center()
                     .size(self.metrics.control_small())
                     .rounded(self.metrics.radius_sm())
@@ -403,6 +356,11 @@ impl SettingsView {
     }
 
     pub(super) fn content(&self, cx: &mut Context<Self>) -> AnyElement {
+        let inset = if self.compact {
+            self.layout_metrics.spacing8()
+        } else {
+            self.layout_metrics.spacing10()
+        };
         for anchor in self.picker_anchors.values() {
             anchor.set(None);
         }
@@ -415,27 +373,21 @@ impl SettingsView {
                 .min_w_0()
                 .min_h_0()
                 .h_full()
-                .px(self
-                    .layout_metrics
-                    .scaled(if self.compact { 20.0 } else { 32.0 }))
+                .px(inset)
                 .when(cfg!(target_os = "linux"), |content| {
-                    content.pt(self.layout_metrics.scaled(32.0))
+                    content.pt(self.layout_metrics.spacing10())
                 })
                 .child(extensions.clone())
                 .into_any_element();
         }
         let view = cx.entity();
-        div()
+        v_flex()
             .relative()
             .w_full()
             .min_w(px(0.0))
             .min_h(px(0.0))
             .h_full()
-            .flex()
-            .flex_col()
-            .px(self
-                .layout_metrics
-                .scaled(if self.compact { 20.0 } else { 32.0 }))
+            .px(inset)
             .child(self.header(cx))
             .children(
                 ["application", "configuration"]
@@ -455,8 +407,8 @@ impl SettingsView {
                     .min_h(px(0.0))
                     .overflow_hidden()
                     .child(
-                        list(self.results.state.clone(), move |index, window, cx| {
-                            view.update(cx, |view, cx| view.result(index, window, cx))
+                        list(self.results.state.clone(), move |index, _, cx| {
+                            view.update(cx, |view, cx| view.result(index, cx))
                         })
                         .size_full(),
                     ),
@@ -483,7 +435,7 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.compact = size.width < self.layout_metrics.scaled(660.0);
-        self.refresh_results(size.height, window, cx);
+        self.refresh_results(size.height, cx);
         div()
             .debug_selector(|| "settings-container".into())
             .size_full()

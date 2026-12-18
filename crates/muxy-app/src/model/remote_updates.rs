@@ -2,64 +2,15 @@ use gpui::{AnyWindowHandle, Context};
 use muxy_app_core::ServerId;
 use muxy_client::ClientError;
 use muxy_core::release;
+use muxy_ui::task::then;
 
 use super::remote_servers::{Install, released_version};
 use super::{AppModel, Quitting};
 use crate::boot::Work;
 
-const MANAGED_LINK: &str = ".muxy/current/muxy";
-
-pub(super) const INSTALLED_COMMAND: &str = r#"sh -c 'export PATH="$PATH:$HOME/.local/bin"; muxy=$(command -v muxy) || exit 127; printf "%s\n%s\n" "$muxy" "$(readlink "$muxy")"; exec "$muxy" --version'"#;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Installed {
-    pub(crate) version: String,
-    pub(crate) path: String,
-    pub(crate) managed: bool,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Outdated {
-    pub(crate) running: String,
-    pub(crate) installed: Option<Installed>,
-}
-
-impl Outdated {
-    pub(crate) fn waiting(&self) -> Option<&str> {
-        self.installed
-            .as_ref()
-            .filter(|installed| release::is_newer(&installed.version, &self.running))
-            .map(|installed| installed.version.as_str())
-    }
-
-    pub(crate) fn updatable(&self) -> bool {
-        released_version().is_some_and(|version| {
-            self.installed.as_ref().is_some_and(|installed| {
-                installed.managed && release::is_newer(version, &installed.version)
-            })
-        })
-    }
-}
-
-pub(super) fn parse_installed(printed: &str) -> Option<Installed> {
-    let mut lines = printed.lines().map(str::trim);
-    let path = lines.next().filter(|path| path.starts_with('/'))?;
-    let link = lines.next()?;
-    let version = lines.next()?.strip_prefix("muxy ")?.trim();
-    release::Version::parse(version)?;
-    Some(Installed {
-        version: version.into(),
-        path: path.into(),
-        managed: link == MANAGED_LINK,
-    })
-}
-
-pub(super) fn update_command(version: &str) -> String {
-    format!(
-        r#"sh -c 'export PATH="$PATH:$HOME/.local/bin"; muxy=$(command -v muxy) && [ "$(readlink "$muxy")" = {MANAGED_LINK} ] || {{ echo "Muxy there was not installed by install-muxy.sh" >&2; exit 1; }}; installer=$(curl -fsSL {}/v{version}/install-muxy.sh) || exit 1; printf "%s\n" "$installer" | sh -s -- --version {version} --install-dir "${{muxy%/*}}" --replace'"#,
-        crate::updater::RELEASES
-    )
-}
+pub(crate) use muxy_desktop_core::remote_servers::{
+    INSTALLED_COMMAND, Installed, Outdated, managed_update, parse_installed,
+};
 
 impl AppModel {
     pub(crate) fn outdated(&self, server: ServerId) -> Option<Outdated> {
@@ -101,20 +52,17 @@ impl AppModel {
         let printed = cx
             .background_executor()
             .spawn(async move { run(&target, INSTALLED_COMMAND, None) });
-        cx.spawn(async move |model, cx| {
-            let printed = printed.await;
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model.servers.get_mut(server) else {
-                    return;
-                };
-                if runtime.generation != generation || runtime.probes != probe {
-                    return;
-                }
-                runtime.installed = printed.ok().as_deref().and_then(parse_installed);
-                model.restart_for_update(server, cx);
-                model.sync_preferences(cx);
-                cx.notify();
-            });
+        then(cx, printed, move |model, printed, cx| {
+            let Some(runtime) = model.servers.get_mut(server) else {
+                return;
+            };
+            if runtime.generation != generation || runtime.probes != probe {
+                return;
+            }
+            runtime.installed = printed.ok().as_deref().and_then(parse_installed);
+            model.restart_for_update(server, cx);
+            model.sync_preferences(cx);
+            cx.notify();
         })
         .detach();
     }
@@ -217,7 +165,7 @@ impl AppModel {
         let Some(target) = runtime.connection_ssh_target().cloned() else {
             return;
         };
-        if matches!(runtime.install, Some(Install::Running | Install::Updating)) {
+        if runtime.install.as_ref().is_some_and(Install::active) {
             return;
         }
         runtime.install = Some(Install::Updating);
@@ -225,30 +173,27 @@ impl AppModel {
         self.sync_preferences(cx);
         cx.notify();
         let run = self.servers.run();
-        let command = update_command(version);
+        let command = managed_update(version);
         let result = cx
             .background_executor()
             .spawn(async move { run(&target, &command, None).map(drop) });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                let Some(runtime) = model
-                    .servers
-                    .get_mut(server)
-                    .filter(|runtime| runtime.target == configured)
-                else {
-                    return;
-                };
-                runtime.install = match result {
-                    Ok(()) => None,
-                    Err(error) => Some(Install::UpdateFailed(error)),
-                };
-                if runtime.install.is_none() {
-                    model.probe_installed(server, cx);
-                }
-                model.sync_preferences(cx);
-                cx.notify();
-            });
+        then(cx, result, move |model, result, cx| {
+            let Some(runtime) = model
+                .servers
+                .get_mut(server)
+                .filter(|runtime| runtime.target == configured)
+            else {
+                return;
+            };
+            runtime.install = match result {
+                Ok(()) => None,
+                Err(error) => Some(Install::UpdateFailed(error)),
+            };
+            if runtime.install.is_none() {
+                model.probe_installed(server, cx);
+            }
+            model.sync_preferences(cx);
+            cx.notify();
         })
         .detach();
     }
@@ -260,7 +205,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    use super::{INSTALLED_COMMAND, parse_installed, update_command};
+    use super::{INSTALLED_COMMAND, managed_update, parse_installed};
 
     fn executable(path: &Path, script: &str) {
         std::fs::create_dir_all(path.parent().expect("folder")).expect("folder");
@@ -340,7 +285,7 @@ mod tests {
         let path = format!("{}:/usr/bin:/bin", tools.display());
         let arguments = home.join("installer-arguments");
 
-        let updated = shell(&update_command("2.1.0"), &home, &path);
+        let updated = shell(&managed_update("2.1.0"), &home, &path);
         assert!(updated.status.success(), "{updated:?}");
         let directory = bin.display().to_string();
         assert_eq!(
@@ -360,7 +305,7 @@ mod tests {
         let packaged = root.path().join("opt/bin/muxy");
         fake_muxy(&packaged, "2.0.4");
         let path = format!("{}:{path}", packaged.parent().expect("bin").display());
-        let refused = shell(&update_command("2.1.0"), &home, &path);
+        let refused = shell(&managed_update("2.1.0"), &home, &path);
         assert!(!refused.status.success());
         assert!(!arguments.exists());
     }

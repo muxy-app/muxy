@@ -1,6 +1,7 @@
-use gpui::{Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
+use gpui::{Context, InteractiveElement, IntoElement, ParentElement, div};
+use muxy_desktop_core::repository_actions::Action as AiAction;
+use muxy_ui::controls;
 pub(crate) use muxy_ui::popover::PopoverAnchor as PickerAnchor;
-use muxy_ui::{controls, tr};
 
 use super::{SettingsEvent, SettingsView};
 
@@ -42,7 +43,7 @@ pub(crate) enum PickerKind {
     Terminal(&'static str),
     Theme(bool),
     QuickTheme(bool),
-    AiProvider(crate::repository_actions::Action),
+    AiProvider(AiAction),
     PromptProvider,
     ExtensionSidebar,
     FileOpener,
@@ -86,49 +87,28 @@ impl SettingsView {
     pub(super) fn picker(
         &self,
         kind: PickerKind,
+        name: &str,
         value: &str,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let anchor = self.picker_anchors[&kind].clone();
-        let recorder = anchor.clone();
-        let name = match kind {
-            PickerKind::Font(FontSlot::Codepoint) => tr!("Font"),
-            PickerKind::Terminal(id) if id.starts_with("adjust-") => {
-                tr!("%@ unit", &super::control_name(id))
-            }
-            _ => super::control_name(kind.id()),
+        let width = if matches!(kind, PickerKind::Terminal(id) if id.starts_with("adjust-")) {
+            100.0
+        } else {
+            controls::CONTROL_WIDTH
         };
-        div()
-            .flex()
-            .min_w(px(0.0))
-            .debug_selector(move || format!("settings-picker-{}", kind.id()))
-            .child(controls::picker_trigger(
-                self.style(),
-                kind.id(),
-                &name,
-                value,
-                (!self.compact).then_some(
-                    if matches!(kind, PickerKind::Terminal(id) if id.starts_with("adjust-")) {
-                        100.0
-                    } else {
-                        controls::CONTROL_WIDTH
-                    },
-                ),
-                false,
-                cx.listener(move |pane, _, _, cx| {
-                    pane.recording = None;
-                    cx.emit(SettingsEvent::Picker(kind, anchor.clone()));
-                }),
-            ))
-            .on_children_prepainted(move |bounds, window, _| {
-                recorder.set(
-                    bounds
-                        .first()
-                        .copied()
-                        .filter(|bounds| window.content_mask().bounds.intersects(bounds)),
-                );
-            })
-            .into_any_element()
+        muxy_ui::field::picker(
+            self.style(),
+            kind.id(),
+            name,
+            value,
+            (!self.compact).then_some(width),
+            anchor.clone(),
+            cx.listener(move |pane, _, _, cx| {
+                pane.recording = None;
+                cx.emit(SettingsEvent::Picker(kind, anchor.clone()));
+            }),
+        )
     }
 }
 

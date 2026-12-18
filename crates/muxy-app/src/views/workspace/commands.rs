@@ -221,15 +221,14 @@ impl CommandDef {
                         .is_none_or(|bound| action.as_ref() == Some(bound))
                 })
             });
-        chord.map(chord_label).or_else(|| {
-            let bindings = bindings?;
-            bindings
-                .chords_for_action(action.as_ref()?)
-                .find(|chord| {
+        chord
+            .or_else(|| {
+                let bindings = bindings?;
+                bindings.chords_for_action(action.as_ref()?).find(|chord| {
                     bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
                 })
-                .map(chord_label)
-        })
+            })
+            .map(|chord| chord_label(chord.as_str()))
     }
 
     fn listed(&self, model: &AppModel) -> bool {
@@ -820,9 +819,9 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Apply Layout Project Tabs Panes")
     .available(project_available)
-    .run(|model, window, cx| {
+    .run(|model, _, cx| {
         if let Some(project) = model.state.current_project_id() {
-            model.open_layout_picker(project, window, cx);
+            model.open_layout_picker(project, cx);
         }
     }),
     row::<ToggleProjectFocus>(

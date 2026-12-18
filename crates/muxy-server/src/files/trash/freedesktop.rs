@@ -175,7 +175,7 @@ fn deletion_date() -> Result<String> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
-        .and_then(|elapsed| libc::time_t::try_from(elapsed.as_secs()).ok())
+        .and_then(|elapsed| elapsed.as_secs().try_into().ok())
         .ok_or_else(|| error("Cannot determine Trash deletion time"))?;
     let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
     if unsafe { libc::localtime_r(&raw const now, local.as_mut_ptr()) }.is_null() {

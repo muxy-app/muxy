@@ -1,30 +1,19 @@
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
+use gpui::{Context, Entity};
 use muxy_app_core::opener::{FileHandler, FileRule, OpenRequest, file_pattern, matches_pattern};
 use muxy_ui::picker::{Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow};
 use muxy_ui::tr;
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::model::{AppModel, preferences::Change};
 
 pub(crate) struct FileChooser {
+    _events: gpui::Subscription,
     pub(crate) picker: Entity<Picker>,
     request: OpenRequest,
     relative: String,
     handlers: Vec<FileHandler>,
     pattern: String,
     remember: bool,
-}
-
-impl OverlayView for FileChooser {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.picker.clone().into_any_element()
-    }
 }
 
 impl AppModel {
@@ -39,10 +28,9 @@ impl AppModel {
             return;
         }
         let config = PickerConfig::new("file-opener", tr!("Open %@ with…", &relative));
-        let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
-        self.focus_owner.request(&picker.focus_handle(cx));
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
+        let (picker, events) = self.picker(
+            config,
+            |model, event, cx| match event {
                 PickerEvent::Confirmed(selection) => model.choose_file_opener(&selection.id, cx),
                 PickerEvent::QueryChanged { .. } => model.update_file_chooser(cx),
                 PickerEvent::FooterAction(action) if action.as_ref() == "remember" => {
@@ -52,9 +40,10 @@ impl AppModel {
                     }
                     model.update_file_chooser(cx);
                 }
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
                 _ => (),
-            }));
+            },
+            cx,
+        );
         let mut patterns = handlers.clone();
         patterns.push(FileHandler {
             id: String::new(),
@@ -70,6 +59,7 @@ impl AppModel {
         let pattern = file_pattern(&relative, &patterns);
         self.open_overlay(
             Overlay::FileOpener(Box::new(FileChooser {
+                _events: events,
                 picker,
                 request,
                 relative,

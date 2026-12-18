@@ -7,18 +7,6 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::AgentProvider;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition};
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    cx.run_until_parked();
-    let point = cx.debug_bounds(selector).expect(selector).center();
-    click_at(cx, point);
-}
-
-fn click_at(cx: &mut VisualTestContext, point: gpui::Point<gpui::Pixels>) {
-    cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
-}
-
 fn session(model: &AppModel, directory: &std::path::Path) -> Session {
     let path = directory.join("session.jsonl");
     std::fs::write(&path, "").expect("fixture");
@@ -41,7 +29,7 @@ fn session(model: &AppModel, directory: &std::path::Path) -> Session {
 fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         assert!(
@@ -55,7 +43,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
         model.filter_agent_sessions(cx);
         assert_eq!(model.agent_sessions.filtered, [0]);
         model.toggle_session_provider(AgentProvider::Codex, cx);
-        assert!(model.agent_sessions.filtered.is_empty());
+        assert_eq!(model.agent_sessions.filtered, Vec::<usize>::new());
         assert!(
             !muxy_app_core::settings::Settings::load(&model.path.with_file_name("settings.toml"))
                 .expect("settings")
@@ -67,7 +55,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
         let input = model.agent_sessions.input.clone().expect("input");
         input.update(cx, |input, cx| input.set_text("missing", cx));
         model.filter_agent_sessions(cx);
-        assert!(model.agent_sessions.filtered.is_empty());
+        assert_eq!(model.agent_sessions.filtered, Vec::<usize>::new());
         input.update(cx, |input, cx| input.set_text("REGRESSION codex", cx));
         model.filter_agent_sessions(cx);
         assert_eq!(model.agent_sessions.filtered, [0]);
@@ -78,7 +66,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
         );
         assert!(!model.appearance.agent_sessions_visible);
         assert!(model.overlay.is_none());
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
         model.toggle_agent_sessions(window, cx);
         assert_eq!(model.panels.len(), 1);
         model.set_agents_panel_dock(muxy_app_core::settings::AgentsPanelDock::Right, window, cx);
@@ -91,7 +79,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
 fn resume_is_transactional_and_uses_the_selected_project(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         let session = session(model, directory.path());
@@ -163,7 +151,7 @@ fn background_discovery_does_not_publish_after_hiding(cx: &mut TestAppContext) {
     std::fs::create_dir_all(&sessions).expect("sessions");
     std::fs::write(sessions.join("session.jsonl"), format!("{}\n", serde_json::json!({"type":"meta","meta":{"id":"session-123","cwd":state.current_project().expect("project").directory}}))).expect("fixture");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
@@ -172,7 +160,7 @@ fn background_discovery_does_not_publish_after_hiding(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     view.update_in(cx, |model, window, cx| {
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
         model.toggle_agent_sessions(window, cx);
     });
     cx.run_until_parked();
@@ -209,12 +197,12 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
     }
     state.select_project(home).expect("home");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
         model.select_project(project, cx);
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
     });
     cx.run_until_parked();
     view.update(cx, |model, cx| {
@@ -234,7 +222,7 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
             .expect("remote project");
         model.sync_agent_sessions(cx);
         assert!(model.agent_sessions.scope.is_none());
-        assert!(model.agent_sessions.listing.sessions.is_empty());
+        assert_eq!(model.agent_sessions.listing.sessions, []);
         assert!(
             model.agent_sessions.task.is_none(),
             "remote directories never scan the local disk"
@@ -245,9 +233,7 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
 #[gpui::test]
 fn titlebar_toggle_and_resize_persist_without_saving_during_drag(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let button = cx
         .debug_bounds("toggle-agent-sessions")
         .expect("titlebar toggle")
@@ -286,8 +272,7 @@ fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContex
         .expect("project");
     state.select_project(project_id(&state)).expect("home");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         model.select_project(project, cx);
@@ -331,7 +316,7 @@ fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContex
                 .text(),
             "missing"
         );
-        assert!(model.agent_sessions.filtered.is_empty());
+        assert_eq!(model.agent_sessions.filtered, Vec::<usize>::new());
     });
 }
 
@@ -346,9 +331,7 @@ fn a_user_shortcut_toggles_the_panel(cx: &mut TestAppContext) {
             Some("ctrl-alt-shift-y".parse().expect("chord")),
         )
         .expect("binding");
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     cx.simulate_keystrokes("ctrl-alt-shift-y");
     view.read_with(cx, |model, _| {
         assert!(model.appearance.agent_sessions_visible);
@@ -364,8 +347,7 @@ fn header_moves_pins_and_floats_the_panel(cx: &mut TestAppContext) {
     use muxy_app_core::settings::{AgentSessionsPosition, Appearance};
     let panel = PanelId::new(super::super::agent_sessions::PANEL);
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
     });
@@ -404,7 +386,8 @@ fn header_moves_pins_and_floats_the_panel(cx: &mut TestAppContext) {
         assert_eq!(placement.mode, PanelMode::Floating);
         assert!(!saved(model).agent_sessions_pinned);
     });
-    click_at(cx, gpui::point(px(600.0), px(200.0)));
+    cx.simulate_click(gpui::point(px(600.0), px(200.0)), Modifiers::none());
+    cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(
             !model.appearance.agent_sessions_visible,

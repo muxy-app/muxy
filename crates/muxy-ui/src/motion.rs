@@ -1,4 +1,3 @@
-use gpui::{Animation, AnimationExt as _, ElementId, Hsla, IntoElement, Pixels, Styled, div};
 use std::time::Duration;
 
 pub struct VisibilityMotion {
@@ -62,7 +61,7 @@ fn ease_in_out(progress: f32) -> f32 {
     let mut low = 0.0;
     let mut high = 1.0;
     for _ in 0..16 {
-        let time = (low + high) * 0.5;
+        let time = f32::midpoint(low, high);
         let inverse = 1.0 - time;
         let x = 3.0 * inverse * inverse * time * 0.42
             + 3.0 * inverse * time * time * 0.58
@@ -73,24 +72,6 @@ fn ease_in_out(progress: f32) -> f32 {
             high = time;
         }
     }
-    let time = (low + high) * 0.5;
+    let time = f32::midpoint(low, high);
     3.0 * (1.0 - time) * time * time + time * time * time
-}
-
-pub fn timed_progress_fill(
-    id: impl Into<ElementId>,
-    duration: Duration,
-    color: Hsla,
-    radius: Pixels,
-) -> impl IntoElement {
-    div()
-        .absolute()
-        .left(gpui::px(0.0))
-        .top(gpui::px(0.0))
-        .bottom(gpui::px(0.0))
-        .rounded(radius)
-        .bg(color)
-        .with_animation(id, Animation::new(duration), |fill, delta| {
-            fill.w(gpui::relative(delta))
-        })
 }

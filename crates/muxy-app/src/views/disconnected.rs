@@ -1,5 +1,6 @@
-use gpui::{Context, ParentElement, Styled, div};
+use gpui::{Context, ParentElement, Styled};
 use muxy_protocol::ExitReason;
+use muxy_ui::components::h_flex;
 use muxy_ui::tr;
 
 use super::terminal::pane::PaneState;
@@ -38,9 +39,7 @@ pub(crate) fn status(model: &AppModel, cx: &mut Context<AppModel>) -> Option<gpu
     let m = model.metrics;
     let theme = &model.theme;
     Some(
-        div()
-            .flex()
-            .items_center()
+        h_flex()
             .gap(m.spacing4())
             .text_color(theme.fg_muted)
             .text_size(m.font_footnote())

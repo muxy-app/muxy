@@ -1,3 +1,4 @@
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use std::borrow::Cow;
 
@@ -97,8 +98,8 @@ impl ExtensionsView {
             return Some(section);
         }
         let scroll = &self.detail_scroll;
-        let at_end = scroll.max_offset().height > px(0.0)
-            && -scroll.offset().y >= scroll.max_offset().height - px(1.0);
+        let at_end = scroll.max_offset().y > px(0.0)
+            && -scroll.offset().y >= scroll.max_offset().y - px(1.0);
         if at_end {
             return self.sections.last().map(|(section, _)| *section);
         }
@@ -120,9 +121,7 @@ impl ExtensionsView {
         let local = self.local(details, installed, cx);
         let shown = shown(details, local);
         let art = self.art(details, local);
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .gap(self.metrics.spacing6())
             .child(
                 div().flex().child(
@@ -202,10 +201,8 @@ impl ExtensionsView {
             )
         };
         let byline = Self::byline(&details.about);
-        let actions = div()
-            .flex()
+        let actions = h_flex()
             .flex_none()
-            .items_center()
             .gap(self.metrics.spacing3())
             .when_some(local, |actions, (extension, _, unpacked)| {
                 actions.children(self.manage_actions(extension, *unpacked, cx))
@@ -222,9 +219,7 @@ impl ExtensionsView {
             .gap(self.metrics.spacing7())
             .child(self.icon_tile(art.icon.as_ref(), self.metrics.scaled(56.0), cx))
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(self.metrics.spacing2())
@@ -306,15 +301,13 @@ impl ExtensionsView {
             let id = format!("extension-section-link-{}", section.id());
             let selector = id.clone();
             links = links.child(
-                div()
+                h_flex()
                     .id(SharedString::from(id.clone()))
                     .role(gpui::Role::Tab)
                     .accessibility_id(id)
                     .debug_selector(move || selector.clone())
                     .aria_label(translate(section.label()))
                     .aria_selected(selected)
-                    .flex()
-                    .items_center()
                     .h(self.metrics.control_medium())
                     .px(self.metrics.spacing5())
                     .rounded(self.metrics.radius_sm())
@@ -507,9 +500,7 @@ impl ExtensionsView {
         };
         let review = local.is_some_and(|(_, enabled, _)| !enabled);
         let info = self.info(details, cx);
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .gap(gap)
             .when(review, |overview| {
                 overview.child(
@@ -548,7 +539,7 @@ impl ExtensionsView {
             ..self.theme.raised()
         };
         let step = |id: &'static str, icon: Icon, name: SharedString, to: usize| {
-            div()
+            h_flex()
                 .id(id)
                 .role(gpui::Role::Button)
                 .accessibility_id(id)
@@ -556,8 +547,6 @@ impl ExtensionsView {
                 .aria_label(name)
                 .absolute()
                 .top(width * 0.3125 - self.metrics.scaled(14.0))
-                .flex()
-                .items_center()
                 .justify_center()
                 .size(self.metrics.scaled(28.0))
                 .rounded_full()
@@ -691,9 +680,7 @@ impl ExtensionsView {
             .as_ref()
             .or(details.current_version.as_ref());
         let fact = |label: SharedString, value: AnyElement| {
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .gap(self.metrics.spacing1())
                 .child(
                     div()
@@ -832,9 +819,7 @@ impl ExtensionsView {
         } else {
             tr!("Check the marketplace for a newer version.")
         };
-        let mut content = div()
-            .flex()
-            .flex_col()
+        let mut content = v_flex()
             .gap(self.metrics.spacing4())
             .text_color(self.theme.fg_muted)
             .child(accessibility::label("extension-update-status", message));
@@ -872,9 +857,7 @@ impl ExtensionsView {
                     .aria_value(permission.clone()),
             );
         }
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .gap(self.metrics.spacing6())
             .child(permission_tags)
             .when_some(permissions_note(permissions), |body, note| {

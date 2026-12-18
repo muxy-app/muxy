@@ -3,6 +3,7 @@ use muxy_app_core::ServerId;
 use muxy_app_core::settings::{PairedServer, PairingTokens, ServerEntry};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{DeviceKind, ErrorCode, Paired, PairingInvite};
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
@@ -102,14 +103,11 @@ impl AppModel {
             return Ok(());
         }
         let paired = Self::pair_computer(invite.clone(), cx);
-        self.pairing.running = Some(cx.spawn(async move |model, cx| {
-            let paired = paired.await;
-            let _ = model.update(cx, |model, cx| {
-                model.pairing.running = None;
-                let result =
-                    paired.and_then(|paired| model.save_pairing(id, &form, &invite, &paired, cx));
-                model.finish_pair_form(result, cx);
-            });
+        self.pairing.running = Some(then(cx, paired, move |model, paired, cx| {
+            model.pairing.running = None;
+            let result =
+                paired.and_then(|paired| model.save_pairing(id, &form, &invite, &paired, cx));
+            model.finish_pair_form(result, cx);
         }));
         Ok(())
     }

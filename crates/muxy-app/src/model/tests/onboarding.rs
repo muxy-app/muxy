@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use gpui::point;
 
@@ -8,23 +7,15 @@ use muxy_protocol::{
     RemoteAccessSettings, RemoteAccessState,
 };
 
-use super::preferences::{click_preference, settings_tab};
-use super::servers::work;
+use super::preferences::settings_tab;
 use super::*;
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::onboarding::{OfferState, Step};
 
-fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
-    model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-    acknowledge_catalog(model, cx);
-}
-
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
-    (view, cx)
+    launch(boot, cx)
 }
 
 fn step(view: &Entity<AppModel>, cx: &VisualTestContext) -> Option<Step> {
@@ -49,8 +40,7 @@ fn launch_opens_the_tour_until_it_is_completed(cx: &mut TestAppContext) {
 #[gpui::test]
 fn launch_stays_quiet_once_the_tour_is_completed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     view.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
         assert!(model.onboarding.tour.is_none());
@@ -118,13 +108,9 @@ fn every_step_draws_its_words_and_art(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_next_button_moves_on_and_skip_ends_the_tour(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let next = cx.debug_bounds("onboarding-next").expect("next");
-    cx.simulate_click(next.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "onboarding-next");
     assert_eq!(step(&view, cx), Some(Step::Server));
-    let skip = cx.debug_bounds("onboarding-skip").expect("skip");
-    cx.simulate_click(skip.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "onboarding-skip");
     assert_eq!(step(&view, cx), None);
 }
 
@@ -166,12 +152,8 @@ fn moves_begun(view: &Entity<AppModel>, cx: &VisualTestContext) -> usize {
 }
 
 fn lose_focus_to_a_button_that_is_gone(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
-    let next = cx.debug_bounds("onboarding-next").expect("next");
-    cx.simulate_click(next.center(), Modifiers::default());
-    cx.run_until_parked();
-    let back = cx.debug_bounds("onboarding-back").expect("back");
-    cx.simulate_click(back.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "onboarding-next");
+    click(cx, "onboarding-back");
     view.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
     assert_eq!(step(view, cx), Some(Step::Welcome));
@@ -221,9 +203,7 @@ fn the_window_still_moves_after_the_focused_button_is_gone(cx: &mut TestAppConte
 fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     lose_focus_to_a_button_that_is_gone(&view, cx);
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
@@ -236,7 +216,7 @@ fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppCon
 #[gpui::test]
 fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let registry = model.command_registry(true, cx);
         assert!(registry.command("show_welcome_tour").is_some());
@@ -249,8 +229,7 @@ fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppCo
 #[gpui::test]
 fn the_command_opens_the_tour_and_reopens_it_after_finishing(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     cx.dispatch_action(crate::views::workspace::ShowWelcomeTour);
     cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
@@ -282,7 +261,7 @@ fn settings_replays_the_tour(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = settings_tab(boot, cx);
     view.read_with(cx, |model, _| assert!(model.onboarding.tour.is_none()));
-    click_preference(cx, "settings-welcome-tour");
+    click(cx, "settings-welcome-tour");
     cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
     assert_eq!(step(&view, cx), Some(Step::Welcome));
@@ -385,17 +364,6 @@ fn write_package(root: &Path, name: &str) {
         .to_string(),
     )
     .expect("package");
-}
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the tour's extension work did not finish");
 }
 
 fn at_extensions<'a>(
@@ -592,12 +560,12 @@ fn at_mobile(
 ) {
     let (mut boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.show_onboarding_step(Step::Mobile, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess)),
         "the mobile step reads device access"
@@ -608,7 +576,7 @@ fn at_mobile(
 }
 
 fn wrote_access(requests: &std::sync::mpsc::Receiver<(u64, Work)>, enabled: bool) -> bool {
-    work(requests).iter().any(
+    drain_work(requests).iter().any(
         |work| matches!(work, Work::WriteRemoteAccess(settings) if settings.enabled == enabled),
     )
 }
@@ -616,7 +584,7 @@ fn wrote_access(requests: &std::sync::mpsc::Receiver<(u64, Work)>, enabled: bool
 #[gpui::test]
 fn opening_the_mobile_step_changes_nothing_on_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
-    assert!(work(&requests).is_empty());
+    assert!(drain_work(&requests).is_empty());
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
@@ -631,7 +599,7 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::StartPairing))
     );
@@ -645,15 +613,15 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
 fn leaving_unpaired_withdraws_the_code_and_turns_access_back_off(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -671,9 +639,9 @@ fn access_that_was_already_on_stays_on_after_leaving(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
@@ -688,7 +656,7 @@ fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     let device = DeviceId::from_u128(7);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, vec![phone(device)])), cx);
@@ -720,23 +688,17 @@ fn a_phone_already_paired_is_not_taken_for_a_new_one(cx: &mut TestAppContext) {
 fn a_code_answered_after_leaving_the_step_is_thrown_away(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
-}
-
-fn bind_default_keys(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&muxy_app_core::settings::Keymap::default(), cx);
-    });
 }
 
 fn keyboard_in_tour(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> bool {
@@ -770,7 +732,6 @@ fn a_pending_window_move_survives_the_art_redrawing(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx) = open(cx);
     for id in [
         muxy_core::shortcuts::ShortcutId::ToggleSidebar,
@@ -788,7 +749,6 @@ fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestApp
 
 #[gpui::test]
 fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx) = at_extensions(cx, stage, &[]);
     cx.run_until_parked();
     let button = cx.debug_bounds("onboarding-install").expect("install");
@@ -803,17 +763,12 @@ fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppCo
 
 #[gpui::test]
 fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
     cx.run_until_parked();
-    work(&requests);
-    let cancel = cx
-        .debug_bounds("onboarding-cancel-pairing")
-        .expect("cancel");
-    cx.simulate_click(cancel.center(), Modifiers::default());
-    cx.run_until_parked();
+    drain_work(&requests);
+    click(cx, "onboarding-cancel-pairing");
     assert!(keyboard_in_tour(&view, cx));
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
@@ -822,7 +777,6 @@ fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn right_on_the_last_step_does_not_finish_the_tour(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
         model.show_onboarding_step(Step::Shortcuts, cx);
@@ -844,7 +798,7 @@ fn quitting_on_the_mobile_step_turns_access_back_off(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::quit);
     assert!(wrote_access(&requests, false));
 }
@@ -854,7 +808,7 @@ fn quitting_leaves_access_on_when_the_tour_did_not_turn_it_on(cx: &mut TestAppCo
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::quit);
     assert!(!wrote_access(&requests, false));
 }
@@ -887,13 +841,13 @@ fn leaving_withdraws_the_code_even_with_the_clients_page_open(cx: &mut TestAppCo
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -910,7 +864,7 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive(
             (
@@ -924,17 +878,14 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
     cx.run_until_parked();
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.read_with(cx, |model, _| assert!(model.client_access.restore_off));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
-        let server = ServerId::local();
-        model.connect_server(server, cx);
-        let generation = model.generation(server);
-        model.receive((server, generation, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        model.connect_server(ServerId::local(), cx);
+        connect_local(model, cx);
     });
     cx.run_until_parked();
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess))
     );
@@ -957,7 +908,7 @@ fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestA
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);

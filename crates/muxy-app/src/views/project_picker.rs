@@ -1,19 +1,19 @@
 mod targets;
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::model::{AppModel, PendingRemote, RemoteIntent};
-use crate::picker::path_service::{self, DirectoryItem, TypedPathState};
-use crate::picker::remote::RemoteFolders;
-use crate::picker::search::{SearchService, Snapshot};
-use crate::picker::session::{InputMode, LoadState, Session};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, Render, Subscription,
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
+    Subscription,
 };
 use muxy_app_core::extension_link::ExtensionLink;
 use muxy_app_core::session_link::SessionLink;
 use muxy_app_core::{ProjectStatus, ServerId, settings::Keymap};
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
+use muxy_desktop_core::picker::path_service::{self, DirectoryItem, TypedPathState};
+use muxy_desktop_core::picker::remote::RemoteFolders;
+use muxy_desktop_core::picker::search::{SearchService, Snapshot};
+use muxy_desktop_core::picker::session::{InputMode, LoadState, Session};
 use muxy_ui::command_palette::Registry;
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
@@ -21,6 +21,7 @@ use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent as ListEvent, PickerFooterStyle, PickerItem,
     PickerLeading, PickerRow, PickerStatus,
 };
+use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 use std::path::{Path, PathBuf};
@@ -57,18 +58,6 @@ pub(crate) enum PickerEvent {
         directory: String,
     },
     Dismiss,
-}
-
-impl OverlayView for Entity<ProjectPicker> {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &gpui::Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.clone().into_any_element()
-    }
 }
 
 pub(crate) struct ProjectPicker {
@@ -268,14 +257,11 @@ impl ProjectPicker {
         }
 
         self.sync_picker(cx);
-        cx.spawn(async move |picker, cx| {
-            cx.background_executor().timer(LOADING_MESSAGE_DELAY).await;
-            let _ = picker.update(cx, |picker, cx| {
-                if picker.generation == generation {
-                    picker.session.show_loading_message();
-                    picker.sync_picker(cx);
-                }
-            });
+        after(cx, LOADING_MESSAGE_DELAY, move |picker, cx| {
+            if picker.generation == generation {
+                picker.session.show_loading_message();
+                picker.sync_picker(cx);
+            }
         })
         .detach();
 
@@ -731,7 +717,7 @@ impl AppModel {
         if self.dialogs.is_open() {
             return;
         }
-        if let Some(Overlay::Projects(picker)) = &self.overlay {
+        if let Some(Overlay::Projects { picker, .. }) = &self.overlay {
             let open = picker.read(cx).purpose();
             self.dismiss_overlay(cx);
             if open == purpose {
@@ -779,7 +765,7 @@ impl AppModel {
                 picker.name_computer(computer, cx);
             }
         });
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.show_project_picker(ServerId::local(), picker, cx);
     }
 
@@ -855,54 +841,54 @@ impl AppModel {
             picker.reload(cx);
         });
         self.focus_owner.request(&picker.focus_handle(cx));
-        self.overlay_subscription =
-            Some(
-                cx.subscribe(&picker, move |model, picker, event, cx| match event {
-                    PickerEvent::ConfirmTarget { target, secondary } => {
-                        model.confirm_project_target(&picker, *target, *secondary, cx);
-                    }
-                    PickerEvent::Confirm {
-                        path,
-                        create_if_missing,
-                        home_terminal,
-                    } if !server.is_local() => {
-                        model.confirm_remote_project_path(
-                            server,
-                            picker,
-                            path,
-                            *create_if_missing,
-                            *home_terminal,
-                            cx,
-                        );
-                    }
-                    PickerEvent::Confirm {
-                        path,
-                        home_terminal: true,
-                        ..
-                    } => {
-                        model.open_terminal_at(
-                            ServerId::local(),
-                            Path::new(&path_service::to_native(&path_service::standardize(path))),
-                            cx,
-                        );
-                    }
-                    PickerEvent::Confirm {
-                        path,
-                        create_if_missing,
-                        ..
-                    } => {
-                        model.confirm_project_path(path, *create_if_missing, cx);
-                    }
-                    PickerEvent::ChooseFolder { directory } => {
-                        model.choose_project_folder(
-                            PathBuf::from(path_service::to_native(directory)),
-                            cx,
-                        );
-                    }
-                    PickerEvent::Dismiss => model.dismiss_overlay(cx),
-                }),
-            );
-        self.open_overlay(Overlay::Projects(picker), cx);
+        let events = cx.subscribe(&picker, move |model, picker, event, cx| match event {
+            PickerEvent::ConfirmTarget { target, secondary } => {
+                model.confirm_project_target(&picker, *target, *secondary, cx);
+            }
+            PickerEvent::Confirm {
+                path,
+                create_if_missing,
+                home_terminal,
+            } if !server.is_local() => {
+                model.confirm_remote_project_path(
+                    server,
+                    picker,
+                    path,
+                    *create_if_missing,
+                    *home_terminal,
+                    cx,
+                );
+            }
+            PickerEvent::Confirm {
+                path,
+                home_terminal: true,
+                ..
+            } => {
+                model.open_terminal_at(
+                    ServerId::local(),
+                    Path::new(&path_service::to_native(&path_service::standardize(path))),
+                    cx,
+                );
+            }
+            PickerEvent::Confirm {
+                path,
+                create_if_missing,
+                ..
+            } => {
+                model.confirm_project_path(path, *create_if_missing, cx);
+            }
+            PickerEvent::ChooseFolder { directory } => {
+                model.choose_project_folder(PathBuf::from(path_service::to_native(directory)), cx);
+            }
+            PickerEvent::Dismiss => model.dismiss_overlay(cx),
+        });
+        self.open_overlay(
+            Overlay::Projects {
+                picker,
+                _events: events,
+            },
+            cx,
+        );
         cx.notify();
     }
 
@@ -1153,32 +1139,19 @@ impl AppModel {
         opened: async_channel::Receiver<Vec<String>>,
         cx: &mut Context<Self>,
     ) {
-        cx.spawn(async move |this, cx| {
-            while let Ok(urls) = opened.recv().await {
-                if this
-                    .update(cx, |model, cx| {
-                        model.raise_window(cx);
-                        if let Some(link) =
-                            urls.iter().rev().find_map(|url| SessionLink::parse(url))
-                        {
-                            model.open_session_link(link, cx);
-                        }
-                        if let Some(link) =
-                            urls.iter().rev().find_map(|url| ExtensionLink::parse(url))
-                        {
-                            model.open_extension_link(link.name, cx);
-                        }
-                        model
-                            .pending_folders
-                            .extend(urls.iter().filter_map(|url| folder_from_url(url)));
-                        if model.can_open_local_folders() {
-                            model.resume_folders(ServerId::local(), cx);
-                        }
-                    })
-                    .is_err()
-                {
-                    break;
-                }
+        each(cx, opened, move |model, urls, cx| {
+            model.raise_window(cx);
+            if let Some(link) = urls.iter().rev().find_map(|url| SessionLink::parse(url)) {
+                model.open_session_link(link, cx);
+            }
+            if let Some(link) = urls.iter().rev().find_map(|url| ExtensionLink::parse(url)) {
+                model.open_extension_link(link.name, cx);
+            }
+            model
+                .pending_folders
+                .extend(urls.iter().filter_map(|url| folder_from_url(url)));
+            if model.can_open_local_folders() {
+                model.resume_folders(ServerId::local(), cx);
             }
         })
         .detach();
@@ -1274,7 +1247,7 @@ impl AppModel {
     }
 
     fn project_picker_error(&mut self, error: String, cx: &mut Context<Self>) {
-        if let Some(Overlay::Projects(picker)) = &self.overlay {
+        if let Some(Overlay::Projects { picker, .. }) = &self.overlay {
             picker.update(cx, |picker, cx| {
                 picker.picker.update(cx, |picker, cx| {
                     picker.set_status(PickerStatus::Error(error.into()), cx);
@@ -1296,7 +1269,7 @@ fn confirmation_shortcut(keymap: &Keymap, id: ShortcutId) -> Option<String> {
     keys.iter()
         .find(|key| key.as_str() == preferred)
         .or_else(|| keys.first())
-        .map(|key| gpui::Keystroke::parse(key).map_or_else(|_| key.clone(), |key| key.to_string()))
+        .map(|key| super::command_palette::chord_label(key))
 }
 
 fn current_picker(
@@ -1305,7 +1278,7 @@ fn current_picker(
     generation: usize,
     cx: &App,
 ) -> bool {
-    matches!(&model.overlay, Some(Overlay::Projects(current)) if current == picker)
+    matches!(&model.overlay, Some(Overlay::Projects { picker: current, .. }) if current == picker)
         && picker.read(cx).generation == generation
 }
 
@@ -1352,7 +1325,6 @@ async fn folder_prompt(
                 },
             )
         })
-        .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
     match receiver.recv().await {
         Ok(answer) => answer.map_err(|error| error.to_string()),
@@ -1434,7 +1406,14 @@ mod tests {
         } else {
             "ctrl-shift-enter"
         };
-        let displayed = |key| Some(gpui::Keystroke::parse(key).expect("keystroke").to_string());
+        let displayed = |key| {
+            Some(
+                gpui::Keystroke::parse_with_os(key, crate::OS)
+                    .expect("keystroke")
+                    .display(crate::OS)
+                    .to_string(),
+            )
+        };
         assert_eq!(
             confirmation_shortcut(&keymap, secondary),
             displayed(preferred)

@@ -64,12 +64,15 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AppContext, Context, Entity, FocusHandle, Subscription, Task, Window};
+use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{
     AppState, Direction, PaneContent, PaneId, ProjectId, ProjectStatus, ServerId, TabId,
     WindowBounds, restore, store,
 };
 use muxy_client::ClientEvent;
+use muxy_desktop_core::picker::search::SearchService;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
+use muxy_ui::task::{after, each};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
 use crate::navigation::{Location, Step};
@@ -100,8 +103,8 @@ impl PaneView {
             .into_any_element()
     }
 
-    pub(crate) fn focus(&self, window: &mut Window, cx: &gpui::App) {
-        self.view.read(cx).focus.focus(window);
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut gpui::App) {
+        self.view.read(cx).focus.clone().focus(window, cx);
     }
 }
 
@@ -190,6 +193,7 @@ pub(crate) struct AppModel {
     pub(crate) theme: Theme,
     pub(crate) themes: crate::theme::Catalog,
     pub(crate) metrics: Metrics,
+    #[cfg(target_os = "macos")]
     traffic_lights: Option<gpui::Point<gpui::Pixels>>,
     pub(crate) palette: Palette,
     pub(crate) dark: bool,
@@ -220,8 +224,7 @@ pub(crate) struct AppModel {
     pub(crate) window_moves_begun: usize,
     #[cfg(test)]
     pub(crate) window_move_cancels: usize,
-    pub(crate) overlay_subscription: Option<Subscription>,
-    pub(crate) picker_search: crate::picker::search::SearchService,
+    pub(crate) picker_search: SearchService,
     pub(crate) navigation: crate::navigation::Navigation,
     pub(crate) configuration_error: Option<String>,
     dismissed_banners: [Option<String>; 2],
@@ -340,11 +343,11 @@ impl AppModel {
                 picker.set_appearance(self.theme.clone(), self.metrics, cx);
             });
         }
-        if let Some(Overlay::Commands(crate::views::command_palette::Palette { palette, dark })) =
-            &self.overlay
-        {
-            let active = self.themes.active_name(self.appearance.theme(*dark), *dark);
-            palette.update(cx, |palette, cx| {
+        if let Some(Overlay::Commands(open)) = &self.overlay {
+            let active = self
+                .themes
+                .active_name(self.appearance.theme(open.dark), open.dark);
+            open.picker.update(cx, |palette, cx| {
                 palette.set_appearance(self.theme.clone(), self.metrics, cx);
                 if palette.is_page(crate::views::theme_picker::PAGE_ID) {
                     palette.set_current(&active, cx);
@@ -354,6 +357,7 @@ impl AppModel {
         cx.notify();
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn sync_traffic_lights(&mut self, window: &Window) {
         let position =
             crate::views::titlebar::traffic_light_position(self.metrics, window.scale_factor());
@@ -643,16 +647,7 @@ impl AppModel {
     pub(crate) fn new(boot: Boot, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let stopped_in_background = boot.stopped_in_background;
         let show_onboarding = boot.show_onboarding;
-        let events = cx.spawn(async move |this, cx| {
-            while let Ok(update) = boot.updates.recv().await {
-                if this
-                    .update(cx, |model, cx| model.receive(update, cx))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        let events = each(cx, boot.updates, Self::receive);
         let appearance = cx.observe_window_appearance(window, |model: &mut Self, window, cx| {
             model.dark = crate::theme::is_dark(window);
             model.refresh_theme(cx);
@@ -798,6 +793,7 @@ impl AppModel {
             theme,
             themes,
             metrics,
+            #[cfg(target_os = "macos")]
             traffic_lights: None,
             palette,
             dark,
@@ -821,8 +817,7 @@ impl AppModel {
             window_moves_begun: 0,
             #[cfg(test)]
             window_move_cancels: 0,
-            overlay_subscription: None,
-            picker_search: crate::picker::search::SearchService::default(),
+            picker_search: SearchService::default(),
             navigation: crate::navigation::Navigation::default(),
             configuration_error,
             dismissed_banners: [None, None],
@@ -873,7 +868,7 @@ impl AppModel {
         model.sync_pane_focus(cx);
         model.save_bounds(window, cx);
         model.save(cx);
-        model.focus.focus(window);
+        model.focus.focus(window, cx);
         model.record_location();
         Self::start_diagnostics(cx);
         model.start_update_checks(cx);
@@ -2085,12 +2080,13 @@ impl AppModel {
     }
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {
-        self.deferred_save = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
-            let _ = model.update(cx, AppModel::save);
-        }));
+        self.deferred_save = Some(after(
+            cx,
+            std::time::Duration::from_millis(200),
+            move |model, cx| {
+                model.save(cx);
+            },
+        ));
     }
 
     fn sync_references(&mut self, cx: &mut Context<Self>) {
@@ -2623,12 +2619,7 @@ impl AppModel {
         );
     }
 
-    fn fetch_history(
-        &mut self,
-        pane: PaneId,
-        request: crate::views::terminal::scroll::HistoryRequest,
-        cx: &mut Context<Self>,
-    ) {
+    fn fetch_history(&mut self, pane: PaneId, request: HistoryRequest, cx: &mut Context<Self>) {
         let Some((server, session)) = self.state.pane_session(pane) else {
             return;
         };
@@ -2654,12 +2645,7 @@ impl AppModel {
         );
     }
 
-    fn search(
-        &mut self,
-        pane: PaneId,
-        request: crate::views::terminal::find::SearchRequest,
-        cx: &mut Context<Self>,
-    ) {
+    fn search(&mut self, pane: PaneId, request: SearchRequest, cx: &mut Context<Self>) {
         let Some((server, session)) = self.state.pane_session(pane) else {
             return;
         };
@@ -3474,7 +3460,7 @@ impl AppModel {
     fn receive_search(
         &mut self,
         pane: PaneId,
-        request: &crate::views::terminal::find::SearchRequest,
+        request: &SearchRequest,
         result: Result<muxy_protocol::SearchPage, muxy_client::ClientError>,
         cx: &mut Context<Self>,
     ) {
@@ -3576,6 +3562,8 @@ pub(crate) mod tests {
     mod quick_terminal;
     #[cfg(unix)]
     mod remote_parity;
+    #[cfg(target_os = "macos")]
+    mod screenshots;
     mod servers;
     mod session_links;
     mod session_names;
@@ -3584,6 +3572,7 @@ pub(crate) mod tests {
     mod sidebar_layout;
     mod sidebar_peek;
     mod splits;
+    mod support;
     mod tab_groups;
     mod tab_menu;
     mod tab_windows;
@@ -3599,6 +3588,7 @@ pub(crate) mod tests {
     use gpui::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
 
     use super::*;
+    pub(crate) use support::*;
 
     pub(in crate::model) fn local_home_directory() -> muxy_protocol::ServerPath {
         muxy_protocol::ServerPath::from(
@@ -3606,18 +3596,6 @@ pub(crate) mod tests {
                 .expect("home directory")
                 .as_path(),
         )
-    }
-
-    pub(in crate::model) fn state_with_project() -> AppState {
-        let mut state = AppState::bootstrap().expect("state");
-        state
-            .add_project(ServerId::local(), crate::test_support::directory())
-            .expect("project");
-        let operation = state.project_intents(ServerId::local())[0].operation;
-        state
-            .complete_project_intent(ServerId::local(), operation, true)
-            .expect("acknowledged project");
-        state
     }
 
     pub(in crate::model) fn first_project(state: &AppState) -> &muxy_app_core::Project {
@@ -3628,48 +3606,8 @@ pub(crate) mod tests {
         state.projects()[0].id
     }
 
-    pub(in crate::model) fn state_with_home() -> AppState {
-        let mut state = AppState::bootstrap().expect("state");
-        state
-            .ensure_home_project(ServerId::local())
-            .expect("home project");
-        let operation = state.project_intents(ServerId::local())[0].operation;
-        state
-            .complete_project_intent(ServerId::local(), operation, true)
-            .expect("acknowledged home");
-        state
-    }
-
     pub(in crate::model) fn home_project(state: &AppState) -> &muxy_app_core::Project {
         state.home_project(ServerId::local()).expect("home project")
-    }
-
-    pub(in crate::model) fn acknowledge_catalog(model: &mut AppModel, cx: &mut Context<AppModel>) {
-        if let Some(sessions) = &mut model.servers.local.catalog.restore {
-            for session in sessions {
-                if let Some(project) = model
-                    .state
-                    .panes()
-                    .find(|placed| placed.pane.session() == Some(session.id))
-                    .and_then(|placed| placed.project)
-                {
-                    session.project = project.id;
-                }
-            }
-        }
-
-        while let Some(intent) = model
-            .state
-            .project_intents(ServerId::local())
-            .first()
-            .cloned()
-        {
-            model
-                .state
-                .complete_project_intent(ServerId::local(), intent.operation, true)
-                .expect("fixture server acknowledged project");
-        }
-        send_local_catalog(model, cx);
     }
 
     pub(in crate::model) fn send_local_catalog(model: &mut AppModel, cx: &mut Context<AppModel>) {
@@ -3687,10 +3625,6 @@ pub(crate) mod tests {
             next: None,
         };
         model.receive_catalog(ServerId::local(), Ok(page), cx);
-    }
-
-    pub(in crate::model) fn local(generation: u64, update: Update) -> (ServerId, u64, Update) {
-        (ServerId::local(), generation, update)
     }
 
     fn acknowledge_close(model: &mut AppModel, cx: &mut Context<AppModel>) {
@@ -3713,52 +3647,6 @@ pub(crate) mod tests {
                 cx,
             );
         }
-    }
-
-    pub(crate) fn stub_boot(state: AppState) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>) {
-        let (boot, requests, _) = remote_boot(state, Vec::new());
-        (boot, requests)
-    }
-
-    pub(in crate::model) type Remotes =
-        Rc<std::cell::RefCell<HashMap<ServerId, std::sync::mpsc::Receiver<(u64, Work)>>>>;
-
-    pub(in crate::model) fn remote_boot(
-        state: AppState,
-        servers: Vec<muxy_app_core::settings::ServerEntry>,
-    ) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>, Remotes) {
-        let (work, requests) = std::sync::mpsc::channel();
-        let (_, updates) = async_channel::unbounded();
-        let directory = crate::test_support::directory();
-        let remotes = Remotes::default();
-        let started = Rc::clone(&remotes);
-        let workers = crate::boot::Workers::with(move |server, _| {
-            let (sender, receiver) = std::sync::mpsc::channel();
-            started.borrow_mut().insert(server, receiver);
-            Ok(sender)
-        });
-        let settings = muxy_app_core::settings::Settings {
-            servers,
-            ..muxy_app_core::settings::Settings::default()
-        };
-        (
-            Boot {
-                import_message: None,
-                stopped_in_background: false,
-                show_onboarding: false,
-                fresh: false,
-                composer: muxy_app_core::composer::ComposerStore::load_from(&directory),
-                state,
-                state_path: directory.join("state.json"),
-                settings,
-                terminal: muxy_app_core::settings::TerminalSettings::default(),
-                work,
-                workers,
-                updates,
-            },
-            requests,
-            remotes,
-        )
     }
 
     fn saved_screen() -> muxy_protocol::SavedScreen {
@@ -3799,10 +3687,9 @@ pub(crate) mod tests {
     #[gpui::test]
     fn exit_before_first_attachment_closes_and_persists_the_tab(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let pane = model.active_pane().expect("pane");
             let session = SessionId::new(42).expect("session");
@@ -3820,9 +3707,9 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.terminal(&pane).is_none());
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            let work: Vec<_> = drain_work(&requests);
             assert!(
                 !work
                     .iter()
@@ -3852,9 +3739,9 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             let restored = store::load(&model.path).expect("saved state");
-            assert!(first_project(&restored).tabs.is_empty());
+            assert_eq!(first_project(&restored).tabs, []);
             assert_eq!(
                 restore::plan(&restored, ServerId::local(), &[]),
                 restore::RestorePlan::default()
@@ -3874,7 +3761,7 @@ pub(crate) mod tests {
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         let saved = view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3885,7 +3772,7 @@ pub(crate) mod tests {
                 cx,
             );
             model.close_tab(tab, cx);
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.error.is_none());
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             assert!(
@@ -3896,7 +3783,7 @@ pub(crate) mod tests {
             store::load(&model.path).expect("persisted close")
         });
         let (boot, requests) = stub_boot(saved);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3911,8 +3798,8 @@ pub(crate) mod tests {
                 cx,
             );
             acknowledge_catalog(model, cx);
-            assert!(first_project(&model.state).tabs.is_empty());
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            assert_eq!(first_project(&model.state).tabs, []);
+            let work: Vec<_> = drain_work(&requests);
             assert!(
                 work.iter()
                     .any(|work| matches!(work, Work::Discard(id, _) if *id == session))
@@ -3929,11 +3816,11 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(
+            assert_eq!(
                 store::load(&model.path)
                     .expect("cleanup acknowledged")
-                    .pending_discards(ServerId::local())
-                    .is_empty()
+                    .pending_discards(ServerId::local()),
+                []
             );
         });
     }
@@ -3950,7 +3837,7 @@ pub(crate) mod tests {
             .expect("session");
         let other = state.open_terminal_tab(home).expect("other tab");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3995,8 +3882,7 @@ pub(crate) mod tests {
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             assert!(model.error.is_none());
             model.connect(cx);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert!(
                 requests
                     .try_iter()
@@ -4013,7 +3899,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
         });
     }
 
@@ -4031,7 +3917,7 @@ pub(crate) mod tests {
             .expect("session");
         state.open_terminal_tab(home).expect("other tab");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4060,7 +3946,7 @@ pub(crate) mod tests {
             assert!(model.visible_error().is_none());
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             model.receive(discarded(Ok(())), cx);
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert!(model.error.is_none());
         });
     }
@@ -4077,7 +3963,7 @@ pub(crate) mod tests {
             .expect("session");
         state.open_terminal_tab(home).expect("other tab");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4123,7 +4009,7 @@ pub(crate) mod tests {
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         cx.simulate_resize(size(px(800.0), px(600.0)));
         view.update(cx, |model, cx| {
             model.receive(
@@ -4139,19 +4025,7 @@ pub(crate) mod tests {
                 cx,
             );
             acknowledge_catalog(model, cx);
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment(),
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment(), cx);
         });
         cx.run_until_parked();
         let terminal = view.read_with(cx, |model, _| {
@@ -4203,11 +4077,9 @@ pub(crate) mod tests {
             .definition()
             .keys[0];
         let (boot, requests) = stub_boot(state_with_project());
-        cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let pane = model.active_pane().expect("pane");
             let mut attachment = attachment();
@@ -4261,7 +4133,7 @@ pub(crate) mod tests {
             assert!(model.dialogs.is_open());
             assert!(model.overlay.is_none());
             assert_eq!(first_project(&model.state).tabs.len(), 1);
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
         });
         assert_eq!(
             cx.pending_prompt(),
@@ -4313,7 +4185,7 @@ pub(crate) mod tests {
             .expect("session");
         state.open_terminal_tab(home).expect("second");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         for generation in 1..=2 {
             view.update(cx, |model, cx| {
                 if generation == 2 {
@@ -4322,13 +4194,7 @@ pub(crate) mod tests {
                         name: "sh".into(),
                         is_shell: true,
                     });
-                    let attached = Update::Attached {
-                        pane,
-                        session,
-                        attachment,
-                        created: false,
-                    };
-                    model.receive(local(1, attached), cx);
+                    attach(model, pane, attachment, cx);
                     model.receive(local(1, Update::Event(ClientEvent::Disconnected)), cx);
                     model.connect(cx);
                 }
@@ -4346,8 +4212,8 @@ pub(crate) mod tests {
                 model.close_tab(first, cx);
                 let check = model.pending_close.expect("close check");
                 assert_eq!(first_project(&model.state).tabs.len(), 2);
-                assert!(model.state.pending_discards(ServerId::local()).is_empty());
-                let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+                assert_eq!(model.state.pending_discards(ServerId::local()), []);
+                let work: Vec<_> = drain_work(&requests);
                 assert!(!work.iter().any(|work| matches!(work, Work::Discard(_, _))));
                 assert_eq!(
                     work.iter()
@@ -4387,41 +4253,9 @@ pub(crate) mod tests {
             assert!(!cx.has_pending_prompt());
             view.read_with(cx, |model, _| {
                 assert_eq!(first_project(&model.state).tabs.len(), 2);
-                assert!(model.state.pending_discards(ServerId::local()).is_empty());
+                assert_eq!(model.state.pending_discards(ServerId::local()), []);
                 assert!(!model.dialogs.is_open());
             });
-        }
-    }
-
-    pub(in crate::model) fn attachment() -> muxy_client::Attachment {
-        attachment_on(1)
-    }
-
-    pub(in crate::model) fn attachment_on(channel: u32) -> muxy_client::Attachment {
-        let screen = saved_screen();
-        let grid = muxy_client::RunGrid {
-            graphics: muxy_protocol::Graphics::default(),
-            prompts: std::collections::BTreeSet::default(),
-            prompt_state: muxy_client::ScreenPrompts::default(),
-            links: muxy_client::ScreenLinks::default(),
-            size: screen.size,
-            rows: screen.rows.into_iter().map(|row| row.runs).collect(),
-            cursor: screen.cursor,
-            modes: muxy_protocol::Modes::default(),
-            history: std::collections::VecDeque::new(),
-            history_cursor: None,
-            history_total: 0,
-            history_fresh: true,
-        };
-        muxy_client::Attachment {
-            terminal: muxy_client::AttachedTerminal::new(muxy_protocol::ChannelId(channel), grid),
-            server_input: false,
-            title: String::new(),
-            directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
-            process: Some(muxy_protocol::ForegroundProcess {
-                name: "sh".into(),
-                is_shell: true,
-            }),
         }
     }
 
@@ -4439,10 +4273,9 @@ pub(crate) mod tests {
         let folder = crate::test_support::project_directory();
         assert!(state.remember_directory(pane, &folder.as_path().into()));
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         let renewed = view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert_eq!(
                 model.state.pane_session(pane),
                 Some((ServerId::local(), session))
@@ -4490,10 +4323,9 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.servers.local.connection == ConnectionState::Connecting);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
-            assert!(model.servers.local.connection == ConnectionState::Ready);
+            assert_eq!(model.servers.local.connection, ConnectionState::Connecting);
+            connect_local(model, cx);
+            assert_eq!(model.servers.local.connection, ConnectionState::Ready);
             assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert_eq!(first_project(&model.state).tabs[0].panes[0].id, renewed);
             renewed
@@ -4510,7 +4342,7 @@ pub(crate) mod tests {
                 _ => None,
             })
             .collect();
-        assert!(!attaches.is_empty());
+        assert_ne!(attaches, []);
         assert!(
             attaches
                 .iter()
@@ -4536,7 +4368,7 @@ pub(crate) mod tests {
             .set_pane_session(right, Some(exited))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4598,8 +4430,7 @@ pub(crate) mod tests {
                 cx,
             );
             model.connect(cx);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert_eq!(
                 first_project(&model.state).tabs[0].layout.leaves(),
                 vec![left]
@@ -4637,10 +4468,9 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&folder).expect("folder");
         assert!(state.remember_directory(pane, &folder.as_path().into()));
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.receive(
                 (
                     ServerId::local(),
@@ -4715,7 +4545,7 @@ pub(crate) mod tests {
             .set_pane_session(invalid, Some(session))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.apply_restore(
                 ServerId::local(),
@@ -4770,7 +4600,7 @@ pub(crate) mod tests {
             .select_tab(home, first_project(&state).tabs[0].id)
             .expect("select");
         let (boot, _) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             let active = model.active_pane();
             model.receive((ServerId::local(), 1, Update::CloseSessionPanes(dead)), cx);
@@ -4780,14 +4610,7 @@ pub(crate) mod tests {
                 first_project(&model.state).tabs[0].layout.leaves(),
                 vec![neighbor]
             );
-            assert!(
-                model
-                    .state
-                    .project(hidden)
-                    .expect("project")
-                    .tabs
-                    .is_empty()
-            );
+            assert_eq!(model.state.project(hidden).expect("project").tabs, []);
             assert_eq!(
                 model.state.session_references(ServerId::local()),
                 vec![live]
@@ -4820,7 +4643,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.active_pane().is_none());
         });
     }
@@ -4839,7 +4662,7 @@ pub(crate) mod tests {
                 .expect("session");
         }
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4881,8 +4704,8 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert!(
                 !requests
                     .try_iter()
@@ -4901,7 +4724,7 @@ pub(crate) mod tests {
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4927,19 +4750,7 @@ pub(crate) mod tests {
             );
             acknowledge_catalog(model, cx);
             model.viewport(pane, Size { cols: 80, rows: 24 }, cx);
-            model.receive(
-                (
-                    ServerId::local(),
-                    2,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment(),
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment(), cx);
             model.receive(
                 (
                     ServerId::local(),
@@ -4970,7 +4781,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.quitting == Quitting::Idle);
+            assert_eq!(model.quitting, Quitting::Idle);
             assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert!(
                 model
@@ -4989,16 +4800,15 @@ pub(crate) mod tests {
     #[gpui::test]
     fn close_during_creation_removes_tab_before_discard_acknowledgement(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let tab = model.active_tab().expect("tab");
             let pane = model.active_pane().expect("pane");
             model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
             model.close_tab(tab, cx);
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             let session = SessionId::new(42).expect("ID");
             model.receive(
                 (
@@ -5029,7 +4839,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(first_project(&model.state).tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
         });
     }
 

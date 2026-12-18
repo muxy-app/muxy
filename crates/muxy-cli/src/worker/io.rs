@@ -5,13 +5,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use muxy_app_core::PaneId;
+use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{AttachedTerminal, Attachment, Client, ClientError, ClientEvent};
 use muxy_protocol::{
     ActivitySnapshot, CatalogPage, ChannelId, ForegroundProcess, InputModes, MetadataEvent,
     MouseEvent, ProjectSession, SessionId, SessionMetadata, Size,
 };
 
-use crate::scroll::{HistoryRequest, Scroll};
+use crate::scroll::Scroll;
 use crate::state::{Result, State};
 
 #[derive(Clone, Debug)]
@@ -364,7 +365,7 @@ impl InputWriter {
     pub(crate) fn send(&self, client: Client, channel: ChannelId, bytes: Vec<u8>) -> Result {
         let length = bytes.len();
         self.queued
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 count
                     .checked_add(length)
                     .filter(|count| *count <= 16 * muxy_protocol::MAX_INPUT)

@@ -5,6 +5,7 @@ use muxy_app_core::ServerId;
 use muxy_app_core::extensions::Extension;
 use muxy_core::capability::Feature;
 use muxy_ui::picker::PickerStatus;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 use serde_json::{Map, Value, json};
 
@@ -158,26 +159,23 @@ impl AppModel {
         let installing = crate::extensions::io::run(|| {
             crate::cli_install::install().map_err(|error| error.to_string())
         });
-        cx.spawn(async move |model, cx| {
-            let installed = installing.await;
-            let _ = model.update(cx, |model, cx| {
-                if !model.extension_attempt_current(attempt) {
-                    return;
+        then(cx, installing, move |model, installed, cx| {
+            if !model.extension_attempt_current(attempt) {
+                return;
+            }
+            match installed {
+                Ok(path) => {
+                    let directory = crate::ai::find_in_login_shell("muxy")
+                        .is_none()
+                        .then(|| path.parent().map(Path::to_owned))
+                        .flatten();
+                    model.launch_extension_agent(provider, directory, attempt, cx);
                 }
-                match installed {
-                    Ok(path) => {
-                        let directory = crate::ai::find_in_login_shell("muxy")
-                            .is_none()
-                            .then(|| path.parent().map(Path::to_owned))
-                            .flatten();
-                        model.launch_extension_agent(provider, directory, attempt, cx);
-                    }
-                    Err(error) => model.fail_extension_agent(
-                        tr!("Couldn't install the muxy command: %@", error).to_string(),
-                        cx,
-                    ),
-                }
-            });
+                Err(error) => model.fail_extension_agent(
+                    tr!("Couldn't install the muxy command: %@", error).to_string(),
+                    cx,
+                ),
+            }
         })
         .detach();
     }
@@ -206,24 +204,15 @@ impl AppModel {
             let root = root.clone();
             crate::extensions::io::network(move || task.prepare(&root))
         };
-        cx.spawn(async move |model, cx| {
-            let prepared = preparing.await;
-            let _ = model.update(cx, |model, cx| {
-                if !model.extension_attempt_current(attempt) {
-                    return;
-                }
-                if let Err(error) = prepared.and_then(|()| {
-                    model.start_extension_agent(
-                        provider,
-                        &task,
-                        &root,
-                        muxy_directory.as_deref(),
-                        cx,
-                    )
-                }) {
-                    model.fail_extension_agent(error, cx);
-                }
-            });
+        then(cx, preparing, move |model, prepared, cx| {
+            if !model.extension_attempt_current(attempt) {
+                return;
+            }
+            if let Err(error) = prepared.and_then(|()| {
+                model.start_extension_agent(provider, &task, &root, muxy_directory.as_deref(), cx)
+            }) {
+                model.fail_extension_agent(error, cx);
+            }
         })
         .detach();
     }
@@ -794,9 +783,7 @@ async fn close_views(
     cx: &mut gpui::AsyncApp,
 ) -> Result<(), String> {
     for view in checks {
-        let check = view
-            .update(cx, crate::views::webview::Webview::before_close)
-            .map_err(|error| error.to_string())?;
+        let check = view.update(cx, crate::views::webview::Webview::before_close);
         if check.recv().await.unwrap_or(true) {
             return Err(tr!(
                 "The extension kept an open view. Save or close it before continuing."

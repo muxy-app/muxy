@@ -638,8 +638,7 @@ impl AppModel {
             .registry
             .enabled(id)
             .and_then(|extension| extension.manifest.tab_type(tab_type))
-            .map(|kind| kind.default_data.clone())
-            .unwrap_or_default();
+            .map_or_default(|kind| kind.default_data.clone());
         let pane = self.open_webview_tab(
             WebviewDescriptor {
                 owner: id.into(),

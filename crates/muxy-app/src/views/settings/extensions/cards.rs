@@ -5,6 +5,7 @@ use gpui::{
 };
 use muxy_app_core::extensions::{Extension, Marketplace};
 use muxy_app_core::settings::ExtensionsLayout;
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::{
     accessibility,
@@ -146,15 +147,11 @@ impl ExtensionsView {
 
     pub(super) fn toolbar(&self, cx: &Context<Self>) -> gpui::Div {
         let browsing = self.tab == Tab::Marketplace;
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .gap(self.metrics.spacing5())
             .child(
-                div()
-                    .flex()
+                h_flex()
                     .flex_wrap()
-                    .items_center()
                     .gap(self.metrics.spacing4())
                     .child(div().flex_1().min_w(self.metrics.scaled(180.0)).child(
                         controls::search_field(self.style(), "extension-search", &self.search),
@@ -201,7 +198,7 @@ impl ExtensionsView {
         let current = self.layout(cx);
         let option = |layout: ExtensionsLayout, id: &'static str, icon: Icon, name| {
             let selected = layout == current;
-            div()
+            h_flex()
                 .id(id)
                 .role(gpui::Role::RadioButton)
                 .accessibility_id(id)
@@ -212,8 +209,6 @@ impl ExtensionsView {
                 } else {
                     gpui::Toggled::False
                 })
-                .flex()
-                .items_center()
                 .justify_center()
                 .size(self.metrics.control_medium() - px(4.0))
                 .rounded(self.metrics.radius_sm())
@@ -236,13 +231,11 @@ impl ExtensionsView {
                     },
                 ))
         };
-        div()
+        h_flex()
             .id("extension-layout")
             .role(gpui::Role::RadioGroup)
             .aria_label(tr!("Layout"))
-            .flex()
             .flex_none()
-            .items_center()
             .gap(px(1.0))
             .p(px(1.0))
             .rounded(self.metrics.radius_sm())
@@ -278,7 +271,7 @@ impl ExtensionsView {
                 SharedString::from(format!("extension-category-{}", category.unwrap_or("all")));
             let selector = id.clone();
             chips = chips.child(
-                div()
+                h_flex()
                     .id(id.clone())
                     .role(gpui::Role::RadioButton)
                     .accessibility_id(id)
@@ -289,8 +282,6 @@ impl ExtensionsView {
                     } else {
                         gpui::Toggled::False
                     })
-                    .flex()
-                    .items_center()
                     .h(self.metrics.control_small())
                     .px(self.metrics.spacing5())
                     .rounded_full()
@@ -455,7 +446,7 @@ impl ExtensionsView {
     }
 
     pub(super) fn marketplace_body(&self, cx: &Context<Self>) -> gpui::Div {
-        let mut body = div().flex().flex_col().gap(self.metrics.spacing7());
+        let mut body = v_flex().gap(self.metrics.spacing7());
         if self.loading == Some(Loading::Search) {
             body = body.child(
                 accessibility::announced(
@@ -632,16 +623,12 @@ impl ExtensionsView {
                     .child(screenshot),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                v_flex()
                     .flex_1()
                     .gap(self.metrics.spacing4())
                     .p(self.metrics.spacing6())
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
+                        h_flex()
                             .gap(self.metrics.spacing5())
                             .min_w_0()
                             .child(self.icon_tile(
@@ -650,9 +637,7 @@ impl ExtensionsView {
                                 cx,
                             ))
                             .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
+                                v_flex()
                                     .flex_1()
                                     .min_w_0()
                                     .child(
@@ -715,17 +700,13 @@ impl ExtensionsView {
             .focus(|row| row.bg(self.theme.accent_soft))
             .child(self.icon_tile(entry.art.icon.as_ref(), self.metrics.scaled(40.0), cx))
             .child(
-                div()
+                v_flex()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
                     .gap(self.metrics.spacing2())
                     .child(
-                        div()
-                            .flex()
+                        h_flex()
                             .flex_wrap()
-                            .items_center()
                             .gap(self.metrics.spacing4())
                             .child(
                                 div()
