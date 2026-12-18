@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
 
 use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
@@ -15,7 +14,7 @@ use super::{AgentTask, ExtensionsView, Mutation, Tab, permissions_note};
 use crate::extensions::marketplace::{About, ExtensionDetails, MarketplaceItem, Sort};
 use crate::model::AppModel;
 use crate::model::extensions::{ActiveInstall, FinishedInstall};
-use crate::model::tests::{launch, stub_boot};
+use crate::model::tests::{launch, pump_until, stub_boot};
 use crate::views::overlays::Overlay;
 use muxy_app_core::settings::ExtensionsLayout;
 
@@ -74,17 +73,6 @@ fn newer_versions(names: &[String]) -> BTreeMap<String, String> {
         .iter()
         .map(|name| (name.clone(), "2.0.0".to_owned()))
         .collect()
-}
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension job did not finish");
 }
 
 fn open_model<'a>(
