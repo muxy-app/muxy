@@ -1269,10 +1269,7 @@ fn confirmation_shortcut(keymap: &Keymap, id: ShortcutId) -> Option<String> {
     keys.iter()
         .find(|key| key.as_str() == preferred)
         .or_else(|| keys.first())
-        .map(|key| {
-            gpui::Keystroke::parse_with_os(key, crate::OS)
-                .map_or_else(|_| key.clone(), |key| key.display(crate::OS).to_string())
-        })
+        .map(|key| super::command_palette::chord_label(key))
 }
 
 fn current_picker(

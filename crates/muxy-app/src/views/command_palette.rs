@@ -21,13 +21,13 @@ pub(crate) fn with_shortcut(
     command: Command<Handler>,
 ) -> Command<Handler> {
     match model.settings.keymap.chord(id) {
-        Some(chord) => command.shortcut(chord_label(chord)),
+        Some(chord) => command.shortcut(chord_label(chord.as_str())),
         None => command,
     }
 }
 
-pub(crate) fn chord_label(chord: &muxy_app_core::settings::KeyChord) -> String {
-    gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS).map_or_else(
+pub(crate) fn chord_label(chord: &str) -> String {
+    gpui::Keystroke::parse_with_os(chord, crate::OS).map_or_else(
         |_| chord.to_string(),
         |key| key.display(crate::OS).to_string(),
     )

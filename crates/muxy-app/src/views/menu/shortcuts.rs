@@ -116,7 +116,7 @@ impl Command {
                     bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
                 })
             })?;
-        Some(crate::views::command_palette::chord_label(chord))
+        Some(crate::views::command_palette::chord_label(chord.as_str()))
     }
 }
 

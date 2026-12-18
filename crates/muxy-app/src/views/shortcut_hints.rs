@@ -71,7 +71,7 @@ impl AppModel {
 
     pub(crate) fn shortcut_label(&self, id: ShortcutId) -> Option<gpui::SharedString> {
         let chord = self.settings.keymap.chord(id)?;
-        Some(super::command_palette::chord_label(chord).into())
+        Some(super::command_palette::chord_label(chord.as_str()).into())
     }
 
     pub(crate) fn update_shortcut_hints(&mut self, modifiers: Modifiers, cx: &mut Context<Self>) {

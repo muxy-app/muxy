@@ -140,7 +140,9 @@ fn resize_tracker(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
             if let Some(cursor) = state.cursor() {
                 window.set_window_cursor_style(cursor);
             }
-            track_drag(window, on_pointer);
+            track_drag(window, move |pointer, window, cx| {
+                state.active() && on_pointer(pointer, window, cx)
+            });
         },
     )
     .absolute()

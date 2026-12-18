@@ -1256,8 +1256,6 @@ impl TerminalPane {
             return false;
         };
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
-        // One tracker for every pane: the swipe's momentum reaches the newly
-        // selected tab's pane, which must not start a second switch.
         let tracker = cx.default_global::<SwipeTracker>();
         let swipe = tracker.feed(dx, dy, event.touch_phase, std::time::Instant::now());
         let consumed = tracker.fired();

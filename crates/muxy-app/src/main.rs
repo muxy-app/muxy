@@ -180,14 +180,6 @@ fn claim_instance(
     instance::claim(arguments, opened)
 }
 
-fn load_boot() -> Result<boot::Boot, ExitCode> {
-    let _span = profiler::span(profiler::Metric::BootLoad);
-    boot::Boot::load().map_err(|error| {
-        let _ = writeln!(io::stderr(), "muxy-app: {error}");
-        ExitCode::FAILURE
-    })
-}
-
 fn run() -> ExitCode {
     #[cfg(target_os = "macos")]
     if std::env::args_os()
@@ -221,9 +213,15 @@ fn run() -> ExitCode {
     };
     muxy_ui::browser::polybrowser::init();
     let profile = profiler::init();
-    let boot = match load_boot() {
-        Ok(boot) => boot,
-        Err(exit) => return exit,
+    let boot = {
+        let _span = profiler::span(profiler::Metric::BootLoad);
+        match boot::Boot::load() {
+            Ok(boot) => boot,
+            Err(error) => {
+                let _ = writeln!(io::stderr(), "muxy-app: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
     };
     #[cfg(target_os = "macos")]
     muxy_ui::native_scroll::use_overlay_scrollers();

@@ -221,15 +221,14 @@ impl CommandDef {
                         .is_none_or(|bound| action.as_ref() == Some(bound))
                 })
             });
-        chord.map(chord_label).or_else(|| {
-            let bindings = bindings?;
-            bindings
-                .chords_for_action(action.as_ref()?)
-                .find(|chord| {
+        chord
+            .or_else(|| {
+                let bindings = bindings?;
+                bindings.chords_for_action(action.as_ref()?).find(|chord| {
                     bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
                 })
-                .map(chord_label)
-        })
+            })
+            .map(|chord| chord_label(chord.as_str()))
     }
 
     fn listed(&self, model: &AppModel) -> bool {

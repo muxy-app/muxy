@@ -175,7 +175,7 @@ fn the_switch_project_shortcut_opens_and_closes_its_palette_page(cx: &mut TestAp
     };
     view.update(cx, |model, cx| {
         let chord = model.settings.keymap.chord(ShortcutId::SwitchProject);
-        let label = crate::views::command_palette::chord_label(chord.expect("chord"));
+        let label = crate::views::command_palette::chord_label(chord.expect("chord").as_str());
         let rows = model.command_registry(true, cx).items("switch project");
         let trailing = rows.iter().find_map(|item| match item {
             muxy_ui::picker::PickerItem::Row(row) => row.trailing.clone(),
@@ -312,7 +312,8 @@ fn tooltips_show_the_key_of_the_command_they_run(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        let key = |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord"));
+        let key =
+            |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord").as_str());
         let new_tab = key(ShortcutId::NewTab);
         assert_eq!(
             model.tooltip("New Tab", ShortcutId::NewTab),
@@ -399,7 +400,8 @@ fn hovering_a_button_shows_its_shortcut_beside_its_name(cx: &mut TestAppContext)
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     let (pane, key) = view.read_with(cx, |model, _| {
-        let key = |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord"));
+        let key =
+            |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord").as_str());
         (
             model.active_pane().expect("pane"),
             [
@@ -452,7 +454,7 @@ fn hovering_a_button_shows_its_shortcut_beside_its_name(cx: &mut TestAppContext)
     ));
 
     let chord: muxy_app_core::settings::KeyChord = "ctrl-alt-f9".parse().expect("chord");
-    let bound = format!("Float Pane ({})", chord_label(&chord));
+    let bound = format!("Float Pane ({})", chord_label(chord.as_str()));
     view.update(cx, |model, cx| {
         model.settings.keymap = model
             .settings

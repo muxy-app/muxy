@@ -563,7 +563,7 @@ mod probe {
         );
     }
 
-    fn bind_keys(cx: &mut gpui::App) {
+    fn install_edit_menu_and_shortcuts(cx: &mut gpui::App) {
         let mut registry = Registry::new(&Defaults, cx);
         registry.register(ShortcutId::Copy, &text_input::Copy);
         registry.register(ShortcutId::Paste, &text_input::Paste);
@@ -592,7 +592,7 @@ mod probe {
 
     pub(super) fn run() {
         gpui_platform::application().run(|cx| {
-            bind_keys(cx);
+            install_edit_menu_and_shortcuts(cx);
             let open = cx.open_window(
                 WindowOptions {
                     focus: false,
