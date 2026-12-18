@@ -1295,8 +1295,8 @@ pub(crate) fn render_form(
     } else {
         tr!("Add Remote Server")
     };
-    let modal = form::modal(model, window, "server-form", heading);
-    form::traversal(modal, ServerForm::visible_fields, cx)
+    let card = form::modal(model, window, "server-form", heading);
+    form::traversal(card, ServerForm::visible_fields, cx)
         .child(labeled(
             style,
             &tr!("Name"),

@@ -170,9 +170,9 @@ fn render(
     } else {
         tr!("Pair with Another Computer")
     };
-    let modal = form::modal(model, window, "pair-form", heading);
+    let card = form::modal(model, window, "pair-form", heading);
     form::traversal(
-        modal,
+        card,
         |model, cx| {
             let Some(Overlay::PairForm(form)) = &model.overlay else {
                 return Vec::new();

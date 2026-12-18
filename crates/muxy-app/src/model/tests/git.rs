@@ -85,12 +85,10 @@ fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestApp
     });
 }
 
-fn click_form(cx: &mut VisualTestContext, selector: &str) {
+fn click_form(cx: &mut VisualTestContext, selector: &'static str) {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    let bounds = cx
-        .debug_bounds(selector.to_owned().leak())
-        .expect("control");
+    let bounds = cx.debug_bounds(selector).expect("control");
     let position = gpui::point(bounds.center().x, bounds.bottom() - px(10.0));
     cx.simulate_event(gpui::MouseDownEvent {
         position,
@@ -247,11 +245,11 @@ fn tab_cycles_only_visible_inputs_in_ssh_and_worktree_forms(cx: &mut TestAppCont
     let (boot, _requests) = stub_boot(state);
     cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    let cycle = |cx: &mut VisualTestContext, fields: &[&str]| {
+    let cycle = |cx: &mut VisualTestContext, fields: &[&'static str]| {
         let stops: Vec<_> = fields
             .iter()
             .map(|field| {
-                click_form(cx, &format!("settings-field-{field}"));
+                click_form(cx, field);
                 cx.update(|window, cx| window.focused(cx).expect("focused input"))
             })
             .collect();
@@ -267,20 +265,30 @@ fn tab_cycles_only_visible_inputs_in_ssh_and_worktree_forms(cx: &mut TestAppCont
     };
     view.update(cx, |model, cx| model.open_server_form(None, cx));
     let mut fields = vec![
-        "server-name",
-        "server-group",
-        "server-host",
-        "server-user",
-        "server-port",
-        "server-identity",
+        "settings-field-server-name",
+        "settings-field-server-group",
+        "settings-field-server-host",
+        "settings-field-server-user",
+        "settings-field-server-port",
+        "settings-field-server-identity",
     ];
     cycle(cx, &fields);
     click_form(cx, "settings-toggle-server-password-login");
-    fields.push("server-password");
+    fields.push("settings-field-server-password");
     cycle(cx, &fields);
     click_form(cx, "settings-toggle-server-custom-command");
-    cycle(cx, &["server-name", "server-group", "server-command"]);
+    cycle(
+        cx,
+        &[
+            "settings-field-server-name",
+            "settings-field-server-group",
+            "settings-field-server-command",
+        ],
+    );
     cx.simulate_keystrokes("escape");
     view.update(cx, |model, cx| model.open_git_form(project, true, cx));
-    cycle(cx, &["git-name", "git-branch"]);
+    cycle(
+        cx,
+        &["settings-field-git-name", "settings-field-git-branch"],
+    );
 }
