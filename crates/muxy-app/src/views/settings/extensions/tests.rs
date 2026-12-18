@@ -13,8 +13,9 @@ use super::cards::{self, Entry};
 use super::detail::Section;
 use super::{AgentTask, ExtensionsView, Mutation, Tab, permissions_note};
 use crate::extensions::marketplace::{About, ExtensionDetails, MarketplaceItem, Sort};
+use crate::model::AppModel;
 use crate::model::extensions::{ActiveInstall, FinishedInstall};
-use crate::model::{AppModel, tests::stub_boot};
+use crate::model::tests::{launch, stub_boot};
 use crate::views::overlays::Overlay;
 use muxy_app_core::settings::ExtensionsLayout;
 
@@ -92,7 +93,7 @@ fn open_model<'a>(
 ) -> (Entity<AppModel>, &'a mut VisualTestContext) {
     cx.background_executor.allow_parking();
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     let directory = model.read_with(cx, |model, _| model.extensions.registry.directory());
     for name in names {
         write_package(&directory.join(name), name, "1.0.0", &[]);
