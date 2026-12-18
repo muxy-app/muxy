@@ -2,7 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, Context, Focusable, IntoElement, ParentElement, Styled, Window, div, px};
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
 use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::l10n::{tr_key, translate};
+use muxy_ui::l10n::tr_key;
 use muxy_ui::{controls, form, tr};
 
 use super::pickers::FontSlot;
@@ -61,10 +61,7 @@ fn takes_parameter(action: &str) -> bool {
 }
 
 fn action_label(action: &str) -> gpui::SharedString {
-    ACTIONS
-        .iter()
-        .find(|(id, _)| *id == action)
-        .map_or_else(|| action.to_owned().into(), |(_, label)| translate(label))
+    super::fields::choice_label(&ACTIONS, action).unwrap_or_else(|| action.to_owned().into())
 }
 
 fn split_action(action: &TerminalAction) -> (&'static str, String) {

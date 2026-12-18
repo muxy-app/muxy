@@ -688,6 +688,13 @@ fn control(id: &str) -> Option<&'static Control> {
         .map(|field| &field.control)
 }
 
+pub(super) fn choice_label(choices: Choices, selected: &str) -> Option<SharedString> {
+    choices
+        .iter()
+        .find(|(key, _)| *key == selected)
+        .map(|(_, label)| translate(label))
+}
+
 pub(super) fn choices(pane: &SettingsView, id: &str) -> (String, Choices) {
     let terminal = &pane.snapshot.terminal;
     match control(id) {
@@ -831,11 +838,7 @@ impl MatchedField {
                 cx,
             ),
             TerminalChoice(read, choices) => {
-                let selected = read(&snapshot.terminal);
-                let value = choices
-                    .iter()
-                    .find(|(key, _)| *key == selected)
-                    .map_or_else(SharedString::default, |(_, label)| translate(label));
+                let value = choice_label(choices, &read(&snapshot.terminal)).unwrap_or_default();
                 pane.picker(PickerKind::Terminal(id), label, &value, cx)
             }
             Adjustment(read) => {
