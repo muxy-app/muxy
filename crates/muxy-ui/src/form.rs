@@ -1,5 +1,8 @@
 use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, App, Div, FocusHandle, ParentElement, Styled, Window, div, px, relative};
+use gpui::{
+    AnyElement, App, ClickEvent, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px, relative,
+};
 use muxy_core::shortcuts::ShortcutId;
 
 use crate::controls::Style;
@@ -46,6 +49,63 @@ pub fn advance_focus_within(
             break;
         }
     }
+}
+
+pub fn labeled(style: Style, label: &str, control: AnyElement) -> Div {
+    let Style { theme, metrics } = style;
+    div()
+        .debug_selector(|| format!("git-field-{label}"))
+        .flex()
+        .flex_col()
+        .gap(metrics.spacing3())
+        .child(
+            div()
+                .text_size(metrics.font_footnote())
+                .text_color(theme.fg_muted)
+                .child(label.to_owned()),
+        )
+        .child(control)
+}
+
+pub fn message(
+    style: Style,
+    id: &'static str,
+    text: impl Into<SharedString>,
+    color: Hsla,
+    assertive: bool,
+) -> AnyElement {
+    let text = text.into();
+    crate::accessibility::announced(
+        div()
+            .id(id)
+            .accessibility_id(id)
+            .debug_selector(|| id.into())
+            .text_size(style.metrics.font_footnote())
+            .text_color(color),
+        text.clone(),
+        assertive,
+    )
+    .child(text)
+    .into_any_element()
+}
+
+pub fn labeled_toggle(
+    style: Style,
+    id: &str,
+    label: &str,
+    value: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(style.metrics.spacing3())
+        .child(crate::controls::toggle(style, id, label, value, on_click))
+        .child(
+            div()
+                .text_size(style.metrics.font_footnote())
+                .child(label.to_owned()),
+        )
 }
 
 pub fn row(

@@ -1,20 +1,21 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, canvas, div, px,
+    AnyElement, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, canvas, div, px,
 };
 use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph};
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::form::{NextControl, PreviousControl};
+use muxy_ui::form::{NextControl, PreviousControl, labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
 use muxy_ui::popover;
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
+use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
 use crate::model::AppModel;
 
@@ -196,10 +197,10 @@ fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
     let theme = &model.theme;
     let style = Style { theme, metrics: &m };
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
-    let field = super::git::form_field;
     popover::body(m)
         .gap(m.scaled(12.0))
-        .child(field(
+        .child(labeled(
+            style,
             &tr!("Type"),
             controls::segmented(
                 style,
@@ -221,63 +222,53 @@ fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
                     );
                 }),
             ),
-            model,
         ))
         .child(
             div()
                 .flex()
                 .gap(m.spacing4())
-                .child(field(&tr!("Host"), text("proxy-host", &form.host), model).flex_1())
+                .child(labeled(style, &tr!("Host"), text("proxy-host", &form.host)).flex_1())
                 .child(
-                    field(&tr!("Port"), text("proxy-port", &form.port), model).w(m.scaled(96.0)),
+                    labeled(style, &tr!("Port"), text("proxy-port", &form.port)).w(m.scaled(96.0)),
                 ),
         )
         .child(
             div()
                 .flex()
                 .gap(m.spacing4())
-                .child(field(&tr!("User"), text("proxy-username", &form.username), model).flex_1())
                 .child(
-                    field(
+                    labeled(style, &tr!("User"), text("proxy-username", &form.username)).flex_1(),
+                )
+                .child(
+                    labeled(
+                        style,
                         &tr!("Password"),
                         text("proxy-password", &form.password),
-                        model,
                     )
                     .flex_1(),
                 ),
         )
-        .child(field(
+        .child(labeled(
+            style,
             &tr!("No proxy for"),
             text("proxy-bypass", &form.bypass),
-            model,
         ))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(m.spacing3())
-                .child(controls::toggle(
-                    style,
-                    "proxy-global",
-                    &tr!("Use for the whole app"),
-                    form.global,
-                    cx.listener(|model, _, _, cx| model.toggle_proxy_form_global(cx)),
-                ))
-                .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .child(tr!("Use for the whole app")),
-                ),
-        )
+        .child(labeled_toggle(
+            style,
+            "proxy-global",
+            &tr!("Use for the whole app"),
+            form.global,
+            cx.listener(|model, _, _, cx| model.toggle_proxy_form_global(cx)),
+        ))
         .children(notes(form, model))
 }
 
 fn notes(form: &ProxyForm, model: &AppModel) -> Vec<AnyElement> {
     let m = model.metrics;
     let theme = &model.theme;
-    let note = |color| div().text_size(m.font_footnote()).text_color(color);
+    let style = Style { theme, metrics: &m };
     let mut notes = vec![
-        note(theme.fg_muted)
+        div().text_size(m.font_footnote()).text_color(theme.fg_muted)
             .child(accessibility::label(
                 "proxy-scope",
                 if form.global {
@@ -296,31 +287,16 @@ fn notes(form: &ProxyForm, model: &AppModel) -> Vec<AnyElement> {
         let warning = tr!(
             "This computer's server is from an older Muxy and starts terminals without the proxy. Restart the server to update it."
         );
-        notes.push(
-            accessibility::announced(
-                note(theme.warning)
-                    .debug_selector(|| "proxy-server-outdated".into())
-                    .id("proxy-server-outdated"),
-                warning.clone(),
-                false,
-            )
-            .child(warning)
-            .into_any_element(),
-        );
+        notes.push(message(
+            style,
+            "proxy-server-outdated",
+            warning,
+            theme.warning,
+            false,
+        ));
     }
     if let Some(error) = form.error.clone().or_else(|| model.proxy.error.clone()) {
-        notes.push(
-            accessibility::announced(
-                note(theme.danger)
-                    .debug_selector(|| "proxy-error".into())
-                    .id("proxy-error")
-                    .accessibility_id("proxy-error"),
-                error.clone(),
-                true,
-            )
-            .child(error)
-            .into_any_element(),
-        );
+        notes.push(message(style, "proxy-error", error, theme.danger, true));
     }
     notes
 }
@@ -354,28 +330,6 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
         )
 }
 
-fn input(
-    model: &AppModel,
-    cx: &mut Context<AppModel>,
-    label: &'static str,
-    id: &str,
-    placeholder: &'static str,
-    text: &str,
-    secure: bool,
-) -> Entity<TextInput> {
-    let id = format!("settings-field-{id}");
-    let style = InputStyle::field(&model.theme, &model.metrics);
-    let text = text.to_owned();
-    cx.new(|cx| {
-        let input = TextInput::new(style, cx);
-        if secure { input.secure() } else { input }
-            .with_placeholder_key(placeholder)
-            .with_accessible_label(label)
-            .with_accessibility_id(id)
-            .with_text(text)
-    })
-}
-
 impl AppModel {
     pub(crate) fn toggle_proxy_popover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialogs.is_open() {
@@ -390,76 +344,46 @@ impl AppModel {
     }
 
     pub(crate) fn open_proxy_popover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let saved = self.proxy.settings.clone();
-        let current = saved.clone().unwrap_or_else(|| ProxySettings {
-            bypass: DEFAULT_PROXY_BYPASS.into(),
-            ..ProxySettings::default()
-        });
+        let current = self
+            .proxy
+            .settings
+            .clone()
+            .unwrap_or_else(|| ProxySettings {
+                bypass: DEFAULT_PROXY_BYPASS.into(),
+                ..ProxySettings::default()
+            });
         let port = if current.port == 0 {
             String::new()
         } else {
             current.port.to_string()
         };
-        let host = input(
-            self,
-            cx,
-            tr_key!("Host"),
-            "proxy-host",
-            "127.0.0.1",
-            &current.host,
-            false,
-        );
-        let port = input(
-            self,
-            cx,
-            tr_key!("Port"),
-            "proxy-port",
-            "8080",
-            &port,
-            false,
-        );
-        let username = input(
-            self,
-            cx,
-            tr_key!("User"),
-            "proxy-username",
-            tr_key!("optional"),
-            &current.username,
-            false,
-        );
-        let password = input(
-            self,
-            cx,
-            tr_key!("Password"),
-            "proxy-password",
-            tr_key!("optional"),
-            &current.password,
-            true,
-        );
-        let bypass = input(
-            self,
-            cx,
-            tr_key!("No proxy for"),
-            "proxy-bypass",
-            DEFAULT_PROXY_BYPASS,
-            &current.bypass,
-            false,
-        );
+        let host = form::input(self, "proxy-host", tr_key!("Host"), cx, |input| {
+            input
+                .with_placeholder_key("127.0.0.1")
+                .with_text(current.host)
+        });
+        let port = form::input(self, "proxy-port", tr_key!("Port"), cx, |input| {
+            input.with_placeholder_key("8080").with_text(port)
+        });
+        let username = form::input(self, "proxy-username", tr_key!("User"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("optional"))
+                .with_text(current.username)
+        });
+        let password = form::input(self, "proxy-password", tr_key!("Password"), cx, |input| {
+            input
+                .secure()
+                .with_placeholder_key(tr_key!("optional"))
+                .with_text(current.password)
+        });
+        let bypass = form::input(self, "proxy-bypass", tr_key!("No proxy for"), cx, |input| {
+            input
+                .with_placeholder_key(DEFAULT_PROXY_BYPASS)
+                .with_text(current.bypass)
+        });
         let subscriptions = [&host, &port, &username, &password, &bypass]
-            .into_iter()
-            .map(|input| {
-                cx.subscribe(input, |model, _, event, cx| match event {
-                    InputEvent::Submitted => model.submit_proxy_form(cx),
-                    InputEvent::Cancelled => model.dismiss_overlay(cx),
-                    InputEvent::Changed => {
-                        if let Some(Overlay::Proxy(form)) = &mut model.overlay {
-                            form.error = None;
-                            cx.notify();
-                        }
-                    }
-                })
-            })
-            .collect();
+            .map(|input| form::bind(input, Self::submit_proxy_form, Self::proxy_form_changed, cx))
+            .into();
         self.focus_owner.request(&host.focus_handle(cx));
         self.overlay_subscription = None;
         self.open_overlay(
@@ -478,6 +402,13 @@ impl AppModel {
         );
         self.overlay_focus.focus(window, cx);
         cx.notify();
+    }
+
+    fn proxy_form_changed(&mut self, _: &Entity<TextInput>, cx: &mut Context<Self>) {
+        if let Some(Overlay::Proxy(form)) = &mut self.overlay {
+            form.error = None;
+            cx.notify();
+        }
     }
 
     fn set_proxy_form_kind(&mut self, kind: ProxyKind, cx: &mut Context<Self>) {

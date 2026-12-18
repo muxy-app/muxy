@@ -1,16 +1,16 @@
 use gpui::{
-    AnyElement, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, Window, div,
+    AnyElement, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Styled,
+    Subscription, Window, div,
 };
 use muxy_app_core::ServerId;
 use muxy_ui::controls::{self, Style};
-use muxy_ui::form::{NextControl, PreviousControl};
+use muxy_ui::form::{labeled, message};
 use muxy_ui::l10n::tr_key;
-use muxy_ui::text_input::{InputEvent, TextInput};
+use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
+use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
-use super::remote_servers::{field, input, modal, title};
 use crate::model::{AppModel, PairingForm};
 
 pub(crate) struct PairForm {
@@ -31,62 +31,33 @@ impl PairForm {
             group: text(&self.group),
         }
     }
-
-    fn advance_focus(&self, backwards: bool, window: &mut Window, cx: &mut gpui::App) {
-        let fields = [&self.link, &self.name, &self.group].map(|input| input.focus_handle(cx));
-        muxy_ui::form::advance_focus(&fields, backwards, window, cx);
-    }
 }
 
 impl AppModel {
     pub(crate) fn open_pair_form(&mut self, server: Option<ServerId>, cx: &mut Context<Self>) {
-        let entry = server.and_then(|id| self.settings.server(id).cloned());
-        let link = input(
-            self,
-            cx,
-            tr_key!("Pairing Link"),
-            "pair-link",
-            if server.is_some() {
+        let entry = server.and_then(|id| self.settings.server(id));
+        let link = form::input(self, "pair-link", tr_key!("Pairing Link"), cx, |input| {
+            input.with_placeholder_key(if server.is_some() {
                 tr_key!("Paste a new link to pair again")
             } else {
                 "muxy://pair?…"
-            },
-            "",
-        );
-        let name = input(
-            self,
-            cx,
-            tr_key!("Name"),
-            "pair-name",
-            tr_key!("Shown in the sidebar"),
-            entry.as_ref().map_or("", |entry| &entry.name),
-        );
-        let group = input(
-            self,
-            cx,
-            tr_key!("Group"),
-            "pair-group",
-            tr_key!("optional"),
-            entry
-                .as_ref()
-                .and_then(|entry| entry.group.as_deref())
-                .unwrap_or_default(),
-        );
-        let subscriptions = [&link, &name, &group]
-            .into_iter()
-            .map(|input| {
-                cx.subscribe(input, |model, _, event, cx| match event {
-                    InputEvent::Submitted => model.submit_pair_form(cx),
-                    InputEvent::Cancelled => model.dismiss_overlay(cx),
-                    InputEvent::Changed => {
-                        if let Some(Overlay::PairForm(form)) = &mut model.overlay {
-                            form.error = None;
-                            cx.notify();
-                        }
-                    }
-                })
             })
-            .collect();
+        });
+        let name = form::input(self, "pair-name", tr_key!("Name"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("Shown in the sidebar"))
+                .with_text(entry.map_or_default(|entry| entry.name.clone()))
+        });
+        let group = form::input(self, "pair-group", tr_key!("Group"), cx, |input| {
+            input.with_placeholder_key(tr_key!("optional")).with_text(
+                entry
+                    .and_then(|entry| entry.group.clone())
+                    .unwrap_or_default(),
+            )
+        });
+        let subscriptions = [&link, &name, &group]
+            .map(|input| form::bind(input, Self::submit_pair_form, Self::pair_form_changed, cx))
+            .into();
         self.focus_owner.request(&link.focus_handle(cx));
         self.overlay_subscription = None;
         self.open_overlay(
@@ -101,6 +72,13 @@ impl AppModel {
             cx,
         );
         cx.notify();
+    }
+
+    fn pair_form_changed(&mut self, _: &Entity<TextInput>, cx: &mut Context<Self>) {
+        if let Some(Overlay::PairForm(form)) = &mut self.overlay {
+            form.error = None;
+            cx.notify();
+        }
     }
 
     fn submit_pair_form(&mut self, cx: &mut Context<Self>) {
@@ -192,64 +170,60 @@ fn render(
     } else {
         tr!("Pair with Another Computer")
     };
-    modal(model, window, "pair-form", heading.clone())
-        .key_context("Form")
-        .on_action(cx.listener(|model, _: &NextControl, window, cx| {
-            if let Some(Overlay::PairForm(form)) = &model.overlay {
-                form.advance_focus(false, window, cx);
-            }
-        }))
-        .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
-            if let Some(Overlay::PairForm(form)) = &model.overlay {
-                form.advance_focus(true, window, cx);
-            }
-        }))
-        .child(title(&heading, model))
-        .child(field(
-            &tr!("Pairing Link"),
-            text("pair-link", &form.link),
-            model,
-        ))
-        .child(field(&tr!("Name"), text("pair-name", &form.name), model))
-        .child(field(&tr!("Group"), text("pair-group", &form.group), model))
-        .child(
-            muxy_ui::accessibility::announced(
-                div()
-                    .id("pair-form-status")
-                    .accessibility_id("pair-form-status")
-                    .debug_selector(|| "pair-form-status".into())
-                    .text_size(m.font_footnote())
-                    .text_color(color),
-                status.clone(),
-                form.error.is_some(),
-            )
-            .child(status),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(m.spacing3())
-                .pt(m.spacing3())
-                .child(div().flex_1())
-                .child(controls::button(
+    let modal = form::modal(model, window, "pair-form", heading);
+    form::traversal(
+        modal,
+        |model, cx| {
+            let Some(Overlay::PairForm(form)) = &model.overlay else {
+                return Vec::new();
+            };
+            [&form.link, &form.name, &form.group]
+                .map(|input| input.focus_handle(cx))
+                .into()
+        },
+        cx,
+    )
+    .child(labeled(
+        style,
+        &tr!("Pairing Link"),
+        text("pair-link", &form.link),
+    ))
+    .child(labeled(style, &tr!("Name"), text("pair-name", &form.name)))
+    .child(labeled(
+        style,
+        &tr!("Group"),
+        text("pair-group", &form.group),
+    ))
+    .child(message(
+        style,
+        "pair-form-status",
+        status,
+        color,
+        form.error.is_some(),
+    ))
+    .child(
+        div()
+            .flex()
+            .items_center()
+            .gap(m.spacing3())
+            .pt(m.spacing3())
+            .child(div().flex_1())
+            .child(controls::button(
+                style,
+                "pair-cancel",
+                controls::Button::secondary(&tr!("Cancel")),
+                cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
+            ))
+            .child(
+                controls::button(
                     style,
-                    "pair-cancel",
-                    controls::Button::secondary(&tr!("Cancel")),
-                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-                ))
-                .child(
-                    controls::button(
-                        style,
-                        "pair-submit",
-                        controls::Button::primary(
-                            &(if editing { tr!("Save") } else { tr!("Pair") }),
-                        )
+                    "pair-submit",
+                    controls::Button::primary(&(if editing { tr!("Save") } else { tr!("Pair") }))
                         .enabled(ready && !pairing),
-                        cx.listener(|model, _, _, cx| model.submit_pair_form(cx)),
-                    )
-                    .debug_selector(|| "pair-submit".into()),
-                ),
-        )
-        .into_any_element()
+                    cx.listener(|model, _, _, cx| model.submit_pair_form(cx)),
+                )
+                .debug_selector(|| "pair-submit".into()),
+            ),
+    )
+    .into_any_element()
 }

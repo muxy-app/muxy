@@ -27,6 +27,7 @@ mod views {
     pub(crate) mod floating;
     pub(crate) mod floating_tab;
     pub(crate) mod font_picker;
+    mod form;
     pub(crate) mod git;
     pub(crate) mod menu;
     pub(crate) mod move_drag;
