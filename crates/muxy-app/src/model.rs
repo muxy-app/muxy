@@ -192,6 +192,7 @@ pub(crate) struct AppModel {
     pub(crate) theme: Theme,
     pub(crate) themes: crate::theme::Catalog,
     pub(crate) metrics: Metrics,
+    #[cfg(target_os = "macos")]
     traffic_lights: Option<gpui::Point<gpui::Pixels>>,
     pub(crate) palette: Palette,
     pub(crate) dark: bool,
@@ -356,6 +357,7 @@ impl AppModel {
         cx.notify();
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn sync_traffic_lights(&mut self, window: &Window) {
         let position =
             crate::views::titlebar::traffic_light_position(self.metrics, window.scale_factor());
@@ -800,6 +802,7 @@ impl AppModel {
             theme,
             themes,
             metrics,
+            #[cfg(target_os = "macos")]
             traffic_lights: None,
             palette,
             dark,

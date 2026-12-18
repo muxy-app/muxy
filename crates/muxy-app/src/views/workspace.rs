@@ -465,6 +465,7 @@ impl AppModel {
     ) -> gpui::AnyElement {
         let _span = crate::profiler::span(crate::profiler::Metric::WorkspaceRender);
         self.metrics.apply_to_window(window);
+        #[cfg(target_os = "macos")]
         self.sync_traffic_lights(window);
         self.sync_floating_stack();
         {

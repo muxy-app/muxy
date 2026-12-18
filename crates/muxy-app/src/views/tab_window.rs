@@ -152,6 +152,7 @@ impl AppModel {
         self.settle_move(cx);
         self.layout_drag.geometry.clear(here);
         self.move_drag.zones.note_window(window);
+        #[cfg(target_os = "macos")]
         window.set_traffic_light_position(titlebar::traffic_light_position(
             self.metrics,
             window.scale_factor(),
