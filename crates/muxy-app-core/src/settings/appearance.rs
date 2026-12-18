@@ -147,6 +147,7 @@ pub struct Appearance {
     pub agents_panel_docked_height: Option<f32>,
     pub agents_panel_grouping: AgentsPanelGrouping,
     pub agents_panel_grouped: bool,
+    pub agents_panel_collapsed: std::collections::BTreeSet<crate::ProjectId>,
     pub agents_panel_icon: AgentsPanelIcon,
     pub agents_panel_density: AgentsPanelDensity,
     pub agents_panel_project_colors: bool,
@@ -204,6 +205,7 @@ impl Default for Appearance {
             agents_panel_docked_height: None,
             agents_panel_grouping: AgentsPanelGrouping::default(),
             agents_panel_grouped: true,
+            agents_panel_collapsed: std::collections::BTreeSet::new(),
             agents_panel_icon: AgentsPanelIcon::default(),
             agents_panel_density: AgentsPanelDensity::default(),
             agents_panel_project_colors: false,
@@ -266,6 +268,7 @@ impl Appearance {
             for (key, value) in current {
                 if key != "sidebar_servers_expanded"
                     && key != "hidden_worktrees"
+                    && key != "agents_panel_collapsed"
                     && previous_values.get(key) != Some(value)
                 {
                     changes.insert(key.clone(), value.clone());
@@ -284,15 +287,23 @@ impl Appearance {
                 .ok_or_else(|| io::Error::other("appearance must be a table"))?;
             target.extend(changes);
             let mut saved: Self = admit(target.clone(), |_: &Self| true)?.value;
-            for project in self.hidden_worktrees.difference(&previous.hidden_worktrees) {
-                saved.hidden_worktrees.insert(*project);
-            }
-            for project in previous.hidden_worktrees.difference(&self.hidden_worktrees) {
-                saved.hidden_worktrees.remove(project);
-            }
+            merge_set(
+                &mut saved.hidden_worktrees,
+                &self.hidden_worktrees,
+                &previous.hidden_worktrees,
+            );
             target.insert(
                 "hidden_worktrees".into(),
                 toml::Value::try_from(&saved.hidden_worktrees)?,
+            );
+            merge_set(
+                &mut saved.agents_panel_collapsed,
+                &self.agents_panel_collapsed,
+                &previous.agents_panel_collapsed,
+            );
+            target.insert(
+                "agents_panel_collapsed".into(),
+                toml::Value::try_from(&saved.agents_panel_collapsed)?,
             );
             for (server, expanded) in &self.sidebar_servers_expanded {
                 if previous.sidebar_servers_expanded.get(server) != Some(expanded) {
@@ -310,6 +321,19 @@ impl Appearance {
             );
             Ok(saved)
         })
+    }
+}
+
+fn merge_set<T: Ord + Copy>(
+    saved: &mut std::collections::BTreeSet<T>,
+    current: &std::collections::BTreeSet<T>,
+    previous: &std::collections::BTreeSet<T>,
+) {
+    for item in current.difference(previous) {
+        saved.insert(*item);
+    }
+    for item in previous.difference(current) {
+        saved.remove(item);
     }
 }
 

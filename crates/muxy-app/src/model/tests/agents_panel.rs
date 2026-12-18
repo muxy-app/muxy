@@ -131,7 +131,7 @@ fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppCo
             .iter()
             .map(|entry| match entry {
                 Entry::Agent(agent) => agent.pane,
-                Entry::Worktree { .. } => unreachable!("agent rows"),
+                Entry::Worktree { .. } | Entry::Group { .. } => unreachable!("agent rows"),
             })
             .collect();
         assert_eq!(
@@ -165,7 +165,7 @@ fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppCo
             .iter()
             .map(|entry| match entry {
                 Entry::Agent(agent) => (agent.project, agent.status),
-                Entry::Worktree { .. } => unreachable!("agent rows"),
+                Entry::Worktree { .. } | Entry::Group { .. } => unreachable!("agent rows"),
             })
             .collect();
         assert_eq!(
@@ -199,6 +199,133 @@ fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppCo
             "project rows have no headings"
         );
     });
+}
+
+#[gpui::test]
+fn a_collapsed_project_folds_its_agents_into_one_heading_with_their_counts(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, fixture) = agents(cx);
+    let shape = |model: &AppModel| {
+        model
+            .agents_panel_entries()
+            .into_iter()
+            .map(|entry| match entry {
+                Entry::Agent(agent) => (agent.project, None),
+                Entry::Group { project, counts } => (project, Some(counts)),
+                Entry::Worktree { .. } => unreachable!("agent rows"),
+            })
+            .collect::<Vec<_>>()
+    };
+    view.update(cx, |model, cx| {
+        let home = project_id(&model.state);
+        model.toggle_agents_group(fixture.worktree, cx);
+        assert_eq!(
+            shape(model),
+            [
+                (home, None),
+                (fixture.root, None),
+                (fixture.worktree, Some([1, 0, 0, 0])),
+            ],
+            "a folded project still shows that its agent needs input"
+        );
+        assert!(
+            model
+                .settings
+                .appearance
+                .agents_panel_collapsed
+                .contains(&fixture.worktree),
+            "the fold is saved"
+        );
+
+        model.appearance.agents_panel_grouped = false;
+        assert!(
+            shape(model).iter().all(|(_, counts)| counts.is_none()),
+            "without headings nothing can fold"
+        );
+        model.appearance.agents_panel_grouped = true;
+    });
+    view.update_in(cx, |model, window, cx| {
+        let pane = model.active_pane();
+        model.open_agents_entry(EntryKey::Group(fixture.worktree), window, cx);
+        assert_eq!(
+            model.active_pane(),
+            pane,
+            "opening a folded heading unfolds it without moving focus"
+        );
+        assert!(
+            shape(model).iter().all(|(_, counts)| counts.is_none()),
+            "the agents are back"
+        );
+        assert!(
+            !model
+                .appearance
+                .agents_panel_collapsed
+                .contains(&fixture.worktree)
+        );
+    });
+}
+
+#[gpui::test]
+fn a_heading_that_could_not_be_saved_unfolded_stays_selected(cx: &mut TestAppContext) {
+    let (view, cx, fixture) = agents(cx);
+    view.update_in(cx, |model, window, cx| {
+        model.toggle_agents_group(fixture.worktree, cx);
+        std::fs::write(
+            model.path.with_file_name("settings.toml"),
+            "invalid settings",
+        )
+        .expect("corrupt file");
+        model.open_agents_selection(window, cx);
+        assert!(
+            model
+                .appearance
+                .agents_panel_collapsed
+                .contains(&fixture.worktree),
+            "the failed save folds the project again"
+        );
+        assert_eq!(
+            model.selected_agents_entry(&model.agents_panel_entries()),
+            Some(EntryKey::Group(fixture.worktree)),
+            "Return retries the same heading instead of opening another agent"
+        );
+    });
+}
+
+#[gpui::test]
+fn clicking_a_heading_folds_it_and_returns_focus_to_the_pane(cx: &mut TestAppContext) {
+    let (view, cx, fixture) = agents(cx);
+    view.update(cx, |model, cx| {
+        model.appearance.sidebar_expanded = true;
+        model.appearance.agents_panel_visible = true;
+        model.focus_owner.request_active_pane();
+        cx.notify();
+    });
+    for folded in [true, false] {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let heading = cx
+            .debug_bounds(format!("agents-panel-heading-{}", fixture.worktree).leak())
+            .expect("heading");
+        cx.simulate_click(heading.center(), Modifiers::default());
+        view.update_in(cx, |model, window, cx| {
+            assert_eq!(
+                model
+                    .appearance
+                    .agents_panel_collapsed
+                    .contains(&fixture.worktree),
+                folded
+            );
+            assert!(
+                !model.agents_panel.focus.contains_focused(window, cx),
+                "typing goes to the pane, not the panel"
+            );
+            assert_eq!(
+                model.agents_panel.selected, None,
+                "the clicked heading is not left highlighted beside the active one"
+            );
+        });
+    }
 }
 
 #[gpui::test]
@@ -1143,7 +1270,7 @@ fn panel_titles(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<Stri
             .iter()
             .filter_map(|entry| match entry {
                 Entry::Agent(agent) => Some(model.agent_title(agent)),
-                Entry::Worktree { .. } => None,
+                Entry::Worktree { .. } | Entry::Group { .. } => None,
             })
             .collect()
     })
