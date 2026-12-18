@@ -2,7 +2,6 @@ mod ai;
 mod ai_provider;
 mod confirmation;
 mod form;
-pub(crate) use form::field as form_field;
 mod pr;
 mod worktree_form;
 pub(crate) use ai::AiConfirmation;

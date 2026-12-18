@@ -2,22 +2,23 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas, div, px,
+    AnyElement, Context, Entity, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    canvas, div, px,
 };
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
 use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph};
 use muxy_ui::controls::{self, Style};
-use muxy_ui::form::{NextControl, PreviousControl};
+use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
 use super::command_palette::Handler;
+use super::form;
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
 use crate::model::{AppModel, ConnectionTest, RemoteServer, ServerFields, ServerStatus};
 
@@ -40,32 +41,24 @@ pub(crate) struct ServerForm {
 }
 
 impl ServerForm {
-    fn advance_focus(&self, backwards: bool, window: &mut Window, cx: &mut gpui::App) {
-        let inputs = [
-            &self.name,
-            &self.group,
-            if self.custom_command {
-                &self.command
-            } else {
-                &self.host
-            },
-            &self.user,
-            &self.port,
-            &self.identity,
-            &self.password,
-        ];
-        let count = if self.custom_command {
-            3
-        } else if self.password_login {
-            7
-        } else {
-            6
+    fn visible_fields(model: &AppModel, cx: &gpui::App) -> Vec<FocusHandle> {
+        let Some(Overlay::ServerForm(form)) = &model.overlay else {
+            return Vec::new();
         };
-        let fields: Vec<_> = inputs[..count]
-            .iter()
-            .map(|input| input.focus_handle(cx))
-            .collect();
-        muxy_ui::form::advance_focus(&fields, backwards, window, cx);
+        let mut fields = Vec::with_capacity(7);
+        fields.extend([form.name.focus_handle(cx), form.group.focus_handle(cx)]);
+        if form.custom_command {
+            fields.push(form.command.focus_handle(cx));
+        } else {
+            fields.extend(
+                [&form.host, &form.user, &form.port, &form.identity]
+                    .map(|input| input.focus_handle(cx)),
+            );
+            if form.password_login {
+                fields.push(form.password.focus_handle(cx));
+            }
+        }
+        fields
     }
 
     fn submitted(&self, cx: &gpui::App) -> ServerFields {
@@ -712,26 +705,6 @@ fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> C
     )
 }
 
-pub(super) fn input(
-    model: &AppModel,
-    cx: &mut Context<AppModel>,
-    label: &'static str,
-    id: &str,
-    placeholder: &'static str,
-    text: &str,
-) -> Entity<TextInput> {
-    let style = InputStyle::field(&model.theme, &model.metrics);
-    let text = text.to_owned();
-    let id = format!("settings-field-{id}");
-    cx.new(|cx| {
-        TextInput::new(style, cx)
-            .with_placeholder_key(placeholder)
-            .with_accessible_label(label)
-            .with_accessibility_id(id)
-            .with_text(text)
-    })
-}
-
 fn default_identity(home: &std::path::Path) -> Option<String> {
     [
         "id_ed25519",
@@ -806,88 +779,80 @@ impl AppModel {
         let (host, user, port) = entry
             .as_ref()
             .map_or_default(|entry| crate::model::split_destination(&entry.ssh));
-        let name = input(
+        let name = form::input(self, "server-name", tr_key!("Name"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("Shown in the sidebar"))
+                .with_text(entry.map_or_default(|entry| entry.name.clone()))
+        });
+        let group = form::input(self, "server-group", tr_key!("Group"), cx, |input| {
+            input.with_placeholder_key(tr_key!("optional")).with_text(
+                entry
+                    .and_then(|entry| entry.group.clone())
+                    .unwrap_or_default(),
+            )
+        });
+        let host = form::input(self, "server-host", tr_key!("SSH host"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("host, address, or ~/.ssh/config alias"))
+                .with_text(host)
+        });
+        let command = form::input(
             self,
-            cx,
-            tr_key!("Name"),
-            "server-name",
-            tr_key!("Shown in the sidebar"),
-            entry.as_ref().map_or("", |entry| &entry.name),
-        );
-        let group = input(
-            self,
-            cx,
-            tr_key!("Group"),
-            "server-group",
-            tr_key!("optional"),
-            entry
-                .as_ref()
-                .and_then(|entry| entry.group.as_deref())
-                .unwrap_or_default(),
-        );
-        let host = input(
-            self,
-            cx,
-            tr_key!("SSH host"),
-            "server-host",
-            tr_key!("host, address, or ~/.ssh/config alias"),
-            &host,
-        );
-        let command = input(
-            self,
-            cx,
-            tr_key!("SSH command"),
             "server-command",
-            "swiftvm ssh my-vm",
-            entry
-                .as_ref()
-                .and_then(|entry| entry.ssh_command.as_deref())
-                .unwrap_or_default(),
-        );
-        let user = input(
-            self,
+            tr_key!("SSH command"),
             cx,
-            tr_key!("User"),
-            "server-user",
-            tr_key!("optional"),
-            &user,
+            |input| {
+                input.with_placeholder_key("swiftvm ssh my-vm").with_text(
+                    entry
+                        .and_then(|entry| entry.ssh_command.clone())
+                        .unwrap_or_default(),
+                )
+            },
         );
-        let port = input(self, cx, tr_key!("Port"), "server-port", "22", &port);
+        let user = form::input(self, "server-user", tr_key!("User"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("optional"))
+                .with_text(user)
+        });
+        let port = form::input(self, "server-port", tr_key!("Port"), cx, |input| {
+            input.with_placeholder_key("22").with_text(port)
+        });
         let default_identity = automatic_identity
             .then(|| std::env::home_dir().and_then(|home| default_identity(&home)))
             .flatten()
             .unwrap_or_default();
-        let identity = input(
+        let identity = form::input(
             self,
-            cx,
-            tr_key!("Identity file"),
             "server-identity",
-            tr_key!("Use SSH config or agent"),
-            entry
-                .as_ref()
-                .and_then(|entry| entry.identity_file.as_deref())
-                .unwrap_or(&default_identity),
+            tr_key!("Identity file"),
+            cx,
+            |input| {
+                input
+                    .with_placeholder_key(tr_key!("Use SSH config or agent"))
+                    .with_text(
+                        entry
+                            .and_then(|entry| entry.identity_file.clone())
+                            .unwrap_or(default_identity),
+                    )
+            },
         );
-        let style = InputStyle::field(&self.theme, &self.metrics);
-        let password = cx.new(|cx| {
-            TextInput::new(style, cx)
+        let password = form::input(self, "server-password", tr_key!("Password"), cx, |input| {
+            input
                 .secure()
                 .with_placeholder_key(tr_key!("Asked when connecting if empty"))
-                .with_accessible_label(tr_key!("Password"))
-                .with_accessibility_id("settings-field-server-password")
         });
         let subscriptions = [
             &name, &group, &host, &command, &user, &port, &identity, &password,
         ]
-        .into_iter()
         .map(|input| {
-            cx.subscribe(input, |model, input, event, cx| match event {
-                InputEvent::Submitted => model.submit_server_form(cx),
-                InputEvent::Cancelled => model.dismiss_overlay(cx),
-                InputEvent::Changed => model.server_form_changed(&input, cx),
-            })
+            form::bind(
+                input,
+                Self::submit_server_form,
+                Self::server_form_changed,
+                cx,
+            )
         })
-        .collect();
+        .into();
         let focus = if custom_command { &command } else { &host };
         self.focus_owner.request(&focus.focus_handle(cx));
         self.overlay_subscription = None;
@@ -1177,18 +1142,14 @@ impl AppModel {
         if matches!(&self.overlay, Some(Overlay::Password(prompt)) if prompt.server == server) {
             return;
         }
-        let style = InputStyle::field(&self.theme, &self.metrics);
-        let input = cx.new(|cx| {
-            TextInput::new(style, cx)
-                .secure()
-                .with_accessible_label(tr_key!("Password"))
-                .with_accessibility_id("settings-field-server-password-input")
-        });
-        let subscription = cx.subscribe(&input, |model, _, event, cx| match event {
-            InputEvent::Submitted => model.submit_password(cx),
-            InputEvent::Cancelled => model.dismiss_overlay(cx),
-            InputEvent::Changed => {}
-        });
+        let input = form::input(
+            self,
+            "server-password-input",
+            tr_key!("Password"),
+            cx,
+            TextInput::secure,
+        );
+        let subscription = form::bind(&input, Self::submit_password, |_, _, _| {}, cx);
         self.focus_owner.request(&input.focus_handle(cx));
         self.overlay_subscription = None;
         self.open_overlay(
@@ -1214,34 +1175,6 @@ impl AppModel {
         self.close_overlay(cx);
         self.remember_password(server, password, cx);
     }
-}
-
-pub(super) fn field(label: &str, input: AnyElement, model: &AppModel) -> gpui::Div {
-    super::git::form_field(label, input, model)
-}
-
-pub(super) fn modal(
-    model: &AppModel,
-    window: &Window,
-    id: &'static str,
-    title: SharedString,
-) -> gpui::Stateful<gpui::Div> {
-    muxy_ui::popover::modal_card(
-        &model.theme,
-        model.metrics,
-        window.viewport_size(),
-        id,
-        title,
-        model.metrics.scaled(460.0),
-    )
-    .debug_selector(move || id.into())
-}
-
-pub(super) fn title(text: &str, model: &AppModel) -> gpui::Div {
-    div()
-        .text_size(model.metrics.font_headline())
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text.to_owned())
 }
 
 fn is_problem(probe: Option<&ConnectionTest>) -> bool {
@@ -1362,52 +1295,31 @@ pub(crate) fn render_form(
     } else {
         tr!("Add Remote Server")
     };
-    modal(model, window, "server-form", heading.clone())
-        .key_context("Form")
-        .on_action(cx.listener(|model, _: &NextControl, window, cx| {
-            if let Some(Overlay::ServerForm(form)) = &model.overlay {
-                form.advance_focus(false, window, cx);
-            }
-        }))
-        .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
-            if let Some(Overlay::ServerForm(form)) = &model.overlay {
-                form.advance_focus(true, window, cx);
-            }
-        }))
-        .child(title(&heading, model))
-        .child(field(&tr!("Name"), text("server-name", &form.name), model))
-        .child(field(
+    let modal = form::modal(model, window, "server-form", heading);
+    form::traversal(modal, ServerForm::visible_fields, cx)
+        .child(labeled(
+            style,
+            &tr!("Name"),
+            text("server-name", &form.name),
+        ))
+        .child(labeled(
+            style,
             &tr!("Group"),
             text("server-group", &form.group),
-            model,
         ))
         .child(connection_fields(form, model, cx))
-        .child(
-            accessibility::announced(
-                div()
-                    .id("server-form-probe")
-                    .accessibility_id("server-form-probe")
-                    .debug_selector(|| "server-form-probe".into())
-                    .text_size(m.font_footnote())
-                    .text_color(color),
-                status.clone(),
-                is_problem(probe),
-            )
-            .child(status),
+        .child(message(
+            style,
+            "server-form-probe",
+            status,
+            color,
+            is_problem(probe),
+        ))
+        .children(
+            form.error
+                .clone()
+                .map(|error| message(style, "server-form-error", error, theme.danger, true)),
         )
-        .children(form.error.clone().map(|error| {
-            accessibility::announced(
-                div()
-                    .id("server-form-error")
-                    .accessibility_id("server-form-error")
-                    .debug_selector(|| "server-form-error".into())
-                    .text_size(m.font_footnote())
-                    .text_color(theme.danger),
-                error.clone(),
-                true,
-            )
-            .child(error)
-        }))
         .when(installable, |form| form.child(install_offer(model, cx)))
         .when(
             matches!(probe, Some(ConnectionTest::UntrustedHost(_))),
@@ -1457,36 +1369,25 @@ fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppMo
         .flex()
         .flex_col()
         .gap(m.scaled(14.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(m.spacing3())
-                .child(controls::toggle(
-                    style,
-                    "server-custom-command",
-                    &tr!("Custom command"),
-                    form.custom_command,
-                    cx.listener(|model, _, _, cx| model.toggle_custom_command(cx)),
-                ))
-                .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .child(tr!("Custom command")),
-                ),
-        )
+        .child(labeled_toggle(
+            style,
+            "server-custom-command",
+            &tr!("Custom command"),
+            form.custom_command,
+            cx.listener(|model, _, _, cx| model.toggle_custom_command(cx)),
+        ))
         .when(form.custom_command, |view| {
-            view.child(field(
+            view.child(labeled(
+                style,
                 &tr!("SSH command"),
                 text("server-command", &form.command),
-                model,
             ))
         })
         .when(!form.custom_command, |view| {
-            view.child(field(
+            view.child(labeled(
+                style,
                 &tr!("SSH host"),
                 text("server-host", &form.host),
-                model,
             ))
             .child(login(form, model, cx))
         })
@@ -1505,12 +1406,12 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
             div()
                 .flex()
                 .gap(m.spacing4())
-                .child(field(&tr!("User"), text("server-user", &form.user), model).flex_1())
+                .child(labeled(style,&tr!("User"), text("server-user", &form.user)).flex_1())
                 .child(
-                    field(&tr!("Port"), text("server-port", &form.port), model).w(m.scaled(96.0)),
+                    labeled(style,&tr!("Port"), text("server-port", &form.port)).w(m.scaled(96.0)),
                 ),
         )
-        .child(field(
+        .child(labeled(style,
             &if form.automatic_identity {
                 tr!("Identity file (automatic)")
             } else {
@@ -1531,9 +1432,7 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
                     controls::Button::secondary(&tr!("Browse…")),
                     cx.listener(|model, _, _, cx| model.choose_server_identity(cx)),
                 ))
-                .into_any_element(),
-            model,
-        ))
+                .into_any_element()))
         .when(form.automatic_identity, |fields| {
             fields.child(
                 div()
@@ -1547,30 +1446,17 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
                     )),
             )
         })
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(m.spacing3())
-                .child(controls::toggle(
+        .child(labeled_toggle(
                     style,
                     "server-password-login",
                     &tr!("Log in with a password"),
                     form.password_login,
                     cx.listener(|model, _, _, cx| model.toggle_password_login(cx)),
                 ))
-                .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .child(tr!("Log in with a password")),
-                ),
-        )
         .when(form.password_login, |view| {
-            view.child(field(
+            view.child(labeled(style,
                 &tr!("Password"),
-                text("server-password", &form.password),
-                model,
-            ))
+                text("server-password", &form.password)))
         })
 }
 
@@ -1659,8 +1545,7 @@ pub(crate) fn render_password(
         .and_then(|server| server.error)
         .filter(|_| model.server_failed_login(prompt.server));
     let heading = tr!("Password for %@", &name);
-    modal(model, window, "server-password", heading.clone())
-        .child(title(&heading, model))
+    form::modal(model, window, "server-password", heading)
         .child(
             div()
                 .text_size(m.font_footnote())
@@ -1676,17 +1561,9 @@ pub(crate) fn render_password(
             &prompt.input,
             None,
         ))
-        .children(error.map(|error| {
-            accessibility::announced(
-                div()
-                    .id("server-password-error")
-                    .text_size(m.font_footnote())
-                    .text_color(theme.danger),
-                error.clone(),
-                true,
-            )
-            .child(error)
-        }))
+        .children(
+            error.map(|error| message(style, "server-password-error", error, theme.danger, true)),
+        )
         .child(
             div()
                 .flex()
