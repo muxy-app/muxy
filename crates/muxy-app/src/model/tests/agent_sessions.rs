@@ -7,12 +7,6 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::AgentProvider;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition};
 
-fn click_at(cx: &mut VisualTestContext, point: gpui::Point<gpui::Pixels>) {
-    cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
-}
-
 fn session(model: &AppModel, directory: &std::path::Path) -> Session {
     let path = directory.join("session.jsonl");
     std::fs::write(&path, "").expect("fixture");
@@ -392,7 +386,8 @@ fn header_moves_pins_and_floats_the_panel(cx: &mut TestAppContext) {
         assert_eq!(placement.mode, PanelMode::Floating);
         assert!(!saved(model).agent_sessions_pinned);
     });
-    click_at(cx, gpui::point(px(600.0), px(200.0)));
+    cx.simulate_click(gpui::point(px(600.0), px(200.0)), Modifiers::none());
+    cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(
             !model.appearance.agent_sessions_visible,
