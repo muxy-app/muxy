@@ -66,6 +66,24 @@ fn palette_ranks_and_targets_the_active_split_and_blocks_disabled_commands() {
 }
 
 #[test]
+fn icon_picker_searches_orbit_icons_and_saves_the_choice_on_the_project() {
+    let (state, _, project, _, _) = two_projects();
+    let mut h = window(state);
+    for (query, saved) in [
+        ("space fast", "sf:orbit.rocket"),
+        ("  Pull Request ", "sf:orbit.pull.request"),
+    ] {
+        h.send(Msg::Sidebar(crate::state::sidebar::Action::Symbols(
+            project,
+        )));
+        h.frame(Duration::ZERO);
+        enter(&mut h, query);
+        let icon = h.layout().project(project).and_then(|p| p.icon.as_deref());
+        assert_eq!(icon, Some(saved));
+    }
+}
+
+#[test]
 fn project_shortcut_toggles_and_nested_escape_preserves_the_search() {
     let (mut state, a, b, _, _) = two_projects();
     let directory = state
