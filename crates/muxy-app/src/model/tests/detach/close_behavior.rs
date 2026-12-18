@@ -12,8 +12,7 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
             .expect("session");
         let (mut boot, requests) = stub_boot(state);
         boot.settings.window.close_behavior = CloseBehavior::Detach;
-        cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             attach_pane(model, first, 1, cx);
@@ -68,7 +67,7 @@ fn configured_detach_during_creation_preserves_late_sessions_and_releases_owners
         state.prepare_creation(pane, std::path::Path::new("/tmp"));
         let (mut boot, requests) = stub_boot(state);
         boot.settings.window.close_behavior = CloseBehavior::Detach;
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             model.pending.insert(pane, ServerId::local());
