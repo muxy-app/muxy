@@ -67,6 +67,10 @@ lto = "thin"
 codegen-units = 4
 debug = 1
 
+[profile.profiling]
+inherits = "release"
+debug = 1
+
 [profile.bench]
 inherits = "release"
 
