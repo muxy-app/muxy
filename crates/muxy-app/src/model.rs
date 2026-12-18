@@ -4034,19 +4034,7 @@ pub(crate) mod tests {
                 cx,
             );
             acknowledge_catalog(model, cx);
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment(),
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment(), cx);
         });
         cx.run_until_parked();
         let terminal = view.read_with(cx, |model, _| {
@@ -4215,13 +4203,7 @@ pub(crate) mod tests {
                         name: "sh".into(),
                         is_shell: true,
                     });
-                    let attached = Update::Attached {
-                        pane,
-                        session,
-                        attachment,
-                        created: false,
-                    };
-                    model.receive(local(1, attached), cx);
+                    attach(model, pane, attachment, cx);
                     model.receive(local(1, Update::Event(ClientEvent::Disconnected)), cx);
                     model.connect(cx);
                 }
@@ -4777,19 +4759,7 @@ pub(crate) mod tests {
             );
             acknowledge_catalog(model, cx);
             model.viewport(pane, Size { cols: 80, rows: 24 }, cx);
-            model.receive(
-                (
-                    ServerId::local(),
-                    2,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment(),
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment(), cx);
             model.receive(
                 (
                     ServerId::local(),

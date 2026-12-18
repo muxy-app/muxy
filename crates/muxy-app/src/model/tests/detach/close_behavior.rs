@@ -15,8 +15,14 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
         let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
-            attach_pane(model, first, 1, cx);
-            attach_pane(model, second, 2, cx);
+            for (pane, channel) in [(first, 1), (second, 2)] {
+                let mut running = attachment_on(channel);
+                running.process = Some(muxy_protocol::ForegroundProcess {
+                    name: "sleep".into(),
+                    is_shell: false,
+                });
+                attach(model, pane, running, cx);
+            }
             requests.try_iter().for_each(drop);
         });
         cx.run_until_parked();

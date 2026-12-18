@@ -21,19 +21,7 @@ fn terminal_menu_focuses_the_clicked_split_and_routes_clipboard_actions(cx: &mut
         model.servers.local.connection = ConnectionState::Ready;
         for (id, channel) in [(first, 1), (second, 2)] {
             let attachment = attachment_on(channel);
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane: id,
-                        session: model.state.pane_session(id).expect("session").1,
-                        attachment,
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, id, attachment, cx);
         }
     });
     cx.run_until_parked();

@@ -22,19 +22,7 @@ fn attached_terminal(
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        model.receive(
-            (
-                ServerId::local(),
-                1,
-                Update::Attached {
-                    pane,
-                    session,
-                    attachment: attachment(),
-                    created: false,
-                },
-            ),
-            cx,
-        );
+        attach(model, pane, attachment(), cx);
     });
     cx.run_until_parked();
     (view, cx, pane)

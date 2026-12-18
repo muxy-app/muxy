@@ -73,6 +73,22 @@ pub(crate) fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
     acknowledge_catalog(model, cx);
 }
 
+pub(crate) fn attach(
+    model: &mut AppModel,
+    pane: PaneId,
+    attachment: muxy_client::Attachment,
+    cx: &mut Context<AppModel>,
+) {
+    let generation = model.generation(ServerId::local());
+    let update = Update::Attached {
+        pane,
+        session: model.state.pane_session(pane).expect("session").1,
+        attachment,
+        created: false,
+    };
+    model.receive(local(generation, update), cx);
+}
+
 pub(in crate::model) fn local(generation: u64, update: Update) -> (ServerId, u64, Update) {
     (ServerId::local(), generation, update)
 }

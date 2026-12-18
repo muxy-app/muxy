@@ -87,18 +87,7 @@ fn connect(model: &mut AppModel, panes: [PaneId; 4], cx: &mut Context<AppModel>)
     model.receive(local(1, Update::Connected(sessions)), cx);
     acknowledge_catalog(model, cx);
     for (channel, pane) in (1..).zip(panes) {
-        model.receive(
-            local(
-                1,
-                Update::Attached {
-                    pane,
-                    session: SessionId::new(channel.into()).expect("session"),
-                    attachment: canned_terminal(channel),
-                    created: false,
-                },
-            ),
-            cx,
-        );
+        attach(model, pane, canned_terminal(channel), cx);
     }
     model.ai.installed = crate::ai::PROVIDERS.to_vec();
     model.receive_git(

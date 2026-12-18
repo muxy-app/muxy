@@ -34,19 +34,7 @@ fn attached_composer(
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        model.receive(
-            (
-                ServerId::local(),
-                1,
-                Update::Attached {
-                    pane,
-                    session,
-                    attachment: attachment(),
-                    created: false,
-                },
-            ),
-            cx,
-        );
+        attach(model, pane, attachment(), cx);
     });
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-i"
@@ -146,19 +134,7 @@ fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut
         model.servers.local.connection = ConnectionState::Ready;
         for (index, pane) in [first, second, third].into_iter().enumerate() {
             let attachment = attachment_on(u32::try_from(index + 1).expect("channel"));
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session: model.state.pane_session(pane).expect("session").1,
-                        attachment,
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment, cx);
         }
     });
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {

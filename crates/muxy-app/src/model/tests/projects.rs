@@ -270,7 +270,7 @@ fn switching_projects_detaches_and_reattaches_in_the_owning_directory(cx: &mut T
     view.update(cx, |model, cx| {
         model.receive((ServerId::local(), 1, Update::Connected([first_session, second_session].map(|id| SessionInfo { project: ProjectId::from_u128(1),  id, directory: muxy_protocol::ServerPath(b"/tmp".to_vec()) }).to_vec())), cx);
         acknowledge_catalog(model, cx);
-        model.receive((ServerId::local(), 1, Update::Attached { pane: first_pane, session: first_session, attachment: attachment(), created: false }), cx);
+        attach(model, first_pane, attachment(), cx);
         requests.try_iter().for_each(drop);
         model.select_project(second, cx);
         model.start_attach(second_pane, Size { cols: 80, rows: 24 }, cx);

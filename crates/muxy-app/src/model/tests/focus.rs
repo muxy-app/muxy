@@ -21,18 +21,10 @@ fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTes
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         for (index, pane) in [first, second].into_iter().enumerate() {
-            let session = model.state.pane_session(pane).expect("session").1;
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment_on(u32::try_from(index + 1).expect("channel")),
-                        created: false,
-                    },
-                ),
+            attach(
+                model,
+                pane,
+                attachment_on(u32::try_from(index + 1).expect("channel")),
                 cx,
             );
         }
@@ -69,14 +61,7 @@ fn project_workspace(
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        let session = model.state.pane_session(pane).expect("session").1;
-        let attached = Update::Attached {
-            pane,
-            session,
-            attachment: attachment_on(1),
-            created: false,
-        };
-        model.receive((ServerId::local(), 1, attached), cx);
+        attach(model, pane, attachment_on(1), cx);
         model.focus_pane(pane, cx);
     });
     cx.run_until_parked();

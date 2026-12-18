@@ -18,21 +18,8 @@ fn split_state() -> (AppState, TabId, [PaneId; 3]) {
 
 fn attach_panes(model: &mut AppModel, panes: &[PaneId], cx: &mut Context<AppModel>) {
     model.servers.local.connection = ConnectionState::Ready;
-    for (index, pane) in panes.iter().enumerate() {
-        let attachment = attachment_on(u32::try_from(index + 1).expect("channel"));
-        model.receive(
-            (
-                ServerId::local(),
-                1,
-                Update::Attached {
-                    pane: *pane,
-                    session: model.state.pane_session(*pane).expect("session").1,
-                    attachment,
-                    created: false,
-                },
-            ),
-            cx,
-        );
+    for (channel, pane) in (1..).zip(panes) {
+        attach(model, *pane, attachment_on(channel), cx);
     }
 }
 
@@ -238,18 +225,11 @@ fn scroll_on_output_notices_output_attached_while_the_tab_was_hidden_again(
         scroll_first_pane(model, &panes, 4.0, cx);
         model.terminal.options.scroll_on_output = true;
         model.new_tab(cx);
-        let (_, session) = model.state.pane_session(panes[0]).expect("session");
         let mut output = attachment();
         output.terminal.grid.rows[1] = output.terminal.grid.rows[0].clone();
-        let attached = || Update::Attached {
-            pane: panes[0],
-            session,
-            attachment: output.clone(),
-            created: false,
-        };
-        model.receive((ServerId::local(), 1, attached()), cx);
+        attach(model, panes[0], output.clone(), cx);
         model.select_tab(first_tab, cx);
-        model.receive((ServerId::local(), 1, attached()), cx);
+        attach(model, panes[0], output, cx);
         let pane = model.terminal(&panes[0]).expect("terminal").view.read(cx);
         assert!(pane.channel().is_some());
         assert!(pane.scroll.view.is_none());
@@ -345,19 +325,7 @@ fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
             model.servers.local.connection = ConnectionState::Ready;
             let mut data = attachment();
             data.directory = muxy_protocol::ServerPath(reported.to_vec());
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane: original,
-                        session: SessionId::new(100).expect("session"),
-                        attachment: data,
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, original, data, cx);
             let _ = requests.try_iter().collect::<Vec<_>>();
             model.split_pane(Direction::Right, cx);
             let new = model.active_pane().expect("split");
@@ -874,19 +842,7 @@ fn attach_reporting(
 ) {
     let mut data = attachment();
     data.directory = muxy_protocol::ServerPath(reported.to_vec());
-    model.receive(
-        (
-            ServerId::local(),
-            1,
-            Update::Attached {
-                pane,
-                session: SessionId::new(100).expect("session"),
-                attachment: data,
-                created: false,
-            },
-        ),
-        cx,
-    );
+    attach(model, pane, data, cx);
 }
 
 fn absolute(name: &str) -> Vec<u8> {
@@ -980,25 +936,10 @@ fn a_new_tab_from_a_tab_window_starts_in_that_windows_pane_directory(cx: &mut Te
     cx.run_until_parked();
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        for (pane, session, directory) in [
-            (main, 100, absolute("main")),
-            (pane, 101, absolute("detached")),
-        ] {
+        for (pane, directory) in [(main, absolute("main")), (pane, absolute("detached"))] {
             let mut data = attachment();
             data.directory = muxy_protocol::ServerPath(directory);
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session: SessionId::new(session).expect("session"),
-                        attachment: data,
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, data, cx);
         }
         let id = model.state.tab_windows().next().expect("window").2.id;
         model.enter_surface(Surface::Tab(id));

@@ -14,22 +14,6 @@ fn terminal_state() -> (AppState, PaneId) {
     (state, pane)
 }
 
-fn attach_pane(model: &mut AppModel, pane: PaneId, channel: u32, cx: &mut Context<AppModel>) {
-    let mut attached = attachment_on(channel);
-    attached.process = Some(muxy_protocol::ForegroundProcess {
-        name: "sleep".into(),
-        is_shell: false,
-    });
-    model.receive_attached(
-        ServerId::local(),
-        pane,
-        model.state.pane_session(pane).expect("session").1,
-        attached,
-        false,
-        cx,
-    );
-}
-
 fn non_destructive(work: &Work) -> bool {
     !matches!(
         work,
