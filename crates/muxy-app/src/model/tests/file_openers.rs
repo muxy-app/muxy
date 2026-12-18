@@ -244,6 +244,7 @@ fn file_rule_settings_edit_custom_types_and_persist_priority(cx: &mut TestAppCon
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = preferences::settings_tab(boot, cx);
+    wait_for_extensions(&model, cx);
     model.update(cx, |model, cx| {
         install(model, cx);
         model.sync_preferences(cx);
@@ -310,6 +311,7 @@ fn renamed_file_rules_keep_priority_when_replacing_an_existing_pattern(cx: &mut 
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
     model.update(cx, |model, cx| {
         install(model, cx);
         model.settings.openers.file_rules = [
