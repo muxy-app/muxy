@@ -240,3 +240,47 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
         "../trees/{branch}"
     );
 }
+
+#[gpui::test]
+fn tab_cycles_only_visible_inputs_in_ssh_and_worktree_forms(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let cycle = |cx: &mut VisualTestContext, fields: &[&str]| {
+        let stops: Vec<_> = fields
+            .iter()
+            .map(|field| {
+                click_form(cx, &format!("settings-field-{field}"));
+                cx.update(|window, cx| window.focused(cx).expect("focused input"))
+            })
+            .collect();
+        for (field, stop) in fields.iter().zip(&stops) {
+            cx.simulate_keystrokes("tab");
+            cx.update(|window, _| assert!(stop.is_focused(window), "Tab to {field}"));
+        }
+        cx.simulate_keystrokes("tab");
+        for (field, stop) in fields.iter().zip(&stops).rev() {
+            cx.simulate_keystrokes("shift-tab");
+            cx.update(|window, _| assert!(stop.is_focused(window), "Shift-Tab to {field}"));
+        }
+    };
+    view.update(cx, |model, cx| model.open_server_form(None, cx));
+    let mut fields = vec![
+        "server-name",
+        "server-group",
+        "server-host",
+        "server-user",
+        "server-port",
+        "server-identity",
+    ];
+    cycle(cx, &fields);
+    click_form(cx, "settings-toggle-server-password-login");
+    fields.push("server-password");
+    cycle(cx, &fields);
+    click_form(cx, "settings-toggle-server-custom-command");
+    cycle(cx, &["server-name", "server-group", "server-command"]);
+    cx.simulate_keystrokes("escape");
+    view.update(cx, |model, cx| model.open_git_form(project, true, cx));
+    cycle(cx, &["git-name", "git-branch"]);
+}
