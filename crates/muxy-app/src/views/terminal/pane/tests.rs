@@ -112,14 +112,6 @@ fn record<T: 'static>(
     events
 }
 
-fn link_modifiers() -> gpui::Modifiers {
-    gpui::Modifiers {
-        platform: cfg!(target_os = "macos"),
-        control: !cfg!(target_os = "macos"),
-        ..gpui::Modifiers::default()
-    }
-}
-
 fn input_bytes(event: &PaneEvent) -> Option<Vec<u8>> {
     match event {
         PaneEvent::Input(_, bytes) => Some(bytes.clone()),
@@ -1167,7 +1159,7 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
                         &gpui::MouseDownEvent {
                             position: point(px(10.0), px(5.0)),
                             click_count: 2,
-                            modifiers: link_modifiers(),
+                            modifiers: gpui::Modifiers::secondary_key(cx),
                             ..gpui::MouseDownEvent::default()
                         },
                         window,
@@ -1180,7 +1172,7 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
                     pane.mouse_up(
                         &gpui::MouseUpEvent {
                             position: point(px(10.0), px(5.0)),
-                            modifiers: link_modifiers(),
+                            modifiers: gpui::Modifiers::secondary_key(cx),
                             ..gpui::MouseUpEvent::default()
                         },
                         window,
