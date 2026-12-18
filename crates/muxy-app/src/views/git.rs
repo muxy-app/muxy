@@ -59,7 +59,7 @@ pub(crate) struct Form {
     project: ProjectId,
     worktree: bool,
     existing: bool,
-    chooser: Option<Entity<Picker>>,
+    chooser: Option<(Entity<Picker>, gpui::Subscription)>,
     name: Entity<TextInput>,
     branch: Entity<TextInput>,
     existing_branch: Entity<TextInput>,
@@ -70,7 +70,7 @@ pub(crate) struct Form {
     run_setup: bool,
     directory: Entity<TextInput>,
     base: Entity<TextInput>,
-    subscriptions: Vec<gpui::Subscription>,
+    _subscriptions: [gpui::Subscription; 6],
     error: Option<String>,
     suggested_branch: String,
 }
@@ -529,8 +529,7 @@ impl AppModel {
                 |model, _, cx| model.git_form_changed(cx),
                 cx,
             )
-        })
-        .into();
+        });
         let focus = if worktree {
             name.focus_handle(cx)
         } else {
@@ -554,7 +553,7 @@ impl AppModel {
             run_setup: false,
             directory,
             base,
-            subscriptions,
+            _subscriptions: subscriptions,
             error: None,
             suggested_branch: String::new(),
         };
@@ -662,8 +661,7 @@ impl AppModel {
             .window
             .update(cx, |_, window, cx| focus.focus(window, cx));
         if let Some(Overlay::GitForm(form)) = &mut self.overlay {
-            form.chooser = Some(chooser);
-            form.subscriptions.push(subscription);
+            form.chooser = Some((chooser, subscription));
         }
         cx.notify();
     }
@@ -694,7 +692,7 @@ impl AppModel {
         if form.project != project {
             return;
         }
-        if let Some(chooser) = &form.chooser {
+        if let Some((chooser, _)) = &form.chooser {
             let query = chooser.read(cx).query().to_string();
             self.worktree_branch_choices(project, chooser, &query, !form.existing, cx);
         }

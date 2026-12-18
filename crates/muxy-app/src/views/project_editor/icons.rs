@@ -1,6 +1,9 @@
 use crate::{
     model::AppModel,
-    views::overlays::{Mark, Overlay, OverlayView, clamp},
+    views::{
+        form,
+        overlays::{Mark, Overlay, OverlayView, clamp},
+    },
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -15,7 +18,7 @@ use muxy_ui::{
     components::{ButtonInteraction, IconGlyph},
     icon::{Icon, Orbit},
     l10n::tr_key,
-    text_input::{InputEvent, InputStyle, TextInput},
+    text_input::{InputStyle, TextInput},
     tr,
 };
 
@@ -42,23 +45,24 @@ impl AppModel {
                 .with_accessibility_id("settings-field-project-symbol-search")
         });
         input.focus_handle(cx).focus(window, cx);
-        let events = cx.subscribe(&input, |model, input, event, cx| match event {
-            InputEvent::Cancelled => model.dismiss_overlay(cx),
-            InputEvent::Changed => {
-                if let Some(Overlay::ProjectIcons(picker)) = &mut model.overlay {
-                    picker.matches = muxy_ui::icon::matching(input.read(cx).text());
-                    picker.error = None;
-                }
-                cx.notify();
-            }
-            InputEvent::Submitted => {
+        let events = form::bind(
+            &input,
+            |model, cx| {
                 if let Some(Overlay::ProjectIcons(picker)) = &model.overlay
                     && let Some(entry) = picker.matches.first()
                 {
                     model.choose_project_icon(Some(entry.icon), cx);
                 }
-            }
-        });
+            },
+            |model, input, cx| {
+                if let Some(Overlay::ProjectIcons(picker)) = &mut model.overlay {
+                    picker.matches = muxy_ui::icon::matching(input.read(cx).text());
+                    picker.error = None;
+                }
+                cx.notify();
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::ProjectIcons(Icons {
                 _events: events,

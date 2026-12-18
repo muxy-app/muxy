@@ -4,10 +4,7 @@ use std::fmt::Write as _;
 #[cfg(test)]
 use gpui::Focusable;
 use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div,
-};
+use gpui::{AnyElement, App, Context, Entity, IntoElement, ParentElement, Styled, div};
 use muxy_app_core::settings::{DEFAULT_WORKTREE_FOLDER, WorktreeLocation};
 use muxy_protocol::{
     GitAction, ProjectId, WorktreeHook, WorktreeIntent, WorktreeOptions, WorktreeRemoval,
@@ -19,7 +16,7 @@ use muxy_ui::text_input::TextInput;
 use muxy_ui::tr;
 
 use super::{AppModel, Form, Overlay};
-use muxy_ui::form::labeled;
+use muxy_ui::form::{labeled, message};
 
 impl Form {
     #[cfg(test)]
@@ -35,7 +32,7 @@ impl Form {
 
     #[cfg(test)]
     pub(crate) fn focused_input(&self, window: &gpui::Window, cx: &App) -> Option<&'static str> {
-        if let Some(chooser) = &self.chooser
+        if let Some((chooser, _)) = &self.chooser
             && chooser.focus_handle(cx).contains_focused(window, cx)
         {
             return Some("chooser");
@@ -224,7 +221,12 @@ impl AppModel {
     }
 }
 
-pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+pub(super) fn location(
+    form: &Form,
+    directory: Result<std::path::PathBuf, String>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
     let style = Style {
         theme: &model.theme,
         metrics: &model.metrics,
@@ -295,7 +297,18 @@ pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>
             );
         }
     }
-    content = content.child(location_preview(form, model, cx)).child(
+    let preview = match directory {
+        Ok(path) => div()
+            .text_size(model.metrics.font_footnote())
+            .text_color(model.theme.fg_muted)
+            .child(accessibility::label(
+                "git-location-preview",
+                path.to_string_lossy().into_owned(),
+            ))
+            .into_any_element(),
+        Err(error) => message(style, "git-location-error", error, model.theme.danger, true),
+    };
+    content = content.child(preview).child(
         div()
             .text_size(model.metrics.font_footnote())
             .text_color(model.theme.fg_muted)
@@ -307,29 +320,6 @@ pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>
             )),
     );
     labeled(style, &tr!("Location"), content.into_any_element()).into_any_element()
-}
-
-fn location_preview(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let preview = div().text_size(model.metrics.font_footnote());
-    match model.worktree_directory(form, cx) {
-        Ok(path) => preview
-            .text_color(model.theme.fg_muted)
-            .child(accessibility::label(
-                "git-location-preview",
-                path.to_string_lossy().into_owned(),
-            ))
-            .into_any_element(),
-        Err(error) => accessibility::announced(
-            preview
-                .text_color(model.theme.danger)
-                .id("git-location-error")
-                .accessibility_id("git-location-error"),
-            error.clone(),
-            true,
-        )
-        .child(error)
-        .into_any_element(),
-    }
 }
 
 pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
@@ -345,14 +335,13 @@ pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -
             "Setup hooks unavailable: %@. You can create without hooks.",
             error
         );
-        content = content.child(
-            accessibility::announced(
-                div().text_color(model.theme.danger).id("git-hooks-error"),
-                error.clone(),
-                true,
-            )
-            .child(error),
-        );
+        content = content.child(message(
+            style,
+            "git-hooks-error",
+            error,
+            model.theme.danger,
+            true,
+        ));
     } else if let Some(hooks) = &form.hooks {
         if hooks.is_empty() {
             content = content.child(accessibility::label(

@@ -12,7 +12,6 @@ use gpui::{
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
-use muxy_ui::form::{NextControl, PreviousControl};
 use muxy_ui::theme::Metrics;
 use muxy_ui::tr;
 
@@ -106,46 +105,42 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     )
     .debug_selector(|| "onboarding".into())
     .accessibility_id("onboarding")
-    .key_context("Menu Form")
-    .track_focus(&model.overlay_focus)
-    .on_action(cx.listener(|model, _: &DismissMenu, _, cx| model.finish_onboarding(cx)))
-    .on_action(cx.listener(|model, _: &CloseSubmenu, _, cx| model.step_onboarding(false, cx)))
-    .on_action(cx.listener(|model, _: &OpenSubmenu, _, cx| {
-        if model
-            .onboarding
-            .tour
-            .as_ref()
-            .is_some_and(|tour| tour.step.next().is_some())
-        {
-            model.step_onboarding(true, cx);
-        }
-    }))
-    .on_action(cx.listener(|model, _: &ConfirmHighlighted, _, cx| model.step_onboarding(true, cx)))
-    .on_action(cx.listener(|model, _: &NextControl, window, cx| {
-        muxy_ui::form::advance_focus_within(&model.overlay_focus, false, window, cx);
-    }))
-    .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
-        muxy_ui::form::advance_focus_within(&model.overlay_focus, true, window, cx);
-    }))
-    .flex_row()
-    .p_0()
-    .gap_0()
-    .h(layout.card.height)
-    .max_h(layout.card.height)
-    .overflow_hidden()
-    .rounded(m.scaled(CARD_RADIUS))
-    .when_some(layout.art, |card, art| {
-        card.child(
-            window_mover("onboarding-art-drag", cx)
-                .flex_none()
-                .relative()
-                .m(m.scaled(ART_MARGIN))
-                .w(art.width)
-                .h(art.height)
-                .child(tour.art.clone()),
+    .key_context("Menu Form");
+    let card = super::form::track_focus(card, model, cx)
+        .on_action(cx.listener(|model, _: &DismissMenu, _, cx| model.finish_onboarding(cx)))
+        .on_action(cx.listener(|model, _: &CloseSubmenu, _, cx| model.step_onboarding(false, cx)))
+        .on_action(cx.listener(|model, _: &OpenSubmenu, _, cx| {
+            if model
+                .onboarding
+                .tour
+                .as_ref()
+                .is_some_and(|tour| tour.step.next().is_some())
+            {
+                model.step_onboarding(true, cx);
+            }
+        }))
+        .on_action(
+            cx.listener(|model, _: &ConfirmHighlighted, _, cx| model.step_onboarding(true, cx)),
         )
-    })
-    .child(column(step, layout.art.is_some(), model, cx));
+        .flex_row()
+        .p_0()
+        .gap_0()
+        .h(layout.card.height)
+        .max_h(layout.card.height)
+        .overflow_hidden()
+        .rounded(m.scaled(CARD_RADIUS))
+        .when_some(layout.art, |card, art| {
+            card.child(
+                window_mover("onboarding-art-drag", cx)
+                    .flex_none()
+                    .relative()
+                    .m(m.scaled(ART_MARGIN))
+                    .w(art.width)
+                    .h(art.height)
+                    .child(tour.art.clone()),
+            )
+        })
+        .child(column(step, layout.art.is_some(), model, cx));
     let card = if model.quick.reduce_motion() {
         card.into_any_element()
     } else {

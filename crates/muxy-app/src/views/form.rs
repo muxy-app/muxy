@@ -40,15 +40,23 @@ pub(super) fn traversal<E: InteractiveElement>(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> E {
-    element
+    track_focus(element, model, cx)
         .key_context("Form")
-        .track_focus(&model.overlay_focus)
         .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                 cx.stop_propagation();
                 model.dismiss_overlay(cx);
             }
         }))
+}
+
+pub(super) fn track_focus<E: InteractiveElement>(
+    element: E,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> E {
+    element
+        .track_focus(&model.overlay_focus)
         .on_action(cx.listener(|model, _: &NextControl, window, cx| {
             advance_focus_within(&model.overlay_focus, false, window, cx);
         }))

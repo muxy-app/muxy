@@ -22,10 +22,11 @@ pub(crate) fn render(
     let repository = model.git.projects.get(&form.project);
     let busy = repository.is_some_and(Repository::busy);
     let ready = model.session_listing_ready();
+    let directory = form.worktree.then(|| model.worktree_directory(form, cx));
     let valid = !form.branch_input().read(cx).text().trim().is_empty()
-        && (!form.worktree
-            || (!form.name.read(cx).text().trim().is_empty()
-                && model.worktree_directory(form, cx).is_ok()));
+        && directory
+            .as_ref()
+            .is_none_or(|path| path.is_ok() && !form.name.read(cx).text().trim().is_empty());
     let title = if form.worktree {
         tr!("New Worktree")
     } else {
@@ -72,8 +73,8 @@ pub(crate) fn render(
             view = view.child(branch_picker(form, true, model, cx));
         }
     }
-    if form.worktree {
-        view = view.child(super::worktree_form::location(form, model, cx));
+    if let Some(directory) = directory {
+        view = view.child(super::worktree_form::location(form, directory, model, cx));
         view = view.child(super::worktree_form::hooks(form, model, cx));
     }
     let error = form
@@ -180,7 +181,7 @@ fn branch_picker(
         cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)),
     );
     let mut field = labeled(style, &label, control).relative();
-    if let Some(chooser) = &form.chooser {
+    if let Some((chooser, _)) = &form.chooser {
         field = field.child(
             deferred(
                 anchored()

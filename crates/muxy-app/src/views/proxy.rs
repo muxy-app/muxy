@@ -8,7 +8,7 @@ use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::form::{NextControl, PreviousControl, labeled, labeled_toggle, message};
+use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
 use muxy_ui::popover;
@@ -152,23 +152,17 @@ fn render(
     let width = m
         .scaled(380.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
-    popover::surface(theme, m)
+    let surface = popover::surface(theme, m)
         .id("proxy-popover")
         .role(Role::Dialog)
         .accessibility_id("proxy-popover")
         .aria_label(tr!("Proxy"))
         .debug_selector(|| "proxy-popover".into())
-        .key_context("Menu Form")
-        .track_focus(&model.overlay_focus)
+        .key_context("Menu Form");
+    form::track_focus(surface, model, cx)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),
         )
-        .on_action(cx.listener(|model, _: &NextControl, window, cx| {
-            muxy_ui::form::advance_focus_within(&model.overlay_focus, false, window, cx);
-        }))
-        .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
-            muxy_ui::form::advance_focus_within(&model.overlay_focus, true, window, cx);
-        }))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .w(width)
         .max_h((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
@@ -381,7 +375,20 @@ impl AppModel {
                 .with_text(current.bypass)
         });
         let subscriptions = [&host, &port, &username, &password, &bypass]
-            .map(|input| form::bind(input, Self::submit_proxy_form, Self::proxy_form_changed, cx))
+            .map(|input| {
+                form::bind(
+                    input,
+                    Self::submit_proxy_form,
+                    |model, _, cx| {
+                        if let Some(Overlay::Proxy(form)) = &mut model.overlay
+                            && form.error.take().is_some()
+                        {
+                            cx.notify();
+                        }
+                    },
+                    cx,
+                )
+            })
             .into();
         self.focus_owner.request(&host.focus_handle(cx));
         self.open_overlay(
@@ -400,13 +407,6 @@ impl AppModel {
         );
         self.overlay_focus.focus(window, cx);
         cx.notify();
-    }
-
-    fn proxy_form_changed(&mut self, _: &Entity<TextInput>, cx: &mut Context<Self>) {
-        if let Some(Overlay::Proxy(form)) = &mut self.overlay {
-            form.error = None;
-            cx.notify();
-        }
     }
 
     fn set_proxy_form_kind(&mut self, kind: ProxyKind, cx: &mut Context<Self>) {
