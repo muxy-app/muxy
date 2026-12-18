@@ -1406,12 +1406,13 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
             div()
                 .flex()
                 .gap(m.spacing4())
-                .child(labeled(style,&tr!("User"), text("server-user", &form.user)).flex_1())
+                .child(labeled(style, &tr!("User"), text("server-user", &form.user)).flex_1())
                 .child(
-                    labeled(style,&tr!("Port"), text("server-port", &form.port)).w(m.scaled(96.0)),
+                    labeled(style, &tr!("Port"), text("server-port", &form.port)).w(m.scaled(96.0)),
                 ),
         )
-        .child(labeled(style,
+        .child(labeled(
+            style,
             &if form.automatic_identity {
                 tr!("Identity file (automatic)")
             } else {
@@ -1432,7 +1433,8 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
                     controls::Button::secondary(&tr!("Browse…")),
                     cx.listener(|model, _, _, cx| model.choose_server_identity(cx)),
                 ))
-                .into_any_element()))
+                .into_any_element(),
+        ))
         .when(form.automatic_identity, |fields| {
             fields.child(
                 div()
@@ -1447,16 +1449,18 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
             )
         })
         .child(labeled_toggle(
-                    style,
-                    "server-password-login",
-                    &tr!("Log in with a password"),
-                    form.password_login,
-                    cx.listener(|model, _, _, cx| model.toggle_password_login(cx)),
-                ))
+            style,
+            "server-password-login",
+            &tr!("Log in with a password"),
+            form.password_login,
+            cx.listener(|model, _, _, cx| model.toggle_password_login(cx)),
+        ))
         .when(form.password_login, |view| {
-            view.child(labeled(style,
+            view.child(labeled(
+                style,
                 &tr!("Password"),
-                text("server-password", &form.password)))
+                text("server-password", &form.password),
+            ))
         })
 }
 

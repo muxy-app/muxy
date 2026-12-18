@@ -268,7 +268,9 @@ fn notes(form: &ProxyForm, model: &AppModel) -> Vec<AnyElement> {
     let theme = &model.theme;
     let style = Style { theme, metrics: &m };
     let mut notes = vec![
-        div().text_size(m.font_footnote()).text_color(theme.fg_muted)
+        div()
+            .text_size(m.font_footnote())
+            .text_color(theme.fg_muted)
             .child(accessibility::label(
                 "proxy-scope",
                 if form.global {
