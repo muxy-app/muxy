@@ -601,11 +601,17 @@ pub const ALL: &[Shortcut] = &[
         id: "increase_font_size",
         keys: platform_keys!(&["cmd-+", "cmd-=", "cmd-shift-="], &["ctrl-+", "ctrl-="]),
         contexts: &[Some("WorkspaceTabs"), Some("QuickTerminal")],
-        key_contexts: &[
-            &[Some("WorkspaceTabs"), Some("QuickTerminal")],
-            &[Some("WorkspaceTabs"), Some("QuickTerminal")],
-            &[Some("WorkspaceTabs"), Some("QuickTerminal")],
-        ],
+        key_contexts: platform_keys!(
+            &[
+                &[Some("WorkspaceTabs"), Some("QuickTerminal")],
+                &[Some("WorkspaceTabs"), Some("QuickTerminal")],
+                &[Some("WorkspaceTabs"), Some("QuickTerminal")],
+            ],
+            &[
+                &[Some("WorkspaceTabs"), Some("QuickTerminal")],
+                &[Some("WorkspaceTabs"), Some("QuickTerminal")],
+            ]
+        ),
     },
     Shortcut {
         id: "decrease_font_size",
@@ -1465,7 +1471,10 @@ pub const ALL: &[Shortcut] = &[
         id: "browser.zoom_in",
         keys: platform_keys!(&["cmd-=", "cmd-+", "cmd-shift-="], &["ctrl-=", "ctrl-+"]),
         contexts: &[Some("Browser")],
-        key_contexts: &[&[Some("Browser")], &[Some("Browser")], &[Some("Browser")]],
+        key_contexts: platform_keys!(
+            &[&[Some("Browser")], &[Some("Browser")], &[Some("Browser")]],
+            &[&[Some("Browser")], &[Some("Browser")]]
+        ),
     },
     Shortcut {
         id: "browser.zoom_out",

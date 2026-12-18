@@ -879,6 +879,7 @@ mod tests {
 
     use crate::model::tests::{accessibility_id, accessibility_tree, launch, stub_boot};
     use gpui::{TestAppContext, VisualTestContext};
+    use muxy_core::capability::Feature;
 
     fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
         let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
@@ -924,7 +925,15 @@ mod tests {
         cx.simulate_accessibility_activation();
         cx.simulate_resize(gpui::size(px(1600.0), px(20000.0)));
         for category in Category::ALL {
-            if fields::sections(category).is_empty() {
+            let feature = match category {
+                Category::QuickTerminal => Some(Feature::QuickTerminal),
+                Category::Browser => Some(Feature::BrowserPanes),
+                _ => None,
+            };
+            let unavailable = view.read_with(cx, |view, _| {
+                feature.is_some_and(|feature| view.snapshot.capabilities.reason(feature).is_some())
+            });
+            if fields::sections(category).is_empty() || unavailable {
                 continue;
             }
             view.update(cx, |view, cx| view.show_page(category, cx));
