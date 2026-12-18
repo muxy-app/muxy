@@ -186,7 +186,8 @@ fn a_choice_that_cannot_be_saved_still_opens_and_says_so(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext) {
+async fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
     let mut state = AppState::bootstrap().expect("state");
     let project = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
@@ -217,13 +218,7 @@ fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext
         model.project_apps.open = Arc::new(|_, _| Err(io::Error::other("not installed")));
         model.open_project_in_default(cx);
     });
-    cx.run_until_parked();
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while view.read_with(cx, |model, _| model.error.is_none()) {
-        assert!(std::time::Instant::now() < deadline, "the launch failed");
-        cx.run_until_parked();
-        std::thread::yield_now();
-    }
+    cx.condition(&view, |model, _| model.error.is_some()).await;
     view.read_with(cx, |model, _| {
         let ids: Vec<_> = model
             .project_apps
