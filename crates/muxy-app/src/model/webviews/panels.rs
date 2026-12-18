@@ -1282,7 +1282,7 @@ pub(super) fn panel_id(owner: &str, kind: &str, instance: Option<&str>) -> Panel
 
 #[cfg(test)]
 mod tests {
-    use super::{AppModel, PanelScope, panel_id};
+    use super::{PanelScope, panel_id};
 
     #[gpui::test]
     fn detached_panels_cannot_expand_project_scope_when_there_is_no_project(
@@ -1290,7 +1290,7 @@ mod tests {
     ) {
         let (boot, _work) =
             crate::model::tests::stub_boot(muxy_app_core::AppState::bootstrap().expect("state"));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = crate::model::tests::launch(boot, cx);
         view.update_in(cx, |model, window, cx| {
             model.register_demo_panels();
             let args = serde_json::json!({"panelID":"right", "options":{"mode":"detached", "scope":"project"}});
