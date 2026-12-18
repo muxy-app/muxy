@@ -437,11 +437,7 @@ fn ai_action_chip(
                             }))
                     })
                     .child(if running {
-                        super::tab_activity::spinner(
-                            format!("{id}-progress"),
-                            m.icon_xs(),
-                            model,
-                        )
+                        super::tab_activity::spinner(format!("{id}-progress"), m.icon_xs(), model)
                     } else {
                         let icon = match action {
                             AiAction::Commit => Icon::Commit,
@@ -599,11 +595,7 @@ fn pull_request_chip(
             .absolute()
             .size_full(),
         )
-        .child(IconGlyph::new(
-            Icon::Branch,
-            model.metrics.icon_xs(),
-            color,
-        ))
+        .child(IconGlyph::new(Icon::Branch, model.metrics.icon_xs(), color))
         .child(
             div()
                 .text_size(model.metrics.font_footnote())
