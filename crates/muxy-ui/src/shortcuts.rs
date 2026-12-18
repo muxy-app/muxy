@@ -96,20 +96,34 @@ fn built_in_shortcuts_load(cx: &mut gpui::TestAppContext) {
     use muxy_core::shortcuts::{ALL, Defaults};
 
     cx.update(|cx| {
-        let mut registry = Registry::new(&Defaults, cx);
         for shortcut in ALL {
+            assert_eq!(
+                shortcut.keys.len(),
+                shortcut.key_contexts.len(),
+                "{}",
+                shortcut.id
+            );
+            let mut registry = Registry::new(&Defaults, cx);
             for &context in shortcut.contexts {
                 for key in Defaults.keys(shortcut.id, context) {
-                    let before = registry.bindings.len();
                     registry.register_dynamic(&key, gpui::NoAction, context);
-                    assert_eq!(
-                        registry.bindings.len(),
-                        before + 1,
-                        "{} {key} {context:?}",
-                        shortcut.id
-                    );
                 }
             }
+            let mut loaded = registry.into_bindings();
+            for (&key, &contexts) in shortcut.keys.iter().zip(shortcut.key_contexts) {
+                assert!(!contexts.is_empty(), "{} {key}", shortcut.id);
+                for &context in contexts {
+                    let expected = KeyBinding::new(key, gpui::NoAction, context);
+                    let Some(index) = loaded.iter().position(|actual| {
+                        actual.keystrokes() == expected.keystrokes()
+                            && actual.predicate() == expected.predicate()
+                    }) else {
+                        panic!("missing binding for {} {key} {context:?}", shortcut.id);
+                    };
+                    loaded.swap_remove(index);
+                }
+            }
+            assert!(loaded.is_empty(), "{}", shortcut.id);
         }
     });
 }
