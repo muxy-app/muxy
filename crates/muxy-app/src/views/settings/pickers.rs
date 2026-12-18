@@ -1,7 +1,7 @@
 use gpui::{Context, InteractiveElement, IntoElement, ParentElement, div};
 use muxy_desktop_core::repository_actions::Action as AiAction;
+use muxy_ui::controls;
 pub(crate) use muxy_ui::popover::PopoverAnchor as PickerAnchor;
-use muxy_ui::{controls, tr};
 
 use super::{SettingsEvent, SettingsView};
 
@@ -87,17 +87,11 @@ impl SettingsView {
     pub(super) fn picker(
         &self,
         kind: PickerKind,
+        name: &str,
         value: &str,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let anchor = self.picker_anchors[&kind].clone();
-        let name = match kind {
-            PickerKind::Font(FontSlot::Codepoint) => tr!("Font"),
-            PickerKind::Terminal(id) if id.starts_with("adjust-") => {
-                tr!("%@ unit", &super::control_name(id))
-            }
-            _ => super::control_name(kind.id()),
-        };
         let width = if matches!(kind, PickerKind::Terminal(id) if id.starts_with("adjust-")) {
             100.0
         } else {
@@ -106,7 +100,7 @@ impl SettingsView {
         muxy_ui::field::picker(
             self.style(),
             kind.id(),
-            &name,
+            name,
             value,
             (!self.compact).then_some(width),
             anchor.clone(),

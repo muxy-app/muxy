@@ -85,13 +85,19 @@ pub(super) struct Drag {
 }
 
 impl SettingsView {
-    pub(super) fn slider(&self, spec: Slider, value: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn slider(
+        &self,
+        spec: Slider,
+        name: &str,
+        value: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let value = self.dragged(spec.id).unwrap_or(value);
         let label = div()
             .flex_none()
             .w(self.layout_metrics.scaled(VALUE_WIDTH))
             .child(spec.label(value));
-        let control = self.slider_with(spec, value, label.into_any_element(), cx);
+        let control = self.slider_with(spec, name, value, label.into_any_element(), cx);
         if spec.commit == Commit::Terminal {
             div()
                 .debug_selector(move || format!("terminal-slider-{}", spec.id))
@@ -105,17 +111,19 @@ impl SettingsView {
     pub(super) fn slider_field(
         &self,
         spec: Slider,
+        name: &str,
         value: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let value = self.dragged(spec.id).unwrap_or(value);
-        let field = muxy_ui::field::number(self.style(), spec.id, &self.fields[spec.id]);
-        self.slider_with(spec, value, field, cx)
+        let field = controls::text_field(self.style(), spec.id, &self.fields[spec.id], Some(72.0));
+        self.slider_with(spec, name, value, field, cx)
     }
 
     fn slider_with(
         &self,
         spec: Slider,
+        name: &str,
         value: f32,
         beside: AnyElement,
         cx: &mut Context<Self>,
@@ -129,7 +137,7 @@ impl SettingsView {
         let control = controls::slider(
             self.style(),
             id,
-            &super::control_name(id),
+            name,
             value,
             (spec.min, spec.max),
             cx.listener(move |view, grab: &controls::Grab, _, cx| {

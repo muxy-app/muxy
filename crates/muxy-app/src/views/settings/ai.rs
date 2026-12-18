@@ -48,7 +48,7 @@ pub(super) fn provider_label(
 pub(super) fn prompt(
     view: &SettingsView,
     id: &'static str,
-    label: &'static str,
+    label: &str,
     default_prompt: &'static str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
@@ -58,7 +58,7 @@ pub(super) fn prompt(
         view.style(),
         &format!("{id}-restore"),
         controls::Button::secondary(&tr!("Restore Default"))
-            .named(&tr!("Restore Default %@", &muxy_ui::l10n::translate(label)))
+            .named(&tr!("Restore Default %@", label))
             .enabled(edited),
         cx.listener(move |_, _, _, cx| {
             cx.emit(SettingsEvent::Change(Change::Field(

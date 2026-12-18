@@ -58,10 +58,21 @@ pub(crate) struct SettingsTab {
     _subscriptions: Vec<Subscription>,
 }
 
-fn field_choices<L: Into<SharedString>>(
-    choices: impl Iterator<Item = (impl Into<SharedString>, L)>,
+fn extension_choices(
+    built_in: SharedString,
+    extensions: &[(String, String)],
+) -> impl Iterator<Item = (String, SharedString)> {
+    std::iter::once((String::new(), built_in)).chain(
+        extensions
+            .iter()
+            .map(|(id, label)| (id.clone(), label.clone().into())),
+    )
+}
+
+fn field_choices<F: Into<SharedString>>(
+    choices: impl Iterator<Item = (impl Into<SharedString>, impl Into<SharedString>)>,
     current: &str,
-    unavailable_label: impl FnOnce() -> L,
+    unavailable_label: impl FnOnce() -> F,
 ) -> Vec<PickerRow> {
     let mut rows: Vec<_> = choices
         .map(|(id, label)| {
@@ -349,9 +360,9 @@ impl SettingsTab {
         let view = self.view.read(cx);
         let (selected, choices) = super::fields::choices(view, id);
         let rows = choices
-            .into_iter()
-            .map(|(id, label)| {
-                let mut row = PickerRow::new(id, label);
+            .iter()
+            .map(|&(id, label)| {
+                let mut row = PickerRow::new(id, translate(label));
                 row.current = id == selected;
                 row
             })
@@ -377,8 +388,7 @@ impl SettingsTab {
     ) {
         let view = self.view.read(cx);
         let current = &view.snapshot.settings.appearance.extension_sidebar;
-        let sidebars = std::iter::once((String::new(), tr!("Built-in").to_string()))
-            .chain(view.snapshot.sidebars.iter().cloned());
+        let sidebars = extension_choices(tr!("Built-in"), &view.snapshot.sidebars);
         let rows = field_choices(sidebars, current, || {
             super::appearance::sidebar_label(&view.snapshot, current)
         });
@@ -449,8 +459,7 @@ impl SettingsTab {
     ) {
         let view = self.view.read(cx);
         let current = &view.snapshot.settings.appearance.language;
-        let languages = std::iter::once((String::new(), tr!("English").to_string()))
-            .chain(view.snapshot.languages.iter().cloned());
+        let languages = extension_choices(tr!("English"), &view.snapshot.languages);
         let rows = field_choices(languages, current, || {
             super::appearance::language_label(&view.snapshot, current)
         });

@@ -1,4 +1,4 @@
-use super::fields::choices;
+use super::fields::Choices;
 use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::terminal_lists::{self, BINDING_ACTION};
@@ -9,6 +9,7 @@ use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, 
 use muxy_app_core::settings::{CellHeight, PaneSettings, TerminalColor, TerminalSettings};
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
+use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::tr;
 
 const PERCENT_RANGE: (f32, f32) = (-50.0, 200.0);
@@ -102,6 +103,7 @@ pub(super) fn change_button(
 pub(super) fn color_control(
     pane: &SettingsView,
     id: &'static str,
+    label: &str,
     color: Option<TerminalColor>,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
@@ -113,7 +115,7 @@ pub(super) fn color_control(
             pane,
             &format!("{id}-theme"),
             &tr!("Use Theme"),
-            &tr!("Use Theme for %@", &super::control_name(id)),
+            &tr!("Use Theme for %@", label),
             color.is_some(),
             Change::Terminal(id, String::new()),
             cx,
@@ -163,6 +165,7 @@ pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>
 pub(super) fn style_font(
     pane: &SettingsView,
     slot: FontSlot,
+    label: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let font = &pane.snapshot.terminal.font;
@@ -177,6 +180,7 @@ pub(super) fn style_font(
         .gap(pane.layout_metrics.spacing4())
         .child(pane.picker(
             PickerKind::Font(slot),
+            label,
             current.map_or(default.as_ref(), String::as_str),
             cx,
         ))
@@ -185,7 +189,7 @@ pub(super) fn style_font(
                 pane,
                 &format!("{}-default", slot.id()),
                 &tr!("Use Default"),
-                &tr!("Use Default for %@", &super::control_name(slot.id())),
+                &tr!("Use Default for %@", label),
                 true,
                 Change::Terminal(slot.id(), String::new()),
                 cx,
@@ -216,22 +220,21 @@ pub(super) fn choice_change(pane: &SettingsView, id: &'static str, value: &str) 
     Change::Terminal(id, value.to_owned())
 }
 
-pub(super) fn picker(
-    pane: &SettingsView,
-    id: &'static str,
-    cx: &mut Context<SettingsView>,
-) -> AnyElement {
-    let (selected, choices) = choices(pane, id);
-    let label = choices
-        .iter()
-        .find(|(id, _)| *id == selected)
-        .map_or("", |(_, label)| label.as_str());
-    pane.picker(PickerKind::Terminal(id), label, cx)
+const PIXELS: (&str, &str) = ("pixels", tr_key!("Pixels"));
+const PERCENT: (&str, &str) = ("percent", tr_key!("Percent"));
+pub(super) const UNITS: Choices = &[PIXELS, PERCENT];
+
+pub(super) fn unit(adjustment: CellHeight) -> (&'static str, &'static str) {
+    match adjustment {
+        CellHeight::Percent(_) => PERCENT,
+        CellHeight::Natural | CellHeight::Pixels(_) => PIXELS,
+    }
 }
 
 pub(super) fn adjustment_slider(
     pane: &SettingsView,
     id: &'static str,
+    label: &str,
     adjustment: CellHeight,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
@@ -250,10 +253,16 @@ pub(super) fn adjustment_slider(
         .gap(pane.layout_metrics.spacing4())
         .child(pane.slider(
             Slider::new(id, range, 1.0, suffix, Commit::Terminal),
+            label,
             value,
             cx,
         ))
-        .child(picker(pane, id, cx))
+        .child(pane.picker(
+            PickerKind::Terminal(id),
+            &tr!("%@ unit", label),
+            &translate(unit(adjustment).1),
+            cx,
+        ))
         .into_any_element()
 }
 
@@ -282,6 +291,7 @@ pub(super) fn padding(
                 .child(div().w(pane.layout_metrics.scaled(60.0)).child(label))
                 .child(pane.slider(
                     Slider::new(id, (0.0, 64.0), 1.0, "", Commit::Terminal),
+                    &super::control_name(id),
                     value,
                     cx,
                 ))

@@ -1,32 +1,9 @@
 use crate::controls::{self, Style};
 use crate::popover::PopoverAnchor;
-use crate::text_input::TextInput;
 use gpui::{
-    AnyElement, App, ClickEvent, Entity, InteractiveElement, IntoElement, ParentElement, Styled,
-    Window, div, px,
+    AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, Styled, Window,
+    div, px,
 };
-
-pub fn text(
-    style: Style,
-    id: &'static str,
-    input: &Entity<TextInput>,
-    width: Option<f32>,
-) -> AnyElement {
-    div()
-        .flex()
-        .min_w(px(0.0))
-        .debug_selector(move || format!("settings-field-{id}"))
-        .child(controls::text_field(style, id, input, width))
-        .into_any_element()
-}
-
-pub fn number(style: Style, id: &'static str, input: &Entity<TextInput>) -> AnyElement {
-    div()
-        .flex_none()
-        .debug_selector(move || format!("settings-field-{id}"))
-        .child(controls::text_field(style, id, input, Some(72.0)))
-        .into_any_element()
-}
 
 pub fn picker(
     style: Style,

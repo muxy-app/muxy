@@ -3,7 +3,7 @@ use muxy_ui::controls;
 use muxy_ui::task::then;
 use muxy_ui::tr;
 
-use super::{Category, SettingsEvent, SettingsView, catalog::Setting, fields, tab::SettingsTab};
+use super::{Category, SettingsEvent, SettingsView, fields, tab::SettingsTab};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
@@ -41,11 +41,10 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
 
 pub(super) fn actions(
     view: &SettingsView,
-    setting: &Setting,
+    id: &'static str,
+    row: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    let id = setting.id;
-    let row = muxy_ui::l10n::translate(setting.label);
     let actions: &[_] = match id {
         "backup-export" => &[(tr!("Export…"), Action::Export)],
         "backup-restore" => &[(tr!("Choose file…"), Action::Choose)],
@@ -66,7 +65,7 @@ pub(super) fn actions(
                 view.style(),
                 &selector,
                 controls::Button::secondary(label)
-                    .named(&tr!("%@: %@", &row, label))
+                    .named(&tr!("%@: %@", row, label))
                     .enabled(!view.backup_busy),
                 cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Backup(action))),
             )
@@ -93,7 +92,8 @@ pub(super) fn actions(
 
 pub(super) fn files(
     view: &SettingsView,
-    _: &Setting,
+    _: &'static str,
+    _: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());

@@ -87,6 +87,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let Some(editor) = &pane.file_rule_editor else {
         return div().into_any_element();
     };
+    let label = tr!("Open with");
     v_flex()
         .child(form::row(
             pane.layout_style(),
@@ -97,10 +98,11 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
         ))
         .child(form::row(
             pane.layout_style(),
-            &tr!("Open with"),
+            &label,
             None,
             pane.picker(
                 PickerKind::FileOpener,
+                &label,
                 &opener_label(&pane.snapshot, &editor.rule.opener),
                 cx,
             ),

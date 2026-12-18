@@ -31,12 +31,12 @@ pub(super) fn sidebar(snapshot: &Snapshot) -> (SharedString, Option<SharedString
     } else {
         None
     };
-    (sidebar_label(snapshot, selected).into(), note)
+    (sidebar_label(snapshot, selected), note)
 }
 
-pub(super) fn sidebar_label(snapshot: &Snapshot, selected: &str) -> String {
+pub(super) fn sidebar_label(snapshot: &Snapshot, selected: &str) -> SharedString {
     if selected.is_empty() {
-        return tr!("Built-in").to_string();
+        return tr!("Built-in");
     }
     snapshot
         .sidebars
@@ -45,12 +45,12 @@ pub(super) fn sidebar_label(snapshot: &Snapshot, selected: &str) -> String {
         .map_or_else(
             || {
                 if snapshot.extensions_loaded {
-                    tr!("%@ (unavailable)", selected).to_string()
+                    tr!("%@ (unavailable)", selected)
                 } else {
-                    selected.to_owned()
+                    selected.to_owned().into()
                 }
             },
-            |(_, label)| label.clone(),
+            |(_, label)| label.clone().into(),
         )
 }
 
@@ -61,12 +61,12 @@ pub(super) fn language(snapshot: &Snapshot) -> (SharedString, Option<SharedStrin
     let note = unavailable.then(|| {
         tr!("The selected language extension is unavailable, so Muxy is temporarily using English.")
     });
-    (language_label(snapshot, selected).into(), note)
+    (language_label(snapshot, selected), note)
 }
 
-pub(super) fn language_label(snapshot: &Snapshot, selected: &str) -> String {
+pub(super) fn language_label(snapshot: &Snapshot, selected: &str) -> SharedString {
     if selected.is_empty() {
-        return tr!("English").to_string();
+        return tr!("English");
     }
     snapshot
         .languages
@@ -74,9 +74,9 @@ pub(super) fn language_label(snapshot: &Snapshot, selected: &str) -> String {
         .find(|(id, _)| id == selected)
         .map_or_else(
             || match localization::parse_selection(selected) {
-                Some((extension, id)) => tr!("%@ (%@, unavailable)", extension, id).to_string(),
-                None => tr!("Unavailable language").to_string(),
+                Some((extension, id)) => tr!("%@ (%@, unavailable)", extension, id),
+                None => tr!("Unavailable language"),
             },
-            |(_, label)| label.clone(),
+            |(_, label)| label.clone().into(),
         )
 }

@@ -20,9 +20,9 @@ use muxy_ui::controls::{self, Choice};
 use muxy_ui::l10n::{tr_key, translate};
 
 type Key = &'static str;
-type Choices = &'static [(Key, Key)];
+pub(super) type Choices = &'static [(Key, Key)];
 type ListRenderer =
-    fn(&SettingsView, &mut Context<SettingsView>) -> (AnyElement, Option<AnyElement>);
+    fn(&SettingsView, &str, &mut Context<SettingsView>) -> (AnyElement, Option<AnyElement>);
 
 enum Control {
     Toggle(fn(&Snapshot) -> bool, fn(bool) -> Change),
@@ -44,7 +44,7 @@ enum Control {
     StyleFont(FontSlot),
     List(ListRenderer),
     Stacked(fn(&SettingsView, &mut Context<SettingsView>) -> AnyElement),
-    Custom(fn(&SettingsView, &Setting, &mut Context<SettingsView>) -> AnyElement),
+    Custom(fn(&SettingsView, Key, &str, &mut Context<SettingsView>) -> AnyElement),
     FileRules,
     Registrations,
     DescribedPicker(
@@ -85,7 +85,7 @@ macro_rules! fields {
     (@visible) => { |_| true };
     (@visible $test:expr) => { $test };
     ($($category:ident { $($section:expr => {
-        $($id:literal, $label:expr, $description:expr => $control:expr $(, if $visible:expr)?;)+
+        $($id:expr, $label:expr, $description:expr => $control:expr $(, if $visible:expr)?;)+
     })+ })+) => {
         pub(super) fn sections(category: Category) -> &'static [Key] {
             match category {
@@ -180,25 +180,25 @@ fields! {
                 tr_key!("AI CLI that rewrites the Rich Input draft. Auto uses the first installed CLI.")
                 => DescribedPicker(PickerKind::PromptProvider,
                     |s| ai::provider_label(s, crate::prompt::PROMPT_PROVIDER));
-            "prompt-model", tr_key!("Prompt model"),
+            crate::prompt::PROMPT_MODEL, tr_key!("Prompt model"),
                 tr_key!("Model id for that CLI. Leave empty to use its default. Xal has no confirmed model flag: clear this to use its default.")
                 => Text(|s| s.settings.ai.prompts.get(crate::prompt::PROMPT_MODEL).cloned().unwrap_or_default());
-            "prompt-instructions", tr_key!("Prompt instructions"),
+            crate::prompt::PROMPT_INSTRUCTIONS, tr_key!("Prompt instructions"),
                 tr_key!("Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets.")
                 => Prompt(None);
         }
     }
     Composer {
         tr_key!("Behavior") => {
-            "composer-clear-after", tr_key!("Clear after sending"),
+            ComposerToggle::ClearAfter.id(), tr_key!("Clear after sending"),
                 tr_key!("Clear the draft only after every terminal confirms delivery.")
                 => Toggle(|s| s.settings.composer.clear_after_sending,
                     |v| Change::Composer(ComposerToggle::ClearAfter, v));
-            "composer-clear-close", tr_key!("Clear on close"),
+            ComposerToggle::ClearClose.id(), tr_key!("Clear on close"),
                 tr_key!("Discard the draft when closing Composer or switching projects.")
                 => Toggle(|s| s.settings.composer.clear_on_close,
                     |v| Change::Composer(ComposerToggle::ClearClose, v));
-            "composer-images", tr_key!("Image submission"),
+            ComposerToggle::Images.id(), tr_key!("Image submission"),
                 tr_key!("Paste image contents into compatible terminal apps or insert the saved image path.")
                 => Custom(composer::images);
         }
@@ -276,7 +276,7 @@ fields! {
                     Change::ResumePrograms), if server::supports_resume;
             "resume-allowlist", tr_key!("Programs to resume"),
                 tr_key!("Program names that may resume, separated by commas. Others start a plain shell.")
-                => Custom(|pane, setting, _| pane.field_with_width(setting.id, 520.0)),
+                => Custom(|pane, id, _, _| pane.field_with_width(id, 520.0)),
                     if |s| server::supports_resume(s) && s.server.as_ref().is_some_and(|doc| doc.resume_allowlist.is_some());
         }
     }
@@ -326,7 +326,7 @@ fields! {
                 => DescribedPicker(PickerKind::AppLanguage, appearance::language);
             "more-languages", tr_key!("More languages"),
                 tr_key!("Find and install language packs in Extensions.")
-                => Custom(|pane, _, cx| appearance::browse_languages(pane, cx));
+                => Custom(|pane, _, _, cx| appearance::browse_languages(pane, cx));
         }
         tr_key!("Themes") => {
             "light-theme", tr_key!("Light theme"),
@@ -382,15 +382,15 @@ fields! {
             "sidebar-footer", tr_key!("Show sidebar footer"),
                 tr_key!("Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.")
                 => Toggle(|s| s.settings.appearance.sidebar_footer_visible, Change::SidebarFooter);
-            "auto-expand-worktrees", tr_key!("Expand worktrees when switching projects"),
+            WorktreeToggle::AutoExpand.id(), tr_key!("Expand worktrees when switching projects"),
                 tr_key!("Reveal worktrees when selecting a project.")
                 => Toggle(|s| s.settings.appearance.auto_expand_worktrees,
                     |v| Change::Worktrees(WorktreeToggle::AutoExpand, v));
-            "worktree-unread", tr_key!("Show unread worktree indicators"),
+            WorktreeToggle::Unread.id(), tr_key!("Show unread worktree indicators"),
                 tr_key!("Show unread completion counts beside worktrees.")
                 => Toggle(|s| s.settings.appearance.worktree_show_unread,
                     |v| Change::Worktrees(WorktreeToggle::Unread, v));
-            "worktree-recent-order", tr_key!("Order the worktree switcher by recent use"),
+            WorktreeToggle::RecentOrder.id(), tr_key!("Order the worktree switcher by recent use"),
                 tr_key!("List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.")
                 => Toggle(|s| s.settings.appearance.worktree_recent_order,
                     |v| Change::Worktrees(WorktreeToggle::RecentOrder, v));
@@ -414,17 +414,17 @@ fields! {
                 => segments!(|s| s.settings.appearance.agents_panel_density, AgentsPanelDensity,
                     Normal => ("normal", tr_key!("Normal")),
                     Compact => ("compact", tr_key!("Compact")); None);
-            "agents-panel-grouped", tr_key!("Group by project"),
+            AgentsPanelToggle::Grouped.id(), tr_key!("Group by project"),
                 tr_key!("List agents under a heading naming their project.")
                 => Toggle(|s| s.settings.appearance.agents_panel_grouped,
                     |v| Change::AgentsPanelOption(AgentsPanelToggle::Grouped, v)),
                 if |s| s.settings.appearance.agents_panel_grouping == AgentsPanelGrouping::Agents;
-            "agents-panel-project-colors", tr_key!("Show project colors"),
+            AgentsPanelToggle::ProjectColors.id(), tr_key!("Show project colors"),
                 tr_key!("Mark each agent with the color of the project it runs in.")
                 => Toggle(|s| s.settings.appearance.agents_panel_project_colors,
                     |v| Change::AgentsPanelOption(AgentsPanelToggle::ProjectColors, v)),
                 if |s| s.settings.appearance.agents_panel_colors_apply();
-            "agents-panel-idle-time", tr_key!("Show idle time"),
+            AgentsPanelToggle::IdleTime.id(), tr_key!("Show idle time"),
                 tr_key!("Show how long ago each completed or idle agent finished working.")
                 => Toggle(|s| s.settings.appearance.agents_panel_idle_time,
                     |v| Change::AgentsPanelOption(AgentsPanelToggle::IdleTime, v));
@@ -489,10 +489,10 @@ fields! {
                 => TerminalToggle(|s| s.terminal.options.background_opacity_cells);
             "window-padding-x", tr_key!("Horizontal padding (points)"),
                 tr_key!("Adjust the space to the left and right of terminal text.")
-                => Custom(|pane, _, cx| terminal::padding(pane, true, cx));
+                => Custom(|pane, _, _, cx| terminal::padding(pane, true, cx));
             "window-padding-y", tr_key!("Vertical padding (points)"),
                 tr_key!("Adjust the space above and below terminal text.")
-                => Custom(|pane, _, cx| terminal::padding(pane, false, cx));
+                => Custom(|pane, _, _, cx| terminal::padding(pane, false, cx));
             "window-padding-balance", tr_key!("Balance padding"),
                 tr_key!("Distribute unused cell space equally around the terminal grid.")
                 => TerminalToggle(|s| s.terminal.options.padding_balance);
@@ -629,7 +629,7 @@ fields! {
         tr_key!("Reset") => {
             "terminal-reset", tr_key!("Reset terminal settings"),
                 tr_key!("Return every setting on this page, including key bindings, to its default.")
-                => Custom(|pane, _, cx| terminal::reset(pane, cx));
+                => Custom(|pane, _, _, cx| terminal::reset(pane, cx));
         }
     }
 }
@@ -649,9 +649,13 @@ pub(super) fn inputs() -> impl Iterator<Item = (&'static Field, bool)> {
     })
 }
 
-pub(crate) fn prompt_action(id: &str) -> Option<Action> {
-    match control(id)? {
-        Prompt(action) => *action,
+pub(crate) fn prompt_setting(change: &Change) -> Option<(Key, Key)> {
+    let Change::Field(id, _) = *change else {
+        return None;
+    };
+    match *control(id)? {
+        Prompt(action) => Some((action.map_or(id, Action::key), default_prompt(action))),
+        Text(_) if id == crate::prompt::PROMPT_MODEL => Some((id, "")),
         _ => None,
     }
 }
@@ -684,27 +688,13 @@ fn control(id: &str) -> Option<&'static Control> {
         .map(|field| &field.control)
 }
 
-pub(super) fn choices(pane: &SettingsView, id: &str) -> (String, Vec<(Key, String)>) {
+pub(super) fn choices(pane: &SettingsView, id: &str) -> (String, Choices) {
     let terminal = &pane.snapshot.terminal;
-    let (selected, items) = match control(id) {
+    match control(id) {
         Some(TerminalChoice(read, items)) => (read(terminal), *items),
-        Some(Adjustment(read)) => {
-            let percent = matches!(read(terminal), CellHeight::Percent(_));
-            let units: Choices = &[
-                ("pixels", tr_key!("Pixels")),
-                ("percent", tr_key!("Percent")),
-            ];
-            (if percent { "percent" } else { "pixels" }.into(), units)
-        }
-        _ => return terminal_lists::action_choices(pane),
-    };
-    (
-        selected,
-        items
-            .iter()
-            .map(|&(id, label)| (id, translate(label).to_string()))
-            .collect(),
-    )
+        Some(Adjustment(read)) => (terminal::unit(read(terminal)).0.into(), terminal::UNITS),
+        _ => terminal_lists::action_choices(pane),
+    }
 }
 
 pub(super) struct MatchedField {
@@ -757,51 +747,50 @@ impl Field {
 }
 
 impl MatchedField {
-    fn frame(
-        &self,
-        pane: &SettingsView,
-        description: Option<SharedString>,
-        body: impl FnOnce(&str, Option<&str>) -> gpui::Div,
-    ) -> AnyElement {
-        let description = description.unwrap_or_else(|| translate(self.setting.description));
+    fn frame(&self, pane: &SettingsView, body: gpui::Div) -> AnyElement {
         pane.framed_row(
             self.setting.id,
             self.starts_section.then_some(self.setting),
-            body(&translate(self.setting.label), Some(&description)),
+            body,
         )
     }
 
     pub(super) fn control_row(
         &self,
         pane: &SettingsView,
+        label: &str,
         description: Option<SharedString>,
-        control: impl FnOnce(&str) -> AnyElement,
+        control: AnyElement,
         stacked: bool,
     ) -> AnyElement {
-        self.frame(pane, description, |label, description| {
+        let description = description.unwrap_or_else(|| translate(self.setting.description));
+        self.frame(
+            pane,
             muxy_ui::form::row(
                 pane.layout_style(),
                 label,
-                description,
-                control(label),
+                Some(&description),
+                control,
                 stacked,
-            )
-        })
+            ),
+        )
     }
 
     pub(super) fn row(&self, pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-        let Setting { id, label, .. } = *self.setting;
+        let id = self.setting.id;
+        let label = &translate(self.setting.label);
         let snapshot = &pane.snapshot;
         let mut description = None;
-        let mut stacked = pane.compact;
+        let stacked = pane.compact || matches!(self.control, Prompt(_) | Stacked(_));
         let control = match *self.control {
             Toggle(read, write) => {
                 let value = read(snapshot);
-                pane.toggle(id, value, write(!value), cx)
+                pane.toggle(id, label, value, write(!value), cx)
             }
             TerminalToggle(read) => {
                 let value = read(snapshot);
-                pane.toggle(id, value, Change::Terminal(id, (!value).to_string()), cx)
+                let change = Change::Terminal(id, (!value).to_string());
+                pane.toggle(id, label, value, change, cx)
             }
             Segments {
                 name,
@@ -816,7 +805,7 @@ impl MatchedField {
                 controls::segmented(
                     pane.style(),
                     id,
-                    &translate(name.unwrap_or(label)),
+                    name.map(translate).as_deref().unwrap_or(label),
                     &choices,
                     selected(snapshot),
                     cx.listener(move |_, value: &SharedString, _, cx| {
@@ -826,61 +815,68 @@ impl MatchedField {
                     }),
                 )
             }
-            Picker(kind, read) => pane.picker(kind, read(snapshot), cx),
-            Prompt(action) => {
-                stacked = true;
-                ai::prompt(pane, id, label, default_prompt(action), cx)
-            }
+            Picker(kind, read) => pane.picker(kind, label, read(snapshot), cx),
+            Prompt(action) => ai::prompt(pane, id, label, default_prompt(action), cx),
             Text(_) => pane.field(id),
             Number(read, range, step) => pane.slider_field(
                 Slider::new(id, range, step, "", Commit::Field),
+                label,
                 read(snapshot),
                 cx,
             ),
             Scale(read, range, step, suffix, commit) => pane.slider(
                 Slider::new(id, range, step, suffix, commit),
+                label,
                 read(snapshot),
                 cx,
             ),
-            TerminalChoice(..) => terminal::picker(pane, id, cx),
-            Adjustment(read) => terminal::adjustment_slider(pane, id, read(&snapshot.terminal), cx),
-            Color(read) => terminal::color_control(pane, id, read(&snapshot.terminal), cx),
-            StyleFont(slot) => terminal::style_font(pane, slot, cx),
+            TerminalChoice(read, choices) => {
+                let selected = read(&snapshot.terminal);
+                let value = choices
+                    .iter()
+                    .find(|(key, _)| *key == selected)
+                    .map_or_else(SharedString::default, |(_, label)| translate(label));
+                pane.picker(PickerKind::Terminal(id), label, &value, cx)
+            }
+            Adjustment(read) => {
+                terminal::adjustment_slider(pane, id, label, read(&snapshot.terminal), cx)
+            }
+            Color(read) => terminal::color_control(pane, id, label, read(&snapshot.terminal), cx),
+            StyleFont(slot) => terminal::style_font(pane, slot, label, cx),
             List(list) => {
-                let (action, items) = list(pane, cx);
-                return self.frame(pane, None, |label, description| {
+                let (action, items) = list(pane, label, cx);
+                return self.frame(
+                    pane,
                     muxy_ui::form::list_row(
                         pane.layout_style(),
                         label,
-                        description,
+                        Some(&translate(self.setting.description)),
                         action,
                         items,
                         pane.compact,
-                    )
-                });
+                    ),
+                );
             }
-            Stacked(render) => {
-                stacked = true;
-                render(pane, cx)
-            }
-            Custom(render) => render(pane, self.setting, cx),
+            Stacked(render) => render(pane, cx),
+            Custom(render) => render(pane, id, label, cx),
             FileRules | Registrations => {
-                return self.frame(pane, None, |label, description| {
+                return self.frame(
+                    pane,
                     files::body(
                         pane,
                         label,
-                        description,
+                        Some(&translate(self.setting.description)),
                         matches!(self.control, FileRules),
                         cx,
-                    )
-                });
+                    ),
+                );
             }
             DescribedPicker(kind, read) => {
                 let (value, note) = read(snapshot);
                 description = note;
-                pane.picker(kind, &value, cx)
+                pane.picker(kind, label, &value, cx)
             }
         };
-        self.control_row(pane, description, |_| control, stacked)
+        self.control_row(pane, label, description, control, stacked)
     }
 }

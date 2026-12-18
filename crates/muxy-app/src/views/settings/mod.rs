@@ -20,7 +20,7 @@ pub(crate) mod tab;
 mod terminal;
 mod terminal_lists;
 
-pub(crate) use fields::prompt_action;
+pub(crate) use fields::prompt_setting;
 pub(crate) use fields::terminal_field;
 pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
@@ -723,7 +723,7 @@ impl SettingsView {
     }
 
     fn field_with_width(&self, id: &'static str, width: f32) -> AnyElement {
-        muxy_ui::field::text(
+        controls::text_field(
             self.style(),
             id,
             &self.fields[id],
@@ -734,6 +734,7 @@ impl SettingsView {
     fn toggle(
         &self,
         id: &'static str,
+        label: &str,
         value: bool,
         change: Change,
         cx: &mut Context<Self>,
@@ -741,7 +742,7 @@ impl SettingsView {
         controls::toggle(
             self.style(),
             id,
-            &control_name(id),
+            label,
             value,
             cx.listener(move |_, _, _, cx| {
                 cx.emit(SettingsEvent::Change(change.clone()));

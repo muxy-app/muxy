@@ -1,5 +1,5 @@
 use super::slider::{Commit, Slider};
-use super::{Category, SettingsEvent, SettingsView, catalog::Setting, fields};
+use super::{Category, SettingsEvent, SettingsView, fields};
 use crate::model::preferences::Change;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -53,20 +53,20 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 "quick-blur" => tr!("%lld%%", settings.blur),
                 _ => continue,
             };
+            let label = muxy_ui::l10n::translate(field.setting.label);
+            let button = controls::button(
+                view.style(),
+                id,
+                controls::Button::secondary(&value)
+                    .named(&tr!("%@: %@", &label, &value))
+                    .enabled(false),
+                |_, _, _| {},
+            );
             rows.push(field.control_row(
                 view,
+                &label,
                 None,
-                |label| {
-                    controls::button(
-                        view.style(),
-                        id,
-                        controls::Button::secondary(&value)
-                            .named(&tr!("%@: %@", label, &value))
-                            .enabled(false),
-                        |_, _, _| {},
-                    )
-                    .into_any_element()
-                },
+                button.into_any_element(),
                 view.compact,
             ));
             if rows.len() == 1 {
@@ -84,23 +84,25 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
 
 pub(super) fn toggle(
     view: &SettingsView,
-    setting: &Setting,
+    id: &'static str,
+    label: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let mut next = view.snapshot.settings.quick_terminal.clone();
-    let value = if setting.id == "quick-enabled" {
+    let value = if id == "quick-enabled" {
         &mut next.enabled
     } else {
         &mut next.pinned
     };
     let current = *value;
     *value = !current;
-    view.toggle(setting.id, current, Change::QuickTerminal(next), cx)
+    view.toggle(id, label, current, Change::QuickTerminal(next), cx)
 }
 
 pub(super) fn shortcut(
     view: &SettingsView,
-    _: &Setting,
+    _: &'static str,
+    _: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let settings = &view.snapshot.settings.quick_terminal;
@@ -169,7 +171,12 @@ pub(super) fn shortcut(
         .into_any_element()
 }
 
-pub(super) fn size(view: &SettingsView, _: &Setting, cx: &mut Context<SettingsView>) -> AnyElement {
+pub(super) fn size(
+    view: &SettingsView,
+    _: &'static str,
+    label: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
     let settings = &view.snapshot.settings.quick_terminal;
     let mut next = settings.clone();
     next.width = DEFAULT_WIDTH;
@@ -183,7 +190,11 @@ pub(super) fn size(view: &SettingsView, _: &Setting, cx: &mut Context<SettingsVi
         .children(sizes.into_iter().map(|(id, label, value, range)| {
             h_flex()
                 .gap(view.layout_metrics.scaled(8.0))
-                .child(div().w(view.layout_metrics.scaled(60.0)).child(label))
+                .child(
+                    div()
+                        .w(view.layout_metrics.scaled(60.0))
+                        .child(label.clone()),
+                )
                 .child(view.slider(
                     Slider::new(
                         id,
@@ -192,32 +203,32 @@ pub(super) fn size(view: &SettingsView, _: &Setting, cx: &mut Context<SettingsVi
                         "",
                         Commit::Quick,
                     ),
+                    &label,
                     f32::from(value),
                     cx,
                 ))
         }))
-        .child(
-            div().flex().child(controls::button(
-                view.style(),
-                "quick-size-reset",
-                controls::Button::secondary(&tr!("Reset"))
-                    .named(&tr!("Reset %@", &tr!("Terminal size"))),
-                cx.listener(move |_: &mut SettingsView, _, _, cx| {
-                    cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
-                }),
-            )),
-        )
+        .child(div().flex().child(controls::button(
+            view.style(),
+            "quick-size-reset",
+            controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", label)),
+            cx.listener(move |_: &mut SettingsView, _, _, cx| {
+                cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
+            }),
+        )))
         .into_any_element()
 }
 
 pub(super) fn blur(
     view: &SettingsView,
-    setting: &Setting,
+    id: &'static str,
+    label: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let mut next = view.snapshot.settings.quick_terminal.clone();
     let slider = view.slider(
-        Slider::new(setting.id, (0.0, 100.0), 1.0, "%", Commit::Quick),
+        Slider::new(id, (0.0, 100.0), 1.0, "%", Commit::Quick),
+        label,
         f32::from(next.blur),
         cx,
     );

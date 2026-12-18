@@ -10,7 +10,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
     let mut rows = Vec::new();
     for field in fields::matching(view, Category::Composer) {
         rows.push(field.row(view, cx));
-        if field.setting.id == "composer-images"
+        if field.setting.id == ComposerToggle::Images.id()
             && let Some(reason) = view
                 .snapshot
                 .capabilities
@@ -30,14 +30,15 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
 
 pub(super) fn images(
     view: &SettingsView,
-    setting: &super::catalog::Setting,
+    id: &'static str,
+    label: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let settings = &view.snapshot.settings.composer;
     controls::segmented(
         view.style(),
-        setting.id,
-        &muxy_ui::l10n::translate(setting.label),
+        id,
+        label,
         &[
             Choice {
                 enabled: view

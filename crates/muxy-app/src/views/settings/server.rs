@@ -51,7 +51,8 @@ pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
 
 pub(super) fn server_controls(
     pane: &SettingsView,
-    _: &super::catalog::Setting,
+    _: &'static str,
+    _: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let enabled = !pane.snapshot.server_busy;
@@ -85,12 +86,13 @@ pub(super) fn server_controls(
 
 pub(super) fn background_activity(
     pane: &SettingsView,
-    setting: &super::catalog::Setting,
+    id: &'static str,
+    _: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     controls::button(
         pane.style(),
-        setting.id,
+        id,
         controls::Button::secondary(&translate(crate::views::confirm::OPEN_LOGIN_ITEMS)),
         cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenLoginItems)),
     )
