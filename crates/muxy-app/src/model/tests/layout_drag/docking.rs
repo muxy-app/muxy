@@ -27,7 +27,7 @@ fn outer_edge_gesture_makes_three_columns_instead_of_splitting_one_pane(cx: &mut
     let (mut boot, _requests) = stub_boot(state);
     boot.terminal.options.padding_x = [0.0; 2];
     boot.terminal.options.padding_y = [0.0; 2];
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1001.0), px(701.0)));
     cx.run_until_parked();
     let bounds = view.read_with(cx, |model, _| {
@@ -58,8 +58,7 @@ fn stale_plans_cancel_if_the_tree_or_window_geometry_changes(cx: &mut TestAppCon
     for resize in [false, true] {
         let (state, [tab, _], [a, _, c, _]) = state();
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-        cx.run_until_parked();
+        let (view, cx) = launch(boot, cx);
         let from = pane_bounds(&view, a, cx).center();
         let target = pane_bounds(&view, c, cx).center();
         press(cx, from, true);
@@ -94,7 +93,7 @@ fn dragging_a_panes_title_handle_moves_it_without_command_and_empty_header_only_
     let (mut boot, _requests) = stub_boot(state);
     boot.terminal.options.padding_x = [0.0; 2];
     boot.terminal.options.padding_y = [0.0; 2];
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1001.0), px(701.0)));
     cx.run_until_parked();
     let bounds = view.read_with(cx, |model, _| {
