@@ -1,12 +1,12 @@
 use super::*;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{launch, stub_boot};
 use gpui::TestAppContext;
 use muxy_app_core::AppState;
 
 #[gpui::test]
 fn newer_release_replaces_downloaded_update_and_preserves_schedule(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.updates.server = Some(muxy_protocol::ServerInfo::current());
