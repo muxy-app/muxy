@@ -120,7 +120,7 @@ pub fn row(
         .min_w(px(0.0))
         .flex()
         .flex_col()
-        .gap(metrics.scaled(5.0))
+        .gap(metrics.spacing2())
         .child(
             div()
                 .text_size(metrics.font_headline())
@@ -139,7 +139,7 @@ pub fn row(
     div()
         .flex()
         .min_w(px(0.0))
-        .py(metrics.scaled(22.0))
+        .py(metrics.spacing8())
         .gap(metrics.spacing9())
         .map(|row| {
             if stacked {
@@ -171,7 +171,7 @@ pub fn list_row(
                 .when(has_items, |header| header.pb(metrics.spacing6())),
         )
         .when_some(items, |list, items| {
-            list.child(div().min_w(px(0.0)).pb(metrics.scaled(22.0)).child(items))
+            list.child(div().min_w(px(0.0)).pb(metrics.spacing8()).child(items))
         })
 }
 

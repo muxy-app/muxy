@@ -39,6 +39,24 @@ impl Choice {
     }
 }
 
+fn choice_focus(
+    theme: &Theme,
+    selected: bool,
+) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement {
+    move |focus| {
+        focus
+            .bg(if selected {
+                theme.accent
+            } else {
+                theme.raised()
+            })
+            .border_color(theme.accent)
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.0), px(0.0), theme.fg).spread_radius(px(1.0)),
+            ])
+    }
+}
+
 pub fn toggle(
     style: Style,
     id: &str,
@@ -81,7 +99,7 @@ pub fn toggle(
         .border_color(if value { theme.accent } else { theme.border })
         .when(value, Styled::justify_end)
         .child(knob)
-        .focus(|focus| focus.border_color(theme.accent))
+        .focus(choice_focus(theme, value))
         .button_interaction(on_click)
 }
 
@@ -143,7 +161,7 @@ pub fn checkbox(
                     .bg(theme.accent_foreground),
             )
         })
-        .focus(|focus| focus.border_color(theme.accent))
+        .focus(choice_focus(theme, on))
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
         .button_interaction(on_click)
         .into_any_element()
@@ -459,13 +477,7 @@ pub fn segmented(
                 })
                 .when(choice.enabled, |element| {
                     element
-                        .focus(|focus| {
-                            focus.bg(if is_selected {
-                                theme.accent
-                            } else {
-                                theme.hover
-                            })
-                        })
+                        .focus(choice_focus(theme, is_selected))
                         .button_interaction(move |_, window, cx| handler(&value, window, cx))
                 })
                 .child(SharedString::from(choice.label.clone())),
@@ -589,6 +601,25 @@ pub fn slider(
         .into_any_element()
 }
 
+fn input_focus(style: Style, input: &Entity<TextInput>) -> impl IntoElement {
+    let input = input.clone();
+    let color = style.theme.accent;
+    let radius = style.metrics.radius_sm();
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, cx| {
+            if input.focus_handle(cx).is_focused(window) {
+                window.paint_quad(
+                    gpui::outline(bounds, color, gpui::BorderStyle::Solid)
+                        .corner_radii(radius - px(1.0)),
+                );
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 pub fn text_area(
     style: Style,
     id: &str,
@@ -614,6 +645,7 @@ pub fn text_area(
             None => element.flex_grow(1.),
         })
         .child(input.clone())
+        .child(input_focus(style, input))
         .into_any_element()
 }
 
@@ -657,6 +689,7 @@ pub fn text_field(
             }
         })
         .child(crate::text_input::growing_input(input))
+        .child(input_focus(style, input))
         .into_any_element()
 }
 
@@ -673,17 +706,18 @@ pub fn search_field(
         .items_center()
         .gap(metrics.spacing4())
         .h(metrics.control_large())
-        .px(metrics.scaled(9.0))
+        .px(metrics.spacing4())
         .bg(theme.bg)
         .border_1()
         .border_color(theme.border_solid())
-        .rounded(metrics.scaled(5.0))
+        .rounded(metrics.radius_sm())
         .child(IconGlyph::new(
             Icon::Search,
             metrics.icon_md(),
             theme.fg_muted,
         ))
         .child(crate::text_input::growing_input(input))
+        .child(input_focus(style, input))
 }
 
 #[cfg(test)]

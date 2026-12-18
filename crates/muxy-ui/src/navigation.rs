@@ -29,7 +29,7 @@ pub fn item(
         .gap(metrics.spacing6())
         .px(metrics.spacing5())
         .h(metrics.control_large())
-        .rounded(metrics.scaled(5.0))
+        .rounded(metrics.radius_sm())
         .cursor_pointer()
         .text_size(metrics.font_headline())
         .text_color(if selected { theme.fg } else { theme.fg_muted })

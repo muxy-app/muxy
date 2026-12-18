@@ -212,7 +212,7 @@ impl SettingsView {
                                 .py(self.layout_metrics.scaled(14.0))
                                 .px(self.layout_metrics.spacing4())
                                 .text_size(self.layout_metrics.font_footnote())
-                                .text_color(self.theme.fg_dim)
+                                .text_color(self.theme.fg_muted)
                                 .child(tr!(
                                     "%@  Focus navbar",
                                     self.snapshot

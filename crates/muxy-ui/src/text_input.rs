@@ -352,7 +352,7 @@ impl InputStyle {
     pub fn field(theme: &Theme, metrics: &Metrics) -> Self {
         Self {
             text: theme.fg,
-            placeholder: theme.fg_dim,
+            placeholder: theme.fg_muted,
             ghost: theme.fg_alpha(0.35),
             cursor: theme.accent,
             selection: theme.accent_soft,
@@ -365,7 +365,7 @@ impl InputStyle {
     pub fn compact(theme: &Theme, metrics: &Metrics) -> Self {
         Self {
             text: theme.fg,
-            placeholder: theme.fg_dim,
+            placeholder: theme.fg_muted,
             ghost: theme.fg_alpha(0.35),
             cursor: theme.accent,
             selection: theme.accent_soft,

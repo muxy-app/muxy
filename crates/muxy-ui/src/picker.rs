@@ -1560,7 +1560,7 @@ impl Picker {
                 .items_center()
                 .justify_end()
                 .p(self.metrics.spacing3())
-                .gap(self.metrics.spacing2())
+                .gap(self.metrics.spacing3())
                 .border_t_1()
                 .border_color(self.theme.border)
         };
@@ -1569,7 +1569,11 @@ impl Picker {
                 .debug_selector(|| "picker-footer".into())
                 .when(
                     self.config.footer_style == PickerFooterStyle::Compact,
-                    |footer| footer.p(self.metrics.spacing2()),
+                    |footer| {
+                        footer
+                            .p(self.metrics.spacing2())
+                            .gap(self.metrics.spacing2())
+                    },
                 )
                 .children(
                     self.config
