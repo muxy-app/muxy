@@ -10,8 +10,10 @@ mod session_size;
 mod settle;
 
 use super::*;
-use gpui::{AppContext, TestAppContext, point, size};
+use gpui::{AppContext, Entity, TestAppContext, point, size};
 use muxy_protocol::{Cursor, Modes, Row, Run, Style};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 fn row(index: u16, text: &str) -> Row {
     Row {
@@ -64,6 +66,7 @@ fn prepare_mouse(pane: &mut TerminalPane) {
     attach_screen(pane, ServerId::local());
     pane.state = PaneState::Live;
     pane.viewport = Some(Size { cols: 20, rows: 3 });
+    pane.session_size = None;
     pane.geometry = Some((
         Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(60.0))),
         size(px(10.0), px(20.0)),
@@ -71,31 +74,76 @@ fn prepare_mouse(pane: &mut TerminalPane) {
     pane.cell_height = 20.0;
 }
 
-#[gpui::test]
-fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|window, cx| {
-        let mut pane = TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        );
-        prepare_mouse(&mut pane);
-        pane.focus.focus(window, cx);
-        pane
-    });
-    let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    cx.update(|_, cx| {
-        let input = input.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Input(_, bytes) = event {
-                input.borrow_mut().extend_from_slice(bytes);
+fn live_pane(cx: &mut Context<TerminalPane>) -> TerminalPane {
+    let mut pane = TerminalPane::new(
+        Palette::new(true),
+        muxy_app_core::settings::TerminalSettings::default(),
+        cx,
+    );
+    prepare_mouse(&mut pane);
+    pane
+}
+
+fn scrollback_pane(rows: u16, cx: &mut Context<TerminalPane>) -> TerminalPane {
+    let mut pane = live_pane(cx);
+    let grid = pane.grid.as_mut().unwrap();
+    grid.history = (0..rows)
+        .map(|index| row(index, &index.to_string()))
+        .collect();
+    grid.history_total = u64::from(rows);
+    pane
+}
+
+fn record<T: 'static>(
+    pane: &Entity<TerminalPane>,
+    cx: &mut TestAppContext,
+    pick: impl Fn(&PaneEvent) -> Option<T> + 'static,
+) -> Rc<RefCell<Vec<T>>> {
+    let events = Rc::new(RefCell::new(Vec::new()));
+    cx.update(|cx| {
+        let events = events.clone();
+        cx.subscribe(pane, move |_, event, _| {
+            if let Some(value) = pick(event) {
+                events.borrow_mut().push(value);
             }
         })
         .detach();
     });
+    events
+}
+
+fn input_bytes(event: &PaneEvent) -> Option<Vec<u8>> {
+    match event {
+        PaneEvent::Input(_, bytes) => Some(bytes.clone()),
+        _ => None,
+    }
+}
+
+fn mouse_event(event: &PaneEvent) -> Option<MouseEvent> {
+    match event {
+        PaneEvent::Mouse(_, event) => Some(*event),
+        _ => None,
+    }
+}
+
+fn history_request(event: &PaneEvent) -> Option<HistoryRequest> {
+    match event {
+        PaneEvent::History(request) => Some(*request),
+        _ => None,
+    }
+}
+
+#[gpui::test]
+fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppContext) {
+    let (pane, cx) = cx.add_window_view(|window, cx| {
+        let pane = live_pane(cx);
+        pane.focus.focus(window, cx);
+        pane
+    });
+    let input = record(&pane, cx, input_bytes);
     cx.simulate_keystrokes("a shift-b space ctrl-c ctrl-left alt-left alt-f5");
     assert_eq!(
-        &*input.borrow(),
+        input.borrow().concat(),
         if cfg!(target_os = "macos") {
             b"aB \x03\x1b[1;5D\x1bb\x1b[15;3~".as_slice()
         } else {
@@ -129,7 +177,7 @@ fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppCon
             );
         });
         cx.run_until_parked();
-        assert_eq!(&*input.borrow(), expected.as_bytes());
+        assert_eq!(input.borrow().concat(), expected.as_bytes());
     }
     input.borrow_mut().clear();
     for (chord, text) in [("e", "e"), ("alt-b", "∫")] {
@@ -143,7 +191,7 @@ fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppCon
     }
     cx.run_until_parked();
     assert_eq!(
-        &*input.borrow(),
+        input.borrow().concat(),
         if cfg!(target_os = "macos") {
             "e∫"
         } else {
@@ -160,31 +208,19 @@ fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppCon
 #[gpui::test]
 fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|window, cx| {
-        let mut pane = TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        );
-        prepare_mouse(&mut pane);
+        let mut pane = live_pane(cx);
         pane.grid.as_mut().unwrap().modes.bracketed_paste = true;
         pane.focus.focus(window, cx);
         pane
     });
-    let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     cx.update(|_, cx| {
         cx.bind_keys([gpui::KeyBinding::new(
             "cmd-v",
             muxy_ui::text_input::Paste,
             Some("TerminalPane"),
         )]);
-        let input = input.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Input(_, bytes) = event {
-                input.borrow_mut().extend_from_slice(bytes);
-            }
-        })
-        .detach();
     });
+    let input = record(&pane, cx, input_bytes);
     let image = gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
         gpui::ImageFormat::Png,
         vec![1, 2, 3],
@@ -195,17 +231,17 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
     } else {
         "cmd-v ctrl-shift-v ctrl-v ctrl-shift-v"
     });
-    assert_eq!(&*input.borrow(), b"\x16\x16\x16\x16");
+    assert_eq!(input.borrow().concat(), b"\x16\x16\x16\x16");
     assert_eq!(cx.update(|_, cx| cx.read_from_clipboard()), Some(image));
     input.borrow_mut().clear();
     pane.update(cx, TerminalPane::paste_clipboard);
-    assert_eq!(&*input.borrow(), b"\x16");
+    assert_eq!(input.borrow().concat(), b"\x16");
     input.borrow_mut().clear();
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("one\ntwo".into()));
     });
     cx.simulate_keystrokes("cmd-v ctrl-v");
-    assert_eq!(&*input.borrow(), b"\x1b[200~one\rtwo\x1b[201~\x16");
+    assert_eq!(input.borrow().concat(), b"\x1b[200~one\rtwo\x1b[201~\x16");
     input.borrow_mut().clear();
     pane.update(cx, |pane, _| {
         pane.terminal.keybindings.bindings.insert(
@@ -214,7 +250,7 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
         );
     });
     cx.simulate_keystrokes("alt-p");
-    assert_eq!(&*input.borrow(), b"\x1b[200~one\rtwo\x1b[201~");
+    assert_eq!(input.borrow().concat(), b"\x1b[200~one\rtwo\x1b[201~");
     input.borrow_mut().clear();
     pane.update(cx, |pane, cx| pane.set_state(PaneState::Disconnected, cx));
     cx.simulate_keystrokes("cmd-v cmd-shift-v alt-p shift-enter");
@@ -225,17 +261,10 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
 fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
     cx: &mut TestAppContext,
 ) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("baseline".into()));
         pane.update(cx, |pane, cx| {
-            pane.state = PaneState::Live;
             pane.copy_on_select = false;
             pane.metadata(MetadataEvent::ClipboardWrite("first".into()), cx);
         });
@@ -254,9 +283,7 @@ fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
         pane.update(cx, |pane, cx| {
             pane.metadata(MetadataEvent::ClipboardWrite(String::new()), cx);
             pane.metadata(
-                MetadataEvent::ClipboardWrite(
-                    "x".repeat(muxy_protocol::MAX_CLIPBOARD_TEXT + 1),
-                ),
+                MetadataEvent::ClipboardWrite("x".repeat(muxy_protocol::MAX_CLIPBOARD_TEXT + 1)),
                 cx,
             );
             pane.state = PaneState::Disconnected;
@@ -273,25 +300,11 @@ fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
 fn composition_preedit_stays_local_and_commit_sends_utf8_once(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler;
     let (pane, cx) = cx.add_window_view(|window, cx| {
-        let mut pane = TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        );
-        prepare_mouse(&mut pane);
+        let pane = live_pane(cx);
         pane.focus.focus(window, cx);
         pane
     });
-    let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    cx.update(|_, cx| {
-        let input = input.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Input(_, bytes) = event {
-                input.borrow_mut().push(bytes.clone());
-            }
-        })
-        .detach();
-    });
+    let input = record(&pane, cx, input_bytes);
     cx.update(|window, cx| {
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
@@ -402,25 +415,9 @@ fn search_page(total_rows: u64) -> muxy_protocol::SearchPage {
 
 #[gpui::test]
 fn same_count_history_metadata_refreshes_cached_rows_without_a_frame(cx: &mut TestAppContext) {
-    let pane = cx.new(|cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
-    let requests = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    cx.update(|cx| {
-        let requests = requests.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::History(request) = event {
-                requests.borrow_mut().push(*request);
-            }
-        })
-        .detach();
-    });
+    let pane = cx.new(live_pane);
+    let requests = record(&pane, cx, history_request);
     pane.update(cx, |pane, cx| {
-        prepare_mouse(pane);
         pane.metadata(MetadataEvent::History { total_rows: 1 }, cx);
         assert!(!pane.grid.as_ref().unwrap().history_fresh);
         pane.scroll_rows(1.0, cx);
@@ -496,23 +493,15 @@ fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppConte
 
 #[gpui::test]
 fn reporting_tracks_buttons_clamps_positions_and_deduplicates_motion(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
+    let reported = record(&pane, cx, |event| match event {
+        PaneEvent::Mouse(channel, event) => {
+            assert_eq!(*channel, ChannelId(1));
+            Some(*event)
+        }
+        _ => None,
     });
-    let reported = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     cx.update(|window, cx| {
-        let events = reported.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Mouse(channel, event) = event {
-                assert_eq!(*channel, ChannelId(1));
-                events.borrow_mut().push(*event);
-            }
-        })
-        .detach();
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
             pane.input_modes.mouse_tracking = true;
@@ -587,22 +576,9 @@ fn reporting_tracks_buttons_clamps_positions_and_deduplicates_motion(cx: &mut Te
 
 #[gpui::test]
 fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
-    let reported = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
+    let reported = record(&pane, cx, mouse_event);
     cx.update(|window, cx| {
-        let events = reported.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Mouse(_, event) = event {
-                events.borrow_mut().push(*event);
-            }
-        })
-        .detach();
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
             pane.sent_cell_size = Some((
@@ -658,22 +634,9 @@ fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestApp
 
 #[gpui::test]
 fn shift_selection_stays_local_until_release_and_can_be_copied(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
-    let reported = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
+    let reported = record(&pane, cx, mouse_event);
     cx.update(|window, cx| {
-        let events = reported.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Mouse(_, event) = event {
-                events.borrow_mut().push(*event);
-            }
-        })
-        .detach();
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
             pane.input_modes.mouse_tracking = true;
@@ -720,25 +683,9 @@ fn shift_selection_stays_local_until_release_and_can_be_copied(cx: &mut TestAppC
 
 #[gpui::test]
 fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut TestAppContext) {
-    let pane = cx.new(|cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
-    let reported = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let events = reported.clone();
-    cx.update(|cx| {
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Mouse(_, event) = event {
-                events.borrow_mut().push(*event);
-            }
-        })
-        .detach();
-    });
+    let pane = cx.new(live_pane);
+    let reported = record(&pane, cx, mouse_event);
     pane.update(cx, |pane, cx| {
-        prepare_mouse(pane);
         let mut wheel = gpui::ScrollEvent {
             position: point(px(15.0), px(5.0)),
             delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
@@ -798,7 +745,7 @@ fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut Tes
 fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
     cx: &mut TestAppContext,
 ) {
-    let switched = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut switched = Vec::new();
     let mut results = Vec::new();
     for enabled in [false, true] {
         let pane = cx.new(|cx| {
@@ -806,14 +753,9 @@ fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
             terminal.options.swipe_switches_tabs = enabled;
             TerminalPane::new(Palette::new(true), terminal, cx)
         });
-        let events = switched.clone();
-        cx.update(|cx| {
-            cx.subscribe(&pane, move |_, event, _| {
-                if let PaneEvent::Navigate(forward) = event {
-                    events.borrow_mut().push(*forward);
-                }
-            })
-            .detach();
+        let events = record(&pane, cx, |event| match event {
+            PaneEvent::Navigate(forward) => Some(*forward),
+            _ => None,
         });
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
@@ -835,8 +777,9 @@ fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
             results.push(pane.scroll.view.is_some());
         });
         cx.run_until_parked();
+        switched.extend_from_slice(&events.borrow());
     }
-    assert_eq!(*switched.borrow(), [true]);
+    assert_eq!(switched, [true]);
     assert_eq!(results, [false, true, false, true]);
 }
 
@@ -844,24 +787,17 @@ fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
 fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_scrolls(
     cx: &mut TestAppContext,
 ) {
-    let switched = std::rc::Rc::new(std::cell::RefCell::new(0));
     let new_pane = |cx: &mut TestAppContext| {
         let pane = cx.new(|cx| {
             let mut terminal = muxy_app_core::settings::TerminalSettings::default();
             terminal.options.swipe_switches_tabs = true;
             TerminalPane::new(Palette::new(true), terminal, cx)
         });
-        let count = switched.clone();
-        cx.update(|cx| {
-            cx.subscribe(&pane, move |_, event, _| {
-                if matches!(event, PaneEvent::Navigate(_)) {
-                    *count.borrow_mut() += 1;
-                }
-            })
-            .detach();
+        let switched = record(&pane, cx, |event| {
+            matches!(event, PaneEvent::Navigate(_)).then_some(())
         });
         pane.update(cx, |pane, _| prepare_mouse(pane));
-        pane
+        (pane, switched)
     };
     let swipe = |dx: f32, dy: f32, phase| gpui::ScrollEvent {
         position: point(px(15.0), px(5.0)),
@@ -869,7 +805,8 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
         touch_phase: phase,
         ..gpui::ScrollEvent::default()
     };
-    let (first, second) = (new_pane(cx), new_pane(cx));
+    let (first, first_switches) = new_pane(cx);
+    let (second, second_switches) = new_pane(cx);
     first.update(cx, |pane, cx| {
         pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
         for _ in 0..12 {
@@ -881,7 +818,10 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
             pane.mouse_wheel(&swipe(-12.0, 0.0, gpui::TouchPhase::Moved), cx);
         }
     });
-    assert_eq!(*switched.borrow(), 1);
+    assert_eq!(
+        first_switches.borrow().len() + second_switches.borrow().len(),
+        1
+    );
 
     second.update(cx, |pane, cx| {
         pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
@@ -890,13 +830,14 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
         }
         assert!(pane.scroll.view.is_some());
     });
-    assert_eq!(*switched.borrow(), 1);
+    assert_eq!(
+        first_switches.borrow().len() + second_switches.borrow().len(),
+        1
+    );
 }
 
 #[gpui::test]
-fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(
-    cx: &mut TestAppContext,
-) {
+fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &mut TestAppContext) {
     let pane = cx.new(|cx| {
         let mut terminal = muxy_app_core::settings::TerminalSettings::default();
         terminal.options.scroll_discrete = 4.0;
@@ -937,13 +878,7 @@ fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(
 fn attaching_again_keeps_a_scrolled_view_unless_the_terminal_moved_under_it(
     cx: &mut TestAppContext,
 ) {
-    let pane = cx.new(|cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
+    let pane = cx.new(live_pane);
     let quiet: fn(&mut RunGrid) = |_| {};
     let printed: fn(&mut RunGrid) = |grid| grid.rows[0] = row(0, "new output").runs;
     let repeated: fn(&mut RunGrid) = |grid| grid.history_total += 1;
@@ -992,24 +927,10 @@ fn attaching_again_keeps_a_scrolled_view_unless_the_terminal_moved_under_it(
 fn focus_reports_require_the_mode_and_non_live_panes_drop_all_terminal_mouse_input(
     cx: &mut TestAppContext,
 ) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
-    let reported = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
+    let reported = record(&pane, cx, mouse_event);
+    let input = record(&pane, cx, input_bytes);
     cx.update(|window, cx| {
-        let events = reported.clone();
-        let bytes = input.clone();
-        cx.subscribe(&pane, move |_, event, _| match event {
-            PaneEvent::Mouse(_, event) => events.borrow_mut().push(*event),
-            PaneEvent::Input(_, input) => bytes.borrow_mut().push(input.clone()),
-            _ => {}
-        })
-        .detach();
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
             pane.focus_changed(true, cx);
@@ -1054,13 +975,7 @@ fn focus_reports_require_the_mode_and_non_live_panes_drop_all_terminal_mouse_inp
 
 #[gpui::test]
 fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|window, cx| {
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
@@ -1138,31 +1053,15 @@ fn another_computers_terminal_gets_files_and_images_sent_and_asks_its_server_abo
     cx: &mut TestAppContext,
 ) {
     use crate::model::remote_files::Upload;
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
-    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    cx.update(|_, cx| {
-        let events = events.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            let seen = match event {
-                PaneEvent::Input(_, bytes) => {
-                    format!("input {}", String::from_utf8_lossy(bytes))
-                }
-                PaneEvent::Upload(Upload::Files(paths)) => format!("files {paths:?}"),
-                PaneEvent::Upload(Upload::Image(bytes, extension)) => {
-                    format!("image {} {extension}", bytes.len())
-                }
-                PaneEvent::ResolveLink(candidate) => format!("resolve {}", candidate.text),
-                _ => return,
-            };
-            events.borrow_mut().push(seen);
-        })
-        .detach();
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
+    let events = record(&pane, cx, |event| match event {
+        PaneEvent::Input(_, bytes) => Some(format!("input {}", String::from_utf8_lossy(bytes))),
+        PaneEvent::Upload(Upload::Files(paths)) => Some(format!("files {paths:?}")),
+        PaneEvent::Upload(Upload::Image(bytes, extension)) => {
+            Some(format!("image {} {extension}", bytes.len()))
+        }
+        PaneEvent::ResolveLink(candidate) => Some(format!("resolve {}", candidate.text)),
+        _ => None,
     });
     let remote = ServerId::new();
     pane.update(cx, |pane, cx| {
@@ -1225,22 +1124,12 @@ fn another_computers_terminal_gets_files_and_images_sent_and_asks_its_server_abo
 fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
     cx: &mut TestAppContext,
 ) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
+    let opened = record(&pane, cx, |event| match event {
+        PaneEvent::OpenLink(target) => Some(target.clone()),
+        _ => None,
     });
-    let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     cx.update(|window, cx| {
-        let links = opened.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::OpenLink(target) = event {
-                links.borrow_mut().push(target.clone());
-            }
-        })
-        .detach();
         for uri in [
             None,
             Some("javascript:alert(1)"),

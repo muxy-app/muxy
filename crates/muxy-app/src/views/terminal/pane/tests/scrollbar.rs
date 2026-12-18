@@ -1,19 +1,9 @@
 use super::*;
 use muxy_ui::scrollbar::REVEAL_DURATION;
 
-fn pane(cx: &mut TestAppContext) -> (gpui::Entity<TerminalPane>, &mut gpui::VisualTestContext) {
+fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut gpui::VisualTestContext) {
     let pane = cx.new(|cx| {
-        let mut pane = TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        );
-        prepare_mouse(&mut pane);
-        let grid = pane.grid.as_mut().unwrap();
-        grid.history = (0..27)
-            .map(|index| row(index, &index.to_string()))
-            .collect();
-        grid.history_total = 27;
+        let mut pane = scrollback_pane(27, cx);
         pane.scrollbar.place(Bounds::new(
             point(px(0.0), px(0.0)),
             size(px(200.0), px(60.0)),
@@ -104,16 +94,7 @@ fn dragging_the_thumb_scrolls_history_without_selecting_text(cx: &mut TestAppCon
 #[gpui::test]
 fn dragging_past_the_loaded_history_asks_for_older_rows(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
-    let requests = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    cx.update(|_, cx| {
-        let requests = requests.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::History(request) = event {
-                requests.borrow_mut().push(*request);
-            }
-        })
-        .detach();
-    });
+    let requests = record(&pane, cx, history_request);
     cx.update(|window, cx| {
         pane.update(cx, |pane, cx| {
             let grid = pane.grid.as_mut().unwrap();

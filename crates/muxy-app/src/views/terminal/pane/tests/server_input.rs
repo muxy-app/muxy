@@ -1,8 +1,6 @@
 use super::*;
 use gpui::EntityInputHandler;
 use muxy_protocol::{KeyAction, TerminalInput};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Sent {
@@ -11,34 +9,18 @@ enum Sent {
 }
 
 fn pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> TerminalPane {
-    let mut pane = TerminalPane::new(
-        Palette::new(true),
-        muxy_app_core::settings::TerminalSettings::default(),
-        cx,
-    );
-    prepare_mouse(&mut pane);
+    let mut pane = live_pane(cx);
     pane.server_input = true;
     pane.focus.focus(window, cx);
     pane
 }
 
-fn record(
-    pane: &gpui::Entity<TerminalPane>,
-    cx: &mut gpui::VisualTestContext,
-) -> Rc<RefCell<Vec<Sent>>> {
-    let sent = Rc::new(RefCell::new(Vec::new()));
-    cx.update(|_, cx| {
-        let output = sent.clone();
-        cx.subscribe(pane, move |_, event, _| match event {
-            PaneEvent::Input(_, bytes) => output.borrow_mut().push(Sent::Raw(bytes.clone())),
-            PaneEvent::TerminalInput(_, input) => {
-                output.borrow_mut().push(Sent::Terminal(input.clone()));
-            }
-            _ => {}
-        })
-        .detach();
-    });
-    sent
+fn record(pane: &Entity<TerminalPane>, cx: &mut TestAppContext) -> Rc<RefCell<Vec<Sent>>> {
+    super::record(pane, cx, |event| match event {
+        PaneEvent::Input(_, bytes) => Some(Sent::Raw(bytes.clone())),
+        PaneEvent::TerminalInput(_, input) => Some(Sent::Terminal(input.clone())),
+        _ => None,
+    })
 }
 
 #[gpui::test]
