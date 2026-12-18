@@ -180,6 +180,11 @@ fn claim_instance(
     instance::claim(arguments, opened)
 }
 
+fn startup_error(error: impl std::fmt::Display) -> ExitCode {
+    let _ = writeln!(io::stderr(), "muxy-app: {error}");
+    ExitCode::FAILURE
+}
+
 fn run() -> ExitCode {
     #[cfg(target_os = "macos")]
     if std::env::args_os()
@@ -196,20 +201,14 @@ fn run() -> ExitCode {
         .and_then(|executable| muxy_client::local::bundle::acquire_runtime(&executable))
     {
         Ok(lease) => lease,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "muxy-app: {error}");
-            return ExitCode::FAILURE;
-        }
+        Err(error) => return startup_error(error),
     };
     let (opened, opened_urls) = async_channel::unbounded();
     #[cfg(any(target_os = "linux", windows))]
     let _instance = match claim_instance(&opened) {
         Ok(Some(instance)) => instance,
         Ok(None) => return ExitCode::SUCCESS,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "muxy-app: {error}");
-            return ExitCode::FAILURE;
-        }
+        Err(error) => return startup_error(error),
     };
     muxy_ui::browser::polybrowser::init();
     let profile = profiler::init();
@@ -217,10 +216,7 @@ fn run() -> ExitCode {
         let _span = profiler::span(profiler::Metric::BootLoad);
         match boot::Boot::load() {
             Ok(boot) => boot,
-            Err(error) => {
-                let _ = writeln!(io::stderr(), "muxy-app: {error}");
-                return ExitCode::FAILURE;
-            }
+            Err(error) => return startup_error(error),
         }
     };
     #[cfg(target_os = "macos")]
@@ -276,8 +272,9 @@ fn run() -> ExitCode {
         });
         cx.spawn(async move |cx| {
             if let Err(error) = open.await {
-                let _ = writeln!(io::stderr(), "muxy-app: could not open window: {error}");
-                startup_exit_code.set(ExitCode::FAILURE);
+                startup_exit_code.set(startup_error(format_args!(
+                    "could not open window: {error}"
+                )));
                 cx.update(|cx| cx.quit());
             } else {
                 cx.update(|cx| cx.activate(true));

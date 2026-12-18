@@ -283,7 +283,7 @@ impl AppModel {
                     .waiting
                     .push_back(Waiting::Consent { id, call, request });
                 after(cx, PROMPT_TIMEOUT, move |model, cx| {
-                    model.expire_prompt(id, cx)
+                    model.expire_prompt(id, cx);
                 })
                 .detach();
                 self.next_prompt(window, cx);
