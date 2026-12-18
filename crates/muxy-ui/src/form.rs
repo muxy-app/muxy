@@ -54,7 +54,6 @@ pub fn advance_focus_within(
 pub fn labeled(style: Style, label: &str, control: AnyElement) -> Div {
     let Style { theme, metrics } = style;
     div()
-        .debug_selector(|| format!("git-field-{label}"))
         .flex()
         .flex_col()
         .gap(metrics.spacing3())
