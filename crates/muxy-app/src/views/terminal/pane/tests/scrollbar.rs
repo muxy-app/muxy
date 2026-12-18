@@ -51,48 +51,50 @@ fn press(pane: &mut TerminalPane, y: f32, window: &mut Window, cx: &mut Context<
 #[gpui::test]
 fn dragging_the_thumb_scrolls_history_without_selecting_text(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
-    pane.update_in(cx, |pane, window, cx| {
-        press(pane, 40.0, window, cx);
-        assert!(!pane.scrollbar_dragging());
-        assert!(pane.selecting.take().is_some());
+    cx.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            press(pane, 40.0, window, cx);
+            assert!(!pane.scrollbar_dragging());
+            assert!(pane.selecting.take().is_some());
 
-        pane.mouse_move(&pointer(40.0, false), cx);
-        press(pane, 40.0, window, cx);
-        assert!(pane.scrollbar_dragging());
-        assert!(pane.scroll.view.is_none());
+            pane.mouse_move(&pointer(40.0, false), cx);
+            press(pane, 40.0, window, cx);
+            assert!(pane.scrollbar_dragging());
+            assert!(pane.scroll.view.is_none());
 
-        pane.mouse_move(&pointer(22.0, true), cx);
-        assert_eq!(pane.scroll.offset.to_bits(), 13.5_f64.to_bits());
-        assert_eq!(thumb_top(pane, cx), Some(18.0));
-        let mut frame = ScreenFrame {
-            size: pane.grid.as_ref().unwrap().size,
-            graphics: None,
-            seq: 1,
-            reset: false,
-            rows: vec![row(0, "new output")],
-            cursor: pane.grid.as_ref().unwrap().cursor,
-            modes: Modes::default(),
-        };
-        frame.cursor.col = 0;
-        pane.apply(&frame, cx);
-        assert_eq!(pane.scroll.offset.to_bits(), 13.5_f64.to_bits());
+            pane.mouse_move(&pointer(22.0, true), cx);
+            assert_eq!(pane.scroll.offset.to_bits(), 13.5_f64.to_bits());
+            assert_eq!(thumb_top(pane, cx), Some(18.0));
+            let mut frame = ScreenFrame {
+                size: pane.grid.as_ref().unwrap().size,
+                graphics: None,
+                seq: 1,
+                reset: false,
+                rows: vec![row(0, "new output")],
+                cursor: pane.grid.as_ref().unwrap().cursor,
+                modes: Modes::default(),
+            };
+            frame.cursor.col = 0;
+            pane.apply(&frame, cx);
+            assert_eq!(pane.scroll.offset.to_bits(), 13.5_f64.to_bits());
 
-        pane.mouse_move(&pointer(-500.0, true), cx);
-        assert_eq!(pane.scroll.offset.to_bits(), 27.0_f64.to_bits());
-        pane.mouse_move(&pointer(500.0, true), cx);
-        assert!(pane.scroll.view.is_none());
-        assert!(pane.selecting.is_none() && pane.selection.is_none());
+            pane.mouse_move(&pointer(-500.0, true), cx);
+            assert_eq!(pane.scroll.offset.to_bits(), 27.0_f64.to_bits());
+            pane.mouse_move(&pointer(500.0, true), cx);
+            assert!(pane.scroll.view.is_none());
+            assert!(pane.selecting.is_none() && pane.selection.is_none());
 
-        pane.mouse_up(
-            &gpui::MouseUpEvent {
-                position: point(px(195.0), px(500.0)),
-                ..gpui::MouseUpEvent::default()
-            },
-            window,
-            cx,
-        );
-        assert!(!pane.scrollbar_dragging());
-        assert_eq!(thumb_top(pane, cx), Some(36.0));
+            pane.mouse_up(
+                &gpui::MouseUpEvent {
+                    position: point(px(195.0), px(500.0)),
+                    ..gpui::MouseUpEvent::default()
+                },
+                window,
+                cx,
+            );
+            assert!(!pane.scrollbar_dragging());
+            assert_eq!(thumb_top(pane, cx), Some(36.0));
+        });
     });
     cx.executor().advance_clock(REVEAL_DURATION);
     cx.run_until_parked();
@@ -112,15 +114,17 @@ fn dragging_past_the_loaded_history_asks_for_older_rows(cx: &mut TestAppContext)
         })
         .detach();
     });
-    pane.update_in(cx, |pane, window, cx| {
-        let grid = pane.grid.as_mut().unwrap();
-        grid.history_total = 100;
-        grid.history_cursor = Some(muxy_protocol::HistoryCursor(42));
-        pane.mouse_move(&pointer(40.0, false), cx);
-        press(pane, 40.0, window, cx);
-        pane.mouse_move(&pointer(-500.0, true), cx);
-        assert_eq!(pane.scroll.offset.to_bits(), 27.0_f64.to_bits());
-        assert_eq!(thumb_top(pane, cx), Some(0.0));
+    cx.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            let grid = pane.grid.as_mut().unwrap();
+            grid.history_total = 100;
+            grid.history_cursor = Some(muxy_protocol::HistoryCursor(42));
+            pane.mouse_move(&pointer(40.0, false), cx);
+            press(pane, 40.0, window, cx);
+            pane.mouse_move(&pointer(-500.0, true), cx);
+            assert_eq!(pane.scroll.offset.to_bits(), 27.0_f64.to_bits());
+            assert_eq!(thumb_top(pane, cx), Some(0.0));
+        });
     });
     assert_eq!(
         requests
@@ -137,21 +141,23 @@ fn a_pane_without_history_or_with_a_program_reading_the_wheel_has_no_scrollbar(
     cx: &mut TestAppContext,
 ) {
     let (pane, cx) = pane(cx);
-    pane.update_in(cx, |pane, window, cx| {
-        pane.input_modes.mouse_tracking = true;
-        pane.scroll_rows(9.0, cx);
-        pane.mouse_move(&pointer(40.0, false), cx);
-        assert_eq!(thumb_top(pane, cx), None);
-        pane.input_modes.mouse_tracking = false;
+    cx.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            pane.input_modes.mouse_tracking = true;
+            pane.scroll_rows(9.0, cx);
+            pane.mouse_move(&pointer(40.0, false), cx);
+            assert_eq!(thumb_top(pane, cx), None);
+            pane.input_modes.mouse_tracking = false;
 
-        let grid = pane.grid.as_mut().unwrap();
-        grid.history.clear();
-        grid.history_total = 0;
-        pane.scroll.reset();
-        pane.mouse_move(&pointer(40.0, false), cx);
-        assert_eq!(thumb_top(pane, cx), None);
-        press(pane, 40.0, window, cx);
-        assert!(!pane.scrollbar_dragging());
+            let grid = pane.grid.as_mut().unwrap();
+            grid.history.clear();
+            grid.history_total = 0;
+            pane.scroll.reset();
+            pane.mouse_move(&pointer(40.0, false), cx);
+            assert_eq!(thumb_top(pane, cx), None);
+            press(pane, 40.0, window, cx);
+            assert!(!pane.scrollbar_dragging());
+        });
     });
 }
 

@@ -288,7 +288,7 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
 #[gpui::test]
 fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut TestAppContext) {
     let (boot, _, _) = boot_with(vec![]);
-    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings()));
+    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings(cx)));
     let path = boot.state_path.with_file_name("settings.toml");
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| model.open_server_form(None, cx));

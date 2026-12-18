@@ -2187,7 +2187,6 @@
 "The extension could not be installed." = "The extension could not be installed.";
 "The extension kept an open view. Save or close it before continuing." = "The extension kept an open view. Save or close it before continuing.";
 "The extension kept an open view. Save or close it before reloading." = "The extension kept an open view. Save or close it before reloading.";
-"The extension view could not be closed. Try reloading again." = "The extension view could not be closed. Try reloading again.";
 "The extension was updated but could not be enabled: %@" = "The extension was updated but could not be enabled: %@";
 "The extension's files changed while checking them. Publish again." = "The extension's files changed while checking them. Publish again.";
 "The extension's page could not be loaded." = "The extension's page could not be loaded.";

@@ -149,7 +149,7 @@ impl SettingsView {
             {
                 self.results.state.scroll_to_reveal_item(*item);
             }
-            focus.focus(window);
+            focus.focus(window, cx);
         } else {
             muxy_ui::form::advance_focus_within(&self.focus, backwards, window, cx);
         }

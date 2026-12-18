@@ -206,7 +206,7 @@ impl TerminalPane {
         }
         if let Some(find) = &self.find {
             find.input.update(cx, TextInput::select_all_text);
-            find.input.focus_handle(cx).focus(window);
+            find.input.focus_handle(cx).focus(window, cx);
             return;
         }
         let input = cx.new(|cx| {
@@ -230,7 +230,7 @@ impl TerminalPane {
                     InputEvent::Cancelled => pane.close_find(window, cx),
                 },
             );
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.find = Some(Find {
             input,
             results: Results {
@@ -248,7 +248,7 @@ impl TerminalPane {
     pub(crate) fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find = None;
         self.find_refresh = None;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -448,7 +448,7 @@ pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option
                 }
                 bar
             })
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
                     .flex_1()

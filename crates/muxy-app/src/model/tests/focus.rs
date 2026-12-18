@@ -228,13 +228,13 @@ fn with_no_pane_the_workspace_keeps_the_keyboard_but_leaves_other_surfaces_alone
     view.update_in(cx, |model, window, cx| {
         assert!(model.active_pane().is_none());
         assert!(model.focus.is_focused(window));
-        model.focus_agents_panel(window);
+        model.focus_agents_panel(window, cx);
         cx.notify();
     });
     cx.run_until_parked();
     view.update_in(cx, |model, window, cx| {
         assert!(model.agents_panel.focus.is_focused(window));
-        window.blur();
+        window.blur(cx);
         cx.notify();
     });
     cx.run_until_parked();

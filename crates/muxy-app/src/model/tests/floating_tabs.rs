@@ -13,8 +13,7 @@ fn listed(model: &AppModel, project: ProjectId) -> Vec<TabId> {
     model
         .state
         .project(project)
-        .map(|project| project.listed_tabs().map(|tab| tab.id).collect())
-        .unwrap_or_default()
+        .map_or_default(|project| project.listed_tabs().map(|tab| tab.id).collect())
 }
 
 fn float_of(model: &AppModel, pane: PaneId) -> TabWindowId {
@@ -706,7 +705,8 @@ fn minimized_floats_scroll_in_a_small_window_and_restore_inside_it(cx: &mut Test
     });
     let before = bounds(cx, format!("minimized-float-{last}"));
     assert!(before.right() > row.right());
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
+        source: gpui::ScrollSource::Pointer,
         position: row.center(),
         delta: gpui::ScrollDelta::Pixels(point(px(-1000.0), px(0.0))),
         modifiers: Modifiers::none(),
@@ -767,8 +767,8 @@ fn minimized_panes_keep_keyboard_focus_across_redraws_and_restore_with_enter_or_
         view.update(cx, |model, cx| model.minimize_float(id, cx));
         redraw(cx);
         let focus = cx.update(|window, cx| {
-            window.blur();
-            window.focus_prev();
+            window.blur(cx);
+            window.focus_prev(cx);
             window.focused(cx).expect("minimized pane is a tab stop")
         });
         redraw(cx);

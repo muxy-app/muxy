@@ -401,13 +401,12 @@ impl RenderOnce for FloatingCard {
         let handles = self
             .on_drag
             .filter(|_| self.resizable)
-            .map(|handler| {
+            .map_or_default(|handler| {
                 Edges::ALL
                     .into_iter()
                     .map(|edges| resize_handle(&self.id, edges, &handler, self.grip.as_ref(), m))
                     .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+            });
         let selector = self.id.to_string();
         div()
             .id(self.id)

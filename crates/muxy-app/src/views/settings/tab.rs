@@ -140,17 +140,21 @@ impl SettingsTab {
         }
     }
 
-    pub(crate) fn focus(&self, window: &mut Window, cx: &App) {
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut App) {
         match &self.overlay {
-            Some(SettingsOverlay::Themes { picker, .. }) => picker.focus_handle(cx).focus(window),
-            Some(SettingsOverlay::Fonts { picker, .. }) => picker.focus_handle(cx).focus(window),
+            Some(SettingsOverlay::Themes { picker, .. }) => {
+                picker.focus_handle(cx).focus(window, cx);
+            }
+            Some(SettingsOverlay::Fonts { picker, .. }) => {
+                picker.focus_handle(cx).focus(window, cx);
+            }
             Some(SettingsOverlay::Providers { picker, .. }) => {
-                picker.focus_handle(cx).focus(window);
+                picker.focus_handle(cx).focus(window, cx);
             }
             None => {
-                let focus = &self.view.read(cx).focus;
+                let focus = self.view.read(cx).focus.clone();
                 if !focus.contains_focused(window, cx) {
-                    focus.focus(window);
+                    focus.focus(window, cx);
                 }
             }
         }
@@ -300,7 +304,7 @@ impl SettingsTab {
                 _ => (),
             },
         ));
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
             picker,
             source: request,
@@ -356,7 +360,7 @@ impl SettingsTab {
                 _ => (),
             },
         ));
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
             picker,
             source: request,
@@ -438,7 +442,7 @@ impl SettingsTab {
                 _ => (),
             },
         ));
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
             picker,
             source: request,
@@ -494,7 +498,7 @@ impl SettingsTab {
                 _ => (),
             },
         ));
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
             picker,
             source: request,
@@ -519,8 +523,7 @@ impl SettingsTab {
             .ai
             .providers
             .get(key)
-            .map(|id| id.trim().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|id| id.trim().to_owned());
         let (theme, metrics) = (view.theme.clone(), view.metrics);
         let picker_id = if action.is_some() {
             "ai-provider"
@@ -585,7 +588,7 @@ impl SettingsTab {
                 _ => (),
             },
         ));
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay = Some(SettingsOverlay::Providers {
             picker,
             source: request,

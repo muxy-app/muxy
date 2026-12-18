@@ -55,7 +55,7 @@ impl Render for Ghost {
     }
 }
 
-pub(super) fn open(chip: Chip, cx: &mut App) -> Option<WindowHandle<Ghost>> {
+pub(super) async fn open(chip: Chip, cx: &mut gpui::AsyncApp) -> Option<WindowHandle<Ghost>> {
     let cursor = super::cursor()?;
     let height = f32::from(chip.metrics.control_large());
     let options = WindowOptions {
@@ -80,6 +80,7 @@ pub(super) fn open(chip: Chip, cx: &mut App) -> Option<WindowHandle<Ghost>> {
         muxy_ui::screen::move_window_to(window, cursor, GRAB);
         cx.new(|_| Ghost { chip })
     })
+    .await
     .ok()
 }
 

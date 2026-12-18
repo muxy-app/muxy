@@ -319,21 +319,15 @@ impl AppModel {
             ("paneID", pane),
             (
                 "projectID",
-                project
-                    .map(|project| super::events::root_of(project).to_string())
-                    .unwrap_or_default(),
+                project.map_or_default(|project| super::events::root_of(project).to_string()),
             ),
             (
                 "worktreeID",
-                project
-                    .map(|project| project.id.to_string())
-                    .unwrap_or_default(),
+                project.map_or_default(|project| project.id.to_string()),
             ),
             (
                 "worktreePath",
-                project
-                    .map(|project| project.directory.display().to_string())
-                    .unwrap_or_default(),
+                project.map_or_default(|project| project.directory.display().to_string()),
             ),
             ("tabID", tab),
             ("source", call.owner.clone()),

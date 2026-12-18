@@ -44,7 +44,7 @@ impl AppModel {
         pane: PaneId,
         field: impl FnOnce(&PaneRuntime) -> T,
     ) -> T {
-        self.pane_runtime.get(&pane).map(field).unwrap_or_default()
+        self.pane_runtime.get(&pane).map_or_default(field)
     }
 
     pub(crate) fn pane_completed(&self, pane: PaneId) -> bool {

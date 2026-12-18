@@ -110,6 +110,7 @@ fn menu_actions(items: &[gpui::MenuItem], actions: &mut Vec<(String, Box<dyn gpu
                 name,
                 action,
                 os_action: None,
+                ..
             } => actions.push((name.to_string(), action.boxed_clone())),
             _ => {}
         }

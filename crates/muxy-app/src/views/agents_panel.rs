@@ -639,7 +639,7 @@ fn header(
                 MouseButton::Left,
                 cx.listener(|model, event: &gpui::MouseDownEvent, window, cx| {
                     model.begin_agents_panel_drag(None, event.position, window, cx);
-                    model.focus_agents_panel(window);
+                    model.focus_agents_panel(window, cx);
                     window.prevent_default();
                     cx.stop_propagation();
                 }),
@@ -694,7 +694,9 @@ fn body(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|model, _, window, cx| {
-                model.focus_owner.place(&model.agents_panel.focus, window);
+                model
+                    .focus_owner
+                    .place(&model.agents_panel.focus, window, cx);
                 cx.notify();
             }),
         )
@@ -865,7 +867,7 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let press = handle.clone();
     let thumb = |handle: &gpui::ScrollHandle, track: gpui::Pixels| {
         let visible = f64::from(f32::from(handle.bounds().size.height));
-        let max = f64::from(f32::from(handle.max_offset().height));
+        let max = f64::from(f32::from(handle.max_offset().y));
         ThumbGeometry::from_lengths(
             visible + max,
             visible,
@@ -897,11 +899,11 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                 )]
                 let (origin, length) = (geometry.origin as f32, geometry.length as f32);
                 let travel = (f32::from(track.size.height) - length).max(1.0);
-                let ratio = f32::from(press.max_offset().height) / travel;
+                let ratio = f32::from(press.max_offset().y) / travel;
                 let y = f32::from(event.position.y - track.top());
                 if y < origin || y > origin + length {
-                    let target = ((y - length / 2.0) * ratio)
-                        .clamp(0.0, f32::from(press.max_offset().height));
+                    let target =
+                        ((y - length / 2.0) * ratio).clamp(0.0, f32::from(press.max_offset().y));
                     press.set_offset(gpui::point(press.offset().x, -px(target)));
                 }
                 model.begin_agents_panel_scroll_drag(event.position.y, ratio, cx);

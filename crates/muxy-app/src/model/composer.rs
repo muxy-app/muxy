@@ -110,7 +110,7 @@ impl AppModel {
         self.open_composer(cx);
         self.blur_webviews(cx);
         if let Some(view) = &self.composer.view {
-            self.focus_owner.place(&view.focus_handle(cx), window);
+            self.focus_owner.place(&view.focus_handle(cx), window, cx);
         }
     }
 
@@ -226,8 +226,7 @@ impl AppModel {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .draft(&key)
-            .map(|draft| draft.text.clone())
-            .unwrap_or_default()
+            .map_or_default(|draft| draft.text.clone())
     }
 
     pub(crate) fn set_composer_text(
@@ -382,8 +381,7 @@ impl AppModel {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .draft(key)
-            .map(|draft| draft.text.clone())
-            .unwrap_or_default()
+            .map_or_default(|draft| draft.text.clone())
     }
 
     fn set_enhancing(&mut self, key: &DraftId, enhancing: bool, cx: &mut Context<Self>) {
@@ -497,22 +495,16 @@ impl AppModel {
                     preview.rewritten.clone()
                 };
                 let attachments = open_draft.map_or_else(
-                    || {
-                        existing
-                            .map(|draft| draft.file_attachments.clone())
-                            .unwrap_or_default()
-                    },
+                    || existing.map_or_default(|draft| draft.file_attachments.clone()),
                     |draft| draft.file_attachments,
                 );
-                let image_numbers: Vec<u64> = existing
-                    .map(|draft| {
-                        draft
-                            .image_attachments
-                            .iter()
-                            .map(|attachment| attachment.number)
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let image_numbers: Vec<u64> = existing.map_or_default(|draft| {
+                    draft
+                        .image_attachments
+                        .iter()
+                        .map(|attachment| attachment.number)
+                        .collect()
+                });
                 let next_text =
                     crate::prompt::preserve_image_placeholders(base_text, &image_numbers);
                 store

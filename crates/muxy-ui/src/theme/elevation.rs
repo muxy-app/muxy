@@ -26,6 +26,7 @@ impl Elevation {
 
 fn layer(offset: f32, blur: f32, opacity: f32) -> BoxShadow {
     BoxShadow {
+        inset: false,
         color: hsla(0.0, 0.0, 0.0, opacity),
         offset: point(px(0.0), px(offset)),
         blur_radius: px(blur),

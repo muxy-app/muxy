@@ -73,6 +73,7 @@ fn open_model<'a>(
     names: &[&str],
     cx: &'a mut TestAppContext,
 ) -> (Entity<AppModel>, &'a mut VisualTestContext) {
+    cx.background_executor.allow_parking();
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let directory = model.read_with(cx, |model, _| model.extensions.registry.directory());
@@ -466,7 +467,7 @@ fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
 fn publishing_a_marketplace_extension_is_refused(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let task = model.update(cx, |model, cx| model.publish_extension("reader", cx));
-    let result = cx.background_executor.block_test(task);
+    let result = cx.foreground_executor().block_test(task);
     assert!(matches!(
         result,
         Err(crate::extensions::publish::PublishFailure::Failed(reason)) if reason.contains("reader")
@@ -481,12 +482,16 @@ fn always_allowing_needs_a_second_yes_and_can_be_stopped(cx: &mut TestAppContext
     let trusted = |cx: &mut VisualTestContext| {
         model.read_with(cx, |model, _| model.extension_trusted("runner"))
     };
-    view.update_in(cx, |view, window, cx| view.trust("runner", window, cx));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.trust("runner", window, cx));
+    });
     cx.run_until_parked();
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert!(!trusted(cx));
-    view.update_in(cx, |view, window, cx| view.trust("runner", window, cx));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.trust("runner", window, cx));
+    });
     cx.run_until_parked();
     cx.simulate_prompt_answer("Always Allow");
     pump_until(cx, |cx| trusted(cx));

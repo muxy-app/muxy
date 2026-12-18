@@ -108,14 +108,6 @@ impl LiveRegion {
     }
 }
 
-impl IntoElement for LiveRegion {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for LiveRegion {
     type RequestLayoutState = <Stateful<Div> as Element>::RequestLayoutState;
     type PrepaintState = <Stateful<Div> as Element>::PrepaintState;

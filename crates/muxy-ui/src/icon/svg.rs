@@ -114,10 +114,11 @@ pub fn fitted_document(bytes: &[u8], side: u32) -> Vec<u8> {
 }
 
 pub fn page_icon(bytes: &[u8]) -> Option<gpui::Image> {
+    const GPUI_SVG_SCALE: u32 = 2;
     within_budget(bytes).then(|| {
         gpui::Image::from_bytes(
             gpui::ImageFormat::Svg,
-            fitted_document(bytes, PAGE_ICON_SIDE),
+            fitted_document(bytes, PAGE_ICON_SIDE / GPUI_SVG_SCALE),
         )
     })
 }

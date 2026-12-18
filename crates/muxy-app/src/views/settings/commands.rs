@@ -215,7 +215,9 @@ impl SettingsView {
         self.query.clear();
         self.search.update(cx, |input, cx| input.set_text("", cx));
         self.results.reset();
-        self.fields["command-name"].focus_handle(cx).focus(window);
+        self.fields["command-name"]
+            .focus_handle(cx)
+            .focus(window, cx);
         cx.notify();
     }
 

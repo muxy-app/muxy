@@ -91,8 +91,7 @@ impl AppModel {
                 .client_access()
                 .state
                 .as_ref()
-                .map(|state| state.settings.port.to_string())
-                .unwrap_or_default();
+                .map_or_default(|state| state.settings.port.to_string());
             let input = cx.new(|cx| {
                 TextInput::new(style, cx)
                     .with_accessible_label(tr_key!("Port"))
@@ -160,8 +159,7 @@ impl AppModel {
     fn servers_query(&self, cx: &gpui::App) -> String {
         self.servers_page
             .search_input()
-            .map(|input| input.read(cx).text().to_owned())
-            .unwrap_or_default()
+            .map_or_default(|input| input.read(cx).text().to_owned())
     }
 
     fn shown_server_ids(&self, cx: &gpui::App) -> Vec<ServerId> {

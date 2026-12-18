@@ -954,7 +954,7 @@ fn tab_moves_through_the_visible_git_form_fields_and_stays_in_the_branch_chooser
 
     set_modes(&view, cx, true, "folder");
     cx.update(|window, cx| {
-        view.read(cx).focus_git_form(window, cx);
+        view.update(cx, |model, cx| model.focus_git_form(window, cx));
     });
     cx.run_until_parked();
     press(&view, cx, "tab", "directory");
@@ -982,7 +982,7 @@ fn a_new_branch_form_ignores_the_location_it_does_not_show(cx: &mut TestAppConte
         }
     });
     cx.run_until_parked();
-    cx.update(|window, cx| view.read(cx).focus_git_form(window, cx));
+    cx.update(|window, cx| view.update(cx, |model, cx| model.focus_git_form(window, cx)));
     cx.run_until_parked();
     cx.simulate_keystrokes("tab");
     let focused = cx.update(|window, cx| match &view.read(cx).overlay {
@@ -997,14 +997,14 @@ fn with_no_field_focused_tab_takes_the_first_field_and_shift_tab_the_last(cx: &m
     let cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let fields = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
-        muxy_ui::form::advance_focus(&fields, false, window);
+        muxy_ui::form::advance_focus(&fields, false, window, cx);
         assert!(fields[0].is_focused(window));
-        window.blur();
-        muxy_ui::form::advance_focus(&fields, true, window);
+        window.blur(cx);
+        muxy_ui::form::advance_focus(&fields, true, window, cx);
         assert!(fields[2].is_focused(window));
-        muxy_ui::form::advance_focus(&fields, false, window);
+        muxy_ui::form::advance_focus(&fields, false, window, cx);
         assert!(fields[0].is_focused(window));
-        muxy_ui::form::advance_focus(&[], false, window);
+        muxy_ui::form::advance_focus(&[], false, window, cx);
     });
 }
 

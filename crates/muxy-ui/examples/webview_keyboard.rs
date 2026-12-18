@@ -9,8 +9,8 @@ mod probe {
 
     use block2::RcBlock;
     use gpui::{
-        AppContext, Application, AsyncApp, Context, InteractiveElement, IntoElement, Menu,
-        MenuItem, OsAction, Render, Window, WindowOptions, div, point, px, size,
+        AppContext, AsyncApp, Context, InteractiveElement, IntoElement, Menu, MenuItem, OsAction,
+        Render, Window, WindowOptions, div, point, px, size,
     };
     use muxy_core::shortcuts::{Defaults, ShortcutId};
     use muxy_ui::webview::{Event, NativeWebview, assets::Source};
@@ -563,32 +563,37 @@ mod probe {
         );
     }
 
+    fn bind_keys(cx: &mut gpui::App) {
+        let mut registry = Registry::new(&Defaults, cx);
+        registry.register(ShortcutId::Copy, &text_input::Copy);
+        registry.register(ShortcutId::Paste, &text_input::Paste);
+        registry.register(ShortcutId::Find, &Find);
+        registry.register(ShortcutId::FindNext, &FindNext);
+        registry.register(ShortcutId::FindPrevious, &FindPrevious);
+        text_input::register_shortcuts(&mut registry);
+        cx.bind_keys(registry.into_bindings());
+        cx.on_action(|_: &Find, _| {});
+        cx.on_action(|_: &FindNext, _| {});
+        cx.on_action(|_: &FindPrevious, _| {});
+        cx.set_menus(vec![Menu {
+            disabled: false,
+            name: "Edit".into(),
+            items: vec![
+                MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
+                MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
+                MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
+                MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+                MenuItem::action("Find…", Find),
+                MenuItem::action("Find Next", FindNext),
+                MenuItem::action("Find Previous", FindPrevious),
+            ],
+        }]);
+    }
+
     pub(super) fn run() {
-        Application::new().run(|cx| {
-            let mut registry = Registry::new(&Defaults);
-            registry.register(ShortcutId::Copy, &text_input::Copy);
-            registry.register(ShortcutId::Paste, &text_input::Paste);
-            registry.register(ShortcutId::Find, &Find);
-            registry.register(ShortcutId::FindNext, &FindNext);
-            registry.register(ShortcutId::FindPrevious, &FindPrevious);
-            text_input::register_shortcuts(&mut registry);
-            cx.bind_keys(registry.into_bindings());
-            cx.on_action(|_: &Find, _| {});
-            cx.on_action(|_: &FindNext, _| {});
-            cx.on_action(|_: &FindPrevious, _| {});
-            cx.set_menus(vec![Menu {
-                name: "Edit".into(),
-                items: vec![
-                    MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
-                    MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
-                    MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
-                    MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
-                    MenuItem::action("Find…", Find),
-                    MenuItem::action("Find Next", FindNext),
-                    MenuItem::action("Find Previous", FindPrevious),
-                ],
-            }]);
-            cx.open_window(
+        gpui_platform::application().run(|cx| {
+            bind_keys(cx);
+            let open = cx.open_window(
                 WindowOptions {
                     focus: false,
                     show: false,
@@ -653,15 +658,18 @@ mod probe {
                         check(&native, &view, &delivered.keys, cx).await;
                         check_focus_owner(&native, &page, &view, &parent, cx).await;
                         drop(native);
-                        cx.update(|cx| cx.quit()).expect("quit");
+                        cx.update(|cx| cx.quit());
                     })
                     .detach();
                     let focus = cx.focus_handle();
-                    focus.focus(window);
+                    focus.focus(window, cx);
                     cx.new(|_| Probe { focus, heard })
                 },
-            )
-            .expect("window");
+            );
+            cx.spawn(async move |_| {
+                open.await.expect("window");
+            })
+            .detach();
         });
     }
 }

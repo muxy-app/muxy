@@ -97,7 +97,7 @@ fn the_tip_buttons_leave_the_keyboard_where_it_was(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
         advance(cx, FIRST_TIP_DELAY);
         let held = view.read_with(cx, |model, _| model.overlay_focus.clone());
-        cx.update(|window, _| held.focus(window));
+        cx.update(|window, cx| held.focus(window, cx));
         cx.run_until_parked();
         press(cx, button);
         cx.update(|window, _| assert!(held.is_focused(window), "{button}"));

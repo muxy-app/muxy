@@ -166,8 +166,7 @@ impl AppModel {
                 Some(view) => view.profile.name().to_owned(),
                 None => self
                     .pane_profile(browser.profile.as_deref())
-                    .map(|profile| profile.name().to_owned())
-                    .unwrap_or_default(),
+                    .map_or_default(|profile| profile.name().to_owned()),
             };
             tabs.push(json!({
                 "tabId": pane.to_string(),

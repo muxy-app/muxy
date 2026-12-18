@@ -519,7 +519,7 @@ impl AppModel {
             .spawn(async move { wanted.resolve(|text| files.resolve(text, &context.directory)) });
         cx.spawn(async move |_, cx| {
             let found = resolved.await;
-            let _ = view.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
+            let () = view.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
         })
         .detach();
     }

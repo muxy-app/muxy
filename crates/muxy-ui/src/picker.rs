@@ -47,8 +47,8 @@ pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     registry.register(ShortcutId::PopoverPreviousTab, &PreviousTab);
 }
 
-pub fn key_bindings() -> Vec<gpui::KeyBinding> {
-    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults);
+pub fn key_bindings(cx: &App) -> Vec<gpui::KeyBinding> {
+    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);
     register_shortcuts(&mut registry);
     registry.into_bindings()
 }
@@ -1817,7 +1817,7 @@ impl Render for Picker {
         if !self.focused {
             self.focused = true;
             let input = self.input.focus_handle(cx);
-            window.defer(cx, move |window, _| window.focus(&input));
+            window.defer(cx, move |window, cx| window.focus(&input, cx));
         }
         let viewport = window.viewport_size();
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
@@ -1922,7 +1922,7 @@ impl Render for Picker {
                 .child(
                     div()
                         .min_w(px(0.0))
-                        .flex_grow()
+                        .flex_grow(1.)
                         .when(has_inline_tabs, |element| {
                             element.pr(self.metrics.spacing5())
                         })
@@ -1950,13 +1950,13 @@ impl Render for Picker {
             }),
         )
         .w_full()
-        .flex_grow()
+        .flex_grow(1.)
         .min_h(px(0.0))
         .py(self.metrics.scaled(layout.list_vertical_inset));
         let list = div()
             .relative()
             .min_h(px(0.0))
-            .flex_grow()
+            .flex_grow(1.)
             .flex()
             .flex_col()
             .child(list)
@@ -2000,7 +2000,7 @@ impl Render for Picker {
 
 fn status_message(message: impl Into<SharedString>, color: Hsla, metrics: Metrics) -> AnyElement {
     div()
-        .flex_grow()
+        .flex_grow(1.)
         .flex()
         .items_center()
         .justify_center()
@@ -2082,8 +2082,8 @@ mod gpui_regression_tests {
         completion_on_tab: bool,
     ) -> (Entity<Host>, &mut VisualTestContext) {
         cx.update(|cx| {
-            cx.bind_keys(text_input::key_bindings());
-            cx.bind_keys(key_bindings());
+            cx.bind_keys(text_input::key_bindings(cx));
+            cx.bind_keys(key_bindings(cx));
         });
         let (host, cx) = cx.add_window_view(|_, cx| {
             let popover = cx.new(|cx| {
@@ -2120,7 +2120,7 @@ mod gpui_regression_tests {
             }
         });
         let popover = host.read_with(cx, |host, _| host.popover.clone());
-        cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx)));
+        cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx), cx));
         cx.run_until_parked();
         (host, cx)
     }
@@ -2129,7 +2129,7 @@ mod gpui_regression_tests {
     fn the_search_field_can_take_the_keyboard_back(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);
         let popover = host.read_with(cx, |host, _| host.popover.clone());
-        cx.update(|window, _| window.blur());
+        cx.update(Window::blur);
         cx.run_until_parked();
         popover.update(cx, Picker::focus_query);
         cx.run_until_parked();

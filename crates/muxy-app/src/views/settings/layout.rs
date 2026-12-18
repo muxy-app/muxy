@@ -69,7 +69,7 @@ impl SettingsView {
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |search, cx| search.set_text("", cx));
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         if category == Category::LocalServer {
             cx.emit(SettingsEvent::ReadServer);
         }
@@ -178,8 +178,8 @@ impl SettingsView {
         let focus = self.focus.clone();
         div()
             .id(id)
-            .on_mouse_down(gpui::MouseButton::Left, move |_, window, _| {
-                focus.focus(window);
+            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                focus.focus(window, cx);
             })
     }
 

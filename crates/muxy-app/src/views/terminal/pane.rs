@@ -1263,7 +1263,7 @@ impl TerminalPane {
         cx.emit(PaneEvent::Mouse(channel, event));
     }
 
-    fn swipe_navigate(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) -> bool {
+    fn swipe_navigate(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) -> bool {
         if !self.terminal.options.swipe_switches_tabs {
             return false;
         }
@@ -1282,7 +1282,7 @@ impl TerminalPane {
         consumed
     }
 
-    fn mouse_wheel(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn mouse_wheel(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
         if self.swipe_navigate(event, cx) {
             cx.stop_propagation();
             return;
@@ -1413,7 +1413,7 @@ impl TerminalPane {
         if matches!(event.button, MouseButton::Navigate(_)) {
             return;
         }
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.emit(PaneEvent::Focused);
         self.reclaim_size(cx);
         if event.button == MouseButton::Left && self.press_scrollbar(event.position, cx) {
@@ -1421,7 +1421,7 @@ impl TerminalPane {
             cx.stop_propagation();
             return;
         }
-        if event.button == MouseButton::Left && event.modifiers.secondary() {
+        if event.button == MouseButton::Left && event.modifiers.secondary(cx) {
             self.hover_link(event.position, true, cx);
             if let Some(target) = self.link_hover.target.clone() {
                 self.stop_selecting();
@@ -1497,7 +1497,7 @@ impl TerminalPane {
         self.hover_scrollbar(event.position, cx);
         self.hover_link(
             event.position,
-            event.modifiers.secondary() && event.pressed_button.is_none(),
+            event.modifiers.secondary(cx) && event.pressed_button.is_none(),
             cx,
         );
         if self.reports_mouse(event.modifiers.shift) && self.selecting.is_none() {
@@ -1904,7 +1904,10 @@ impl TerminalPane {
         if !self.focus.is_focused(window) || !self.composition.text.is_empty() {
             return false;
         }
-        let Ok(chord) = key.unparse().parse::<muxy_app_core::settings::KeyChord>() else {
+        let Ok(chord) = key
+            .unparse(crate::OS)
+            .parse::<muxy_app_core::settings::KeyChord>()
+        else {
             return false;
         };
         let bindings = &self.terminal.keybindings;
@@ -2090,7 +2093,8 @@ impl Render for TerminalPane {
         }
         #[cfg(target_os = "macos")]
         self.setup_native_scroll(window, cx);
-        self.hover_link(window.mouse_position(), window.modifiers().secondary(), cx);
+        let secondary = window.modifiers().secondary(cx);
+        self.hover_link(window.mouse_position(), secondary, cx);
         let palette = self.palette;
         div()
             .id("terminal-pane")
@@ -2136,7 +2140,7 @@ impl Render for TerminalPane {
             })
             .on_modifiers_changed(cx.listener(
                 |pane, event: &gpui::ModifiersChangedEvent, window, cx| {
-                    pane.hover_link(window.mouse_position(), event.modifiers.secondary(), cx);
+                    pane.hover_link(window.mouse_position(), event.modifiers.secondary(cx), cx);
                 },
             ))
             .when(self.state == PaneState::Live, |pane| {
@@ -2145,7 +2149,7 @@ impl Render for TerminalPane {
                 })
                 .on_drop(cx.listener(
                     |pane, paths: &gpui::ExternalPaths, window, cx| {
-                        pane.focus.focus(window);
+                        pane.focus.focus(window, cx);
                         cx.emit(PaneEvent::Focused);
                         pane.drop_paths(paths.paths(), cx);
                         cx.stop_propagation();
@@ -2160,7 +2164,7 @@ impl Render for TerminalPane {
             )
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
-            .on_scroll_wheel(cx.listener(|pane, event: &gpui::ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|pane, event: &gpui::ScrollEvent, _, cx| {
                 pane.mouse_wheel(event, cx);
             }))
             .on_action(
@@ -2268,7 +2272,7 @@ mod tests {
                 cx,
             );
             prepare_mouse(&mut pane);
-            pane.focus.focus(window);
+            pane.focus.focus(window, cx);
             pane
         });
         let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -2321,9 +2325,10 @@ mod tests {
         }
         input.borrow_mut().clear();
         for (chord, text) in [("e", "e"), ("alt-b", "∫")] {
-            let mut keystroke = gpui::Keystroke::parse(chord).unwrap();
+            let mut keystroke = gpui::Keystroke::parse_with_os(chord, crate::OS).unwrap();
             keystroke.key_char = Some(text.into());
             cx.simulate_event(gpui::KeyDownEvent {
+                prefer_character_input: false,
                 keystroke,
                 is_held: true,
             });
@@ -2354,7 +2359,7 @@ mod tests {
             );
             prepare_mouse(&mut pane);
             pane.grid.as_mut().unwrap().modes.bracketed_paste = true;
-            pane.focus.focus(window);
+            pane.focus.focus(window, cx);
             pane
         });
         let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -2466,7 +2471,7 @@ mod tests {
                 cx,
             );
             prepare_mouse(&mut pane);
-            pane.focus.focus(window);
+            pane.focus.focus(window, cx);
             pane
         });
         let input = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -2507,6 +2512,7 @@ mod tests {
                 assert_eq!(bounds.origin, point(px(60.0), px(40.0)));
                 pane.terminal_key_down(
                     &gpui::KeyDownEvent {
+                        prefer_character_input: false,
                         keystroke: gpui::Keystroke::parse("enter").unwrap(),
                         is_held: false,
                     },
@@ -2925,10 +2931,10 @@ mod tests {
         });
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
-            let mut wheel = gpui::ScrollWheelEvent {
+            let mut wheel = gpui::ScrollEvent {
                 position: point(px(15.0), px(5.0)),
                 delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
-                ..gpui::ScrollWheelEvent::default()
+                ..gpui::ScrollEvent::default()
             };
             pane.mouse_wheel(&wheel, cx);
             assert!(pane.scroll.view.is_some());
@@ -3003,11 +3009,11 @@ mod tests {
             });
             pane.update(cx, |pane, cx| {
                 prepare_mouse(pane);
-                let swipe = |dx: f32, dy: f32, phase| gpui::ScrollWheelEvent {
+                let swipe = |dx: f32, dy: f32, phase| gpui::ScrollEvent {
                     position: point(px(15.0), px(5.0)),
                     delta: gpui::ScrollDelta::Pixels(point(px(dx), px(dy))),
                     touch_phase: phase,
-                    ..gpui::ScrollWheelEvent::default()
+                    ..gpui::ScrollEvent::default()
                 };
                 pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
                 for _ in 0..12 {
@@ -3049,11 +3055,11 @@ mod tests {
             pane.update(cx, |pane, _| prepare_mouse(pane));
             pane
         };
-        let swipe = |dx: f32, dy: f32, phase| gpui::ScrollWheelEvent {
+        let swipe = |dx: f32, dy: f32, phase| gpui::ScrollEvent {
             position: point(px(15.0), px(5.0)),
             delta: gpui::ScrollDelta::Pixels(point(px(dx), px(dy))),
             touch_phase: phase,
-            ..gpui::ScrollWheelEvent::default()
+            ..gpui::ScrollEvent::default()
         };
         let (first, second) = (new_pane(cx), new_pane(cx));
         first.update(cx, |pane, cx| {
@@ -3090,10 +3096,10 @@ mod tests {
         });
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
-            let mut wheel = gpui::ScrollWheelEvent {
+            let mut wheel = gpui::ScrollEvent {
                 position: point(px(15.0), px(5.0)),
                 delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
-                ..gpui::ScrollWheelEvent::default()
+                ..gpui::ScrollEvent::default()
             };
             let revision = pane.scroll.revision;
             pane.mouse_wheel(&wheel, cx);
@@ -3224,9 +3230,9 @@ mod tests {
                     pane.mouse_move(&gpui::MouseMoveEvent::default(), cx);
                     pane.mouse_up(&gpui::MouseUpEvent::default(), window, cx);
                     pane.mouse_wheel(
-                        &gpui::ScrollWheelEvent {
+                        &gpui::ScrollEvent {
                             delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
-                            ..gpui::ScrollWheelEvent::default()
+                            ..gpui::ScrollEvent::default()
                         },
                         cx,
                     );
@@ -3435,18 +3441,16 @@ mod tests {
                 for reporting in [false, true] {
                     pane.update(cx, |pane, cx| {
                         prepare_mouse(pane);
-                        let rows = uri
-                            .map(|uri| {
-                                vec![muxy_protocol::LinkRow {
-                                    row: 0,
-                                    spans: vec![muxy_protocol::LinkSpan {
-                                        start: 0,
-                                        end: 5,
-                                        uri: uri.into(),
-                                    }],
-                                }]
-                            })
-                            .unwrap_or_default();
+                        let rows = uri.map_or_default(|uri| {
+                            vec![muxy_protocol::LinkRow {
+                                row: 0,
+                                spans: vec![muxy_protocol::LinkSpan {
+                                    start: 0,
+                                    end: 5,
+                                    uri: uri.into(),
+                                }],
+                            }]
+                        });
                         pane.metadata(MetadataEvent::Links { seq: 0, rows }, cx);
                         pane.link_hover = super::super::links::Hover::default();
                         pane.input_modes.mouse_tracking = reporting;

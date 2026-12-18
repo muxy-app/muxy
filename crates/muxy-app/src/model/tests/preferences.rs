@@ -960,7 +960,7 @@ fn the_size_row_stays_on_screen_when_the_interface_grows(cx: &mut TestAppContext
         row.bottom(),
     );
 
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: row.center(),
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(200.0))),
         ..Default::default()
@@ -1058,6 +1058,7 @@ fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut TestAppContext) {
+    cx.background_executor.allow_parking();
     let (_root, boot) = sidebar_extension_boot();
     let (model, cx) = settings_tab(boot, cx);
     for _ in 0..2000 {

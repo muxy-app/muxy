@@ -928,10 +928,10 @@ impl Render for SettingsView {
             .font_family(".SystemUIFont")
             .line_height(gpui::relative(1.3))
             .on_action(cx.listener(|view, _: &SearchSettings, window, cx| {
-                view.search.focus_handle(cx).focus(window);
+                view.search.focus_handle(cx).focus(window, cx);
             }))
-            .on_action(cx.listener(|view, _: &FocusSettingsNavbar, window, _| {
-                view.navbar_focus.focus(window);
+            .on_action(cx.listener(|view, _: &FocusSettingsNavbar, window, cx| {
+                view.navbar_focus.focus(window, cx);
             }))
             .on_action(cx.listener(|view, _: &NextSettingsControl, window, cx| {
                 view.advance_focus(false, window, cx);

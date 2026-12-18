@@ -193,6 +193,9 @@ fn a_link_to_the_quick_terminal_shows_it_instead_of_opening_a_tab(cx: &mut TestA
         model.open_session_link(link(7), cx);
         assert_eq!(located(&requests), []);
         assert_eq!(tab_count(model, home), tabs);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
         assert_eq!(
             model.quick.panel.is_some(),
             model.supports(muxy_core::capability::Feature::QuickTerminal)

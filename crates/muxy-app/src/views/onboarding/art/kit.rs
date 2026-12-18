@@ -100,12 +100,14 @@ pub(super) fn mono(
 fn window_shadow(frame: &Frame) -> Vec<BoxShadow> {
     vec![
         BoxShadow {
+            inset: false,
             color: tint(BLACK, 0.55),
             offset: point(px(0.0), frame.px(18.0)),
             blur_radius: frame.px(38.0),
             spread_radius: frame.px(-6.0),
         },
         BoxShadow {
+            inset: false,
             color: tint(BLACK, 0.35),
             offset: point(px(0.0), frame.px(2.0)),
             blur_radius: frame.px(6.0),
@@ -198,12 +200,14 @@ pub(super) fn keycap(frame: &Frame, side: f32, pressed: f32, cap: String) -> Div
         .border_color(tint(WHITE, 0.14 + pressed * 0.4))
         .shadow(vec![
             BoxShadow {
+                inset: false,
                 color: tint(BLACK, 0.7),
                 offset: point(px(0.0), frame.px(depth)),
                 blur_radius: px(0.0),
                 spread_radius: px(0.0),
             },
             BoxShadow {
+                inset: false,
                 color: tint(VIOLET, pressed * 0.45),
                 offset: point(px(0.0), px(0.0)),
                 blur_radius: frame.px(18.0),

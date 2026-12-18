@@ -39,7 +39,7 @@ impl AppModel {
                 .with_placeholder_key(tr_key!("Search icons…"))
                 .with_accessibility_id("settings-field-project-symbol-search")
         });
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.overlay_subscription =
             Some(cx.subscribe(&input, |model, input, event, cx| match event {
                 InputEvent::Cancelled => model.dismiss_overlay(cx),

@@ -190,7 +190,7 @@ fn handle(
         .debug_selector(move || format!("pane-handle-{id}"))
         .group(group.clone())
         .flex()
-        .flex_shrink()
+        .flex_shrink(1.)
         .items_center()
         .gap(m.spacing3())
         .min_w(px(0.0))
@@ -341,8 +341,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
             model.float_scope(window.id) == Some(muxy_app_core::FloatScope::AllProjects);
         let project = model
             .tab_project(tab.id)
-            .map(|project| project.name.as_str())
-            .unwrap_or_default();
+            .map_or_default(|project| project.name.as_str());
         actions.push(Action {
             name: "float-scope",
             icon: if everywhere {

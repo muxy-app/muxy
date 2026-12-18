@@ -151,7 +151,7 @@ impl AppModel {
                 cx,
             )
         });
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay_subscription =
             Some(cx.subscribe(&picker, |model, _, event, cx| match event {
                 PickerEvent::Dismissed => model.dismiss_overlay(cx),
@@ -548,7 +548,9 @@ impl AppModel {
         } else {
             branch.focus_handle(cx)
         };
-        let _ = self.window.update(cx, |_, window, _| focus.focus(window));
+        let _ = self
+            .window
+            .update(cx, |_, window, cx| focus.focus(window, cx));
         self.overlay_subscription = None;
         let form = Form {
             project,
@@ -577,14 +579,14 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn focus_git_form(&self, window: &mut Window, cx: &gpui::App) {
+    pub(crate) fn focus_git_form(&self, window: &mut Window, cx: &mut gpui::App) {
         if let Some(Overlay::GitForm(form)) = &self.overlay {
             let input = if form.worktree {
                 &form.name
             } else {
                 &form.branch
             };
-            input.focus_handle(cx).focus(window);
+            input.focus_handle(cx).focus(window, cx);
         }
     }
 
@@ -650,7 +652,7 @@ impl AppModel {
                     model.git_form_changed(cx);
                     let _ = model
                         .window
-                        .update(cx, |_, window, _| return_focus.focus(window));
+                        .update(cx, |_, window, cx| return_focus.focus(window, cx));
                 }
                 PickerEvent::Dismissed => {
                     if let Some(Overlay::GitForm(form)) = &mut model.overlay {
@@ -658,7 +660,7 @@ impl AppModel {
                     }
                     let _ = model
                         .window
-                        .update(cx, |_, window, _| return_focus.focus(window));
+                        .update(cx, |_, window, cx| return_focus.focus(window, cx));
                 }
                 PickerEvent::QueryChanged { query, .. } => {
                     model.worktree_branch_choices(project, &chooser, query.as_ref(), base, cx);
@@ -669,7 +671,9 @@ impl AppModel {
         });
         self.worktree_branch_choices(project, &chooser, "", base, cx);
         let focus = chooser.focus_handle(cx);
-        let _ = self.window.update(cx, |_, window, _| focus.focus(window));
+        let _ = self
+            .window
+            .update(cx, |_, window, cx| focus.focus(window, cx));
         if let Some(Overlay::GitForm(form)) = &mut self.overlay {
             form.chooser = Some(chooser);
             form.subscriptions.push(subscription);
@@ -686,18 +690,13 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let query = query.to_lowercase();
-        let items = self
-            .git
-            .projects
-            .get(&project)
-            .map(|r| {
-                r.branches
-                    .iter()
-                    .filter(|b| (base || !b.checked_out) && b.name.to_lowercase().contains(&query))
-                    .map(|b| PickerItem::Row(PickerRow::new(b.name.clone(), b.name.clone())))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let items = self.git.projects.get(&project).map_or_default(|r| {
+            r.branches
+                .iter()
+                .filter(|b| (base || !b.checked_out) && b.name.to_lowercase().contains(&query))
+                .map(|b| PickerItem::Row(PickerRow::new(b.name.clone(), b.name.clone())))
+                .collect()
+        });
         chooser.update(cx, |picker, cx| picker.set_items(items, cx));
     }
 

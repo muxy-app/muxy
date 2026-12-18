@@ -144,7 +144,7 @@ impl AppModel {
             .settings
             .as_ref()
             .filter(|_| proxy && self.server_supports(server, Feature::SESSION_ENVIRONMENT));
-        let environment = settings.map(ProxySettings::environment).unwrap_or_default();
+        let environment = settings.map_or_default(ProxySettings::environment);
         let _ = self.state.set_pane_proxy(pane, settings.is_some());
         environment
     }

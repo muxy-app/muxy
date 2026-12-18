@@ -8,9 +8,9 @@ use gpui::{
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, GlobalElementId, Hsla, InteractiveElement, IntoElement, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, ParentElement, Pixels, Point, Render,
-    Role, ScrollWheelEvent, ShapedLine, SharedString, Size, StatefulInteractiveElement, Style,
-    Styled, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, WrapBoundary,
-    WrappedLine, actions, div, fill, point, prelude::FluentBuilder, px, size,
+    Role, ScrollEvent, ShapedLine, SharedString, Size, StatefulInteractiveElement, Style, Styled,
+    Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, WrapBoundary, WrappedLine,
+    actions, div, fill, point, prelude::FluentBuilder, px, size,
 };
 use std::cell::RefCell;
 use std::ops::Range;
@@ -67,7 +67,7 @@ pub const MULTILINE_CONTEXT: &str = "MultilineInput";
 pub const SEARCH_CONTEXT: &str = "TerminalSearchInput";
 
 pub fn growing_input(input: &Entity<TextInput>) -> impl IntoElement {
-    div().flex_grow().min_w(px(0.0)).child(input.clone())
+    div().flex_grow(1.).min_w(px(0.0)).child(input.clone())
 }
 
 pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
@@ -116,8 +116,8 @@ pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     registry.register(ShortcutId::TextInputCancel, &Cancel);
 }
 
-pub fn key_bindings() -> Vec<gpui::KeyBinding> {
-    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults);
+pub fn key_bindings(cx: &App) -> Vec<gpui::KeyBinding> {
+    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);
     register_shortcuts(&mut registry);
     registry.into_bindings()
 }
@@ -1357,12 +1357,7 @@ impl TextInput {
         cx.notify();
     }
 
-    fn on_scroll_wheel(
-        &mut self,
-        event: &ScrollWheelEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_scroll_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(layout) = self.last_layout.as_ref() else {
             return;
         };
@@ -1680,7 +1675,7 @@ impl Render for TextInput {
             })
             .on_a11y_action(AccessibleAction::Click, {
                 let focus = self.focus_handle.clone();
-                move |_, window, _| window.focus(&focus)
+                move |_, window, cx| window.focus(&focus, cx)
             })
             .on_a11y_action(AccessibleAction::SetValue, {
                 let input = cx.entity().downgrade();
@@ -1741,12 +1736,12 @@ impl Render for TextInput {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel));
+            .on_scroll(cx.listener(Self::on_scroll_wheel));
 
         container = if self.multiline {
-            container.flex_col().flex_grow().min_h(px(0.0))
+            container.flex_col().flex_grow(1.).min_h(px(0.0))
         } else {
-            container.flex_grow()
+            container.flex_grow(1.)
         };
 
         if let Some(family) = self.font_family.clone() {
@@ -1773,14 +1768,6 @@ struct PrepaintState {
     shaped_font: gpui::Font,
     shaped_font_size: Pixels,
     shaped_line_height: Pixels,
-}
-
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for TextElement {
@@ -2134,7 +2121,14 @@ impl Element for TextElement {
             }
 
             if let Some(ghost) = prepaint.ghost.take() {
-                let _ = ghost.paint(prepaint.ghost_origin, line_height, window, cx);
+                let _ = ghost.paint(
+                    prepaint.ghost_origin,
+                    line_height,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
             }
 
             if focused
@@ -2252,7 +2246,7 @@ mod gpui_regression_tests {
         cx: &'a mut TestAppContext,
         text: &str,
     ) -> (Entity<TextInput>, &'a mut VisualTestContext) {
-        cx.update(|cx| cx.bind_keys(key_bindings()));
+        cx.update(|cx| cx.bind_keys(key_bindings(cx)));
         let text = text.to_owned();
         cx.add_window_view(|window, cx| {
             let input = TextInput::new(
@@ -2263,7 +2257,7 @@ mod gpui_regression_tests {
                 cx,
             )
             .with_text(text);
-            window.focus(&input.focus_handle);
+            window.focus(&input.focus_handle, cx);
             input
         })
     }

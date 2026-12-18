@@ -408,7 +408,7 @@ impl AppModel {
             result: None,
             waiter: None,
         });
-        view.focus_handle(cx).focus(window);
+        view.focus_handle(cx).focus(window, cx);
         self.overlay_subscription = None;
         self.open_overlay(Overlay::Native(view.clone()), cx);
         let request = id.clone();
@@ -480,22 +480,19 @@ impl AppModel {
         if call.verb == "modal.finish" {
             view.update(cx, |view, cx| view.finish(token, cx));
         } else {
-            let items = call.args["items"]
-                .as_array()
-                .map(|items| {
-                    items
-                        .iter()
-                        .take(muxy_app_core::modal::MAX_ITEMS)
-                        .filter_map(|item| {
-                            Some(ModalItem {
-                                id: item["id"].as_str().filter(|id| !id.is_empty())?.into(),
-                                title: item["title"].as_str().filter(|t| !t.is_empty())?.into(),
-                                subtitle: item["subtitle"].as_str().map(str::to_owned),
-                            })
+            let items = call.args["items"].as_array().map_or_default(|items| {
+                items
+                    .iter()
+                    .take(muxy_app_core::modal::MAX_ITEMS)
+                    .filter_map(|item| {
+                        Some(ModalItem {
+                            id: item["id"].as_str().filter(|id| !id.is_empty())?.into(),
+                            title: item["title"].as_str().filter(|t| !t.is_empty())?.into(),
+                            subtitle: item["subtitle"].as_str().map(str::to_owned),
                         })
-                        .collect()
-                })
-                .unwrap_or_default();
+                    })
+                    .collect()
+            });
             view.update(cx, |view, cx| view.feed(token, items, cx));
         }
         Ok(Value::Null)

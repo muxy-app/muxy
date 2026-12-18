@@ -100,7 +100,12 @@ fn card(
     )
 }
 
-fn take_focus(model: &mut AppModel, id: TabWindowId, window: &mut Window, cx: &Context<AppModel>) {
+fn take_focus(
+    model: &mut AppModel,
+    id: TabWindowId,
+    window: &mut Window,
+    cx: &mut Context<AppModel>,
+) {
     let requested = model.tab_windows.key_window() == Some(id)
         && model.overlay.is_none()
         && model.focus_owner.wants_active_pane();
@@ -118,8 +123,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
     let everywhere = model.float_scope(id) == Some(FloatScope::AllProjects);
     let project = model
         .tab_project(tab.id)
-        .map(|project| project.name.as_str())
-        .unwrap_or_default();
+        .map_or_default(|project| project.name.as_str());
     let scope_label = if everywhere {
         tr!("Show Only in %@", project)
     } else {

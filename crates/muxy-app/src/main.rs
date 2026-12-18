@@ -96,8 +96,8 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Application, Bounds, Menu, MenuItem, OsAction, SystemMenuType,
-    TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
+    App, AppContext, Bounds, Menu, MenuItem, OsAction, SystemMenuType, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
 };
 
 use model::AppModel;
@@ -121,6 +121,14 @@ use views::workspace::{
     ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
     ToggleFloatingTerminals, ToggleFullScreen, ToggleSidebar, ToggleThemePicker, ToggleZoomPane,
     Zoom, bind_keys,
+};
+
+const OS: gpui::OperatingSystem = if cfg!(target_os = "macos") {
+    gpui::OperatingSystem::Mac
+} else if cfg!(windows) {
+    gpui::OperatingSystem::Windows
+} else {
+    gpui::OperatingSystem::Linux
 };
 
 fn main() -> ExitCode {
@@ -156,8 +164,7 @@ fn run_askpass() -> Option<ExitCode> {
     let socket = std::env::var_os(askpass::SOCKET)?;
     let prompt = std::env::args_os()
         .nth(1)
-        .map(|prompt| prompt.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|prompt| prompt.to_string_lossy().into_owned());
     Some(askpass::run(&socket, &prompt))
 }
 
@@ -170,6 +177,14 @@ fn claim_instance(
     let arguments =
         arguments.filter(|argument| argument != muxy_ui::notifications::ACTIVATION_ARGUMENT);
     instance::claim(arguments, opened)
+}
+
+fn load_boot() -> Result<boot::Boot, ExitCode> {
+    let _span = profiler::span(profiler::Metric::BootLoad);
+    boot::Boot::load().map_err(|error| {
+        let _ = writeln!(io::stderr(), "muxy-app: {error}");
+        ExitCode::FAILURE
+    })
 }
 
 fn run() -> ExitCode {
@@ -205,19 +220,13 @@ fn run() -> ExitCode {
     };
     muxy_ui::browser::polybrowser::init();
     let profile = profiler::init();
-    let boot = {
-        let _span = profiler::span(profiler::Metric::BootLoad);
-        match boot::Boot::load() {
-            Ok(boot) => boot,
-            Err(error) => {
-                let _ = writeln!(io::stderr(), "muxy-app: {error}");
-                return ExitCode::FAILURE;
-            }
-        }
+    let boot = match load_boot() {
+        Ok(boot) => boot,
+        Err(exit) => return exit,
     };
     #[cfg(target_os = "macos")]
     muxy_ui::native_scroll::use_overlay_scrollers();
-    let application = Application::new().with_assets(muxy_ui::assets::Assets);
+    let application = gpui_platform::application().with_assets(muxy_ui::assets::Assets);
     application.on_open_urls(move |urls| {
         let _ = opened.try_send(urls);
     });
@@ -247,7 +256,7 @@ fn run() -> ExitCode {
             }),
             ..window_options()
         };
-        if let Err(error) = cx.open_window(options, |window, cx| {
+        let open = cx.open_window(options, move |window, cx| {
             #[cfg(target_os = "linux")]
             window.set_window_title(app_name());
             let model = cx.new(|cx| AppModel::new(boot, window, cx));
@@ -265,12 +274,17 @@ fn run() -> ExitCode {
                 false
             });
             model
-        }) {
-            let _ = writeln!(io::stderr(), "muxy-app: could not open window: {error}");
-            startup_exit_code.set(ExitCode::FAILURE);
-            cx.quit();
-        }
-        cx.activate(true);
+        });
+        cx.spawn(async move |cx| {
+            if let Err(error) = open.await {
+                let _ = writeln!(io::stderr(), "muxy-app: could not open window: {error}");
+                startup_exit_code.set(ExitCode::FAILURE);
+                cx.update(|cx| cx.quit());
+            } else {
+                cx.update(|cx| cx.activate(true));
+            }
+        })
+        .detach();
     });
     exit_code.get()
 }
@@ -422,10 +436,12 @@ fn menus() -> Vec<Menu> {
     ];
     vec![
         Menu {
+            disabled: false,
             name: app_name().into(),
             items: app_items,
         },
         Menu {
+            disabled: false,
             name: tr!("Edit"),
             items: vec![
                 MenuItem::os_action(tr!("Cut"), text_input::Cut, OsAction::Cut),
@@ -447,6 +463,7 @@ fn menus() -> Vec<Menu> {
             ],
         },
         Menu {
+            disabled: false,
             name: tr!("File"),
             items: vec![
                 menu_item(NewTab),
@@ -461,10 +478,12 @@ fn menus() -> Vec<Menu> {
             ],
         },
         Menu {
+            disabled: false,
             name: tr!("View"),
             items: view_items,
         },
         Menu {
+            disabled: false,
             name: "Window".into(),
             items: window_items,
         },

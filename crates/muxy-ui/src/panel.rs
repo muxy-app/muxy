@@ -475,7 +475,7 @@ impl RenderOnce for PanelChrome {
             .items_center()
             .gap(self.metrics.spacing2())
             .min_w(px(0.0))
-            .flex_grow();
+            .flex_grow(1.);
         if let Some(icon) = self.icon {
             title = title.child(div().flex_none().child(icon));
         }
@@ -582,7 +582,7 @@ fn panel_action(
         })
         .when(focused, |style| style.bg(theme.accent_soft))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            window.focus(&focus_for_mouse);
+            window.focus(&focus_for_mouse, cx);
             cx.stop_propagation();
         })
         .on_click(move |_, window, cx| click_handler(window, cx))
@@ -773,7 +773,7 @@ impl RenderOnce for PanelFrame {
                 div()
                     .flex()
                     .flex_col()
-                    .flex_grow()
+                    .flex_grow(1.)
                     .min_w(px(0.0))
                     .min_h(px(0.0))
                     .child(self.content),

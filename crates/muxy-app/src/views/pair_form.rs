@@ -32,9 +32,9 @@ impl PairForm {
         }
     }
 
-    fn advance_focus(&self, backwards: bool, window: &mut Window, cx: &gpui::App) {
+    fn advance_focus(&self, backwards: bool, window: &mut Window, cx: &mut gpui::App) {
         let fields = [&self.link, &self.name, &self.group].map(|input| input.focus_handle(cx));
-        muxy_ui::form::advance_focus(&fields, backwards, window);
+        muxy_ui::form::advance_focus(&fields, backwards, window, cx);
     }
 }
 

@@ -146,7 +146,7 @@ impl AppModel {
             input
         });
         input.update(cx, TextInput::select_all_text);
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.overlay_subscription = Some(cx.subscribe(&input, |model, _, event, cx| match event {
             InputEvent::Submitted => model.submit_project_editor(cx),
             InputEvent::Cancelled => model.dismiss_overlay(cx),

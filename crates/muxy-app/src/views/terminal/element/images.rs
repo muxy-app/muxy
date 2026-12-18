@@ -491,6 +491,7 @@ pub(super) fn paint(placements: &[Placement], z: std::ops::Range<i64>, window: &
             |window| {
                 let _ = window.paint_image(
                     placement.bounds,
+                    placement.bounds,
                     gpui::Corners::all(px(0.0)),
                     placement.image.clone(),
                     0,

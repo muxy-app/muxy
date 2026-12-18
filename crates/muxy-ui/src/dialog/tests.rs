@@ -249,7 +249,7 @@ fn a_confirmation_keeps_the_keyboard_when_the_window_refocuses_its_content(
     });
     cx.update(|window, cx| {
         let content = host.read(cx).focus.clone();
-        window.focus(&content);
+        window.focus(&content, cx);
     });
     cx.simulate_keystrokes("escape");
     assert_eq!(*answers.borrow(), [ConfirmationResponse::Cancelled]);

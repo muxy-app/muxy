@@ -275,8 +275,7 @@ pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyE
     let m = model.metrics;
     let project = model
         .tab_project(tab.id)
-        .map(|project| project.name.clone())
-        .unwrap_or_default();
+        .map_or_default(|project| project.name.clone());
     let title = SharedString::from(model.webview_title(tab, cx).to_owned());
     let color = tab
         .color

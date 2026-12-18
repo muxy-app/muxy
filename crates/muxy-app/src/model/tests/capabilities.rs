@@ -79,12 +79,12 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
     preferences::click_preference(cx, "settings-about-check-for-updates");
     let prompt = cx.pending_prompt().expect("manual update result");
     assert_eq!(prompt.1, "Updates need an installed release");
-    cx.simulate_prompt_answer("Ok");
+    cx.simulate_prompt_answer("OK");
     cx.run_until_parked();
     cx.dispatch_action(crate::views::workspace::CheckForUpdates);
     cx.run_until_parked();
     assert_eq!(cx.pending_prompt(), Some(prompt));
-    cx.simulate_prompt_answer("Ok");
+    cx.simulate_prompt_answer("OK");
     cx.run_until_parked();
 }
 

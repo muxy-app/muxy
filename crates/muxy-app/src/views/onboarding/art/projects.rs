@@ -91,8 +91,7 @@ fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Hsla) -> D
     let first_letter = first_name
         .chars()
         .next()
-        .map(|letter| letter.to_uppercase().to_string())
-        .unwrap_or_default();
+        .map_or_default(|letter| letter.to_uppercase().to_string());
     let shift = expanded * WORKTREE_ROW * 3.0;
     let slide = |index: usize| rise(t, 0.2 + units(index) * 0.13, 0.45);
     div()

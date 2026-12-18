@@ -199,7 +199,7 @@ fn checking_again_lists_new_agents_and_keeps_the_keyboard(cx: &mut TestAppContex
     let picker = open_picker(&model, cx);
     cx.run_until_parked();
     cx.update(|window, cx| {
-        model.update(cx, |model, _| model.focus.focus(window));
+        model.update(cx, |model, cx| model.focus.focus(window, cx));
     });
     model.update(cx, |model, cx| {
         model.ai.installed = vec![provider("claude").expect("claude")];

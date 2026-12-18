@@ -2,6 +2,7 @@ use gpui::{Action, App, KeyBinding, SharedString};
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
 
 pub struct Registry<'a> {
+    cx: &'a App,
     settings: &'a dyn ShortcutSettings,
     bindings: Vec<KeyBinding>,
 }
@@ -15,8 +16,9 @@ impl std::fmt::Debug for Registry<'_> {
 }
 
 impl<'a> Registry<'a> {
-    pub fn new(settings: &'a dyn ShortcutSettings) -> Self {
+    pub fn new(settings: &'a dyn ShortcutSettings, cx: &'a App) -> Self {
         Self {
+            cx,
             settings,
             bindings: Vec::new(),
         }
@@ -26,14 +28,28 @@ impl<'a> Registry<'a> {
         let shortcut = id.definition();
         for context in shortcut.contexts {
             for key in self.settings.keys(shortcut.id, *context) {
-                self.bindings
-                    .push(KeyBinding::new(&key, action.clone(), *context));
+                self.register_dynamic(&key, action.clone(), *context);
             }
         }
     }
 
     pub fn register_dynamic(&mut self, key: &str, action: impl Action, context: Option<&str>) {
-        self.bindings.push(KeyBinding::new(key, action, context));
+        let Ok(context) = context
+            .map(gpui::KeyBindingContextPredicate::parse)
+            .transpose()
+        else {
+            return;
+        };
+        if let Ok(binding) = KeyBinding::load(
+            key,
+            Box::new(action),
+            context.map(Into::into),
+            false,
+            None,
+            self.cx,
+        ) {
+            self.bindings.push(binding);
+        }
     }
 
     pub fn into_bindings(self) -> Vec<KeyBinding> {
@@ -52,7 +68,7 @@ pub fn key_for(action: &dyn Action, cx: &App) -> Option<SharedString> {
     let keys: Vec<_> = binding
         .keystrokes()
         .iter()
-        .map(ToString::to_string)
+        .map(|key| key.display(cx.platform_info().os).to_string())
         .collect();
     Some(keys.join(" ").into())
 }

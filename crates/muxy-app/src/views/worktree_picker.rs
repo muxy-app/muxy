@@ -64,7 +64,7 @@ impl AppModel {
                 cx,
             )
         });
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay_subscription =
             Some(
                 cx.subscribe_in(&picker, window, |model, _, event, window, cx| match event {

@@ -679,11 +679,7 @@ fn progress_ring(size: Pixels, fraction: f32, color: Hsla) -> AnyElement {
     .into_any_element()
 }
 
-fn ring_path(
-    bounds: Bounds<Pixels>,
-    fraction: f32,
-    line_width: Pixels,
-) -> Option<gpui::Path<Pixels>> {
+fn ring_path(bounds: Bounds<Pixels>, fraction: f32, line_width: Pixels) -> Option<gpui::Path> {
     let center = bounds.center();
     let radius = (bounds.size.width.min(bounds.size.height) - line_width) / 2.0;
     let mut builder = PathBuilder::stroke(line_width);

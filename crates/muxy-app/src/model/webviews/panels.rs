@@ -393,7 +393,7 @@ impl AppModel {
                     view.update_content(data.clone(), &self.theme, self.metrics, cx);
                 }
                 if self.overlay.is_none() {
-                    view.focus.focus(window);
+                    view.focus.focus(window, cx);
                 }
             });
             if panel.detached {
@@ -422,7 +422,7 @@ impl AppModel {
         if self.overlay.is_none()
             && let Some(panel) = self.webviews.panels.get(&id)
         {
-            panel.surface.view.read(cx).focus.focus(window);
+            panel.surface.view.read(cx).focus.clone().focus(window, cx);
         }
         self.focus_owner.settle();
         self.panel_event("panel.opened", &owner, kind, instance.as_deref(), cx);

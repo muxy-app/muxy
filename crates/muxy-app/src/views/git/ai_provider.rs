@@ -97,7 +97,7 @@ impl AppModel {
             }),
             cx,
         );
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -120,7 +120,7 @@ impl AppModel {
                 InputEvent::Cancelled => model.cancel_project_pr_prompt(window, cx),
                 InputEvent::Changed => cx.notify(),
             });
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         if let Some(Overlay::AiProvider(menu)) = &mut self.overlay {
             menu.prompt = Some(input);
             menu.subscription = Some(subscription);
@@ -133,7 +133,7 @@ impl AppModel {
             menu.prompt = None;
             menu.subscription = None;
         }
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         cx.notify();
     }
 }

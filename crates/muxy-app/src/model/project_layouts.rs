@@ -140,7 +140,7 @@ impl AppModel {
                 cx,
             )
         });
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.overlay_subscription =
             Some(cx.subscribe(&picker, |model, _, event, cx| match event {
                 PickerEvent::Confirmed(selection) => {

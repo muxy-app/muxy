@@ -1077,6 +1077,7 @@ fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppC
             Some(
                 Keystroke::parse(ShortcutId::AddProject.definition().keys[0])
                     .expect("shortcut")
+                    .display(crate::OS)
                     .to_string()
             )
         );

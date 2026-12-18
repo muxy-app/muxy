@@ -8,8 +8,7 @@ fn listed(model: &AppModel, project: ProjectId) -> Vec<TabId> {
     model
         .state
         .project(project)
-        .map(|project| project.listed_tabs().map(|tab| tab.id).collect())
-        .unwrap_or_default()
+        .map_or_default(|project| project.listed_tabs().map(|tab| tab.id).collect())
 }
 
 fn windows(cx: &mut VisualTestContext) -> usize {

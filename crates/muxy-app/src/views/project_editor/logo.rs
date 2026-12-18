@@ -523,7 +523,7 @@ fn crop_surface(
                 }
             }),
         )
-        .on_scroll_wheel(cx.listener(|model, event: &gpui::ScrollWheelEvent, _, cx| {
+        .on_scroll(cx.listener(|model, event: &gpui::ScrollEvent, _, cx| {
             let delta = f32::from(event.delta.pixel_delta(px(20.0)).y);
             model.zoom_project_logo((1.0 + delta * 0.01).clamp(0.5, 2.0), cx);
             cx.stop_propagation();

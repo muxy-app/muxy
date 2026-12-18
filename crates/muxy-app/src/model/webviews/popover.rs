@@ -85,7 +85,7 @@ impl AppModel {
                 return;
             }
         };
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.webviews.popover = Some(Popover {
             owner: owner.into(),
             id: popover.into(),

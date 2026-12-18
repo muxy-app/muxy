@@ -76,8 +76,7 @@ impl AppModel {
         let references = self
             .state
             .project_server(project)
-            .map(|server| self.state.session_references(server))
-            .unwrap_or_default();
+            .map_or_default(|server| self.state.session_references(server));
         self.existing_sessions
             .projects
             .get(&project)

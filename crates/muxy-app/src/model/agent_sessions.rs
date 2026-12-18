@@ -93,7 +93,7 @@ impl AppModel {
         }
         if self.appearance.agent_sessions_visible {
             if let Some(input) = &self.agent_sessions.input {
-                self.focus_owner.place(&input.focus_handle(cx), window);
+                self.focus_owner.place(&input.focus_handle(cx), window, cx);
             }
         } else {
             self.focus_active(window, cx);
@@ -292,7 +292,7 @@ impl AppModel {
             self.dismiss_overlay(cx);
             self.open_overlay(Overlay::SessionProviders, cx);
             self.agent_sessions.highlighted_provider = 0;
-            self.focus_owner.place(&self.overlay_focus, window);
+            self.focus_owner.place(&self.overlay_focus, window, cx);
             window.prevent_default();
         }
         cx.notify();

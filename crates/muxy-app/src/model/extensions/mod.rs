@@ -562,12 +562,7 @@ impl AppModel {
         let epoch = self.extensions.epoch;
         cx.spawn(async move |model, cx| {
             for view in checks {
-                let Ok(check) = view.update(cx, Webview::before_close) else {
-                    return Err(tr!(
-                        "The extension view could not be closed. Try reloading again."
-                    )
-                    .into());
-                };
+                let check = view.update(cx, Webview::before_close);
                 if check.recv().await.unwrap_or(true) {
                     return Err(tr!(
                         "The extension kept an open view. Save or close it before reloading."
@@ -984,8 +979,7 @@ impl AppModel {
         let location = self
             .state
             .project(call.project)
-            .map(|project| project.directory.display().to_string())
-            .unwrap_or_default();
+            .map_or_default(|project| project.directory.display().to_string());
         Ok(Request::for_call(
             &call.owner,
             &call.verb,

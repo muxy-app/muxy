@@ -1075,14 +1075,15 @@ fn a_worktree_row_shows_its_counts_once(cx: &mut TestAppContext) {
     };
     let row = bounds(cx, "row").expect("row");
     let title = bounds(cx, "title").expect("title");
+    let above = title.top() - row.top();
+    let below = row.bottom() - title.bottom();
+    assert!(
+        above > px(0.0) && below > px(0.0) && (above - below).abs() <= px(1.0),
+        "expected the title centered in its row, got {above:?} above and {below:?} below"
+    );
     assert!(
         bounds(cx, "details").is_none(),
         "the counts on the right aren't repeated under the title"
-    );
-    assert_eq!(
-        title.center().y,
-        row.center().y,
-        "the title is centered on its row"
     );
 }
 

@@ -265,6 +265,7 @@ fn waiting_card(frame: &Frame) -> Div {
             .rounded_full()
             .bg(tint(CYAN, 0.8))
             .shadow(vec![gpui::BoxShadow {
+                inset: false,
                 color: tint(CYAN, 0.55),
                 offset: gpui::point(gpui::px(0.0), gpui::px(0.0)),
                 blur_radius: frame.px(14.0),

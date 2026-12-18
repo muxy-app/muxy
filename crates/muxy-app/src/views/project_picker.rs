@@ -779,7 +779,7 @@ impl AppModel {
                 picker.name_computer(computer, cx);
             }
         });
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.show_project_picker(ServerId::local(), picker, cx);
     }
 
@@ -1296,7 +1296,10 @@ fn confirmation_shortcut(keymap: &Keymap, id: ShortcutId) -> Option<String> {
     keys.iter()
         .find(|key| key.as_str() == preferred)
         .or_else(|| keys.first())
-        .map(|key| gpui::Keystroke::parse(key).map_or_else(|_| key.clone(), |key| key.to_string()))
+        .map(|key| {
+            gpui::Keystroke::parse_with_os(key, crate::OS)
+                .map_or_else(|_| key.clone(), |key| key.display(crate::OS).to_string())
+        })
 }
 
 fn current_picker(
@@ -1352,7 +1355,6 @@ async fn folder_prompt(
                 },
             )
         })
-        .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())?;
     match receiver.recv().await {
         Ok(answer) => answer.map_err(|error| error.to_string()),
@@ -1434,7 +1436,14 @@ mod tests {
         } else {
             "ctrl-shift-enter"
         };
-        let displayed = |key| Some(gpui::Keystroke::parse(key).expect("keystroke").to_string());
+        let displayed = |key| {
+            Some(
+                gpui::Keystroke::parse_with_os(key, crate::OS)
+                    .expect("keystroke")
+                    .display(crate::OS)
+                    .to_string(),
+            )
+        };
         assert_eq!(
             confirmation_shortcut(&keymap, secondary),
             displayed(preferred)

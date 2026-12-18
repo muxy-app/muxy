@@ -281,7 +281,7 @@ impl AppModel {
                         let toolbar_field_clicked =
                             view.read(cx).focus.contains_focused(window, cx);
                         if clicked_into_page || !toolbar_field_clicked {
-                            view.read(cx).focus.focus(window);
+                            view.read(cx).focus.clone().focus(window, cx);
                         }
                     }
                     self.focus_owner.settle();
@@ -607,8 +607,7 @@ impl AppModel {
             Menu::External => {
                 let url = self
                     .browser_view(pane)
-                    .map(|view| view.read(cx).page.url.clone())
-                    .unwrap_or_default();
+                    .map_or_default(|view| view.read(cx).page.url.clone());
                 let mut items = vec![Item::action(
                     tr!("Open in Default Browser"),
                     Command::OpenInBrowser(pane, None),
@@ -714,7 +713,7 @@ impl AppModel {
                     .filter(|context| matches!(context, None | Some("WorkspaceTabs" | "Browser")))
                     .flat_map(|context| keymap.keys(shortcut.id, *context))
             })
-            .filter_map(|key| gpui::Keystroke::parse(&key).ok())
+            .filter_map(|key| gpui::Keystroke::parse_with_os(&key, crate::OS).ok())
             .collect();
         shortcuts.extend(self.extension_keystrokes());
         let shortcuts = Rc::new(shortcuts);

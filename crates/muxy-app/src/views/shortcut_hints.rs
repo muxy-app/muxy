@@ -27,7 +27,7 @@ impl ShortcutHints {
             return None;
         }
         let chord = keymap.chord(id)?;
-        let key = gpui::Keystroke::parse(chord.as_str()).ok()?;
+        let key = gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS).ok()?;
         if self.modifiers == Modifiers::default() || key.modifiers != self.modifiers {
             return None;
         }

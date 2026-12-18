@@ -142,7 +142,7 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
     let path = boot.state_path.with_file_name("settings.toml");
     cx.update(|cx| {
         crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
+        cx.bind_keys(muxy_ui::text_input::key_bindings(cx));
     });
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
@@ -237,7 +237,7 @@ fn connecting_several_servers_asks_only_for_the_first_missing_password(cx: &mut 
     ]);
     cx.update(|cx| {
         crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
+        cx.bind_keys(muxy_ui::text_input::key_bindings(cx));
     });
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     view.update(cx, |model, cx| {

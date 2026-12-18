@@ -296,7 +296,7 @@ fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut 
     assert_eq!(rows(&view, cx), Vec::<String>::new());
     assert!(is_open(&view, cx));
 
-    terminal(&view, cx).update_in(cx, |pane, window, _| pane.focus.focus(window));
+    terminal(&view, cx).update_in(cx, |pane, window, cx| pane.focus.focus(window, cx));
     cx.run_until_parked();
     assert!(
         !is_open(&view, cx),

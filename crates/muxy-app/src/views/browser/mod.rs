@@ -358,7 +358,7 @@ impl BrowserView {
         };
         self.load(&url, cx);
         self.suggestions.open = false;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         self.native.focus();
     }
 
@@ -509,7 +509,7 @@ impl BrowserView {
     pub(crate) fn focus_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_address = false;
         self.native.blur();
-        self.address.focus_handle(cx).focus(window);
+        self.address.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
@@ -557,7 +557,7 @@ impl BrowserView {
                     self.suggestions.open = false;
                 } else {
                     self.address_blurred(cx);
-                    self.focus.focus(window);
+                    self.focus.focus(window, cx);
                     self.native.focus();
                 }
             }
@@ -611,7 +611,7 @@ impl BrowserView {
     pub(crate) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(find) = &self.find {
             find.input.update(cx, TextInput::select_all_text);
-            find.input.focus_handle(cx).focus(window);
+            find.input.focus_handle(cx).focus(window, cx);
             return;
         }
         let (theme, metrics) = (&self.theme, self.metrics);
@@ -622,7 +622,7 @@ impl BrowserView {
                 .with_key_context(SEARCH_CONTEXT)
         });
         let subscription = find_subscription(&input, window, cx);
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.native.blur();
         self.find = Some(FindBar {
             input,
@@ -636,7 +636,7 @@ impl BrowserView {
         if self.find.take().is_some() {
             let _ = self.native.browser().clear_find();
             self.focus_address = false;
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
             self.native.focus();
             cx.notify();
         }

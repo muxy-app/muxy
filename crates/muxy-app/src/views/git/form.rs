@@ -1,5 +1,5 @@
 use gpui::{
-    AnyElement, App, Context, Corner, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Anchor, AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, px,
 };
 use muxy_ui::accessibility;
@@ -178,9 +178,9 @@ pub(crate) fn render(
     .into_any_element()
 }
 
-fn advance_focus(model: &AppModel, backwards: bool, window: &mut Window, cx: &App) {
+fn advance_focus(model: &AppModel, backwards: bool, window: &mut Window, cx: &mut App) {
     if let Some(Overlay::GitForm(form)) = &model.overlay {
-        muxy_ui::form::advance_focus(&form.visible_fields(cx), backwards, window);
+        muxy_ui::form::advance_focus(&form.visible_fields(cx), backwards, window, cx);
     }
 }
 
@@ -251,7 +251,7 @@ fn branch_picker(
         field = field.child(
             deferred(
                 anchored()
-                    .anchor(Corner::TopLeft)
+                    .anchor(Anchor::TopLeft)
                     .offset(point(px(0.0), m.control_medium() + m.spacing6()))
                     .snap_to_window_with_margin(px(8.0))
                     .child(chooser.clone()),

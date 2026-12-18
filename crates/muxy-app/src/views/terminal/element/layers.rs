@@ -11,7 +11,7 @@ struct PathGroup {
 }
 
 enum Shapes {
-    Paths(Vec<(Path<Pixels>, Hsla)>),
+    Paths(Vec<(Path, Hsla)>),
     Dots(Vec<(Bounds<Pixels>, Hsla)>),
 }
 
@@ -21,7 +21,7 @@ impl Paths {
         self.groups.len()
     }
 
-    pub(super) fn push(&mut self, path: (Path<Pixels>, Hsla)) {
+    pub(super) fn push(&mut self, path: (Path, Hsla)) {
         self.groups.push(PathGroup {
             bounds: None,
             shapes: Shapes::Paths(vec![path]),
@@ -77,9 +77,9 @@ impl Paths {
                     crate::profiler::count(crate::profiler::Metric::PaintDots, painted);
                 }
             };
-            if layered && let Some(bounds) = group.bounds {
+            if layered && group.bounds.is_some() {
                 crate::profiler::count(crate::profiler::Metric::PaintLayers, 1);
-                window.paint_layer(bounds, paint);
+                window.paint_layer(paint);
             } else {
                 paint(window);
             }
@@ -94,11 +94,11 @@ pub(super) fn quads(
     window: &mut Window,
 ) {
     crate::profiler::count(crate::profiler::Metric::PaintQuads, quads.len());
-    while let Some(&(first, _)) = quads.first() {
-        let (count, bounds) = if layered {
+    while !quads.is_empty() {
+        let count = if layered {
             disjoint_prefix(quads)
         } else {
-            (quads.len(), first)
+            quads.len()
         };
         let (group, rest) = quads.split_at(count);
         let paint = |window: &mut Window| {
@@ -109,7 +109,7 @@ pub(super) fn quads(
         };
         if layered {
             crate::profiler::count(crate::profiler::Metric::PaintLayers, 1);
-            window.paint_layer(bounds, paint);
+            window.paint_layer(paint);
         } else {
             paint(window);
         }
@@ -117,7 +117,7 @@ pub(super) fn quads(
     }
 }
 
-fn disjoint_prefix(quads: &[(Bounds<Pixels>, Hsla)]) -> (usize, Bounds<Pixels>) {
+fn disjoint_prefix(quads: &[(Bounds<Pixels>, Hsla)]) -> usize {
     let mut bounds = quads[0].0;
     let mut count = 1;
     for &(next, _) in &quads[1..] {
@@ -127,7 +127,7 @@ fn disjoint_prefix(quads: &[(Bounds<Pixels>, Hsla)]) -> (usize, Bounds<Pixels>) 
         bounds = bounds.union(&next);
         count += 1;
     }
-    (count, bounds)
+    count
 }
 
 #[derive(Default)]
@@ -194,7 +194,7 @@ impl QuadLayers {
                 continue;
             }
             crate::profiler::count(crate::profiler::Metric::PaintLayers, 1);
-            window.paint_layer(layer.bounds, |window| {
+            window.paint_layer(|window| {
                 for &index in &layer.indices {
                     let (bounds, original) = quads[index];
                     window.paint_quad(fill(bounds, color.unwrap_or(original)));

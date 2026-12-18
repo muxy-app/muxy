@@ -344,8 +344,7 @@ impl ExtensionsView {
     fn installed_from(&self, name: &str, cx: &gpui::App) -> Marketplace {
         self.model
             .upgrade()
-            .map(|model| model.read(cx).extensions.registry.source(name))
-            .unwrap_or_default()
+            .map_or_default(|model| model.read(cx).extensions.registry.source(name))
     }
 
     fn details(&mut self, source: Marketplace, name: String, cx: &mut Context<Self>) {
@@ -585,11 +584,7 @@ impl ExtensionsView {
         cx.spawn(async move |view, cx| {
             let mut prevented = false;
             for surface in checks {
-                let Ok(check) = surface.update(cx, crate::views::webview::Webview::before_close)
-                else {
-                    prevented = true;
-                    break;
-                };
+                let check = surface.update(cx, crate::views::webview::Webview::before_close);
                 if check.recv().await.unwrap_or(true) {
                     prevented = true;
                     break;
@@ -1024,7 +1019,7 @@ impl Render for ExtensionsView {
                         div()
                             .id(scroll_id)
                             .track_scroll(scroll)
-                            .on_scroll_wheel(cx.listener(|view, _, _, cx| {
+                            .on_scroll(cx.listener(|view, _, _, cx| {
                                 if view.selected.is_some() {
                                     view.jumped = None;
                                     cx.notify();

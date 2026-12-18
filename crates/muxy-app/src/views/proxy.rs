@@ -476,7 +476,7 @@ impl AppModel {
             })),
             cx,
         );
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         cx.notify();
     }
 

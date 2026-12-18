@@ -121,11 +121,11 @@ impl Command {
 }
 
 pub(crate) fn application_handles(chord: &KeyChord, cx: &App) -> bool {
-    let Ok(key) = gpui::Keystroke::parse(chord.as_str()) else {
+    let Ok(key) = gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS) else {
         return true;
     };
     let mut contexts = [
-        gpui::KeyContext::new_with_defaults(),
+        gpui::KeyContext::new_with_defaults(cx.platform_info().os),
         gpui::KeyContext::default(),
         gpui::KeyContext::default(),
     ];

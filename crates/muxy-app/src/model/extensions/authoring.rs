@@ -794,9 +794,7 @@ async fn close_views(
     cx: &mut gpui::AsyncApp,
 ) -> Result<(), String> {
     for view in checks {
-        let check = view
-            .update(cx, crate::views::webview::Webview::before_close)
-            .map_err(|error| error.to_string())?;
+        let check = view.update(cx, crate::views::webview::Webview::before_close);
         if check.recv().await.unwrap_or(true) {
             return Err(tr!(
                 "The extension kept an open view. Save or close it before continuing."

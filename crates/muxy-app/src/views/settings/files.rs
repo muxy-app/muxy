@@ -205,7 +205,9 @@ impl SettingsView {
         self.file_rule_editor = Some(RuleEditor { previous, rule });
         self.errors.remove("file-rules");
         self.results.dirty = true;
-        self.fields["file-pattern"].focus_handle(cx).focus(window);
+        self.fields["file-pattern"]
+            .focus_handle(cx)
+            .focus(window, cx);
         cx.notify();
     }
 

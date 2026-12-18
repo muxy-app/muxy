@@ -479,7 +479,7 @@ impl AppModel {
         if self.agents_panel_placement() == Placement::Floating {
             self.raise_floating(&PanelId::new(PANEL), cx);
         }
-        self.focus_agents_panel(window);
+        self.focus_agents_panel(window, cx);
         cx.notify();
     }
 
@@ -802,7 +802,7 @@ impl AppModel {
         if self.agents_panel_placement() == Placement::Popup {
             self.focus_active(window, cx);
         } else {
-            self.focus_agents_panel(window);
+            self.focus_agents_panel(window, cx);
         }
         cx.notify();
     }
@@ -812,9 +812,9 @@ impl AppModel {
             && self.appearance.agents_panel_grouping == AgentsPanelGrouping::Agents
     }
 
-    pub(crate) fn focus_agents_panel(&mut self, window: &mut Window) {
+    pub(crate) fn focus_agents_panel(&mut self, window: &mut Window, cx: &mut gpui::App) {
         self.agents_panel.selected = None;
-        self.focus_owner.place(&self.agents_panel.focus, window);
+        self.focus_owner.place(&self.agents_panel.focus, window, cx);
     }
 
     pub(crate) fn agents_panel_frame(&self, viewport: gpui::Size<Pixels>) -> [f32; 4] {
@@ -882,7 +882,7 @@ impl AppModel {
                 ratio,
             } => {
                 let scroll = &self.agents_panel.scroll;
-                let max = scroll.max_offset().height;
+                let max = scroll.max_offset().y;
                 let target = (offset + (pointer.y - from) * ratio).clamp(px(0.0), max);
                 scroll.set_offset(gpui::point(scroll.offset().x, -target));
             }

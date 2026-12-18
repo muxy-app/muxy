@@ -77,13 +77,12 @@ impl AppModel {
         self.browsers.profile_list = self
             .browser_profiles()
             .and_then(|profiles| profiles.list().map_err(|error| error.to_string()))
-            .map(|profiles| {
+            .map_or_default(|profiles| {
                 profiles
                     .into_iter()
                     .map(|profile| (profile.id().to_string(), profile.name().to_owned()))
                     .collect()
-            })
-            .unwrap_or_default();
+            });
     }
 
     pub(crate) fn settings_browser_profiles(&self) -> Vec<SettingsProfile> {

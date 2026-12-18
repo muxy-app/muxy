@@ -102,8 +102,8 @@ impl PaneView {
             .into_any_element()
     }
 
-    pub(crate) fn focus(&self, window: &mut Window, cx: &gpui::App) {
-        self.view.read(cx).focus.focus(window);
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut gpui::App) {
+        self.view.read(cx).focus.clone().focus(window, cx);
     }
 }
 
@@ -875,7 +875,7 @@ impl AppModel {
         model.sync_pane_focus(cx);
         model.save_bounds(window, cx);
         model.save(cx);
-        model.focus.focus(window);
+        model.focus.focus(window, cx);
         model.record_location();
         Self::start_diagnostics(cx);
         model.start_update_checks(cx);

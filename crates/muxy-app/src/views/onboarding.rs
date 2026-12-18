@@ -172,7 +172,7 @@ fn window_mover(id: &'static str, cx: &mut Context<AppModel>) -> gpui::Stateful<
     super::titlebar::background_with(
         id,
         cx.listener(|model, _: &MouseDownEvent, window, cx| {
-            model.overlay_focus.focus(window);
+            model.overlay_focus.focus(window, cx);
             super::titlebar::begin_window_move(
                 model,
                 &super::titlebar::BeginWindowMove,

@@ -658,7 +658,7 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
     let (boot, _, remotes) = boot_with(vec![server]);
     cx.update(|cx| {
         crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
+        cx.bind_keys(muxy_ui::text_input::key_bindings(cx));
     });
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
@@ -714,7 +714,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
     let (boot, _, remotes) = boot_with(vec![server]);
     cx.update(|cx| {
         crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
+        cx.bind_keys(muxy_ui::text_input::key_bindings(cx));
     });
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");

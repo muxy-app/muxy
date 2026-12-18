@@ -486,7 +486,9 @@ impl SettingsView {
         });
         self.errors.remove("font-codepoint-map");
         self.results.dirty = true;
-        self.fields[CODEPOINT_RANGE].focus_handle(cx).focus(window);
+        self.fields[CODEPOINT_RANGE]
+            .focus_handle(cx)
+            .focus(window, cx);
         cx.notify();
     }
 

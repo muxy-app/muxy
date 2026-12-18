@@ -301,12 +301,12 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn hold_onboarding_focus(&self, window: &mut gpui::Window, cx: &gpui::App) {
+    pub(crate) fn hold_onboarding_focus(&self, window: &mut gpui::Window, cx: &mut gpui::App) {
         if matches!(self.overlay, Some(Overlay::Onboarding))
             && !self.dialogs.is_open()
             && !self.overlay_focus.contains_focused(window, cx)
         {
-            self.overlay_focus.focus(window);
+            self.overlay_focus.focus(window, cx);
         }
     }
 

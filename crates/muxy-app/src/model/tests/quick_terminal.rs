@@ -1,6 +1,25 @@
 use super::*;
 use crate::model::quick_terminal::QuickClose;
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn toggling_twice_while_opening_leaves_one_hidden_panel(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_home());
+    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.settings.quick_terminal.enabled = true;
+        model.toggle_quick_terminal(cx);
+        model.toggle_quick_terminal(cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, cx| {
+        assert!(model.quick.panel.is_some());
+        assert!(!model.quick.visible);
+        assert_eq!(cx.windows().len(), 2);
+    });
+}
+
 #[gpui::test]
 fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide(
     cx: &mut TestAppContext,

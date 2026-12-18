@@ -38,7 +38,10 @@ pub(crate) fn with_shortcut(
 }
 
 pub(crate) fn chord_label(chord: &muxy_app_core::settings::KeyChord) -> String {
-    gpui::Keystroke::parse(chord.as_str()).map_or_else(|_| chord.to_string(), |key| key.to_string())
+    gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS).map_or_else(
+        |_| chord.to_string(),
+        |key| key.display(crate::OS).to_string(),
+    )
 }
 
 impl AppModel {
@@ -153,7 +156,7 @@ impl AppModel {
                 }
             },
         ));
-        palette.focus_handle(cx).focus(window);
+        palette.focus_handle(cx).focus(window, cx);
         self.open_overlay(Overlay::Commands(Palette { palette, dark }), cx);
         cx.notify();
     }

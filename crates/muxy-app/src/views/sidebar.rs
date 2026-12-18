@@ -623,7 +623,7 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn cached_sidebar(&self) -> gpui::AnyView {
+    pub(crate) fn cached_sidebar(&self) -> impl IntoElement + use<> {
         gpui::AnyView::from(self.sidebar_view.clone()).cached(
             div()
                 .w(px(self.sidebar_panel_width()))
@@ -906,7 +906,7 @@ fn server_menu_button(
             cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
                 cx.stop_propagation();
                 let position = match event {
-                    gpui::ClickEvent::Mouse(_) => None,
+                    gpui::ClickEvent::Mouse(_) | gpui::ClickEvent::Touch(_) => None,
                     gpui::ClickEvent::Keyboard(_) => anchor.get().map(|b| b.bottom_left()),
                 }
                 .unwrap_or_else(|| window.mouse_position());

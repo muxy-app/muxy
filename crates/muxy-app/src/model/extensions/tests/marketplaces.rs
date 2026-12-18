@@ -48,6 +48,7 @@ fn attempt(
 
 #[gpui::test]
 fn an_extension_is_never_installed_over_one_from_another_marketplace(cx: &mut TestAppContext) {
+    cx.background_executor.allow_parking();
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
     let directory = model.read_with(cx, |model, _| model.extensions.registry.directory());

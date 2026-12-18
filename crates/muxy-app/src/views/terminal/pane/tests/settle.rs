@@ -133,18 +133,20 @@ fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
         pane.scroll_rows(0.25, cx);
     });
     wait(cx, SCROLL_SETTLE * 5);
-    pane.update_in(cx, |pane, window, cx| {
-        assert!(pane.scroll.view.is_some());
-        pane.mouse_up(
-            &gpui::MouseUpEvent {
-                position: point(px(30.0), px(30.0)),
-                click_count: 1,
-                ..gpui::MouseUpEvent::default()
-            },
-            window,
-            cx,
-        );
-        assert!(pane.scroll.view.is_some());
+    cx.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            assert!(pane.scroll.view.is_some());
+            pane.mouse_up(
+                &gpui::MouseUpEvent {
+                    position: point(px(30.0), px(30.0)),
+                    click_count: 1,
+                    ..gpui::MouseUpEvent::default()
+                },
+                window,
+                cx,
+            );
+            assert!(pane.scroll.view.is_some());
+        });
     });
     wait(cx, SCROLL_SETTLE);
     pane.read_with(cx, |pane, _| assert!(pane.scroll.view.is_none()));

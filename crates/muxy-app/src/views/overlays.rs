@@ -234,7 +234,7 @@ impl AppModel {
         self.overlay_subscription = None;
         self.put_overlay(Overlay::Menu(Menu::new(items, position)), cx);
         self.tab_windows.overlay = self.surface_of(window);
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         window.prevent_default();
         cx.notify();
     }

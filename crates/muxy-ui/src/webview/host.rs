@@ -764,8 +764,7 @@ fn subtract(region: Bounds<Pixels>, cut: Bounds<Pixels>) -> Vec<Bounds<Pixels>> 
 }
 
 fn keystroke(event: &NSEvent) -> Option<gpui::Keystroke> {
-    let event = ptr::from_ref(event).cast_mut().cast();
-    gpui::keystroke_from_native_event(event).map(|keystroke| gpui::Keystroke {
+    gpui_platform_macos::keystroke_from_native_event(event).map(|keystroke| gpui::Keystroke {
         key_char: None,
         ..keystroke
     })

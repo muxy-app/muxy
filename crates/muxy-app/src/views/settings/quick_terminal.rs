@@ -321,7 +321,7 @@ impl SettingsView {
             cx.notify();
             return;
         }
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         match muxy_ui::quick_terminal::start_shortcut_recording() {
             Ok((recorder, receiver)) => {
                 self.recording = None;

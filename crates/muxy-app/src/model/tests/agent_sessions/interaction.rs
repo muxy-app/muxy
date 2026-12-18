@@ -178,7 +178,7 @@ fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContex
             Some("codex resume session-1")
         );
         let input = model.agent_sessions.input.as_ref().expect("input");
-        model.focus_owner.place(&input.focus_handle(cx), window);
+        model.focus_owner.place(&input.focus_handle(cx), window, cx);
     });
     cx.simulate_keystrokes("escape");
     view.update_in(cx, |model, window, cx| {

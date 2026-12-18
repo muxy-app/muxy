@@ -40,7 +40,7 @@ pub(crate) struct ServerForm {
 }
 
 impl ServerForm {
-    fn advance_focus(&self, backwards: bool, window: &mut Window, cx: &gpui::App) {
+    fn advance_focus(&self, backwards: bool, window: &mut Window, cx: &mut gpui::App) {
         let inputs = [
             &self.name,
             &self.group,
@@ -65,7 +65,7 @@ impl ServerForm {
             .iter()
             .map(|input| input.focus_handle(cx))
             .collect();
-        muxy_ui::form::advance_focus(&fields, backwards, window);
+        muxy_ui::form::advance_focus(&fields, backwards, window, cx);
     }
 
     fn submitted(&self, cx: &gpui::App) -> ServerFields {
@@ -757,7 +757,7 @@ impl AppModel {
         }
         self.dismiss_overlay(cx);
         self.open_overlay(Overlay::RemoteServers, cx);
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -805,8 +805,7 @@ impl AppModel {
             .is_none_or(|entry| entry.identity_file.is_none());
         let (host, user, port) = entry
             .as_ref()
-            .map(|entry| crate::model::split_destination(&entry.ssh))
-            .unwrap_or_default();
+            .map_or_default(|entry| crate::model::split_destination(&entry.ssh));
         let name = input(
             self,
             cx,
@@ -978,9 +977,7 @@ impl AppModel {
             return;
         }
         form.identity_task = None;
-        let text = path
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let text = path.map_or_default(|path| path.to_string_lossy().into_owned());
         if form.identity.read(cx).text() == text {
             cx.notify();
             return;

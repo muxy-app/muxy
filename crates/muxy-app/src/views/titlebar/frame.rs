@@ -118,6 +118,7 @@ pub(crate) fn render(
         })
         .when(!tiling.is_tiled(), |surface| {
             surface.shadow(vec![BoxShadow {
+                inset: false,
                 color: gpui::black().opacity(0.35),
                 offset: point(px(0.0), px(2.0)),
                 blur_radius: px(INSET / 2.0),

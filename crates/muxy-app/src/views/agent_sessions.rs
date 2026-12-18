@@ -170,9 +170,9 @@ fn sizing(placement: &PanelPlacement, model: &AppModel, window: &Window) -> Pane
     )
 }
 
-fn focus_search(model: &AppModel, window: &mut Window, cx: &Context<AppModel>) {
+fn focus_search(model: &AppModel, window: &mut Window, cx: &mut Context<AppModel>) {
     if let Some(input) = &model.agent_sessions.input {
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
     }
 }
 

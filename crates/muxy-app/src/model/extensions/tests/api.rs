@@ -769,6 +769,7 @@ fn pinning_a_tab_sends_tab_updated(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn extensions_read_and_change_their_own_settings(cx: &mut TestAppContext) {
+    cx.background_executor.allow_parking();
     let (view, cx) = open(state_with_project(), cx);
     let directory = view.read_with(cx, |model, _| model.extensions.registry.directory());
     let root = directory.join("greeter");
@@ -798,7 +799,9 @@ fn extensions_read_and_change_their_own_settings(cx: &mut TestAppContext) {
     let enabled = view.update(cx, |model, cx| {
         model.set_extension_enabled("greeter", true, cx)
     });
-    cx.background_executor.block_test(enabled).expect("enabled");
+    cx.foreground_executor()
+        .block_test(enabled)
+        .expect("enabled");
     pump_until(cx, |cx| {
         view.read_with(cx, |model, _| {
             model.extensions.registry.enabled("greeter").is_some()

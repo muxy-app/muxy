@@ -97,8 +97,8 @@ impl ExtensionsView {
             return Some(section);
         }
         let scroll = &self.detail_scroll;
-        let at_end = scroll.max_offset().height > px(0.0)
-            && -scroll.offset().y >= scroll.max_offset().height - px(1.0);
+        let at_end = scroll.max_offset().y > px(0.0)
+            && -scroll.offset().y >= scroll.max_offset().y - px(1.0);
         if at_end {
             return self.sections.last().map(|(section, _)| *section);
         }

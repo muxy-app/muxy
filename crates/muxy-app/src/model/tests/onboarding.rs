@@ -20,6 +20,7 @@ fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
 }
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
+    cx.background_executor.allow_parking();
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
     let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
