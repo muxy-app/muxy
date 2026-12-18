@@ -75,8 +75,15 @@ fn replaced_file_picker_cannot_confirm_the_next_request(cx: &mut TestAppContext)
         cx.emit(PickerEvent::Confirmed(PickerSelection::new("preview:open")));
     });
     assert_eq!(chooser(&model, cx), current);
+    click(cx, "picker-row-files:open");
     model.read_with(cx, |model, _| {
-        assert_eq!(first_project(&model.state).tabs.len(), 1);
+        let tabs = &first_project(&model.state).tabs;
+        assert_eq!(tabs.len(), 2);
+        let PaneContent::Webview(page) = &tabs[1].panes[0].content else {
+            panic!("extension tab")
+        };
+        assert_eq!(page.owner, "files");
+        assert_eq!(page.data["filePath"], "CHANGELOG.md");
     });
 }
 
