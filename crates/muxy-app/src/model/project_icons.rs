@@ -233,7 +233,7 @@ mod tests {
             .add_project(ServerId::local(), root.path().into())
             .expect("project");
         let (boot, _requests) = crate::model::tests::stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = crate::model::tests::launch(boot, cx);
         view.update(cx, AppModel::sync_project_icons);
         cx.run_until_parked();
         view.update(cx, |model, cx| {

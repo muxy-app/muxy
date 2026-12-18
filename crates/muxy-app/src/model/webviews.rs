@@ -1509,8 +1509,7 @@ mod open_failure_tests {
     use muxy_core::capability::{Capability, Feature};
 
     use super::{Registered, Source};
-    use crate::model::AppModel;
-    use crate::model::tests::stub_boot;
+    use crate::model::tests::{launch, stub_boot};
 
     #[gpui::test]
     fn a_tab_that_cannot_open_in_a_missing_project_leaves_nothing_behind(cx: &mut TestAppContext) {
@@ -1522,7 +1521,7 @@ mod open_failure_tests {
             .add_project(ServerId::local(), folder.clone())
             .expect("project");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model
                 .capabilities

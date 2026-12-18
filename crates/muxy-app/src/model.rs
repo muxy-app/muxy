@@ -3696,7 +3696,7 @@ pub(crate) mod tests {
     #[gpui::test]
     fn exit_before_first_attachment_closes_and_persists_the_tab(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
             acknowledge_catalog(model, cx);
@@ -3771,7 +3771,7 @@ pub(crate) mod tests {
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         let saved = view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3793,7 +3793,7 @@ pub(crate) mod tests {
             store::load(&model.path).expect("persisted close")
         });
         let (boot, requests) = stub_boot(saved);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3847,7 +3847,7 @@ pub(crate) mod tests {
             .expect("session");
         let other = state.open_terminal_tab(home).expect("other tab");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3928,7 +3928,7 @@ pub(crate) mod tests {
             .expect("session");
         state.open_terminal_tab(home).expect("other tab");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3974,7 +3974,7 @@ pub(crate) mod tests {
             .expect("session");
         state.open_terminal_tab(home).expect("other tab");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4020,7 +4020,7 @@ pub(crate) mod tests {
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         cx.simulate_resize(size(px(800.0), px(600.0)));
         view.update(cx, |model, cx| {
             model.receive(
@@ -4100,8 +4100,7 @@ pub(crate) mod tests {
             .definition()
             .keys[0];
         let (boot, requests) = stub_boot(state_with_project());
-        cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
             acknowledge_catalog(model, cx);
@@ -4210,7 +4209,7 @@ pub(crate) mod tests {
             .expect("session");
         state.open_terminal_tab(home).expect("second");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         for generation in 1..=2 {
             view.update(cx, |model, cx| {
                 if generation == 2 {
@@ -4304,7 +4303,7 @@ pub(crate) mod tests {
         let folder = crate::test_support::project_directory();
         assert!(state.remember_directory(pane, &folder.as_path().into()));
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         let renewed = view.update(cx, |model, cx| {
             model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
             acknowledge_catalog(model, cx);
@@ -4401,7 +4400,7 @@ pub(crate) mod tests {
             .set_pane_session(right, Some(exited))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4502,7 +4501,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&folder).expect("folder");
         assert!(state.remember_directory(pane, &folder.as_path().into()));
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
             acknowledge_catalog(model, cx);
@@ -4580,7 +4579,7 @@ pub(crate) mod tests {
             .set_pane_session(invalid, Some(session))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.apply_restore(
                 ServerId::local(),
@@ -4635,7 +4634,7 @@ pub(crate) mod tests {
             .select_tab(home, first_project(&state).tabs[0].id)
             .expect("select");
         let (boot, _) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             let active = model.active_pane();
             model.receive((ServerId::local(), 1, Update::CloseSessionPanes(dead)), cx);
@@ -4697,7 +4696,7 @@ pub(crate) mod tests {
                 .expect("session");
         }
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4759,7 +4758,7 @@ pub(crate) mod tests {
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4847,7 +4846,7 @@ pub(crate) mod tests {
     #[gpui::test]
     fn close_during_creation_removes_tab_before_discard_acknowledgement(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
             acknowledge_catalog(model, cx);
