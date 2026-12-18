@@ -338,7 +338,7 @@ impl Webview {
         &mut self,
     ) -> (
         u64,
-        async_channel::Receiver<Result<automation::Picture, String>>,
+        async_channel::Receiver<Result<muxy_ui::webview::Snapshot, String>>,
     ) {
         let (id, picture) = self.automation.capture();
         match &self.error {
@@ -616,10 +616,17 @@ fn render_snapshot(snapshot: muxy_ui::webview::Snapshot) -> Option<gpui::RenderI
 
 pub(crate) fn unpremultiply(pixels: &mut [u8]) {
     for pixel in pixels.as_chunks_mut::<4>().0 {
-        let alpha = u32::from(pixel[3]);
+        let alpha = match pixel[3] {
+            255 => continue,
+            0 => {
+                pixel[..3].fill(0);
+                continue;
+            }
+            alpha => u32::from(alpha),
+        };
         for channel in &mut pixel[..3] {
             let scaled = u32::from(*channel) * 255 + alpha / 2;
-            *channel = u8::try_from(scaled.checked_div(alpha).unwrap_or(0)).unwrap_or(u8::MAX);
+            *channel = u8::try_from(scaled / alpha).unwrap_or(u8::MAX);
         }
     }
 }

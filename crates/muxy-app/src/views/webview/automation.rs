@@ -10,17 +10,11 @@ const RESULT_LIMIT: usize = 900_000;
 
 pub(crate) type Outcome = Result<Value, String>;
 
-pub(crate) struct Picture {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
-}
-
 #[derive(Default)]
 pub(crate) struct Automation {
     next: u64,
     scripts: HashMap<String, Sender<Outcome>>,
-    captures: Vec<(u64, Sender<Result<Picture, String>>)>,
+    captures: Vec<(u64, Sender<Result<Snapshot, String>>)>,
 }
 
 impl Automation {
@@ -55,7 +49,7 @@ impl Automation {
         true
     }
 
-    pub(crate) fn capture(&mut self) -> (u64, Receiver<Result<Picture, String>>) {
+    pub(crate) fn capture(&mut self) -> (u64, Receiver<Result<Snapshot, String>>) {
         self.next += 1;
         let (sender, receiver) = async_channel::bounded(1);
         self.captures.push((self.next, sender));
@@ -72,10 +66,10 @@ impl Automation {
 
     pub(crate) fn deliver(&mut self, snapshot: &Snapshot) {
         for (_, waiting) in self.captures.drain(..) {
-            let _ = waiting.try_send(Ok(Picture {
+            let _ = waiting.try_send(Ok(Snapshot {
                 width: snapshot.width,
                 height: snapshot.height,
-                rgba: snapshot.bgra.clone(),
+                bgra: snapshot.bgra.clone(),
             }));
         }
     }
@@ -113,16 +107,17 @@ fn wrap(token: &str, body: &str) -> String {
     )
 }
 
-pub(crate) fn png(picture: Picture) -> Result<Vec<u8>, String> {
-    let Picture {
+pub(crate) fn png(snapshot: Snapshot) -> Result<Vec<u8>, String> {
+    let Snapshot {
         width,
         height,
-        mut rgba,
-    } = picture;
-    super::unpremultiply(&mut rgba);
-    for pixel in rgba.as_chunks_mut::<4>().0 {
+        mut bgra,
+    } = snapshot;
+    super::unpremultiply(&mut bgra);
+    for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
+    let rgba = bgra;
     let image = image::RgbaImage::from_raw(width, height, rgba)
         .ok_or("the screenshot has the wrong size")?;
     let mut encoded = std::io::Cursor::new(Vec::new());
