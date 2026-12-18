@@ -44,7 +44,8 @@ def capture(source, dest, commit):
         env["PATH"] = str(rust_bin) + os.pathsep + env["PATH"]
     print(f"Capturing {commit[:8]}", flush=True)
     for path in source.rglob("*"):
-        os.utime(path)
+        if not path.is_symlink():
+            os.utime(path)
     subprocess.run(
         ["cargo", "test", "--locked", "-p", "muxy-app", "--all-features", TEST,
          "--", "--ignored", "--exact"],
@@ -124,6 +125,8 @@ def main():
             capture(folder, results / folder.name, commit)
         labels = [f"{escape(rev)} ({commit[:8]})" for rev, commit in zip((args.revA, args.revB), commits)]
         gallery(results, labels)
+        for generated in ("a", "b", "diff"):
+            shutil.rmtree(args.out / generated, ignore_errors=True)
         shutil.copytree(results, args.out, dirs_exist_ok=True)
     print(f"{args.out / 'index.html'} in {monotonic() - start:.1f}s")
 
