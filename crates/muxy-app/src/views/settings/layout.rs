@@ -14,25 +14,9 @@ use super::{Category, SettingsEvent, SettingsView};
 impl Category {
     fn sections(self) -> &'static [&'static str] {
         match self {
-            Self::QuickTerminal => super::fields::QUICK_TERMINAL,
-            Self::Composer => super::fields::COMPOSER,
-            Self::Browser => super::fields::BROWSER,
-            Self::Ai => super::fields::AI,
-            Self::General => super::fields::GENERAL,
-            Self::Appearance => super::fields::APPEARANCE,
             Self::Keyboard => &[tr_key!("Shortcuts")],
-            Self::Terminal => super::fields::TERMINAL,
-            Self::LocalServer
-            | Self::RemoteServers
-            | Self::Clients
-            | Self::Extensions
-            | Self::Commands
-            | Self::About => &[],
-            Self::Backup => &[
-                tr_key!("Backup & Restore"),
-                tr_key!("Migration"),
-                tr_key!("Configuration"),
-            ],
+            Self::LocalServer => &[],
+            _ => super::fields::sections(self),
         }
     }
 }

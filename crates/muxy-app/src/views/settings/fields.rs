@@ -2,8 +2,8 @@ use super::catalog::Setting;
 use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::{
-    Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, browser, composer,
-    files, quick_terminal, server, terminal, terminal_lists,
+    Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, backup, browser,
+    composer, files, quick_terminal, server, terminal, terminal_lists,
 };
 use crate::model::preferences::{
     AgentsPanelToggle, BrowserChange, Change, ComposerToggle, WorktreeToggle,
@@ -81,10 +81,16 @@ macro_rules! segments {
 macro_rules! fields {
     (@visible) => { |_| true };
     (@visible $test:expr) => { $test };
-    ($($category:ident $sections:ident { $($section:expr => {
+    ($($category:ident { $($section:expr => {
         $($id:literal, $label:expr, $description:expr => $control:expr $(, if $visible:expr)?;)+
     })+ })+) => {
-        $(pub(super) const $sections: &[Key] = &[$($section),+];)+
+        pub(super) fn sections(category: Category) -> &'static [Key] {
+            match category {
+                $(Category::$category => &[$($section),+],)+
+                _ => &[],
+            }
+        }
+
         pub(super) static FIELDS: &[Field] = &[$($($(
             Field {
                 setting: Setting {
@@ -99,7 +105,7 @@ macro_rules! fields {
 }
 
 fields! {
-    Browser BROWSER {
+    Browser {
         tr_key!("General") => {
             "browser-enabled", tr_key!("Enable built-in browser"),
                 tr_key!("Open web pages in browser tabs and let muxy browser commands drive them.")
@@ -127,7 +133,27 @@ fields! {
                 => Stacked(browser::sources), if browser::supported;
         }
     }
-    Ai AI {
+    Backup {
+        tr_key!("Backup & Restore") => {
+            "backup-export", tr_key!("Export backup"),
+                tr_key!("Save settings, themes, extension preferences, projects, workspaces, and terminal layouts to a .muxy file.")
+                => Custom(backup::actions);
+            "backup-restore", tr_key!("Restore backup"),
+                tr_key!("Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch.")
+                => Custom(backup::actions);
+        }
+        tr_key!("Migration") => {
+            "backup-legacy", tr_key!("Import from Muxy 1.x"),
+                tr_key!("Import supported settings and local projects from the installed 1.x app, only its projects and workspaces, or a backup file. Unsupported options are skipped.")
+                => Custom(backup::actions);
+        }
+        tr_key!("Configuration") => {
+            "backup-files", tr_key!("Configuration files"),
+                tr_key!("Open configuration files in the system editor. After editing app settings, run muxy config reload or restart Muxy. Terminal settings reload when Muxy or Settings becomes active.")
+                => Custom(backup::files);
+        }
+    }
+    Ai {
         tr_key!("Commit") => {
             "ai-commit-provider", tr_key!("Commit provider"),
                 tr_key!("AI CLI that drafts commit messages. Auto uses the first installed provider.")
@@ -159,7 +185,7 @@ fields! {
                 => Prompt(|| crate::prompt::DEFAULT_INSTRUCTIONS);
         }
     }
-    Composer COMPOSER {
+    Composer {
         tr_key!("Behavior") => {
             "composer-clear-after", tr_key!("Clear after sending"),
                 tr_key!("Clear the draft only after every terminal confirms delivery.")
@@ -182,7 +208,7 @@ fields! {
                 => Scale(|s| s.settings.composer.line_height, (1.1, 2.0), 0.05, "", Commit::Field);
         }
     }
-    QuickTerminal QUICK_TERMINAL {
+    QuickTerminal {
         tr_key!("General") => {
             "quick-enabled", tr_key!("Enable Quick Terminal"),
                 tr_key!("Show a persistent home-directory shell with a shortcut.")
@@ -219,7 +245,7 @@ fields! {
                 => Custom(quick_terminal::blur);
         }
     }
-    LocalServer _LOCAL_SERVER {
+    LocalServer {
         tr_key!("Connection") => {
             "server", tr_key!("Local server"),
                 tr_key!("The server that keeps this computer's terminals running. Restarting or stopping it ends all of them.")
@@ -251,7 +277,7 @@ fields! {
                     if |s| server::supports_resume(s) && s.server.as_ref().is_some_and(|doc| doc.resume_allowlist.is_some());
         }
     }
-    General GENERAL {
+    General {
         tr_key!("Closing terminals") => {
             "close-behavior", tr_key!("When closing tabs or panes"),
                 tr_key!("Close sessions unused by other panes, or detach to keep them running and reopen them from Existing Terminals.")
@@ -290,7 +316,7 @@ fields! {
                 => Text(|s| s.settings.worktrees.default_location.parent_path.clone());
         }
     }
-    Appearance APPEARANCE {
+    Appearance {
         tr_key!("Language") => {
             "app-language", tr_key!("App language"),
                 tr_key!("English is built in. Additional languages can be provided by enabled extensions.")
@@ -401,7 +427,7 @@ fields! {
                     |v| Change::AgentsPanelOption(AgentsPanelToggle::IdleTime, v));
         }
     }
-    Terminal TERMINAL {
+    Terminal {
         tr_key!("Font") => {
             "font-family", tr_key!("Font family"),
                 tr_key!("The typeface used to render text in every terminal pane.")

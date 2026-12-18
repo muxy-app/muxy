@@ -51,7 +51,13 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 "quick-blur" => tr!("%lld%%", settings.blur),
                 _ => continue,
             };
-            rows.push(view.row(id, label, view.stored(id, &value)));
+            rows.push(view.row_with_description(
+                id,
+                label,
+                None,
+                view.stored(id, &value),
+                view.compact,
+            ));
             if rows.len() == 1 {
                 rows.push(view.note(reason, false).into_any_element());
             }

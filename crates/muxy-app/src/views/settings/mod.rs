@@ -571,9 +571,7 @@ impl SettingsView {
     }
 
     fn matches(&self, category: Category, label: &str) -> bool {
-        let setting = catalog::settings()
-            .find(|setting| setting.category == category && setting.label == label);
-        self.matches_setting(category, label, setting)
+        self.matches_setting(category, label, None)
     }
 
     fn matches_setting(
@@ -630,14 +628,6 @@ impl SettingsView {
         }
     }
 
-    fn row(&self, id: &str, label: &str, control: AnyElement) -> AnyElement {
-        self.row_with(id, label, control, self.compact)
-    }
-
-    fn row_with(&self, id: &str, label: &str, control: AnyElement, stacked: bool) -> AnyElement {
-        self.row_with_description(id, label, None, control, stacked)
-    }
-
     fn row_with_description(
         &self,
         id: &str,
@@ -692,7 +682,9 @@ impl SettingsView {
         let catalog_description = setting.map(|setting| translate(setting.description));
         let description = description.or(catalog_description.as_deref());
         let section = setting.filter(|setting| {
-            !catalog::settings()
+            !fields::FIELDS
+                .iter()
+                .map(|field| &field.setting)
                 .take_while(|previous| previous.id != id)
                 .any(|previous| {
                     previous.category == setting.category

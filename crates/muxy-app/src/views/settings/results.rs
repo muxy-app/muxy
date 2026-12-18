@@ -63,8 +63,9 @@ impl Results {
                 .into_iter()
                 .map(|category| (category, cx.focus_handle()))
                 .collect(),
-            row_focus: super::catalog::settings()
-                .map(|setting| setting.id)
+            row_focus: fields::FIELDS
+                .iter()
+                .map(|field| field.setting.id)
                 .chain(muxy_core::shortcuts::ALL.iter().map(|shortcut| shortcut.id))
                 .map(|id| (id.to_owned(), cx.focus_handle()))
                 .collect(),
@@ -308,6 +309,7 @@ impl SettingsView {
             | Category::Ai
             | Category::Appearance
             | Category::Terminal
+            | Category::Backup
             | Category::QuickTerminal
             | Category::Browser
             | Category::Composer => fields::matching(self, category).next().is_some(),

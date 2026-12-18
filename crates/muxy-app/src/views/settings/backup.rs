@@ -1,9 +1,8 @@
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use muxy_ui::controls;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::tr;
 
-use super::{Category, SettingsEvent, SettingsView, tab::SettingsTab};
+use super::{Category, SettingsEvent, SettingsView, catalog::Setting, fields, tab::SettingsTab};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
@@ -17,65 +16,9 @@ pub(crate) enum Action {
 
 pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let mut rows = Vec::new();
-    for (id, row, actions) in [
-        (
-            "backup-export",
-            tr_key!("Export backup"),
-            vec![(tr!("Export…"), Action::Export)],
-        ),
-        (
-            "backup-restore",
-            tr_key!("Restore backup"),
-            vec![(tr!("Choose file…"), Action::Choose)],
-        ),
-        (
-            "backup-legacy",
-            tr_key!("Import from Muxy 1.x"),
-            vec![
-                (tr!("Import installed 1.x"), Action::Legacy),
-                (
-                    tr!("Import projects and workspaces"),
-                    Action::LegacyProjects,
-                ),
-                (tr!("Choose file…"), Action::Choose),
-            ],
-        ),
-    ] {
-        if !view.matches(Category::Backup, row) {
-            continue;
-        }
-        let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
-        for (index, (label, action)) in actions.into_iter().enumerate() {
-            let selector = format!("{id}-{index}");
-            control = control.child(
-                controls::button(
-                    view.style(),
-                    &selector,
-                    controls::Button::secondary(&label)
-                        .named(&tr!("%@: %@", &muxy_ui::l10n::translate(row), &label))
-                        .enabled(!view.backup_busy),
-                    cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Backup(action))),
-                )
-                .debug_selector(move || selector.clone()),
-            );
-        }
-        if id == "backup-restore" {
-            control = control.child(controls::button(
-                view.style(),
-                "backup-confirm",
-                controls::Button::secondary(&tr!("Restore on next launch"))
-                    .enabled(!view.backup_busy && view.backup_import.is_some()),
-                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Confirm))),
-            ));
-            control = control.child(controls::button(
-                view.style(),
-                "backup-cancel",
-                controls::Button::secondary(&tr!("Cancel import")).enabled(!view.backup_busy),
-                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Cancel))),
-            ));
-        }
-        rows.push(view.row(id, row, control.into_any_element()));
-        if id == "backup-restore" {
+    for field in fields::matching(view, Category::Backup) {
+        rows.push(field.row(view, cx));
+        if field.setting.id == "backup-restore" {
             let status = view
                 .backup_import
                 .as_ref()
@@ -92,23 +35,76 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
             }
         }
     }
-    if view.matches(Category::Backup, tr_key!("Configuration files")) {
-        let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
-        for name in ["settings.toml", "terminal.toml", "server.toml"] {
-            control = control.child(controls::button(
+    rows
+}
+
+pub(super) fn actions(
+    view: &SettingsView,
+    setting: &Setting,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let id = setting.id;
+    let row = muxy_ui::l10n::translate(setting.label);
+    let actions: &[_] = match id {
+        "backup-export" => &[(tr!("Export…"), Action::Export)],
+        "backup-restore" => &[(tr!("Choose file…"), Action::Choose)],
+        _ => &[
+            (tr!("Import installed 1.x"), Action::Legacy),
+            (
+                tr!("Import projects and workspaces"),
+                Action::LegacyProjects,
+            ),
+            (tr!("Choose file…"), Action::Choose),
+        ],
+    };
+    let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
+    for (index, &(ref label, action)) in actions.iter().enumerate() {
+        let selector = format!("{id}-{index}");
+        control = control.child(
+            controls::button(
                 view.style(),
-                &format!("backup-edit-{name}"),
-                controls::Button::secondary(name),
-                cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::OpenConfiguration(name))),
-            ));
-        }
-        rows.push(view.row(
-            "backup-files",
-            tr_key!("Configuration files"),
-            control.into_any_element(),
+                &selector,
+                controls::Button::secondary(label)
+                    .named(&tr!("%@: %@", &row, label))
+                    .enabled(!view.backup_busy),
+                cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Backup(action))),
+            )
+            .debug_selector(move || selector.clone()),
+        );
+    }
+    if id == "backup-restore" {
+        control = control.child(controls::button(
+            view.style(),
+            "backup-confirm",
+            controls::Button::secondary(&tr!("Restore on next launch"))
+                .enabled(!view.backup_busy && view.backup_import.is_some()),
+            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Confirm))),
+        ));
+        control = control.child(controls::button(
+            view.style(),
+            "backup-cancel",
+            controls::Button::secondary(&tr!("Cancel import")).enabled(!view.backup_busy),
+            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Cancel))),
         ));
     }
-    rows
+    control.into_any_element()
+}
+
+pub(super) fn files(
+    view: &SettingsView,
+    _: &Setting,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
+    for name in ["settings.toml", "terminal.toml", "server.toml"] {
+        control = control.child(controls::button(
+            view.style(),
+            &format!("backup-edit-{name}"),
+            controls::Button::secondary(name),
+            cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::OpenConfiguration(name))),
+        ));
+    }
+    control.into_any_element()
 }
 
 impl SettingsTab {
