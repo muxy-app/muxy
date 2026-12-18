@@ -57,21 +57,27 @@ fn unsupported() -> io::Error {
 }
 
 #[cfg(unix)]
+fn problem(message: std::borrow::Cow<'static, str>) -> io::Error {
+    io::Error::other(message.into_owned())
+}
+
+#[cfg(unix)]
+fn changed() -> io::Error {
+    problem(tr!(
+        "The installed app changed. Reopen it before installing the command line tool."
+    ))
+}
+
+#[cfg(unix)]
 pub fn install() -> io::Result<PathBuf> {
     let executable = muxy_core::executable::current_path()?;
     let target = installed_tool(&executable)?;
     for executable in [&target, &target.with_file_name("muxy-server")] {
         if crate::server::read_build_info(executable)? != muxy_protocol::BuildInfo::current() {
-            return Err(io::Error::other(
-                tr!(
-                    "The installed app changed. Reopen it before installing the command line tool."
-                )
-                .to_string(),
-            ));
+            return Err(changed());
         }
     }
-    let home = std::env::home_dir()
-        .ok_or_else(|| io::Error::other(tr!("Home directory unavailable").to_string()))?;
+    let home = std::env::home_dir().ok_or_else(|| problem(tr!("Home directory unavailable")))?;
     let destination = home.join(".local/bin/muxy");
     if target != destination {
         install_link(&target, &destination)?;
@@ -84,12 +90,7 @@ pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
     #[cfg(target_os = "linux")]
     if let Some(root) = muxy_core::bundle::linux_root(executable) {
         if root.join("current/muxy-app").canonicalize()? != executable {
-            return Err(io::Error::other(
-                tr!(
-                    "The installed app changed. Reopen it before installing the command line tool."
-                )
-                .to_string(),
-            ));
+            return Err(changed());
         }
         return Ok(root.join("current/muxy"));
     }
@@ -99,13 +100,10 @@ pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
         .chain([std::env::temp_dir().as_path()])
         .any(|folder| executable.starts_with(folder));
     if temporary || executable.file_name().is_none_or(|name| name != "muxy-app") {
-        return Err(io::Error::other(
-            tr!(
-                "Install %@ and open it from there before installing its command line tool.",
-                app_name
-            )
-            .to_string(),
-        ));
+        return Err(problem(tr!(
+            "Install %@ and open it from there before installing its command line tool.",
+            app_name
+        )));
     }
     Ok(executable.with_file_name("muxy"))
 }
@@ -114,18 +112,14 @@ pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
 pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
     let app_name = muxy_core::release::Channel::current().app_name();
     let bundle = executable
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::parent)
+        .ancestors()
+        .nth(3)
         .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
         .ok_or_else(|| {
-            io::Error::other(
-                tr!(
-                    "Install and open %@.app before installing its command line tool.",
-                    app_name
-                )
-                .to_string(),
-            )
+            problem(tr!(
+                "Install and open %@.app before installing its command line tool.",
+                app_name
+            ))
         })?;
     if executable.file_name().is_none_or(|name| name != "muxy-app")
         || executable.parent() != Some(bundle.join("Contents/MacOS").as_path())
@@ -140,17 +134,12 @@ pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
                     .to_string_lossy()
                     .starts_with(".muxy-beta-update-")
         })
-        || bundle
-            .file_name()
-            .is_some_and(|name| name == "previous.app")
+        || bundle.ends_with("previous.app")
     {
-        return Err(io::Error::other(
-            tr!(
-                "Move %@.app to Applications and reopen it before installing its command line tool.",
-                app_name
-            )
-            .to_string(),
-        ));
+        return Err(problem(tr!(
+            "Move %@.app to Applications and reopen it before installing its command line tool.",
+            app_name
+        )));
     }
     Ok(bundle.join("Contents/MacOS/muxy"))
 }
@@ -158,13 +147,11 @@ pub fn installed_tool(executable: &Path) -> io::Result<PathBuf> {
 #[cfg(unix)]
 fn install_link(target: &Path, destination: &Path) -> io::Result<()> {
     if !target.is_absolute() || !target.is_file() {
-        return Err(io::Error::other(
-            tr!("Bundled muxy executable is missing").to_string(),
-        ));
+        return Err(problem(tr!("Bundled muxy executable is missing")));
     }
     let parent = destination
         .parent()
-        .ok_or_else(|| io::Error::other(tr!("Missing installation directory").to_string()))?;
+        .ok_or_else(|| problem(tr!("Missing installation directory")))?;
     fs::create_dir_all(parent)?;
     let _lock = muxy_client::local::try_lock(&parent.join(".muxy-cli-install.lock")).map_err(
         muxy_core::file_lock::busy(tr!(
@@ -177,6 +164,7 @@ fn install_link(target: &Path, destination: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
         Err(error) => return Err(error),
     };
+    let name = destination.display().to_string();
     let existing = match fs::symlink_metadata(destination) {
         Ok(metadata) if metadata.is_symlink() => {
             let previous = fs::read_link(destination)?;
@@ -185,24 +173,18 @@ fn install_link(target: &Path, destination: &Path) -> io::Result<()> {
                     .iter()
                     .any(|value| value == previous.as_os_str().as_bytes())
             {
-                return Err(io::Error::other(
-                    tr!(
-                        "%@ is an unrelated link; move it before installing Muxy.",
-                        destination.display().to_string()
-                    )
-                    .to_string(),
-                ));
+                return Err(problem(tr!(
+                    "%@ is an unrelated link; move it before installing Muxy.",
+                    name
+                )));
             }
             Some((metadata.dev(), metadata.ino(), previous))
         }
         Ok(_) => {
-            return Err(io::Error::other(
-                tr!(
-                    "%@ already exists; move it before installing Muxy.",
-                    destination.display().to_string()
-                )
-                .to_string(),
-            ));
+            return Err(problem(tr!(
+                "%@ already exists; move it before installing Muxy.",
+                name
+            )));
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
@@ -232,9 +214,9 @@ fn install_link(target: &Path, destination: &Path) -> io::Result<()> {
         _ => false,
     };
     if !unchanged {
-        return Err(io::Error::other(
-            tr!("The command path changed during installation; try again.").to_string(),
-        ));
+        return Err(problem(tr!(
+            "The command path changed during installation; try again."
+        )));
     }
     fs::rename(&record, receipt)?;
     fs::rename(link, destination)?;
