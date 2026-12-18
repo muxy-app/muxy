@@ -258,11 +258,7 @@ fn the_pointer_leaving_the_window_hides_the_island(cx: &mut TestAppContext) {
 fn an_open_menu_holds_the_island_until_it_closes(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
-    let filter = cx
-        .debug_bounds("sidebar-project-filter")
-        .expect("workspace filter");
-    cx.simulate_click(filter.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "sidebar-project-filter");
     assert!(view.read_with(cx, |model, _| model.overlay.is_some()));
 
     hover(cx, AWAY);

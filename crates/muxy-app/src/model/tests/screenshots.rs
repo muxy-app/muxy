@@ -505,7 +505,7 @@ impl Screens<'_> {
             if category == Category::Extensions {
                 self.update(|model, _, cx| model.show_reader_fixture(cx));
                 self.draw();
-                preferences::click_preference(&mut self.visual, "extension-section-link-settings");
+                click(&mut self.visual, "extension-section-link-settings");
                 self.capture("extension-settings");
             }
         }
@@ -548,15 +548,15 @@ impl Screens<'_> {
             });
             self.draw();
             if selector == "settings-picker-extension-sidebar" {
-                preferences::click_preference(&mut self.visual, "settings-search");
+                click(&mut self.visual, "settings-search");
                 self.visual.simulate_input("active sidebar");
                 self.draw();
             }
             if category == Category::General {
-                preferences::click_preference(&mut self.visual, "settings-add-file-rule");
+                click(&mut self.visual, "settings-add-file-rule");
                 self.draw();
             }
-            preferences::click_preference(&mut self.visual, selector);
+            click(&mut self.visual, selector);
             self.capture(selector);
             self.update(|model, window, cx| {
                 assert!(model.settings_picker_open(), "missing {selector}");

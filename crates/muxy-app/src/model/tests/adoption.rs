@@ -278,12 +278,8 @@ fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
         "every host starts shown"
     );
 
-    let filter = cx.debug_bounds("sidebar-host-filter").expect("filter");
-    cx.simulate_click(filter.center(), Modifiers::none());
-    cx.run_until_parked();
-    let host = cx.debug_bounds("menu-item-3").expect("the other computer");
-    cx.simulate_click(host.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "sidebar-host-filter");
+    click(cx, "menu-item-3");
     view.read_with(cx, |model, _| {
         assert!(
             matches!(model.overlay, Some(Overlay::Menu(_))),
@@ -506,11 +502,7 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
             .is_some()
     );
     let _ = work(&remotes.borrow()[&remote]);
-    let connect = cx
-        .debug_bounds(format!("pane-connect-{pane}").leak())
-        .expect("Connect");
-    cx.simulate_click(connect.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, &format!("pane-connect-{pane}"));
     assert!(
         work(&remotes.borrow()[&remote])
             .iter()

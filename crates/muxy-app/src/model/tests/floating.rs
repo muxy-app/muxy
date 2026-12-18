@@ -10,15 +10,6 @@ fn agents() -> PanelId {
     PanelId::new(super::super::agents_panel::PANEL)
 }
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let point = cx.debug_bounds(selector).expect(selector).center();
-    cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
-}
-
 fn drag(cx: &mut VisualTestContext, selector: &'static str, by: gpui::Point<gpui::Pixels>) {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();

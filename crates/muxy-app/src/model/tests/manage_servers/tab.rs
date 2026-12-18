@@ -1,4 +1,4 @@
-use super::groups::{grouped, groups, in_group, press, press_with, right_click};
+use super::groups::{grouped, groups, in_group, press_with, right_click};
 use super::*;
 use crate::views::settings::Category;
 
@@ -25,7 +25,7 @@ pub(super) fn tab_window(
 fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppContext) {
     let devbox = ServerId::new();
     let (view, cx, _, _) = tab_window(vec![grouped(devbox, "devbox", None)], cx);
-    press(cx, "remote-servers-section".into());
+    click(cx, "remote-servers-section");
     view.read_with(cx, |model, _| {
         assert!(matches!(model.overlay, Some(Overlay::RemoteServers)));
         assert!(
@@ -33,7 +33,7 @@ fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppConte
             "the popover comes first"
         );
     });
-    press(cx, "remote-manage-servers".into());
+    click(cx, "remote-manage-servers");
     view.read_with(cx, |model, cx| {
         let pane = model.active_pane().expect("pane");
         assert!(model.state.is_settings_pane(pane));
@@ -115,16 +115,16 @@ fn searching_settings_finds_the_servers_page(cx: &mut TestAppContext) {
     cx.update(|window, cx| view.update(cx, |model, cx| model.open_settings(window, cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("servers-tab").is_none());
-    press(cx, "settings-search".into());
+    click(cx, "settings-search");
     cx.simulate_input("pairing");
     cx.run_until_parked();
-    press(cx, "settings-manage-clients".into());
+    click(cx, "settings-manage-clients");
     assert!(cx.debug_bounds("clients-tab").is_some());
     assert_eq!(shown_page(&view, cx), Some(Category::Clients));
-    press(cx, "settings-search".into());
+    click(cx, "settings-search");
     cx.simulate_input("ssh");
     cx.run_until_parked();
-    press(cx, "settings-manage-servers".into());
+    click(cx, "settings-manage-servers");
     assert!(cx.debug_bounds("servers-tab").is_some());
     assert_eq!(shown_page(&view, cx), Some(Category::RemoteServers));
 }
@@ -152,31 +152,31 @@ fn boxes_and_select_all_choose_what_the_bar_acts_on(cx: &mut TestAppContext) {
     open_tab(&view, cx);
     let selection =
         |cx: &mut VisualTestContext| view.read_with(cx, |model, _| model.remote_selection.clone());
-    press(cx, format!("servers-row-{api}"));
+    click(cx, &format!("servers-row-{api}"));
     assert!(selection(cx).is_empty(), "clicking a row selects nothing");
 
-    press(cx, format!("checkbox-server-{api}"));
-    press(cx, format!("checkbox-server-{devbox}"));
+    click(cx, &format!("checkbox-server-{api}"));
+    click(cx, &format!("checkbox-server-{devbox}"));
     assert_eq!(selection(cx), [api, devbox]);
-    press(cx, "checkbox-servers-select-all".into());
+    click(cx, "checkbox-servers-select-all");
     assert_eq!(
         selection(cx),
         [api, devbox, db],
         "Select all ticks the rest"
     );
-    press(cx, "checkbox-servers-select-all".into());
+    click(cx, "checkbox-servers-select-all");
     assert!(
         selection(cx).is_empty(),
         "and clears them once all are ticked"
     );
-    press(cx, "servers-select-all-label".into());
+    click(cx, "servers-select-all-label");
     assert_eq!(selection(cx).len(), 3, "so does its label");
-    press(cx, "checkbox-servers-select-all".into());
+    click(cx, "checkbox-servers-select-all");
 
-    press(cx, format!("checkbox-server-{db}"));
+    click(cx, &format!("checkbox-server-{db}"));
     press_with(cx, format!("checkbox-server-{devbox}"), Modifiers::shift());
     assert_eq!(selection(cx), [db, devbox], "a range in shown order");
-    press(cx, "servers-remove".into());
+    click(cx, "servers-remove");
     assert!(cx.has_pending_prompt());
     cx.simulate_prompt_answer("Forget");
     cx.run_until_parked();
@@ -198,13 +198,13 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
         model.disconnect_remote_servers(&[api, db, devbox], cx);
     });
     open_tab(&view, cx);
-    press(cx, format!("checkbox-server-{api}"));
+    click(cx, &format!("checkbox-server-{api}"));
     right_click(cx, format!("servers-row-{devbox}"));
     view.read_with(cx, |model, _| {
         assert!(matches!(model.overlay, Some(Overlay::Menu(_))));
         assert_eq!(model.remote_selection, [api], "right-click selects nothing");
     });
-    press(cx, "menu-label-Remove…".into());
+    click(cx, "menu-label-Remove…");
     cx.simulate_prompt_answer("Forget");
     cx.run_until_parked();
     assert_eq!(
@@ -213,10 +213,10 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
         "an unselected server's menu acts on that server only"
     );
 
-    press(cx, format!("checkbox-server-{db}"));
+    click(cx, &format!("checkbox-server-{db}"));
     right_click(cx, format!("servers-row-{db}"));
     view.read_with(cx, |model, _| assert_eq!(model.remote_selection, [api, db]));
-    press(cx, "menu-item-2".into());
+    click(cx, "menu-item-2");
     cx.simulate_prompt_answer("Forget");
     cx.run_until_parked();
     assert!(
@@ -248,7 +248,7 @@ fn disconnect_from_the_server_menu_cancels_a_waiting_startup_retry(cx: &mut Test
     view.read_with(cx, |model, _| {
         assert_eq!(model.connection(remote), ConnectionState::Disconnected);
     });
-    press(cx, "menu-label-Disconnect".into());
+    click(cx, "menu-label-Disconnect");
     cx.executor().advance_clock(Duration::from_secs(120));
     cx.run_until_parked();
     assert!(
@@ -309,8 +309,8 @@ fn the_search_takes_typing_and_drops_hidden_servers_from_the_selection(cx: &mut 
         cx,
     );
     open_tab(&view, cx);
-    press(cx, format!("checkbox-server-{db}"));
-    press(cx, "servers-search".into());
+    click(cx, &format!("checkbox-server-{db}"));
+    click(cx, "servers-search");
     cx.simulate_input("api");
     cx.run_until_parked();
     view.read_with(cx, |model, cx| {

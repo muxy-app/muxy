@@ -55,9 +55,7 @@ fn terminal_menu_focuses_the_clicked_split_and_routes_clipboard_actions(cx: &mut
         assert_eq!(model.active_pane(), Some(first));
         assert!(matches!(model.overlay, Some(Overlay::Menu(_))));
     });
-    let all = cx.debug_bounds("menu-item-2").expect("Select All");
-    cx.simulate_click(all.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "menu-item-2");
     assert!(terminal.read_with(cx, |pane, _| pane.selection.is_some()));
     assert!(view.read_with(cx, |model, cx| {
         model
@@ -82,9 +80,7 @@ fn terminal_menu_focuses_the_clicked_split_and_routes_clipboard_actions(cx: &mut
     cx.simulate_mouse_down(position, MouseButton::Right, Modifiers::default());
     cx.simulate_mouse_up(position, MouseButton::Right, Modifiers::default());
     cx.run_until_parked();
-    let paste = cx.debug_bounds("menu-item-1").expect("Paste");
-    cx.simulate_click(paste.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "menu-item-1");
     assert!(
         requests
             .try_iter()

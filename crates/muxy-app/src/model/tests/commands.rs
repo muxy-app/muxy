@@ -237,9 +237,9 @@ fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext
             model.settings_tab.as_ref().map(|tab| tab.view.clone())
         });
         if already_open {
-            preferences::click_preference(cx, "settings-search");
+            click(cx, "settings-search");
             cx.simulate_input("no-matching-preference");
-            preferences::click_preference(cx, "tab-cell-0");
+            click(cx, "tab-cell-0");
         }
         cx.dispatch_action(crate::views::workspace::OpenAbout);
         cx.run_until_parked();
@@ -290,9 +290,9 @@ fn about_menu_preserves_settings_when_opening_is_blocked(cx: &mut TestAppContext
             .expect("terminal");
         let (boot, _requests) = stub_boot(state);
         let (model, cx) = preferences::settings_tab(boot, cx);
-        preferences::click_preference(cx, "settings-search");
+        click(cx, "settings-search");
         cx.simulate_input("width");
-        preferences::click_preference(cx, "tab-cell-0");
+        click(cx, "tab-cell-0");
         let directory = tempfile::tempdir().expect("directory");
         model.update_in(cx, |model, window, cx| {
             let state = model.state.clone();

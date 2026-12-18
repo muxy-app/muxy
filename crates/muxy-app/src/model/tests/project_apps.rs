@@ -84,9 +84,7 @@ fn the_control_opens_the_project_in_the_chosen_app_and_remembers_it(cx: &mut Tes
         );
     });
 
-    let chevron = cx.debug_bounds("open-in-ide-menu").expect("menu button");
-    cx.simulate_click(chevron.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "open-in-ide-menu");
     assert!(cx.debug_bounds("menu-heading-Editors & IDEs").is_some());
     assert!(cx.debug_bounds("menu-icon-Xcode").is_some());
     let labels: Vec<_> = ["menu-label-Finder", "menu-label-Xcode", "menu-label-Zed"]
@@ -97,9 +95,7 @@ fn the_control_opens_the_project_in_the_chosen_app_and_remembers_it(cx: &mut Tes
         labels.is_sorted(),
         "Finder, then editors by name: {labels:?}"
     );
-    let xcode = cx.debug_bounds("menu-label-Xcode").expect("Xcode");
-    cx.simulate_click(xcode.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "menu-label-Xcode");
     assert_eq!(
         launched(&launches),
         (

@@ -3,7 +3,6 @@ use muxy_protocol::{
     RemoteAccessState,
 };
 
-use super::groups::press;
 use super::*;
 
 fn now() -> u64 {
@@ -376,13 +375,13 @@ fn leaving_the_page_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut
         model.receive_pairing(Ok(offer(now() + 300)), cx);
     });
     work(&requests);
-    press(cx, "settings-category-Remote Servers".into());
+    click(cx, "settings-category-Remote Servers");
     assert!(cancels_code(&work(&requests)), "the code was only shown");
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
     work(&requests);
-    press(cx, "settings-category-Clients".into());
+    click(cx, "settings-category-Clients");
     assert!(reads_access(&work(&requests)));
 }
 
@@ -393,7 +392,7 @@ fn searching_hides_the_page_and_withdraws_a_shown_code(cx: &mut TestAppContext) 
         model.receive_pairing(Ok(offer(now() + 300)), cx);
     });
     work(&requests);
-    press(cx, "settings-search".into());
+    click(cx, "settings-search");
     cx.simulate_input("theme");
     cx.run_until_parked();
     assert!(cancels_code(&work(&requests)), "the code is off screen");

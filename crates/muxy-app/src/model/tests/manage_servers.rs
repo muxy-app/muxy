@@ -430,13 +430,6 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
     );
 }
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    cx.run_until_parked();
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(bounds.center(), Modifiers::none());
-    cx.run_until_parked();
-}
-
 #[gpui::test]
 fn the_status_bar_shows_and_restarts_the_current_projects_server(cx: &mut TestAppContext) {
     let remote = ServerId::new();

@@ -207,12 +207,7 @@ fn a_float_shows_a_bar_of_its_own_without_pane_headers(cx: &mut TestAppContext) 
     redraw(cx);
     assert!(cx.debug_bounds("floating-tab-bar").is_some());
     let id = view.read_with(cx, |model, _| float_of(model, pane));
-    let scope = cx
-        .debug_bounds("floating-tab-scope")
-        .expect("scope")
-        .center();
-    cx.simulate_click(scope, Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "floating-tab-scope");
     view.read_with(cx, |model, _| {
         assert_eq!(model.float_scope(id), Some(FloatScope::AllProjects));
     });

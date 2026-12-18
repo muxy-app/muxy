@@ -1028,11 +1028,7 @@ fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_wor
 
     cx.simulate_keystrokes(SWITCH_WORKTREE);
     cx.run_until_parked();
-    let create = cx
-        .debug_bounds("picker-footer-new-worktree")
-        .expect("create");
-    cx.simulate_click(create.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "picker-footer-new-worktree");
     assert_eq!(form(&view, cx), Some((root, true)));
     cx.simulate_keystrokes("escape");
     assert_eq!(form(&view, cx), None, "the picker also focuses the form");
@@ -1077,11 +1073,7 @@ fn new_worktree_form_stays_closed_when_the_parent_is_no_longer_a_repository(
     });
     open_worktree_switcher(&view, cx);
     cx.run_until_parked();
-    let create = cx
-        .debug_bounds("picker-footer-new-worktree")
-        .expect("create");
-    cx.simulate_click(create.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "picker-footer-new-worktree");
     assert!(view.read_with(cx, |model, _| matches!(
         model.overlay,
         Some(Overlay::Worktrees(_))

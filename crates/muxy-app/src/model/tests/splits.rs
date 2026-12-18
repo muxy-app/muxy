@@ -135,9 +135,7 @@ fn equalize_splits_evens_resized_panes_from_the_shortcut_and_the_terminal_menu(
         model.terminal_menu(panes[0], gpui::point(px(100.0), px(100.0)), cx);
     });
     cx.run_until_parked();
-    let equalize = cx.debug_bounds("menu-item-7").expect("Equalize Splits");
-    cx.simulate_click(equalize.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "menu-item-7");
     view.read_with(cx, |model, _| assert_even_and_saved(model));
 }
 
@@ -406,16 +404,6 @@ fn a_panes_record_ends_with_the_pane_or_when_it_has_nothing_to_keep(cx: &mut Tes
     });
 }
 
-fn click_selector(cx: &mut VisualTestContext, selector: &str) {
-    cx.run_until_parked();
-    let point = cx
-        .debug_bounds(selector.to_owned().leak())
-        .unwrap_or_else(|| panic!("{selector}"))
-        .center();
-    cx.simulate_click(point, Modifiers::none());
-    cx.run_until_parked();
-}
-
 #[gpui::test]
 fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
@@ -443,7 +431,7 @@ fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContex
         assert_eq!(model.active_pane(), Some(panes[2]));
     });
 
-    click_selector(cx, &format!("pane-split-right-{}", panes[0]));
+    click(cx, &format!("pane-split-right-{}", panes[0]));
     let added = view.read_with(cx, |model, _| {
         let added = model.active_pane().expect("active pane");
         assert!(!panes.contains(&added));
@@ -455,17 +443,17 @@ fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContex
         added
     });
 
-    click_selector(cx, &format!("pane-maximize-{}", panes[1]));
+    click(cx, &format!("pane-maximize-{}", panes[1]));
     view.read_with(cx, |model, _| {
         assert_eq!(first_project(&model.state).tabs[0].zoomed, Some(panes[1]));
         assert_eq!(model.active_pane(), Some(panes[1]));
     });
-    click_selector(cx, &format!("pane-restore-{}", panes[1]));
+    click(cx, &format!("pane-restore-{}", panes[1]));
     view.read_with(cx, |model, _| {
         assert_eq!(first_project(&model.state).tabs[0].zoomed, None);
     });
 
-    click_selector(cx, &format!("pane-close-{}", panes[0]));
+    click(cx, &format!("pane-close-{}", panes[0]));
     view.update(cx, acknowledge_close);
     view.read_with(cx, |model, _| {
         assert_eq!(
@@ -509,7 +497,7 @@ fn closing_a_pane_from_its_header_keeps_focus_on_the_active_pane(cx: &mut TestAp
         cx.debug_bounds("maximize-pane").is_none(),
         "the title bar leaves maximizing to the pane headers"
     );
-    click_selector(cx, &format!("pane-close-{}", panes[0]));
+    click(cx, &format!("pane-close-{}", panes[0]));
     view.update(cx, acknowledge_close);
     view.read_with(cx, |model, _| {
         assert_eq!(

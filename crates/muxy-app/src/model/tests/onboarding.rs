@@ -8,7 +8,7 @@ use muxy_protocol::{
     RemoteAccessSettings, RemoteAccessState,
 };
 
-use super::preferences::{click_preference, settings_tab};
+use super::preferences::settings_tab;
 use super::*;
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::onboarding::{OfferState, Step};
@@ -109,13 +109,9 @@ fn every_step_draws_its_words_and_art(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_next_button_moves_on_and_skip_ends_the_tour(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let next = cx.debug_bounds("onboarding-next").expect("next");
-    cx.simulate_click(next.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "onboarding-next");
     assert_eq!(step(&view, cx), Some(Step::Server));
-    let skip = cx.debug_bounds("onboarding-skip").expect("skip");
-    cx.simulate_click(skip.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "onboarding-skip");
     assert_eq!(step(&view, cx), None);
 }
 
@@ -157,12 +153,8 @@ fn moves_begun(view: &Entity<AppModel>, cx: &VisualTestContext) -> usize {
 }
 
 fn lose_focus_to_a_button_that_is_gone(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
-    let next = cx.debug_bounds("onboarding-next").expect("next");
-    cx.simulate_click(next.center(), Modifiers::default());
-    cx.run_until_parked();
-    let back = cx.debug_bounds("onboarding-back").expect("back");
-    cx.simulate_click(back.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "onboarding-next");
+    click(cx, "onboarding-back");
     view.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
     assert_eq!(step(view, cx), Some(Step::Welcome));
@@ -270,7 +262,7 @@ fn settings_replays_the_tour(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = settings_tab(boot, cx);
     view.read_with(cx, |model, _| assert!(model.onboarding.tour.is_none()));
-    click_preference(cx, "settings-welcome-tour");
+    click(cx, "settings-welcome-tour");
     cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
     assert_eq!(step(&view, cx), Some(Step::Welcome));
@@ -788,11 +780,7 @@ fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
     cx.run_until_parked();
     work(&requests);
-    let cancel = cx
-        .debug_bounds("onboarding-cancel-pairing")
-        .expect("cancel");
-    cx.simulate_click(cancel.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "onboarding-cancel-pairing");
     assert!(keyboard_in_tour(&view, cx));
     cx.simulate_keystrokes("right");
     cx.run_until_parked();

@@ -7,12 +7,6 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::AgentProvider;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition};
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    cx.run_until_parked();
-    let point = cx.debug_bounds(selector).expect(selector).center();
-    click_at(cx, point);
-}
-
 fn click_at(cx: &mut VisualTestContext, point: gpui::Point<gpui::Pixels>) {
     cx.simulate_mouse_down(point, gpui::MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(point, gpui::MouseButton::Left, Modifiers::none());

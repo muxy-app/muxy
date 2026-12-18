@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{Modifiers, TestAppContext, VisualTestContext, px};
+use gpui::{TestAppContext, VisualTestContext, px};
 use muxy_app_core::settings::SidebarCollapsedStyle;
 
 use super::*;
@@ -19,12 +19,6 @@ fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
 
 fn advance(cx: &mut VisualTestContext, by: Duration) {
     cx.executor().advance_clock(by);
-    cx.run_until_parked();
-}
-
-fn press(cx: &mut VisualTestContext, selector: &'static str) {
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(bounds.center(), Modifiers::none());
     cx.run_until_parked();
 }
 
@@ -51,7 +45,7 @@ fn got_it_hides_the_tip_and_another_comes_later(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
     let first = view.read_with(cx, |model, _| model.tips.current());
-    press(cx, "tip-got-it");
+    click(cx, "tip-got-it");
     advance(cx, TOAST_TRANSITION);
     assert!(!tip_on_screen(&view, cx));
     assert!(view.read_with(cx, |model, _| model.appearance.tips_visible));
@@ -64,7 +58,7 @@ fn got_it_hides_the_tip_and_another_comes_later(cx: &mut TestAppContext) {
 fn dont_show_tips_stops_them_and_says_where_to_turn_them_back_on(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
-    press(cx, "tip-turn-off");
+    click(cx, "tip-turn-off");
     view.read_with(cx, |model, _| {
         assert!(!model.appearance.tips_visible);
         assert_eq!(model.notice.as_deref(), Some("Tips turned off"));
@@ -98,7 +92,7 @@ fn the_tip_buttons_leave_the_keyboard_where_it_was(cx: &mut TestAppContext) {
         let held = view.read_with(cx, |model, _| model.overlay_focus.clone());
         cx.update(|window, cx| held.focus(window, cx));
         cx.run_until_parked();
-        press(cx, button);
+        click(cx, button);
         cx.update(|window, _| assert!(held.is_focused(window), "{button}"));
     }
 }

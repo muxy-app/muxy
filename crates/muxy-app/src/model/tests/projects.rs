@@ -826,16 +826,8 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
     let add_project = cx.debug_bounds("add-project").expect("add project");
     cx.simulate_click(add_project.center(), Modifiers::none());
     cx.run_until_parked();
-    let removed = cx
-        .debug_bounds("menu-label-Recently Removed")
-        .expect("Recently Removed");
-    cx.simulate_click(removed.center(), Modifiers::none());
-    cx.run_until_parked();
-    let entry = cx
-        .debug_bounds("menu-label-Removed")
-        .expect("removed entry");
-    cx.simulate_click(entry.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "menu-label-Recently Removed");
+    click(cx, "menu-label-Removed");
     view.read_with(cx, |model, _| {
         let project = model.state.current_project().expect("restored");
         assert_eq!(project.name, "Removed");
@@ -846,9 +838,7 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
     });
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    let add_project = cx.debug_bounds("add-project").expect("add project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
     view.update(cx, |model, cx| {
         let Some(Overlay::Menu(menu)) = &model.overlay else {
             panic!("Add Project menu");
@@ -883,14 +873,8 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
     let open_removed = |cx: &mut VisualTestContext| {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
-        let add_project = cx.debug_bounds("add-project").expect("add project");
-        cx.simulate_click(add_project.center(), Modifiers::none());
-        cx.run_until_parked();
-        let removed = cx
-            .debug_bounds("menu-label-Recently Removed")
-            .expect("Recently Removed");
-        cx.simulate_click(removed.center(), Modifiers::none());
-        cx.run_until_parked();
+        click(cx, "add-project");
+        click(cx, "menu-label-Recently Removed");
     };
     open_removed(cx);
     view.read_with(cx, |model, _| {
@@ -915,9 +899,7 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
         assert!(model.overlay.is_none());
     });
     open_removed(cx);
-    let entry = cx.debug_bounds("menu-label-B").expect("B");
-    cx.simulate_click(entry.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "menu-label-B");
     view.read_with(cx, |model, _| {
         let project = model.state.current_project().expect("B");
         assert_eq!(project.name, "B");

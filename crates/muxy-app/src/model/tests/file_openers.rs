@@ -202,13 +202,13 @@ fn file_rule_settings_edit_custom_types_and_persist_priority(cx: &mut TestAppCon
         install(model, cx);
         model.sync_preferences(cx);
     });
-    preferences::click_preference(cx, "settings-search");
+    click(cx, "settings-search");
     cx.simulate_input("File type rules");
-    preferences::click_preference(cx, "settings-add-file-rule");
+    click(cx, "settings-add-file-rule");
     cx.simulate_input("*.custom");
-    preferences::click_preference(cx, "settings-picker-file-opener");
-    preferences::click_preference(cx, "picker-row-files:open");
-    preferences::click_preference(cx, "settings-save-file-rule");
+    click(cx, "settings-picker-file-opener");
+    click(cx, "picker-row-files:open");
+    click(cx, "settings-save-file-rule");
     model.read_with(cx, |model, _| {
         assert_eq!(
             model.settings.openers.file_rules[0],

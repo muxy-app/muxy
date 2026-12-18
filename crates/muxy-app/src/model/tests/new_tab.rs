@@ -707,12 +707,8 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppCo
         assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
     }
 
-    let add_project = cx.debug_bounds("add-project").expect("add_project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
-    let local = cx.debug_bounds("menu-label-Folder…").expect("Local");
-    cx.simulate_click(local.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
+    click(cx, "menu-label-Folder…");
     cx.simulate_input(&root.path().to_string_lossy());
     load_folders(cx);
     cx.simulate_keystrokes("enter");
@@ -820,9 +816,7 @@ fn the_finder_action_adds_the_chosen_folder_and_cancelling_adds_nothing(cx: &mut
         open_add_project(cx);
         load_folders(cx);
         crate::views::project_picker::CHOSEN_FOLDER.set(answer);
-        let finder = cx.debug_bounds("picker-footer-finder").expect("Finder");
-        cx.simulate_click(finder.center(), Modifiers::none());
-        cx.run_until_parked();
+        click(cx, "picker-footer-finder");
         assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
         assert_eq!(
             crate::views::project_picker::ASKED_FOLDER.take(),
@@ -1014,9 +1008,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
 fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
-    let add_project = cx.debug_bounds("add-project").expect("Add Project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
     assert!(cx.debug_bounds("menu-label-Folder…").is_some());
     assert!(cx.debug_bounds("menu-label-Remote").is_none());
     assert!(cx.debug_bounds("menu-shortcut-Folder…").is_some());

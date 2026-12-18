@@ -33,7 +33,7 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
             model.capabilities.set(Feature::Updates, capability);
             model.sync_preferences(cx);
         });
-        preferences::click_preference(cx, "settings-category-About");
+        click(cx, "settings-category-About");
         for selector in [
             "settings-about-name",
             "settings-about-version",
@@ -53,7 +53,7 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
 fn about_version_is_searchable(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (_model, cx) = preferences::settings_tab(boot, cx);
-    preferences::click_preference(cx, "settings-search");
+    click(cx, "settings-search");
     cx.simulate_input("version");
     cx.run_until_parked();
     assert!(cx.debug_bounds("settings-about-version").is_some());
@@ -75,8 +75,8 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
         );
         model.sync_preferences(cx);
     });
-    preferences::click_preference(cx, "settings-category-About");
-    preferences::click_preference(cx, "settings-about-check-for-updates");
+    click(cx, "settings-category-About");
+    click(cx, "settings-about-check-for-updates");
     let prompt = cx.pending_prompt().expect("manual update result");
     assert_eq!(prompt.1, "Updates need an installed release");
     cx.simulate_prompt_answer("OK");
