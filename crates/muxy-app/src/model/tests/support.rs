@@ -89,6 +89,17 @@ pub(crate) fn attach(
     model.receive(local(generation, update), cx);
 }
 
+pub(in crate::model) fn attach_panes(
+    model: &mut AppModel,
+    panes: &[PaneId],
+    cx: &mut Context<AppModel>,
+) {
+    model.servers.local.connection = ConnectionState::Ready;
+    for (channel, pane) in (1..).zip(panes) {
+        attach(model, *pane, attachment_on(channel), cx);
+    }
+}
+
 pub(in crate::model) fn local(generation: u64, update: Update) -> (ServerId, u64, Update) {
     (ServerId::local(), generation, update)
 }
@@ -139,10 +150,10 @@ pub(in crate::model) fn remote_boot(
     )
 }
 
-pub(crate) fn click(cx: &mut VisualTestContext, selector: &str) {
+pub(crate) fn click(cx: &mut VisualTestContext, selector: &'static str) {
     redraw(cx);
     let bounds = cx
-        .debug_bounds(selector.to_owned().leak())
+        .debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector}"));
     cx.simulate_click(bounds.center(), Modifiers::none());
     cx.run_until_parked();
@@ -167,7 +178,7 @@ pub(crate) fn pump_until(
     panic!("the background work did not finish");
 }
 
-pub(crate) fn work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
+pub(crate) fn drain_work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
     requests.try_iter().map(|(_, work)| work).collect()
 }
 

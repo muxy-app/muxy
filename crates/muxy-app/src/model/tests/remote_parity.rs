@@ -11,7 +11,7 @@ fn remotes_stopped_by_the_user_or_needing_a_password_wait_for_connect(cx: &mut T
     let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     let connects = |worker: &std::sync::mpsc::Receiver<(u64, Work)>| {
-        work(worker)
+        drain_work(worker)
             .iter()
             .filter(|work| matches!(work, Work::Connect))
             .count()

@@ -152,11 +152,11 @@ fn boxes_and_select_all_choose_what_the_bar_acts_on(cx: &mut TestAppContext) {
     open_tab(&view, cx);
     let selection =
         |cx: &mut VisualTestContext| view.read_with(cx, |model, _| model.remote_selection.clone());
-    click(cx, &format!("servers-row-{api}"));
+    click(cx, format!("servers-row-{api}").leak());
     assert!(selection(cx).is_empty(), "clicking a row selects nothing");
 
-    click(cx, &format!("checkbox-server-{api}"));
-    click(cx, &format!("checkbox-server-{devbox}"));
+    click(cx, format!("checkbox-server-{api}").leak());
+    click(cx, format!("checkbox-server-{devbox}").leak());
     assert_eq!(selection(cx), [api, devbox]);
     click(cx, "checkbox-servers-select-all");
     assert_eq!(
@@ -173,7 +173,7 @@ fn boxes_and_select_all_choose_what_the_bar_acts_on(cx: &mut TestAppContext) {
     assert_eq!(selection(cx).len(), 3, "so does its label");
     click(cx, "checkbox-servers-select-all");
 
-    click(cx, &format!("checkbox-server-{db}"));
+    click(cx, format!("checkbox-server-{db}").leak());
     press_with(cx, format!("checkbox-server-{devbox}"), Modifiers::shift());
     assert_eq!(selection(cx), [db, devbox], "a range in shown order");
     click(cx, "servers-remove");
@@ -198,7 +198,7 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
         model.disconnect_remote_servers(&[api, db, devbox], cx);
     });
     open_tab(&view, cx);
-    click(cx, &format!("checkbox-server-{api}"));
+    click(cx, format!("checkbox-server-{api}").leak());
     right_click(cx, format!("servers-row-{devbox}"));
     view.read_with(cx, |model, _| {
         assert!(matches!(model.overlay, Some(Overlay::Menu(_))));
@@ -213,7 +213,7 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
         "an unselected server's menu acts on that server only"
     );
 
-    click(cx, &format!("checkbox-server-{db}"));
+    click(cx, format!("checkbox-server-{db}").leak());
     right_click(cx, format!("servers-row-{db}"));
     view.read_with(cx, |model, _| assert_eq!(model.remote_selection, [api, db]));
     click(cx, "menu-item-2");
@@ -252,7 +252,7 @@ fn disconnect_from_the_server_menu_cancels_a_waiting_startup_retry(cx: &mut Test
     cx.executor().advance_clock(Duration::from_secs(120));
     cx.run_until_parked();
     assert!(
-        !work(&worker)
+        !drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Connect | Work::ConnectWithSsh(_)))
     );
@@ -269,7 +269,7 @@ fn a_disconnected_server_waits_for_connect_or_its_project(cx: &mut TestAppContex
         connect_remote(model, remote, vec![], &[(project, "api")], cx);
     });
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
-    work(&worker);
+    drain_work(&worker);
     view.update(cx, |model, cx| {
         model.disconnect_remote_servers(&[remote], cx);
         assert_eq!(model.connection(remote), ConnectionState::Disconnected);
@@ -277,21 +277,21 @@ fn a_disconnected_server_waits_for_connect_or_its_project(cx: &mut TestAppContex
         model.receive((remote, 1, dropped), cx);
     });
     assert!(
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Disconnect))
     );
     cx.executor().advance_clock(Duration::from_secs(120));
     cx.run_until_parked();
     assert!(
-        !work(&worker)
+        !drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Connect)),
         "it doesn't retry by itself"
     );
     view.update(cx, |model, cx| model.select_project(project, cx));
     assert!(
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Connect)),
         "opening its project connects it"
@@ -309,7 +309,7 @@ fn the_search_takes_typing_and_drops_hidden_servers_from_the_selection(cx: &mut 
         cx,
     );
     open_tab(&view, cx);
-    click(cx, &format!("checkbox-server-{db}"));
+    click(cx, format!("checkbox-server-{db}").leak());
     click(cx, "servers-search");
     cx.simulate_input("api");
     cx.run_until_parked();
@@ -335,7 +335,7 @@ fn disconnecting_a_connecting_server_tells_its_worker(cx: &mut TestAppContext) {
         assert_eq!(model.connection(remote), ConnectionState::Disconnected);
     });
     assert!(
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Disconnect))
     );

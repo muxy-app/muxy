@@ -16,13 +16,6 @@ fn split_state() -> (AppState, TabId, [PaneId; 3]) {
     (state, tab, [first, second, third])
 }
 
-fn attach_panes(model: &mut AppModel, panes: &[PaneId], cx: &mut Context<AppModel>) {
-    model.servers.local.connection = ConnectionState::Ready;
-    for (channel, pane) in (1..).zip(panes) {
-        attach(model, *pane, attachment_on(channel), cx);
-    }
-}
-
 #[gpui::test]
 fn zoom_and_tab_switch_detach_only_hidden_leaves_and_restore_all(cx: &mut TestAppContext) {
     let (state, first_tab, panes) = split_state();
@@ -431,7 +424,7 @@ fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContex
         assert_eq!(model.active_pane(), Some(panes[2]));
     });
 
-    click(cx, &format!("pane-split-right-{}", panes[0]));
+    click(cx, format!("pane-split-right-{}", panes[0]).leak());
     let added = view.read_with(cx, |model, _| {
         let added = model.active_pane().expect("active pane");
         assert!(!panes.contains(&added));
@@ -443,17 +436,17 @@ fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContex
         added
     });
 
-    click(cx, &format!("pane-maximize-{}", panes[1]));
+    click(cx, format!("pane-maximize-{}", panes[1]).leak());
     view.read_with(cx, |model, _| {
         assert_eq!(first_project(&model.state).tabs[0].zoomed, Some(panes[1]));
         assert_eq!(model.active_pane(), Some(panes[1]));
     });
-    click(cx, &format!("pane-restore-{}", panes[1]));
+    click(cx, format!("pane-restore-{}", panes[1]).leak());
     view.read_with(cx, |model, _| {
         assert_eq!(first_project(&model.state).tabs[0].zoomed, None);
     });
 
-    click(cx, &format!("pane-close-{}", panes[0]));
+    click(cx, format!("pane-close-{}", panes[0]).leak());
     view.update(cx, acknowledge_close);
     view.read_with(cx, |model, _| {
         assert_eq!(
@@ -497,7 +490,7 @@ fn closing_a_pane_from_its_header_keeps_focus_on_the_active_pane(cx: &mut TestAp
         cx.debug_bounds("maximize-pane").is_none(),
         "the title bar leaves maximizing to the pane headers"
     );
-    click(cx, &format!("pane-close-{}", panes[0]));
+    click(cx, format!("pane-close-{}", panes[0]).leak());
     view.update(cx, acknowledge_close);
     view.read_with(cx, |model, _| {
         assert_eq!(

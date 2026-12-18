@@ -212,7 +212,7 @@ fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut Tes
     cx.executor().advance_clock(Duration::from_secs(600));
     cx.run_until_parked();
     assert!(
-        !work(&worker)
+        !drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Connect)),
         "a revoked computer is not tried again"

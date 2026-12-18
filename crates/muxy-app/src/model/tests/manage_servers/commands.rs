@@ -145,7 +145,7 @@ fn a_saved_plain_ssh_command_connects_without_opening_a_tab(cx: &mut TestAppCont
         assert_eq!(model.status_of(server), ServerStatus::Connected);
         assert!(model.active_tab().is_none());
     });
-    work(&worker);
+    drain_work(&worker);
     view.update(cx, |model, cx| {
         model.set_proxy(None, cx).expect("removed proxy");
     });
@@ -172,7 +172,7 @@ fn changing_the_proxy_does_not_interrupt_a_remote_stop(cx: &mut TestAppContext) 
     cx.simulate_prompt_answer("Stop");
     cx.run_until_parked();
     assert!(
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::StopServer { restart: false }))
     );
@@ -246,13 +246,13 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         assert!(
-            work(&first).is_empty(),
+            drain_work(&first).is_empty(),
             "a custom command waits for Connect"
         );
         let api = ProjectId::new();
         connect_remote(model, server, vec![], &[(api, "api")], cx);
         assert!(
-            work(&first)
+            drain_work(&first)
                 .iter()
                 .any(|work| matches!(work, Work::Connect))
         );
@@ -264,7 +264,7 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
             .save_remote_server(Some(server), &renamed, cx)
             .expect("renamed");
         assert!(model.ready(server));
-        assert!(work(&first).is_empty());
+        assert!(drain_work(&first).is_empty());
         model
             .save_remote_server(Some(server), &custom("vm ssh two"), cx)
             .expect("edited");
@@ -277,7 +277,11 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
             "old worker cannot reconnect the new target"
         );
     });
-    assert!(work(&first).iter().any(|work| matches!(work, Work::Stop)));
+    assert!(
+        drain_work(&first)
+            .iter()
+            .any(|work| matches!(work, Work::Stop))
+    );
     let next = remotes.borrow_mut().remove(&server).expect("new worker");
     assert!(
         next.try_iter()
@@ -288,7 +292,6 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
 #[gpui::test]
 fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut TestAppContext) {
     let (boot, _, _) = boot_with(vec![]);
-    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings(cx)));
     let path = boot.state_path.with_file_name("settings.toml");
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| model.open_server_form(None, cx));

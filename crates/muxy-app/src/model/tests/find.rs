@@ -99,7 +99,7 @@ fn find_searches_each_edit_immediately_ignores_case_and_keeps_input_out_of_the_s
     requests.try_iter().for_each(drop);
     for expected in ["f", "fi", "fin", "fina", "final"] {
         type_text(cx, &expected[expected.len() - 1..]);
-        let work: Vec<_> = work(&requests);
+        let work: Vec<_> = drain_work(&requests);
         assert!(!work.iter().any(|work| matches!(work, Work::Input(..))));
         let (pane_id, request) = work
             .into_iter()

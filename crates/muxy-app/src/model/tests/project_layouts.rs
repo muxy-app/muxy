@@ -107,7 +107,7 @@ fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut Tes
         );
         assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
     });
-    let work: Vec<_> = work(&requests);
+    let work: Vec<_> = drain_work(&requests);
     assert!(
         work.iter()
             .any(|work| matches!(work, Work::Discard(id, _) if *id == session))

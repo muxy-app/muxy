@@ -1034,23 +1034,27 @@ fn a_worktree_row_shows_its_counts_once(cx: &mut TestAppContext) {
         model.appearance.agents_panel_grouping = AgentsPanelGrouping::Worktrees;
         cx.notify();
     });
+    cx.simulate_accessibility_activation();
     redraw(cx);
     let key = EntryKey::Worktree(fixture.root);
-    let bounds = |cx: &mut VisualTestContext, part: &str| {
-        cx.debug_bounds(format!("agents-panel-{part}-{key}").leak())
-    };
-    let row = bounds(cx, "row").expect("row");
-    let title = bounds(cx, "title").expect("title");
-    let above = title.top() - row.top();
-    let below = row.bottom() - title.bottom();
     assert!(
-        above > px(0.0) && below > px(0.0) && (above - below).abs() <= px(1.0),
-        "expected the title centered in its row, got {above:?} above and {below:?} below"
-    );
-    assert!(
-        bounds(cx, "details").is_none(),
+        cx.debug_bounds(format!("agents-panel-details-{key}").leak())
+            .is_none(),
         "the counts on the right aren't repeated under the title"
     );
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("accessibility tree");
+    let tree: serde_json::Value = serde_json::from_str(&tree).expect("tree");
+    let exposed: Vec<_> = tree["nodes"]
+        .as_object()
+        .expect("nodes")
+        .values()
+        .flat_map(|node| ["label", "description", "value"].map(|name| node["aria"][name].as_str()))
+        .flatten()
+        .filter(|text| text.contains("1 Working"))
+        .collect();
+    assert_eq!(exposed, ["1 Working"]);
 }
 
 fn with_background_tabs(view: &Entity<AppModel>, cx: &mut VisualTestContext, root: ProjectId) {

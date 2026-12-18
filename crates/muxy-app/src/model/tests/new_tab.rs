@@ -771,16 +771,8 @@ fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
     boot.settings.appearance.sidebar_focus = true;
     let (_view, window) = launch(boot, cx);
     assert!(window.debug_bounds("add-project").is_none());
-    let filter = window
-        .debug_bounds("sidebar-project-filter")
-        .expect("filter");
-    window.simulate_click(filter.center(), Modifiers::none());
-    window.run_until_parked();
-    let add = window
-        .debug_bounds("menu-label-Add Project")
-        .expect("Add Project");
-    window.simulate_click(add.center(), Modifiers::none());
-    window.run_until_parked();
+    click(window, "sidebar-project-filter");
+    click(window, "menu-label-Add Project");
     assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 
@@ -790,9 +782,7 @@ fn a_focused_collapsed_sidebar_keeps_its_add_project_row(cx: &mut TestAppContext
     boot.settings.appearance.sidebar_expanded = false;
     boot.settings.appearance.sidebar_focus = true;
     let (_view, window) = launch(boot, cx);
-    let row = window.debug_bounds("add-project").expect("add project row");
-    window.simulate_click(row.center(), Modifiers::none());
-    window.run_until_parked();
+    click(window, "add-project");
     assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 

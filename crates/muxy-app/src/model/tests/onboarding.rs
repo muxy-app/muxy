@@ -562,10 +562,10 @@ fn at_mobile(
     boot.show_onboarding = true;
     let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.show_onboarding_step(Step::Mobile, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess)),
         "the mobile step reads device access"
@@ -576,7 +576,7 @@ fn at_mobile(
 }
 
 fn wrote_access(requests: &std::sync::mpsc::Receiver<(u64, Work)>, enabled: bool) -> bool {
-    work(requests).iter().any(
+    drain_work(requests).iter().any(
         |work| matches!(work, Work::WriteRemoteAccess(settings) if settings.enabled == enabled),
     )
 }
@@ -584,7 +584,7 @@ fn wrote_access(requests: &std::sync::mpsc::Receiver<(u64, Work)>, enabled: bool
 #[gpui::test]
 fn opening_the_mobile_step_changes_nothing_on_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
-    assert!(work(&requests).is_empty());
+    assert!(drain_work(&requests).is_empty());
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
@@ -599,7 +599,7 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::StartPairing))
     );
@@ -613,15 +613,15 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
 fn leaving_unpaired_withdraws_the_code_and_turns_access_back_off(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -639,9 +639,9 @@ fn access_that_was_already_on_stays_on_after_leaving(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
@@ -656,7 +656,7 @@ fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     let device = DeviceId::from_u128(7);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, vec![phone(device)])), cx);
@@ -688,14 +688,14 @@ fn a_phone_already_paired_is_not_taken_for_a_new_one(cx: &mut TestAppContext) {
 fn a_code_answered_after_leaving_the_step_is_thrown_away(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -767,7 +767,7 @@ fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
     cx.run_until_parked();
-    work(&requests);
+    drain_work(&requests);
     click(cx, "onboarding-cancel-pairing");
     assert!(keyboard_in_tour(&view, cx));
     cx.simulate_keystrokes("right");
@@ -798,7 +798,7 @@ fn quitting_on_the_mobile_step_turns_access_back_off(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::quit);
     assert!(wrote_access(&requests, false));
 }
@@ -808,7 +808,7 @@ fn quitting_leaves_access_on_when_the_tour_did_not_turn_it_on(cx: &mut TestAppCo
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::quit);
     assert!(!wrote_access(&requests, false));
 }
@@ -841,13 +841,13 @@ fn leaving_withdraws_the_code_even_with_the_clients_page_open(cx: &mut TestAppCo
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -864,7 +864,7 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive(
             (
@@ -878,14 +878,14 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
     cx.run_until_parked();
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.read_with(cx, |model, _| assert!(model.client_access.restore_off));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.connect_server(ServerId::local(), cx);
         connect_local(model, cx);
     });
     cx.run_until_parked();
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess))
     );
@@ -908,7 +908,7 @@ fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestA
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);

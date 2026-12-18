@@ -19,15 +19,7 @@ fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTes
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.servers.local.connection = ConnectionState::Ready;
-        for (index, pane) in [first, second].into_iter().enumerate() {
-            attach(
-                model,
-                pane,
-                attachment_on(u32::try_from(index + 1).expect("channel")),
-                cx,
-            );
-        }
+        attach_panes(model, &[first, second], cx);
         model.focus_pane(first, cx);
     });
     cx.run_until_parked();

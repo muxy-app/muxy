@@ -274,7 +274,7 @@ fn switching_projects_detaches_and_reattaches_in_the_owning_directory(cx: &mut T
         requests.try_iter().for_each(drop);
         model.select_project(second, cx);
         model.start_attach(second_pane, Size { cols: 80, rows: 24 }, cx);
-        let work: Vec<_> = work(&requests);
+        let work: Vec<_> = drain_work(&requests);
         assert!(work.iter().any(|work| matches!(work, Work::Detach(_))));
         assert!(work.iter().any(|work| matches!(work, Work::Attach { pane, session: Some(session), directory, .. } if *pane == second_pane && *session == second_session && *directory == std::env::current_dir().expect("cwd"))));
         assert_eq!(model.grids.len(), 1);
@@ -302,7 +302,7 @@ fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
-        let work: Vec<_> = work(&requests);
+        let work: Vec<_> = drain_work(&requests);
         for (id, pane) in [(first, first_pane), (second, second_pane)] {
             let expected = &model.state.project(id).expect("project").directory;
             assert!(work.iter().any(|work| matches!(work, Work::Attach { pane: target, directory, .. } if *target == pane && directory == expected)));
@@ -832,7 +832,6 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
         assert_eq!(model.state.removed_projects().len(), 1);
         assert!(model.overlay.is_none());
     });
-    redraw(cx);
     click(cx, "add-project");
     view.update(cx, |model, cx| {
         let Some(Overlay::Menu(menu)) = &model.overlay else {
@@ -866,7 +865,6 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     let open_removed = |cx: &mut VisualTestContext| {
-        redraw(cx);
         click(cx, "add-project");
         click(cx, "menu-label-Recently Removed");
     };

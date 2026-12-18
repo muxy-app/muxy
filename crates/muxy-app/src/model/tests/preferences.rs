@@ -169,17 +169,8 @@ fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppCon
 
 #[gpui::test]
 fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) {
-    let mut state = state_with_project();
-    let tab = state
-        .show_settings_tab(Some(project_id(&state)), "Settings")
-        .expect("settings");
-    let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
-    let (boot, _) = stub_boot(state);
-    let (model, cx) = launch(boot, cx);
-    cx.simulate_resize(size(px(1920.0), px(1080.0)));
-    cx.run_until_parked();
+    let (_, cx) = restored_settings_tab(cx);
     assert!(cx.debug_bounds("settings-view").is_some());
-    model.read_with(cx, |model, _| assert_eq!(model.active_tab(), Some(tab)));
     click(cx, "settings-field-width");
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-f"
@@ -191,11 +182,9 @@ fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) 
     assert!(cx.debug_bounds("settings-picker-font-family").is_some());
 }
 
-fn restored_settings_tab_with_keys(
-    cx: &mut TestAppContext,
-) -> (Entity<AppModel>, &mut VisualTestContext) {
+fn restored_settings_tab(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let mut state = state_with_project();
-    state
+    let tab = state
         .show_settings_tab(Some(project_id(&state)), "Settings")
         .expect("settings");
     let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
@@ -203,6 +192,7 @@ fn restored_settings_tab_with_keys(
     let (model, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1920.0), px(1080.0)));
     cx.run_until_parked();
+    model.read_with(cx, |model, _| assert_eq!(model.active_tab(), Some(tab)));
     (model, cx)
 }
 
@@ -213,7 +203,7 @@ fn settings_holds_focus(model: &Entity<AppModel>, cx: &mut VisualTestContext) ->
 
 #[gpui::test]
 fn tab_stays_inside_settings_in_both_directions(cx: &mut TestAppContext) {
-    let (model, cx) = restored_settings_tab_with_keys(cx);
+    let (model, cx) = restored_settings_tab(cx);
     assert!(cx.debug_bounds("settings-view").is_some());
     let mut stops = Vec::new();
     for key in ["tab", "shift-tab"] {
@@ -235,7 +225,7 @@ fn tab_stays_inside_settings_in_both_directions(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn settings_takes_the_keyboard_back_when_the_focused_control_goes_away(cx: &mut TestAppContext) {
-    let (model, cx) = restored_settings_tab_with_keys(cx);
+    let (model, cx) = restored_settings_tab(cx);
     click(cx, "settings-field-width");
     let view = model.read_with(cx, |model, _| settings_view(model));
     view.update(cx, crate::views::settings::SettingsView::show_browser);
@@ -273,7 +263,7 @@ fn press_top_bar_reaches_window_move(cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn the_top_bar_moves_the_window_while_settings_is_selected(cx: &mut TestAppContext) {
-    let (model, cx) = restored_settings_tab_with_keys(cx);
+    let (model, cx) = restored_settings_tab(cx);
     assert!(press_top_bar_reaches_window_move(cx));
     assert!(settings_holds_focus(&model, cx));
 
@@ -284,7 +274,7 @@ fn the_top_bar_moves_the_window_while_settings_is_selected(cx: &mut TestAppConte
 
 #[gpui::test]
 fn clicking_from_one_settings_field_to_another_keeps_the_keyboard(cx: &mut TestAppContext) {
-    let (_, cx) = restored_settings_tab_with_keys(cx);
+    let (_, cx) = restored_settings_tab(cx);
     click(cx, "settings-field-width");
     let width = cx.update(|window, cx| window.focused(cx)).expect("width");
     click(cx, "settings-field-height");
@@ -803,7 +793,7 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
 
 #[gpui::test]
 fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAppContext) {
-    let (model, cx) = restored_settings_tab_with_keys(cx);
+    let (model, cx) = restored_settings_tab(cx);
     click(cx, "settings-search");
     cx.simulate_input("cursor-style");
     click(cx, "settings-picker-cursor-style");
@@ -1058,13 +1048,9 @@ fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
 fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut TestAppContext) {
     let (_root, boot) = sidebar_extension_boot();
     let (model, cx) = settings_tab(boot, cx);
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if model.read_with(cx, |model, _| model.extensions_loaded()) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    pump_until(cx, |cx| {
+        model.read_with(cx, |model, _| model.extensions_loaded())
+    });
     model.read_with(cx, |model, _| {
         assert_eq!(
             model.extension_sidebars(),

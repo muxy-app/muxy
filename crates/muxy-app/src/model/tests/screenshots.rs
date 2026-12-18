@@ -112,11 +112,14 @@ struct Screens<'a> {
     writers: VecDeque<std::thread::JoinHandle<()>>,
     folder: &'a Path,
     scheme: &'a str,
+    scene: String,
 }
 
 impl Screens<'_> {
     fn update(&mut self, action: impl FnOnce(&mut AppModel, &mut Window, &mut Context<AppModel>)) {
-        self.window.update(&mut self.cx, action).expect("workspace");
+        self.window
+            .update(&mut self.cx, action)
+            .unwrap_or_else(|error| panic!("after scene {:?}: {error}", self.scene));
     }
 
     fn draw(&mut self) {
@@ -129,6 +132,7 @@ impl Screens<'_> {
     }
 
     fn capture(&mut self, name: &str) {
+        name.clone_into(&mut self.scene);
         self.draw();
         self.cx.advance_clock(Duration::from_millis(500));
         self.draw();
@@ -369,7 +373,6 @@ fn render_screens() {
         boot.settings.appearance.tips_visible = false;
         boot.terminal.font_families = vec!["Menlo".into()];
         boot.terminal.options.cursor_blink = Some(false);
-        cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
         let window = cx
             .open_window(size(px(1180.), px(760.)), |window, cx| {
                 cx.new(|cx| test_model(boot, window, cx))
@@ -386,6 +389,7 @@ fn render_screens() {
             window,
             folder: &folder,
             scheme,
+            scene: String::new(),
         };
         screens.update(|model, _, cx| {
             model.dark = scheme == "dark";
@@ -444,6 +448,11 @@ fn render_screens() {
 
 impl Screens<'_> {
     fn settings(&mut self) {
+        pump_until(&mut self.visual, |_| {
+            self.window
+                .update(&mut self.cx, |model, _, _| model.extensions_loaded())
+                .expect("workspace")
+        });
         self.update(|model, _, _| {
             let folder = model.path.with_file_name("reader");
             std::fs::create_dir_all(&folder).expect("extension directory");
@@ -503,8 +512,7 @@ impl Screens<'_> {
             }
             self.capture(&format!("settings-{category:?}").to_lowercase());
             if category == Category::Extensions {
-                self.update(|model, _, cx| model.show_reader_fixture(cx));
-                self.draw();
+                click(&mut self.visual, "extension-row-reader");
                 click(&mut self.visual, "extension-section-link-settings");
                 self.capture("extension-settings");
             }

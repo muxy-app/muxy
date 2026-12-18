@@ -23,14 +23,14 @@ fn ended() -> Update {
 }
 
 fn restarts(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> usize {
-    work(requests)
+    drain_work(requests)
         .iter()
         .filter(|work| matches!(work, Work::RestartIfIdle))
         .count()
 }
 
 fn reconnects(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> bool {
-    work(requests)
+    drain_work(requests)
         .iter()
         .any(|work| matches!(work, Work::Connect))
 }
@@ -55,14 +55,14 @@ fn an_updated_remote_switches_servers_only_once_its_terminals_end(cx: &mut TestA
         connect_local(model, cx);
         connect_remote(model, server, vec![], &[], cx);
         model.receive((server, model.generation(server), running("2.0.0")), cx);
-        work(&worker);
+        drain_work(&worker);
         model.update_server(server, "2.1.0", cx);
         model.disconnect(server, cx);
         model.connect_server(server, cx);
         let generation = model.generation(server);
         model.receive((server, generation, Update::Connected(vec![])), cx);
         model.receive((server, generation, running("2.0.0")), cx);
-        work(&worker);
+        drain_work(&worker);
     });
     cx.run_until_parked();
     {

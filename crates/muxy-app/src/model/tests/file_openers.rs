@@ -41,6 +41,12 @@ fn install(model: &mut AppModel, cx: &mut Context<AppModel>) -> OpenRequest {
     }
 }
 
+fn wait_for_extensions(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
+    pump_until(cx, |cx| {
+        model.read_with(cx, |model, _| model.extensions_loaded())
+    });
+}
+
 fn chooser(model: &Entity<AppModel>, cx: &VisualTestContext) -> Entity<muxy_ui::picker::Picker> {
     model.read_with(cx, |model, _| {
         let Some(Overlay::FileOpener(open)) = &model.overlay else {
@@ -56,6 +62,7 @@ fn replaced_file_picker_cannot_confirm_the_next_request(cx: &mut TestAppContext)
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
     let mut request = model.update(cx, install);
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -93,6 +100,7 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
     let request = model.update(cx, install);
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -188,6 +196,7 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
     let request = model.update(cx, install);
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);

@@ -16,7 +16,7 @@ fn asked_for_sessions(
     requests: &std::sync::mpsc::Receiver<(u64, Work)>,
     project: ProjectId,
 ) -> bool {
-    work(requests)
+    drain_work(requests)
         .iter()
         .any(|work| matches!(work, Work::ProjectSessions { project: asked } if *asked == project))
 }
@@ -115,14 +115,14 @@ fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_ot
         );
         model.receive(listing(remote, api, Vec::new()), cx);
         model.receive(listing(ServerId::local(), local_home, Vec::new()), cx);
-        let _ = work(&requests);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&requests);
+        let _ = drain_work(&remotes.borrow()[&remote]);
 
         for server in [ServerId::local(), remote] {
             let changed = Update::Event(ClientEvent::SessionsChanged { revision: 7 });
             model.receive((server, 1, changed), cx);
         }
-        let asked: Vec<_> = work(&remotes.borrow()[&remote])
+        let asked: Vec<_> = drain_work(&remotes.borrow()[&remote])
             .into_iter()
             .filter_map(|work| match work {
                 Work::ProjectSessions { project } => Some(project),
@@ -500,10 +500,10 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
         cx.debug_bounds(format!("pane-offline-{pane}").leak())
             .is_some()
     );
-    let _ = work(&remotes.borrow()[&remote]);
-    click(cx, &format!("pane-connect-{pane}"));
+    let _ = drain_work(&remotes.borrow()[&remote]);
+    click(cx, format!("pane-connect-{pane}").leak());
     assert!(
-        work(&remotes.borrow()[&remote])
+        drain_work(&remotes.borrow()[&remote])
             .iter()
             .any(|work| matches!(work, Work::Connect))
     );
@@ -520,19 +520,19 @@ fn editing_a_disconnected_servers_project_connects_it(cx: &mut TestAppContext) {
     let (view, cx, _requests, remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         model.disconnect_remote_servers(&[remote], cx);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&remotes.borrow()[&remote]);
         assert!(model.edit_project(|state| state.rename_project(api, "web"), cx));
         assert!(
-            work(&remotes.borrow()[&remote])
+            drain_work(&remotes.borrow()[&remote])
                 .iter()
                 .any(|work| matches!(work, Work::Connect)),
             "the rename waits for it, so it connects"
         );
         model.disconnect_remote_servers(&[remote], cx);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&remotes.borrow()[&remote]);
         assert!(model.edit_project(|_| Ok(()), cx));
         assert!(
-            !work(&remotes.borrow()[&remote])
+            !drain_work(&remotes.borrow()[&remote])
                 .iter()
                 .any(|work| matches!(work, Work::Connect)),
             "an edit that adds nothing for it leaves it disconnected"

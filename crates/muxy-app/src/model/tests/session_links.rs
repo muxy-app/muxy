@@ -36,7 +36,7 @@ fn locate(
 }
 
 fn located(requests: &Requests) -> Vec<SessionId> {
-    work(requests)
+    drain_work(requests)
         .into_iter()
         .filter_map(|work| match work {
             Work::LocateSession(session) => Some(session),
@@ -68,7 +68,7 @@ fn ready(
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
     });
-    let _ = work(&requests);
+    let _ = drain_work(&requests);
     (view, cx, requests)
 }
 
@@ -267,8 +267,8 @@ fn a_link_with_a_server_opens_that_servers_terminal(cx: &mut TestAppContext) {
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         servers::connect_remote(model, remote, vec![], &[(api, "api")], cx);
-        let _ = work(&requests);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&requests);
+        let _ = drain_work(&remotes.borrow()[&remote]);
 
         model.open_session_link(
             SessionLink {

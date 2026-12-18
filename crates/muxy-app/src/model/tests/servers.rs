@@ -179,7 +179,7 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut Te
         attach_local_and_remote(model, remote, session, cx)
     });
     let remote_work = remotes.borrow_mut().remove(&remote).expect("remote worker");
-    let (local, remote_sent) = (work(&local_work), work(&remote_work));
+    let (local, remote_sent) = (drain_work(&local_work), drain_work(&remote_work));
     let attached = |work: &[Work]| -> Vec<PaneId> {
         work.iter()
             .filter_map(|work| match work {
@@ -211,7 +211,7 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut Te
             });
         }
     });
-    let (local, remote_sent) = (work(&local_work), work(&remote_work));
+    let (local, remote_sent) = (drain_work(&local_work), drain_work(&remote_work));
     let typed = |work: &[Work]| {
         work.iter()
             .filter(|work| matches!(work, Work::Input(ChannelId(1), bytes) if bytes == b"typed"))
@@ -233,7 +233,7 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut Te
             Some((ServerId::local(), session))
         );
     });
-    let (local, remote_sent) = (work(&local_work), work(&remote_work));
+    let (local, remote_sent) = (drain_work(&local_work), drain_work(&remote_work));
     assert!(lists(&remote_sent, &[]));
     assert!(!local.iter().any(|work| matches!(work, Work::References(_))));
 }
@@ -317,7 +317,7 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
         assert_eq!(model.status(cx), PaneState::Disconnected);
         model.select_project(scene.local_home, cx);
         assert_eq!(model.status(cx), PaneState::Live);
-        work(&remote_work);
+        drain_work(&remote_work);
         model.select_project(scene.api, cx);
         assert_eq!(model.connection(scene.remote), ConnectionState::Connecting);
     });
@@ -333,7 +333,7 @@ fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) 
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     let listings = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
-        work(requests)
+        drain_work(requests)
             .iter()
             .filter(|work| matches!(work, Work::ProjectSessions { .. }))
             .count()
@@ -390,7 +390,7 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
     let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     let edits = || {
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .filter(|work| matches!(work, Work::MutateProject(_)))
             .count()

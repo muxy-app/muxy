@@ -136,7 +136,6 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
         grouped(devbox, "devbox", None),
     ]);
     let path = boot.state_path.with_file_name("settings.toml");
-    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings(cx)));
     let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, |model, cx| {
@@ -209,7 +208,7 @@ fn a_rows_edit_button_opens_its_form(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, connect_local);
     click(cx, "remote-servers-section");
-    click(cx, &format!("remote-server-edit-{devbox}"));
+    click(cx, format!("remote-server-edit-{devbox}").leak());
     view.read_with(cx, |model, _| {
         assert!(matches!(model.overlay, Some(Overlay::ServerForm(_))));
     });
@@ -228,7 +227,6 @@ fn connecting_several_servers_asks_only_for_the_first_missing_password(cx: &mut 
         entry(open, "open"),
         asking(second, "second"),
     ]);
-    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings(cx)));
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);

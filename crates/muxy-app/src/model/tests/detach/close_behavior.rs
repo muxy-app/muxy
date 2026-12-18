@@ -48,7 +48,7 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
             assert!(!model.dialogs.is_open());
             assert_eq!(store::load(&model.path).expect("layout"), model.state);
         });
-        let work: Vec<_> = work(&requests);
+        let work: Vec<_> = drain_work(&requests);
         assert!(work.iter().all(non_destructive));
         assert!(
             work.iter()
@@ -97,7 +97,7 @@ fn configured_detach_during_creation_preserves_late_sessions_and_releases_owners
             assert_eq!(first_project(&model.state).tabs, []);
             assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
             assert_eq!(model.state.pending_discards(ServerId::local()), []);
-            let work: Vec<_> = work(&requests);
+            let work: Vec<_> = drain_work(&requests);
             assert!(work.iter().all(non_destructive));
             assert!(
                 work.iter().any(
