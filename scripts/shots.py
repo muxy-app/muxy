@@ -43,6 +43,8 @@ def capture(source, dest, commit):
     if (rust_bin / "rustup").is_file():
         env["PATH"] = str(rust_bin) + os.pathsep + env["PATH"]
     print(f"Capturing {commit[:8]}", flush=True)
+    for path in source.rglob("*"):
+        os.utime(path)
     subprocess.run(
         ["cargo", "test", "--locked", "-p", "muxy-app", "--all-features", TEST,
          "--", "--ignored", "--exact"],
