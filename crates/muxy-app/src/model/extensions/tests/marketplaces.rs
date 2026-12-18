@@ -7,7 +7,7 @@ use muxy_app_core::extensions::Marketplace;
 
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::AppModel;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{launch, stub_boot};
 
 fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
     for _ in 0..2000 {
@@ -50,7 +50,7 @@ fn attempt(
 fn an_extension_is_never_installed_over_one_from_another_marketplace(cx: &mut TestAppContext) {
     cx.background_executor.allow_parking();
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     let directory = model.read_with(cx, |model, _| model.extensions.registry.directory());
     std::fs::create_dir_all(directory.join("git")).expect("folder");
     std::fs::write(

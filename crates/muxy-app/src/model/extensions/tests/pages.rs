@@ -7,12 +7,7 @@ use muxy_core::capability::{Capability, Feature};
 use serde_json::{Map, Value, json};
 
 use crate::model::AppModel;
-use crate::model::tests::stub_boot;
-
-fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.add_window_view(|window, cx| AppModel::new(boot, window, cx))
-}
+use crate::model::tests::{launch, stub_boot};
 
 #[allow(
     clippy::needless_pass_by_value,
@@ -66,7 +61,8 @@ fn sent_events(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<Stri
 
 #[gpui::test]
 fn commands_run_its_commands_and_send_it_only_the_events_it_lists(cx: &mut TestAppContext) {
-    let (model, cx) = open_model(cx);
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (model, cx) = launch(boot, cx);
     let source = tempfile::tempdir().unwrap();
     write_manifest(source.path());
     let path = source.path().display().to_string();
