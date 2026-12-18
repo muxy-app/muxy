@@ -19,7 +19,6 @@ impl Composer {
         let item = |label: gpui::SharedString, action| {
             Item::action(label, MenuCommand::Composer(id, action))
         };
-        let check = |row: Item, on| if on { row.checked_if(true) } else { row };
         let broadcast = if self.settings.broadcast {
             tr!("Send to Active Pane")
         } else {
@@ -34,15 +33,13 @@ impl Composer {
         let mut items = vec![
             item(broadcast, Command::Broadcast),
             item(tr!("Send Without Enter"), Command::Insert).enabled(!self.sending),
-            check(
-                item(tr!("Clear After Sending"), Command::ClearAfter),
-                self.settings.clear_after_sending,
-            )
-            .separated_if(true),
-            check(
-                item(tr!("Clear on Close"), Command::ClearClose),
-                self.settings.clear_on_close,
-            ),
+            item(tr!("Clear After Sending"), Command::ClearAfter)
+                .checked_if(self.settings.clear_after_sending)
+                .checkmark(muxy_ui::menu::Checkmark::WhenChecked)
+                .separated_if(true),
+            item(tr!("Clear on Close"), Command::ClearClose)
+                .checked_if(self.settings.clear_on_close)
+                .checkmark(muxy_ui::menu::Checkmark::WhenChecked),
             item(presentation, Command::Presentation).separated_if(true),
         ];
         if floating {

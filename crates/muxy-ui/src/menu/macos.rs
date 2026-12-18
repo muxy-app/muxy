@@ -76,7 +76,7 @@ fn show_on_main<C: Copy>(
             )
         };
         item.setEnabled(!entry.disabled);
-        item.setState(isize::from(entry.toggled().unwrap_or(false)));
+        item.setState(isize::from(entry.checked.unwrap_or(false)));
         item.setTag(isize::try_from(index).ok()?);
         unsafe {
             item.setTarget(Some(&target));

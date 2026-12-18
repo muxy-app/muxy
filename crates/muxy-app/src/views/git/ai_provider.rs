@@ -1,14 +1,15 @@
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Window, div, px, svg,
 };
 use muxy_protocol::ProjectId;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::menu::{Host, Item, List, Menu, Popup};
+use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::popover;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::tr;
@@ -29,12 +30,12 @@ pub(crate) struct AiProviderMenu {
     pub(crate) action: Action,
     pub(crate) project: ProjectId,
     pub(crate) prompt: Option<Entity<TextInput>>,
-    choices: Box<Menu<Choice>>,
+    choices: Box<FlatMenu<Choice>>,
     subscription: Option<Subscription>,
 }
 
-impl Host<Choice> for AppModel {
-    fn menu(&mut self) -> Option<&mut Menu<Choice>> {
+impl Host<Choice, false> for AppModel {
+    fn menu(&mut self) -> Option<&mut FlatMenu<Choice>> {
         match &mut self.overlay {
             Some(Overlay::AiProvider(menu)) if menu.prompt.is_none() => Some(&mut menu.choices),
             _ => None,
@@ -76,13 +77,33 @@ impl AppModel {
         #[cfg(not(test))]
         self.ai.refresh_installed();
         self.dismiss_overlay(cx);
+        let configured = self
+            .settings
+            .ai
+            .providers
+            .get(action.key())
+            .map_or("", String::as_str);
+        let selected = if configured.is_empty() {
+            self.ai.installed.first().copied()
+        } else {
+            crate::ai::provider(configured)
+        };
+        let auto = selected.map_or_else(|| tr!("Auto"), |p| tr!("Auto · %@", p.name));
         let mut items = vec![
             Item::heading(translate(action.settings_title())),
-            Item::action(tr!("Auto"), Choice::Provider(None)),
+            Item::action(auto, Choice::Provider(None)).checked_if(configured.is_empty()),
         ];
         for (i, provider) in PROVIDERS.iter().enumerate() {
-            let item = Item::action(provider.name, Choice::Provider(Some(provider)));
-            items.push(item.separated_if(i == 0));
+            let label = if self.ai.installed.contains(provider) {
+                provider.name.into()
+            } else {
+                tr!("%@ · Not installed", provider.name)
+            };
+            items.push(
+                Item::action(label, Choice::Provider(Some(provider)))
+                    .checked_if(configured == provider.id)
+                    .separated_if(i == 0),
+            );
         }
         if action == Action::CreatePullRequest {
             items
@@ -93,7 +114,7 @@ impl AppModel {
                 action,
                 project: self.ai_prompt_project(project),
                 prompt: None,
-                choices: Box::new(Menu::new(items, gpui::Point::default())),
+                choices: Box::new(FlatMenu::new(items, gpui::Point::default())),
                 subscription: None,
             }),
             cx,
@@ -220,17 +241,6 @@ fn render_provider_menu(
             metrics: m,
             focus: &model.overlay_focus,
         };
-        let configured = model
-            .settings
-            .ai
-            .providers
-            .get(menu.action.key())
-            .map_or("", String::as_str);
-        let selected = if configured.is_empty() {
-            model.ai.installed.first().copied()
-        } else {
-            crate::ai::provider(configured)
-        };
         return popup
             .list(
                 &menu.choices,
@@ -242,29 +252,33 @@ fn render_provider_menu(
                     match choice {
                         Choice::Provider(provider) => {
                             let id = provider.map_or("", |p| p.id);
-                            let title = match provider {
-                                None => selected.map_or(label, |p| tr!("Auto · %@", p.name)),
-                                Some(p) if !model.ai.installed.contains(p) => {
-                                    tr!("%@ · Not installed", p.name)
-                                }
-                                Some(_) => label,
-                            };
                             let key = if id.is_empty() { "auto" } else { id };
-                            let row = row
-                                .accessibility_id(format!("ai-provider-{key}"))
-                                .debug_selector(move || format!("ai-provider-{id}"));
-                            popup.choice(
-                                row,
-                                provider_icon(provider.copied(), model),
-                                title,
-                                configured == id,
-                            )
+                            row.accessibility_id(format!("ai-provider-{key}"))
+                                .debug_selector(move || format!("ai-provider-{id}"))
+                                .child(provider_icon(provider.copied(), model))
+                                .child(div().text_size(m.font_body()).child(label))
                         }
                         Choice::Prompt => {
                             let row = row
                                 .accessibility_id("ai-project-prompt-edit")
                                 .debug_selector(|| "ai-project-prompt-edit".into());
-                            popup.detail(row, Icon::Quote, label, project_name, overridden)
+                            row.aria_description(project_name.to_owned())
+                                .h(m.scaled(44.0))
+                                .child(IconGlyph::new(Icon::Quote, m.icon_md(), theme.fg))
+                                .child(
+                                    v_flex().gap(m.spacing1()).child(label).child(
+                                        div()
+                                            .text_size(m.font_caption())
+                                            .text_color(theme.fg_muted)
+                                            .child(project_name.to_owned()),
+                                    ),
+                                )
+                                .child(div().flex_1().min_w(m.spacing6()))
+                                .when(overridden, |row| {
+                                    row.child(
+                                        div().size(m.scaled(6.0)).rounded_full().bg(theme.accent),
+                                    )
+                                })
                         }
                     }
                 },

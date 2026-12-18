@@ -521,18 +521,21 @@ impl AppModel {
         let mut items = vec![
             Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
                 .icon(MenuIcon::Glyph(Icon::Layers))
-                .trailing_check(filter == HostFilter::All),
+                .checkmark(muxy_ui::menu::Checkmark::Trailing)
+                .checked_if(filter == HostFilter::All),
             Item::action(
                 tr!("Online Servers"),
                 Command::HostFilter(HostFilter::Online),
             )
             .icon(MenuIcon::Glyph(Icon::Activity))
-            .trailing_check(filter == HostFilter::Online),
+            .checkmark(muxy_ui::menu::Checkmark::Trailing)
+            .checked_if(filter == HostFilter::Online),
         ];
         for (index, server) in self.known_servers().into_iter().enumerate() {
             let item = Item::action(self.server_label(server), Command::ToggleHost(server))
                 .icon(MenuIcon::Glyph(Icon::Servers))
-                .checkbox(self.server_shown(server));
+                .checkmark(muxy_ui::menu::Checkmark::Checkbox)
+                .checked_if(self.server_shown(server));
             items.push(item.separated_if(index == 0));
         }
         let anchor = self.host_filter_anchor.get();

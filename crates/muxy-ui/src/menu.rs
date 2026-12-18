@@ -15,6 +15,8 @@ pub use macos::show_native;
 mod render;
 pub use render::{List, Popup};
 
+pub type FlatMenu<C> = Menu<C, false>;
+
 actions!(
     menu,
     [
@@ -40,21 +42,23 @@ const SUBMENU_GRACE: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct Item<C> {
+pub struct Item<C, const NESTED: bool = true> {
     label: SharedString,
-    kind: Kind<C>,
+    kind: Kind<C, NESTED>,
     disabled: bool,
     checked: Option<bool>,
-    trailing: Option<Trailing>,
+    checkmark: Checkmark,
     swatch: Option<Hsla>,
     icon: Option<MenuIcon>,
     separator_before: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Trailing {
-    Check(bool),
-    Checkbox(bool),
+pub enum Checkmark {
+    Leading,
+    WhenChecked,
+    Trailing,
+    Checkbox,
 }
 
 #[derive(Clone)]
@@ -73,32 +77,49 @@ impl std::fmt::Debug for MenuIcon {
 }
 
 #[derive(Clone, Debug)]
-enum Kind<C> {
+enum Kind<C, const NESTED: bool> {
     Action(C),
-    Submenu(Vec<Item<C>>),
+    Submenu(Vec<Item<C, NESTED>>),
     Heading,
 }
 
 impl<C: Copy> Item<C> {
-    pub fn action(label: impl Into<SharedString>, command: C) -> Self {
-        Self::new(label, Kind::Action(command))
+    pub fn checkmark(mut self, checkmark: Checkmark) -> Self {
+        self.checkmark = checkmark;
+        self
     }
 
-    pub fn submenu(label: impl Into<SharedString>, items: Vec<Item<C>>) -> Self {
+    pub fn swatch(mut self, color: Hsla) -> Self {
+        self.swatch = Some(color);
+        self
+    }
+
+    pub fn icon(mut self, icon: MenuIcon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn submenu(label: impl Into<SharedString>, items: Vec<Self>) -> Self {
         Self::new(label, Kind::Submenu(items))
+    }
+}
+
+impl<C: Copy, const NESTED: bool> Item<C, NESTED> {
+    pub fn action(label: impl Into<SharedString>, command: C) -> Self {
+        Self::new(label, Kind::Action(command))
     }
 
     pub fn heading(label: impl Into<SharedString>) -> Self {
         Self::new(label, Kind::Heading).enabled(false)
     }
 
-    fn new(label: impl Into<SharedString>, kind: Kind<C>) -> Self {
+    fn new(label: impl Into<SharedString>, kind: Kind<C, NESTED>) -> Self {
         Self {
             label: label.into(),
             kind,
             disabled: false,
             checked: None,
-            trailing: None,
+            checkmark: Checkmark::Leading,
             swatch: None,
             icon: None,
             separator_before: false,
@@ -110,23 +131,6 @@ impl<C: Copy> Item<C> {
         self
     }
 
-    pub fn trailing_check(mut self, checked: bool) -> Self {
-        self.trailing = Some(Trailing::Check(checked));
-        self
-    }
-
-    pub fn checkbox(mut self, checked: bool) -> Self {
-        self.trailing = Some(Trailing::Checkbox(checked));
-        self
-    }
-
-    fn toggled(&self) -> Option<bool> {
-        self.checked.or(match self.trailing {
-            Some(Trailing::Check(checked) | Trailing::Checkbox(checked)) => Some(checked),
-            None => None,
-        })
-    }
-
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.disabled = !enabled || self.is_heading();
         self
@@ -134,16 +138,6 @@ impl<C: Copy> Item<C> {
 
     pub fn separated_if(mut self, separate: bool) -> Self {
         self.separator_before = separate;
-        self
-    }
-
-    pub fn swatch(mut self, color: Hsla) -> Self {
-        self.swatch = Some(color);
-        self
-    }
-
-    pub fn icon(mut self, icon: MenuIcon) -> Self {
-        self.icon = Some(icon);
         self
     }
 
@@ -168,8 +162,8 @@ impl<C: Copy> Item<C> {
 
 #[derive(Debug)]
 #[must_use]
-pub struct Menu<C> {
-    pub items: Vec<Item<C>>,
+pub struct Menu<C, const NESTED: bool = true> {
+    pub items: Vec<Item<C, NESTED>>,
     pub position: Point<Pixels>,
     pub drops_from: Option<Bounds<Pixels>>,
     pub rises_from: Option<Bounds<Pixels>>,
@@ -186,8 +180,8 @@ struct Level {
     scroll: gpui::ScrollHandle,
 }
 
-impl<C: Copy> Menu<C> {
-    pub fn new(items: Vec<Item<C>>, position: Point<Pixels>) -> Self {
+impl<C: Copy, const NESTED: bool> Menu<C, NESTED> {
+    pub fn new(items: Vec<Item<C, NESTED>>, position: Point<Pixels>) -> Self {
         Self {
             items,
             position,
@@ -206,7 +200,7 @@ impl<C: Copy> Menu<C> {
         self
     }
 
-    fn items_at(&self, level: usize) -> Option<&[Item<C>]> {
+    fn items_at(&self, level: usize) -> Option<&[Item<C, NESTED>]> {
         let (_, parents) = self.levels.get(..=level)?.split_last()?;
         parents
             .iter()
@@ -215,7 +209,7 @@ impl<C: Copy> Menu<C> {
             })
     }
 
-    fn item(&self, level: usize, index: usize) -> Option<&Item<C>> {
+    fn item(&self, level: usize, index: usize) -> Option<&Item<C, NESTED>> {
         self.items_at(level)?.get(index)
     }
 
@@ -226,7 +220,7 @@ impl<C: Copy> Menu<C> {
             .unwrap_or(0)
     }
 
-    fn highlighted_item(&self) -> Option<&Item<C>> {
+    fn highlighted_item(&self) -> Option<&Item<C, NESTED>> {
         let level = self.active();
         self.item(level, self.levels[level].highlighted?)
     }
@@ -363,7 +357,7 @@ fn inside_triangle(
     !(sides.iter().any(|side| *side < 0.0) && sides.iter().any(|side| *side > 0.0))
 }
 
-fn child_index<C>(items: &[Item<C>], index: usize) -> usize {
+fn child_index<C, const NESTED: bool>(items: &[Item<C, NESTED>], index: usize) -> usize {
     index
         + items[..=index]
             .iter()
@@ -371,15 +365,15 @@ fn child_index<C>(items: &[Item<C>], index: usize) -> usize {
             .count()
 }
 
-pub trait Host<C: Copy>: Sized + 'static {
-    fn menu(&mut self) -> Option<&mut Menu<C>>;
+pub trait Host<C: Copy, const NESTED: bool = true>: Sized + 'static {
+    fn menu(&mut self) -> Option<&mut Menu<C, NESTED>>;
     fn finish(&mut self, command: Option<C>, window: &mut Window, cx: &mut Context<Self>);
 }
 
-fn update<C: Copy, H: Host<C>>(
+fn update<C: Copy, H: Host<C, NESTED>, const NESTED: bool>(
     host: &mut H,
     cx: &mut Context<H>,
-    change: impl FnOnce(&mut Menu<C>) -> bool,
+    change: impl FnOnce(&mut Menu<C, NESTED>) -> bool,
 ) {
     if host.menu().is_some_and(change) {
         cx.notify();
@@ -405,7 +399,7 @@ fn hover<C: Copy + 'static, H: Host<C>>(
         && heading_into(previous, position, parent, submenu)
     {
         let timer = crate::task::after(cx, SUBMENU_GRACE, move |host, cx| {
-            update::<C, _>(host, cx, |menu| menu.point_at(level, index));
+            update::<C, _, true>(host, cx, |menu| menu.point_at(level, index));
         });
         menu.grace = Some((level, index, timer));
         return;
@@ -415,7 +409,7 @@ fn hover<C: Copy + 'static, H: Host<C>>(
     }
 }
 
-fn activate<C: Copy, H: Host<C>>(
+fn activate<C: Copy, H: Host<C, NESTED>, const NESTED: bool>(
     host: &mut H,
     row: Option<(usize, usize)>,
     window: &mut Window,

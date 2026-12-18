@@ -12,8 +12,8 @@ use gpui::{
 };
 
 use super::{
-    CloseSubmenu, ConfirmHighlighted, DismissMenu, HighlightNext, HighlightPrevious, Host, Item,
-    Level, Menu, MenuIcon, OpenSubmenu, Trailing, activate, hover, update,
+    Checkmark, CloseSubmenu, ConfirmHighlighted, DismissMenu, FlatMenu, HighlightNext,
+    HighlightPrevious, Host, Item, Level, Menu, MenuIcon, OpenSubmenu, activate, hover, update,
 };
 
 type Row = gpui::Stateful<gpui::Div>;
@@ -46,36 +46,34 @@ impl Popup<'_> {
             .track_scroll(&level.scroll)
     }
 
-    fn bind<C: Copy + 'static, H: Host<C>>(&self, view: Row, cx: &Context<H>) -> Row {
+    fn bind<C: Copy + 'static, H: Host<C, NESTED>, const NESTED: bool>(
+        &self,
+        view: Row,
+        cx: &Context<H>,
+    ) -> Row {
         view.key_context("Menu")
             .track_focus(self.focus)
             .on_action(cx.listener(|host, _: &DismissMenu, window, cx| {
-                if host.menu().is_some_and(Menu::<C>::close_submenu) {
+                if NESTED && host.menu().is_some_and(Menu::close_submenu) {
                     cx.notify();
                 } else {
                     host.finish(None, window, cx);
                 }
             }))
             .on_action(cx.listener(|host, _: &HighlightPrevious, _, cx| {
-                update::<C, _>(host, cx, |menu| menu.move_highlight(false));
+                update::<C, _, NESTED>(host, cx, |menu| menu.move_highlight(false));
             }))
             .on_action(cx.listener(|host, _: &HighlightNext, _, cx| {
-                update::<C, _>(host, cx, |menu| menu.move_highlight(true));
+                update::<C, _, NESTED>(host, cx, |menu| menu.move_highlight(true));
             }))
             .on_action(cx.listener(|host, _: &ConfirmHighlighted, window, cx| {
-                activate::<C, _>(host, None, window, cx);
-            }))
-            .on_action(cx.listener(|host, _: &OpenSubmenu, _, cx| {
-                update(host, cx, Menu::<C>::open_submenu);
-            }))
-            .on_action(cx.listener(|host, _: &CloseSubmenu, _, cx| {
-                update(host, cx, Menu::<C>::close_submenu);
+                activate::<C, _, NESTED>(host, None, window, cx);
             }))
     }
 
-    pub fn list<C: Copy + 'static, H: Host<C>>(
+    pub fn list<C: Copy + 'static, H: Host<C, false>>(
         &self,
-        menu: &Menu<C>,
+        menu: &FlatMenu<C>,
         list: List,
         window: &Window,
         cx: &Context<H>,
@@ -87,7 +85,7 @@ impl Popup<'_> {
         let (List::Anchored(id) | List::Pointer(id)) = list;
         let level = &menu.levels[0];
         let panel = self.surface(id, level).debug_selector(move || id.into());
-        let mut panel = self.bind::<C, _>(panel, cx);
+        let mut panel = self.bind::<C, _, false>(panel, cx);
         let viewport = window.viewport_size();
         if matches!(list, List::Anchored(_)) {
             panel = panel
@@ -120,80 +118,33 @@ impl Popup<'_> {
             if item.separator_before {
                 panel = panel.child(popover::divider(theme, m));
             }
-            if item.is_heading() {
+            let Some(command) = item.command() else {
                 panel = panel.child(popover::header(theme, m).child(item.label.clone()));
                 continue;
-            }
-            let Some(command) = item.command() else {
-                continue;
             };
-            let row = popover::row(
-                theme,
-                m,
-                (id, index),
-                !item.disabled,
-                level.highlighted == Some(index),
-            )
-            .role(Role::MenuItem)
-            .when(!item.disabled, |row| {
-                let click = cx.listener(move |host, _, window, cx| {
-                    activate::<C, _>(host, Some((0, index)), window, cx);
+            let highlighted = level.highlighted == Some(index);
+            let row = popover::row(theme, m, (id, index), !item.disabled, highlighted)
+                .map(|row| item.semantics(row, highlighted))
+                .when(!item.disabled, |row| {
+                    let click = cx.listener(move |host, _, window, cx| {
+                        activate::<C, _, false>(host, Some((0, index)), window, cx);
+                    });
+                    if matches!(list, List::Anchored(_)) {
+                        row.button_interaction(click)
+                    } else {
+                        row.on_press(click)
+                    }
                 });
-                if matches!(list, List::Anchored(_)) {
-                    row.button_interaction(click)
-                } else {
-                    row.on_press(click)
-                }
-            });
-            panel = panel.child(decorate(command, item.label.clone(), row));
+            let row = decorate(command, item.label.clone(), row);
+            panel = panel.child(row.when_some(item.checked, |row, checked| {
+                row.child(div().flex_1().min_w(m.spacing6())).child(
+                    div()
+                        .opacity(if checked { 1.0 } else { 0.0 })
+                        .child(IconGlyph::new(Icon::Check, m.font_footnote(), theme.accent)),
+                )
+            }));
         }
         panel
-    }
-
-    pub fn choice(
-        &self,
-        row: Row,
-        icon: impl IntoElement,
-        title: SharedString,
-        checked: bool,
-    ) -> Row {
-        let m = self.metrics;
-        let check = IconGlyph::new(Icon::Check, m.font_footnote(), self.theme.accent);
-        row.aria_label(title.clone())
-            .when(checked, |row| row.aria_toggled(Toggled::True))
-            .child(icon)
-            .child(div().text_size(m.font_body()).child(title))
-            .child(div().flex_1().min_w(m.spacing6()))
-            .child(div().opacity(if checked { 1.0 } else { 0.0 }).child(check))
-    }
-
-    pub fn detail(
-        &self,
-        row: Row,
-        icon: Icon,
-        label: SharedString,
-        description: &str,
-        marked: bool,
-    ) -> Row {
-        let m = self.metrics;
-        let detail = div()
-            .text_size(m.font_caption())
-            .text_color(self.theme.fg_muted)
-            .child(description.to_owned());
-        row.aria_label(label.clone())
-            .aria_description(description.to_owned())
-            .h(m.scaled(44.0))
-            .child(IconGlyph::new(icon, m.icon_md(), self.theme.fg))
-            .child(v_flex().gap(m.spacing1()).child(label).child(detail))
-            .child(div().flex_1().min_w(m.spacing6()))
-            .when(marked, |row| {
-                row.child(
-                    div()
-                        .size(m.scaled(6.0))
-                        .rounded_full()
-                        .bg(self.theme.accent),
-                )
-            })
     }
 
     pub fn render<C: Copy + 'static, H: Host<C>>(
@@ -207,31 +158,44 @@ impl Popup<'_> {
     ) -> AnyElement {
         let m = self.metrics;
         let viewport = window.viewport_size();
-        let mut layer = self.bind::<C, _>(
-            div()
-                .id("menu-layer")
-                .role(Role::Group)
-                .aria_label(tr!("Menu"))
-                .absolute()
-                .top_0()
-                .left_0(),
-            cx,
-        );
+        let mut layer = self
+            .bind::<C, _, true>(
+                div()
+                    .id("menu-layer")
+                    .role(Role::Group)
+                    .aria_label(tr!("Menu"))
+                    .absolute()
+                    .top_0()
+                    .left_0(),
+                cx,
+            )
+            .on_action(cx.listener(|host, _: &OpenSubmenu, _, cx| {
+                update(host, cx, Menu::<C>::open_submenu);
+            }))
+            .on_action(cx.listener(|host, _: &CloseSubmenu, _, cx| {
+                update(host, cx, Menu::<C>::close_submenu);
+            }));
         let mut panels: Vec<Bounds<Pixels>> = Vec::new();
         let mut items = menu.items.as_slice();
         let mut opener: Option<Pixels> = None;
         for (level, state) in menu.levels.iter().enumerate() {
             let shortcuts: Vec<_> = items
                 .iter()
-                .map(|item| item.command().and_then(|command| shortcut(command, cx)))
+                .map(|item| {
+                    item.command()
+                        .and_then(|command| shortcut(command, cx))
+                        .map(SharedString::from)
+                })
                 .collect();
-            let size = dimensions(
+            let panel = Panel {
+                level,
                 items,
-                &shortcuts,
-                if level == 0 { minimum } else { 180.0 },
-                m,
-                window,
-            );
+                state,
+                has_child: level + 1 < menu.levels.len(),
+                columns: Columns::of(items),
+                shortcuts,
+            };
+            let size = panel.dimensions(if level == 0 { minimum } else { 180.0 }, m, window);
             let origin = match (panels.last(), opener) {
                 (Some(parent), Some(row)) => submenu_origin(*parent, row, size, viewport, m),
                 _ => match (menu.rises_from, menu.drops_from) {
@@ -242,7 +206,7 @@ impl Popup<'_> {
             };
             let bounds = Bounds::new(origin, size);
             panels.push(bounds);
-            layer = layer.child(panel(level, items, state, &shortcuts, bounds, self, cx));
+            layer = layer.child(panel.render(bounds, self, cx));
             let Some((index, children)) = state.highlighted.and_then(|index| {
                 items
                     .get(index)
@@ -276,76 +240,94 @@ impl Popup<'_> {
     }
 }
 
-fn panel<C: Copy + 'static, H: Host<C>>(
+struct Panel<'a, C> {
     level: usize,
-    items: &[Item<C>],
-    state: &Level,
-    shortcuts: &[Option<String>],
-    bounds: Bounds<Pixels>,
-    popup: &Popup,
-    cx: &Context<H>,
-) -> AnyElement {
-    let m = popup.metrics;
-    let theme = popup.theme;
-    let name = if level == 0 {
-        "context-menu".to_owned()
-    } else {
-        format!("context-submenu-{level}")
-    };
-    let columns = Columns::of(items);
-    let mut panel = popup
-        .surface(SharedString::from(name.clone()), state)
-        .debug_selector(move || name)
-        .aria_label(tr!("Menu"))
-        .on_mouse_move(cx.listener(|host, event: &MouseMoveEvent, _, _| {
-            if let Some(menu) = host.menu() {
-                menu.pointer = Some(event.position);
+    items: &'a [Item<C>],
+    state: &'a Level,
+    has_child: bool,
+    columns: Columns,
+    shortcuts: Vec<Option<SharedString>>,
+}
+
+impl<C: Copy + 'static> Panel<'_, C> {
+    fn render<H: Host<C>>(
+        &self,
+        bounds: Bounds<Pixels>,
+        popup: &Popup,
+        cx: &Context<H>,
+    ) -> AnyElement {
+        let level = self.level;
+        let m = popup.metrics;
+        let theme = popup.theme;
+        let name = if level == 0 {
+            "context-menu".to_owned()
+        } else {
+            format!("context-submenu-{level}")
+        };
+
+        let mut panel = popup
+            .surface(SharedString::from(name.clone()), self.state)
+            .debug_selector(move || name)
+            .aria_label(tr!("Menu"))
+            .on_mouse_move(cx.listener(|host, event: &MouseMoveEvent, _, _| {
+                if let Some(menu) = host.menu() {
+                    menu.pointer = Some(event.position);
+                }
+            }))
+            .absolute()
+            .left(bounds.origin.x)
+            .top(bounds.origin.y)
+            .w(bounds.size.width)
+            .h(bounds.size.height);
+        for (index, (item, shortcut)) in self.items.iter().zip(&self.shortcuts).enumerate() {
+            if item.separator_before {
+                panel = panel.child(v_flex().flex_none().child(popover::divider(theme, m)));
             }
-        }))
-        .absolute()
-        .left(bounds.origin.x)
-        .top(bounds.origin.y)
-        .w(bounds.size.width)
-        .h(bounds.size.height);
-    for (index, (item, shortcut)) in items.iter().zip(shortcuts).enumerate() {
-        if item.separator_before {
-            panel = panel.child(v_flex().flex_none().child(popover::divider(theme, m)));
+            panel = panel.child(item.render(self, index, shortcut.clone(), popup, cx));
         }
-        panel = panel.child(item.render(
-            level,
-            index,
-            state.highlighted == Some(index),
-            shortcut.clone(),
-            columns,
-            popup,
-            cx,
-        ));
+        panel.into_any_element()
     }
-    panel.into_any_element()
 }
 
 fn center(slot: gpui::Div) -> gpui::Div {
     slot.flex().flex_none().items_center().justify_center()
 }
 
+impl<C, const NESTED: bool> Item<C, NESTED> {
+    fn semantics(&self, row: Row, highlighted: bool) -> Row {
+        row.role(if self.checked.is_some() {
+            Role::MenuItemCheckBox
+        } else {
+            Role::MenuItem
+        })
+        .aria_label(self.label.clone())
+        .aria_disabled(self.disabled)
+        .aria_selected(highlighted)
+        .when_some(self.checked, |row, checked| {
+            row.aria_toggled(if checked {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
+        })
+    }
+}
+
 impl<C: Copy + 'static> Item<C> {
-    #[allow(
-        clippy::too_many_arguments,
-        clippy::too_many_lines,
-        reason = "One menu row and its placement"
-    )]
+    #[allow(clippy::too_many_lines, reason = "One menu row and its placement")]
     fn render<H: Host<C>>(
         &self,
-        level: usize,
+        panel: &Panel<C>,
         index: usize,
-        highlighted: bool,
-        shortcut: Option<String>,
-        columns: Columns,
+        shortcut: Option<SharedString>,
         popup: &Popup,
         cx: &Context<H>,
     ) -> AnyElement {
         let m = popup.metrics;
         let theme = popup.theme;
+        let level = panel.level;
+        let columns = panel.columns;
+        let highlighted = panel.state.highlighted == Some(index);
         let enabled = !self.disabled;
         let name = if level == 0 {
             format!("menu-item-{index}")
@@ -378,28 +360,15 @@ impl<C: Copy + 'static> Item<C> {
             highlighted,
         )
         .debug_selector(move || name)
-        .role(if self.toggled().is_some() {
-            Role::MenuItemCheckBox
-        } else {
-            Role::MenuItem
-        })
-        .aria_label(self.label.clone())
-        .aria_disabled(!enabled)
-        .aria_selected(highlighted)
-        .when_some(self.toggled(), |row, checked| {
-            row.aria_toggled(if checked {
-                Toggled::True
-            } else {
-                Toggled::False
-            })
-        })
+        .map(|row| self.semantics(row, highlighted))
         .when(self.submenu_items().is_some(), |row| {
-            row.aria_expanded(highlighted)
+            row.aria_expanded(highlighted && panel.has_child)
         })
         .font_weight(FontWeight::NORMAL)
         .when(columns.checkmarks, |row| {
             row.child(center(div()).w(m.scaled(CHECKMARK)).when(
-                self.checked == Some(true),
+                self.checked == Some(true)
+                    && matches!(self.checkmark, Checkmark::Leading | Checkmark::WhenChecked),
                 |mark| {
                     mark.child(self.part("check").flex().child(IconGlyph::new(
                         Icon::Check,
@@ -449,12 +418,12 @@ impl<C: Copy + 'static> Item<C> {
         }))
         .on_hover(cx.listener(move |host, hovered: &bool, _, cx| {
             if !*hovered {
-                update::<C, _>(host, cx, |menu| menu.leave(level, index));
+                update::<C, _, true>(host, cx, |menu| menu.leave(level, index));
             }
         }))
         .when(enabled, |row| {
             row.on_press(cx.listener(move |host, _, window, cx| {
-                activate::<C, _>(host, Some((level, index)), window, cx);
+                activate::<C, _, true>(host, Some((level, index)), window, cx);
             }))
         })
         .into_any_element()
@@ -477,13 +446,13 @@ impl<C: Copy + 'static> Item<C> {
         let m = popup.metrics;
         let theme = popup.theme;
         let slot = center(self.part("trailing")).size(m.scaled(ICON));
-        match self.trailing {
-            Some(Trailing::Check(true)) => slot.child(IconGlyph::new(
+        match (self.checkmark, self.checked) {
+            (Checkmark::Trailing, Some(true)) => slot.child(IconGlyph::new(
                 Icon::Check,
                 m.font_caption(),
                 theme.fg_muted,
             )),
-            Some(Trailing::Checkbox(checked)) => slot.child(
+            (Checkmark::Checkbox, Some(checked)) => slot.child(
                 h_flex()
                     .justify_center()
                     .size(m.scaled(ICON))
@@ -499,7 +468,7 @@ impl<C: Copy + 'static> Item<C> {
                         box_.border(m.scaled(1.5)).border_color(theme.fg_dim)
                     }),
             ),
-            Some(Trailing::Check(false)) | None => slot,
+            _ => slot,
         }
     }
 
@@ -541,67 +510,65 @@ struct Columns {
 impl Columns {
     fn of<C>(items: &[Item<C>]) -> Self {
         Self {
-            checkmarks: items.iter().any(|item| item.checked.is_some()),
+            checkmarks: items.iter().any(|item| match item.checkmark {
+                Checkmark::Leading => item.checked.is_some(),
+                Checkmark::WhenChecked => item.checked == Some(true),
+                _ => false,
+            }),
             swatches: items.iter().any(|item| item.swatch.is_some()),
             icons: items.iter().any(|item| item.icon.is_some()),
-            trailing: items.iter().any(|item| item.trailing.is_some()),
+            trailing: items
+                .iter()
+                .any(|item| matches!(item.checkmark, Checkmark::Trailing | Checkmark::Checkbox)),
         }
     }
 }
 
-fn dimensions<C: Copy>(
-    items: &[Item<C>],
-    shortcuts: &[Option<String>],
-    minimum: f32,
-    m: Metrics,
-    window: &Window,
-) -> Size<Pixels> {
-    let mut width = m.scaled(minimum);
-    let mut style = window.text_style();
-    style.font_weight = FontWeight::NORMAL;
-    let measure = |text: &str, font_size| {
-        window
-            .text_system()
-            .shape_line(
-                text.to_owned().into(),
-                font_size,
-                &[style.to_run(text.len())],
-                None,
-            )
-            .width
-            .ceil()
-    };
-    let columns = Columns::of(items);
-    let leading = [
-        (columns.checkmarks, CHECKMARK),
-        (columns.swatches, SWATCH),
-        (columns.icons, ICON),
-        (columns.trailing, ICON),
-    ]
-    .into_iter()
-    .filter(|(visible, _)| *visible)
-    .fold(px(0.0), |width, (_, size)| {
-        width + m.scaled(size + popover::ROW_PADDING)
-    });
-    for (item, shortcut) in items.iter().zip(shortcuts) {
-        let mut row_width = measure(&item.label, m.font_body())
-            + leading
-            + m.scaled(popover::ROW_PADDING) * 2.0
-            + m.scaled(popover::PADDING) * 2.0
-            + px(2.0);
-        if let Some(shortcut) = shortcut {
-            row_width += m.scaled(popover::ROW_PADDING) + measure(shortcut, m.font_footnote());
+impl<C: Copy> Panel<'_, C> {
+    fn dimensions(&self, minimum: f32, m: Metrics, window: &Window) -> Size<Pixels> {
+        let columns = self.columns;
+        let mut width = m.scaled(minimum);
+        let mut style = window.text_style();
+        style.font_weight = FontWeight::NORMAL;
+        let measure = |text: &SharedString, font_size| {
+            window
+                .text_system()
+                .shape_line(text.clone(), font_size, &[style.to_run(text.len())], None)
+                .width
+                .ceil()
+        };
+
+        let leading = [
+            (columns.checkmarks, CHECKMARK),
+            (columns.swatches, SWATCH),
+            (columns.icons, ICON),
+            (columns.trailing, ICON),
+        ]
+        .into_iter()
+        .filter(|(visible, _)| *visible)
+        .fold(px(0.0), |width, (_, size)| {
+            width + m.scaled(size + popover::ROW_PADDING)
+        });
+        for (item, shortcut) in self.items.iter().zip(&self.shortcuts) {
+            let mut row_width = measure(&item.label, m.font_body())
+                + leading
+                + m.scaled(popover::ROW_PADDING) * 2.0
+                + m.scaled(popover::PADDING) * 2.0
+                + px(2.0);
+            if let Some(shortcut) = shortcut {
+                row_width += m.scaled(popover::ROW_PADDING) + measure(shortcut, m.font_footnote());
+            }
+            if item.submenu_items().is_some() {
+                row_width += m.scaled(CHEVRON + popover::ROW_PADDING);
+            }
+            width = width.max(row_width);
         }
-        if item.submenu_items().is_some() {
-            row_width += m.scaled(CHEVRON + popover::ROW_PADDING);
-        }
-        width = width.max(row_width);
+        let viewport = window.viewport_size();
+        gpui::size(
+            width.min((viewport.width - px(16.0)).max(px(0.0))),
+            height(self.items, m).min((viewport.height - px(16.0)).max(px(0.0))),
+        )
     }
-    let viewport = window.viewport_size();
-    gpui::size(
-        width.min((viewport.width - px(16.0)).max(px(0.0))),
-        height(items, m).min((viewport.height - px(16.0)).max(px(0.0))),
-    )
 }
 
 fn count(value: usize) -> f32 {
@@ -612,7 +579,7 @@ fn separator_height(m: Metrics) -> Pixels {
     px(1.0) + m.spacing2() * 2.0
 }
 
-fn height<C>(items: &[Item<C>], m: Metrics) -> Pixels {
+fn height<C, const NESTED: bool>(items: &[Item<C, NESTED>], m: Metrics) -> Pixels {
     let rows = count(items.len());
     let separators = count(items.iter().filter(|item| item.separator_before).count());
     m.scaled(popover::PADDING) * 2.0

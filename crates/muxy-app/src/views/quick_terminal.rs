@@ -8,7 +8,7 @@ use gpui::{
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconButton, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::menu::{Host, Item, List, Menu, Popup};
+use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::popover;
 use muxy_ui::quick_terminal::panel::{EffectiveAppearance, QuickTerminalConfiguration};
 use muxy_ui::quick_terminal::platform::PanelAdapter;
@@ -48,7 +48,7 @@ pub(crate) struct QuickTerminalView {
     model: QuickTerminalViewModel,
     visible: bool,
     pub(crate) confirm_close: bool,
-    menu: Option<Menu<MenuAction>>,
+    menu: Option<FlatMenu<MenuAction>>,
     menu_focus: gpui::FocusHandle,
     confirmation_focus: gpui::FocusHandle,
     _activation_subscription: Subscription,
@@ -164,7 +164,7 @@ impl QuickTerminalView {
             Item::action(tr!("Select All"), MenuAction::SelectAll),
             Item::action(tr!("Select Command Output"), MenuAction::SelectOutput),
         ];
-        self.menu = Some(Menu::new(items, position).highlight_first());
+        self.menu = Some(FlatMenu::new(items, position).highlight_first());
         self.menu_focus.focus(window, cx);
         cx.notify();
     }
@@ -612,8 +612,8 @@ fn confirmation_dialog(
         .into_any_element()
 }
 
-impl Host<MenuAction> for QuickTerminalView {
-    fn menu(&mut self) -> Option<&mut Menu<MenuAction>> {
+impl Host<MenuAction, false> for QuickTerminalView {
+    fn menu(&mut self) -> Option<&mut FlatMenu<MenuAction>> {
         self.menu.as_mut()
     }
 
@@ -646,7 +646,7 @@ impl QuickTerminalView {
                     List::Pointer("quick-context-menu"),
                     window,
                     cx,
-                    |_, label, row| row.aria_label(label.clone()).child(label),
+                    |_, label, row| row.child(label),
                 )
                 .into_any_element(),
         )
