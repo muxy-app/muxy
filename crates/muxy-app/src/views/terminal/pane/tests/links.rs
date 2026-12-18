@@ -67,11 +67,7 @@ fn command_click_opens_osc8_links_after_scrolling_into_history(cx: &mut TestAppC
             let mut click = gpui::MouseDownEvent {
                 position: point(px(10.0), px(5.0)),
                 click_count: 1,
-                modifiers: gpui::Modifiers {
-                    platform: cfg!(target_os = "macos"),
-                    control: !cfg!(target_os = "macos"),
-                    ..Default::default()
-                },
+                modifiers: link_modifiers(),
                 ..Default::default()
             };
             pane.mouse_down(&click, window, cx);

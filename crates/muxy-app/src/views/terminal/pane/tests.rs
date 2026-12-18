@@ -112,6 +112,14 @@ fn record<T: 'static>(
     events
 }
 
+fn link_modifiers() -> gpui::Modifiers {
+    gpui::Modifiers {
+        platform: cfg!(target_os = "macos"),
+        control: !cfg!(target_os = "macos"),
+        ..gpui::Modifiers::default()
+    }
+}
+
 fn input_bytes(event: &PaneEvent) -> Option<Vec<u8>> {
     match event {
         PaneEvent::Input(_, bytes) => Some(bytes.clone()),
@@ -400,19 +408,6 @@ fn searchable_pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> Termi
     pane
 }
 
-fn search_page(total_rows: u64) -> muxy_protocol::SearchPage {
-    muxy_protocol::SearchPage {
-        matches: vec![muxy_protocol::SearchMatch {
-            row: total_rows,
-            start: 0,
-            end: 5,
-        }],
-        next: None,
-        total_rows,
-        scanned_rows: 203,
-    }
-}
-
 #[gpui::test]
 fn same_count_history_metadata_refreshes_cached_rows_without_a_frame(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
@@ -476,7 +471,17 @@ fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppConte
     cx.executor().advance_clock(Duration::from_millis(300));
     cx.run_until_parked();
     pane.update(cx, |pane, cx| {
-        pane.receive_search(&request, Ok(search_page(200)), cx);
+        let page = muxy_protocol::SearchPage {
+            matches: vec![muxy_protocol::SearchMatch {
+                row: 200,
+                start: 0,
+                end: 5,
+            }],
+            next: None,
+            total_rows: 200,
+            scanned_rows: 203,
+        };
+        pane.receive_search(&request, Ok(page), cx);
         let results = &pane.find.as_ref().unwrap().results;
         assert_eq!(results.counter(), "1 of 1");
         assert_eq!(
@@ -745,9 +750,8 @@ fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut Tes
 fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
     cx: &mut TestAppContext,
 ) {
-    let mut switched = Vec::new();
     let mut results = Vec::new();
-    for enabled in [false, true] {
+    for (enabled, switched) in [(false, &[][..]), (true, &[true][..])] {
         let pane = cx.new(|cx| {
             let mut terminal = muxy_app_core::settings::TerminalSettings::default();
             terminal.options.swipe_switches_tabs = enabled;
@@ -777,9 +781,8 @@ fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
             results.push(pane.scroll.view.is_some());
         });
         cx.run_until_parked();
-        switched.extend_from_slice(&events.borrow());
+        assert_eq!(*events.borrow(), switched, "swipe enabled: {enabled}");
     }
-    assert_eq!(switched, [true]);
     assert_eq!(results, [false, true, false, true]);
 }
 
@@ -819,8 +822,11 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
         }
     });
     assert_eq!(
-        first_switches.borrow().len() + second_switches.borrow().len(),
-        1
+        (
+            first_switches.borrow().len(),
+            second_switches.borrow().len()
+        ),
+        (1, 0)
     );
 
     second.update(cx, |pane, cx| {
@@ -831,20 +837,19 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
         assert!(pane.scroll.view.is_some());
     });
     assert_eq!(
-        first_switches.borrow().len() + second_switches.borrow().len(),
-        1
+        (
+            first_switches.borrow().len(),
+            second_switches.borrow().len()
+        ),
+        (1, 0)
     );
 }
 
 #[gpui::test]
 fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &mut TestAppContext) {
-    let pane = cx.new(|cx| {
-        let mut terminal = muxy_app_core::settings::TerminalSettings::default();
-        terminal.options.scroll_discrete = 4.0;
-        TerminalPane::new(Palette::new(true), terminal, cx)
-    });
+    let pane = cx.new(|cx| scrollback_pane(8, cx));
     pane.update(cx, |pane, cx| {
-        prepare_mouse(pane);
+        pane.terminal.options.scroll_discrete = 4.0;
         let mut wheel = gpui::ScrollEvent {
             position: point(px(15.0), px(5.0)),
             delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
@@ -852,7 +857,7 @@ fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &m
         };
         let revision = pane.scroll.revision;
         pane.mouse_wheel(&wheel, cx);
-        assert_eq!(pane.scroll.offset.to_bits(), 1.0_f64.to_bits());
+        assert_eq!(pane.scroll.offset.to_bits(), 4.0_f64.to_bits());
         assert_eq!(
             pane.scroll.pixel_remainder(20.0).to_bits(),
             0.0_f32.to_bits()
@@ -860,9 +865,15 @@ fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &m
         assert_ne!(pane.scroll.revision, revision);
         assert_eq!(
             pane.scroll.requested_pixels(20.0).to_bits(),
-            20.0_f64.to_bits()
+            80.0_f64.to_bits()
         );
+        for _ in 0..2 {
+            pane.mouse_wheel(&wheel, cx);
+            assert_eq!(pane.scroll.offset.to_bits(), 8.0_f64.to_bits());
+        }
         wheel.delta = gpui::ScrollDelta::Lines(point(0.0, -1.0));
+        pane.mouse_wheel(&wheel, cx);
+        assert_eq!(pane.scroll.offset.to_bits(), 4.0_f64.to_bits());
         for _ in 0..2 {
             pane.mouse_wheel(&wheel, cx);
             assert!(pane.scroll.view.is_none());
@@ -1134,6 +1145,7 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
             None,
             Some("javascript:alert(1)"),
             Some("file://remote/etc/hosts"),
+            Some("https://example.com/"),
         ] {
             for reporting in [false, true] {
                 pane.update(cx, |pane, cx| {
@@ -1155,25 +1167,20 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
                         &gpui::MouseDownEvent {
                             position: point(px(10.0), px(5.0)),
                             click_count: 2,
-                            modifiers: gpui::Modifiers {
-                                platform: true,
-                                ..gpui::Modifiers::default()
-                            },
+                            modifiers: link_modifiers(),
                             ..gpui::MouseDownEvent::default()
                         },
                         window,
                         cx,
                     );
-                    assert!(pane.link_hover.target.is_none());
-                    assert_eq!(pane.selection.is_some(), !reporting);
-                    assert_eq!(!pane.held_buttons.is_empty(), reporting);
+                    let link = uri == Some("https://example.com/");
+                    assert_eq!(pane.link_hover.target.is_some(), link);
+                    assert_eq!(pane.selection.is_some(), !link && !reporting);
+                    assert_eq!(!pane.held_buttons.is_empty(), !link && reporting);
                     pane.mouse_up(
                         &gpui::MouseUpEvent {
                             position: point(px(10.0), px(5.0)),
-                            modifiers: gpui::Modifiers {
-                                platform: true,
-                                ..gpui::Modifiers::default()
-                            },
+                            modifiers: link_modifiers(),
                             ..gpui::MouseUpEvent::default()
                         },
                         window,
@@ -1184,5 +1191,9 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
         }
     });
     cx.run_until_parked();
-    assert!(opened.borrow().is_empty());
+    assert_eq!(
+        *opened.borrow(),
+        vec![muxy_app_core::opener::Target::Url("https://example.com/".into()); 2],
+        "only the valid link opens, with or without mouse reporting"
+    );
 }

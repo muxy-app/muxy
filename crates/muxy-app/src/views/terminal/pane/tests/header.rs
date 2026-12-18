@@ -50,14 +50,17 @@ fn the_header_follows_the_color_a_program_paints_the_screen_in(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn the_header_text_stays_readable_on_a_light_app_background(cx: &mut TestAppContext) {
+fn the_header_text_stays_readable_on_light_and_dark_app_backgrounds(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     pane.update(cx, |pane, _| {
-        pane.header_background = Some(0xff_ff_ff);
-        assert_eq!(
-            pane.header_colors().1,
-            gpui::rgb(Palette::new(true).background).into()
-        );
+        let palette = Palette::new(true);
+        for (background, text) in [
+            (0xff_ff_ff, palette.background),
+            (0x00_00_00, palette.foreground),
+        ] {
+            pane.header_background = Some(background);
+            assert_eq!(pane.header_colors().1, gpui::rgb(text).into());
+        }
     });
 }
 
