@@ -1,4 +1,3 @@
-#[cfg(not(windows))]
 use super::servers::{connect_remote, entry, page};
 use super::*;
 use muxy_app_core::settings::HostFilter;
