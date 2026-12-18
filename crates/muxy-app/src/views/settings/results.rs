@@ -304,23 +304,24 @@ impl SettingsView {
 
     fn has_rows(&self, category: Category, cx: &mut Context<Self>) -> bool {
         match category {
-            Category::General | Category::Appearance | Category::Terminal => {
-                fields::matching(self, category).next().is_some()
-            }
+            Category::General
+            | Category::Ai
+            | Category::Appearance
+            | Category::Terminal
+            | Category::Composer => fields::matching(self, category).next().is_some(),
             _ => !self.section_rows(category, cx).is_empty(),
         }
     }
 
     fn section_rows(&self, category: Category, cx: &mut Context<Self>) -> Vec<AnyElement> {
         match category {
-            Category::General | Category::Appearance | Category::Terminal => {
+            Category::General | Category::Ai | Category::Appearance | Category::Terminal => {
                 fields::matching(self, category)
                     .map(|field| field.row(self, cx))
                     .collect()
             }
             Category::Composer => super::composer::rows(self, cx),
             Category::Browser => super::browser::rows(self, cx),
-            Category::Ai => super::ai::rows(self, cx),
             Category::Backup => super::backup::rows(self, cx),
             Category::About => super::about::rows(self, cx),
             Category::Keyboard | Category::Commands => Vec::new(),

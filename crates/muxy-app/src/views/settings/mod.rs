@@ -438,7 +438,6 @@ impl SettingsView {
             (server.history_budget_bytes / (1024 * 1024)).to_string()
         });
         for (id, value) in [
-            ("composer-font", settings.composer.font_family.clone()),
             ("default-shell", shell),
             ("history-budget", budget),
             ("resume-allowlist", resume),
@@ -447,39 +446,7 @@ impl SettingsView {
         .into_iter()
         .chain(fields::inputs().map(|field| (field.setting.id, field.value(&self.snapshot))))
         .chain(terminal::palette_values(&self.snapshot.terminal))
-        .chain(ai::PROMPTS.iter().map(|(action, id)| {
-            (
-                *id,
-                settings
-                    .ai
-                    .prompts
-                    .get(action.key())
-                    .filter(|prompt| !prompt.trim().is_empty())
-                    .cloned()
-                    .unwrap_or_else(|| action.default_prompt().into()),
-            )
-        }))
-        .chain([
-            (
-                crate::prompt::PROMPT_MODEL,
-                settings
-                    .ai
-                    .prompts
-                    .get(crate::prompt::PROMPT_MODEL)
-                    .cloned()
-                    .unwrap_or_default(),
-            ),
-            (
-                crate::prompt::PROMPT_INSTRUCTIONS,
-                settings
-                    .ai
-                    .prompts
-                    .get(crate::prompt::PROMPT_INSTRUCTIONS)
-                    .filter(|prompt| !prompt.trim().is_empty())
-                    .cloned()
-                    .unwrap_or_else(|| crate::prompt::DEFAULT_INSTRUCTIONS.into()),
-            ),
-        ]) {
+        {
             if !self.dirty.contains(id)
                 && self.dragging() != Some(id)
                 && !self.errors.contains_key(id)
@@ -872,7 +839,6 @@ fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
         "file-pattern",
         "command-name",
         "command-text",
-        "composer-font",
         "default-shell",
         "history-budget",
         "resume-allowlist",
@@ -880,15 +846,10 @@ fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
         "browser-profile-name",
     ]
     .into_iter()
-    .chain(fields::inputs().map(|field| field.setting.id))
     .chain(terminal::PALETTE)
     .chain(terminal_lists::EDITOR_FIELDS)
     .map(|id| (id, false))
-    .chain(ai::PROMPTS.iter().map(|(_, id)| (*id, true)))
-    .chain([
-        (crate::prompt::PROMPT_MODEL, false),
-        (crate::prompt::PROMPT_INSTRUCTIONS, true),
-    ])
+    .chain(fields::inputs().map(|field| (field.setting.id, field.multiline())))
 }
 
 fn palette_index(id: &str) -> Option<&str> {

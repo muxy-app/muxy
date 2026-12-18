@@ -2,16 +2,17 @@ use super::catalog::Setting;
 use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::{
-    Category, PickerKind, SettingsEvent, SettingsView, Snapshot, appearance, files, terminal,
-    terminal_lists,
+    Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, composer, files,
+    terminal, terminal_lists,
 };
-use crate::model::preferences::{AgentsPanelToggle, Change, WorktreeToggle};
+use crate::model::preferences::{AgentsPanelToggle, Change, ComposerToggle, WorktreeToggle};
 use gpui::{AnyElement, Context, SharedString};
 use muxy_app_core::settings::{
     AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CellHeight, CloseBehavior,
     InterfaceSize, NewPaneDirectory, PaddingColor, SidebarCollapsedStyle, TerminalColor,
     TerminalSettings,
 };
+use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::CursorShape;
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::l10n::{tr_key, translate};
@@ -31,6 +32,7 @@ enum Control {
         write: fn(&str) -> Option<Change>,
     },
     Picker(PickerKind, fn(&Snapshot) -> &str),
+    Prompt(fn() -> &'static str),
     Text(fn(&Snapshot) -> String),
     Number(fn(&Snapshot) -> f32, (f32, f32), f32),
     Scale(fn(&Snapshot) -> f32, (f32, f32), f32, Key, Commit),
@@ -47,8 +49,9 @@ enum Control {
 }
 
 use Control::{
-    Adjustment, Color, Custom, DescribedPicker, FileRules, List, Number, Picker, Registrations,
-    Scale, Segments, Stacked, StyleFont, TerminalChoice, TerminalToggle, Text, Toggle,
+    Adjustment, Color, Custom, DescribedPicker, FileRules, List, Number, Picker, Prompt,
+    Registrations, Scale, Segments, Stacked, StyleFont, TerminalChoice, TerminalToggle, Text,
+    Toggle,
 };
 
 pub(super) struct Field {
@@ -94,6 +97,61 @@ macro_rules! fields {
 }
 
 fields! {
+    Ai AI {
+        tr_key!("Commit") => {
+            "ai-commit-provider", tr_key!("Commit provider"),
+                tr_key!("AI CLI that drafts commit messages. Auto uses the first installed provider.")
+                => DescribedPicker(PickerKind::AiProvider(Action::Commit),
+                    |s| ai::provider_label(s, Action::Commit.key()));
+            "ai-commit-prompt", tr_key!("Commit prompt"),
+                tr_key!("AI drafts only the commit message. Muxy commits, and pushes when you choose to. An empty prompt uses the default. Do not include secrets.")
+                => Prompt(|| Action::Commit.default_prompt());
+        }
+        tr_key!("Create Pull Request") => {
+            "ai-create-pr-provider", tr_key!("Pull request provider"),
+                tr_key!("AI CLI that drafts pull requests. Auto uses the first installed provider.")
+                => DescribedPicker(PickerKind::AiProvider(Action::CreatePullRequest),
+                    |s| ai::provider_label(s, Action::CreatePullRequest.key()));
+            "ai-create-pr-prompt", tr_key!("Pull request prompt"),
+                tr_key!("AI drafts the title, summary, branch name, and target branch. You review them before Muxy commits, pushes, and opens the pull request. An empty prompt uses the default.")
+                => Prompt(|| Action::CreatePullRequest.default_prompt());
+        }
+        tr_key!("Prompt Enhancer") => {
+            "prompt-provider", tr_key!("Prompt provider"),
+                tr_key!("AI CLI that rewrites the Rich Input draft. Auto uses the first installed CLI.")
+                => DescribedPicker(PickerKind::PromptProvider,
+                    |s| ai::provider_label(s, crate::prompt::PROMPT_PROVIDER));
+            "prompt-model", tr_key!("Prompt model"),
+                tr_key!("Model id for that CLI. Leave empty to use its default. Xal has no confirmed model flag: clear this to use its default.")
+                => Text(|s| s.settings.ai.prompts.get(crate::prompt::PROMPT_MODEL).cloned().unwrap_or_default());
+            "prompt-instructions", tr_key!("Prompt instructions"),
+                tr_key!("Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets.")
+                => Prompt(|| crate::prompt::DEFAULT_INSTRUCTIONS);
+        }
+    }
+    Composer COMPOSER {
+        tr_key!("Behavior") => {
+            "composer-clear-after", tr_key!("Clear after sending"),
+                tr_key!("Clear the draft only after every terminal confirms delivery.")
+                => Toggle(|s| s.settings.composer.clear_after_sending,
+                    |v| Change::Composer(ComposerToggle::ClearAfter, v));
+            "composer-clear-close", tr_key!("Clear on close"),
+                tr_key!("Discard the draft when closing Composer or switching projects.")
+                => Toggle(|s| s.settings.composer.clear_on_close,
+                    |v| Change::Composer(ComposerToggle::ClearClose, v));
+            "composer-images", tr_key!("Image submission"),
+                tr_key!("Paste image contents into compatible terminal apps or insert the saved image path.")
+                => Custom(composer::images);
+        }
+        tr_key!("Text") => {
+            "composer-font", tr_key!("Composer font"),
+                tr_key!("Font family used for composing text.")
+                => Text(|s| s.settings.composer.font_family.clone());
+            "composer-line-height", tr_key!("Composer line height"),
+                tr_key!("Line spacing from 1.1 to 2.0.")
+                => Scale(|s| s.settings.composer.line_height, (1.1, 2.0), 0.05, "", Commit::Field);
+        }
+    }
     General GENERAL {
         tr_key!("Closing terminals") => {
             "close-behavior", tr_key!("When closing tabs or panes"),
@@ -457,7 +515,7 @@ pub(crate) fn terminal_field(id: &str) -> bool {
 pub(super) fn inputs() -> impl Iterator<Item = &'static Field> {
     FIELDS
         .iter()
-        .filter(|field| matches!(field.control, Text(_) | Number(..) | Color(_)))
+        .filter(|field| matches!(field.control, Prompt(_) | Text(_) | Number(..) | Color(_)))
 }
 
 pub(super) fn terminal_pickers() -> impl Iterator<Item = PickerKind> {
@@ -519,8 +577,23 @@ pub(super) fn matching(
 }
 
 impl Field {
+    pub(super) fn multiline(&self) -> bool {
+        matches!(self.control, Prompt(_))
+    }
+
     pub(super) fn value(&self, snapshot: &Snapshot) -> String {
         match self.control {
+            Prompt(default) => {
+                let key = ai::prompt_action(self.setting.id).map_or(self.setting.id, Action::key);
+                snapshot
+                    .settings
+                    .ai
+                    .prompts
+                    .get(key)
+                    .filter(|prompt| !prompt.trim().is_empty())
+                    .cloned()
+                    .unwrap_or_else(|| default().into())
+            }
             Text(read) => read(snapshot),
             Number(read, ..) => read(snapshot).to_string(),
             Color(read) => read(&snapshot.terminal).map_or_else(String::new, terminal::color_text),
@@ -566,6 +639,10 @@ impl Field {
                 )
             }
             Picker(kind, read) => pane.picker(kind, read(snapshot), cx),
+            Prompt(default) => {
+                stacked = true;
+                ai::prompt(pane, id, label, default(), cx)
+            }
             Text(_) => pane.field(id),
             Number(read, range, step) => pane.slider_field(
                 Slider::new(id, range, step, "", Commit::Field),
