@@ -204,16 +204,13 @@ fn validate_icon(icon: Option<&str>) -> Result<(), ErrorCode> {
 }
 
 pub fn is_project_symbol(value: &str) -> bool {
-    let named = |prefix: &str, separator: u8| {
-        value.strip_prefix(prefix).is_some_and(|name| {
-            !name.is_empty()
-                && name.len() <= 125
-                && name.bytes().all(|byte| {
-                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == separator
-                })
-        })
-    };
-    named("orbit:", b'-') || named("sf:", b'.')
+    value.strip_prefix("sf:").is_some_and(|name| {
+        !name.is_empty()
+            && name.len() <= 125
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.')
+    })
 }
 
 pub const MAX_PROJECT_LOGO_BYTES: usize = 300 * 1024;

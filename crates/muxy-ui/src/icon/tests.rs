@@ -34,9 +34,12 @@ fn symbols_resolve_orbit_names_before_sf_symbol_names() {
 
 #[test]
 fn project_icons_read_orbit_values_and_earlier_sf_values() {
-    assert_eq!(Icon::from_project("orbit:rocket"), Some(Icon::Rocket));
+    assert_eq!(
+        Icon::from_project("sf:orbit.layout.split.2x2"),
+        Some(Icon::LayoutSplit2x2)
+    );
     assert_eq!(Icon::from_project("sf:folder.fill"), Some(Icon::Folder));
-    assert_eq!(Icon::from_project("orbit:no-such-icon"), None);
+    assert_eq!(Icon::from_project("sf:orbit.no.such.icon"), None);
     assert_eq!(Icon::from_project("rocket"), None);
     assert_eq!(
         Icon::from_project(&Icon::Rocket.project_value()),
@@ -49,6 +52,9 @@ fn searches_titles_names_keywords_and_translated_titles() {
     assert_eq!(matching("  ").len(), ICONS.len());
     assert_eq!(names(" FOLDER OPEN "), ["folder-open"]);
     assert_eq!(names("folder-plus"), ["folder-plus"]);
+    for entry in &ICONS {
+        assert_eq!(names(entry.name)[0], entry.name);
+    }
     assert!(names("git").contains(&"branch"));
     assert!(names("no such icon").is_empty());
 

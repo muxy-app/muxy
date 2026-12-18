@@ -36,7 +36,7 @@ def read(orbit):
     for name in files:
         if not NAME.match(name) or name.startswith(PROVIDER):
             sys.exit(f"unexpected icon name: {name}")
-    return {name: (files[name], " ".join(keywords[name].split())) for name in sorted(files)}
+    return {name: (files[name], " ".join(keywords[name].lower().split())) for name in sorted(files)}
 
 
 def copy(icons):

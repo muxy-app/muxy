@@ -13,8 +13,6 @@ pub use raster::tinted_symbol;
 
 use gpui::SharedString;
 
-pub const PROJECT_PREFIX: &str = "orbit:";
-
 impl Icon {
     pub fn entry(self) -> &'static Orbit {
         &ICONS[self as usize]
@@ -40,30 +38,42 @@ impl Icon {
     }
 
     pub fn from_project(icon: &str) -> Option<Self> {
-        icon.strip_prefix(PROJECT_PREFIX)
-            .and_then(Self::named)
-            .or_else(|| icon.strip_prefix("sf:").and_then(sf::orbit))
+        match muxy_core::project_icon::orbit_name(icon) {
+            Some(name) => Self::named(&name),
+            None => icon.strip_prefix("sf:").and_then(sf::orbit),
+        }
     }
 
     pub fn project_value(self) -> String {
-        format!("{PROJECT_PREFIX}{}", self.name())
+        muxy_core::project_icon::orbit(self.name())
     }
 }
 
 pub fn matching(query: &str) -> Vec<&'static Orbit> {
     let query = query.trim().to_lowercase();
-    ICONS
+    let mut ranked: Vec<_> = ICONS
         .iter()
-        .filter(|entry| {
-            query.is_empty()
-                || entry.name.contains(&query)
-                || entry.title.to_lowercase().contains(&query)
-                || muxy_core::l10n::translate(entry.title)
-                    .to_lowercase()
-                    .contains(&query)
-                || entry.keywords.contains(&query)
-        })
-        .collect()
+        .filter_map(|entry| Some((rank(entry, &query)?, entry)))
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.into_iter().map(|(_, entry)| entry).collect()
+}
+
+fn rank(entry: &Orbit, query: &str) -> Option<u8> {
+    if query.is_empty() || entry.name == query {
+        Some(0)
+    } else if entry.name.starts_with(query) {
+        Some(1)
+    } else if entry.name.contains(query)
+        || entry.title.to_lowercase().contains(query)
+        || muxy_core::l10n::translate(entry.title)
+            .to_lowercase()
+            .contains(query)
+    {
+        Some(2)
+    } else {
+        entry.keywords.contains(query).then_some(3)
+    }
 }
 
 #[cfg(test)]

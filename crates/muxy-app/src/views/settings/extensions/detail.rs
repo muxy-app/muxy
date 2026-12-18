@@ -717,7 +717,7 @@ impl ExtensionsView {
                 cx,
             )
             .child(IconGlyph::new(
-                Icon::External,
+                Icon::ArrowUpRight,
                 self.metrics.icon_xs(),
                 self.theme.fg_muted,
             ))

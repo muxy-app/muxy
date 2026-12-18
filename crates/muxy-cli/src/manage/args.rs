@@ -339,7 +339,7 @@ fn project(verb: &str, o: &mut Options<'_>) -> io::Result<Project> {
             icon: o
                 .words
                 .get(1)
-                .map(|s| text(s).map(str::to_owned))
+                .map(|s| text(s).map(muxy_core::project_icon::from_input))
                 .transpose()?,
         }),
         "delete" => {
@@ -886,6 +886,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_orbit_icon_is_sent_in_a_form_older_servers_accept() -> io::Result<()> {
+        let icon = "sf:orbit.layout.split.2x2";
+        assert_eq!(
+            action(&["project", "set-icon", "App", "orbit:layout-split-2x2"])?,
+            Action::Project(Project::Icon {
+                project: "App".into(),
+                icon: Some(icon.into()),
+            })
+        );
+        assert_eq!(
+            muxy_protocol::ProjectPatch::Icon(Some(icon.into())).validate(),
+            Ok(())
+        );
+        assert_eq!(
+            action(&["project", "set-icon", "App", "sf:star"])?,
+            Action::Project(Project::Icon {
+                project: "App".into(),
+                icon: Some("sf:star".into()),
+            })
+        );
+        Ok(())
     }
 
     #[test]

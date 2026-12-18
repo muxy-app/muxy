@@ -1,9 +1,7 @@
 use muxy_core::shortcuts::ShortcutId;
 
 use crate::accessibility::OnPress;
-use crate::components::IconGlyph;
-#[cfg(target_os = "macos")]
-use crate::components::SymbolGlyph;
+use crate::components::{IconGlyph, SymbolGlyph};
 use crate::controls::{self, Style};
 use crate::icon::Icon;
 use crate::popover;

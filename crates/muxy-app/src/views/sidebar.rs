@@ -1555,8 +1555,8 @@ pub(crate) fn project_color(project: &Project) -> gpui::Rgba {
 }
 
 fn draws_project_icon(icon: &str) -> bool {
-    if let Some(name) = icon.strip_prefix(muxy_ui::icon::PROJECT_PREFIX) {
-        Icon::named(name).is_some()
+    if let Some(name) = muxy_core::project_icon::orbit_name(icon) {
+        Icon::named(&name).is_some()
     } else if let Some(symbol) = icon.strip_prefix("sf:") {
         muxy_ui::components::draws_symbol(symbol)
     } else {
