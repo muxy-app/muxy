@@ -1211,17 +1211,9 @@ impl TextInput {
 
     fn restart_blink(&mut self, cx: &mut Context<Self>) {
         self.cursor_visible = true;
-        self.blink = Some(cx.spawn(async move |input, cx| {
-            loop {
-                cx.background_executor().timer(BLINK_INTERVAL).await;
-                let updated = input.update(cx, |input, cx| {
-                    input.cursor_visible = !input.cursor_visible;
-                    cx.notify();
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
+        self.blink = Some(crate::task::every(cx, BLINK_INTERVAL, |input, cx| {
+            input.cursor_visible = !input.cursor_visible;
+            cx.notify();
         }));
     }
 

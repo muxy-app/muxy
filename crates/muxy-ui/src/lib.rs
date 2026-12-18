@@ -43,6 +43,7 @@ pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod spinner;
+pub mod task;
 pub mod text_input;
 pub mod theme;
 pub mod toast;

@@ -412,12 +412,13 @@ fn hover<C: Copy + 'static, H: Host<C>>(
         && let Some(&[.., parent, submenu]) = menu.panels.borrow().get(..=level + 1)
         && heading_into(previous, position, parent, submenu)
     {
-        let timer = cx.spawn(async move |host, cx| {
-            cx.background_executor().timer(SUBMENU_GRACE).await;
-            let _ = host.update(cx, |host, cx| {
+        let timer = crate::task::then(
+            cx,
+            cx.background_executor().timer(SUBMENU_GRACE),
+            move |host, (), cx| {
                 update::<C, _>(host, cx, |menu| menu.point_at(level, index));
-            });
-        });
+            },
+        );
         menu.grace = Some((level, index, timer));
         return;
     }
