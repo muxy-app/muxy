@@ -813,9 +813,7 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.appearance.sidebar_expanded = true;
     let (view, cx) = launch(boot, cx);
-    let add_project = cx.debug_bounds("add-project").expect("add project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
     assert!(cx.debug_bounds("menu-label-Folder…").is_some());
     assert!(cx.debug_bounds("menu-label-Recently Removed").is_none());
     cx.simulate_keystrokes("escape");
@@ -823,9 +821,7 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
 
     view.update(cx, |model, cx| model.remove_project_confirmed(first, cx));
     cx.run_until_parked();
-    let add_project = cx.debug_bounds("add-project").expect("add project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
     click(cx, "menu-label-Recently Removed");
     click(cx, "menu-label-Removed");
     view.read_with(cx, |model, _| {
