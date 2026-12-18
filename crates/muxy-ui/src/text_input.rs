@@ -116,12 +116,6 @@ pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     registry.register(ShortcutId::TextInputCancel, &Cancel);
 }
 
-pub fn key_bindings(cx: &App) -> Vec<gpui::KeyBinding> {
-    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);
-    register_shortcuts(&mut registry);
-    registry.into_bindings()
-}
-
 pub fn line_ranges(text: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0;
@@ -2238,7 +2232,7 @@ mod gpui_regression_tests {
         cx: &'a mut TestAppContext,
         text: &str,
     ) -> (Entity<TextInput>, &'a mut VisualTestContext) {
-        cx.update(|cx| cx.bind_keys(key_bindings(cx)));
+        cx.update(crate::bind_test_keys);
         let text = text.to_owned();
         cx.add_window_view(|window, cx| {
             let input = TextInput::new(

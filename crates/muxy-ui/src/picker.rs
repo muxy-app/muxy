@@ -47,12 +47,6 @@ pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     registry.register(ShortcutId::PopoverPreviousTab, &PreviousTab);
 }
 
-pub fn key_bindings(cx: &App) -> Vec<gpui::KeyBinding> {
-    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);
-    register_shortcuts(&mut registry);
-    registry.into_bindings()
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PickerPresentation {
     Modal,
@@ -2057,10 +2051,7 @@ mod gpui_regression_tests {
         presentation: PickerPresentation,
         completion_on_tab: bool,
     ) -> (Entity<Host>, &mut VisualTestContext) {
-        cx.update(|cx| {
-            cx.bind_keys(text_input::key_bindings(cx));
-            cx.bind_keys(key_bindings(cx));
-        });
+        cx.update(crate::bind_test_keys);
         let (host, cx) = cx.add_window_view(|_, cx| {
             let popover = cx.new(|cx| {
                 Picker::new(
