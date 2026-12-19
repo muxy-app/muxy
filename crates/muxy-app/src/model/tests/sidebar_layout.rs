@@ -92,12 +92,45 @@ fn the_sidebar_header_stays_hidden_until_settings_show_it(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn the_footer_filter_switches_workspace_on_a_single_server(cx: &mut TestAppContext) {
+    let (mut state, [member, ..], _) = three_projects();
+    let work = state.create_workspace("Work").expect("workspace");
+    state
+        .set_workspace_member(work, member, true)
+        .expect("member");
+    let (view, cx) = open(state, cx);
+    cx.run_until_parked();
+
+    click(cx, "sidebar-host-filter");
+    let choice = menu_item(
+        &view,
+        cx,
+        |command| matches!(command, crate::views::menu::Command::SelectWorkspace(Some(id)) if id == work),
+    );
+    click(cx, choice);
+    view.read_with(cx, |model, _| {
+        assert_eq!(
+            model.state.active_workspace().map(|workspace| workspace.id),
+            Some(work)
+        );
+        assert_eq!(
+            model
+                .sidebar_projects()
+                .iter()
+                .map(|project| project.id)
+                .collect::<Vec<_>>(),
+            [member]
+        );
+    });
+}
+
+#[gpui::test]
 fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
     let (state, [with_tab, ..], _) = three_projects();
     let (view, cx) = open(state, cx);
     cx.run_until_parked();
     assert!(cx.debug_bounds("sidebar-server-local").is_none());
-    assert!(cx.debug_bounds("sidebar-host-filter").is_none());
+    assert!(cx.debug_bounds("sidebar-host-filter").is_some());
 
     let remote = ServerId::new();
     view.update(cx, |model, cx| {

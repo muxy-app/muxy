@@ -23,7 +23,7 @@ use muxy_app_core::{
 };
 
 use super::{
-    menu::{Command, Item, MenuIcon},
+    menu::{Command, Item},
     overlays::Overlay,
     tab_activity,
 };
@@ -218,9 +218,7 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
             footer.flex_col().gap(m.spacing3())
         })
         .bg(model.sidebar_background())
-        .when(model.host_filter_offered(), |footer| {
-            footer.child(host_filter_button(model, cx))
-        })
+        .child(host_filter_button(model, cx))
         .when(model.appearance.sidebar_expanded, |footer| {
             footer.child(div().flex_1())
         })
@@ -235,7 +233,11 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "sidebar-host-filter";
     let theme = &model.theme;
-    let label = tr!("Servers: %@", model.host_filter_label().as_ref());
+    let label = tr!(
+        "Workspace: %@, Servers: %@",
+        model.sidebar_filter_label().as_ref(),
+        model.host_filter_label().as_ref()
+    );
     let anchor = model.host_filter_anchor.clone();
     let open = model.menu_rises_from(&anchor);
     let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
@@ -505,6 +507,9 @@ impl AppModel {
     }
 
     pub(crate) fn host_filter_label(&self) -> SharedString {
+        if !self.host_filter_offered() {
+            return self.server_label(ServerId::local()).into();
+        }
         match self.appearance.sidebar_hosts {
             HostFilter::All => tr!("All Servers"),
             HostFilter::Online => tr!("Online Servers"),
@@ -518,25 +523,33 @@ impl AppModel {
 
     pub(crate) fn open_host_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let filter = self.appearance.sidebar_hosts;
-        let mut items = vec![
-            Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
-                .icon(MenuIcon::Glyph(Icon::Layers))
+        let offered = self.host_filter_offered();
+        let mut items = vec![Item::heading(tr!("Workspaces"))];
+        items.extend(
+            workspace_choices(self)
+                .into_iter()
+                .map(|item| item.checkmark(muxy_ui::menu::Checkmark::Trailing)),
+        );
+        items.push(Item::heading(tr!("Servers")).separated_if(true));
+        if offered {
+            items.extend([
+                Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
+                    .checkmark(muxy_ui::menu::Checkmark::Trailing)
+                    .checked_if(filter == HostFilter::All),
+                Item::action(
+                    tr!("Online Servers"),
+                    Command::HostFilter(HostFilter::Online),
+                )
                 .checkmark(muxy_ui::menu::Checkmark::Trailing)
-                .checked_if(filter == HostFilter::All),
-            Item::action(
-                tr!("Online Servers"),
-                Command::HostFilter(HostFilter::Online),
-            )
-            .icon(MenuIcon::Glyph(Icon::Activity))
-            .checkmark(muxy_ui::menu::Checkmark::Trailing)
-            .checked_if(filter == HostFilter::Online),
-        ];
+                .checked_if(filter == HostFilter::Online),
+            ]);
+        }
         for (index, server) in self.known_servers().into_iter().enumerate() {
             let item = Item::action(self.server_label(server), Command::ToggleHost(server))
-                .icon(MenuIcon::Glyph(Icon::Servers))
                 .checkmark(muxy_ui::menu::Checkmark::Checkbox)
-                .checked_if(self.server_shown(server));
-            items.push(item.separated_if(index == 0));
+                .checked_if(self.server_shown(server))
+                .enabled(offered);
+            items.push(item.separated_if(offered && index == 0));
         }
         let anchor = self.host_filter_anchor.get();
         let position = anchor.map_or_else(
@@ -1040,7 +1053,7 @@ fn current_parent(model: &AppModel) -> Option<ProjectId> {
     Some(project.root_id())
 }
 
-fn filter_items(model: &AppModel) -> Vec<Item> {
+fn workspace_choices(model: &AppModel) -> Vec<Item> {
     let focused = model.appearance.sidebar_focus;
     let active = model.state.active_workspace().map(|workspace| workspace.id);
     let mut items = vec![
@@ -1064,6 +1077,13 @@ fn filter_items(model: &AppModel) -> Vec<Item> {
             .separated_if(true),
         );
     }
+    items
+}
+
+fn filter_items(model: &AppModel) -> Vec<Item> {
+    let focused = model.appearance.sidebar_focus;
+    let active = model.state.active_workspace().map(|workspace| workspace.id);
+    let mut items = workspace_choices(model);
     if focused {
         let server = model.status_server();
         items.push(

@@ -173,8 +173,9 @@ worktrees.
 
 The sidebar header holds the workspace filter, the project sort menu and the
 agents panel button. It is hidden by default. Turn on **Show sidebar header** in
-**Settings → Appearance** to show it. Without it, switch workspaces with
-**Switch Workspace** in the command palette.
+**Settings → Appearance** to show it. Without it, switch workspaces from the
+filter in the sidebar footer or with **Switch Workspace** in the command
+palette.
 
 **Collapsed sidebar style** in
 **Settings → Appearance** picks what a collapsed sidebar leaves: **Icons**, a
@@ -191,9 +192,9 @@ resizing it. A sidebar shown this way stays until you press `Cmd+B` again,
 click outside it, or pass the pointer over it and leave. A collapsed sidebar set
 to Hidden never floats, and `Cmd+B` expands it into the floating panel.
 
-The sidebar footer holds the [Servers](../features/remote-servers.md#in-the-sidebar)
-filter, once there is another server, and the Extensions, Remote Servers and
-Settings buttons.
+The sidebar footer holds the [filter](../features/remote-servers.md#in-the-sidebar)
+for workspaces and servers and the Extensions, Remote Servers and Settings
+buttons.
 Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The
 Settings button does not move to the top bar then: open Settings with `Cmd+,`
 (`Ctrl+,` on Linux and Windows) and extensions from the command palette.
