@@ -59,7 +59,7 @@ const SHORTEST_IMAGE_FRAME: Duration = Duration::from_millis(8);
 const IMAGE_RETRY: Duration = Duration::from_secs(1);
 const SCROLL_SETTLE: Duration = Duration::from_millis(200);
 const TITLE_HOLD: Duration = Duration::from_millis(500);
-const TITLE_HOLD_LIMIT: Duration = Duration::from_secs(2);
+pub(crate) const TITLE_HOLD_LIMIT: Duration = Duration::from_secs(2);
 
 pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
     registry.register(
@@ -185,6 +185,7 @@ pub(crate) struct TerminalPane {
     directory: ServerPath,
     title_held: bool,
     title_release: Option<Task<()>>,
+    title_deadline: Option<std::time::Instant>,
     pub(crate) bell_flashing: bool,
     bell_expiry: Option<Task<()>>,
     _keybindings: gpui::Subscription,
@@ -248,6 +249,7 @@ impl TerminalPane {
 
     pub(crate) fn hold_title(&mut self, cx: &mut Context<Self>) {
         self.title_held = true;
+        self.title_deadline = Some(cx.background_executor().now() + TITLE_HOLD_LIMIT);
         self.title_release = Some(after(cx, TITLE_HOLD_LIMIT, TerminalPane::release_title));
     }
 
@@ -271,8 +273,13 @@ impl TerminalPane {
 
     pub(crate) fn take_held_title(&mut self) -> Option<String> {
         self.title_release = None;
-        (std::mem::replace(&mut self.title_held, false) && self.attachment().is_some())
-            .then(|| self.derived_title())
+        std::mem::replace(&mut self.title_held, false).then(|| {
+            if self.attachment().is_some() {
+                self.derived_title()
+            } else {
+                String::new()
+            }
+        })
     }
 
     fn release_title(&mut self, cx: &mut Context<Self>) {
@@ -372,6 +379,7 @@ impl TerminalPane {
             directory: ServerPath(Vec::new()),
             title_held: false,
             title_release: None,
+            title_deadline: None,
             bell_flashing: false,
             bell_expiry: None,
         }
@@ -488,7 +496,11 @@ impl TerminalPane {
         if !self.title_held {
             self.emit_title(cx);
         } else if attachment.terminal.grid.prompts.is_empty() {
-            self.title_release = Some(after(cx, TITLE_HOLD, TerminalPane::release_title));
+            let now = cx.background_executor().now();
+            let wait = self.title_deadline.map_or(TITLE_HOLD, |deadline| {
+                TITLE_HOLD.min(deadline.saturating_duration_since(now))
+            });
+            self.title_release = Some(after(cx, wait, TerminalPane::release_title));
         } else {
             self.release_title(cx);
         }

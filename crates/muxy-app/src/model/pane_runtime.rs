@@ -98,8 +98,8 @@ impl AppModel {
         self.edit_pane_runtime(pane, |runtime| runtime.metadata = Some(metadata));
     }
 
-    pub(super) fn take_hidden_metadata(&mut self, pane: PaneId) -> Option<SessionMetadata> {
-        self.edit_pane_runtime(pane, |runtime| runtime.metadata.take())
+    pub(super) fn hidden_metadata(&self, pane: PaneId) -> Option<SessionMetadata> {
+        self.pane_runtime_field(pane, |runtime| runtime.metadata.clone())
     }
 
     pub(super) fn hidden_screen(&self, pane: PaneId) -> Option<&RunGrid> {

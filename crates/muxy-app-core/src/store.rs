@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use muxy_core::files::{FileId, private_file, replace_file, sync_directory};
 
@@ -48,10 +49,12 @@ pub fn load(path: impl AsRef<Path>) -> Result<AppState, AppError> {
     })
 }
 
+static UNSYNCED: AtomicBool = AtomicBool::new(false);
+
 pub fn save(path: impl AsRef<Path>, state: &AppState) -> Result<(), AppError> {
     let path = path.as_ref();
     let bytes = encode(path, state)?;
-    if fs::read(path).is_ok_and(|saved| saved == bytes) {
+    if !UNSYNCED.load(Ordering::Acquire) && fs::read(path).is_ok_and(|saved| saved == bytes) {
         return Ok(());
     }
     write(path, &bytes)
@@ -79,7 +82,10 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
         .and_then(|()| file.write_all(bytes))
         .and_then(|()| file.sync_all())
         .and_then(|()| replace_file(&temporary, path))
-        .and_then(|()| sync_directory(path.parent().unwrap_or_else(|| Path::new("."))));
+        .and_then(|()| {
+            sync_directory(path.parent().unwrap_or_else(|| Path::new(".")))
+                .inspect_err(|_| UNSYNCED.store(true, Ordering::Release))
+        });
     if let Err(source) = result {
         let _ = fs::remove_file(&temporary);
         return Err(AppError::Io {
@@ -87,6 +93,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
             source,
         });
     }
+    UNSYNCED.store(false, Ordering::Release);
     Ok(())
 }
 

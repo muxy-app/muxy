@@ -2084,6 +2084,27 @@ impl AppModel {
         }
     }
 
+    fn name_untitled(&mut self, pane: PaneId) -> bool {
+        let untitled = self
+            .state
+            .pane(pane)
+            .is_some_and(|placed| placed.title.is_empty());
+        untitled && self.state.set_pane_title(pane, String::new()).is_ok()
+    }
+
+    fn name_untitled_later(pane: PaneId, cx: &mut Context<Self>) {
+        after(
+            cx,
+            crate::views::terminal::pane::TITLE_HOLD_LIMIT,
+            move |model, cx| {
+                if model.terminal(&pane).is_none() && model.name_untitled(pane) {
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
+    }
+
     fn save_soon(&mut self, cx: &mut Context<Self>) {
         self.deferred_save = Some(after(
             cx,
@@ -2216,8 +2237,12 @@ impl AppModel {
                 let (held, metadata) = pane.view.update(cx, |pane, _| {
                     (pane.take_held_title(), pane.session_metadata())
                 });
-                if let Some(title) = held {
-                    let _ = self.state.set_pane_title(id, title);
+                match held {
+                    Some(title) if title.is_empty() => Self::name_untitled_later(id, cx),
+                    Some(title) => {
+                        let _ = self.state.set_pane_title(id, title);
+                    }
+                    None => {}
                 }
                 if let Some(metadata) = metadata {
                     self.keep_hidden_metadata(id, metadata);
@@ -2274,7 +2299,7 @@ impl AppModel {
         }
         let open_context = self.opener_context(id);
         let (snapshot, scroll) = self.take_hidden_screen(id);
-        let metadata = self.take_hidden_metadata(id);
+        let metadata = self.hidden_metadata(id);
         let starting = self.state.pane_session(id).is_none();
         let state = self.pane_state(id);
         let palette = self
@@ -3125,13 +3150,7 @@ impl AppModel {
         if self.state.pane_tab(pane).is_none() && !self.is_quick_terminal(pane) {
             return;
         }
-        if self
-            .state
-            .pane(pane)
-            .is_some_and(|placed| placed.title.is_empty())
-        {
-            let _ = self.state.set_pane_title(pane, String::new());
-        }
+        self.name_untitled(pane);
         if session.is_none()
             && matches!(error, muxy_client::ClientError::Server(reply) if reply.code == muxy_protocol::ErrorCode::BadPath)
             && self.state.pane_session(pane).is_none()

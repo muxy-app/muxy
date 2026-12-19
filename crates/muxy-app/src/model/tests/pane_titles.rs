@@ -120,6 +120,31 @@ fn a_new_pane_that_never_attaches_still_gets_a_title(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_new_pane_hidden_before_it_attaches_still_gets_a_title(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let first = state.open_terminal_tab(project_id(&state)).expect("tab");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let pane = view.update(cx, |model, cx| {
+        model.new_tab(cx);
+        model.active_pane().expect("pane")
+    });
+    cx.run_until_parked();
+    view.update(cx, |model, cx| model.select_tab(first, cx));
+    cx.run_until_parked();
+    let title = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| {
+            model.state.pane(pane).expect("pane").title.clone()
+        })
+    };
+    assert_eq!(title(cx), "");
+
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    assert_eq!(title(cx), "Terminal");
+}
+
+#[gpui::test]
 fn a_pane_shown_again_keeps_its_header_until_it_reattaches(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = project_id(&state);
@@ -141,9 +166,11 @@ fn a_pane_shown_again_keeps_its_header_until_it_reattaches(cx: &mut TestAppConte
         };
         let shown = header(model, cx);
         assert_eq!(shown, Some(Some("sh".into())));
-        model.select_tab(second, cx);
-        assert_eq!(header(model, cx), None);
-        model.select_tab(first, cx);
-        assert_eq!(header(model, cx), shown);
+        for _ in 0..2 {
+            model.select_tab(second, cx);
+            assert_eq!(header(model, cx), None);
+            model.select_tab(first, cx);
+            assert_eq!(header(model, cx), shown);
+        }
     });
 }

@@ -496,7 +496,7 @@ impl Registry {
         let token = (cfg!(unix) && settings.resume_programs)
             .then(crate::resume::token)
             .flatten();
-        let started = self.reserve_while_spawning(operation, &info, || {
+        let started = self.reserve_and_spawn(operation, &info, record.is_none(), || {
             spawn_shell(
                 &settings,
                 self.shell_integration.as_ref(),
@@ -563,12 +563,16 @@ impl Registry {
         Ok(info)
     }
 
-    fn reserve_while_spawning(
+    fn reserve_and_spawn(
         &self,
         operation: muxy_protocol::OperationId,
         info: &SessionInfo,
+        parallel: bool,
         spawn: impl FnOnce() -> Result<crate::spawn::Shell, ServerError>,
     ) -> Result<crate::spawn::Shell, ServerError> {
+        if !parallel {
+            return self.catalog.reserve(operation, info).and_then(|()| spawn());
+        }
         let (reserved, spawned) = std::thread::scope(|scope| {
             let reservation = std::thread::Builder::new()
                 .name("session-reserve".to_owned())
