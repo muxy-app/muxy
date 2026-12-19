@@ -1,7 +1,8 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{OperationId, SessionId};
 
 #[derive(Clone, Debug, Default)]
@@ -55,7 +56,7 @@ impl SharedReferences {
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, References> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock().unpoison()
     }
 
     pub(crate) fn is(&self, other: &Self) -> bool {

@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 use std::ptr::NonNull;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use async_channel::{Receiver, Sender};
 use block2::{DynBlock, RcBlock};
 use muxy_core::capability::Capability;
+use muxy_core::sync::Unpoison;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
@@ -69,11 +70,11 @@ impl Permission {
     }
 
     fn current(&self) -> Capability {
-        Self::capability(*self.denied.lock().unwrap_or_else(PoisonError::into_inner))
+        Self::capability(*self.denied.lock().unpoison())
     }
 
     fn report(&self, denied: bool) {
-        let mut current = self.denied.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = self.denied.lock().unpoison();
         if *current != denied {
             *current = denied;
             let _ = self
@@ -88,20 +89,17 @@ struct PendingDeliveries(Mutex<HashSet<String>>);
 
 impl PendingDeliveries {
     fn register(&self, id: String) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id);
+        self.0.lock().unpoison().insert(id);
     }
 
     fn cancel(&self, ids: &[String], clear: impl FnOnce()) {
-        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut pending = self.0.lock().unpoison();
         pending.retain(|id| !ids.contains(id));
         clear();
     }
 
     fn authorized(&self, id: &str, granted: bool, submit: impl FnOnce()) {
-        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut pending = self.0.lock().unpoison();
         if pending.remove(id) && granted {
             submit();
         }

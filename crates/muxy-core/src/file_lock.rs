@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::Path;
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::files::FileId;
+use crate::sync::Unpoison;
 
 const FIRST_RETRY: Duration = Duration::from_millis(1);
 const LAST_RETRY: Duration = Duration::from_millis(25);
@@ -79,7 +80,7 @@ static LINES: Mutex<Lines> = Mutex::new(Lines {
 static LINE_MOVED: Condvar = Condvar::new();
 
 fn lines() -> MutexGuard<'static, Lines> {
-    LINES.lock().unwrap_or_else(PoisonError::into_inner)
+    LINES.lock().unpoison()
 }
 
 impl Lines {
@@ -116,10 +117,7 @@ impl Turn {
                 lines.leave(file, ticket);
                 return Err(io::ErrorKind::WouldBlock.into());
             }
-            lines = LINE_MOVED
-                .wait_timeout(lines, left)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
+            lines = LINE_MOVED.wait_timeout(lines, left).unpoison().0;
         }
         Ok(Self { file, ticket })
     }

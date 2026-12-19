@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::ChannelId;
 
 type Pending = Mutex<Option<Contents>>;
@@ -20,11 +21,7 @@ pub struct ClipboardWrite {
 
 impl ClipboardWrite {
     pub fn take(self) -> Option<String> {
-        let contents = self
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()?;
+        let contents = self.pending.lock().unpoison().take()?;
         (self
             .consumed
             .fetch_max(contents.sequence, Ordering::Relaxed)
@@ -67,7 +64,7 @@ impl ClipboardWrites {
             text,
         };
         if let Some(pending) = self.pending.get(&channel).and_then(Weak::upgrade) {
-            let mut pending = pending.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut pending = pending.lock().unpoison();
             if pending.is_some() {
                 *pending = Some(contents);
                 return None;

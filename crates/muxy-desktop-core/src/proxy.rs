@@ -2,12 +2,13 @@ use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Shutdown, TcpStream, ToSocketAddrs};
 use std::process::ExitCode;
-use std::sync::{PoisonError, RwLock};
+use std::sync::RwLock;
 use std::thread;
 use std::time::Duration;
 
 use muxy_app_core::settings::{ProxyKind, ProxySettings};
 use muxy_client::ProxyCommand;
+use muxy_core::sync::Unpoison;
 
 pub const TUNNEL: &str = "--muxy-proxy-tunnel";
 const SETTINGS: &str = "MUXY_PROXY";
@@ -31,13 +32,12 @@ fn with_app<T>(use_proxy: impl FnOnce(&RwLock<Option<ProxySettings>>) -> T) -> T
 
 pub fn use_for_app(proxy: Option<&ProxySettings>) {
     with_app(|app| {
-        *app.write().unwrap_or_else(PoisonError::into_inner) =
-            proxy.filter(|proxy| proxy.global).cloned();
+        *app.write().unpoison() = proxy.filter(|proxy| proxy.global).cloned();
     });
 }
 
 fn app() -> Option<ProxySettings> {
-    with_app(|app| app.read().unwrap_or_else(PoisonError::into_inner).clone())
+    with_app(|app| app.read().unpoison().clone())
 }
 
 pub fn configure(

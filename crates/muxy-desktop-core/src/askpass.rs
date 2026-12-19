@@ -4,9 +4,10 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use muxy_app_core::{ServerId, settings::ServerEntry};
+use muxy_core::sync::Unpoison;
 use muxy_protocol::transport::{LocalListener, LocalStream};
 
 pub const SOCKET: &str = "MUXY_ASKPASS_SOCKET";
@@ -68,7 +69,7 @@ impl Passwords {
     }
 
     fn answers(&self) -> MutexGuard<'_, HashMap<String, Answer>> {
-        self.answers.lock().unwrap_or_else(PoisonError::into_inner)
+        self.answers.lock().unpoison()
     }
 
     fn token(&mut self, entry: &ServerEntry) -> String {
@@ -149,13 +150,7 @@ impl Passwords {
     }
 
     pub fn finish_test(answers: &Answers, token: &str) -> Option<String> {
-        answers
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(token)?
-            .host_key?
-            .offered
+        answers.0.lock().unpoison().remove(token)?.host_key?.offered
     }
 
     pub fn set(&mut self, entry: &ServerEntry, password: String) {
@@ -219,7 +214,7 @@ fn respond(mut stream: LocalStream, answers: &Mutex<HashMap<String, Answer>>) ->
     let (token, prompt) = request.split_once('\n').unwrap_or((&request, ""));
     let answer = answers
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+        .unpoison()
         .get_mut(token)
         .and_then(|answer| answer_for(answer, prompt))
         .unwrap_or_default();

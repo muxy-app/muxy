@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
+use muxy_core::sync::Unpoison;
 pub use muxy_desktop_core::opener::linux::installed_browsers;
 use polybrowser::{Cookie, Engine, Error, FindOptions, Image, Profile, Result};
 
@@ -170,10 +171,7 @@ impl NativeBrowser {
         &self,
         job: impl FnOnce(&page::Runtime, &page::Page) + Send + 'static,
     ) -> Result<()> {
-        if let super::Thread::Failed(reason) = &*super::THREAD
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-        {
+        if let super::Thread::Failed(reason) = &*super::THREAD.lock().unpoison() {
             return Err(error(reason));
         }
         self.page.with(move |runtime, page| job(runtime, page));

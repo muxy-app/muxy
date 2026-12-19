@@ -3,9 +3,10 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use muxy_core::sync::{Unpoison, lock};
 use muxy_protocol::{
     ACTIVITY_HISTORY_LIMIT, ActivityEvent, ActivityKind, ActivitySnapshot, AgentActivity,
     AgentState, ProjectId, SessionId, Topic,
@@ -172,7 +173,7 @@ impl Activity {
         let (mut state, _) = self
             .wake
             .wait_timeout_while(state, interval, |state| !state.tabs.stale())
-            .unwrap_or_else(PoisonError::into_inner);
+            .unpoison();
         state.tabs.take_panes()
     }
 
@@ -315,10 +316,6 @@ impl Activity {
             .filter(|id| state.claimed.insert(*id))
             .collect()
     }
-}
-
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

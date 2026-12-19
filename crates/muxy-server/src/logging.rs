@@ -1,8 +1,10 @@
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use muxy_core::sync::Unpoison;
 
 struct FileLogger(Mutex<File>);
 
@@ -22,7 +24,7 @@ impl log::Log for FileLogger {
                 .to_string()
                 .replace('\r', "\\r")
                 .replace('\n', "\\n");
-            let mut file = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut file = self.0.lock().unpoison();
             if let Err(error) = writeln!(file, "{timestamp} {} {message}", record.level()) {
                 let _ = writeln!(io::stderr(), "muxy-server: logging failed: {error}");
             }
@@ -30,11 +32,7 @@ impl log::Log for FileLogger {
     }
 
     fn flush(&self) {
-        let _ = self
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .flush();
+        let _ = self.0.lock().unpoison().flush();
     }
 }
 

@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use muxy_core::process::{Group, Limits, Running};
+use muxy_core::sync::Unpoison;
 use muxy_core::tr;
 use muxy_core::worker::WorkerPool;
 
@@ -479,11 +480,7 @@ pub fn run_tool(
 
 #[cfg(not(test))]
 pub fn terminate_all() {
-    for group in RUNNING_GROUPS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-    {
+    for group in RUNNING_GROUPS.lock().unpoison().iter() {
         group.kill();
     }
 }
@@ -517,10 +514,7 @@ struct Registered(Group);
 
 impl Registered {
     fn new(group: Group) -> Self {
-        RUNNING_GROUPS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(group.clone());
+        RUNNING_GROUPS.lock().unpoison().push(group.clone());
         Self(group)
     }
 }
@@ -529,7 +523,7 @@ impl Drop for Registered {
     fn drop(&mut self) {
         RUNNING_GROUPS
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .retain(|group| *group != self.0);
     }
 }

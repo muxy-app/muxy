@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 use muxy_app_core::PaneId;
 use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{AttachedTerminal, Attachment, Client, ClientError, ClientEvent};
+pub(crate) use muxy_core::sync::lock;
 use muxy_protocol::{
     ActivitySnapshot, CatalogPage, ChannelId, ForegroundProcess, InputModes, MetadataEvent,
     MouseEvent, ProjectSession, SessionId, SessionMetadata, Size,
@@ -209,10 +210,6 @@ impl Shared {
             view.scroll.bottom();
         }
     }
-}
-
-pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub(super) fn reader(client: Client, shared: Arc<Mutex<Shared>>) -> Result<JoinHandle<()>> {

@@ -14,6 +14,7 @@ pub mod project_icon;
 pub mod release;
 pub mod sha256;
 pub mod shortcuts;
+pub mod sync;
 pub mod worker;
 
 pub mod quick_terminal;

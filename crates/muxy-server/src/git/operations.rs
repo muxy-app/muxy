@@ -1,9 +1,10 @@
 use super::{Result, error};
 use crate::locks::KeyedLocks;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{OperationId, ProjectId, ProjectMutation};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 #[derive(Debug, Default)]
 pub(crate) struct Operations {
@@ -40,7 +41,7 @@ impl Operations {
         projects: Vec<ProjectId>,
         removal: Option<PathBuf>,
     ) -> Result<Reservation<'_>> {
-        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut active = self.active.lock().unpoison();
         active.check_projects(projects.iter().copied())?;
         active.projects.extend(&projects);
         if let Some(path) = &removal {
@@ -61,17 +62,17 @@ impl Operations {
             | ProjectMutation::DeleteIfIdle(project)
             | ProjectMutation::PruneWorktree(project) => [Some(*project), None],
         };
-        let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = self.active.lock().unpoison();
         active.check_projects(projects.into_iter().flatten())
     }
 
     pub(crate) fn check_projects(&self, projects: &[ProjectId]) -> Result<()> {
-        let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = self.active.lock().unpoison();
         active.check_projects(projects.iter().copied())
     }
 
     pub(crate) fn check_session(&self, directory: &Path) -> Result<()> {
-        let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = self.active.lock().unpoison();
         if active
             .removals
             .iter()
@@ -85,11 +86,7 @@ impl Operations {
 
 impl Drop for Reservation<'_> {
     fn drop(&mut self) {
-        let mut active = self
-            .operations
-            .active
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut active = self.operations.active.lock().unpoison();
         for id in &self.projects {
             active.projects.remove(id);
         }
@@ -125,7 +122,7 @@ mod tests {
                 .collect::<Result<Vec<_>>>()
         })?;
         let other = operations.tokens.get(OperationId::new());
-        let guard = locks[0].lock().unwrap_or_else(PoisonError::into_inner);
+        let guard = locks[0].lock().unpoison();
         for lock in &locks {
             assert!(lock.try_lock().is_err());
         }

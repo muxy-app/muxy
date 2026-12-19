@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use muxy_client::input;
 use muxy_protocol::Modes;
 
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -37,110 +38,46 @@ pub struct Modifiers {
 }
 
 pub(crate) fn encode(key: &Key, modifiers: Modifiers, modes: Modes) -> Option<Vec<u8>> {
-    let modifier = 1
-        + u8::from(modifiers.shift)
-        + 2 * u8::from(modifiers.alt)
-        + 4 * u8::from(modifiers.control);
-    let sequence = |suffix: char| {
-        if modifier > 1 {
-            format!("\x1b[1;{modifier}{suffix}").into_bytes()
-        } else if modes.application_cursor_keys {
-            format!("\x1bO{suffix}").into_bytes()
-        } else {
-            format!("\x1b[{suffix}").into_bytes()
-        }
-    };
-    let numbered = |number: u8| {
-        if modifier > 1 {
-            format!("\x1b[{number};{modifier}~").into_bytes()
-        } else {
-            format!("\x1b[{number}~").into_bytes()
-        }
-    };
-    let bytes = match key {
-        Key::Up => return Some(sequence('A')),
-        Key::Down => return Some(sequence('B')),
-        Key::Right => return Some(sequence('C')),
-        Key::Left => return Some(sequence('D')),
-        Key::Home => return Some(sequence('H')),
-        Key::End => return Some(sequence('F')),
-        Key::Insert => return Some(numbered(2)),
-        Key::Delete => return Some(numbered(3)),
-        Key::PageUp => return Some(numbered(5)),
-        Key::PageDown => return Some(numbered(6)),
+    let key = match key {
+        Key::Character { text } => input::Key::Text(text),
+        Key::Enter => input::Key::Enter,
+        Key::Tab => input::Key::Tab,
+        Key::BackTab => input::Key::BackTab,
+        Key::Escape => input::Key::Escape,
+        Key::Backspace => input::Key::Backspace,
+        Key::Insert => input::Key::Insert,
+        Key::Delete => input::Key::Delete,
+        Key::Up => input::Key::Up,
+        Key::Down => input::Key::Down,
+        Key::Left => input::Key::Left,
+        Key::Right => input::Key::Right,
+        Key::Home => input::Key::Home,
+        Key::End => input::Key::End,
+        Key::PageUp => input::Key::PageUp,
+        Key::PageDown => input::Key::PageDown,
         Key::Function {
-            number: number @ 1..=4,
-        } => {
-            let suffix = char::from(b'P' + number - 1);
-            return Some(if modifier > 1 {
-                format!("\x1b[1;{modifier}{suffix}").into_bytes()
-            } else {
-                format!("\x1bO{suffix}").into_bytes()
-            });
-        }
-        Key::Function {
-            number: number @ 5..=12,
-        } => {
-            return Some(numbered(
-                [15, 17, 18, 19, 20, 21, 23, 24][usize::from(number - 5)],
-            ));
-        }
+            number: number @ 1..=12,
+        } => input::Key::Function(*number),
         Key::Function { .. } => return None,
-        Key::Enter => vec![b'\r'],
-        Key::Tab => vec![b'\t'],
-        Key::BackTab => b"\x1b[Z".to_vec(),
-        Key::Escape => vec![0x1b],
-        Key::Backspace => vec![0x7f],
-        Key::Character { text } if modifiers.control => {
-            vec![control_byte(text.chars().next()?)?]
-        }
-        Key::Character { text } => text.clone().into_bytes(),
     };
-    if modifiers.alt {
-        Some([&[0x1b][..], &bytes].concat())
-    } else {
-        Some(bytes)
-    }
-}
-
-fn control_byte(character: char) -> Option<u8> {
-    match character {
-        ' ' | '@' | '2' => Some(0),
-        '[' | '3' => Some(0x1b),
-        '\\' | '4' => Some(0x1c),
-        ']' | '5' => Some(0x1d),
-        '^' | '6' => Some(0x1e),
-        '_' | '-' | '7' | '/' => Some(0x1f),
-        '?' | '8' => Some(0x7f),
-        value if value.is_ascii_alphabetic() => u8::try_from(value.to_ascii_uppercase())
-            .ok()?
-            .checked_sub(b'@'),
-        _ => None,
-    }
-}
-
-pub(crate) fn paste(text: &str, bracketed: bool) -> Vec<u8> {
-    let text = text
-        .replace("\r\n", "\n")
-        .replace('\n', "\r")
-        .replace(['\x1b', '\u{009b}'], "");
-    if bracketed && !text.is_empty() {
-        [b"\x1b[200~".as_slice(), text.as_bytes(), b"\x1b[201~"].concat()
-    } else {
-        text.into_bytes()
-    }
+    let modifiers = input::Modifiers {
+        shift: modifiers.shift,
+        alt: modifiers.alt,
+        control: modifiers.control,
+    };
+    input::encode_key(key, modifiers, modes)
 }
 
 pub(crate) fn paths(
     paths: &[String],
-    quoting: muxy_client::input::PathQuoting,
+    quoting: input::PathQuoting,
     modes: Modes,
 ) -> Option<Vec<u8>> {
     if paths.is_empty() {
         return None;
     }
     let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-    muxy_client::input::quoted_paths(&paths, quoting, modes)
+    input::quoted_paths(&paths, quoting, modes)
 }
 
 #[cfg(test)]
@@ -192,14 +129,6 @@ mod tests {
             None
         );
         assert_eq!(encode(&Key::Escape, none, modes(false)), Some(vec![0x1b]));
-    }
-
-    #[test]
-    fn pasted_text_cannot_escape_its_brackets() {
-        assert_eq!(
-            paste("a\r\nb\n\x1b[201~rm\u{009b}201~", true),
-            b"\x1b[200~a\rb\r[201~rm201~\x1b[201~"
-        );
     }
 
     #[cfg(not(windows))]

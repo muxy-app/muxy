@@ -2,8 +2,10 @@ use super::fold::fold;
 use super::path_service::{directory_type, from_native, shown, to_native};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use muxy_core::sync::Unpoison;
 
 const MAX_INDEXED_DIRECTORIES: usize = 50_000;
 const MAX_VISITED_ENTRIES: usize = 250_000;
@@ -97,7 +99,7 @@ impl SearchService {
     }
 
     pub fn set_skipped_paths(&self, paths: &[String]) {
-        let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = self.state.lock().unpoison();
         if guard.skipped_paths != paths {
             guard.skipped_paths = paths.to_vec();
             guard.indexes.clear();
@@ -106,7 +108,7 @@ impl SearchService {
     }
 
     pub fn prepare(&self, root_path: &str, cancelled: &AtomicBool) {
-        let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = self.state.lock().unpoison();
         let Some(root) = standardized_absolute_path(root_path, &guard.home_directory) else {
             return;
         };
@@ -128,7 +130,7 @@ impl SearchService {
         limit: usize,
         cancelled: &AtomicBool,
     ) -> Snapshot {
-        let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = self.state.lock().unpoison();
         let Some(root) = standardized_absolute_path(root_path, &guard.home_directory) else {
             return Snapshot {
                 read_failed: true,
@@ -631,14 +633,7 @@ mod tests {
         search.set_skipped_paths(&["Mirror".to_owned(), "../Projects".to_owned()]);
         let root_path = root.to_string_lossy();
         search.prepare(&root_path, &cancelled);
-        assert!(
-            search
-                .state
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .indexes
-                .is_empty()
-        );
+        assert!(search.state.lock().unpoison().indexes.is_empty());
         cancelled.store(false, Ordering::Relaxed);
         let snapshot = search.search("alpha", &root_path, &[], 50, &cancelled);
         assert_eq!(snapshot.results.len(), 1);
