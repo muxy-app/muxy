@@ -170,6 +170,13 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn pane(&self, id: PaneId) -> Option<&Pane> {
+        self.projects
+            .values()
+            .flat_map(|project| &project.tabs)
+            .find_map(|tab| tab.panes.get(&id))
+    }
+
     pub(crate) fn pane_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
         self.projects
             .values_mut()

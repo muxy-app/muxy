@@ -109,7 +109,7 @@ you can give them a shortcut.
 | Area | Commands |
 | --- | --- |
 | Tabs | Reset tab title, toggle tab pin, close other tabs, close tabs to the left / right, new tab to the left / right, move tab to new window |
-| Panes | Focus next / previous pane, move pane to new tab, move pane to new window, detach terminal |
+| Panes | Split left / up, focus next / previous pane, move pane to new tab, move pane to new window, detach terminal, copy session ID |
 | Projects | Rename project, remove project, copy project path, reveal project in Finder, toggle project focus, toggle worktrees, switch workspace, new workspace, servers |
 | Terminal | Clear screen, select all, scroll to top, reset font size, select command output |
 | Browser | Open page in default browser |

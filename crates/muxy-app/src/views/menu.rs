@@ -33,6 +33,7 @@ pub(crate) enum Command {
     ExistingSessions(muxy_app_core::ProjectId),
     ProjectLayouts(muxy_app_core::ProjectId),
     DetachTerminal(muxy_app_core::PaneId),
+    CopySessionId(muxy_app_core::PaneId),
     MovePaneToTab(muxy_app_core::PaneId, muxy_app_core::ProjectId),
     MovePaneToWindow(muxy_app_core::PaneId),
     FloatPane(muxy_app_core::PaneId),
@@ -205,6 +206,7 @@ impl menu::Host<Command> for AppModel {
             }
             Command::ExistingSessions(project) => return self.open_session_picker(project, cx),
             Command::DetachTerminal(pane) => self.detach_terminal(pane, cx),
+            Command::CopySessionId(pane) => self.copy_session_id(pane, cx),
             Command::MovePaneToTab(pane, project) => {
                 self.move_pane_to_new_tab(pane, muxy_app_core::TabPlace::end(project), cx);
             }

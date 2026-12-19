@@ -118,10 +118,10 @@ use views::workspace::{
     FocusPaneRight, FocusPaneUp, HideApp, HideOthers, IncreaseFontSize, InstallCommandLineTool,
     Minimize, NewBrowserTab, NewHomeTab, NewTab, NewTabInProject, NewWorktree, NextProject,
     NextPrompt, NextTab, OpenSettings, PreviousProject, PreviousPrompt, PreviousTab, Quit,
-    SelectCommandOutput, SelectProject, SelectTab, ShowAll, SplitDown, SplitRight, SwitchWorktree,
-    ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
-    ToggleFloatingTerminals, ToggleFullScreen, ToggleSidebar, ToggleThemePicker, ToggleZoomPane,
-    Zoom, bind_keys,
+    SelectCommandOutput, SelectProject, SelectTab, ShowAll, SplitDown, SplitLeft, SplitRight,
+    SplitUp, SwitchWorktree, ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette,
+    ToggleComposer, ToggleFloatingTerminals, ToggleFullScreen, ToggleSidebar, ToggleThemePicker,
+    ToggleZoomPane, Zoom, bind_keys,
 };
 
 const OS: gpui::OperatingSystem = if cfg!(target_os = "macos") {
@@ -348,6 +348,8 @@ fn menus() -> Vec<Menu> {
         MenuItem::separator(),
         menu_item(SplitRight),
         menu_item(SplitDown),
+        menu_item(SplitLeft),
+        menu_item(SplitUp),
         menu_item(FocusPaneLeft),
         menu_item(FocusPaneRight),
         menu_item(FocusPaneUp),

@@ -1,6 +1,6 @@
 use gpui::{Context, Window};
 use muxy_app_core::settings::TerminalAction;
-use muxy_app_core::{Direction, ProjectId, ProjectStatus, TabCloseScope, TabId, TabSide};
+use muxy_app_core::{Direction, PaneId, ProjectId, ProjectStatus, TabCloseScope, TabId, TabSide};
 
 use super::preferences::Change;
 use super::tab_windows::Surface;
@@ -137,6 +137,12 @@ impl AppModel {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(
                 project.directory.to_string_lossy().into_owned(),
             ));
+        }
+    }
+
+    pub(crate) fn copy_session_id(&self, pane: PaneId, cx: &mut Context<Self>) {
+        if let Some((_, session)) = self.state.pane_session(pane) {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(session.get().to_string()));
         }
     }
 

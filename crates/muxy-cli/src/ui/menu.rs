@@ -1,4 +1,4 @@
-use muxy_app_core::PaneId;
+use muxy_app_core::{Direction, PaneId};
 use ratatui::{
     Frame,
     layout::{Position, Rect},
@@ -10,8 +10,8 @@ use super::{Target, Ui, theme};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Command {
-    SplitRight(PaneId),
-    SplitDown(PaneId),
+    Split(PaneId, Direction),
+    CopySessionId(PaneId),
     Zoom(PaneId),
     Copy,
     ScrollBack(PaneId),

@@ -336,6 +336,9 @@ impl AppModel {
                 .enabled(available),
             Item::action(tr!("Split Down"), Command::SplitPane(id, Direction::Down))
                 .enabled(available),
+            Item::action(tr!("Split Left"), Command::SplitPane(id, Direction::Left))
+                .enabled(available),
+            Item::action(tr!("Split Up"), Command::SplitPane(id, Direction::Up)).enabled(available),
             Item::action(
                 if tab.zoomed == Some(id) {
                     tr!("Restore Pane")
@@ -351,6 +354,8 @@ impl AppModel {
         items.extend(self.pane_move_items(id, project, tab));
         items.extend([
             self.proxy_menu_item(id).separated_if(true),
+            Item::action(tr!("Copy Session ID"), Command::CopySessionId(id))
+                .enabled(self.state.pane_session(id).is_some()),
             Item::action(tr!("Detach Terminal"), Command::DetachTerminal(id))
                 .enabled(self.can_detach_terminal(id)),
             Item::action(tr!("Close Pane"), Command::ClosePane(id))

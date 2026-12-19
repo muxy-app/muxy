@@ -1,5 +1,7 @@
 use gpui::SharedString;
-use muxy_app_core::{Color, Project, ProjectId, TabCloseScope, TabId, TabSide};
+use muxy_app_core::{
+    Color, PaneContent, PaneId, Project, ProjectId, TabCloseScope, TabId, TabSide,
+};
 
 use muxy_ui::tr;
 
@@ -39,6 +41,7 @@ pub(crate) fn move_to_project(
 pub(crate) fn items(
     project: &Project,
     id: TabId,
+    shown: Option<PaneId>,
     destinations: &[(ProjectId, SharedString)],
 ) -> Vec<Item> {
     let Some(tab) = project.tabs.iter().find(|tab| tab.id == id) else {
@@ -57,6 +60,18 @@ pub(crate) fn items(
     items.extend(move_to_project(destinations, |project| {
         Command::Tab(id, Action::MoveToProject(project))
     }));
+    items.extend(
+        tab.panes
+            .iter()
+            .find(|pane| {
+                Some(pane.id) == shown && matches!(pane.content, PaneContent::Terminal { .. })
+            })
+            .map(|pane| {
+                Item::action(tr!("Copy Session ID"), Command::CopySessionId(pane.id))
+                    .separated_if(true)
+                    .enabled(pane.session().is_some())
+            }),
+    );
     items.push(item(tr!("Rename Tab"), Action::Rename).separated_if(true));
     if tab.detached() {
         items.push(item(tr!("Close Tab"), Action::Close).separated_if(true));
