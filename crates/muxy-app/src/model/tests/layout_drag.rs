@@ -64,3 +64,28 @@ fn pane_bounds(
     cx.debug_bounds(format!("pane-{pane}").leak())
         .expect("pane bounds")
 }
+
+#[gpui::test]
+fn dismissing_an_error_toast_over_a_pane_handle_does_not_grab_the_pane(cx: &mut TestAppContext) {
+    let (mut state, _, [_, b, _, _]) = state();
+    state
+        .set_pane_title(b, "a pane title long enough to reach under the toast")
+        .expect("title");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| model.fail("Could not open link".into(), cx));
+    redraw(cx);
+    let close = cx
+        .debug_bounds("dismiss-workspace-toast")
+        .expect("close button");
+    let handle = cx
+        .debug_bounds(format!("pane-handle-{b}").leak())
+        .expect("handle");
+    assert!(handle.contains(&close.center()));
+    press(cx, close.center(), false);
+    release(cx, close.center());
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.visible_banner(), None);
+        assert!(!model.layout_drag_pending());
+    });
+}

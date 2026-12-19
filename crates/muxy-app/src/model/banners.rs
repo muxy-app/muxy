@@ -109,35 +109,34 @@ impl AppModel {
         });
         self.notice_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(NOTICE_DURATION).await;
-            let started_hiding = this.update(cx, |model, cx| {
-                if model.notice_serial != serial {
-                    return false;
-                }
-                model.notice = None;
-                model.notice_body = None;
-                if let Some(toast) = &mut model.notice_toast {
-                    toast.closing = true;
-                    toast.motion.hide();
-                }
-                cx.notify();
-                true
-            });
-            if !matches!(started_hiding, Ok(true)) {
-                return;
-            }
-            cx.background_executor().timer(TOAST_TRANSITION).await;
             let _ = this.update(cx, |model, cx| {
-                if model
-                    .notice_toast
-                    .as_ref()
-                    .is_some_and(|toast| toast.closing && toast.serial == serial)
-                {
-                    model.notice_toast = None;
-                    model.notice_task = None;
+                if model.notice_serial == serial {
+                    model.dismiss_notice(cx);
                 }
-                cx.notify();
             });
         }));
+    }
+
+    pub(crate) fn dismiss_notice(&mut self, cx: &mut gpui::Context<Self>) {
+        let Some(toast) = self.notice_toast.as_mut().filter(|toast| !toast.closing) else {
+            return;
+        };
+        let serial = toast.serial;
+        toast.closing = true;
+        toast.motion.hide();
+        self.notice = None;
+        self.notice_body = None;
+        self.notice_task = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
+            if model
+                .notice_toast
+                .as_ref()
+                .is_some_and(|toast| toast.closing && toast.serial == serial)
+            {
+                model.notice_toast = None;
+            }
+            cx.notify();
+        }));
+        cx.notify();
     }
 
     pub(crate) fn visible_banner(&self) -> Option<(BannerKind, &str)> {
@@ -173,6 +172,13 @@ impl AppModel {
     }
 
     pub(crate) fn dismiss_problem(&mut self, cx: &mut gpui::Context<Self>) {
+        if self
+            .problem_toast
+            .as_ref()
+            .is_some_and(|toast| toast.closing)
+        {
+            return;
+        }
         let Some((kind, _)) = self.visible_banner() else {
             return;
         };

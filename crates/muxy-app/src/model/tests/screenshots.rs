@@ -435,6 +435,15 @@ fn render_screens() {
         });
         screens.capture("toast");
         screens.update(|model, _, _| model.notice = None);
+        screens.update(|model, _, cx| {
+            model.fail_detail(
+                "Could not push to origin".into(),
+                "remote: Permission to muxy/website.git denied.\nfatal: unable to access the repository: The requested URL returned error: 403",
+                cx,
+            );
+        });
+        screens.capture("error-toast");
+        screens.update(|model, _, cx| model.dismiss_problem(cx));
         screens.settings();
         screens.update(|model, _, cx| model.open_onboarding(cx));
         screens.draw();
