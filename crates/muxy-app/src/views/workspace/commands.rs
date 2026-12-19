@@ -34,7 +34,7 @@ use super::{
 use crate::model::AppModel;
 use crate::model::browsers::BrowserAction;
 use crate::views::command_palette::{Handler, chord_label};
-use crate::views::menu::application_handles;
+use crate::views::menu::resolved_chord;
 
 mod available;
 #[cfg(test)]
@@ -210,24 +210,8 @@ impl CommandDef {
             .active_pane()
             .and_then(|pane| model.terminal(&pane))
             .map(|pane| &pane.view.read(cx).terminal.keybindings);
-        let chord = self
-            .shortcut
-            .and_then(|id| model.settings.keymap.chord(id))
-            .filter(|chord| {
-                bindings.is_none_or(|bindings| {
-                    bindings
-                        .bindings
-                        .get(chord)
-                        .is_none_or(|bound| action.as_ref() == Some(bound))
-                })
-            });
-        chord
-            .or_else(|| {
-                let bindings = bindings?;
-                bindings.chords_for_action(action.as_ref()?).find(|chord| {
-                    bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
-                })
-            })
+        let chord = self.shortcut.and_then(|id| model.settings.keymap.chord(id));
+        resolved_chord(chord, action.as_ref(), bindings, cx)
             .map(|chord| chord_label(chord.as_str()))
     }
 

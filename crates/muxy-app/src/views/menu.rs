@@ -13,7 +13,7 @@ pub(crate) use menu::{
     CloseSubmenu, ConfirmHighlighted, DismissMenu, HighlightNext, HighlightPrevious, MenuIcon,
     OpenSubmenu, register_shortcuts,
 };
-pub(crate) use shortcuts::application_handles;
+pub(crate) use shortcuts::resolved_chord;
 pub(crate) type Item = menu::Item<Command>;
 
 #[derive(Clone, Copy, Debug)]

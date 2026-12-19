@@ -26,7 +26,7 @@ impl AppState {
     }
 
     pub fn is_listed(&self, project: &Project) -> bool {
-        let root = project.parent_id.unwrap_or(project.id);
+        let root = project.root_id();
         self.active_workspace()
             .is_none_or(|workspace| workspace.projects.contains(&root))
     }
@@ -89,9 +89,7 @@ impl AppState {
     }
 
     pub fn join_active_workspace(&mut self, project: ProjectId) {
-        let root = self
-            .project(project)
-            .map_or(project, |project| project.parent_id.unwrap_or(project.id));
+        let root = self.project(project).map_or(project, Project::root_id);
         if let Some(id) = self.window.workspace {
             let _ = self.set_workspace_member(id, root, true);
         }
@@ -104,7 +102,7 @@ impl AppState {
         if self.is_listed(current) {
             return;
         }
-        let root = current.parent_id.unwrap_or(current.id);
+        let root = current.root_id();
         self.window.workspace = self
             .workspaces
             .iter()

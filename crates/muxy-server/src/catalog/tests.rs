@@ -328,7 +328,7 @@ fn open(json: &serde_json::Value) -> std::io::Result<State> {
     std::fs::write(directory.join("catalog.json"), serde_json::to_vec(json)?)?;
     let catalog = Catalog::open(
         &directory,
-        &Archive::memory(0),
+        &Archive::memory(),
         LegacyImport::default(),
         std::sync::Arc::default(),
     );
@@ -786,7 +786,7 @@ fn an_unreadable_catalog_is_moved_aside_and_startup_continues() -> std::io::Resu
         };
         let catalog = Catalog::open(
             &directory,
-            &Archive::memory(0),
+            &Archive::memory(),
             legacy,
             std::sync::Arc::default(),
         )?;
@@ -810,7 +810,7 @@ fn a_catalog_that_cannot_be_read_at_all_stops_startup_and_stays_in_place() -> st
     std::fs::create_dir_all(&path)?;
     let opened = Catalog::open(
         &directory,
-        &Archive::memory(0),
+        &Archive::memory(),
         LegacyImport::default(),
         std::sync::Arc::default(),
     );

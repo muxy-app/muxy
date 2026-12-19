@@ -767,7 +767,7 @@ impl AppModel {
         if self.appearance.sidebar_focus
             && let Some(active) = self.state.current_project()
         {
-            let focused = active.parent_id.unwrap_or(active.id);
+            let focused = active.root_id();
             let projects = self
                 .listed_parents_on(active.server_id)
                 .into_iter()
@@ -1037,7 +1037,7 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 
 fn current_parent(model: &AppModel) -> Option<ProjectId> {
     let project = model.state.current_project()?;
-    Some(project.parent_id.unwrap_or(project.id))
+    Some(project.root_id())
 }
 
 fn filter_items(model: &AppModel) -> Vec<Item> {

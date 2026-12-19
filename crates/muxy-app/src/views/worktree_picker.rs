@@ -27,9 +27,7 @@ pub(crate) struct WorktreePicker {
 impl AppModel {
     pub(crate) fn worktree_switcher_project(&self) -> Option<ProjectId> {
         let current = self.state.current_project()?;
-        let project = self
-            .state
-            .project(current.parent_id.unwrap_or(current.id))?;
+        let project = self.state.project(current.root_id())?;
         (project.status() == ProjectStatus::Available && self.worktrees_visible(project.id))
             .then_some(project.id)
     }

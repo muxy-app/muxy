@@ -76,7 +76,7 @@ impl Registry {
             files: crate::files::Files::default(),
             uploads: crate::uploads::Uploads::system(),
             notifier,
-            archive: Archive::memory(settings.history_budget_bytes),
+            archive: Archive::memory(),
             resumes: crate::resume::Store::default(),
             settings: Mutex::new(settings),
             settings_write: Mutex::new(()),
@@ -256,12 +256,6 @@ impl Registry {
             self.catalog.finish_deletions()?;
         }
         Ok(())
-    }
-
-    #[must_use]
-    pub fn with_uploads(mut self, directory: PathBuf) -> Self {
-        self.uploads = crate::uploads::Uploads::in_directory(directory);
-        self
     }
 
     pub fn upload(

@@ -34,7 +34,6 @@ pub enum SessionCommand {
     },
     Mouse(MouseEvent),
     CellSize(muxy_protocol::CellSize),
-    Resize(Size),
     SetColors(TerminalColors),
     ResizeAttachment {
         id: AttachmentId,

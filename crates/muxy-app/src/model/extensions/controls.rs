@@ -1,8 +1,8 @@
 use gpui::Context;
 use muxy_app_core::settings::ProjectOrder;
 use muxy_app_core::{
-    Direction, FloatScope, PaneContent, PaneId, ProjectId, ProjectStatus, TabCloseScope, TabId,
-    TabPlace, TabSide,
+    Direction, FloatScope, PaneContent, PaneId, Project, ProjectId, ProjectStatus, TabCloseScope,
+    TabId, TabPlace, TabSide,
 };
 use serde_json::{Value, json};
 
@@ -370,7 +370,7 @@ impl AppModel {
                     None => None,
                     Some(identifier) => Some(
                         self.find_project(identifier)
-                            .map(super::events::root_of)
+                            .map(Project::root_id)
                             .ok_or_else(|| format!("project not found {identifier}"))?,
                     ),
                 };

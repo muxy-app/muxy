@@ -93,9 +93,7 @@ impl AppModel {
 
     pub(crate) fn new_worktree_target(&self) -> Option<ProjectId> {
         let current = self.state.current_project()?;
-        let project = self
-            .state
-            .project(current.parent_id.unwrap_or(current.id))?;
+        let project = self.state.project(current.root_id())?;
         (project.status() == ProjectStatus::Available
             && self.worktrees_visible(project.id)
             && !self.not_a_repository(project.id))

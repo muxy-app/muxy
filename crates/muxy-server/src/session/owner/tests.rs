@@ -86,7 +86,7 @@ impl Fixture {
             tick_deferred: false,
             synchronized_since: None,
             output_state: OutputState::Open,
-            archive: Archive::memory(1024 * 1024),
+            archive: Archive::memory(),
             resume: crate::resume::Tracker::new(
                 SessionId::from(std::num::NonZeroU64::MIN),
                 crate::resume::Store::default(),

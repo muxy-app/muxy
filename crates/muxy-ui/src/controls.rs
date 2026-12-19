@@ -1,14 +1,12 @@
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
-use crate::picker::Picker;
 use crate::text_input::TextInput;
 use crate::theme::{Metrics, Theme};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, Anchor, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
-    Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, anchored, canvas,
-    deferred, div, point, px,
+    Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, px,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -282,58 +280,6 @@ pub fn button(
                     .child(SharedString::from(button.label.to_owned())),
             )
         })
-}
-
-pub fn picker(
-    style: Style,
-    id: &str,
-    name: &str,
-    choices: &[Choice],
-    selected: &str,
-    popover: Option<Entity<Picker>>,
-    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let metrics = style.metrics;
-    let label = choices
-        .iter()
-        .find(|choice| choice.value == selected)
-        .map_or_default(|choice| choice.label.clone());
-    let field = picker_trigger(
-        style,
-        id,
-        name,
-        &label,
-        Some(CONTROL_WIDTH),
-        popover.is_some(),
-        on_toggle,
-    );
-
-    let Some(popover) = popover else {
-        return v_flex()
-            .relative()
-            .flex_none()
-            .child(field)
-            .into_any_element();
-    };
-
-    v_flex()
-        .relative()
-        .flex_none()
-        .child(field)
-        .child(
-            deferred(
-                anchored()
-                    .anchor(Anchor::TopLeft)
-                    .offset(point(
-                        px(0.0),
-                        metrics.control_medium() + metrics.spacing1(),
-                    ))
-                    .snap_to_window_with_margin(px(8.0))
-                    .child(popover),
-            )
-            .with_priority(1),
-        )
-        .into_any_element()
 }
 
 pub fn picker_trigger(

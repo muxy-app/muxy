@@ -388,13 +388,8 @@ impl State {
 
     pub(crate) fn resize(&mut self, direction: Direction) -> Result {
         let tab = self.tab_mut().ok_or("No pane to resize")?;
-        let Some((path, ratio)) = resize_path(&tab.layout, tab.focus, direction, &mut Vec::new())
-        else {
-            return Ok(());
-        };
-        tab.layout
-            .set_ratio(&path, ratio)
-            .map_err(|error| error.to_string())
+        tab.layout.resize(tab.focus, direction, 0.05);
+        Ok(())
     }
 
     pub(crate) fn set_ratio(&mut self, first: PaneId, second: PaneId, ratio: f32) -> Result {
@@ -484,44 +479,6 @@ impl Tab {
         }
         Some(pane)
     }
-}
-
-fn resize_path(
-    layout: &Layout,
-    pane: PaneId,
-    direction: Direction,
-    path: &mut Vec<Branch>,
-) -> Option<(Vec<Branch>, f32)> {
-    let Layout::Split {
-        axis,
-        ratio,
-        first,
-        second,
-    } = layout
-    else {
-        return None;
-    };
-    let (branch, child) = if first.contains(pane) {
-        (Branch::First, first)
-    } else {
-        (Branch::Second, second)
-    };
-    path.push(branch);
-    let nested = resize_path(child, pane, direction, path);
-    path.pop();
-    nested.or_else(|| {
-        (*axis == direction.axis()).then(|| {
-            (
-                path.clone(),
-                ratio
-                    + if matches!(direction, Direction::Left | Direction::Up) {
-                        -0.05
-                    } else {
-                        0.05
-                    },
-            )
-        })
-    })
 }
 
 fn split_between(

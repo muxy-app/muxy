@@ -131,7 +131,7 @@ pub(crate) struct SearchCache {
 }
 
 impl Archive {
-    pub(crate) fn memory(_budget: u64) -> Self {
+    pub(crate) fn memory() -> Self {
         Self(Arc::new(Backend::Memory {
             records: Mutex::default(),
             revision: AtomicU64::new(0),
