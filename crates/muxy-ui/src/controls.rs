@@ -1,10 +1,10 @@
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
-use crate::theme::{Metrics, Theme};
+use crate::theme::{Metrics, Theme, contrast_ratio};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
     Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, px,
 };
@@ -37,22 +37,28 @@ impl Choice {
     }
 }
 
+const FOCUS_CONTRAST: f32 = 3.0;
+
+fn legible(preferred: Hsla, fallback: Hsla, fill: Hsla) -> Hsla {
+    let contrast = contrast_ratio(preferred, fill);
+    if contrast >= FOCUS_CONTRAST || contrast >= contrast_ratio(fallback, fill) {
+        preferred
+    } else {
+        fallback
+    }
+}
+
 fn choice_focus(
     theme: &Theme,
     selected: bool,
 ) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement {
     move |focus| {
-        focus
-            .bg(if selected {
-                theme.accent
-            } else {
-                theme.raised()
-            })
-            .border_color(if selected {
-                theme.accent_foreground
-            } else {
-                theme.accent
-            })
+        let (fill, border) = if selected {
+            (theme.accent, theme.accent_foreground)
+        } else {
+            (theme.raised(), theme.accent)
+        };
+        focus.bg(fill).border_color(legible(border, theme.fg, fill))
     }
 }
 
@@ -233,7 +239,7 @@ pub fn button(
             theme.accent,
             theme.accent,
             theme.accent_foreground,
-            theme.accent_foreground,
+            legible(theme.accent_foreground, theme.fg, theme.accent),
         ),
         ButtonKind::Secondary => (theme.surface, theme.border, theme.fg, theme.accent),
         ButtonKind::Danger => (theme.surface, theme.border, theme.danger, theme.danger),
