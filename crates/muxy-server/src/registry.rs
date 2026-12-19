@@ -486,7 +486,7 @@ impl Registry {
             project,
             directory: directory_bytes,
         };
-        if let Err(error) = self.catalog.reserve(operation, &info) {
+        if let Err(error) = self.catalog.check_reservation(operation, &info) {
             self.fail_start(operation, &info, &error)?;
             return Err(error);
         }
@@ -496,24 +496,26 @@ impl Registry {
         let token = (cfg!(unix) && settings.resume_programs)
             .then(crate::resume::token)
             .flatten();
-        let handle = spawn_shell(
-            &settings,
-            self.shell_integration.as_ref(),
-            directory,
-            size.into(),
-            (self.catalog.identity(), id),
-            &launch.environment,
-            &crate::spawn::Resume {
-                token: token.as_deref(),
-                record: record.as_ref(),
-            },
-        )
-        .inspect_err(|_| {
-            if let (Some(from), Some(record)) = (resume_from, &record) {
-                self.resumes.save(from, Some(record));
-            }
-        })
-        .and_then(|shell| {
+        let started = self.reserve_while_spawning(operation, &info, || {
+            spawn_shell(
+                &settings,
+                self.shell_integration.as_ref(),
+                directory,
+                size.into(),
+                (self.catalog.identity(), id),
+                &launch.environment,
+                &crate::spawn::Resume {
+                    token: token.as_deref(),
+                    record: record.as_ref(),
+                },
+            )
+        });
+        if started.is_err()
+            && let (Some(from), Some(record)) = (resume_from, &record)
+        {
+            self.resumes.save(from, Some(record));
+        }
+        let handle = started.and_then(|shell| {
             let resume =
                 crate::resume::Tracker::new(id, self.resumes.clone(), token, shell.pty.child_pid());
             session::start(
@@ -559,6 +561,39 @@ impl Registry {
         log::info!("session created: {}", id.get());
         self.attach_creator(id, requester);
         Ok(info)
+    }
+
+    fn reserve_while_spawning(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        spawn: impl FnOnce() -> Result<crate::spawn::Shell, ServerError>,
+    ) -> Result<crate::spawn::Shell, ServerError> {
+        let (reserved, spawned) = std::thread::scope(|scope| {
+            let reservation = std::thread::Builder::new()
+                .name("session-reserve".to_owned())
+                .spawn_scoped(scope, || self.catalog.reserve(operation, info));
+            let spawned = spawn();
+            let reserved = match reservation {
+                Ok(reservation) => reservation.join().unwrap_or_else(|_| {
+                    Err(ServerError::new(
+                        ErrorCode::PersistenceFailed,
+                        "could not save the new session",
+                    ))
+                }),
+                Err(_) => self.catalog.reserve(operation, info),
+            };
+            (reserved, spawned)
+        });
+        match (reserved, spawned) {
+            (Ok(()), spawned) => spawned,
+            (Err(error), spawned) => {
+                if let Ok(shell) = spawned {
+                    shell.end();
+                }
+                Err(error)
+            }
+        }
     }
 
     fn fail_start(

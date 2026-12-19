@@ -58,6 +58,15 @@ impl Console {
         Ok(())
     }
 
+    pub(super) fn drain_until_exit(&self, child: &dyn Child) {
+        if let Ok(mut reader) = self.try_clone_reader() {
+            let _ = thread::Builder::new()
+                .name("pty-drain".to_owned())
+                .spawn(move || io::copy(&mut reader, &mut io::sink()));
+        }
+        let _ = self.close_on_exit(child);
+    }
+
     fn lock(&self) -> MutexGuard<'_, Option<Box<dyn MasterPty + Send>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

@@ -411,6 +411,11 @@ fn tab_cell(
             .is_some_and(|pane| pane.view.read(cx).bell_flashing)
     });
     let title = model.webview_title(tab, cx).to_owned();
+    let spoken = if title.is_empty() {
+        tr!("Terminal").to_string()
+    } else {
+        title.clone()
+    };
     let color = tab
         .color
         .as_ref()
@@ -428,7 +433,7 @@ fn tab_cell(
     h_flex()
         .id(group.clone())
         .role(Role::Tab)
-        .aria_label(title.clone())
+        .aria_label(spoken.clone())
         .aria_selected(active)
         .when_some(
             tab_description(tab.pinned, status, bell),
@@ -501,14 +506,14 @@ fn tab_cell(
         )
         .child(client_button(
             format!("tab-actions-{id}"),
-            tr!("Actions for %@", &title),
+            tr!("Actions for %@", &spoken),
             cx,
             move |model, position, window, cx| model.open_tab_menu(id, position, window, cx),
         ))
         .when(!tab.pinned, |cell| {
             cell.child(client_button(
                 format!("close-tab-{id}"),
-                tr!("Close %@", &title),
+                tr!("Close %@", &spoken),
                 cx,
                 move |model, _, window, cx| {
                     model.close_tab(id, cx);

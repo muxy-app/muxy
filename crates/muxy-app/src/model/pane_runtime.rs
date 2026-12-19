@@ -1,5 +1,6 @@
 use muxy_app_core::{PaneId, ServerId};
 use muxy_client::RunGrid;
+use muxy_protocol::SessionMetadata;
 
 use super::AppModel;
 use crate::views::terminal::scroll::{Scroll, output_changed};
@@ -12,6 +13,7 @@ pub(crate) struct PaneRuntime {
     zoom: Option<f32>,
     snapshot: Option<RunGrid>,
     scroll: Option<Scroll>,
+    metadata: Option<SessionMetadata>,
 }
 
 impl PaneRuntime {
@@ -22,6 +24,7 @@ impl PaneRuntime {
             && self.zoom.is_none()
             && self.snapshot.is_none()
             && self.scroll.is_none()
+            && self.metadata.is_none()
     }
 }
 
@@ -89,6 +92,14 @@ impl AppModel {
                 runtime.scroll = Some(scroll);
             }
         });
+    }
+
+    pub(super) fn keep_hidden_metadata(&mut self, pane: PaneId, metadata: SessionMetadata) {
+        self.edit_pane_runtime(pane, |runtime| runtime.metadata = Some(metadata));
+    }
+
+    pub(super) fn take_hidden_metadata(&mut self, pane: PaneId) -> Option<SessionMetadata> {
+        self.edit_pane_runtime(pane, |runtime| runtime.metadata.take())
     }
 
     pub(super) fn hidden_screen(&self, pane: PaneId) -> Option<&RunGrid> {

@@ -534,7 +534,9 @@ fn import_layout(
             let id = PaneId::new();
             panes.push(Pane {
                 id,
-                title: tab["paneTitle"].as_str().unwrap_or("Terminal").into(),
+                title: crate::title::sanitize_or_default(
+                    tab["paneTitle"].as_str().unwrap_or_default(),
+                ),
                 content: PaneContent::Terminal { session: None },
                 proxy: false,
             });

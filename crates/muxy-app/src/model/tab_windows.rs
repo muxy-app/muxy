@@ -441,6 +441,7 @@ impl AppModel {
             .state
             .tab_window(id)
             .and_then(|(_, _, window)| window.bounds);
+        self.window_resized(Some(id), saved, bounds);
         if saved == Some(bounds) || self.state.set_tab_window_bounds(id, Some(bounds)).is_err() {
             return;
         }

@@ -50,11 +50,23 @@ pub fn load(path: impl AsRef<Path>) -> Result<AppState, AppError> {
 
 pub fn save(path: impl AsRef<Path>, state: &AppState) -> Result<(), AppError> {
     let path = path.as_ref();
+    let bytes = encode(path, state)?;
+    if fs::read(path).is_ok_and(|saved| saved == bytes) {
+        return Ok(());
+    }
+    write(path, &bytes)
+}
+
+fn encode(path: &Path, state: &AppState) -> Result<Vec<u8>, AppError> {
     let mut bytes = serde_json::to_vec_pretty(state).map_err(|source| AppError::Json {
         path: path.into(),
         source,
     })?;
     bytes.push(b'\n');
+    Ok(bytes)
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = PathBuf::from(temporary);
@@ -64,7 +76,7 @@ pub fn save(path: impl AsRef<Path>, state: &AppState) -> Result<(), AppError> {
     })?;
     let result = file
         .set_len(0)
-        .and_then(|()| file.write_all(&bytes))
+        .and_then(|()| file.write_all(bytes))
         .and_then(|()| file.sync_all())
         .and_then(|()| replace_file(&temporary, path))
         .and_then(|()| sync_directory(path.parent().unwrap_or_else(|| Path::new("."))));

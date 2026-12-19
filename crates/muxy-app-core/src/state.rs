@@ -891,7 +891,7 @@ impl AppState {
         let tab = self.pane_tab_mut(pane)?;
         let new = Pane {
             id: PaneId::new(),
-            title: "Terminal".into(),
+            title: String::new(),
             content: PaneContent::Terminal { session: None },
             proxy: false,
         };
