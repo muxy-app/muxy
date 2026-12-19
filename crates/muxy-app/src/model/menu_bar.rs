@@ -29,7 +29,9 @@ impl AppModel {
                 server_status: format!("{} · {}", tr!("Local Server"), translate(status.label())),
                 app_version: tr!("App %@", env!("CARGO_PKG_VERSION")).to_string(),
                 server_version: self
-                    .server_version(local)
+                    .ready(local)
+                    .then(|| self.server_version(local))
+                    .flatten()
                     .map(|version| tr!("Server %@", version).to_string()),
                 connect: tr!("Connect").to_string(),
                 restart: tr!("Restart Server").to_string(),
@@ -120,7 +122,11 @@ impl AppModel {
             self.window,
             async |parent, cx| crate::views::confirm::prompt_hide_menu_bar(parent, cx).await,
             |model, response, cx| match response {
-                Ok(true) => model.change_preference(Change::MenuBar(false), cx),
+                Ok(true) => {
+                    if let Err(error) = model.try_change_preference(Change::MenuBar(false), cx) {
+                        model.fail(error, cx);
+                    }
+                }
                 Ok(false) => {}
                 Err(error) => model.fail(error, cx),
             },

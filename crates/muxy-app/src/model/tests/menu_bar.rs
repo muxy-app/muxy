@@ -76,6 +76,16 @@ fn menu_bar_restarts_local_server_without_confirmation(cx: &mut TestAppContext) 
     let (menu_bar, actions, simulated) = SimulatedMenuBar::start();
     view.update(cx, |model, cx| {
         connect_local(model, cx);
+        let local = ServerId::local();
+        let generation = model.generation(local);
+        model.receive(
+            (
+                local,
+                generation,
+                Update::ServerInfo(muxy_protocol::ServerInfo::current(), Vec::new()),
+            ),
+            cx,
+        );
         model.install_menu_bar(menu_bar, actions, cx);
     });
     drain_work(&work);
@@ -101,6 +111,16 @@ fn menu_bar_stops_and_reconnects_local_server_without_confirmation(cx: &mut Test
     let (menu_bar, actions, simulated) = SimulatedMenuBar::start();
     view.update(cx, |model, cx| {
         connect_local(model, cx);
+        let local = ServerId::local();
+        let generation = model.generation(local);
+        model.receive(
+            (
+                local,
+                generation,
+                Update::ServerInfo(muxy_protocol::ServerInfo::current(), Vec::new()),
+            ),
+            cx,
+        );
         model.install_menu_bar(menu_bar, actions, cx);
     });
     drain_work(&work);
@@ -132,7 +152,9 @@ fn menu_bar_stops_and_reconnects_local_server_without_confirmation(cx: &mut Test
         );
     });
     cx.run_until_parked();
-    assert!(simulated.state().expect("disconnected state").show_connect);
+    let disconnected = simulated.state().expect("disconnected state");
+    assert!(disconnected.show_connect);
+    assert!(disconnected.labels.server_version.is_none());
 
     simulated.trigger(Action::ConnectServer);
     cx.run_until_parked();
@@ -150,6 +172,16 @@ fn menu_bar_opens_settings(cx: &mut TestAppContext) {
     let (menu_bar, actions, simulated) = SimulatedMenuBar::start();
     view.update(cx, |model, cx| {
         connect_local(model, cx);
+        let local = ServerId::local();
+        let generation = model.generation(local);
+        model.receive(
+            (
+                local,
+                generation,
+                Update::ServerInfo(muxy_protocol::ServerInfo::current(), Vec::new()),
+            ),
+            cx,
+        );
         model.install_menu_bar(menu_bar, actions, cx);
     });
 
@@ -166,6 +198,16 @@ fn menu_bar_hide_confirms_and_persists_visibility(cx: &mut TestAppContext) {
     let (menu_bar, actions, simulated) = SimulatedMenuBar::start();
     view.update(cx, |model, cx| {
         connect_local(model, cx);
+        let local = ServerId::local();
+        let generation = model.generation(local);
+        model.receive(
+            (
+                local,
+                generation,
+                Update::ServerInfo(muxy_protocol::ServerInfo::current(), Vec::new()),
+            ),
+            cx,
+        );
         model.install_menu_bar(menu_bar, actions, cx);
     });
 
@@ -199,6 +241,16 @@ fn menu_bar_quits_preserving_sessions(cx: &mut TestAppContext) {
     let (menu_bar, actions, simulated) = SimulatedMenuBar::start();
     view.update(cx, |model, cx| {
         connect_local(model, cx);
+        let local = ServerId::local();
+        let generation = model.generation(local);
+        model.receive(
+            (
+                local,
+                generation,
+                Update::ServerInfo(muxy_protocol::ServerInfo::current(), Vec::new()),
+            ),
+            cx,
+        );
         model.install_menu_bar(menu_bar, actions, cx);
     });
     drain_work(&work);
@@ -225,6 +277,16 @@ fn menu_bar_ends_all_sessions_and_quits(cx: &mut TestAppContext) {
     let (menu_bar, actions, simulated) = SimulatedMenuBar::start();
     view.update(cx, |model, cx| {
         connect_local(model, cx);
+        let local = ServerId::local();
+        let generation = model.generation(local);
+        model.receive(
+            (
+                local,
+                generation,
+                Update::ServerInfo(muxy_protocol::ServerInfo::current(), Vec::new()),
+            ),
+            cx,
+        );
         model.install_menu_bar(menu_bar, actions, cx);
     });
     drain_work(&work);
