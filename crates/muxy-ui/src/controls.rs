@@ -48,7 +48,11 @@ fn choice_focus(
             } else {
                 theme.raised()
             })
-            .border_color(if selected { theme.fg } else { theme.accent })
+            .border_color(if selected {
+                theme.accent_foreground
+            } else {
+                theme.accent
+            })
     }
 }
 
@@ -229,7 +233,7 @@ pub fn button(
             theme.accent,
             theme.accent,
             theme.accent_foreground,
-            theme.fg,
+            theme.accent_foreground,
         ),
         ButtonKind::Secondary => (theme.surface, theme.border, theme.fg, theme.accent),
         ButtonKind::Danger => (theme.surface, theme.border, theme.danger, theme.danger),
