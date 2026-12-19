@@ -10,6 +10,7 @@ use super::{Session, normalize_title, normalized, valid_id};
 
 const PREFIX_BYTES: u64 = 1024 * 1024;
 const TAIL_BYTES: u64 = 64 * 1024;
+const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 pub(super) fn read_limit(length: u64) -> u64 {
     length.min(PREFIX_BYTES + TAIL_BYTES)
@@ -75,8 +76,8 @@ pub(super) fn read(
             line.clear();
         }
     }
-    if provider == AgentProvider::Cursor {
-        cursor_identity(path, &mut metadata);
+    if matches!(provider, AgentProvider::Cursor | AgentProvider::Grok) {
+        sidecar_identity(path, &mut metadata);
         if metadata.reject {
             return Ok(None);
         }
@@ -200,7 +201,31 @@ impl Metadata {
                     self.title = text(&value["title"]);
                 }
             }
+            AgentProvider::Grok
+                if value.get("schemaVersion").is_some() || value.get("sessionId").is_some() =>
+            {
+                self.grok(value);
+            }
             _ => {}
+        }
+    }
+
+    fn grok(&mut self, value: &Value) {
+        let empty = value["latestRootBlobIdHex"].as_str() == Some(EMPTY_SHA256);
+        self.reject |= !value["createdAtMs"].is_number() || value["isArchived"] == true || empty;
+        self.child |= value["isSubagent"] == true || value["origin"].as_str() == Some("subagent");
+        if self.id.is_none() {
+            self.id = value["sessionId"].as_str().map(str::to_owned);
+        }
+        if self.directory.is_none() {
+            self.directory = value["workspacePaths"]
+                .as_array()
+                .and_then(|paths| paths.iter().find_map(Value::as_str))
+                .or_else(|| value["cwd"].as_str())
+                .map(PathBuf::from);
+        }
+        if self.title.is_none() {
+            self.title = text(&value["title"]);
         }
     }
 }
@@ -214,7 +239,7 @@ fn json_record(line: &[u8]) -> Option<Value> {
     serde_json::from_slice(line).ok()
 }
 
-fn cursor_identity(path: &Path, metadata: &mut Metadata) {
+fn sidecar_identity(path: &Path, metadata: &mut Metadata) {
     if metadata.id.is_none() {
         metadata.id = path
             .parent()

@@ -35,6 +35,26 @@ fn cursor_side_files(home: &Path, project: &Path) -> Result {
     Ok(())
 }
 
+fn grok_side_files(home: &Path, project: &Path) -> Result {
+    let blob = "b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01";
+    let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    for (id, origin, archived, root, store) in [
+        ("grok-1", "host-native", false, blob, true),
+        ("grok-empty", "host-native", false, empty, true),
+        ("grok-archived", "host-native", true, blob, true),
+        ("grok-sub", "subagent", false, blob, true),
+        ("grok-nostore", "host-native", false, blob, false),
+    ] {
+        let record = json!({"schemaVersion":1,"sessionId":id,"origin":origin,"createdAtMs":1,"title":id,"isArchived":archived,"workspacePaths":[project],"latestRootBlobIdHex":root});
+        let directory = home.join(format!(".grok/agent-host/sessions/{id}"));
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("meta.json"), record.to_string())?;
+        let database = if store { "session.sqlite" } else { "store.db" };
+        fs::write(directory.join(database), [])?;
+    }
+    Ok(())
+}
+
 fn fixture(home: &Path, relative: &str, records: &[serde_json::Value]) -> std::io::Result<PathBuf> {
     let path = home.join(relative);
     if let Some(parent) = path.parent() {
@@ -116,6 +136,7 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
         fixture(home.path(), path, &[record])?;
     }
     cursor_side_files(home.path(), &project)?;
+    grok_side_files(home.path(), &project)?;
     fixture(
         home.path(),
         ".codex/session_index.jsonl",
@@ -141,7 +162,7 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
     let roots = Roots::from_home(home.path());
     let mut catalog = Catalog::default();
     let listing = catalog.scan(&roots, &project);
-    assert_eq!(listing.sessions.len(), 8);
+    assert_eq!(listing.sessions.len(), 9);
     assert_eq!(listing.warnings, []);
     let title = |provider| {
         listing
@@ -153,6 +174,7 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
     assert_eq!(title(AgentProvider::Claude), Some("Fix regression"));
     assert_eq!(title(AgentProvider::Codex), Some("Codex saved title"));
     assert_eq!(title(AgentProvider::Cursor), Some("Fix regression"));
+    assert_eq!(title(AgentProvider::Grok), Some("grok-1"));
     for provider in PROVIDERS
         .into_iter()
         .filter(|provider| supported(*provider))
@@ -323,6 +345,7 @@ fn resume_commands_never_interpolate_transcript_text_or_paths() {
         (AgentProvider::OhMyPi, "omp --resume"),
         (AgentProvider::Xal, "xal resume"),
         (AgentProvider::Cursor, "cursor-agent --resume"),
+        (AgentProvider::Grok, "grok --resume"),
     ] {
         session.provider = provider;
         assert_eq!(
