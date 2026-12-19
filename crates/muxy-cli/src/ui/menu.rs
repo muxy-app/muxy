@@ -116,8 +116,11 @@ pub(super) fn draw(frame: &mut Frame<'_>, ui: &mut Ui, menu: &Menu) {
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     ui.hits.push((rect, Target::Panel));
-    for (index, item) in menu.items.iter().enumerate() {
-        let Some(y) = u16::try_from(index)
+    let first = menu.selected.map_or(0, |selected| {
+        (selected + 1).saturating_sub(usize::from(inner.height))
+    });
+    for (index, item) in menu.items.iter().enumerate().skip(first) {
+        let Some(y) = u16::try_from(index - first)
             .ok()
             .map(|offset| inner.y + offset)
             .filter(|y| *y < inner.bottom())
@@ -161,5 +164,48 @@ pub(super) fn draw(frame: &mut Frame<'_>, ui: &mut Ui, menu: &Menu) {
             );
         }
         ui.hits.push((row, Target::Item(index)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    use super::*;
+
+    #[test]
+    fn a_menu_taller_than_the_screen_keeps_the_selected_item_clickable() {
+        let pane = PaneId::new();
+        let mut menu = Menu::new(
+            Position::new(0, 0),
+            (0..12)
+                .map(|index| {
+                    Some(Item::new(
+                        format!("Item {index}"),
+                        "",
+                        Command::ClosePane(pane),
+                    ))
+                })
+                .collect(),
+        );
+        let mut terminal = Terminal::new(TestBackend::new(30, 8)).expect("terminal");
+        for selected in [11, 0] {
+            menu.selected = Some(selected);
+            let mut ui = Ui::default();
+            terminal
+                .draw(|frame| draw(frame, &mut ui, &menu))
+                .expect("draw");
+            let rows: Vec<_> = ui
+                .hits
+                .iter()
+                .filter_map(|(rect, target)| match target {
+                    Target::Item(index) => Some((*index, rect.y)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(rows.len(), 6);
+            assert!(rows.iter().any(|(index, _)| *index == selected));
+            assert!(rows.windows(2).all(|pair| pair[1].1 == pair[0].1 + 1));
+        }
     }
 }
