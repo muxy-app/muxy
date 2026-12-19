@@ -499,10 +499,6 @@ impl PickerState {
         self.active_tab.as_ref()
     }
 
-    pub fn tabs(&self) -> &[SharedString] {
-        &self.tabs
-    }
-
     pub fn query(&self) -> &str {
         &self.active_state().query
     }

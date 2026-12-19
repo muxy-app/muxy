@@ -315,7 +315,7 @@ impl AppModel {
             ("paneID", pane),
             (
                 "projectID",
-                project.map_or_default(|project| super::events::root_of(project).to_string()),
+                project.map_or_default(|project| project.root_id().to_string()),
             ),
             (
                 "worktreeID",

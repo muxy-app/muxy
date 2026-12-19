@@ -249,17 +249,6 @@ impl Settings {
         Ok(())
     }
 
-    pub fn set_project_search_root(&mut self, root: PathBuf, path: &Path) -> Result<()> {
-        let values = toml::Table::from_iter([(
-            "search_root".into(),
-            toml::Value::String(root.to_string_lossy().into_owned()),
-        )]);
-        crate::settings::document::save_section(path, "projects", &values)
-            .map_err(|error| Error::new("projects.search_root", error))?;
-        self.projects.search_root = Some(root);
-        Ok(())
-    }
-
     pub fn default_path() -> Result<PathBuf> {
         muxy_core::dirs::muxy_dir()
             .map(|directory| directory.join("settings.toml"))
@@ -310,11 +299,6 @@ impl Settings {
             .map_err(|error| Error::new("window", error))
     }
 
-    pub fn save_clipboard(&self, path: &Path) -> Result<()> {
-        crate::settings::document::save_section(path, "clipboard", &self.clipboard)
-            .map_err(|error| Error::new("clipboard", error))
-    }
-
     pub fn save_openers(&self, path: &Path) -> Result<()> {
         crate::settings::document::save_section(path, "openers", &self.openers)
             .map_err(|error| Error::new("openers", error))
@@ -338,7 +322,7 @@ impl Settings {
     }
 }
 
-pub(crate) fn read_or_create(path: &Path, defaults: &str) -> Result<String> {
+fn read_or_create(path: &Path, defaults: &str) -> Result<String> {
     let context = || path.display().to_string();
     match fs::read_to_string(path) {
         Ok(source) => return Ok(source),

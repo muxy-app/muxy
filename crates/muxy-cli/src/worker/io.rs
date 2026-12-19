@@ -259,8 +259,6 @@ pub(super) fn reader(client: Client, shared: Arc<Mutex<Shared>>) -> Result<JoinH
                         }
                     }
                     ClientEvent::ClipboardWrite { channel, write } => {
-                        // Take only for an eligible channel: taking advances the
-                        // shared watermark, which would drop an older write.
                         if state.accepts_clipboard(channel)
                             && let Some(text) = write.take()
                         {

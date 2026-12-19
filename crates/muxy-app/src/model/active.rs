@@ -104,7 +104,7 @@ impl AppModel {
 
     pub(crate) fn current_parent_project(&self) -> Option<ProjectId> {
         let project = self.state.current_project()?;
-        Some(project.parent_id.unwrap_or(project.id))
+        Some(project.root_id())
     }
 
     pub(crate) fn rename_current_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,9 +1,9 @@
 use gpui::{Context, Entity, FocusHandle, Window};
-use muxy_app_core::ProjectId;
 use muxy_app_core::extensions::PanelControl as Hidden;
 use muxy_app_core::extensions::panels::{
     FrameSpec, MAX_PANELS, PanelChrome, PanelOptions, PanelScope, Rect, SizeSpec,
 };
+use muxy_app_core::{Project, ProjectId};
 use muxy_ui::floating::{FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
 use muxy_ui::task::then;
@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 
 use super::panel_sessions::SavedPanel;
 use super::{AppModel, Page, Request, Surface, SurfaceKind, Webview};
-use crate::model::extensions::root_of;
 
 const DEFAULT_FRAME: [f32; 4] = [80.0, 80.0, 360.0, 260.0];
 const CASCADE: f32 = 24.0;
@@ -622,7 +621,7 @@ impl AppModel {
             PanelScope::Project => self
                 .state
                 .current_project()
-                .map(root_of)
+                .map(Project::root_id)
                 .map(Some)
                 .ok_or_else(|| "a project-scoped panel requires an active project".into()),
         }
@@ -728,7 +727,7 @@ impl AppModel {
             || self.webviews.panels.get(id).is_some_and(|panel| {
                 panel.detached
                     && panel.scope.is_none_or(|scope| {
-                        self.state.current_project().map(root_of) == Some(scope)
+                        self.state.current_project().map(Project::root_id) == Some(scope)
                     })
             })
     }
@@ -848,7 +847,7 @@ impl AppModel {
     }
 
     pub(in crate::model) fn switch_panel_session(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = self.state.current_project().map(root_of) else {
+        let Some(root) = self.state.current_project().map(Project::root_id) else {
             return;
         };
         let Some(previous) = self.webviews.panel_sessions.enter(root) else {

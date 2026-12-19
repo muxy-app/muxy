@@ -733,20 +733,8 @@ impl AppState {
     pub fn toggle_tab_pin(&mut self, tab: TabId) -> Result<(), AppError> {
         let target = self.tab_mut(tab)?;
         target.pinned = !target.pinned;
-        let project = self
-            .projects
-            .iter_mut()
-            .find(|project| project.tabs.iter().any(|item| item.id == tab))
-            .ok_or_else(|| AppError::InvalidState("unknown tab".into()))?;
-        let index =
-            project
-                .tabs
-                .iter()
-                .position(|item| item.id == tab)
-                .ok_or(AppError::UnknownTab {
-                    project: project.id,
-                    tab,
-                })?;
+        let (project, index) = self.tab_location(tab)?;
+        let project = &mut self.projects[project];
         let tab = project.tabs.remove(index);
         let boundary = project.tabs.iter().take_while(|tab| tab.pinned).count();
         project.tabs.insert(boundary, tab);
@@ -816,19 +804,6 @@ impl AppState {
             .map(|pane| pane.id).collect();
         for pane in panes {
             self.remove_pane(pane)?;
-        }
-        Ok(())
-    }
-
-    pub fn close_session_pane(&mut self, pane: PaneId) -> Result<(), AppError> {
-        let server = self.pane_server(pane).ok_or(AppError::UnknownPane(pane))?;
-        let content = self.pane_mut(pane)?.content.clone();
-        self.remove_pane(pane)?;
-        if let PaneContent::Terminal {
-            session: Some(session),
-        } = content
-        {
-            self.discard_unreferenced(server, session);
         }
         Ok(())
     }
@@ -1071,12 +1046,7 @@ impl AppState {
             return Ok(());
         }
         let tab = tab.id;
-        let project = self
-            .projects
-            .iter()
-            .find(|project| project.tabs.iter().any(|item| item.id == tab))
-            .ok_or(AppError::UnknownPane(pane))?
-            .id;
+        let project = self.projects[self.pane_location(pane)?.0].id;
         self.window.current_project = Some(project);
         self.window.selected_tab.insert(project, tab);
         self.window.activate(Some(pane));
@@ -1096,12 +1066,7 @@ impl AppState {
     }
 
     pub fn neighbor(&self, pane: PaneId, direction: Direction) -> Option<PaneId> {
-        self.projects
-            .iter()
-            .flat_map(|project| &project.tabs)
-            .find(|tab| tab.layout.contains(pane))?
-            .layout
-            .neighbor(pane, direction)
+        self.pane_owner(pane)?.layout.neighbor(pane, direction)
     }
 
     pub fn set_ratio(&mut self, tab: TabId, path: &[Branch], ratio: f32) -> Result<(), AppError> {
@@ -1119,13 +1084,9 @@ impl AppState {
     }
 
     pub fn can_resize_pane(&self, pane: PaneId, direction: Direction, step: f32) -> bool {
-        self.projects
-            .iter()
-            .flat_map(|project| &project.tabs)
-            .find(|tab| tab.layout.contains(pane))
-            .is_some_and(|tab| {
-                tab.zoomed.is_none() && tab.layout.clone().resize(pane, direction, step)
-            })
+        self.pane_owner(pane).is_some_and(|tab| {
+            tab.zoomed.is_none() && tab.layout.clone().resize(pane, direction, step)
+        })
     }
 
     pub fn equalize_splits(&mut self, pane: PaneId) -> Result<(), AppError> {
@@ -1137,32 +1098,45 @@ impl AppState {
         Ok(())
     }
 
+    pub(crate) fn tab_location(&self, tab: TabId) -> Result<(usize, usize), AppError> {
+        self.projects
+            .iter()
+            .enumerate()
+            .find_map(|(project, item)| {
+                let index = item.tabs.iter().position(|candidate| candidate.id == tab)?;
+                Some((project, index))
+            })
+            .ok_or(AppError::TabNotFound(tab))
+    }
+
+    pub(crate) fn pane_location(&self, pane: PaneId) -> Result<(usize, usize), AppError> {
+        self.projects
+            .iter()
+            .enumerate()
+            .find_map(|(project, item)| {
+                let index = item.tabs.iter().position(|tab| tab.layout.contains(pane))?;
+                Some((project, index))
+            })
+            .ok_or(AppError::UnknownPane(pane))
+    }
+
+    fn pane_owner(&self, pane: PaneId) -> Option<&Tab> {
+        let (project, tab) = self.pane_location(pane).ok()?;
+        Some(&self.projects[project].tabs[tab])
+    }
+
     pub(crate) fn tab_mut(&mut self, id: TabId) -> Result<&mut Tab, AppError> {
-        let project = self
-            .projects
-            .iter_mut()
-            .find(|project| project.tabs.iter().any(|tab| tab.id == id))
-            .ok_or_else(|| AppError::InvalidState("unknown tab".into()))?;
+        let (project, tab) = self.tab_location(id)?;
+        let project = &mut self.projects[project];
         project.require_available()?;
-        project
-            .tabs
-            .iter_mut()
-            .find(|tab| tab.id == id)
-            .ok_or_else(|| AppError::InvalidState("unknown tab".into()))
+        Ok(&mut project.tabs[tab])
     }
 
     pub(crate) fn pane_tab_mut(&mut self, id: PaneId) -> Result<&mut Tab, AppError> {
-        let project = self
-            .projects
-            .iter_mut()
-            .find(|project| project.tabs.iter().any(|tab| tab.layout.contains(id)))
-            .ok_or(AppError::UnknownPane(id))?;
+        let (project, tab) = self.pane_location(id)?;
+        let project = &mut self.projects[project];
         project.require_available()?;
-        project
-            .tabs
-            .iter_mut()
-            .find(|tab| tab.layout.contains(id))
-            .ok_or(AppError::UnknownPane(id))
+        Ok(&mut project.tabs[tab])
     }
 
     pub fn select_tab(&mut self, project: ProjectId, tab: TabId) -> Result<(), AppError> {

@@ -42,8 +42,12 @@ flowchart LR
 ```mermaid
 flowchart TB
     APP["muxy-app"] --> UI["muxy-ui"]
+    APP --> DESKTOP["muxy-desktop-core"]
     APP --> APPCORE["muxy-app-core"]
     APP --> CLIENT["muxy-client"]
+    UI --> DESKTOP
+    DESKTOP --> APPCORE
+    DESKTOP --> CLIENT
     CLI["muxy-cli"] --> APPCORE
     CLI --> CLIENT
     MOBILE["muxy-mobile"] --> CLIENT
@@ -58,6 +62,7 @@ flowchart TB
 | --- | --- |
 | `muxy-app` | The desktop app. |
 | `muxy-ui` | Reusable GPUI components and native web views. No app state. |
+| `muxy-desktop-core` | Desktop work without GPUI: startup, updates, extensions, backups, opening files, and network requests. |
 | `muxy-app-core` | The app model without UI, shared by desktop and terminal UI: layouts, workspaces, settings, extensions. |
 | `muxy-cli` | The `muxy` command: CLI and terminal UI. |
 | `muxy-client` | Connects to a server, starting a local one if needed. |

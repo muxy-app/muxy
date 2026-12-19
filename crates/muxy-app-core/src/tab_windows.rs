@@ -297,24 +297,14 @@ impl AppState {
     }
 
     fn tab_project(&self, tab: TabId) -> Result<ProjectId, AppError> {
-        self.projects
-            .iter()
-            .find(|project| project.tabs.iter().any(|candidate| candidate.id == tab))
-            .map(|project| project.id)
-            .ok_or_else(|| AppError::InvalidState("unknown tab".into()))
+        let (project, _) = self.tab_location(tab)?;
+        Ok(self.projects[project].id)
     }
 
     fn pane_project_id(&self, pane: PaneId) -> Result<(ProjectId, TabId), AppError> {
-        self.projects
-            .iter()
-            .find_map(|project| {
-                project
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.layout.contains(pane))
-                    .map(|tab| (project.id, tab.id))
-            })
-            .ok_or(AppError::UnknownPane(pane))
+        let (project, tab) = self.pane_location(pane)?;
+        let project = &self.projects[project];
+        Ok((project.id, project.tabs[tab].id))
     }
 
     fn check_move(&self, source: ProjectId, target: ProjectId) -> Result<(), AppError> {

@@ -6,6 +6,4 @@ pub mod shortcut;
 
 pub use geometry::{Point, Rect, Size};
 pub use presentation::{PresentationPhase, PresentationState, PresentationTransition};
-pub use shortcut::{
-    ConflictCandidate, QuickTerminalShortcut, RegistrationIdentity, ShortcutConflict,
-};
+pub use shortcut::{ConflictCandidate, QuickTerminalShortcut, RegistrationIdentity};

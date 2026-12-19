@@ -225,14 +225,23 @@ impl AppModel {
                     confirm: &label,
                     checkbox: None,
                 };
-                matches!(
-                    muxy_ui::dialog::ask(parent, question, cx).await,
-                    Ok(Some(_))
-                )
+                muxy_ui::dialog::ask(parent, question, cx)
+                    .await
+                    .map(|answer| answer.is_some())
+                    .map_err(|error| error.to_string())
             },
             move |model, confirmed, cx| {
-                if !confirmed {
-                    return;
+                model.focus_owner.request_active_pane();
+                match confirmed {
+                    Ok(true) => {}
+                    Ok(false) => return,
+                    Err(error) => {
+                        model.fail(
+                            tr!("Could not show confirmation: %@", error).to_string(),
+                            cx,
+                        );
+                        return;
+                    }
                 }
                 let fresh = model
                     .git

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::Context;
 use muxy_app_core::settings::WorktreeLocation;
-use muxy_app_core::{ProjectStatus, ServerId};
+use muxy_app_core::{Project, ProjectStatus, ServerId};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{
     GitAction, GitRequest, GitWorktree, OperationId, ProjectId, ServerPath, WorktreeAction,
@@ -303,11 +303,7 @@ impl AppModel {
     }
 
     fn request_worktree_sync(&mut self, project: ProjectId, changed: bool, cx: &mut Context<Self>) {
-        let Some(root) = self
-            .state
-            .project(project)
-            .map(|project| project.parent_id.unwrap_or(project.id))
-        else {
+        let Some(root) = self.state.project(project).map(Project::root_id) else {
             return;
         };
         let generation = self.project_generation(root);

@@ -8,8 +8,9 @@ use std::path::Path;
 use muxy_core::quick_terminal::keys;
 use serde_json::{Map, Value};
 
-use super::{ImportReport, Result, ServerSettings, settings_source};
+use super::{ImportReport, Result, settings_source};
 use crate::settings::{CustomCommand, KeyChord, Keymap, Settings};
+use muxy_protocol::ServerSettingsFile;
 
 const MAX_LEGACY_COMMANDS: usize = 1024;
 
@@ -396,7 +397,8 @@ pub fn import_shell(
         ));
         return Ok(None);
     }
-    let mut settings: ServerSettings = server.map(toml::from_str).transpose()?.unwrap_or_default();
+    let mut settings: ServerSettingsFile =
+        server.map(toml::from_str).transpose()?.unwrap_or_default();
     if settings.default_shell.is_some() {
         return Ok(None);
     }

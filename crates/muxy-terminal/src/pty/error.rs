@@ -46,10 +46,6 @@ impl PtyError {
     pub(crate) fn wrap(step: PtyStep, source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         Self::new(step, io::Error::other(source))
     }
-
-    pub fn step(&self) -> PtyStep {
-        self.step
-    }
 }
 
 impl fmt::Display for PtyError {

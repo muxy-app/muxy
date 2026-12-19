@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use minicbor::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 
@@ -418,6 +420,38 @@ pub struct ServerSettingsDoc {
 }
 
 pub const MAX_RESUME_ALLOWLIST: usize = 64;
+
+pub const DEFAULT_HISTORY_BUDGET_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ServerSettingsFile {
+    pub default_shell: Option<PathBuf>,
+    pub history_budget_bytes: u64,
+    pub shell_integration: bool,
+}
+
+impl Default for ServerSettingsFile {
+    fn default() -> Self {
+        Self {
+            default_shell: None,
+            history_budget_bytes: DEFAULT_HISTORY_BUDGET_BYTES,
+            shell_integration: true,
+        }
+    }
+}
+
+impl ServerSettingsFile {
+    pub fn document(&self) -> ServerSettingsDoc {
+        ServerSettingsDoc {
+            default_shell: self.default_shell.as_ref().map(ServerPath::from),
+            history_budget_bytes: self.history_budget_bytes,
+            shell_integration: self.shell_integration,
+            resume_programs: None,
+            resume_allowlist: None,
+        }
+    }
+}
 
 pub fn valid_program_name(name: &str) -> bool {
     !name.is_empty()
