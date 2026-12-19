@@ -135,8 +135,7 @@ impl AppModel {
         let coverage = self.coverage();
         let blocked = coverage.hides_webviews();
         let resizing = self.resizing_surfaces(window, cx);
-        self.spinners
-            .set_blocked(resizing || coverage.hides_spinners());
+        self.spinners.set_blocked(self.spinners_hidden(window, cx));
         let shortcuts = self.webview_shortcuts();
         self.present_page_panes(&descriptors, blocked, resizing, window, cx);
         self.sync_webview_panels(blocked, resizing, window, cx);
@@ -252,10 +251,20 @@ impl AppModel {
     }
 
     fn resizing_surfaces(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.layout_drag_pending() || self.moving_surfaces(window, cx)
+    }
+
+    pub(crate) fn spinners_hidden(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.coverage().hides_spinners()
+            || self.tab_drag.is_active()
+            || self.layout_drag.active()
+            || self.moving_surfaces(window, cx)
+    }
+
+    fn moving_surfaces(&self, window: &Window, cx: &gpui::App) -> bool {
         self.sidebar_resize.is_some()
             || self.agents_panel.resize.is_active()
             || self.split_resize.active()
-            || self.layout_drag_pending()
             || self.floating.drag.is_some()
             || self
                 .webviews
