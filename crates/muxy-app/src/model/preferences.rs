@@ -34,6 +34,7 @@ pub(crate) enum Change {
     PaneHeaders(bool),
     OpenInAppButton(bool),
     TopBarButtons(bool),
+    MenuBar(bool),
     Tips(bool),
     SidebarHeader(bool),
     SidebarFooter(bool),
@@ -755,6 +756,10 @@ impl AppModel {
                 settings.appearance.top_bar_buttons_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
+            Change::MenuBar(value) => {
+                settings.appearance.menu_bar_visible = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
             Change::Tips(value) => {
                 settings.appearance.tips_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
@@ -1462,7 +1467,7 @@ impl AppModel {
         );
     }
 
-    fn stop_server(&mut self, server: ServerId, restart: bool, cx: &mut Context<Self>) {
+    pub(super) fn stop_server(&mut self, server: ServerId, restart: bool, cx: &mut Context<Self>) {
         let sent = self.send(server, Work::StopServer { restart }, cx);
         if server.is_local() {
             self.server_preferences.control_busy = sent;
@@ -1499,6 +1504,7 @@ fn change_id(change: &Change) -> &str {
         Change::PaneHeaders(_) => "pane-headers",
         Change::OpenInAppButton(_) => "open-in-app-button",
         Change::TopBarButtons(_) => "top-bar-buttons",
+        Change::MenuBar(_) => "menu-bar",
         Change::Tips(_) => "tips",
         Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",

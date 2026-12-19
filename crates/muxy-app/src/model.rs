@@ -22,6 +22,7 @@ pub(crate) mod git;
 mod insert_path;
 mod language;
 mod links;
+mod menu_bar;
 pub(crate) mod onboarding;
 mod pairing;
 mod recent;
@@ -247,6 +248,8 @@ pub(crate) struct AppModel {
     pub(crate) window_active: bool,
     window_accessibility: window_accessibility::WindowAccessibility,
     notifications: muxy_ui::notifications::Notifications,
+    menu_bar: muxy_ui::menu_bar::MenuBar,
+    menu_bar_state: Option<muxy_ui::menu_bar::State>,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     flushing: HashSet<ServerId>,
     quitting: Quitting,
@@ -663,10 +666,12 @@ impl AppModel {
             model.update_worktree_switcher(cx);
             model.schedule_extension_events(window, cx);
             model.sync_onboarding(cx);
+            model.sync_menu_bar();
         });
         let quit = cx.on_app_quit(|model: &mut Self, cx| {
             #[cfg(not(test))]
             crate::ai::terminate_all();
+            model.menu_bar.remove();
             model.save(cx);
             model.flush_composer(cx)
         });
@@ -706,9 +711,14 @@ impl AppModel {
         let (notifications, opened) = muxy_ui::notifications::Notifications::start();
         #[cfg(test)]
         let (notifications, opened) = muxy_ui::notifications::Notifications::absent();
+        #[cfg(not(test))]
+        let (menu_bar, menu_bar_actions) = muxy_ui::menu_bar::MenuBar::start();
+        #[cfg(test)]
+        let (menu_bar, menu_bar_actions) = muxy_ui::menu_bar::MenuBar::absent();
         #[cfg(test)]
         muxy_ui::dialog::simulate(cx);
         Self::follow_notifications(opened, cx);
+        Self::follow_menu_bar(menu_bar_actions, cx);
         muxy_ui::webview::set_data_directory(&boot.state_path.with_file_name("webviews"));
         let mut capabilities = capabilities::backends();
         #[cfg(not(test))]
@@ -842,6 +852,8 @@ impl AppModel {
             window_accessibility: window_accessibility::WindowAccessibility::default(),
             capabilities,
             notifications,
+            menu_bar,
+            menu_bar_state: None,
             flushing: HashSet::new(),
             quitting: Quitting::Idle,
             updates: updates::Updater::default(),
@@ -856,6 +868,7 @@ impl AppModel {
         model.reveal_restored_server(cx);
         model.settle_selection(cx);
         model.sync_agents_panel(cx);
+        model.sync_menu_bar();
         model.ensure_servers_search(cx);
         model.bind_extension_keys(cx);
         model.refresh_installed_extensions(cx);
@@ -3552,6 +3565,7 @@ pub(crate) mod tests {
     mod links;
     #[cfg(unix)]
     mod manage_servers;
+    mod menu_bar;
     mod navigation;
     mod new_tab;
     mod onboarding;

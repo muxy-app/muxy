@@ -27,6 +27,7 @@ pub mod icon;
 pub mod keyboard;
 pub mod l10n;
 pub mod menu;
+pub mod menu_bar;
 pub mod motion;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
