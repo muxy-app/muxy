@@ -219,8 +219,7 @@ fn status_counts(
 ) -> AnyElement {
     let m = model.metrics;
     let owner = model.agents_panel.owner.entity_id();
-    div()
-        .flex()
+    h_flex()
         .flex_none()
         .gap(m.spacing2())
         .children(
@@ -230,9 +229,7 @@ fn status_counts(
                 .filter(|(_, count)| **count > 0)
                 .map(|(status, count)| {
                     let color = status_color(status, model);
-                    div()
-                        .flex()
-                        .items_center()
+                    h_flex()
                         .gap(m.spacing1())
                         .text_size(m.font_footnote())
                         .text_color(color)
@@ -240,7 +237,7 @@ fn status_counts(
                             super::tab_activity::status_glyph_in(
                                 format!("agents-panel-count-{key}"),
                                 hidden_status(status),
-                                m.scaled(10.0),
+                                m.icon_xs(),
                                 Some(owner),
                                 model,
                             )
@@ -1189,22 +1186,21 @@ fn group_heading(
     let theme = &model.theme;
     let key = crate::model::agents_panel::EntryKey::Group(project);
     let location = model.agents_location(project);
-    let description = collapsed.map(counts_description).unwrap_or_default();
-    div()
+    h_flex()
         .id(SharedString::from(format!(
             "agents-panel-heading-{project}"
         )))
-        .role(Role::Button)
+        .role(Role::TreeItem)
         .aria_label(location.clone())
-        .aria_description(description)
+        .when_some(collapsed.map(counts_description), |row, description| {
+            row.aria_description(description)
+        })
         .aria_expanded(collapsed.is_none())
         .aria_selected(active)
-        .flex()
         .flex_none()
         .w_full()
         .min_w(px(0.0))
         .h(m.control_medium())
-        .items_center()
         .gap(m.spacing2())
         .pl(m.spacing4())
         .pr(m.spacing2())
@@ -1227,8 +1223,8 @@ fn group_heading(
             } else {
                 Icon::ChevronDown
             },
-            m.font_footnote(),
-            theme.fg_dim,
+            m.icon_xs(),
+            theme.fg_muted,
         ))
         .into_any_element()
 }

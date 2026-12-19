@@ -368,4 +368,28 @@ mod tests {
         fs::remove_dir_all(directory)?;
         Ok(())
     }
+
+    #[test]
+    fn two_windows_folding_agents_panel_projects_keep_each_others_folds() -> Result<()> {
+        let first = crate::ProjectId::new();
+        let second = crate::ProjectId::new();
+        let directory = std::env::temp_dir().join(format!("muxy-agents-panel-folds-{first}"));
+        let path = directory.join("settings.toml");
+        let initial = Appearance::load(&path)?;
+        initial.save(&path)?;
+        let mut one = initial.clone();
+        one.agents_panel_collapsed.insert(first);
+        one.save_changes(&initial, &path)?;
+        let mut two = initial.clone();
+        two.agents_panel_collapsed.insert(second);
+        let saved = two.save_changes(&initial, &path)?;
+        assert_eq!(saved.agents_panel_collapsed, [first, second].into());
+        let previous_one = one.clone();
+        one.agents_panel_collapsed.remove(&first);
+        let saved = one.save_changes(&previous_one, &path)?;
+        assert_eq!(saved.agents_panel_collapsed, [second].into());
+        assert_eq!(Appearance::load(&path)?, saved);
+        fs::remove_dir_all(directory)?;
+        Ok(())
+    }
 }
