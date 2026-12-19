@@ -108,6 +108,21 @@ fn save_replaces_file_atomically_and_reuses_abandoned_temporary_file() -> TestRe
 }
 
 #[test]
+fn save_leaves_an_unchanged_file_alone_and_rewrites_one_changed_elsewhere() -> TestResult {
+    let fixture = Fixture::new()?;
+    let state = populated()?;
+    store::save(fixture.path(), &state)?;
+    let written = muxy_core::files::FileId::of_path(&fixture.path())?;
+    store::save(fixture.path(), &state)?;
+    assert_eq!(muxy_core::files::FileId::of_path(&fixture.path())?, written);
+
+    fs::write(fixture.path(), "{}")?;
+    store::save(fixture.path(), &state)?;
+    assert_eq!(store::load(fixture.path())?, state);
+    Ok(())
+}
+
+#[test]
 fn corrupt_json_is_an_error_naming_the_path_and_is_not_overwritten() -> TestResult {
     let fixture = Fixture::new()?;
     fs::write(fixture.path(), b"{ broken json")?;
@@ -188,12 +203,13 @@ fn malformed_domain_state_is_rejected_with_the_path() -> TestResult {
 #[test]
 fn overlapping_save_preserves_the_active_writer_and_previous_state() -> TestResult {
     let fixture = Fixture::new()?;
-    let state = populated()?;
+    let mut state = populated()?;
     store::save(fixture.path(), &state)?;
     let old_bytes = fs::read(fixture.path())?;
     let mut active_writer = File::create(fixture.temporary())?;
     active_writer.lock()?;
     active_writer.write_all(b"active write")?;
+    state.open_terminal_tab(state.projects()[0].id)?;
     let error = store::save(fixture.path(), &state)
         .err()
         .ok_or("overlapping save was accepted")?;
@@ -297,7 +313,7 @@ fn recent_paths_are_kept_per_server_most_recent_first_and_survive_a_restart() ->
     let fixture = Fixture::new()?;
     let mut state = AppState::bootstrap()?;
     let local = ServerId::local();
-    assert!(state.recent_paths(local).is_empty());
+    assert_eq!(state.recent_paths(local), Vec::<String>::new());
     assert!(state.remember_path(local, "/tmp/a"));
     assert!(state.remember_path(local, "/tmp/b"));
     assert!(!state.remember_path(local, "/tmp/b"), "already the latest");

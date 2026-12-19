@@ -25,7 +25,7 @@ fn connect(model: &mut AppModel, features: Vec<Feature>, cx: &mut Context<AppMod
     );
 }
 
-fn attach(model: &mut AppModel, pane: PaneId, session: u64, cx: &mut Context<AppModel>) {
+fn attach_new(model: &mut AppModel, pane: PaneId, session: u64, cx: &mut Context<AppModel>) {
     let attachment = attachment_on(u32::try_from(session).expect("channel"));
     model.receive(
         local(
@@ -70,11 +70,11 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
             .expect("session");
     }
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
-        attach(model, first, 100, cx);
-        attach(model, second, 101, cx);
+        attach(model, first, attachment_on(100), cx);
+        attach(model, second, attachment_on(101), cx);
         assert!(!model.can_restart_terminal(second, true));
         model.set_proxy(Some(proxy(false)), cx).expect("saved");
         assert!(model.can_restart_terminal(second, true));
@@ -103,7 +103,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
             "the flag is saved with the layout"
         );
 
-        attach(model, restarted, 102, cx);
+        attach_new(model, restarted, 102, cx);
         model.restart_terminal(restarted, false, cx);
         acknowledge_close(model, cx);
         let tab = &first_project(&model.state).tabs[0];
@@ -118,7 +118,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
 #[gpui::test]
 fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
@@ -134,7 +134,7 @@ fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppCont
         assert_eq!(created[0].1["NO_PROXY"], "");
 
         model.set_proxy(Some(proxy(false)), cx).expect("saved");
-        attach(model, pane, 100, cx);
+        attach_new(model, pane, 100, cx);
         model.split_pane(Direction::Right, cx);
         let split = new_terminals(&requests);
         assert_eq!(split.len(), 1);
@@ -145,7 +145,7 @@ fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppCont
 #[gpui::test]
 fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, Vec::new(), cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
@@ -157,7 +157,7 @@ fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext)
         let created = new_terminals(&requests);
         assert_eq!(created.len(), 1);
         assert!(created[0].1.is_empty());
-        attach(model, pane, 100, cx);
+        attach_new(model, pane, 100, cx);
         assert!(!model.can_restart_terminal(pane, true));
         assert!(model.can_restart_terminal(pane, false));
     });
@@ -166,7 +166,7 @@ fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext)
 #[gpui::test]
 fn the_proxy_is_saved_privately_and_removed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let path = model.path.with_file_name("proxy.toml");
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
@@ -200,13 +200,13 @@ fn a_pinned_tab_with_one_terminal_can_restart_with_the_proxy(cx: &mut TestAppCon
         .expect("session");
     state.toggle_tab_pin(tab).expect("pin");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, Vec::new(), cx);
         assert!(model.proxy_needs_newer_server());
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         assert!(!model.proxy_needs_newer_server());
-        attach(model, pane, 100, cx);
+        attach(model, pane, attachment_on(100), cx);
         model.set_proxy(Some(proxy(false)), cx).expect("saved");
         let _ = requests.try_iter().count();
         model.restart_terminal(pane, true, cx);
@@ -251,23 +251,12 @@ fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
     state.set_pane_proxy(source, true).expect("proxy");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.panes.new_pane_directory = muxy_app_core::settings::NewPaneDirectory::Current;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let (saved, new) = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         let mut data = attachment();
         data.directory = muxy_protocol::ServerPath::from(TMP);
-        model.receive(
-            local(
-                1,
-                Update::Attached {
-                    pane: source,
-                    session: SessionId::new(100).expect("session"),
-                    attachment: data,
-                    created: false,
-                },
-            ),
-            cx,
-        );
+        attach(model, source, data, cx);
         model.servers.local.connection = ConnectionState::Disconnected;
         model.split_pane(Direction::Right, cx);
         let new = model.active_pane().expect("split");
@@ -277,7 +266,7 @@ fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
     assert_eq!(saved.starting_proxy(new), Some(true));
 
     let (boot, requests) = stub_boot(saved);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         model.set_proxy(Some(proxy(false)), cx).expect("saved");
@@ -300,24 +289,24 @@ fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut Test
         .expect("session");
     state.set_pane_proxy(pane, true).expect("proxy");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let (saved, restarted) = view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
-        attach(model, pane, 100, cx);
+        attach(model, pane, attachment_on(100), cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
         model.restart_terminal(pane, false, cx);
         acknowledge_close(model, cx);
         let restarted = first_project(&model.state).tabs[0].panes[0].id;
         assert_ne!(restarted, pane);
         let saved = store::load(&model.path).expect("saved");
-        attach(model, restarted, 101, cx);
+        attach_new(model, restarted, 101, cx);
         assert_eq!(model.state.starting_proxy(restarted), None);
         (saved, restarted)
     });
     assert_eq!(saved.starting_proxy(restarted), Some(false));
 
     let (boot, requests) = stub_boot(saved);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect(model, vec![Feature::SESSION_ENVIRONMENT], cx);
         model.set_proxy(Some(proxy(true)), cx).expect("saved");

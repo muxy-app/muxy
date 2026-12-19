@@ -384,11 +384,7 @@ impl AppState {
     }
 
     fn shared_project(&self, tab: TabId, other: TabId) -> Result<ProjectId, AppError> {
-        let project = self
-            .projects
-            .iter()
-            .find(|project| project.tabs.iter().any(|candidate| candidate.id == tab))
-            .ok_or_else(|| AppError::InvalidState("unknown tab".into()))?;
+        let project = &self.projects[self.tab_location(tab)?.0];
         project.require_available()?;
         if project
             .tabs

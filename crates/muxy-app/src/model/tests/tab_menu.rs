@@ -1,5 +1,7 @@
 use super::*;
-use muxy_app_core::TabCloseScope;
+use crate::views::menu::Command;
+use crate::views::workspace::CopySessionId;
+use muxy_app_core::{Direction, TabCloseScope};
 
 fn fixture() -> (AppState, [TabId; 4]) {
     let mut state = state_with_project();
@@ -20,7 +22,7 @@ fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut Tes
             .expect("session");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     for answer in ["Cancel", "Close"] {
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
@@ -57,7 +59,7 @@ fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut Tes
 fn tab_edits_and_bulk_close_roll_back_on_save_failure(cx: &mut TestAppContext) {
     let (state, ids) = fixture();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let previous = model.state.clone();
         let path = model.path.clone();
@@ -71,4 +73,63 @@ fn tab_edits_and_bulk_close_roll_back_on_save_failure(cx: &mut TestAppContext) {
         assert_eq!(model.state, previous);
         model.path = path;
     });
+}
+
+fn copied(cx: &mut VisualTestContext) -> Option<String> {
+    cx.read_from_clipboard().and_then(|item| item.text())
+}
+
+fn click_copy_session(cx: &mut VisualTestContext, view: &Entity<AppModel>) -> PaneId {
+    let (index, pane) = view.read_with(cx, |model, _| {
+        let Some(Overlay::Menu(menu)) = &model.overlay else {
+            panic!("menu");
+        };
+        menu.popup
+            .items
+            .iter()
+            .enumerate()
+            .find_map(|(index, item)| match item.command() {
+                Some(Command::CopySessionId(pane)) => Some((index, pane)),
+                _ => None,
+            })
+            .expect("Copy Session ID")
+    });
+    click(cx, format!("menu-item-{index}").leak());
+    pane
+}
+
+#[gpui::test]
+fn copy_session_id_copies_the_terminal_each_place_points_at(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let project = project_id(&state);
+    let split_tab = state.open_terminal_tab(project).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
+    let focused = state.split_pane(first, Direction::Right).expect("split");
+    state.open_terminal_tab(project).expect("tab");
+    let other = first_project(&state).tabs[1].panes[0].id;
+    for (pane, id) in [(first, 100), (focused, 101), (other, 102)] {
+        state
+            .set_pane_session(pane, SessionId::new(id))
+            .expect("session");
+    }
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+
+    cx.dispatch_action(CopySessionId);
+    cx.run_until_parked();
+    assert_eq!(copied(cx).as_deref(), Some("102"));
+
+    view.update_in(cx, |model, window, cx| {
+        model.open_tab_menu(split_tab, gpui::point(px(100.0), px(20.0)), window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(click_copy_session(cx, &view), focused);
+    assert_eq!(copied(cx).as_deref(), Some("101"));
+
+    view.update(cx, |model, cx| {
+        model.terminal_menu(other, gpui::point(px(100.0), px(100.0)), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(click_copy_session(cx, &view), other);
+    assert_eq!(copied(cx).as_deref(), Some("102"));
 }

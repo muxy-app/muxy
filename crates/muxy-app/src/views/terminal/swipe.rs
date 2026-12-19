@@ -23,8 +23,6 @@ pub(crate) struct SwipeTracker {
 impl gpui::Global for SwipeTracker {}
 
 impl SwipeTracker {
-    /// True once the current gesture has switched a tab: its remaining events
-    /// belong to the swipe and must not scroll.
     pub(crate) fn fired(&self) -> bool {
         self.fired
     }
@@ -124,12 +122,12 @@ mod tests {
         let vertical: Vec<_> = (0..100)
             .map(|i| (3.0, 20.0, TouchPhase::Moved, i * 16))
             .collect();
-        assert!(run(&mut tracker, start, &vertical).is_empty());
+        assert_eq!(run(&mut tracker, start, &vertical), []);
         tracker.reset();
         let diagonal: Vec<_> = (0..20)
             .map(|i| (10.0, 8.0, TouchPhase::Moved, i * 16))
             .collect();
-        assert!(run(&mut tracker, start, &diagonal).is_empty());
+        assert_eq!(run(&mut tracker, start, &diagonal), []);
     }
 
     #[test]
@@ -141,6 +139,6 @@ mod tests {
             (30.0, 0.0, TouchPhase::Moved, 16),
             (10.0, 0.0, TouchPhase::Ended, 32),
         ];
-        assert!(run(&mut tracker, start, &steps).is_empty());
+        assert_eq!(run(&mut tracker, start, &steps), []);
     }
 }

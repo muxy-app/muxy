@@ -3,6 +3,7 @@ mod pages;
 mod tests;
 mod toolbar;
 
+use muxy_ui::components::v_flex;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use muxy_ui::browser::polybrowser::{
 };
 use muxy_ui::browser::{Event, NativeBrowser, Options};
 use muxy_ui::l10n::tr_key;
+use muxy_ui::task::{each, then};
 use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
@@ -162,13 +164,7 @@ impl BrowserView {
                     .with_text(display_address(&url))
             });
             let subscriptions = address_subscriptions(&address, window, cx);
-            let events = cx.spawn(async move |view: gpui::WeakEntity<Self>, cx| {
-                while let Ok(event) = events.recv().await {
-                    if view.update(cx, |view, cx| view.handle(event, cx)).is_err() {
-                        break;
-                    }
-                }
-            });
+            let events = each(cx, events, Self::handle);
             Self {
                 native: Rc::new(native),
                 focus: cx.focus_handle(),
@@ -358,7 +354,7 @@ impl BrowserView {
         };
         self.load(&url, cx);
         self.suggestions.open = false;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         self.native.focus();
     }
 
@@ -445,9 +441,10 @@ impl BrowserView {
             cx.notify();
             return;
         }
-        cx.spawn(async move |view, cx| {
-            let result = result.recv().await;
-            let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move { result.recv().await },
+            move |view, result, cx| {
                 if view.selection_generation != generation {
                     return;
                 }
@@ -478,8 +475,8 @@ impl BrowserView {
                     ),
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -509,7 +506,7 @@ impl BrowserView {
     pub(crate) fn focus_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_address = false;
         self.native.blur();
-        self.address.focus_handle(cx).focus(window);
+        self.address.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
@@ -557,7 +554,7 @@ impl BrowserView {
                     self.suggestions.open = false;
                 } else {
                     self.address_blurred(cx);
-                    self.focus.focus(window);
+                    self.focus.focus(window, cx);
                     self.native.focus();
                 }
             }
@@ -611,7 +608,7 @@ impl BrowserView {
     pub(crate) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(find) = &self.find {
             find.input.update(cx, TextInput::select_all_text);
-            find.input.focus_handle(cx).focus(window);
+            find.input.focus_handle(cx).focus(window, cx);
             return;
         }
         let (theme, metrics) = (&self.theme, self.metrics);
@@ -622,7 +619,7 @@ impl BrowserView {
                 .with_key_context(SEARCH_CONTEXT)
         });
         let subscription = find_subscription(&input, window, cx);
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.native.blur();
         self.find = Some(FindBar {
             input,
@@ -636,7 +633,7 @@ impl BrowserView {
         if self.find.take().is_some() {
             let _ = self.native.browser().clear_find();
             self.focus_address = false;
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
             self.native.focus();
             cx.notify();
         }
@@ -671,18 +668,21 @@ impl BrowserView {
         {
             return;
         }
-        cx.spawn(async move |view, cx| {
-            if let Ok(found) = found.recv().await {
-                let _ = view.update(cx, |view, cx| {
-                    if let Some(find) = &mut view.find
-                        && find.input.read(cx).text() == asked
-                    {
-                        find.found = Some(found);
-                        cx.notify();
-                    }
-                });
-            }
-        })
+        then(
+            cx,
+            async move { found.recv().await },
+            move |view, result, cx| {
+                let Ok(found) = result else {
+                    return;
+                };
+                if let Some(find) = &mut view.find
+                    && find.input.read(cx).text() == asked
+                {
+                    find.found = Some(found);
+                    cx.notify();
+                }
+            },
+        )
         .detach();
     }
 
@@ -970,7 +970,7 @@ impl Render for BrowserView {
                     .as_ref()
                     .map(|menu| self.option_menu(menu, cx).into_any_element()),
             );
-        div()
+        v_flex()
             .track_focus(&self.focus)
             .key_context("Browser")
             .when(drawn, |page| {
@@ -991,8 +991,6 @@ impl Render for BrowserView {
                     },
                 ))
             })
-            .flex()
-            .flex_col()
             .size_full()
             .min_w(px(0.0))
             .min_h(px(0.0))
@@ -1014,9 +1012,7 @@ pub(crate) fn placeholder(
     theme: &Theme,
     metrics: Metrics,
 ) -> gpui::AnyElement {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .size_full()
         .items_center()
         .justify_center()

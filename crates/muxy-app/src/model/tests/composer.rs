@@ -30,24 +30,11 @@ fn attached_composer(
         .expect("session");
     let (mut boot, requests) = stub_boot(state);
     boot.settings.composer.clear_after_sending = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        model.receive(
-            (
-                ServerId::local(),
-                1,
-                Update::Attached {
-                    pane,
-                    session,
-                    attachment: attachment(),
-                    created: false,
-                },
-            ),
-            cx,
-        );
+        attach(model, pane, attachment(), cx);
     });
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-i"
@@ -142,25 +129,12 @@ fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut
     let (mut boot, requests) = stub_boot(state);
     boot.settings.composer.broadcast = true;
     boot.settings.composer.clear_after_sending = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         for (index, pane) in [first, second, third].into_iter().enumerate() {
             let attachment = attachment_on(u32::try_from(index + 1).expect("channel"));
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session: model.state.pane_session(pane).expect("session").1,
-                        attachment,
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment, cx);
         }
     });
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
@@ -208,7 +182,7 @@ fn switching_panes_clears_the_composer_error(cx: &mut TestAppContext) {
     let second = state.split_pane(first, Direction::Right).expect("split");
     state.focus_pane(first).expect("focus");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_composer(window, cx);
         let composer = model.composer.view.clone().expect("composer");
@@ -270,12 +244,11 @@ fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
     let composer = view.update(cx, |model, cx| {
         let composer = model.composer.view.clone().expect("composer");
         composer.update(cx, |composer, _| composer.sending = true);
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
         let Some(Overlay::Menu(menu)) = &model.overlay else {
             panic!("the composer menu is not open");
         };
-        assert_eq!(menu.drops_from, Some(button));
+        assert_eq!(menu.popup.drops_from, Some(button));
         composer
     });
 
@@ -288,8 +261,7 @@ fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
     });
 
     view.update(cx, |model, cx| {
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
     });
     cx.simulate_keystrokes("escape");
     view.update_in(cx, |model, window, cx| {
@@ -314,9 +286,7 @@ fn a_floating_composer_closed_by_its_menu_row_leaves_the_keyboard_to_the_termina
     });
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        let composer = model.composer.view.clone().expect("composer");
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
         model.dismiss_overlay(cx);
         model.dismiss_composer(false, cx);
         assert!(model.composer.closing.is_some());
@@ -337,9 +307,7 @@ fn a_floating_composer_closed_by_its_menu_row_leaves_the_keyboard_to_the_termina
         "ctrl-shift-i"
     });
     view.update(cx, |model, cx| {
-        let composer = model.composer.view.clone().expect("composer");
-        let choices = composer.read(cx).menu_items();
-        model.open_composer_menu(&choices, button, cx);
+        model.open_composer_menu(button, cx);
         model.close_composer(cx);
         assert!(model.overlay.is_none());
     });
@@ -444,7 +412,7 @@ fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_dr
     let (view, cx, _requests) = attached_composer(cx);
     cx.simulate_input("fix the login bug");
     view.update(cx, |model, cx| {
-        assert!(model.ai.installed.is_empty());
+        assert_eq!(model.ai.installed, []);
         model.enhance_prompt(cx);
         assert!(model.composer.enhancing.is_none());
         assert!(model.notice.is_none());

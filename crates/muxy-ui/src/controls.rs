@@ -1,13 +1,12 @@
-use crate::components::{ButtonInteraction, SymbolGlyph};
-use crate::picker::Picker;
+use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
+use crate::icon::Icon;
 use crate::text_input::TextInput;
-use crate::theme::{Metrics, Theme};
+use crate::theme::{Metrics, Theme, contrast_ratio};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Corner, Entity, Focusable, FontWeight,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
-    Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, anchored, canvas,
-    deferred, div, point, px,
+    Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, px,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -38,6 +37,31 @@ impl Choice {
     }
 }
 
+const FOCUS_CONTRAST: f32 = 3.0;
+
+fn legible(preferred: Hsla, fallback: Hsla, fill: Hsla) -> Hsla {
+    let contrast = contrast_ratio(preferred, fill);
+    if contrast >= FOCUS_CONTRAST || contrast >= contrast_ratio(fallback, fill) {
+        preferred
+    } else {
+        fallback
+    }
+}
+
+fn choice_focus(
+    theme: &Theme,
+    selected: bool,
+) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement {
+    move |focus| {
+        let (fill, border) = if selected {
+            (theme.accent, theme.accent_foreground)
+        } else {
+            (theme.raised(), theme.accent)
+        };
+        focus.bg(fill).border_color(legible(border, theme.fg, fill))
+    }
+}
+
 pub fn toggle(
     style: Style,
     id: &str,
@@ -56,7 +80,7 @@ pub fn toggle(
             theme.fg_muted
         });
 
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-toggle-{id}")))
         .role(Role::Switch)
         .accessibility_id(format!("settings-toggle-{id}"))
@@ -66,13 +90,11 @@ pub fn toggle(
             let selector = format!("settings-toggle-{id}");
             move || selector.clone()
         })
-        .flex()
         .flex_row()
-        .items_center()
         .flex_none()
         .w(metrics.scaled(28.0))
         .h(metrics.scaled(16.0))
-        .px(metrics.scaled(2.0))
+        .px(metrics.spacing1())
         .rounded_full()
         .cursor_pointer()
         .bg(if value { theme.accent } else { theme.surface })
@@ -80,7 +102,7 @@ pub fn toggle(
         .border_color(if value { theme.accent } else { theme.border })
         .when(value, Styled::justify_end)
         .child(knob)
-        .focus(|focus| focus.border_color(theme.accent))
+        .focus(choice_focus(theme, value))
         .button_interaction(on_click)
 }
 
@@ -98,7 +120,7 @@ pub fn checkbox(
 ) -> AnyElement {
     let Style { theme, metrics } = style;
     let on = checked || mixed;
-    div()
+    h_flex()
         .id(SharedString::from(format!("checkbox-{id}")))
         .role(Role::CheckBox)
         .accessibility_id(format!("checkbox-{id}"))
@@ -112,9 +134,7 @@ pub fn checkbox(
             let selector = format!("checkbox-{id}");
             move || selector.clone()
         })
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(metrics.scaled(16.0))
         .rounded(metrics.radius_sm())
@@ -127,9 +147,9 @@ pub fn checkbox(
             theme.border_solid()
         })
         .when(checked, |checkbox| {
-            checkbox.child(crate::components::IconGlyph::new(
-                crate::icon::Icon::Check,
-                metrics.scaled(12.0),
+            checkbox.child(IconGlyph::new(
+                Icon::Check,
+                metrics.icon_sm(),
                 theme.accent_foreground,
             ))
         })
@@ -142,7 +162,7 @@ pub fn checkbox(
                     .bg(theme.accent_foreground),
             )
         })
-        .focus(|focus| focus.border_color(theme.accent))
+        .focus(choice_focus(theme, on))
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
         .button_interaction(on_click)
         .into_any_element()
@@ -161,7 +181,7 @@ pub struct Button<'a> {
     kind: ButtonKind,
     label: &'a str,
     name: Option<&'a str>,
-    icon: Option<&'static str>,
+    icon: Option<Icon>,
     enabled: bool,
 }
 
@@ -195,8 +215,8 @@ impl<'a> Button<'a> {
     }
 
     #[must_use]
-    pub fn icon(mut self, symbol: &'static str) -> Self {
-        self.icon = Some(symbol);
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -219,20 +239,18 @@ pub fn button(
             theme.accent,
             theme.accent,
             theme.accent_foreground,
-            theme.fg,
+            legible(theme.accent_foreground, theme.fg, theme.accent),
         ),
         ButtonKind::Secondary => (theme.surface, theme.border, theme.fg, theme.accent),
         ButtonKind::Danger => (theme.surface, theme.border, theme.danger, theme.danger),
     };
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-button-{id}")))
         .role(Role::Button)
         .accessibility_id(format!("settings-button-{id}"))
         .aria_label(button.name.unwrap_or(button.label).to_owned())
         .aria_disabled(!button.enabled)
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .gap(metrics.spacing3())
         .min_w(px(0.0))
@@ -258,12 +276,8 @@ pub fn button(
                 .focus(|style| style.border_color(focus))
                 .button_interaction(on_click)
         })
-        .when_some(button.icon, |element, symbol| {
-            element.child(SymbolGlyph::new(
-                symbol,
-                metrics.font_footnote(),
-                foreground,
-            ))
+        .when_some(button.icon, |element, icon| {
+            element.child(IconGlyph::new(icon, metrics.font_footnote(), foreground))
         })
         .when(!button.label.is_empty(), |element| {
             element.child(
@@ -273,63 +287,6 @@ pub fn button(
                     .child(SharedString::from(button.label.to_owned())),
             )
         })
-}
-
-pub fn picker(
-    style: Style,
-    id: &str,
-    name: &str,
-    choices: &[Choice],
-    selected: &str,
-    popover: Option<Entity<Picker>>,
-    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let metrics = style.metrics;
-    let label = choices
-        .iter()
-        .find(|choice| choice.value == selected)
-        .map(|choice| choice.label.clone())
-        .unwrap_or_default();
-    let field = picker_trigger(
-        style,
-        id,
-        name,
-        &label,
-        Some(CONTROL_WIDTH),
-        popover.is_some(),
-        on_toggle,
-    );
-
-    let Some(popover) = popover else {
-        return div()
-            .relative()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .child(field)
-            .into_any_element();
-    };
-
-    div()
-        .relative()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .child(field)
-        .child(
-            deferred(
-                anchored()
-                    .anchor(Corner::TopLeft)
-                    .offset(point(
-                        px(0.0),
-                        metrics.control_medium() + metrics.spacing1(),
-                    ))
-                    .snap_to_window_with_margin(px(8.0))
-                    .child(popover),
-            )
-            .with_priority(1),
-        )
-        .into_any_element()
 }
 
 pub fn picker_trigger(
@@ -373,16 +330,16 @@ pub fn picker_trigger(
     .hover(|hover| hover.bg(theme.hover))
     .child(
         div()
-            .flex_grow()
+            .flex_grow(1.)
             .min_w(px(0.0))
             .truncate()
             .text_size(metrics.font_footnote())
             .text_color(theme.fg)
             .child(SharedString::from(label.to_owned())),
     )
-    .child(SymbolGlyph::new(
-        "chevron.up.chevron.down",
-        metrics.font_caption(),
+    .child(IconGlyph::new(
+        Icon::ChevronsUpDown,
+        metrics.icon_xs(),
         theme.fg_muted,
     ))
     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -401,15 +358,13 @@ pub fn segmented(
 ) -> AnyElement {
     let Style { theme, metrics } = style;
     let handler = Rc::new(on_select);
-    let mut group = div()
+    let mut group = h_flex()
         .id(SharedString::from(format!("settings-segmented-{id}")))
         .role(Role::RadioGroup)
         .accessibility_id(format!("settings-segmented-{id}"))
         .aria_label(name.to_owned())
-        .flex()
         .flex_row()
         .flex_none()
-        .items_center()
         .gap(px(1.0))
         .p(px(1.0))
         .rounded(metrics.radius_sm())
@@ -422,7 +377,7 @@ pub fn segmented(
         let handler = handler.clone();
         let value = SharedString::from(choice.value.clone());
         group = group.child(
-            div()
+            h_flex()
                 .id(SharedString::from(format!(
                     "settings-segment-{id}-{}",
                     choice.value
@@ -436,13 +391,13 @@ pub fn segmented(
                     let selector = format!("settings-segment-{id}-{}", choice.value);
                     move || selector.clone()
                 })
-                .flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .h(metrics.control_medium() - px(4.0))
                 .px(metrics.spacing4())
                 .rounded(metrics.radius_sm())
+                .border_1()
+                .border_color(gpui::transparent_black())
                 .text_size(metrics.font_footnote())
                 .font_weight(if is_selected {
                     FontWeight::MEDIUM
@@ -463,13 +418,7 @@ pub fn segmented(
                 })
                 .when(choice.enabled, |element| {
                     element
-                        .focus(|focus| {
-                            focus.bg(if is_selected {
-                                theme.accent
-                            } else {
-                                theme.hover
-                            })
-                        })
+                        .focus(choice_focus(theme, is_selected))
                         .button_interaction(move |_, window, cx| handler(&value, window, cx))
                 })
                 .child(SharedString::from(choice.label.clone())),
@@ -517,7 +466,7 @@ pub fn slider(
     let step = span * SLIDER_STEP;
     let (min, max) = range;
 
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-slider-{id}")))
         .role(Role::Slider)
         .accessibility_id(format!("settings-slider-{id}"))
@@ -532,9 +481,7 @@ pub fn slider(
             on_decrement(&(value - step).max(min), window, cx);
         })
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .w(width)
         .h(metrics.control_medium())
         .cursor_pointer()
@@ -593,6 +540,25 @@ pub fn slider(
         .into_any_element()
 }
 
+fn input_focus(style: Style, input: &Entity<TextInput>) -> impl IntoElement {
+    let input = input.clone();
+    let color = style.theme.accent;
+    let radius = style.metrics.radius_sm();
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, cx| {
+            if input.focus_handle(cx).is_focused(window) {
+                window.paint_quad(
+                    gpui::outline(bounds.dilate(px(1.0)), color, gpui::BorderStyle::Solid)
+                        .corner_radii(radius),
+                );
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 pub fn text_area(
     style: Style,
     id: &str,
@@ -600,24 +566,22 @@ pub fn text_area(
     content_height: Option<f32>,
 ) -> AnyElement {
     let Style { theme, metrics } = style;
-    div()
+    v_flex()
         .id(SharedString::from(format!("settings-area-{id}")))
-        .flex()
-        .flex_col()
         .min_h(px(0.0))
         .p(metrics.spacing4())
         .rounded(metrics.radius_sm())
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
-        .overflow_hidden()
         .map(|element| match content_height {
             Some(height) => element
                 .flex_none()
                 .h(metrics.scaled(height) + metrics.spacing4() * 2.0 + px(2.0)),
-            None => element.flex_grow(),
+            None => element.flex_grow(1.),
         })
         .child(input.clone())
+        .child(input_focus(style, input))
         .into_any_element()
 }
 
@@ -628,15 +592,13 @@ pub fn text_field(
     width: Option<f32>,
 ) -> AnyElement {
     let Style { theme, metrics } = style;
-    div()
+    h_flex()
         .id(SharedString::from(format!("settings-field-{id}")))
         .debug_selector({
             let selector = format!("settings-field-{id}");
             move || selector.clone()
         })
-        .flex()
         .flex_row()
-        .items_center()
         .h(metrics.control_medium())
         .min_h(metrics.control_medium())
         .max_h(metrics.control_medium())
@@ -647,20 +609,21 @@ pub fn text_field(
         .border_color(theme.border)
         .map(|element| match width {
             Some(width) => element.flex_none().w(metrics.scaled(width)),
-            None => element.flex_grow().min_w(px(0.0)),
+            None => element.flex_grow(1.).min_w(px(0.0)),
         })
         .on_mouse_down_out({
             let input = input.clone();
             move |_, window, cx| {
                 let focus = input.focus_handle(cx);
-                window.defer(cx, move |window, _| {
+                window.defer(cx, move |window, cx| {
                     if focus.is_focused(window) {
-                        window.blur();
+                        window.blur(cx);
                     }
                 });
             }
         })
         .child(crate::text_input::growing_input(input))
+        .child(input_focus(style, input))
         .into_any_element()
 }
 
@@ -670,24 +633,23 @@ pub fn search_field(
     input: &Entity<TextInput>,
 ) -> gpui::Stateful<gpui::Div> {
     let Style { theme, metrics } = style;
-    div()
+    h_flex()
         .id(id)
-        .flex()
         .flex_none()
-        .items_center()
         .gap(metrics.spacing4())
-        .h(metrics.spacing10())
-        .px(metrics.scaled(9.0))
+        .h(metrics.control_large())
+        .px(metrics.spacing4())
         .bg(theme.bg)
         .border_1()
         .border_color(theme.border_solid())
-        .rounded(metrics.scaled(5.0))
-        .child(SymbolGlyph::new(
-            "magnifyingglass",
+        .rounded(metrics.radius_sm())
+        .child(IconGlyph::new(
+            Icon::Search,
             metrics.icon_md(),
             theme.fg_muted,
         ))
         .child(crate::text_input::growing_input(input))
+        .child(input_focus(style, input))
 }
 
 #[cfg(test)]
@@ -737,7 +699,7 @@ mod tests {
         });
         cx.run_until_parked();
         for _ in 0..3 {
-            cx.update(|window, _| window.focus_next());
+            cx.update(Window::focus_next);
             cx.dispatch_action(ActivateButton);
         }
         pressed.take()
@@ -820,6 +782,6 @@ mod tests {
 
     #[gpui::test]
     fn a_disabled_button_cannot_be_pressed(cx: &mut TestAppContext) {
-        assert!(press_each_from_the_keyboard(false, cx).is_empty());
+        assert_eq!(press_each_from_the_keyboard(false, cx), []);
     }
 }

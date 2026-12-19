@@ -3,6 +3,8 @@ pub(crate) mod input;
 pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popover;
+use muxy_ui::components::v_flex;
+use muxy_ui::icon::Icon;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -14,6 +16,7 @@ use gpui::{
     div, img, prelude::FluentBuilder, px,
 };
 use muxy_app_core::webview::{ACKNOWLEDGEMENT_TIMEOUT, CloseRequests};
+use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
 use muxy_ui::webview::{Event, NativeWebview, OptionMenu, assets::Source};
@@ -158,13 +161,7 @@ impl Webview {
         Ok(cx.new(move |cx| {
             cx.on_release(|view: &mut Self, cx| view.clear_snapshot(cx))
                 .detach();
-            let events = cx.spawn(async move |view: gpui::WeakEntity<Self>, cx| {
-                while let Ok(event) = events.recv().await {
-                    if view.update(cx, |view, cx| view.handle(event, cx)).is_err() {
-                        break;
-                    }
-                }
-            });
+            let events = each(cx, events, Self::handle);
             Self {
                 native: Rc::new(native),
                 focus: cx.focus_handle(),
@@ -341,7 +338,7 @@ impl Webview {
         &mut self,
     ) -> (
         u64,
-        async_channel::Receiver<Result<automation::Picture, String>>,
+        async_channel::Receiver<Result<muxy_ui::webview::Snapshot, String>>,
     ) {
         let (id, picture) = self.automation.capture();
         match &self.error {
@@ -517,15 +514,10 @@ impl Webview {
             json!(self.instance),
             json!(self.panel_instance)
         ));
-        cx.spawn(async move |view, cx| {
-            cx.background_executor()
-                .timer(ACKNOWLEDGEMENT_TIMEOUT)
-                .await;
-            let _ = view.update(cx, |view, _| {
-                for id in view.closes.expire(Instant::now()) {
-                    view.resolve_close(id, false);
-                }
-            });
+        after(cx, ACKNOWLEDGEMENT_TIMEOUT, move |view, _| {
+            for id in view.closes.expire(Instant::now()) {
+                view.resolve_close(id, false);
+            }
         })
         .detach();
         receiver
@@ -623,14 +615,18 @@ fn render_snapshot(snapshot: muxy_ui::webview::Snapshot) -> Option<gpui::RenderI
 }
 
 pub(crate) fn unpremultiply(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
-        let alpha = u32::from(pixel[3]);
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        let alpha = match pixel[3] {
+            255 => continue,
+            0 => {
+                pixel[..3].fill(0);
+                continue;
+            }
+            alpha => u32::from(alpha),
+        };
         for channel in &mut pixel[..3] {
-            *channel = if alpha == 0 {
-                0
-            } else {
-                u8::try_from((u32::from(*channel) * 255 + alpha / 2) / alpha).unwrap_or(u8::MAX)
-            };
+            let scaled = u32::from(*channel) * 255 + alpha / 2;
+            *channel = u8::try_from(scaled / alpha).unwrap_or(u8::MAX);
         }
     }
 }
@@ -781,21 +777,16 @@ pub(crate) fn placeholder(
     theme: &Theme,
     metrics: Metrics,
 ) -> gpui::AnyElement {
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .size_full()
         .items_center()
         .justify_center()
         .gap(metrics.scaled(8.0))
-        .child(
-            muxy_ui::components::SymbolGlyph::new(
-                "puzzlepiece.extension",
-                metrics.scaled(32.0),
-                theme.fg,
-            )
-            .regular(),
-        )
+        .child(muxy_ui::components::IconGlyph::new(
+            Icon::Puzzle,
+            metrics.scaled(32.0),
+            theme.fg,
+        ))
         .child(
             div()
                 .text_size(metrics.font_headline())

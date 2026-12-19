@@ -91,9 +91,9 @@ pub(super) fn log(repository: &Path, max_count: u32, skip: u32) -> Result<Vec<Gi
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
-    if fields.len() % 6 != 0 {
+    let (commits, []) = fields.as_chunks::<6>() else {
         return Err(error("Invalid Git log"));
-    }
+    };
     let references = run(
         repository,
         &[
@@ -139,8 +139,8 @@ pub(super) fn log(repository: &Path, max_count: u32, skip: u32) -> Result<Vec<Gi
             kind: GitRefKind::Head,
         });
     }
-    fields
-        .chunks_exact(6)
+    commits
+        .iter()
         .map(|parts| {
             let hash = text(parts[0])?;
             Ok(GitCommit {

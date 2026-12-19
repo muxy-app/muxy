@@ -80,7 +80,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
 #[cfg(test)]
 mod tests {
     use super::Category;
-    use crate::model::{AppModel, tests::stub_boot};
+    use crate::model::tests::{launch, stub_boot};
     use gpui::TestAppContext;
     use muxy_app_core::AppState;
 
@@ -101,7 +101,7 @@ mod tests {
             (Category::General, "a", true),
         ] {
             let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-            let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+            let (model, cx) = launch(boot, cx);
             model.update_in(cx, |model, window, cx| {
                 model.open_settings(window, cx);
                 model
@@ -130,7 +130,7 @@ mod tests {
     #[gpui::test]
     fn about_cancels_shortcut_recording(cx: &mut TestAppContext) {
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (model, cx) = launch(boot, cx);
         model.update_in(cx, |model, window, cx| {
             model.open_settings(window, cx);
             model

@@ -38,7 +38,7 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
     let tokens = boot.state_path.with_file_name("paired-servers.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let form = PairingForm {
@@ -121,7 +121,7 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
         model
             .forget_remote_servers(&[studio], cx)
             .expect("forgotten");
-        assert!(listed(&path).is_empty());
+        assert_eq!(listed(&path), []);
         assert_eq!(
             PairingTokens::load(&tokens).expect("tokens").token(studio),
             None
@@ -133,7 +133,7 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
 fn a_paired_server_is_renamed_from_its_own_form(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let studio = model
@@ -182,7 +182,7 @@ fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut Tes
         &paired.credential.token,
     )
     .expect("token");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&studio).expect("worker");
     let (generation, request) = worker.try_recv().expect("connect at launch");
     assert!(matches!(request, Work::Connect));
@@ -212,7 +212,7 @@ fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut Tes
     cx.executor().advance_clock(Duration::from_secs(600));
     cx.run_until_parked();
     assert!(
-        !work(&worker)
+        !drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Connect)),
         "a revoked computer is not tried again"
@@ -240,7 +240,7 @@ fn a_name_or_group_that_cannot_be_saved_is_refused_before_the_link_is_spent(
     cx: &mut TestAppContext,
 ) {
     let (boot, _, _remotes) = boot_with(Vec::new());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         for form in [
@@ -263,7 +263,7 @@ fn a_name_or_group_that_cannot_be_saved_is_refused_before_the_link_is_spent(
 fn a_link_for_another_listed_computer_changes_nothing(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let named = |name: &str| PairingForm {
@@ -318,7 +318,7 @@ fn a_fingerprint_spelled_in_uppercase_is_the_same_computer(cx: &mut TestAppConte
     );
     let (boot, _, _remotes) = boot_with(vec![studio.clone()]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let again = model
@@ -336,7 +336,7 @@ fn an_accepted_pairing_that_could_not_be_saved_is_saved_again_without_the_link(
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
     let tokens = boot.state_path.with_file_name("paired-servers.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let settings = std::fs::read_to_string(&path).expect("settings");
@@ -365,7 +365,7 @@ fn forgetting_keeps_a_server_and_its_token_together(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
     let tokens = boot.state_path.with_file_name("paired-servers.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let studio = model
@@ -403,7 +403,7 @@ fn closing_the_form_leaves_pairing_running_to_the_end(cx: &mut TestAppContext) {
         ..invite(1)
     };
     let (boot, _, _remotes) = boot_with(Vec::new());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         model.open_pair_form(None, cx);

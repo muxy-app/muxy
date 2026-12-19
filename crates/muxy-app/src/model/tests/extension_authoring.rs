@@ -14,21 +14,9 @@ use crate::views::overlays::Overlay;
 
 fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(state_with_home());
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     model.update(cx, |model, _| model.ai.installed = PROVIDERS.to_vec());
     (model, cx)
-}
-
-fn pump_until(cx: &mut VisualTestContext, done: impl Fn(&mut VisualTestContext) -> bool) {
-    cx.executor().allow_parking();
-    for _ in 0..2_000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension work did not finish");
 }
 
 fn write_package(root: &Path, name: &str, version: &str) {
@@ -57,7 +45,6 @@ fn call(
         let _ = reply.send(task.await).await;
     })
     .detach();
-    cx.executor().allow_parking();
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         cx.run_until_parked();
@@ -91,6 +78,7 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
             panic!("no menu");
         };
         let commands: Vec<_> = menu
+            .popup
             .items
             .iter()
             .filter_map(crate::views::menu::Item::command)
@@ -99,7 +87,10 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
             commands.as_slice(),
             [Command::CreateExtension, Command::ManageExtensions]
         ));
-        assert_eq!(menu.rises_from.map(|bounds| bounds.size), Some(button.size));
+        assert_eq!(
+            menu.popup.rises_from.map(|bounds| bounds.size),
+            Some(button.size)
+        );
         assert!(
             model.settings_tab.is_none(),
             "the button no longer jumps to Settings"
@@ -179,33 +170,21 @@ fn rows(picker: &Entity<Picker>, cx: &VisualTestContext) -> Vec<String> {
 }
 
 #[gpui::test]
-fn an_empty_picker_says_what_to_install(cx: &mut TestAppContext) {
-    let (model, cx) = open_model(cx);
-    model.update(cx, |model, _| model.ai.installed = Vec::new());
-    let picker = open_picker(&model, cx);
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("extension-agent").is_some());
-    assert!(
-        cx.debug_bounds("picker-footer-check-again").is_some(),
-        "Check Again"
-    );
-    picker.read_with(cx, |picker, _| assert!(picker.items().is_empty()));
-}
-
-#[gpui::test]
 fn checking_again_lists_new_agents_and_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, _| model.ai.installed = Vec::new());
     let picker = open_picker(&model, cx);
     cx.run_until_parked();
+    picker.read_with(cx, |picker, _| {
+        assert!(matches!(picker.status(), muxy_ui::picker::PickerStatus::Empty(message) if !message.is_empty()));
+    });
     cx.update(|window, cx| {
-        model.update(cx, |model, _| model.focus.focus(window));
+        model.update(cx, |model, cx| model.focus.focus(window, cx));
     });
-    model.update(cx, |model, cx| {
+    model.update(cx, |model, _| {
         model.ai.installed = vec![provider("claude").expect("claude")];
-        model.refresh_extension_agents(cx);
     });
-    cx.run_until_parked();
+    click(cx, "picker-footer-check-again");
     assert_eq!(rows(&picker, cx), ["claude"]);
     let focused = cx.update(|window, cx| picker.focus_handle(cx).contains_focused(window, cx));
     assert!(focused, "the picker has the keyboard");
@@ -622,7 +601,7 @@ fn validate_reports_what_the_store_needs(cx: &mut TestAppContext) {
     let path = source.path().display().to_string();
     let reply = call(&model, cx, "extension.validate", json!({"path": path})).unwrap();
     let problems = reply["problems"].as_array().expect("problems");
-    assert!(!problems.is_empty());
+    assert_ne!(problems.len(), 0);
     assert_eq!(reply["name"], "hello");
 }
 

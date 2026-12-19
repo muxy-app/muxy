@@ -35,9 +35,7 @@ fn reports_without_the_token_or_with_changed_bytes_have_no_effect() {
     assert_eq!(verify(&changed, TOKEN), None);
     let truncated = &body[..body.len() - 1];
     assert_eq!(verify(truncated, TOKEN), None);
-    let upper = String::from_utf8(body)
-        .map(|text| text.to_uppercase())
-        .unwrap_or_default();
+    let upper = String::from_utf8(body).map_or_default(|text| text.to_uppercase());
     assert_eq!(verify(upper.as_bytes(), TOKEN), None);
     assert_eq!(verify(b"?", TOKEN), None);
 }

@@ -3,11 +3,12 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 const CATALOG: &str = "localization/en.lproj/Localizable.strings";
-const SOURCES: [&str; 4] = [
+const SOURCES: [&str; 5] = [
     "muxy-app/src",
     "muxy-ui/src",
     "muxy-core/src",
     "muxy-app-core/src",
+    "muxy-desktop-core/src",
 ];
 const MACROS: [&str; 2] = ["tr!(", "tr_key!("];
 

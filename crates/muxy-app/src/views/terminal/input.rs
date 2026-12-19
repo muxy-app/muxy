@@ -1,4 +1,5 @@
 use gpui::{Keystroke, Modifiers};
+use muxy_client::input;
 use muxy_protocol::{KeyAction, KeyEvent, KeyModifiers, Modes};
 
 #[derive(Default)]
@@ -159,123 +160,77 @@ pub(crate) fn encode_with_bindings(
     if modifiers.alt && !option_as_alt && uses_text_input(key, option_as_alt) {
         return Some(key.key_char.as_deref()?.as_bytes().to_vec());
     }
-    let modifier = 1
-        + u8::from(modifiers.shift)
-        + 2 * u8::from(modifiers.alt)
-        + 4 * u8::from(modifiers.control);
-    let sequence = match key.key.as_str() {
-        "left" if cfg!(target_os = "macos") && defaults && modifier == 3 => Some("\x1bb".into()),
-        "right" if cfg!(target_os = "macos") && defaults && modifier == 3 => Some("\x1bf".into()),
-        "up" => Some(cursor('A', modes, modifier)),
-        "down" => Some(cursor('B', modes, modifier)),
-        "right" => Some(cursor('C', modes, modifier)),
-        "left" => Some(cursor('D', modes, modifier)),
-        "home" => Some(cursor('H', modes, modifier)),
-        "end" => Some(cursor('F', modes, modifier)),
-        "pageup" => Some(function(5, modifier)),
-        "pagedown" => Some(function(6, modifier)),
-        "insert" => Some(function(2, modifier)),
-        "delete" => Some(function(3, modifier)),
-        "f1" | "f2" | "f3" | "f4" => {
-            let suffix = match key.key.as_str() {
-                "f1" => 'P',
-                "f2" => 'Q',
-                "f3" => 'R',
-                _ => 'S',
-            };
-            Some(if modifier == 1 {
-                format!("\x1bO{suffix}")
-            } else {
-                format!("\x1b[1;{modifier}{suffix}")
-            })
-        }
-        "f5" => Some(function(15, modifier)),
-        "f6" => Some(function(17, modifier)),
-        "f7" => Some(function(18, modifier)),
-        "f8" => Some(function(19, modifier)),
-        "f9" => Some(function(20, modifier)),
-        "f10" => Some(function(21, modifier)),
-        "f11" => Some(function(23, modifier)),
-        "f12" => Some(function(24, modifier)),
-        "f13" => Some(function(25, modifier)),
-        "f14" => Some(function(26, modifier)),
-        "f15" => Some(function(28, modifier)),
-        "f16" => Some(function(29, modifier)),
-        "f17" => Some(function(31, modifier)),
-        "f18" => Some(function(32, modifier)),
-        "f19" => Some(function(33, modifier)),
-        "f20" => Some(function(34, modifier)),
-        _ => None,
-    };
-    if let Some(sequence) = sequence {
-        return Some(sequence.into_bytes());
-    }
-    let bytes = match key.key.as_str() {
-        "enter" | "return" => b"\r".to_vec(),
-        "backspace" if modifiers.control => vec![0x08],
-        "backspace" => vec![0x7f],
-        "escape" => vec![0x1b],
-        "tab" if modifiers.shift => b"\x1b[Z".to_vec(),
-        "tab" => b"\t".to_vec(),
-        _ if modifiers.control => vec![control(&key.key)?],
-        "space" => vec![b' '],
-        _ if modifiers.alt && key.key.chars().count() == 1 => {
-            if modifiers.shift {
-                key.key.to_uppercase().into_bytes()
-            } else {
-                key.key.as_bytes().to_vec()
+    let word_jump = cfg!(target_os = "macos")
+        && defaults
+        && modifiers.alt
+        && !modifiers.shift
+        && !modifiers.control;
+    let name = key.key.as_str();
+    let shifted;
+    let terminal_key = match name {
+        "left" if word_jump => return Some(b"\x1bb".to_vec()),
+        "right" if word_jump => return Some(b"\x1bf".to_vec()),
+        "up" => input::Key::Up,
+        "down" => input::Key::Down,
+        "right" => input::Key::Right,
+        "left" => input::Key::Left,
+        "home" => input::Key::Home,
+        "end" => input::Key::End,
+        "pageup" => input::Key::PageUp,
+        "pagedown" => input::Key::PageDown,
+        "insert" => input::Key::Insert,
+        "delete" => input::Key::Delete,
+        "enter" | "return" => input::Key::Enter,
+        "backspace" if modifiers.control => input::Key::Text("h"),
+        "backspace" => input::Key::Backspace,
+        "escape" => input::Key::Escape,
+        "tab" if modifiers.shift => input::Key::BackTab,
+        "tab" => input::Key::Tab,
+        "space" => input::Key::Text(" "),
+        _ => match function_number(name) {
+            Some(number) => input::Key::Function(number),
+            None if modifiers.control => {
+                if name.chars().count() != 1 {
+                    return None;
+                }
+                input::Key::Text(name)
             }
-        }
-        _ => {
-            let text = key.key_char.as_deref().filter(|text| !text.is_empty())?;
-            if text.chars().any(char::is_control) {
-                return None;
+            None if modifiers.alt && name.chars().count() == 1 => {
+                shifted = if modifiers.shift {
+                    name.to_uppercase()
+                } else {
+                    name.to_owned()
+                };
+                input::Key::Text(&shifted)
             }
-            text.as_bytes().to_vec()
-        }
+            None => typed_text(key)?,
+        },
     };
-    Some(prefix_alt(bytes, modifiers))
+    input::encode_key(
+        terminal_key,
+        input::Modifiers {
+            shift: modifiers.shift,
+            alt: modifiers.alt,
+            control: modifiers.control,
+        },
+        modes,
+    )
 }
 
-fn prefix_alt(mut bytes: Vec<u8>, modifiers: Modifiers) -> Vec<u8> {
-    if modifiers.alt {
-        bytes.insert(0, 0x1b);
-    }
-    bytes
+fn typed_text(key: &Keystroke) -> Option<input::Key<'_>> {
+    let text = key.key_char.as_deref().filter(|text| !text.is_empty())?;
+    (!text.chars().any(char::is_control)).then_some(input::Key::Text(text))
 }
 
-fn cursor(suffix: char, modes: Modes, modifier: u8) -> String {
-    if modifier > 1 {
-        format!("\x1b[1;{modifier}{suffix}")
-    } else if modes.application_cursor_keys {
-        format!("\x1bO{suffix}")
-    } else {
-        format!("\x1b[{suffix}")
+fn function_number(name: &str) -> Option<u8> {
+    let number = name.strip_prefix('f')?;
+    if number.starts_with(['0', '+']) {
+        return None;
     }
-}
-
-fn function(number: u8, modifier: u8) -> String {
-    if modifier > 1 {
-        format!("\x1b[{number};{modifier}~")
-    } else {
-        format!("\x1b[{number}~")
-    }
-}
-
-fn control(key: &str) -> Option<u8> {
-    match key {
-        "space" | " " | "@" | "2" => Some(0),
-        "[" | "3" => Some(0x1b),
-        "\\" | "4" => Some(0x1c),
-        "]" | "5" => Some(0x1d),
-        "^" | "6" => Some(0x1e),
-        "_" | "-" | "7" | "/" => Some(0x1f),
-        "?" | "8" => Some(0x7f),
-        _ if key.len() == 1 && key.as_bytes()[0].is_ascii_alphabetic() => {
-            Some(key.as_bytes()[0].to_ascii_uppercase() - b'@')
-        }
-        _ => None,
-    }
+    number
+        .parse()
+        .ok()
+        .filter(|number| (1..=20).contains(number))
 }
 
 #[cfg(test)]
@@ -310,7 +265,7 @@ mod tests {
         assert!(keyboard.release(&Keystroke::parse("1").unwrap()).is_some());
         keyboard.press(&alt);
         assert_eq!(keyboard.release_all().len(), 1);
-        assert!(keyboard.release_all().is_empty());
+        assert_eq!(keyboard.release_all(), []);
     }
 
     #[test]

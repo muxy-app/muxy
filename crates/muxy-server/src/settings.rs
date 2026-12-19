@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use muxy_protocol::ErrorCode;
-
-const DEFAULT_HISTORY_BUDGET_BYTES: u64 = 16 * 1024 * 1024;
+use muxy_protocol::{DEFAULT_HISTORY_BUDGET_BYTES, ErrorCode};
 
 const DEFAULT_RESUME_ALLOWLIST: [&str; 9] = [
     "claude",

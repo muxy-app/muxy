@@ -18,6 +18,7 @@ pub enum AppError {
         project: ProjectId,
         tab: TabId,
     },
+    TabNotFound(TabId),
     UnknownPane(PaneId),
     NotTerminal(PaneId),
     InvalidTabIndex {
@@ -52,6 +53,7 @@ impl fmt::Display for AppError {
             Self::UnknownTab { project, tab } => {
                 write!(formatter, "tab {tab} does not belong to project {project}")
             }
+            Self::TabNotFound(id) => write!(formatter, "tab {id} does not exist"),
             Self::UnknownPane(id) => write!(formatter, "pane {id} does not exist"),
             Self::NotTerminal(id) => write!(formatter, "pane {id} is not a terminal"),
             Self::InvalidTabIndex { index, len } => {

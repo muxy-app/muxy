@@ -49,10 +49,6 @@ impl TerminalError {
             source: source.into(),
         }
     }
-
-    pub fn step(&self) -> TerminalStep {
-        self.step
-    }
 }
 
 impl fmt::Display for TerminalError {

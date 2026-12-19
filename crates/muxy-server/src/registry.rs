@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use muxy_core::sync::{Unpoison, lock};
 use muxy_protocol::{
     ErrorCode, HistoryCursor, HistoryPage, SavedScreen, ServerPath, SessionId, SessionInfo, Size,
     TerminalColors, validate_size,
@@ -76,7 +77,7 @@ impl Registry {
             files: crate::files::Files::default(),
             uploads: crate::uploads::Uploads::system(),
             notifier,
-            archive: Archive::memory(settings.history_budget_bytes),
+            archive: Archive::memory(),
             resumes: crate::resume::Store::default(),
             settings: Mutex::new(settings),
             settings_write: Mutex::new(()),
@@ -258,12 +259,6 @@ impl Registry {
         Ok(())
     }
 
-    #[must_use]
-    pub fn with_uploads(mut self, directory: PathBuf) -> Self {
-        self.uploads = crate::uploads::Uploads::in_directory(directory);
-        self
-    }
-
     pub fn upload(
         &self,
         chunk: &muxy_protocol::UploadChunk,
@@ -390,10 +385,7 @@ impl Registry {
     }
 
     pub fn settings(&self) -> ServerSettings {
-        self.settings
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.settings.lock().unpoison().clone()
     }
 
     #[must_use]
@@ -420,10 +412,7 @@ impl Registry {
         &self,
         change: impl FnOnce(&ServerSettings) -> ServerSettings,
     ) -> Result<(), ServerError> {
-        let _write = self
-            .settings_write
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _write = self.settings_write.lock().unpoison();
         let settings = change(&self.settings());
         settings.validate()?;
         (self.persist.0)(&settings).map_err(|error| {
@@ -432,7 +421,7 @@ impl Registry {
                 format!("Could not save server settings: {error}"),
             )
         })?;
-        *self.settings.lock().unwrap_or_else(PoisonError::into_inner) = settings;
+        *self.settings.lock().unpoison() = settings;
         Ok(())
     }
 
@@ -497,7 +486,8 @@ impl Registry {
             project,
             directory: directory_bytes,
         };
-        if let Err(error) = self.catalog.reserve(operation, &info) {
+        let reserved = launch.resume_from.is_some();
+        if let Err(error) = self.open_reservation(operation, &info, reserved) {
             self.fail_start(operation, &info, &error)?;
             return Err(error);
         }
@@ -507,24 +497,26 @@ impl Registry {
         let token = (cfg!(unix) && settings.resume_programs)
             .then(crate::resume::token)
             .flatten();
-        let handle = spawn_shell(
-            &settings,
-            self.shell_integration.as_ref(),
-            directory,
-            size.into(),
-            (self.catalog.identity(), id),
-            &launch.environment,
-            &crate::spawn::Resume {
-                token: token.as_deref(),
-                record: record.as_ref(),
-            },
-        )
-        .inspect_err(|_| {
-            if let (Some(from), Some(record)) = (resume_from, &record) {
-                self.resumes.save(from, Some(record));
-            }
-        })
-        .and_then(|shell| {
+        let started = self.reserve_and_spawn(operation, &info, reserved, || {
+            spawn_shell(
+                &settings,
+                self.shell_integration.as_ref(),
+                directory,
+                size.into(),
+                (self.catalog.identity(), id),
+                &launch.environment,
+                &crate::spawn::Resume {
+                    token: token.as_deref(),
+                    record: record.as_ref(),
+                },
+            )
+        });
+        if started.is_err()
+            && let (Some(from), Some(record)) = (resume_from, &record)
+        {
+            self.resumes.save(from, Some(record));
+        }
+        let handle = started.and_then(|shell| {
             let resume =
                 crate::resume::Tracker::new(id, self.resumes.clone(), token, shell.pty.child_pid());
             session::start(
@@ -570,6 +562,56 @@ impl Registry {
         log::info!("session created: {}", id.get());
         self.attach_creator(id, requester);
         Ok(info)
+    }
+
+    fn open_reservation(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        now: bool,
+    ) -> Result<(), ServerError> {
+        if now {
+            self.catalog.reserve(operation, info)
+        } else {
+            self.catalog.check_reservation(operation, info)
+        }
+    }
+
+    fn reserve_and_spawn(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        reserved: bool,
+        spawn: impl FnOnce() -> Result<crate::spawn::Shell, ServerError>,
+    ) -> Result<crate::spawn::Shell, ServerError> {
+        if reserved {
+            return spawn();
+        }
+        let (reserved, spawned) = std::thread::scope(|scope| {
+            let reservation = std::thread::Builder::new()
+                .name("session-reserve".to_owned())
+                .spawn_scoped(scope, || self.catalog.reserve(operation, info));
+            let spawned = spawn();
+            let reserved = match reservation {
+                Ok(reservation) => reservation.join().unwrap_or_else(|_| {
+                    Err(ServerError::new(
+                        ErrorCode::PersistenceFailed,
+                        "could not save the new session",
+                    ))
+                }),
+                Err(_) => self.catalog.reserve(operation, info),
+            };
+            (reserved, spawned)
+        });
+        match (reserved, spawned) {
+            (Ok(()), spawned) => spawned,
+            (Err(error), spawned) => {
+                if let Ok(shell) = spawned {
+                    shell.end();
+                }
+                Err(error)
+            }
+        }
     }
 
     fn fail_start(
@@ -669,10 +711,7 @@ impl Registry {
         &self,
         operation: muxy_protocol::OperationId,
     ) -> Result<(), ServerError> {
-        let _operation = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _operation = self.operations.lock().unpoison();
         if let Some(session) = self.catalog.cancel_creation(operation)? {
             self.discard_owned(session)?;
         }
@@ -680,9 +719,7 @@ impl Registry {
     }
 
     pub(crate) fn session_operation(&self) -> MutexGuard<'_, Owners> {
-        self.operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        self.operations.lock().unpoison()
     }
 
     pub(crate) fn claim_activity(&self, requester: &Connection, ids: &[u64]) -> Vec<u64> {
@@ -839,10 +876,7 @@ impl Registry {
     }
 
     pub fn discard(&self, id: SessionId) -> Result<(), ServerError> {
-        let _operation = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _operation = self.operations.lock().unpoison();
         self.discard_owned(id)
     }
 
@@ -889,10 +923,7 @@ impl Registry {
                     "session termination timed out",
                 ));
             }
-            (state, _) = self
-                .completed
-                .wait_timeout(state, remaining)
-                .unwrap_or_else(PoisonError::into_inner);
+            (state, _) = self.completed.wait_timeout(state, remaining).unpoison();
         }
         Ok(())
     }
@@ -910,20 +941,13 @@ impl Registry {
     pub fn wait_stopped(&self) {
         let mut state = lock(&self.sessions);
         while !(state.stopping && state.sessions.is_empty() && state.starting.is_empty()) {
-            state = self
-                .completed
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            state = self.completed.wait(state).unpoison();
         }
     }
 
     pub fn close_connections(&self) {
         self.notifier.close_all();
     }
-}
-
-fn lock(sessions: &Sessions) -> MutexGuard<'_, State> {
-    sessions.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn fresh_id(archive: &Archive) -> Result<SessionId, ServerError> {

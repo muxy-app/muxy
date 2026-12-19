@@ -27,9 +27,9 @@ impl FocusOwner {
         self.next = Some(Target::Element(focus.downgrade()));
     }
 
-    pub(crate) fn place(&mut self, focus: &FocusHandle, window: &mut Window) {
+    pub(crate) fn place(&mut self, focus: &FocusHandle, window: &mut Window, cx: &mut gpui::App) {
         self.next = None;
-        focus.focus(window);
+        focus.focus(window, cx);
     }
 
     pub(crate) fn wants_active_pane(&self) -> bool {

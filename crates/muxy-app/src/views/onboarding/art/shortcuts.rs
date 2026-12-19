@@ -1,6 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div};
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::components::h_flex;
 use muxy_ui::tr;
 
 use super::key_caps;
@@ -104,9 +105,7 @@ fn sidebar(frame: &Frame, hidden: f32, done: f32) -> Div {
                 .gap(frame.px(3.0))
                 .px(frame.px(6.0))
                 .children(names.iter().enumerate().map(|(index, name)| {
-                    div()
-                        .flex()
-                        .items_center()
+                    h_flex()
                         .h(frame.px(20.0))
                         .px(frame.px(6.0))
                         .rounded(frame.px(4.0))
@@ -173,9 +172,7 @@ fn pane(
         .border_color(line())
         .p(frame.px(9.0))
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(4.0))
                 .child(mono(frame, 9.5, tint(CYAN, 0.92), command))
                 .when(focused, |row| row.child(cursor(frame, 9.5, muted()))),
@@ -202,10 +199,8 @@ fn palette_card(frame: &Frame, shown: f32) -> Div {
     .flex()
     .flex_col()
     .child(
-        div()
-            .flex()
+        h_flex()
             .flex_none()
-            .items_center()
             .h(frame.px(32.0))
             .px(frame.px(10.0))
             .border_b_1()
@@ -213,10 +208,8 @@ fn palette_card(frame: &Frame, shown: f32) -> Div {
             .child(text(frame, 10.0, dim(), tr!("Search commands…"))),
     )
     .children(rows.into_iter().enumerate().map(|(index, row)| {
-        div()
-            .flex()
+        h_flex()
             .flex_none()
-            .items_center()
             .h(frame.px(28.0))
             .px(frame.px(10.0))
             .when(index == 0, |line| line.bg(tint(VIOLET, 0.18)))
@@ -240,21 +233,14 @@ pub(super) fn keys(frame: &Frame, beat: &Beat, label: SharedString, local: f32, 
         .items_center()
         .gap(frame.px(14.0))
         .child(
-            div()
-                .flex()
-                .items_center()
-                .h(frame.px(58.0))
-                .gap(frame.px(8.0))
-                .children(
-                    caps.into_iter()
-                        .map(|cap| keycap(frame, 52.0, pressed, cap)),
-                ),
+            h_flex().h(frame.px(58.0)).gap(frame.px(8.0)).children(
+                caps.into_iter()
+                    .map(|cap| keycap(frame, 52.0, pressed, cap)),
+            ),
         )
         .child(
-            div()
+            h_flex()
                 .opacity(result)
-                .flex()
-                .items_center()
                 .gap(frame.px(6.0))
                 .child(div().size(frame.px(6.0)).rounded_full().bg(solid(GREEN)))
                 .child(text(frame, 12.0, tint(TEXT, 0.92), label).font_weight(FontWeight::MEDIUM)),

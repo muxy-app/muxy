@@ -22,28 +22,10 @@ pub(super) fn settings_tab(
         muxy_app_core::settings::TerminalSettings::load_native(&config)
             .expect("isolated terminal configuration");
     }
-    let (model, main) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, main) = launch(boot, cx);
     main.update(|window, cx| model.update(cx, |model, cx| model.open_settings(window, cx)));
     main.run_until_parked();
     (model, main)
-}
-
-pub(super) fn click_preference(cx: &mut VisualTestContext, selector: &'static str) {
-    cx.run_until_parked();
-    let position = cx.debug_bounds(selector).expect(selector).center();
-    cx.simulate_event(gpui::MouseDownEvent {
-        position,
-        button: gpui::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    cx.simulate_event(gpui::MouseUpEvent {
-        position,
-        button: gpui::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    cx.run_until_parked();
 }
 
 fn select_terminal(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
@@ -73,20 +55,20 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
         .open_terminal_tab(project_id(&state))
         .expect("terminal");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (model, cx) = settings_tab(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1080.0)));
     let original = model.read_with(cx, |model, _| {
         assert_eq!(first_project(&model.state).tabs.len(), 2);
         (model.active_tab().unwrap(), settings_view(model))
     });
     assert_eq!(cx.update(|_, cx| cx.windows().len()), 1);
-    click_preference(cx, "settings-field-width");
+    click(cx, "settings-field-width");
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-a 1 2 3 4"
     } else {
         "ctrl-a 1 2 3 4"
     });
-    click_preference(cx, "tab-cell-0");
+    click(cx, "tab-cell-0");
     model.read_with(cx, |model, cx| {
         assert_ne!(model.active_tab(), Some(original.0));
         assert_eq!(model.settings.window.default_size[0], 1234.0);
@@ -116,7 +98,7 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("settings-view").is_some());
-    click_preference(cx, "settings-button");
+    click(cx, "settings-button");
     model.read_with(cx, |model, _| {
         assert_eq!(model.active_tab(), Some(original.0));
         assert_eq!(first_project(&model.state).tabs.len(), 2);
@@ -140,14 +122,13 @@ fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppCon
         .open_terminal_tab(project_id(&state))
         .expect("terminal");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (model, cx) = settings_tab(boot, cx);
     model.update(cx, AppModel::open_quick_terminal_settings);
     cx.run_until_parked();
     assert!(cx.debug_bounds("settings-quick-record").is_some());
-    click_preference(cx, "settings-search");
+    click(cx, "settings-search");
     cx.simulate_input("font family");
-    click_preference(cx, "settings-picker-font-family");
+    click(cx, "settings-picker-font-family");
     assert!(cx.debug_bounds("settings-dropdown").is_some());
     model.read_with(cx, |model, cx| {
         assert!(
@@ -188,18 +169,9 @@ fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppCon
 
 #[gpui::test]
 fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) {
-    let mut state = state_with_project();
-    let tab = state
-        .show_settings_tab(Some(project_id(&state)), "Settings")
-        .expect("settings");
-    let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
-    let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (_, cx) = restored_settings_tab(cx);
     assert!(cx.debug_bounds("settings-view").is_some());
-    model.read_with(cx, |model, _| assert_eq!(model.active_tab(), Some(tab)));
-    click_preference(cx, "settings-field-width");
+    click(cx, "settings-field-width");
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-f"
     } else {
@@ -210,18 +182,17 @@ fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) 
     assert!(cx.debug_bounds("settings-picker-font-family").is_some());
 }
 
-fn restored_settings_tab_with_keys(
-    cx: &mut TestAppContext,
-) -> (Entity<AppModel>, &mut VisualTestContext) {
+fn restored_settings_tab(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let mut state = state_with_project();
-    state
+    let tab = state
         .show_settings_tab(Some(project_id(&state)), "Settings")
         .expect("settings");
     let state = serde_json::from_value(serde_json::to_value(state).unwrap()).unwrap();
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1080.0)));
     cx.run_until_parked();
+    model.read_with(cx, |model, _| assert_eq!(model.active_tab(), Some(tab)));
     (model, cx)
 }
 
@@ -232,7 +203,7 @@ fn settings_holds_focus(model: &Entity<AppModel>, cx: &mut VisualTestContext) ->
 
 #[gpui::test]
 fn tab_stays_inside_settings_in_both_directions(cx: &mut TestAppContext) {
-    let (model, cx) = restored_settings_tab_with_keys(cx);
+    let (model, cx) = restored_settings_tab(cx);
     assert!(cx.debug_bounds("settings-view").is_some());
     let mut stops = Vec::new();
     for key in ["tab", "shift-tab"] {
@@ -254,8 +225,8 @@ fn tab_stays_inside_settings_in_both_directions(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn settings_takes_the_keyboard_back_when_the_focused_control_goes_away(cx: &mut TestAppContext) {
-    let (model, cx) = restored_settings_tab_with_keys(cx);
-    click_preference(cx, "settings-field-width");
+    let (model, cx) = restored_settings_tab(cx);
+    click(cx, "settings-field-width");
     let view = model.read_with(cx, |model, _| settings_view(model));
     view.update(cx, crate::views::settings::SettingsView::show_browser);
     cx.run_until_parked();
@@ -292,21 +263,21 @@ fn press_top_bar_reaches_window_move(cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn the_top_bar_moves_the_window_while_settings_is_selected(cx: &mut TestAppContext) {
-    let (model, cx) = restored_settings_tab_with_keys(cx);
+    let (model, cx) = restored_settings_tab(cx);
     assert!(press_top_bar_reaches_window_move(cx));
     assert!(settings_holds_focus(&model, cx));
 
-    click_preference(cx, "settings-field-width");
+    click(cx, "settings-field-width");
     assert!(press_top_bar_reaches_window_move(cx));
     assert!(settings_holds_focus(&model, cx));
 }
 
 #[gpui::test]
 fn clicking_from_one_settings_field_to_another_keeps_the_keyboard(cx: &mut TestAppContext) {
-    let (_, cx) = restored_settings_tab_with_keys(cx);
-    click_preference(cx, "settings-field-width");
+    let (_, cx) = restored_settings_tab(cx);
+    click(cx, "settings-field-width");
     let width = cx.update(|window, cx| window.focused(cx)).expect("width");
-    click_preference(cx, "settings-field-height");
+    click(cx, "settings-field-height");
     let height = cx.update(|window, cx| window.focused(cx)).expect("height");
     assert_ne!(width, height);
 }
@@ -314,15 +285,15 @@ fn clicking_from_one_settings_field_to_another_keeps_the_keyboard(cx: &mut TestA
 #[gpui::test]
 fn settings_fields_save_on_blur_tab_close_and_quit(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, settings) = settings_tab(boot, cx);
-    click_preference(settings, "settings-field-width");
+    settings.simulate_resize(size(px(1920.0), px(1080.0)));
+    click(settings, "settings-field-width");
     settings.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-a 1 2 0 0"
     } else {
         "ctrl-a 1 2 0 0"
     });
-    click_preference(settings, "settings-field-height");
+    click(settings, "settings-field-height");
     view.read_with(settings, |model, _| {
         assert_eq!(model.settings.window.default_size[0], 1200.0);
     });
@@ -345,7 +316,7 @@ fn settings_fields_save_on_blur_tab_close_and_quit(cx: &mut TestAppContext) {
     } else {
         "ctrl-,"
     });
-    click_preference(settings, "settings-field-width");
+    click(settings, "settings-field-width");
     settings.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-a 1 3 0 0"
     } else {
@@ -355,6 +326,28 @@ fn settings_fields_save_on_blur_tab_close_and_quit(cx: &mut TestAppContext) {
     view.read_with(settings, |model, _| {
         assert_eq!(model.settings.window.default_size[0], 1300.0);
     });
+}
+
+#[gpui::test]
+fn copy_on_select_from_search_overrides_the_inherited_value_and_saves(cx: &mut TestAppContext) {
+    let (mut boot, _requests) = stub_boot(state_with_project());
+    boot.settings.clipboard.copy_on_select = true;
+    boot.terminal.options.copy_on_select = None;
+    let path = boot.state_path.with_file_name("terminal.toml");
+    let (model, cx) = settings_tab(boot, cx);
+    click(cx, "settings-search");
+    cx.simulate_input("copy-on-select clipboard");
+    for expected in [false, true] {
+        click(cx, "settings-toggle-copy-on-select");
+        model.read_with(cx, |model, _| {
+            assert!(model.settings.clipboard.copy_on_select);
+            assert_eq!(model.terminal.options.copy_on_select, Some(expected));
+        });
+        assert!(
+            muxy_app_core::settings::TerminalSettings::load_native(&path)
+                .is_ok_and(|saved| saved.options.copy_on_select == Some(expected))
+        );
+    }
 }
 
 #[gpui::test]
@@ -447,7 +440,7 @@ fn terminal_slider_previews_without_writing_and_saves_when_settings_close(cx: &m
     let path = boot.state_path.with_file_name("terminal.toml");
     let (model, settings) = settings_tab(boot, cx);
     let original = TerminalSettings::load_native(&path).expect("original");
-    click_preference(settings, "settings-category-Terminal");
+    click(settings, "settings-category-Terminal");
     let position = settings
         .debug_bounds("terminal-slider-font-size")
         .expect("font slider")
@@ -550,16 +543,16 @@ fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut Te
                 .contains_key("background")
         );
     });
-    click_preference(settings, "settings-search");
+    click(settings, "settings-search");
     settings.simulate_input("reset terminal settings");
-    click_preference(settings, "settings-button-terminal-reset");
+    click(settings, "settings-button-terminal-reset");
     assert!(settings.has_pending_prompt());
     settings.simulate_prompt_answer("Cancel");
     settings.run_until_parked();
     model.read_with(settings, |model, _| {
         assert_eq!(model.terminal.options.scroll_discrete, 4.5);
     });
-    click_preference(settings, "settings-button-terminal-reset");
+    click(settings, "settings-button-terminal-reset");
     settings.simulate_prompt_answer("Reset");
     settings.run_until_parked();
     model.read_with(settings, |model, cx| {
@@ -582,7 +575,7 @@ fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut Te
             .new_pane_directory,
         NewPaneDirectory::Project
     );
-    click_preference(settings, "settings-button-terminal-reset");
+    click(settings, "settings-button-terminal-reset");
     assert!(!settings.has_pending_prompt());
     select_terminal(&model, settings);
     model.read_with(settings, |model, cx| {
@@ -733,7 +726,7 @@ fn application_errors_leave_settings_when_dismissed(cx: &mut TestAppContext) {
         model.fail("couldn't commit".into(), cx);
     });
     assert_eq!(shown(settings).as_deref(), Some("couldn't commit"));
-    click_preference(settings, "settings-dismiss-application-error");
+    click(settings, "settings-dismiss-application-error");
     assert_eq!(shown(settings), None);
     model.update(settings, |model, cx| {
         assert!(model.visible_banner().is_none());
@@ -764,7 +757,7 @@ fn configuration_errors_in_settings_can_be_dismissed(cx: &mut TestAppContext) {
     view.update(settings, |view, cx| {
         view.set_error("configuration", Some("Could not open terminal.toml"), cx);
     });
-    click_preference(settings, "settings-dismiss-configuration-error");
+    click(settings, "settings-dismiss-configuration-error");
     view.read_with(settings, |view, _| {
         assert!(!view.errors.contains_key("configuration"));
     });
@@ -779,7 +772,7 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
     let second = state.open_terminal_tab(home).expect("tab");
     state.select_tab(home, first).expect("select");
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     model.update(cx, |model, cx| {
         let view = model.terminal(&pane).expect("pane").view.clone();
         view.update(cx, |pane, _| pane.terminal.font_size = 20.0);
@@ -798,6 +791,23 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
     });
 }
 
+#[gpui::test]
+fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAppContext) {
+    let (model, cx) = restored_settings_tab(cx);
+    click(cx, "settings-search");
+    cx.simulate_input("cursor-style");
+    click(cx, "settings-picker-cursor-style");
+    cx.simulate_input("BLOCK out");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| {
+        assert_eq!(
+            model.terminal.options.cursor_style,
+            Some(muxy_protocol::CursorShape::Hollow)
+        );
+    });
+}
+
 fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let tab = state
@@ -810,9 +820,9 @@ fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) 
     let (boot, _) = stub_boot(state);
     let (model, cx) = settings_tab(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(800.0)));
-    click_preference(cx, "settings-search");
+    click(cx, "settings-search");
     cx.simulate_input("cursor-style");
-    click_preference(cx, "settings-picker-cursor-style");
+    click(cx, "settings-picker-cursor-style");
     model.read_with(cx, |model, _| {
         let coverage = model.coverage();
         assert!(coverage.hides_terminal_scroll());
@@ -874,8 +884,8 @@ fn the_interface_size_resizes_the_app_live_and_is_saved(cx: &mut TestAppContext)
         (1.0_f32.to_bits(), 1.15_f32.to_bits())
     );
 
-    click_preference(cx, "settings-category-Appearance");
-    click_preference(cx, "settings-segment-interface-size-huge");
+    click(cx, "settings-category-Appearance");
+    click(cx, "settings-segment-interface-size-huge");
 
     model.read_with(cx, |model, _| {
         assert_eq!(model.appearance.interface_size, InterfaceSize::Huge);
@@ -892,7 +902,7 @@ fn the_interface_size_resizes_the_app_live_and_is_saved(cx: &mut TestAppContext)
     let saved = std::fs::read_to_string(&path).expect("saved settings");
     assert!(saved.contains("interface_size = \"huge\""), "{saved}");
 
-    click_preference(cx, "settings-segment-interface-size-regular");
+    click(cx, "settings-segment-interface-size-regular");
     model.read_with(cx, |model, _| {
         assert_eq!(model.metrics, Metrics::new(1.0));
     });
@@ -920,14 +930,14 @@ fn the_size_row_stays_on_screen_when_the_interface_grows(cx: &mut TestAppContext
     let state = AppState::bootstrap().expect("state");
     let (boot, _) = stub_boot(state);
     let (model, cx) = settings_tab(boot, cx);
-    click_preference(cx, "settings-category-Appearance");
+    click(cx, "settings-category-Appearance");
     let selector = "settings-segment-interface-size-huge";
     let status_bar = px(40.0);
     let fitted = cx.debug_bounds(selector).expect("size row").bottom() + status_bar;
     cx.simulate_resize(size(px(1200.0), fitted));
     cx.run_until_parked();
 
-    click_preference(cx, selector);
+    click(cx, selector);
     cx.run_until_parked();
 
     let row = cx.debug_bounds(selector).expect("size row");
@@ -938,7 +948,7 @@ fn the_size_row_stays_on_screen_when_the_interface_grows(cx: &mut TestAppContext
         row.bottom(),
     );
 
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: row.center(),
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(200.0))),
         ..Default::default()
@@ -981,11 +991,11 @@ fn the_active_sidebar_row_shows_before_any_extension_provides_one(cx: &mut TestA
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.state_path = root.path().join("state.json");
     let (model, cx) = settings_tab(boot, cx);
-    cx.simulate_resize(size(px(1920.0), px(1400.0)));
-    click_preference(cx, "settings-category-Appearance");
+    cx.simulate_resize(size(px(1920.0), px(1600.0)));
+    click(cx, "settings-category-Appearance");
     assert!(model.read_with(cx, |model, _| model.extension_sidebars().is_empty()));
     assert!(cx.debug_bounds("settings-row-extension-sidebar").is_some());
-    click_preference(cx, "settings-picker-extension-sidebar");
+    click(cx, "settings-picker-extension-sidebar");
     assert!(cx.debug_bounds("settings-dropdown").is_some());
 }
 
@@ -998,7 +1008,7 @@ fn agents_panel_options_show_only_where_they_apply(cx: &mut TestAppContext) {
     boot.settings.appearance.agents_panel_density = AgentsPanelDensity::Compact;
     boot.settings.appearance.agents_panel_grouping = AgentsPanelGrouping::Worktrees;
     let (_model, cx) = settings_tab(boot, cx);
-    click_preference(cx, "settings-category-Appearance");
+    click(cx, "settings-category-Appearance");
     assert!(
         cx.debug_bounds("settings-row-agents-panel-idle-time")
             .is_some()
@@ -1022,7 +1032,7 @@ fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
     boot.state_path = root.path().join("state.json");
     boot.settings.appearance.agents_panel_icon = muxy_app_core::settings::AgentsPanelIcon::Project;
     let (_model, cx) = settings_tab(boot, cx);
-    click_preference(cx, "settings-category-Appearance");
+    click(cx, "settings-category-Appearance");
     assert!(
         cx.debug_bounds("settings-row-agents-panel-grouped")
             .is_some()
@@ -1038,13 +1048,7 @@ fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
 fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut TestAppContext) {
     let (_root, boot) = sidebar_extension_boot();
     let (model, cx) = settings_tab(boot, cx);
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if model.read_with(cx, |model, _| model.extensions_loaded()) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for_extensions(&model, cx);
     model.read_with(cx, |model, _| {
         assert_eq!(
             model.extension_sidebars(),
@@ -1052,10 +1056,10 @@ fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut T
         );
         assert!(!model.extension_sidebar_active());
     });
-    cx.simulate_resize(size(px(1920.0), px(1400.0)));
-    click_preference(cx, "settings-category-Appearance");
-    click_preference(cx, "settings-picker-extension-sidebar");
-    click_preference(cx, "picker-row-workspace-nav");
+    cx.simulate_resize(size(px(1920.0), px(1600.0)));
+    click(cx, "settings-category-Appearance");
+    click(cx, "settings-picker-extension-sidebar");
+    click(cx, "picker-row-workspace-nav");
     model.update(cx, |model, _| {
         assert_eq!(model.appearance.extension_sidebar, "workspace-nav");
         assert!(model.extension_sidebar_active());
@@ -1108,7 +1112,7 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
     let (boot, _) = stub_boot(AppState::bootstrap().expect("state"));
     let path = boot.state_path.with_file_name("settings.toml");
     let (model, settings) = settings_tab(boot, cx);
-    click_preference(settings, "settings-category-Composer");
+    click(settings, "settings-category-Composer");
     let selector = "settings-slider-row-composer-line-height";
     let row = settings.debug_bounds(selector).expect("line height slider");
     let saved = || std::fs::read_to_string(&path).unwrap_or_default();
@@ -1151,9 +1155,9 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
 #[gpui::test]
 fn reloading_keeps_a_cli_change_and_an_unsaved_field_of_the_same_section(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, settings) = settings_tab(boot, cx);
-    click_preference(settings, "settings-field-width");
+    settings.simulate_resize(size(px(1920.0), px(1080.0)));
+    click(settings, "settings-field-width");
     settings.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-a 1 4 0 0"
     } else {
@@ -1250,7 +1254,7 @@ fn prompt_settings_persist_and_clear_in_settings_toml(cx: &mut TestAppContext) {
         );
     });
     settings.simulate_resize(size(px(1400.0), px(1800.0)));
-    click_preference(settings, "settings-category-AI");
+    click(settings, "settings-category-AI");
     model.update(settings, |model, cx| {
         model
             .try_change_preference(
@@ -1260,7 +1264,7 @@ fn prompt_settings_persist_and_clear_in_settings_toml(cx: &mut TestAppContext) {
             .expect("custom saved");
     });
     settings.run_until_parked();
-    click_preference(settings, "prompt-instructions-restore");
+    click(settings, "prompt-instructions-restore");
     settings.run_until_parked();
     let saved = muxy_app_core::settings::Settings::load(&path).expect("load");
     assert!(
@@ -1282,12 +1286,12 @@ fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestA
         model.set_prompt_provider("xal", cx);
     });
 
-    click_preference(settings, "settings-category-AI");
-    click_preference(settings, "settings-picker-prompt-provider");
+    click(settings, "settings-category-AI");
+    click(settings, "settings-picker-prompt-provider");
     settings.simulate_input("codex");
     settings.run_until_parked();
     model.read_with(settings, |model, cx| {
-        let Some(crate::views::settings::tab::SettingsOverlay::Providers { picker, .. }) = &model
+        let Some(crate::views::settings::tab::SettingsOverlay::FieldPicker { picker, .. }) = &model
             .settings_tab
             .as_ref()
             .expect("tab")
@@ -1311,7 +1315,7 @@ fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestA
     settings.simulate_keystrokes("escape");
     settings.run_until_parked();
 
-    click_preference(settings, "settings-field-prompt-model");
+    click(settings, "settings-field-prompt-model");
     settings.simulate_input("big");
     settings.run_until_parked();
     model.update_in(settings, |model, window, cx| {

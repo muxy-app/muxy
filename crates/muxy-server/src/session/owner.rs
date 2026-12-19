@@ -333,9 +333,6 @@ impl Owner {
                     }
                     self.output_pending = true;
                 }
-                Wake::Event(OwnerEvent::Command(SessionCommand::Resize(size))) => {
-                    self.resize(size)?;
-                }
                 Wake::Event(OwnerEvent::Command(SessionCommand::ResizeAttachment { id, size })) => {
                     self.resize(size)?;
                     self.broadcast_frame(Some(id))?;

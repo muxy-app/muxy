@@ -4,9 +4,9 @@ mod projects;
 pub use legacy::{import_projects, import_settings, import_shell, merge_legacy_files};
 pub use projects::{remap_project_settings, remap_settings};
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use muxy_protocol::ServerSettingsFile;
 
 use crate::settings::{Settings, TerminalSettings};
 
@@ -32,44 +32,11 @@ pub fn validate_configuration(directory: &Path) -> Result<()> {
     settings.validate_command_shortcuts(&terminal)?;
     let server = directory.join("server.toml");
     if server.exists() {
-        let server: ServerSettings = toml::from_str(&std::fs::read_to_string(server)?)?;
+        let server: ServerSettingsFile = toml::from_str(&std::fs::read_to_string(server)?)?;
         server
             .document()
             .validate()
             .map_err(|error| format!("Invalid server settings: {error:?}"))?;
     }
     Ok(())
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
-struct ServerSettings {
-    default_shell: Option<PathBuf>,
-    history_budget_bytes: u64,
-    shell_integration: bool,
-}
-
-impl Default for ServerSettings {
-    fn default() -> Self {
-        Self {
-            default_shell: None,
-            history_budget_bytes: 16 * 1024 * 1024,
-            shell_integration: true,
-        }
-    }
-}
-
-impl ServerSettings {
-    fn document(&self) -> muxy_protocol::ServerSettingsDoc {
-        muxy_protocol::ServerSettingsDoc {
-            default_shell: self
-                .default_shell
-                .as_ref()
-                .map(muxy_protocol::ServerPath::from),
-            history_budget_bytes: self.history_budget_bytes,
-            shell_integration: self.shell_integration,
-            resume_programs: None,
-            resume_allowlist: None,
-        }
-    }
 }

@@ -7,7 +7,7 @@ use super::{AppModel, Overlay, Quitting};
 use crate::boot::Work;
 use crate::views::settings::extensions::ExtensionsView;
 use crate::views::settings::tab::SettingsTab;
-use crate::views::settings::{SettingsView, Snapshot};
+use crate::views::settings::{SettingsView, Snapshot, prompt_setting};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -34,6 +34,7 @@ pub(crate) enum Change {
     PaneHeaders(bool),
     OpenInAppButton(bool),
     TopBarButtons(bool),
+    MenuBar(bool),
     Tips(bool),
     SidebarHeader(bool),
     SidebarFooter(bool),
@@ -83,7 +84,7 @@ pub(crate) enum WorktreeToggle {
 }
 
 impl WorktreeToggle {
-    pub(crate) fn id(self) -> &'static str {
+    pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::AutoExpand => "auto-expand-worktrees",
             Self::Unread => "worktree-unread",
@@ -100,7 +101,7 @@ pub(crate) enum AgentsPanelToggle {
 }
 
 impl AgentsPanelToggle {
-    pub(crate) fn id(self) -> &'static str {
+    pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::Grouped => "agents-panel-grouped",
             Self::ProjectColors => "agents-panel-project-colors",
@@ -117,7 +118,7 @@ pub(crate) enum ComposerToggle {
 }
 
 impl ComposerToggle {
-    pub(crate) fn id(self) -> &'static str {
+    pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::ClearAfter => "composer-clear-after",
             Self::ClearClose => "composer-clear-close",
@@ -522,8 +523,9 @@ impl AppModel {
             return Err("the app is quitting".into());
         }
         let id = change_id(&change).to_owned();
+        let prompt = prompt_setting(&change);
         let result = self
-            .apply_preference(change, cx)
+            .apply_preference(change, prompt, cx)
             .map_err(|error| error.to_string());
         self.preference_result(&id, result.as_ref().err().map(String::as_str), cx);
         self.sync_preferences(cx);
@@ -560,8 +562,8 @@ impl AppModel {
             let theme_change = matches!(change, Change::Theme(..));
             let target_change = matches!(change, Change::ProjectTarget(_));
             let file_change = matches!(change, Change::FileRule { .. });
-            let ai_change = matches!(&change, Change::Field(id, _) if is_ai_prompt_field(id));
-            let result = self.apply_preference(change, cx);
+            let prompt = prompt_setting(&change);
+            let result = self.apply_preference(change, prompt, cx);
             let error = result.err().map(|error| error.to_string());
             self.preference_result(&id, error.as_deref(), cx);
             if let Some(error) = error {
@@ -575,7 +577,7 @@ impl AppModel {
                         tr!("Could not save the default app: %@", &error).to_string(),
                         cx,
                     );
-                } else if ai_change {
+                } else if prompt.is_some() {
                     self.fail(
                         tr!("Could not save AI settings: %@", &error).to_string(),
                         cx,
@@ -592,7 +594,12 @@ impl AppModel {
         clippy::too_many_lines,
         reason = "Exhaustive preference change dispatch"
     )]
-    fn apply_preference(&mut self, change: Change, cx: &mut Context<Self>) -> Result<()> {
+    fn apply_preference(
+        &mut self,
+        change: Change,
+        prompt: Option<(&str, &str)>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         if matches!(
             &change,
             Change::Composer(..) | Change::Field("composer-font" | "composer-line-height", _)
@@ -600,6 +607,13 @@ impl AppModel {
             return self.apply_composer_preference(change, cx);
         }
         let path = self.path.with_file_name("settings.toml");
+        if let (Some((key, default)), Change::Field(_, value)) = (prompt, &change) {
+            let text = value.trim();
+            let value = (!text.is_empty() && text != default).then_some(text);
+            self.settings.ai =
+                muxy_app_core::settings::Settings::save_ai_entry(&path, "prompts", key, value)?;
+            return Ok(());
+        }
         let mut settings = self.settings.clone();
         settings.appearance = self.appearance.clone();
         let theme_changed = matches!(change, Change::Theme(..));
@@ -740,6 +754,10 @@ impl AppModel {
             }
             Change::TopBarButtons(value) => {
                 settings.appearance.top_bar_buttons_visible = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
+            Change::MenuBar(value) => {
+                settings.appearance.menu_bar_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::Tips(value) => {
@@ -901,7 +919,7 @@ impl AppModel {
             ) => {
                 self.save_terminal(cx, |terminal| terminal.set_preference(id, &value))?;
             }
-            Change::Field(id, value) if terminal_field(id) => {
+            Change::Field(id, value) if crate::views::settings::terminal_field(id) => {
                 self.save_terminal(cx, |terminal| terminal.set_preference(id, &value))?;
             }
             Change::TerminalEdit(edit) => {
@@ -917,31 +935,6 @@ impl AppModel {
                     settings.panes = panes;
                     settings.save_panes(&path)?;
                 }
-            }
-            Change::Field(id, value) if is_ai_prompt_field(id) => {
-                let (key, value) = if let Some(action) = crate::views::settings::prompt_action(id) {
-                    let prompt = value.trim();
-                    (
-                        action.key(),
-                        Some(prompt).filter(|prompt| {
-                            !prompt.is_empty() && *prompt != action.default_prompt()
-                        }),
-                    )
-                } else if id == crate::prompt::PROMPT_INSTRUCTIONS {
-                    let prompt = value.trim();
-                    (
-                        id,
-                        Some(prompt).filter(|prompt| {
-                            !prompt.is_empty() && *prompt != crate::prompt::DEFAULT_INSTRUCTIONS
-                        }),
-                    )
-                } else {
-                    let text = value.trim();
-                    (id, Some(text).filter(|text| !text.is_empty()))
-                };
-                self.settings.ai =
-                    muxy_app_core::settings::Settings::save_ai_entry(&path, "prompts", key, value)?;
-                return Ok(());
             }
             _ => return Err(tr!("Unknown app setting").to_string().into()),
         }
@@ -1474,7 +1467,7 @@ impl AppModel {
         );
     }
 
-    fn stop_server(&mut self, server: ServerId, restart: bool, cx: &mut Context<Self>) {
+    pub(super) fn stop_server(&mut self, server: ServerId, restart: bool, cx: &mut Context<Self>) {
         let sent = self.send(server, Work::StopServer { restart }, cx);
         if server.is_local() {
             self.server_preferences.control_busy = sent;
@@ -1486,26 +1479,6 @@ impl AppModel {
         }
         self.sync_preferences(cx);
     }
-}
-
-fn is_ai_prompt_field(id: &str) -> bool {
-    crate::views::settings::prompt_action(id).is_some()
-        || id == crate::prompt::PROMPT_MODEL
-        || id == crate::prompt::PROMPT_INSTRUCTIONS
-}
-
-fn terminal_field(id: &str) -> bool {
-    matches!(
-        id,
-        "font-feature"
-            | "selection-word-chars"
-            | "background"
-            | "foreground"
-            | "cursor-color"
-            | "cursor-text"
-            | "selection-foreground"
-            | "selection-background"
-    ) || id.starts_with("palette-")
 }
 
 fn change_id(change: &Change) -> &str {
@@ -1531,6 +1504,7 @@ fn change_id(change: &Change) -> &str {
         Change::PaneHeaders(_) => "pane-headers",
         Change::OpenInAppButton(_) => "open-in-app-button",
         Change::TopBarButtons(_) => "top-bar-buttons",
+        Change::MenuBar(_) => "menu-bar",
         Change::Tips(_) => "tips",
         Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",

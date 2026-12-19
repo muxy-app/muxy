@@ -5,6 +5,7 @@ use muxy_app_core::ServerId;
 use muxy_protocol::{
     DeviceId, ListenerStatus, PairingOffer, RemoteAccessSettings, RemoteAccessState,
 };
+use muxy_ui::task::after;
 use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
@@ -444,17 +445,16 @@ impl AppModel {
                         .unwrap_or_default()
                         .as_secs(),
                 );
-                self.client_access.expiry = Some(cx.spawn(async move |model, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_secs(lifetime))
-                        .await;
-                    let _ = model.update(cx, |model, cx| {
+                self.client_access.expiry = Some(after(
+                    cx,
+                    Duration::from_secs(lifetime),
+                    move |model, cx| {
                         model.client_access.pairing = None;
                         model.client_access.copied = false;
                         model.read_remote_access(cx);
                         cx.notify();
-                    });
-                }));
+                    },
+                ));
                 self.client_access.pairing = Some(Pairing::new(&offer));
                 self.client_access.copied = false;
                 self.client_access.error = None;

@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use crate::model::AppModel;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
 
@@ -55,7 +55,7 @@ impl Render for Ghost {
     }
 }
 
-pub(super) fn open(chip: Chip, cx: &mut App) -> Option<WindowHandle<Ghost>> {
+pub(super) async fn open(chip: Chip, cx: &mut gpui::AsyncApp) -> Option<WindowHandle<Ghost>> {
     let cursor = super::cursor()?;
     let height = f32::from(chip.metrics.control_large());
     let options = WindowOptions {
@@ -80,6 +80,7 @@ pub(super) fn open(chip: Chip, cx: &mut App) -> Option<WindowHandle<Ghost>> {
         muxy_ui::screen::move_window_to(window, cursor, GRAB);
         cx.new(|_| Ghost { chip })
     })
+    .await
     .ok()
 }
 
@@ -95,9 +96,7 @@ pub(super) fn chip_body(
     theme: &Theme,
     metrics: Metrics,
 ) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(metrics.spacing3())
         .max_w(px(WIDTH))
         .h(metrics.control_large())
@@ -109,7 +108,7 @@ pub(super) fn chip_body(
         .shadow(muxy_ui::theme::Elevation::Elevated.shadow(theme.bg))
         .text_color(theme.fg)
         .text_size(metrics.font_body())
-        .child(div().flex().flex_none().items_center().child(glyph))
+        .child(h_flex().flex_none().child(glyph))
         .child(
             div()
                 .min_w(px(0.0))

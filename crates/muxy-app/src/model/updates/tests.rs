@@ -1,12 +1,12 @@
 use super::*;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{launch, stub_boot};
 use gpui::TestAppContext;
 use muxy_app_core::AppState;
 
 #[gpui::test]
 fn newer_release_replaces_downloaded_update_and_preserves_schedule(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.updates.server = Some(muxy_protocol::ServerInfo::current());
@@ -21,7 +21,7 @@ fn newer_release_replaces_downloaded_update_and_preserves_schedule(cx: &mut Test
         assert_eq!(release.version, "2.0.0-beta.1236");
         assert!(model.updates.download == AppUpdatePhase::Downloading);
         model.begin_update(cx);
-        assert!(model.quitting == Quitting::Idle);
+        assert_eq!(model.quitting, Quitting::Idle);
         model.receive_server_update(
             Ok(ServerUpdate {
                 server: muxy_protocol::ServerInfo::current(),
@@ -30,7 +30,7 @@ fn newer_release_replaces_downloaded_update_and_preserves_schedule(cx: &mut Test
             }),
             cx,
         );
-        assert!(model.quitting == Quitting::Idle);
+        assert_eq!(model.quitting, Quitting::Idle);
         let mut latest = PreparedUpdate::fixture();
         latest.version = release.version;
         model.finish_update_check(Ok(Some(latest)), cx);

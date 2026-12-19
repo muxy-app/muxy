@@ -10,13 +10,20 @@ use crate::accessibility::OnPress;
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use gpui::{
-    App, AppContext, ClickEvent, Context, ElementId, FocusHandle, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    App, AppContext, ClickEvent, Context, ElementId, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 
+pub fn h_flex() -> gpui::Div {
+    div().flex().items_center()
+}
+
+pub fn v_flex() -> gpui::Div {
+    div().flex().flex_col()
+}
+
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
-type KeyHandler = Box<dyn Fn(&mut Window, &mut App) + 'static>;
 
 pub trait ButtonInteraction: Sized {
     #[must_use]
@@ -69,24 +76,21 @@ impl IconGlyph {
 }
 
 impl RenderOnce for IconGlyph {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let scale = window.scale_factor();
-        let (width, height) = natural_size(self.icon, self.size, scale);
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         match self.hover {
-            None => layer(self.icon, self.size, self.color, scale).into_any_element(),
+            None => svg_layer(self.icon, self.size, self.color).into_any_element(),
             Some((group, hover_color)) => div()
                 .relative()
                 .flex()
                 .flex_none()
-                .w(width)
-                .h(height)
+                .size(self.size)
                 .child(
-                    layer(self.icon, self.size, self.color, scale)
+                    svg_layer(self.icon, self.size, self.color)
                         .absolute()
                         .group_hover(group.clone(), |style| style.opacity(0.0)),
                 )
                 .child(
-                    layer(self.icon, self.size, hover_color, scale)
+                    svg_layer(self.icon, self.size, hover_color)
                         .absolute()
                         .opacity(0.0)
                         .group_hover(group, |style| style.opacity(1.0)),
@@ -94,35 +98,6 @@ impl RenderOnce for IconGlyph {
                 .into_any_element(),
         }
     }
-}
-
-#[cfg(target_os = "macos")]
-fn natural_size(icon: Icon, size: Pixels, scale: f32) -> (Pixels, Pixels) {
-    crate::icon::tinted(icon, size, gpui::black(), scale)
-        .map_or((size, size), |glyph| (glyph.width, glyph.height))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn natural_size(_icon: Icon, size: Pixels, _scale: f32) -> (Pixels, Pixels) {
-    (size, size)
-}
-
-#[cfg(target_os = "macos")]
-fn layer(icon: Icon, size: Pixels, color: Hsla, scale: f32) -> gpui::Div {
-    let Some(glyph) = crate::icon::tinted(icon, size, color, scale) else {
-        return svg_layer(icon, size, color);
-    };
-    div().flex_none().w(glyph.width).h(glyph.height).child(
-        gpui::img(glyph.image)
-            .w(glyph.width)
-            .h(glyph.height)
-            .flex_none(),
-    )
-}
-
-#[cfg(not(target_os = "macos"))]
-fn layer(icon: Icon, size: Pixels, color: Hsla, _scale: f32) -> gpui::Div {
-    svg_layer(icon, size, color)
 }
 
 fn svg_layer(icon: Icon, size: Pixels, color: Hsla) -> gpui::Div {
@@ -150,10 +125,8 @@ pub struct IconButton {
     hover_color: Hsla,
     tooltip: Option<Tooltip>,
     shortcut: Option<SharedString>,
-    focus_handle: Option<FocusHandle>,
     selected: Option<(bool, Hsla, Pixels)>,
     on_click: Option<ClickHandler>,
-    on_key: Option<KeyHandler>,
 }
 
 impl IconButton {
@@ -179,10 +152,8 @@ impl IconButton {
             hover_color,
             tooltip: None,
             shortcut: None,
-            focus_handle: None,
             selected: None,
             on_click: None,
-            on_key: None,
         }
     }
 
@@ -211,11 +182,6 @@ impl IconButton {
         self
     }
 
-    pub fn focus_handle(mut self, focus_handle: FocusHandle) -> Self {
-        self.focus_handle = Some(focus_handle);
-        self
-    }
-
     pub fn selected(mut self, selected: bool, background: Hsla, radius: Pixels) -> Self {
         self.selected = Some((selected, background, radius));
         self
@@ -228,33 +194,22 @@ impl IconButton {
         self.on_click = Some(Box::new(handler));
         self
     }
-
-    pub fn on_key(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_key = Some(Box::new(handler));
-        self
-    }
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let group = SharedString::from(format!("icon-button-{}", self.id));
-        let focused = self
-            .focus_handle
-            .as_ref()
-            .is_some_and(|focus_handle| focus_handle.is_focused(window));
         let accessibility_id = self
             .accessibility_id
             .unwrap_or_else(|| SharedString::from(self.id.to_string()));
         let name = self.name;
-        let mut button = div()
+        let mut button = h_flex()
             .id(self.id)
             .role(Role::Button)
             .accessibility_id(accessibility_id)
             .aria_label(self.accessible_name.unwrap_or_else(|| name.clone()))
             .group(group.clone())
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(self.box_size)
             .cursor_pointer()
@@ -267,31 +222,12 @@ impl RenderOnce for IconButton {
         }
         if let Some((selected, background, radius)) = self.selected {
             button = button.aria_selected(selected);
-            if selected || focused {
+            if selected {
                 button = button.rounded(radius).bg(background);
             }
         }
-        if let Some(focus_handle) = self.focus_handle {
-            let focus_for_mouse = focus_handle.clone();
-            button = button.track_focus(&focus_handle).on_mouse_down(
-                MouseButton::Left,
-                move |_, window, cx| {
-                    window.focus(&focus_for_mouse);
-                    cx.stop_propagation();
-                },
-            );
-        }
         if let Some(handler) = self.on_click {
             button = button.on_press(move |event, window, cx| handler(event, window, cx));
-        }
-        if let Some(handler) = self.on_key {
-            button =
-                button
-                    .key_context("Button")
-                    .on_action(move |_: &ActivateButton, window, cx| {
-                        handler(window, cx);
-                        cx.stop_propagation();
-                    });
         }
         if let Some(mut tooltip) = self.tooltip {
             if let Some(key) = self.shortcut {
@@ -339,13 +275,13 @@ impl Tooltip {
             .debug_selector(move || format!("tooltip:{text}"))
             .max_w(metrics.scaled(320.0))
             .line_clamp(4)
-            .px(metrics.scaled(8.0))
-            .py(metrics.scaled(4.0))
+            .px(metrics.spacing4())
+            .py(metrics.spacing2())
             .rounded(metrics.scaled(5.0))
             .bg(self.background)
             .border_1()
             .border_color(self.border)
-            .text_size(metrics.scaled(11.0))
+            .text_size(metrics.font_footnote())
             .text_color(self.foreground)
             .shadow(crate::theme::Elevation::Elevated.shadow(self.theme_background))
             .child(self.text.clone())
@@ -421,7 +357,6 @@ pub struct SymbolGlyph {
     fallback: Option<SharedString>,
     size: Pixels,
     color: Hsla,
-    weight: f32,
     hover: Option<(SharedString, Hsla)>,
 }
 
@@ -432,7 +367,6 @@ impl SymbolGlyph {
             fallback: None,
             size,
             color,
-            weight: 0.3,
             hover: None,
         }
     }
@@ -448,34 +382,14 @@ impl SymbolGlyph {
         self.hover = Some((group.into(), color));
         self
     }
-
-    #[must_use]
-    pub fn bold(mut self) -> Self {
-        self.weight = 0.4;
-        self
-    }
-
-    #[must_use]
-    pub fn regular(mut self) -> Self {
-        self.weight = 0.0;
-        self
-    }
 }
 
 impl RenderOnce for SymbolGlyph {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let scale = window.scale_factor();
         let layer = |color| {
-            symbol_layer(&self.symbol, self.size, color, scale, self.weight)
-                .or_else(|| {
-                    symbol_layer(
-                        self.fallback.as_ref()?,
-                        self.size,
-                        color,
-                        scale,
-                        self.weight,
-                    )
-                })
+            symbol_layer(&self.symbol, self.size, color, scale)
+                .or_else(|| symbol_layer(self.fallback.as_ref()?, self.size, color, scale))
                 .unwrap_or_else(|| div().flex_none().size(self.size))
         };
         let base = layer(self.color);
@@ -545,38 +459,34 @@ impl RenderOnce for TemplateGlyph {
             window.scale_factor(),
             cx,
         ) {
-            return div()
-                .flex()
+            return h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(self.size)
                 .child(gpui::img(glyph.image).w(glyph.width).h(glyph.height))
                 .into_any_element();
         }
-        symbol_layer(
-            &self.fallback,
-            self.size,
-            self.color,
-            window.scale_factor(),
-            0.3,
-        )
-        .unwrap_or_else(|| div().flex_none().size(self.size))
-        .into_any_element()
+        symbol_layer(&self.fallback, self.size, self.color, window.scale_factor())
+            .unwrap_or_else(|| div().flex_none().size(self.size))
+            .into_any_element()
     }
 }
 
+fn symbol_layer(symbol: &SharedString, size: Pixels, color: Hsla, scale: f32) -> Option<gpui::Div> {
+    if let Some(icon) = Icon::from_symbol(symbol) {
+        return Some(svg_layer(icon, size, color));
+    }
+    native_symbol_layer(symbol, size, color, scale)
+}
+
 #[cfg(target_os = "macos")]
-fn symbol_layer(
+fn native_symbol_layer(
     symbol: &SharedString,
     size: Pixels,
     color: Hsla,
     scale: f32,
-    weight: f32,
 ) -> Option<gpui::Div> {
-    let Some(glyph) = crate::icon::tinted_symbol_weight(symbol, size, color, scale, weight) else {
-        return bundled_layer(symbol, size, color);
-    };
+    let glyph = crate::icon::tinted_symbol(symbol, size, color, scale)?;
     Some(
         div().flex_none().w(glyph.width).h(glyph.height).child(
             gpui::img(glyph.image)
@@ -588,18 +498,17 @@ fn symbol_layer(
 }
 
 #[cfg(not(target_os = "macos"))]
-fn symbol_layer(
-    symbol: &SharedString,
-    size: Pixels,
-    color: Hsla,
+fn native_symbol_layer(
+    _symbol: &SharedString,
+    _size: Pixels,
+    _color: Hsla,
     _scale: f32,
-    _weight: f32,
 ) -> Option<gpui::Div> {
-    bundled_layer(symbol, size, color)
+    None
 }
 
-fn bundled_layer(symbol: &SharedString, size: Pixels, color: Hsla) -> Option<gpui::Div> {
-    Icon::from_symbol(symbol).map(|icon| svg_layer(icon, size, color))
+pub fn draws_symbol(symbol: &str) -> bool {
+    Icon::from_symbol(symbol).is_some() || cfg!(target_os = "macos")
 }
 
 impl std::fmt::Debug for IconButton {

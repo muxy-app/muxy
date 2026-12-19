@@ -241,8 +241,7 @@ pub(crate) fn key_caps(id: ShortcutId, model: &AppModel) -> Vec<String> {
         .settings
         .keymap
         .chord(id)
-        .map(|chord| caps(chord.as_str()))
-        .unwrap_or_default()
+        .map_or_default(|chord| caps(chord.as_str()))
 }
 
 pub(crate) fn chord_text(id: ShortcutId, model: &AppModel) -> gpui::SharedString {
@@ -251,7 +250,7 @@ pub(crate) fn chord_text(id: ShortcutId, model: &AppModel) -> gpui::SharedString
 }
 
 fn caps(chord: &str) -> Vec<String> {
-    let Ok(key) = gpui::Keystroke::parse(chord) else {
+    let Ok(key) = gpui::Keystroke::parse_with_os(chord, crate::OS) else {
         return vec![chord.to_owned()];
     };
     let modifiers = key.modifiers;

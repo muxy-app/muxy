@@ -1,9 +1,10 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use async_channel::{Receiver, Sender};
 use muxy_core::capability::Capability;
+use muxy_core::sync::lock;
 use zbus::blocking::{Connection, Proxy, proxy::SignalIterator};
 use zbus::zvariant::Value;
 
@@ -66,10 +67,6 @@ struct Worker {
     shown: Arc<Mutex<Shown>>,
     availability: Arc<Mutex<Capability>>,
     events: Sender<Event>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn availability(connection: &Connection) -> Capability {
@@ -293,6 +290,6 @@ mod tests {
         assert_eq!(shown.identifier(40), None, "another app's notification");
         shown.closed(41);
         assert_eq!(shown.identifier(41), None, "dismissed before the click");
-        assert!(shown.take(&["7".into()]).is_empty());
+        assert_eq!(shown.take(&["7".into()]), Vec::<u32>::new());
     }
 }

@@ -46,7 +46,7 @@ fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mu
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
@@ -84,7 +84,7 @@ fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mu
             "opening a notification reads its alert"
         );
         model.activity_acknowledged(ServerId::local(), &[2], Ok(()), cx);
-        assert!(simulated.visible().is_empty());
+        assert_eq!(simulated.visible(), Vec::<String>::new());
     });
 }
 
@@ -99,12 +99,12 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
     let session = SessionId::new(42).expect("session");
     let sibling = state.split_pane(pane, Direction::Right).expect("split");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         simulate_notifications(model, cx);
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
-        assert!(model.servers.local.activity.pane_sessions.is_empty());
+        assert_eq!(model.servers.local.activity.pane_sessions, []);
         model.receive_attached(ServerId::local(), pane, session, attachment(), true, cx);
         model.receive_attached(ServerId::local(), sibling, session, attachment(), false, cx);
         model.servers.local.activity.loaded = true;
@@ -151,7 +151,7 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
             "the remaining pane still owns the session's alerts"
         );
         model.detach_terminal(sibling, cx);
-        assert!(first_project(&model.state).tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
         model.navigate_activity(ServerId::local(), 100, cx);
         assert!(
             first_project(&model.state).tabs.is_empty(),
@@ -177,7 +177,7 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
@@ -220,7 +220,7 @@ fn opening_an_alert_raises_the_window_only_for_a_terminal_it_shows(cx: &mut Test
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.receive_attached(ServerId::local(), pane, session, attachment(), true, cx);

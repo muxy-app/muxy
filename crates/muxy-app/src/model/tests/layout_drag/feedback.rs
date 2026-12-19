@@ -15,8 +15,7 @@ fn listed(model: &AppModel) -> Vec<TabId> {
 fn a_dragged_pane_shows_its_chip_and_drop_place_from_its_first_move(cx: &mut TestAppContext) {
     let (state, [tab, _], [_, _, c, _]) = state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let handle = cx
         .debug_bounds(format!("pane-handle-{c}").leak())
         .expect("handle");
@@ -51,8 +50,7 @@ fn a_dragged_pane_shows_its_chip_and_drop_place_from_its_first_move(cx: &mut Tes
 fn a_drag_chip_goes_away_when_its_drag_is_cancelled(cx: &mut TestAppContext) {
     let (state, [_, _], [a, _, _, _]) = state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let from = pane_bounds(&view, a, cx).center();
     press(cx, from, true);
     pointer(cx, point(px(-40.0), px(-40.0)), true);
@@ -69,8 +67,7 @@ fn a_drag_chip_goes_away_when_its_drag_is_cancelled(cx: &mut TestAppContext) {
 fn right_clicking_a_pane_header_opens_that_panes_menu(cx: &mut TestAppContext) {
     let (state, [_, _], [_, b, _, _]) = state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     assert_ne!(view.read_with(cx, |model, _| model.active_pane()), Some(b));
     let header = cx
         .debug_bounds(format!("pane-header-{b}").leak())
@@ -90,8 +87,7 @@ fn right_clicking_a_pane_header_opens_that_panes_menu(cx: &mut TestAppContext) {
 fn a_dragged_tab_trades_places_only_past_its_neighbors_middle(cx: &mut TestAppContext) {
     let (state, [a, b], _) = state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let first = cx.debug_bounds("tab-cell-0").expect("first cell");
     let second = cx.debug_bounds("tab-cell-1").expect("second cell");
     press(cx, first.center(), false);
@@ -145,7 +141,7 @@ fn every_spot_inside_the_tab_marks_where_a_dragged_pane_would_land(cx: &mut Test
             .expect("session");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1001.0), px(701.0)));
     cx.run_until_parked();
     let bounds = view.read_with(cx, |model, _| {
@@ -182,8 +178,7 @@ fn every_spot_inside_the_tab_marks_where_a_dragged_pane_would_land(cx: &mut Test
 fn a_tab_dropped_where_nothing_changes_marks_its_own_place_and_stays(cx: &mut TestAppContext) {
     let (state, [a, b], _) = state();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let home = cx.debug_bounds("tab-cell-1").expect("cell");
     let content = view.read_with(cx, |model, _| {
         model.layout_drag.geometry.get(a).expect("geometry").0
@@ -206,4 +201,29 @@ fn a_tab_dropped_where_nothing_changes_marks_its_own_place_and_stays(cx: &mut Te
         assert!(first_project(&model.state).groups().is_none());
         assert!(!model.layout_drag_pending());
     });
+}
+
+#[gpui::test]
+fn pressing_a_tab_keeps_spinners_turning_until_the_tab_lifts(cx: &mut TestAppContext) {
+    let (state, [a, _], _) = state();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let first = cx.debug_bounds("tab-cell-0").expect("first cell");
+    let second = cx.debug_bounds("tab-cell-1").expect("second cell");
+    let hidden = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
+        view.update_in(cx, |model, window, cx| model.spinners_hidden(window, cx))
+    };
+    press(cx, second.center(), false);
+    assert!(view.read_with(cx, |model, _| model.layout_drag_pending()));
+    assert!(!hidden(&view, cx));
+    release(cx, second.center());
+    press(cx, first.center(), false);
+    pointer(cx, point(second.left() + px(4.0), second.center().y), true);
+    assert_eq!(
+        view.read_with(cx, |model, _| model.tab_drag.lifted()),
+        Some(a)
+    );
+    assert!(hidden(&view, cx));
+    release(cx, point(second.left() + px(4.0), second.center().y));
+    assert!(!hidden(&view, cx));
 }

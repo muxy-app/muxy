@@ -1,0 +1,169 @@
+use std::io;
+use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use muxy_client::{Client, ClientError};
+use muxy_core::files::FileId;
+use muxy_core::tr;
+
+pub(crate) fn ensure_server_running(socket: &Path) -> Result<Client, ClientError> {
+    muxy_client::local::ensure_running_hosted(socket, &server_executable()?)
+}
+
+pub(crate) fn reconnect_after_update(
+    socket: &Path,
+    previous_instance: u64,
+) -> Result<Client, ClientError> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let result = ensure_server_running(socket);
+        match result {
+            Ok(client) if client.server_info().instance != previous_instance => return Ok(client),
+            Ok(_) if Instant::now() >= deadline => return Err(ClientError::Timeout),
+            Ok(_) => {}
+            Err(error) if Instant::now() < deadline && retryable_restart(&error) => {}
+            Err(error) => return Err(error),
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn retryable_restart(error: &ClientError) -> bool {
+    matches!(error, ClientError::Disconnected | ClientError::Timeout)
+        || matches!(error, ClientError::Io(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::TimedOut))
+}
+
+use muxy_client::local::server_executable;
+
+pub(crate) fn stop_server(client: &Client, socket: &Path) -> Result<(), ClientError> {
+    let identity = FileId::of_link(socket)?;
+    client.stop_server()?;
+    wait_stopped(socket, identity)
+}
+
+fn wait_stopped(socket: &Path, identity: FileId) -> Result<(), ClientError> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match FileId::of_link(socket) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+            Ok(current) if current != identity => return Ok(()),
+            Ok(_) => {}
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                tr!("Server has not finished stopping. Use Connect after shutdown completes.")
+                    .to_string(),
+            )
+            .into());
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UpdateMode {
+    Preserve,
+    WhenIdle,
+    EndSessions,
+}
+
+pub(crate) fn prepare_update(
+    client: &Client,
+    socket: &Path,
+    update: &crate::updater::PreparedUpdate,
+    mode: UpdateMode,
+    expected: &muxy_protocol::ServerInfo,
+) -> Result<Option<muxy_core::file_lock::FileLock>, ClientError> {
+    let installation = match lock_for_update(socket) {
+        Ok(lock) => lock,
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    update
+        .validate()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+    let probe = Client::connect(socket)?;
+    if probe.server_info() != expected || client.server_info() != expected {
+        return Err(io::Error::other(
+            tr!("The server changed. Review the update again.").to_string(),
+        )
+        .into());
+    }
+    match mode {
+        UpdateMode::Preserve => {
+            if !update.compatible_with(expected) {
+                return Err(io::Error::other(
+                    tr!("This update requires a server restart").to_string(),
+                )
+                .into());
+            }
+        }
+        UpdateMode::WhenIdle => {
+            if !stop_if_idle(&probe, socket)? {
+                return Ok(None);
+            }
+        }
+        UpdateMode::EndSessions => stop_server(&probe, socket)?,
+    }
+    Ok(Some(installation))
+}
+
+fn stop_if_idle(client: &Client, socket: &Path) -> Result<bool, ClientError> {
+    let identity = FileId::of_link(socket)?;
+    if !client.stop_server_if_idle()? {
+        return Ok(false);
+    }
+    wait_stopped(socket, identity)?;
+    Ok(true)
+}
+
+#[derive(Debug)]
+pub struct ServerUpdate {
+    pub server: muxy_protocol::ServerInfo,
+    pub sessions: usize,
+    pub replaced: bool,
+}
+
+pub(crate) fn check_update(
+    client: &Client,
+    socket: &Path,
+    replace: bool,
+) -> Result<ServerUpdate, ClientError> {
+    let server = client.server_info().clone();
+    let sessions = client.list_sessions()?.len();
+    let mut status = ServerUpdate {
+        server,
+        sessions,
+        replaced: false,
+    };
+    if replace && sessions == 0 && newer_build(&status.server.build.version) {
+        let _installation = match lock_for_update(socket) {
+            Ok(lock) => lock,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(status),
+            Err(error) => return Err(error.into()),
+        };
+        let executable = server_executable()?;
+        let installed = read_build_info(&executable)?;
+        if installed != muxy_protocol::BuildInfo::current() {
+            return Err(io::Error::other(
+                tr!("The installed app changed. Reopen Muxy to update the server.").to_string(),
+            )
+            .into());
+        }
+        let probe = Client::connect(socket)?;
+        if probe.server_info() == &status.server && stop_if_idle(&probe, socket)? {
+            status.replaced = true;
+        }
+    }
+    Ok(status)
+}
+
+pub fn newer_build(running: &str) -> bool {
+    muxy_core::release::is_newer(env!("CARGO_PKG_VERSION"), running)
+}
+
+pub(crate) use muxy_client::local::lock_startup as lock_for_update;
+pub use muxy_client::local::read_build_info;

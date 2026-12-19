@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -7,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
+use muxy_core::sync::Unpoison;
+pub use muxy_desktop_core::opener::linux::installed_browsers;
 use polybrowser::{Cookie, Engine, Error, FindOptions, Image, Profile, Result};
 
 use super::{Events, NEXT, NativeWebview, Shared, page, post};
@@ -18,7 +19,6 @@ pub(super) type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
 #[derive(Debug)]
 pub struct NativeBrowser {
     page: NativeWebview,
-    visible: Cell<bool>,
     focused: Cell<bool>,
     clicked: Cell<Option<Instant>>,
     inspector: Cell<bool>,
@@ -85,7 +85,6 @@ impl NativeBrowser {
                     shown: Cell::new(None),
                     background: Cell::new(None),
                 },
-                visible: Cell::new(false),
                 focused: Cell::new(false),
                 clicked: Cell::new(None),
                 inspector: Cell::new(false),
@@ -127,11 +126,7 @@ impl NativeBrowser {
             .get()
             .is_some_and(|click| click.elapsed() <= elapsed)
     }
-    pub fn is_visible(&self) -> bool {
-        self.visible.get()
-    }
     pub fn set_visible(&self, visible: bool) {
-        self.visible.set(visible);
         self.page.set_visible(visible);
     }
     pub fn focus(&self) {
@@ -151,7 +146,7 @@ impl NativeBrowser {
         self.page.accept_snapshot(id, generation)
     }
     pub fn pointer(&self, event: Pointer) {
-        if !self.visible.get() || self.page.passthrough.get() {
+        if self.page.shown.get() != Some(true) || self.page.passthrough.get() {
             return;
         }
         if matches!(event, Pointer::Pressed { .. }) {
@@ -164,7 +159,7 @@ impl NativeBrowser {
         self.page.pointer(event);
     }
     pub fn key(&self, key: &Keystroke, pressed: bool, clipboard: impl FnOnce() -> Option<String>) {
-        if self.visible.get() && self.focused.get() {
+        if self.page.shown.get() == Some(true) && self.focused.get() {
             self.page.key(key, pressed, clipboard);
         }
     }
@@ -176,10 +171,7 @@ impl NativeBrowser {
         &self,
         job: impl FnOnce(&page::Runtime, &page::Page) + Send + 'static,
     ) -> Result<()> {
-        if let super::Thread::Failed(reason) = &*super::THREAD
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-        {
+        if let super::Thread::Failed(reason) = &*super::THREAD.lock().unpoison() {
             return Err(error(reason));
         }
         self.page.with(move |runtime, page| job(runtime, page));
@@ -327,12 +319,6 @@ impl NativeBrowser {
             page.browser_clear_cookies(runtime, done);
         })
     }
-}
-
-mod desktop;
-
-pub fn installed_browsers() -> Vec<(String, PathBuf)> {
-    desktop::installed_browsers()
 }
 
 pub fn clear_site_data(

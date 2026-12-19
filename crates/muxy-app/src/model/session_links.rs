@@ -132,9 +132,7 @@ impl AppModel {
         }
         if server.is_local() && self.state.quick_terminal().and_then(Pane::session) == Some(session)
         {
-            if !self.quick.visible {
-                self.toggle_quick_terminal(cx);
-            }
+            self.set_quick_terminal_visible(true, cx);
             return true;
         }
         false

@@ -1,16 +1,15 @@
-use crate::components::{IconGlyph, SymbolGlyph};
+use crate::components::{IconGlyph, h_flex, v_flex};
+use crate::drag::{Pointer, track_drag};
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use crate::tr;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, CursorStyle, DispatchPhase, ElementId, FocusHandle, FontWeight,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, canvas, div, px,
+    AnyElement, App, CursorStyle, ElementId, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,72 +91,37 @@ impl PanelPlacement {
             mode,
         }
     }
-
-    pub fn slot(&self) -> PanelSlot {
-        PanelSlot {
-            position: self.position,
-            mode: self.mode,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PanelSlot {
-    pub position: PanelPosition,
-    pub mode: PanelMode,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PanelDisplacement {
-    pub displaced: PanelPlacement,
-    pub replacement: PanelPlacement,
 }
 
 #[derive(Debug, Default)]
 pub struct PanelHost {
-    slots: BTreeMap<PanelSlot, PanelId>,
-    placements: BTreeMap<PanelId, PanelPlacement>,
+    placement: Option<PanelPlacement>,
 }
 
 impl PanelHost {
-    pub fn place(&mut self, placement: PanelPlacement) -> Option<PanelDisplacement> {
-        self.placements.remove(&placement.id);
-        let displaced = self.placements.pop_first().map(|(_, panel)| panel);
-        self.slots.clear();
-        self.slots.insert(placement.slot(), placement.id.clone());
-        self.placements
-            .insert(placement.id.clone(), placement.clone());
-
-        displaced.map(|displaced| PanelDisplacement {
-            displaced,
-            replacement: placement,
-        })
+    pub fn place(&mut self, placement: PanelPlacement) -> Option<PanelId> {
+        let previous = self.placement.replace(placement)?;
+        self.placement(&previous.id)
+            .is_none()
+            .then_some(previous.id)
     }
 
     pub fn remove(&mut self, id: &PanelId) -> Option<PanelPlacement> {
-        let placement = self.placements.remove(id)?;
-        self.slots.remove(&placement.slot());
-        Some(placement)
+        self.placement.take_if(|placement| &placement.id == id)
     }
 
     pub fn placement(&self, id: &PanelId) -> Option<&PanelPlacement> {
-        self.placements.get(id)
-    }
-
-    pub fn occupant(&self, slot: PanelSlot) -> Option<&PanelId> {
-        self.slots.get(&slot)
-    }
-
-    pub fn placements(&self) -> impl Iterator<Item = &PanelPlacement> {
-        self.placements.values()
+        self.placement
+            .as_ref()
+            .filter(|placement| &placement.id == id)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.placements.is_empty()
+        self.placement.is_none()
     }
 
     pub fn len(&self) -> usize {
-        self.placements.len()
+        usize::from(self.placement.is_some())
     }
 }
 
@@ -226,10 +190,6 @@ impl PanelLayout {
         } else {
             0.0
         }
-    }
-
-    pub fn overlays_workspace(self) -> bool {
-        self.mode == PanelMode::Floating
     }
 }
 
@@ -336,8 +296,6 @@ impl PanelStyle {
 type PanelActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 enum PanelActionContent {
-    Glyph(SharedString),
-    Symbol(SharedString),
     Icon(Icon),
     Element(AnyElement),
 }
@@ -351,19 +309,15 @@ pub enum PanelControl {
 }
 
 impl PanelControl {
-    fn appearance(self) -> (SharedString, &'static str) {
+    fn appearance(self) -> (SharedString, Icon) {
         match self {
-            Self::Move(PanelPosition::Right) => {
-                (tr!("Move to Bottom"), "rectangle.bottomhalf.inset.filled")
-            }
-            Self::Move(PanelPosition::Bottom) => {
-                (tr!("Move to Right"), "rectangle.righthalf.inset.filled")
-            }
-            Self::Mode(PanelMode::Pinned) => (tr!("Float Panel"), "pin.slash"),
-            Self::Mode(PanelMode::Floating) => (tr!("Dock Panel"), "pin"),
-            Self::Detach(false) => (tr!("Pop Out Panel"), "arrow.up.left.and.arrow.down.right"),
-            Self::Detach(true) => (tr!("Dock Panel"), "rectangle.righthalf.inset.filled"),
-            Self::Close => (tr!("Close"), "xmark"),
+            Self::Move(PanelPosition::Right) => (tr!("Move to Bottom"), Icon::PanelBottom),
+            Self::Move(PanelPosition::Bottom) => (tr!("Move to Right"), Icon::PanelRight),
+            Self::Mode(PanelMode::Pinned) => (tr!("Float Panel"), Icon::PinOff),
+            Self::Mode(PanelMode::Floating) => (tr!("Dock Panel"), Icon::Pin),
+            Self::Detach(false) => (tr!("Pop Out Panel"), Icon::Maximize),
+            Self::Detach(true) => (tr!("Dock Panel"), Icon::PanelRight),
+            Self::Close => (tr!("Close"), Icon::X),
         }
     }
 }
@@ -386,44 +340,8 @@ impl PanelAction {
         focus_handle: FocusHandle,
         handler: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
-        let (label, symbol) = control.appearance();
-        Self::symbol(id, label, symbol, focus_handle, handler)
-    }
-
-    pub fn symbol(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        symbol: impl Into<SharedString>,
-        focus_handle: FocusHandle,
-        handler: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            shortcut: None,
-            content: PanelActionContent::Symbol(symbol.into()),
-            focus_handle: focus_handle.tab_stop(true),
-            handler: Rc::new(handler),
-            selected: false,
-        }
-    }
-
-    pub fn new(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        glyph: impl Into<SharedString>,
-        focus_handle: FocusHandle,
-        handler: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            shortcut: None,
-            content: PanelActionContent::Glyph(glyph.into()),
-            focus_handle: focus_handle.tab_stop(true),
-            handler: Rc::new(handler),
-            selected: false,
-        }
+        let (label, icon) = control.appearance();
+        Self::icon(id, label, icon, focus_handle, handler)
     }
 
     pub fn icon(
@@ -470,14 +388,6 @@ impl PanelAction {
     pub fn shortcut(mut self, key: Option<SharedString>) -> Self {
         self.shortcut = key;
         self
-    }
-
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-
-    pub fn focus_handle(&self) -> &FocusHandle {
-        &self.focus_handle
     }
 }
 
@@ -560,13 +470,11 @@ impl PanelChrome {
 impl RenderOnce for PanelChrome {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let cover = self.tooltip_cover.clone();
-        let mut title = div()
-            .flex()
+        let mut title = h_flex()
             .flex_row()
-            .items_center()
             .gap(self.metrics.spacing2())
             .min_w(px(0.0))
-            .flex_grow();
+            .flex_grow(1.);
         if let Some(icon) = self.icon {
             title = title.child(div().flex_none().child(icon));
         }
@@ -580,10 +488,8 @@ impl RenderOnce for PanelChrome {
                 .child(crate::accessibility::label("panel-title", self.title)),
         );
 
-        div()
-            .flex()
+        h_flex()
             .flex_row()
-            .items_center()
             .flex_none()
             .h(self.metrics.scaled(33.0))
             .pl(self.metrics.spacing4())
@@ -640,15 +546,7 @@ fn panel_action(
                 glyph.hover_in_group(group.clone(), theme.fg)
             })
             .into_any_element(),
-        PanelActionContent::Symbol(symbol) => {
-            SymbolGlyph::new(symbol, metrics.font_emphasis(), color)
-                .when(!selected, |glyph| {
-                    glyph.hover_in_group(group.clone(), theme.fg)
-                })
-                .into_any_element()
-        }
         PanelActionContent::Element(element) => element,
-        PanelActionContent::Glyph(glyph) => div().child(glyph).into_any_element(),
     };
     let tooltip = shortcut.map_or_else(
         || label.clone(),
@@ -658,7 +556,7 @@ fn panel_action(
     let key_handler = handler;
     let focus_for_mouse = focus_handle.clone();
     let focused = focus_handle.is_focused(window);
-    div()
+    h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(accessibility_id)
@@ -666,9 +564,7 @@ fn panel_action(
         .when(selected, |button| button.aria_selected(true))
         .group(group)
         .debug_selector(move || selector.to_string())
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(metrics.control_medium())
         .rounded(metrics.radius_xl())
@@ -681,7 +577,7 @@ fn panel_action(
         })
         .when(focused, |style| style.bg(theme.accent_soft))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            window.focus(&focus_for_mouse);
+            window.focus(&focus_for_mouse, cx);
             cx.stop_propagation();
         })
         .on_click(move |_, window, cx| click_handler(window, cx))
@@ -737,10 +633,6 @@ impl PanelFrame {
         }
     }
 
-    pub fn layout(&self) -> PanelLayout {
-        self.sizing.layout()
-    }
-
     #[must_use]
     pub fn grip(mut self, child: impl IntoElement) -> Self {
         self.grip = Some(child.into_any_element());
@@ -759,42 +651,25 @@ fn panel_resize_listener(
             if resize_state.is_active() {
                 window.set_window_cursor_style(position.resize_cursor());
             }
-            let move_state = resize_state.clone();
-            let move_handler = handler.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || !move_state.is_active() {
-                    return;
+            track_drag(window, move |pointer, window, cx| {
+                let (Pointer::Moved(at) | Pointer::Released(at)) = pointer else {
+                    if resize_state.end() {
+                        window.refresh();
+                    }
+                    return false;
+                };
+                let Some(dimension) = resize_state.dimension_at(at.map(f32::from)) else {
+                    return false;
+                };
+                let released = matches!(pointer, Pointer::Released(_));
+                if released {
+                    resize_state.end();
                 }
-                if event.pressed_button != Some(MouseButton::Left) {
-                    move_state.end();
+                handler(dimension, window, cx);
+                if released {
                     window.refresh();
-                    return;
                 }
-                let Some(dimension) = move_state.dimension_at(Point::new(
-                    f32::from(event.position.x),
-                    f32::from(event.position.y),
-                )) else {
-                    return;
-                };
-                move_handler(dimension, window, cx);
-                cx.stop_propagation();
-            });
-            let end_state = resize_state.clone();
-            let end_handler = handler.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let Some(dimension) = end_state.dimension_at(Point::new(
-                    f32::from(event.position.x),
-                    f32::from(event.position.y),
-                )) else {
-                    return;
-                };
-                end_state.end();
-                end_handler(dimension, window, cx);
-                window.refresh();
-                cx.stop_propagation();
+                true
             });
         },
     )
@@ -854,7 +729,7 @@ impl RenderOnce for PanelFrame {
             .children(self.grip);
         let resize_listener = panel_resize_listener(position, resize_state, self.on_resize);
 
-        let frame = div()
+        let frame = v_flex()
             .id(SharedString::from(format!(
                 "panel-frame-{}",
                 self.placement.id.as_str()
@@ -864,8 +739,6 @@ impl RenderOnce for PanelFrame {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .occlude()
             .relative()
-            .flex()
-            .flex_col()
             .flex_none()
             .min_w(px(0.0))
             .min_h(px(0.0))
@@ -873,10 +746,8 @@ impl RenderOnce for PanelFrame {
             .border_color(self.theme.border)
             .child(self.chrome)
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_grow()
+                v_flex()
+                    .flex_grow(1.)
                     .min_w(px(0.0))
                     .min_h(px(0.0))
                     .child(self.content),
@@ -934,29 +805,5 @@ impl std::fmt::Debug for PanelFrame {
             .field("placement", &self.placement)
             .field("sizing", &self.sizing)
             .finish_non_exhaustive()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{PanelControl, PanelMode, PanelPosition};
-
-    #[test]
-    fn every_header_control_has_an_icon_on_every_platform() {
-        for control in [
-            PanelControl::Move(PanelPosition::Right),
-            PanelControl::Move(PanelPosition::Bottom),
-            PanelControl::Mode(PanelMode::Pinned),
-            PanelControl::Mode(PanelMode::Floating),
-            PanelControl::Detach(false),
-            PanelControl::Detach(true),
-            PanelControl::Close,
-        ] {
-            let (_, symbol) = control.appearance();
-            assert!(
-                crate::icon::Icon::from_symbol(symbol).is_some(),
-                "{control:?} uses '{symbol}', which only macOS draws"
-            );
-        }
     }
 }

@@ -5,14 +5,14 @@ mod project_icons;
 mod rail;
 
 use super::*;
-use crate::model::tests::{first_project, project_id, state_with_project, stub_boot};
+use crate::model::tests::{first_project, launch, project_id, state_with_project, stub_boot};
 use gpui::TestAppContext;
 use muxy_app_core::{AppState, TabId};
 
 #[gpui::test]
 fn exec_consent_preflight_validates_sync_and_async_commands(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.read_with(cx, |model, _| {
         assert_eq!(model.extensions.next, 0);
         for verb in ["exec", "exec.start"] {
@@ -103,7 +103,7 @@ fn exec_consent_preflight_validates_sync_and_async_commands(cx: &mut TestAppCont
 #[gpui::test]
 fn a_finished_script_cancels_its_commands_without_a_frame(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         let registry = &mut model.extensions.registry;
         registry.extensions.insert(
@@ -152,7 +152,7 @@ fn a_finished_script_cancels_its_commands_without_a_frame(cx: &mut TestAppContex
 fn rendering_sends_no_extension_events(cx: &mut TestAppContext) {
     use gpui::Render;
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.flush_extension_events(window, cx);
         let home = project_id(&model.state);
@@ -175,7 +175,7 @@ fn rendering_sends_no_extension_events(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_terminal_tab_that_cannot_open_leaves_nothing_behind(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let directory = tempfile::tempdir().expect("directory");
     view.update(cx, |model, cx| {
         let before = model.state.clone();
@@ -215,7 +215,7 @@ fn extensions_split_tabs_into_groups(cx: &mut TestAppContext) {
     });
     state.select_tab(home, a).expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let split = |tab: TabId, beside: TabId, edge: &str| json!({"tabId": tab.to_string(), "besideId": beside.to_string(), "edge": edge});
     let groups = |model: &AppModel| {
         first_project(&model.state)
@@ -262,7 +262,7 @@ fn extensions_split_tabs_into_groups(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_call_that_waits_for_the_user_says_so(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         let (reply, _replies) = std::sync::mpsc::sync_channel(1);
         let call = Call {

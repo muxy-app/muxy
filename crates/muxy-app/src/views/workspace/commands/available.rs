@@ -70,6 +70,12 @@ pub(super) fn has_terminal(model: &AppModel) -> bool {
         .is_some()
 }
 
+pub(super) fn has_session(model: &AppModel) -> bool {
+    model
+        .active_pane()
+        .is_some_and(|pane| model.state.pane_session(pane).is_some())
+}
+
 pub(super) fn has_other_project(model: &AppModel) -> bool {
     model.navigation_projects().len() >= 2
 }

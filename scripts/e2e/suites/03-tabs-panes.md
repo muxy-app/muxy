@@ -7,7 +7,8 @@ Start: run `$E g $VM reset`. Tests continue from each other in order.
 
 ## T03.1 Split right
 
-1. Press new tab `$E press $VM new-tab`, then `$E g $VM wait 'dev@'`.
+1. Wait for the Home terminal that opens on first launch with `$E g $VM wait 'dev@'`.
+   Run `$E g $VM muxy session list` and check that it lists one terminal.
 2. Press split right `$E press $VM split-right`. Wait: `sleep 2`.
 3. `$E type $VM 'echo right-$((1+1))'`, `$E key $VM Return`, `$E g $VM wait 'right-2'`.
 4. **Shot** `t03-1-split`. Check: two panes side by side; `right-2` is in the

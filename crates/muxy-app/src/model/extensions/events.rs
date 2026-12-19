@@ -4,6 +4,7 @@ use std::time::Duration;
 use gpui::{Context, Task, Window};
 use muxy_app_core::{PaneContent, PaneId, Project, ProjectId, Tab, TabId};
 use muxy_protocol::{AgentProvider, AgentState};
+use muxy_ui::task::{after, then};
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
@@ -118,10 +119,6 @@ fn agent_rank(state: AgentState) -> (u8, &'static str) {
     }
 }
 
-pub(in crate::model) fn root_of(project: &Project) -> ProjectId {
-    project.parent_id.unwrap_or(project.id)
-}
-
 impl AppModel {
     fn tab_context(&self, project: &Project, tab: &Tab, cx: &gpui::App) -> Value {
         let pane = tab
@@ -132,7 +129,7 @@ impl AppModel {
             payload.insert(key.into(), Value::String(value));
         };
         put("tabID", tab.id.to_string());
-        put("projectID", root_of(project).to_string());
+        put("projectID", project.root_id().to_string());
         put("worktreeID", project.id.to_string());
         put("areaID", project.id.to_string());
         put("title", self.event_title(tab, cx));
@@ -212,15 +209,12 @@ impl AppModel {
                     {
                         continue;
                     }
-                    let settle = cx.spawn(async move |model, cx| {
-                        cx.background_executor().timer(TITLE_DEBOUNCE).await;
-                        let _ = model.update(cx, |model, cx| {
-                            let events = &mut model.extensions.events;
-                            if let Some((title, _)) = events.pending_titles.remove(&pane) {
-                                events.titles.insert(pane, title);
-                                model.sync_extension_events(cx);
-                            }
-                        });
+                    let settle = after(cx, TITLE_DEBOUNCE, move |model, cx| {
+                        let events = &mut model.extensions.events;
+                        if let Some((title, _)) = events.pending_titles.remove(&pane) {
+                            events.titles.insert(pane, title);
+                            model.sync_extension_events(cx);
+                        }
                     });
                     events.pending_titles.insert(pane, (title, settle));
                 }
@@ -410,7 +404,7 @@ impl AppModel {
                 self,
                 "pane.focused",
                 strings([
-                    ("projectID", root_of(project).to_string()),
+                    ("projectID", project.root_id().to_string()),
                     ("worktreeID", project.id.to_string()),
                     ("areaID", project.id.to_string()),
                     ("tabID", tab.to_string()),
@@ -425,7 +419,7 @@ impl AppModel {
 
     fn sync_project_events(&mut self, emit: &mut impl FnMut(&Self, &str, Value)) {
         let project = self.state.current_project();
-        let root = project.map(root_of);
+        let root = project.map(Project::root_id);
         let current = project.map(|project| project.id);
         let events = &mut self.extensions.events;
         let previous_root = std::mem::replace(&mut events.root, root);
@@ -490,7 +484,7 @@ impl AppModel {
                     self,
                     "worktree.headChanged",
                     strings([
-                        ("projectID", root_of(project).to_string()),
+                        ("projectID", project.root_id().to_string()),
                         ("worktreeID", project.id.to_string()),
                         ("branch", branch.clone()),
                         ("path", project.directory.display().to_string()),
@@ -519,7 +513,7 @@ impl AppModel {
             let (rank, status) = agent_rank(agent.state);
             let payload = strings([
                 ("worktreeID", project.id.to_string()),
-                ("projectID", root_of(project).to_string()),
+                ("projectID", project.root_id().to_string()),
                 ("paneID", pane.to_string()),
                 ("providerID", provider_id(agent.provider).to_owned()),
                 ("status", status.to_owned()),
@@ -650,18 +644,15 @@ impl AppModel {
             trace.stage(format_args!("phase=reply errors={}", errors.len()));
             errors
         });
-        cx.spawn(async move |model, cx| {
-            let errors = task.await;
-            let _ = model.update(cx, |model, cx| {
-                if epoch != model.extensions.events.watch_epoch {
-                    return;
-                }
-                model.extensions.events.watch_pending = false;
-                for error in errors {
-                    model.extension_log("", format!("[muxy] file watcher: {error}"));
-                }
-                model.sync_extension_file_watches(cx);
-            });
+        then(cx, task, move |model, errors, cx| {
+            if epoch != model.extensions.events.watch_epoch {
+                return;
+            }
+            model.extensions.events.watch_pending = false;
+            for error in errors {
+                model.extension_log("", format!("[muxy] file watcher: {error}"));
+            }
+            model.sync_extension_file_watches(cx);
         })
         .detach();
     }
@@ -724,7 +715,7 @@ impl AppModel {
             };
             let payload = strings([
                 ("paneID", pane.to_string()),
-                ("projectID", root_of(project).to_string()),
+                ("projectID", project.root_id().to_string()),
                 ("worktreeID", project.id.to_string()),
                 ("worktreePath", project.directory.display().to_string()),
                 ("tabID", tab.to_string()),

@@ -48,11 +48,9 @@ fn attached(
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
     let (boot, requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         model.new_tab(cx);
         let pane = model.active_pane().expect("pane");
         model.receive(
@@ -232,7 +230,7 @@ fn a_path_that_cannot_be_quoted_for_the_program_stays_untyped(cx: &mut TestAppCo
     type_text(cx, "my");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert!(typed(&requests).is_empty());
+    assert_eq!(typed(&requests), b"");
     assert!(is_open(&view, cx), "the popover stays to say why");
 
     cx.simulate_keystrokes("backspace backspace");
@@ -269,7 +267,10 @@ fn escape_and_the_shortcut_close_it_and_turning_recents_off_forgets_choices(
     cx.run_until_parked();
     assert_eq!(typed(&requests), b"notes.md");
     view.update(cx, |model, _| {
-        assert!(model.state.recent_paths(ServerId::local()).is_empty());
+        assert_eq!(
+            model.state.recent_paths(ServerId::local()),
+            Vec::<String>::new()
+        );
     });
 }
 
@@ -290,10 +291,13 @@ fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut 
         );
     });
     cx.run_until_parked();
-    assert!(rows(&view, cx).is_empty());
-    assert!(is_open(&view, cx));
+    terminal(&view, cx).read_with(cx, |pane, cx| {
+        let picker = pane.insert_path.as_ref().expect("open").picker.read(cx);
+        let failure = muxy_ui::picker::PickerStatus::Error("Still connecting".into());
+        assert_eq!(picker.status(), &failure);
+    });
 
-    terminal(&view, cx).update_in(cx, |pane, window, _| pane.focus.focus(window));
+    terminal(&view, cx).update_in(cx, |pane, window, cx| pane.focus.focus(window, cx));
     cx.run_until_parked();
     assert!(
         !is_open(&view, cx),
@@ -324,9 +328,12 @@ fn a_terminal_that_ended_meanwhile_gets_nothing_and_remembers_nothing(cx: &mut T
     terminal(&view, cx).update(cx, |pane, _| pane.state = PaneState::Disconnected);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert!(typed(&requests).is_empty());
+    assert_eq!(typed(&requests), b"");
     assert!(!is_open(&view, cx));
     view.update(cx, |model, _| {
-        assert!(model.state.recent_paths(ServerId::local()).is_empty());
+        assert_eq!(
+            model.state.recent_paths(ServerId::local()),
+            Vec::<String>::new()
+        );
     });
 }

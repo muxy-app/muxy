@@ -23,13 +23,14 @@ use muxy_app_core::{
 };
 
 use super::{
-    menu::{Command, Item, MenuIcon},
+    menu::{Command, Item},
     overlays::Overlay,
     tab_activity,
 };
 use muxy_core::capability::Feature;
+use muxy_desktop_core::picker::path_service::natural_compare;
 use muxy_ui::accessibility::hidden_button;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{contrasting_foreground, parse_hex};
 use muxy_ui::tr;
@@ -148,10 +149,8 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
         super::move_drag::Owner::Sidebar,
     );
     if model.extension_sidebar_active() {
-        return div()
+        return v_flex()
             .debug_selector(|| "workspace-sidebar".into())
-            .flex()
-            .flex_col()
             .flex_none()
             .w(px(model.sidebar_panel_width()))
             .h_full()
@@ -173,18 +172,14 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
     }
     let header = header(model, cx);
     let contents = project_list(model, cx);
-    div()
+    v_flex()
         .debug_selector(|| "workspace-sidebar".into())
-        .flex()
-        .flex_col()
         .flex_none()
         .w(px(model.sidebar_panel_width()))
         .h_full()
         .min_h(px(0.0))
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .min_h(px(0.0))
                 .bg(model.sidebar_background())
@@ -223,9 +218,7 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
             footer.flex_col().gap(m.spacing3())
         })
         .bg(model.sidebar_background())
-        .when(model.host_filter_offered(), |footer| {
-            footer.child(host_filter_button(model, cx))
-        })
+        .child(host_filter_button(model, cx))
         .when(model.appearance.sidebar_expanded, |footer| {
             footer.child(div().flex_1())
         })
@@ -240,7 +233,11 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "sidebar-host-filter";
     let theme = &model.theme;
-    let label = tr!("Servers: %@", model.host_filter_label().as_ref());
+    let label = tr!(
+        "Workspace: %@, Servers: %@",
+        model.sidebar_filter_label().as_ref(),
+        model.host_filter_label().as_ref()
+    );
     let anchor = model.host_filter_anchor.clone();
     let open = model.menu_rises_from(&anchor);
     let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
@@ -261,7 +258,13 @@ fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
             .left_0()
             .size_full(),
         )
-        .child(footer_icon(ID, Icon::Filter, theme.fg_muted, None, model))
+        .child(footer_icon(
+            ID,
+            Icon::ListFilter,
+            theme.fg_muted,
+            None,
+            model,
+        ))
         .into_any_element()
 }
 
@@ -289,7 +292,7 @@ pub(super) fn footer_button(
 
 fn footer_control(id: &'static str, label: &SharedString, model: &AppModel) -> Stateful<Div> {
     let theme = &model.theme;
-    div()
+    h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
@@ -297,9 +300,7 @@ fn footer_control(id: &'static str, label: &SharedString, model: &AppModel) -> S
         .debug_selector(move || id.into())
         .group(id)
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(footer_button_size(model))
         .rounded(model.metrics.radius_md())
@@ -384,15 +385,13 @@ fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel
     let theme = &model.theme;
     let wide = model.appearance.sidebar_expanded;
     let id = add_project_id(server);
-    div()
+    h_flex()
         .id(id.clone())
         .role(Role::Button)
         .accessibility_id(id.clone())
         .aria_label(tr!("Add Project"))
         .debug_selector(move || id.to_string())
-        .flex()
         .flex_none()
-        .items_center()
         .rounded(m.radius_md())
         .cursor_pointer()
         .hover(|style| style.bg(theme.hover))
@@ -421,10 +420,8 @@ fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel
             }),
         )
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(tile_size(model))
                 .rounded(m.radius_md())
@@ -498,18 +495,21 @@ impl AppModel {
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.rises_from = anchor;
+            menu.popup.rises_from = anchor;
         }
     }
 
     pub(crate) fn menu_rises_from(&self, anchor: &muxy_ui::popover::PopoverAnchor) -> bool {
         matches!(
             &self.overlay,
-            Some(Overlay::Menu(menu)) if menu.rises_from.is_some() && menu.rises_from == anchor.get()
+            Some(Overlay::Menu(menu)) if menu.popup.rises_from.is_some() && menu.popup.rises_from == anchor.get()
         )
     }
 
     pub(crate) fn host_filter_label(&self) -> SharedString {
+        if !self.host_filter_offered() {
+            return self.server_label(ServerId::local()).into();
+        }
         match self.appearance.sidebar_hosts {
             HostFilter::All => tr!("All Servers"),
             HostFilter::Online => tr!("Online Servers"),
@@ -523,22 +523,33 @@ impl AppModel {
 
     pub(crate) fn open_host_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let filter = self.appearance.sidebar_hosts;
-        let mut items = vec![
-            Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
-                .icon(MenuIcon::Glyph(Icon::Layers))
-                .trailing_check(filter == HostFilter::All),
-            Item::action(
-                tr!("Online Servers"),
-                Command::HostFilter(HostFilter::Online),
-            )
-            .icon(MenuIcon::Glyph(Icon::Activity))
-            .trailing_check(filter == HostFilter::Online),
-        ];
+        let offered = self.host_filter_offered();
+        let mut items = vec![Item::heading(tr!("Workspaces"))];
+        items.extend(
+            workspace_choices(self)
+                .into_iter()
+                .map(|item| item.checkmark(muxy_ui::menu::Checkmark::Trailing)),
+        );
+        items.push(Item::heading(tr!("Servers")).separated_if(true));
+        if offered {
+            items.extend([
+                Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
+                    .checkmark(muxy_ui::menu::Checkmark::Trailing)
+                    .checked_if(filter == HostFilter::All),
+                Item::action(
+                    tr!("Online Servers"),
+                    Command::HostFilter(HostFilter::Online),
+                )
+                .checkmark(muxy_ui::menu::Checkmark::Trailing)
+                .checked_if(filter == HostFilter::Online),
+            ]);
+        }
         for (index, server) in self.known_servers().into_iter().enumerate() {
             let item = Item::action(self.server_label(server), Command::ToggleHost(server))
-                .icon(MenuIcon::Glyph(Icon::Server))
-                .checkbox(self.server_shown(server));
-            items.push(if index == 0 { item.separated() } else { item });
+                .checkmark(muxy_ui::menu::Checkmark::Checkbox)
+                .checked_if(self.server_shown(server))
+                .enabled(offered);
+            items.push(item.separated_if(offered && index == 0));
         }
         let anchor = self.host_filter_anchor.get();
         let position = anchor.map_or_else(
@@ -547,7 +558,7 @@ impl AppModel {
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.rises_from = anchor;
+            menu.popup.rises_from = anchor;
         }
     }
 
@@ -576,7 +587,7 @@ impl AppModel {
         let mut items = vec![Item::action(tr!("Folder…"), Command::AddProject(server))];
         let removed = self.restorable_projects(server);
         if !removed.is_empty() {
-            items.push(Item::submenu(tr!("Recently Removed"), removed).separated());
+            items.push(Item::submenu(tr!("Recently Removed"), removed).separated_if(true));
         }
         items
     }
@@ -616,7 +627,7 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn cached_sidebar(&self) -> gpui::AnyView {
+    pub(crate) fn cached_sidebar(&self) -> impl IntoElement + use<> {
         gpui::AnyView::from(self.sidebar_view.clone()).cached(
             div()
                 .w(px(self.sidebar_panel_width()))
@@ -733,8 +744,7 @@ impl AppModel {
             ProjectOrder::Manual => {}
             ProjectOrder::Name | ProjectOrder::NameDescending => {
                 projects.sort_by(|left, right| {
-                    let order =
-                        crate::picker::path_service::natural_compare(&left.name, &right.name);
+                    let order = natural_compare(&left.name, &right.name);
                     if self.appearance.sidebar_project_order == ProjectOrder::NameDescending {
                         order.reverse()
                     } else {
@@ -770,7 +780,7 @@ impl AppModel {
         if self.appearance.sidebar_focus
             && let Some(active) = self.state.current_project()
         {
-            let focused = active.parent_id.unwrap_or(active.id);
+            let focused = active.root_id();
             let projects = self
                 .listed_parents_on(active.server_id)
                 .into_iter()
@@ -820,7 +830,7 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
         id.clone()
     };
     let group = id.clone();
-    div()
+    h_flex()
         .id(id.clone())
         .role(Role::Heading)
         .accessibility_id(id)
@@ -828,14 +838,12 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
         .aria_description(status.clone())
         .debug_selector(move || selector.to_string())
         .group(group.clone())
-        .flex()
         .flex_none()
-        .items_center()
         .h(m.control_small())
         .pl(m.spacing2())
         .gap(m.spacing2())
         .child(
-            IconGlyph::new(Icon::Server, m.icon_sm(), theme.fg_muted)
+            IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted)
                 .hover_in_group(group.clone(), theme.fg),
         )
         .on_mouse_down(
@@ -878,7 +886,7 @@ fn server_menu_button(
     let group = id.clone();
     let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
     let anchor = bounds.clone();
-    div()
+    h_flex()
         .id(id.clone())
         .role(Role::Button)
         .accessibility_id(id.clone())
@@ -886,9 +894,7 @@ fn server_menu_button(
         .debug_selector(move || id.to_string())
         .group(group.clone())
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(m.control_small())
         .rounded(m.radius_sm())
@@ -900,7 +906,7 @@ fn server_menu_button(
             cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
                 cx.stop_propagation();
                 let position = match event {
-                    gpui::ClickEvent::Mouse(_) => None,
+                    gpui::ClickEvent::Mouse(_) | gpui::ClickEvent::Touch(_) => None,
                     gpui::ClickEvent::Keyboard(_) => anchor.get().map(|b| b.bottom_left()),
                 }
                 .unwrap_or_else(|| window.mouse_position());
@@ -913,8 +919,7 @@ fn server_menu_button(
                 .size_full(),
         )
         .child(
-            IconGlyph::new(Icon::Ellipsis, m.icon_xs(), theme.fg_dim)
-                .hover_in_group(group, theme.fg),
+            IconGlyph::new(Icon::More, m.icon_xs(), theme.fg_dim).hover_in_group(group, theme.fg),
         )
         .into_any_element()
 }
@@ -958,14 +963,12 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     }
     let m = model.metrics;
     let theme = &model.theme;
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing2())
         .px(m.spacing3())
         .pt(m.spacing2())
         .child(
-            div()
+            h_flex()
                 .id("sidebar-project-filter")
                 .role(Role::Button)
                 .accessibility_id("sidebar-project-filter")
@@ -974,10 +977,8 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                     model.sidebar_filter_label().as_ref()
                 ))
                 .debug_selector(|| "sidebar-project-filter".into())
-                .flex()
                 .flex_1()
                 .min_w(px(0.0))
-                .items_center()
                 .justify_between()
                 .px(m.spacing4())
                 .h(m.control_medium())
@@ -1005,14 +1006,12 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                 )),
         )
         .child(
-            div()
+            h_flex()
                 .id("sidebar-project-sort")
                 .role(Role::Button)
                 .accessibility_id("sidebar-project-sort")
                 .aria_label(tr!("Sort Projects"))
                 .debug_selector(|| "sidebar-project-sort".into())
-                .flex()
-                .items_center()
                 .justify_center()
                 .size(m.control_medium())
                 .rounded(m.radius_md())
@@ -1051,10 +1050,10 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 
 fn current_parent(model: &AppModel) -> Option<ProjectId> {
     let project = model.state.current_project()?;
-    Some(project.parent_id.unwrap_or(project.id))
+    Some(project.root_id())
 }
 
-fn filter_items(model: &AppModel) -> Vec<Item> {
+fn workspace_choices(model: &AppModel) -> Vec<Item> {
     let focused = model.appearance.sidebar_focus;
     let active = model.state.active_workspace().map(|workspace| workspace.id);
     let mut items = vec![
@@ -1075,16 +1074,24 @@ fn filter_items(model: &AppModel) -> Vec<Item> {
                 Command::FocusProject(Some(parent)),
             )
             .checked_if(focused)
-            .separated(),
+            .separated_if(true),
         );
     }
+    items
+}
+
+fn filter_items(model: &AppModel) -> Vec<Item> {
+    let focused = model.appearance.sidebar_focus;
+    let active = model.state.active_workspace().map(|workspace| workspace.id);
+    let mut items = workspace_choices(model);
     if focused {
         let server = model.status_server();
         items.push(
-            Item::submenu(tr!("Add Project"), model.project_source_items(server)).separated(),
+            Item::submenu(tr!("Add Project"), model.project_source_items(server))
+                .separated_if(true),
         );
     }
-    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated());
+    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated_if(true));
     if let Some(id) = active {
         items.push(Item::action(
             tr!("Rename Workspace…"),
@@ -1102,7 +1109,7 @@ fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyEleme
     let m = model.metrics;
     let theme = &model.theme;
     let visible = model.appearance.agents_panel_visible;
-    div()
+    h_flex()
         .id("agents-panel-toggle")
         .role(Role::Button)
         .accessibility_id("agents-panel-toggle")
@@ -1113,9 +1120,7 @@ fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyEleme
         })
         .debug_selector(|| "agents-panel-toggle".into())
         .group("agents-panel-toggle")
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(m.control_medium())
         .rounded(m.radius_md())
@@ -1211,9 +1216,7 @@ fn project_list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
             }),
         )
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .px(if wide { m.spacing3() } else { m.spacing4() })
                 .gap(if wide { m.spacing2() } else { m.spacing3() })
                 .pt(if wide && model.appearance.sidebar_header_visible {
@@ -1330,7 +1333,7 @@ fn project_row(
         id,
         last_target: Cell::new(None),
     };
-    div()
+    h_flex()
         .id(group.clone())
         .role(Role::TreeItem)
         .accessibility_id(format!("project-row-{}", project.name))
@@ -1350,9 +1353,7 @@ fn project_row(
                 super::move_drag::ZoneKind::Project(id),
             ))
         })
-        .flex()
         .flex_none()
-        .items_center()
         .when(wide && project.parent_id.is_some(), |row| {
             row.ml(m.spacing5())
         })
@@ -1413,35 +1414,25 @@ fn project_row(
         })
         .when(dimmed, |row| {
             row.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(tile_size(model))
-                            .rounded(m.radius_md())
-                            .bg(theme.bg.opacity(0.6))
-                            .child(tab_activity::status_glyph(
-                                format!("project-activity-{id}"),
-                                activity,
-                                m.icon_lg(),
-                                model,
-                            )),
-                    ),
+                h_flex().absolute().inset_0().justify_center().child(
+                    h_flex()
+                        .justify_center()
+                        .size(tile_size(model))
+                        .rounded(m.radius_md())
+                        .bg(theme.bg.opacity(0.6))
+                        .child(tab_activity::status_glyph(
+                            format!("project-activity-{id}"),
+                            activity,
+                            m.icon_lg(),
+                            model,
+                        )),
+                ),
             )
         })
         .when(activity != tab_activity::Status::None && !dimmed, |row| {
             row.child(
-                div()
-                    .flex()
+                h_flex()
                     .flex_none()
-                    .items_center()
                     .justify_center()
                     .min_w(m.scaled(18.0))
                     .h(m.scaled(18.0))
@@ -1470,8 +1461,8 @@ fn project_row(
             )
         })
         .when(missing, |row| {
-            row.child(div().absolute().top_0().right_0().child(SymbolGlyph::new(
-                "exclamationmark.triangle.fill",
+            row.child(div().absolute().top_0().right_0().child(IconGlyph::new(
+                Icon::Alert,
                 m.font_caption(),
                 theme.warning,
             )))
@@ -1549,6 +1540,16 @@ pub(crate) fn project_color(project: &Project) -> gpui::Rgba {
     parse_hex(project.color.as_str()).unwrap_or(gpui::rgb(0x80_80_80))
 }
 
+fn draws_project_icon(icon: &str) -> bool {
+    if let Some(name) = muxy_core::project_icon::orbit_name(icon) {
+        Icon::named(&name).is_some()
+    } else if let Some(symbol) = icon.strip_prefix("sf:") {
+        muxy_ui::components::draws_symbol(symbol)
+    } else {
+        true
+    }
+}
+
 pub(crate) fn project_tile(
     project: &Project,
     model: &AppModel,
@@ -1568,9 +1569,11 @@ pub(crate) fn project_tile(
     } else if let Some(icon) = project
         .icon
         .as_ref()
-        .filter(|icon| muxy_ui::symbols::PROJECT_ICONS || !icon.starts_with("sf:"))
+        .filter(|icon| draws_project_icon(icon))
     {
-        if let Some(symbol) = icon.strip_prefix("sf:") {
+        if let Some(glyph) = Icon::from_project(icon) {
+            IconGlyph::new(glyph, m.font_title_large() * scale, foreground).into_any_element()
+        } else if let Some(symbol) = icon.strip_prefix("sf:") {
             SymbolGlyph::new(symbol.to_owned(), m.font_title_large() * scale, foreground)
                 .into_any_element()
         } else {
@@ -1593,11 +1596,9 @@ pub(crate) fn project_tile(
             .child(muxy_app_core::initial(&project.name).to_uppercase())
             .into_any_element()
     };
-    div()
+    h_flex()
         .debug_selector(move || format!("project-tile-{id}"))
-        .flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(size)
         .rounded(m.radius_md() * scale)

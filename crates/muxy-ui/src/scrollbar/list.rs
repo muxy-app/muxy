@@ -1,12 +1,12 @@
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 
 use gpui::{
-    AnyElement, Bounds, DispatchPhase, Hsla, InteractiveElement, IntoElement, ListOffset,
-    ListState, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Size, Styled,
-    canvas, div, fill, point, px, size,
+    AnyElement, Bounds, Hsla, InteractiveElement, IntoElement, ListOffset, ListState, MouseButton,
+    ParentElement, Pixels, Size, Styled, canvas, div, fill, point, px, size,
 };
 
 use super::{MINIMUM_THUMB_LENGTH, ThumbGeometry};
+use crate::drag::{Pointer, track_drag};
 
 #[derive(Clone, Debug, Default)]
 pub struct ListScrollbar {
@@ -87,26 +87,18 @@ impl ListScrollbar {
                         if let Some(thumb) = scrollbar.thumb_bounds(&list, bounds) {
                             window.paint_quad(fill(thumb, color).corner_radii(px(3.0)));
                         }
-                        let move_list = list.clone();
-                        let move_state = state.clone();
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Bubble
-                                && event.pressed_button == Some(MouseButton::Left)
-                                && let Some(drag) = &mut move_state.borrow_mut().drag
-                            {
-                                drag.scroll_to_pointer(&move_list, bounds, event.position.y);
-                                window.refresh();
-                                cx.stop_propagation();
+                        drop(scrollbar);
+                        track_drag(window, move |pointer, window, _| {
+                            let mut state = state.borrow_mut();
+                            let Some(drag) = &mut state.drag else {
+                                return false;
+                            };
+                            match pointer {
+                                Pointer::Moved(at) => drag.scroll_to_pointer(&list, bounds, at.y),
+                                Pointer::Released(_) | Pointer::Lost => state.drag = None,
                             }
-                        });
-                        let end_state = state.clone();
-                        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, _| {
-                            if phase == DispatchPhase::Capture
-                                && event.button == MouseButton::Left
-                                && end_state.borrow_mut().drag.take().is_some()
-                            {
-                                window.refresh();
-                            }
+                            window.refresh();
+                            matches!(pointer, Pointer::Moved(_))
                         });
                     },
                 )

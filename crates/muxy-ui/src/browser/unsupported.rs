@@ -60,9 +60,6 @@ impl NativeBrowser {
     pub fn clicked_within(&self, _elapsed: Duration) -> bool {
         match *self {}
     }
-    pub fn is_visible(&self) -> bool {
-        match *self {}
-    }
     pub fn set_visible(&self, _visible: bool) {
         match *self {}
     }

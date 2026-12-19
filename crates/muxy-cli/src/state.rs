@@ -170,6 +170,13 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn pane(&self, id: PaneId) -> Option<&Pane> {
+        self.projects
+            .values()
+            .flat_map(|project| &project.tabs)
+            .find_map(|tab| tab.panes.get(&id))
+    }
+
     pub(crate) fn pane_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
         self.projects
             .values_mut()
@@ -388,13 +395,8 @@ impl State {
 
     pub(crate) fn resize(&mut self, direction: Direction) -> Result {
         let tab = self.tab_mut().ok_or("No pane to resize")?;
-        let Some((path, ratio)) = resize_path(&tab.layout, tab.focus, direction, &mut Vec::new())
-        else {
-            return Ok(());
-        };
-        tab.layout
-            .set_ratio(&path, ratio)
-            .map_err(|error| error.to_string())
+        tab.layout.resize(tab.focus, direction, 0.05);
+        Ok(())
     }
 
     pub(crate) fn set_ratio(&mut self, first: PaneId, second: PaneId, ratio: f32) -> Result {
@@ -484,44 +486,6 @@ impl Tab {
         }
         Some(pane)
     }
-}
-
-fn resize_path(
-    layout: &Layout,
-    pane: PaneId,
-    direction: Direction,
-    path: &mut Vec<Branch>,
-) -> Option<(Vec<Branch>, f32)> {
-    let Layout::Split {
-        axis,
-        ratio,
-        first,
-        second,
-    } = layout
-    else {
-        return None;
-    };
-    let (branch, child) = if first.contains(pane) {
-        (Branch::First, first)
-    } else {
-        (Branch::Second, second)
-    };
-    path.push(branch);
-    let nested = resize_path(child, pane, direction, path);
-    path.pop();
-    nested.or_else(|| {
-        (*axis == direction.axis()).then(|| {
-            (
-                path.clone(),
-                ratio
-                    + if matches!(direction, Direction::Left | Direction::Up) {
-                        -0.05
-                    } else {
-                        0.05
-                    },
-            )
-        })
-    })
 }
 
 fn split_between(
@@ -782,7 +746,7 @@ mod tests {
         let tab = state.tab().ok_or("tab")?;
         assert!(!tab.panes.contains_key(&ended_pane));
         assert_eq!(tab.focus, first);
-        assert!(state.discards.is_empty());
+        assert_eq!(state.discards, []);
         state.validate()?;
 
         let closed_pane = state.new_pane(

@@ -10,9 +10,8 @@ use gpui::{
     Window, div, ease_out_quint, hsla, px,
 };
 use muxy_ui::accessibility;
-use muxy_ui::components::ButtonInteraction;
+use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
-use muxy_ui::form::{NextControl, PreviousControl};
 use muxy_ui::theme::Metrics;
 use muxy_ui::tr;
 
@@ -106,46 +105,42 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     )
     .debug_selector(|| "onboarding".into())
     .accessibility_id("onboarding")
-    .key_context("Menu Form")
-    .track_focus(&model.overlay_focus)
-    .on_action(cx.listener(|model, _: &DismissMenu, _, cx| model.finish_onboarding(cx)))
-    .on_action(cx.listener(|model, _: &CloseSubmenu, _, cx| model.step_onboarding(false, cx)))
-    .on_action(cx.listener(|model, _: &OpenSubmenu, _, cx| {
-        if model
-            .onboarding
-            .tour
-            .as_ref()
-            .is_some_and(|tour| tour.step.next().is_some())
-        {
-            model.step_onboarding(true, cx);
-        }
-    }))
-    .on_action(cx.listener(|model, _: &ConfirmHighlighted, _, cx| model.step_onboarding(true, cx)))
-    .on_action(cx.listener(|model, _: &NextControl, window, cx| {
-        muxy_ui::form::advance_focus_within(&model.overlay_focus, false, window, cx);
-    }))
-    .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
-        muxy_ui::form::advance_focus_within(&model.overlay_focus, true, window, cx);
-    }))
-    .flex_row()
-    .p_0()
-    .gap_0()
-    .h(layout.card.height)
-    .max_h(layout.card.height)
-    .overflow_hidden()
-    .rounded(m.scaled(CARD_RADIUS))
-    .when_some(layout.art, |card, art| {
-        card.child(
-            window_mover("onboarding-art-drag", cx)
-                .flex_none()
-                .relative()
-                .m(m.scaled(ART_MARGIN))
-                .w(art.width)
-                .h(art.height)
-                .child(tour.art.clone()),
+    .key_context("Menu Form");
+    let card = super::form::track_focus(card, model, cx)
+        .on_action(cx.listener(|model, _: &DismissMenu, _, cx| model.finish_onboarding(cx)))
+        .on_action(cx.listener(|model, _: &CloseSubmenu, _, cx| model.step_onboarding(false, cx)))
+        .on_action(cx.listener(|model, _: &OpenSubmenu, _, cx| {
+            if model
+                .onboarding
+                .tour
+                .as_ref()
+                .is_some_and(|tour| tour.step.next().is_some())
+            {
+                model.step_onboarding(true, cx);
+            }
+        }))
+        .on_action(
+            cx.listener(|model, _: &ConfirmHighlighted, _, cx| model.step_onboarding(true, cx)),
         )
-    })
-    .child(column(step, layout.art.is_some(), model, cx));
+        .flex_row()
+        .p_0()
+        .gap_0()
+        .h(layout.card.height)
+        .max_h(layout.card.height)
+        .overflow_hidden()
+        .rounded(m.scaled(CARD_RADIUS))
+        .when_some(layout.art, |card, art| {
+            card.child(
+                window_mover("onboarding-art-drag", cx)
+                    .flex_none()
+                    .relative()
+                    .m(m.scaled(ART_MARGIN))
+                    .w(art.width)
+                    .h(art.height)
+                    .child(tour.art.clone()),
+            )
+        })
+        .child(column(step, layout.art.is_some(), model, cx));
     let card = if model.quick.reduce_motion() {
         card.into_any_element()
     } else {
@@ -172,7 +167,7 @@ fn window_mover(id: &'static str, cx: &mut Context<AppModel>) -> gpui::Stateful<
     super::titlebar::background_with(
         id,
         cx.listener(|model, _: &MouseDownEvent, window, cx| {
-            model.overlay_focus.focus(window);
+            model.overlay_focus.focus(window, cx);
             super::titlebar::begin_window_move(
                 model,
                 &super::titlebar::BeginWindowMove,
@@ -196,9 +191,7 @@ fn column(step: Step, art_shown: bool, model: &AppModel, cx: &mut Context<AppMod
         )
         .into_any_element()
     };
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .flex_1()
         .min_w(px(0.0))
         .h_full()
@@ -279,20 +272,16 @@ fn footer(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     } else {
         controls::Button::primary(&next_label)
     };
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_between()
         .gap(m.spacing4())
         .px(m.spacing9())
         .py(m.spacing7())
         .child(dots(step, model, cx))
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .gap(m.spacing3())
                 .when_some(step.previous(), |row, _| {
                     row.child(div().debug_selector(|| "onboarding-back".into()).child(
@@ -330,14 +319,12 @@ fn install_is_the_next_move(step: Step, model: &AppModel) -> bool {
 fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     let m = model.metrics;
     let theme = &model.theme;
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing1())
         .children(Step::ALL.into_iter().map(|target| {
             let current = target == step;
-            div()
+            h_flex()
                 .id(("onboarding-dot", target.index()))
                 .debug_selector(move || format!("onboarding-dot-{}", target.index()))
                 .accessibility_id(format!("onboarding-dot-{}", target.index()))
@@ -347,8 +334,6 @@ fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                     target.index() + 1,
                     Step::ALL.len()
                 ))
-                .flex()
-                .items_center()
                 .justify_center()
                 .size(m.scaled(14.0))
                 .rounded_full()

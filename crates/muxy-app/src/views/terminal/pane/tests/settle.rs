@@ -1,20 +1,7 @@
 use super::*;
 
-fn pane(cx: &mut TestAppContext) -> (gpui::Entity<TerminalPane>, &mut gpui::VisualTestContext) {
-    let pane = cx.new(|cx| {
-        let mut pane = TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        );
-        prepare_mouse(&mut pane);
-        let grid = pane.grid.as_mut().unwrap();
-        grid.history = (0..10)
-            .map(|index| row(index, &index.to_string()))
-            .collect();
-        grid.history_total = 10;
-        pane
-    });
+fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut gpui::VisualTestContext) {
+    let pane = cx.new(|cx| scrollback_pane(10, cx));
     (pane, cx.add_empty_window())
 }
 
@@ -133,18 +120,20 @@ fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
         pane.scroll_rows(0.25, cx);
     });
     wait(cx, SCROLL_SETTLE * 5);
-    pane.update_in(cx, |pane, window, cx| {
-        assert!(pane.scroll.view.is_some());
-        pane.mouse_up(
-            &gpui::MouseUpEvent {
-                position: point(px(30.0), px(30.0)),
-                click_count: 1,
-                ..gpui::MouseUpEvent::default()
-            },
-            window,
-            cx,
-        );
-        assert!(pane.scroll.view.is_some());
+    cx.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            assert!(pane.scroll.view.is_some());
+            pane.mouse_up(
+                &gpui::MouseUpEvent {
+                    position: point(px(30.0), px(30.0)),
+                    click_count: 1,
+                    ..gpui::MouseUpEvent::default()
+                },
+                window,
+                cx,
+            );
+            assert!(pane.scroll.view.is_some());
+        });
     });
     wait(cx, SCROLL_SETTLE);
     pane.read_with(cx, |pane, _| assert!(pane.scroll.view.is_none()));

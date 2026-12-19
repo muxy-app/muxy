@@ -6,6 +6,7 @@ use gpui::{
 };
 use muxy_app_core::{Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -28,6 +29,10 @@ impl TabWindowView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        #[cfg(target_os = "macos")]
+        if let Some(drag) = muxy_ui::window_drag::WindowDrag::new(window) {
+            let _ = model.update(cx, |model, _| model.tab_windows.set_drag(id, drag));
+        }
         let activation = cx.observe_window_activation(window, |view: &mut Self, window, cx| {
             let (id, active) = (view.id, window.is_window_active());
             let _ = view
@@ -124,7 +129,6 @@ impl AppModel {
                 bare.then(|| window_controls(id, self, window, cx))
                     .flatten(),
             )
-            .child(move_drag::track_carry(id, cx))
             .child(move_drag::overlay(self, window, cx))
             .when(menu, |content| {
                 content.child(titlebar::overlay(overlays::layer(self, window, cx), window))
@@ -149,6 +153,7 @@ impl AppModel {
         self.settle_move(cx);
         self.layout_drag.geometry.clear(here);
         self.move_drag.zones.note_window(window);
+        #[cfg(target_os = "macos")]
         window.set_traffic_light_position(titlebar::traffic_light_position(
             self.metrics,
             window.scale_factor(),
@@ -186,9 +191,8 @@ fn titlebar(
         m.spacing5()
     };
     let weak = cx.weak_entity();
-    let drag = titlebar::background_with("tab-window-titlebar", move |event, window, cx| {
-        let position = event.position;
-        let _ = weak.update(cx, |model, cx| model.begin_carry(id, position, window, cx));
+    let drag = titlebar::background_with("tab-window-titlebar", move |_, window, cx| {
+        let _ = weak.update(cx, |model, _| model.begin_tab_window_move(id, window));
     })
     .flex()
     .flex_1()
@@ -197,23 +201,19 @@ fn titlebar(
     .items_center()
     .pl(leading)
     .child(title(tab, model, cx));
-    let bar = div()
+    let bar = h_flex()
         .debug_selector(|| "tab-window-titlebar".into())
-        .flex()
         .flex_none()
-        .items_center()
         .h(m.title_bar_height())
         .child(drag)
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .gap(m.spacing2())
                 .px(m.spacing3())
                 .child(button(
                     "tab-window-return",
-                    Icon::AppWindow,
+                    Icon::Window,
                     &tr!("Move to Main Window"),
                     Some(ShortcutId::MoveTabToMainWindow),
                     model,
@@ -251,13 +251,11 @@ fn window_controls(
             cx.listener(move |model, _, _, cx| model.close_tab_window(id, cx)),
         )?;
         Some(
-            div()
+            h_flex()
                 .absolute()
                 .top_0()
                 .right_0()
                 .h(model.metrics.title_bar_height())
-                .flex()
-                .items_center()
                 .child(controls)
                 .into_any_element(),
         )
@@ -273,17 +271,14 @@ pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyE
     let m = model.metrics;
     let project = model
         .tab_project(tab.id)
-        .map(|project| project.name.clone())
-        .unwrap_or_default();
+        .map_or_default(|project| project.name.clone());
     let title = SharedString::from(model.webview_title(tab, cx).to_owned());
     let color = tab
         .color
         .as_ref()
         .and_then(|color| muxy_ui::theme::parse_hex(color.as_str()))
         .map(gpui::Hsla::from);
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing3())
         .min_w(px(0.0))
         .when_some(color, |row, color| {
@@ -325,13 +320,11 @@ pub(crate) fn button(
     let m = model.metrics;
     let hover = model.theme.fg.opacity(0.08);
     titlebar::with_tooltip(
-        div()
+        h_flex()
             .id(id)
             .debug_selector(move || id.into())
             .role(Role::Button)
             .aria_label(label.clone())
-            .flex()
-            .items_center()
             .justify_center()
             .size(m.control_medium())
             .rounded(m.radius_md())

@@ -21,11 +21,13 @@ quit the app, and every app shows the same screen and history.
   runs there) and title. At a prompt, the header names the shell, such as
   `zsh`, rather than the folder, unless the shell sets its own title. Beside
   the title, dimmed, the header shows the folder the terminal works in, such as
-  `~/Projects/muxy`, unless the title already shows it. The focused pane, or
+  `~/Projects/muxy`, unless the title already shows it. A new terminal shows
+  no title until its shell draws its first prompt or half a second passes
+  after it connects, so the title appears once. The focused pane, or
   the one under the pointer, shows buttons there to split it right or down,
   float it, maximize it, or close it.
-  Drag a pane by its title to move it, as with `Cmd`-drag. In a tab window
-  with a single pane, the title moves the window instead. Right-click the
+  Drag a pane by its title to move it, as with `Cmd`-drag; in a tab window, the
+  empty part of the top pane header moves the window instead. Right-click the
   header for the same menu as the terminal.
   A terminal's header takes the background a full-screen app paints its screen
   in, so it blends with the app. Turn headers off with **Settings → Appearance
@@ -38,8 +40,14 @@ quit the app, and every app shows the same screen and history.
 - Drag dividers to resize, or even them out with **Equalize Splits**
   (`Cmd+Ctrl+=`, or a pane's right-click menu). `Cmd`-drag a pane onto another
   pane to swap them, or onto an edge to dock it there.
+- **Split Left** and **Split Up** are in a pane's right-click menu, the
+  **Window** menu and the command palette. They have no default shortcut; give
+  them one in **Settings → Keyboard**.
 - Right-click a tab to rename, color, or pin it. Pinned tabs stay first and
   can't be closed until unpinned.
+- **Copy Session ID**, in the right-click menus of a terminal and its tab and in
+  the command palette, copies the ID that `muxy` commands such as
+  `muxy session send` take.
 
 See [Keyboard shortcuts](../user-guide/keyboard-shortcuts.md) for the full
 list.

@@ -1,7 +1,9 @@
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Styled, Window, div,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Styled, Subscription, Window,
+    div,
 };
+use muxy_ui::picker::{Picker, PickerConfig, PickerEvent};
 use muxy_ui::popover::PopoverAnchor;
 
 use super::menu::{Item, Menu};
@@ -26,7 +28,10 @@ pub(crate) enum Overlay {
     ProjectEditor(super::project_editor::Editor),
     ProjectIcons(super::project_editor::icons::Icons),
     ProjectLogo(super::project_editor::logo::Cropper),
-    Projects(Entity<super::project_picker::ProjectPicker>),
+    Projects {
+        picker: Entity<super::project_picker::ProjectPicker>,
+        _events: Subscription,
+    },
     RemoteServers,
     Agents,
     SessionProviders,
@@ -70,6 +75,18 @@ pub(crate) trait OverlayView {
     fn on_close(&self, _model: &mut AppModel, _cx: &mut Context<AppModel>) {}
 }
 
+impl<V: Render + 'static> OverlayView for Entity<V> {
+    fn render(
+        &self,
+        _: Option<Mark>,
+        _: &AppModel,
+        _: &Window,
+        _: &mut Context<AppModel>,
+    ) -> AnyElement {
+        self.clone().into_any_element()
+    }
+}
+
 pub(crate) enum Placement {
     Above(PopoverAnchor),
     Below(PopoverAnchor),
@@ -101,20 +118,20 @@ impl Overlay {
             Self::Webview => &super::webview::modal::WebviewModal,
             Self::Popover => &super::webview::popover::ExtensionPopover,
             Self::Native(modal) => modal,
-            Self::Commands(palette) => palette,
-            Self::FileOpener(chooser) => chooser.as_ref(),
+            Self::Commands(palette) => &palette.picker,
+            Self::FileOpener(chooser) => &chooser.picker,
             Self::Git(picker) => picker,
             Self::GitForm(form) => form.as_ref(),
             Self::AiProvider(menu) => menu,
             Self::PullRequest(popover) => popover,
-            Self::Sessions(picker) => picker,
-            Self::Worktrees(picker) => picker,
-            Self::Layouts(picker) => picker,
+            Self::Sessions(picker) => &picker.picker,
+            Self::Worktrees(picker) => &picker.picker,
+            Self::Layouts(picker) => &picker.picker,
             Self::Menu(menu) => menu,
             Self::ProjectEditor(editor) => editor,
             Self::ProjectIcons(icons) => icons,
             Self::ProjectLogo(cropper) => cropper,
-            Self::Projects(picker) => picker,
+            Self::Projects { picker, .. } => picker,
             Self::RemoteServers => &super::remote_servers::RemotePopover,
             Self::Agents => &super::agents_panel::AgentsPopup,
             Self::SessionProviders => &super::agent_sessions::ProvidersMenu,
@@ -123,7 +140,7 @@ impl Overlay {
             Self::Password(prompt) => prompt.as_ref(),
             Self::Proxy(form) => form.as_ref(),
             Self::Onboarding => &super::onboarding::OnboardingModal,
-            Self::ExtensionAgent(picker) => picker,
+            Self::ExtensionAgent(picker) => &picker.picker,
         }
     }
 
@@ -157,6 +174,21 @@ impl Mark {
 }
 
 impl AppModel {
+    pub(crate) fn picker(
+        &mut self,
+        config: PickerConfig,
+        on_event: impl Fn(&mut Self, &PickerEvent, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> (Entity<Picker>, Subscription) {
+        let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
+        self.focus_owner.request(&picker.focus_handle(cx));
+        let events = cx.subscribe(&picker, move |model, _, event, cx| match event {
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            _ => on_event(model, event, cx),
+        });
+        (picker, events)
+    }
+
     pub(crate) fn open_overlay(&mut self, overlay: Overlay, cx: &mut Context<Self>) {
         if matches!(
             self.surface(),
@@ -218,7 +250,6 @@ impl AppModel {
 
     fn overlay_closed(&mut self, returns_to: Option<&FocusHandle>, cx: &mut Context<Self>) {
         self.project_logo_task = None;
-        self.overlay_subscription = None;
         self.focus_owner.overlay_closed(returns_to);
         cx.notify();
     }
@@ -231,10 +262,9 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.project_logo_task = None;
-        self.overlay_subscription = None;
         self.put_overlay(Overlay::Menu(Menu::new(items, position)), cx);
         self.tab_windows.overlay = self.surface_of(window);
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         window.prevent_default();
         cx.notify();
     }

@@ -137,9 +137,9 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
             )
             .track_focus(&pane.results.shortcut_focus[index][1]),
         );
-    pane.row_with_description(
+    pane.text_row(
         id,
-        &pane.shortcut_names[index],
+        name,
         description.as_deref(),
         control.into_any_element(),
         pane.compact,
@@ -169,7 +169,7 @@ impl SettingsView {
         self.results.dirty = true;
         self.recording = Some(id.into());
         self.errors.remove(id);
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 

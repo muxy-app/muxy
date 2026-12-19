@@ -46,8 +46,7 @@ impl AppState {
     pub fn dismissed_sessions(&self, server: ServerId) -> BTreeSet<SessionId> {
         self.servers
             .get(&server)
-            .map(|state| state.dismissed.clone())
-            .unwrap_or_default()
+            .map_or_default(|state| state.dismissed.clone())
     }
 
     pub fn dismiss_sessions(
@@ -151,8 +150,7 @@ impl AppState {
     pub fn given_session_names(&self, server: ServerId) -> BTreeMap<SessionId, String> {
         self.servers
             .get(&server)
-            .map(|state| state.given_names.clone())
-            .unwrap_or_default()
+            .map_or_default(|state| state.given_names.clone())
     }
 
     pub fn record_session_name(
@@ -166,23 +164,6 @@ impl AppState {
             Some(name) => names.insert(session, name),
             None => names.remove(&session),
         };
-    }
-
-    pub fn session_references_by_server(&self) -> BTreeMap<ServerId, Vec<SessionId>> {
-        let mut references: BTreeMap<_, BTreeSet<_>> = self
-            .projects
-            .iter()
-            .map(|project| (project.server_id, BTreeSet::new()))
-            .collect();
-        for placed in self.panes() {
-            if let Some(session) = placed.pane.session() {
-                references.entry(placed.server).or_default().insert(session);
-            }
-        }
-        references
-            .into_iter()
-            .map(|(server, sessions)| (server, sessions.into_iter().collect()))
-            .collect()
     }
 
     pub fn pending_discards(&self, server: ServerId) -> &[SessionId] {

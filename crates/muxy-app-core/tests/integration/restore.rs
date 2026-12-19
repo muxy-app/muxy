@@ -20,7 +20,7 @@ fn closing_offline_persists_cleanup_without_restoring_the_tab() -> TestResult {
     state.close_tab(project, tab)?;
     store::save(&path, &state)?;
     let mut loaded = store::load(&path)?;
-    assert!(loaded.projects()[0].tabs.is_empty());
+    assert_eq!(loaded.projects()[0].tabs, []);
     assert_eq!(loaded.pending_discards(ServerId::local()), &[session]);
     assert_eq!(
         restore::plan(&loaded, ServerId::local(), &[]),
@@ -28,11 +28,7 @@ fn closing_offline_persists_cleanup_without_restoring_the_tab() -> TestResult {
     );
     loaded.complete_discard(ServerId::local(), session);
     store::save(&path, &loaded)?;
-    assert!(
-        store::load(&path)?
-            .pending_discards(ServerId::local())
-            .is_empty()
-    );
+    assert_eq!(store::load(&path)?.pending_discards(ServerId::local()), []);
     fs::remove_file(path)?;
     Ok(())
 }
@@ -65,7 +61,7 @@ fn mixed_restore_identifies_dead_panes_without_mutating_selection() -> TestResul
     );
     assert_eq!(plan.attach, vec![(panes[0], live)]);
     assert_eq!(plan.restart, vec![(panes[1], missing)]);
-    assert!(plan.close.is_empty());
+    assert_eq!(plan.close, []);
     assert_eq!(plan.create, vec![panes[2]]);
     assert_eq!(state, before);
     let all_missing = restore::plan(&state, ServerId::local(), &[]);
@@ -73,8 +69,8 @@ fn mixed_restore_identifies_dead_panes_without_mutating_selection() -> TestResul
         all_missing.restart,
         vec![(panes[0], live), (panes[1], missing)]
     );
-    assert!(all_missing.close.is_empty());
-    assert!(all_missing.attach.is_empty());
+    assert_eq!(all_missing.close, []);
+    assert_eq!(all_missing.attach, []);
     assert_eq!(state.projects()[0].tabs.len(), 3);
     Ok(())
 }

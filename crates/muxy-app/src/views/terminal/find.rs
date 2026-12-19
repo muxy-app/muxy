@@ -6,12 +6,14 @@ use gpui::{
     AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
+use muxy_app_core::terminal::SearchRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
-use muxy_ui::components::IconButton;
+use muxy_ui::components::{IconButton, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::l10n::tr_key;
 use muxy_ui::shortcuts::key_for;
+use muxy_ui::task::after;
 use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -21,14 +23,6 @@ use crate::views::workspace::{FindNext, FindPrevious};
 
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 const REFRESH: Duration = Duration::from_millis(250);
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct SearchRequest {
-    pub(crate) token: u64,
-    pub(crate) query: String,
-    pub(crate) ignore_case: bool,
-    pub(crate) before: HistoryCursor,
-}
 
 #[derive(Debug, Default)]
 pub(crate) struct Results {
@@ -213,7 +207,7 @@ impl TerminalPane {
         }
         if let Some(find) = &self.find {
             find.input.update(cx, TextInput::select_all_text);
-            find.input.focus_handle(cx).focus(window);
+            find.input.focus_handle(cx).focus(window, cx);
             return;
         }
         let input = cx.new(|cx| {
@@ -237,7 +231,7 @@ impl TerminalPane {
                     InputEvent::Cancelled => pane.close_find(window, cx),
                 },
             );
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.find = Some(Find {
             input,
             results: Results {
@@ -255,7 +249,7 @@ impl TerminalPane {
     pub(crate) fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find = None;
         self.find_refresh = None;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -293,30 +287,25 @@ impl TerminalPane {
             return;
         }
         if self.find_refresh.is_none() {
-            self.find_refresh = Some(cx.spawn(async move |pane, cx| {
-                cx.background_executor().timer(REFRESH).await;
-                let _ = pane.update(cx, |pane, cx| {
-                    pane.find_refresh = None;
-                    if matches!(pane.state, PaneState::Connecting | PaneState::Disconnected)
-                        || (live_only && pane.scroll.view.is_some())
-                    {
-                        return;
-                    }
-                    if pane
-                        .find
-                        .as_ref()
-                        .is_some_and(|find| find.results.pending.is_some())
-                    {
-                        pane.schedule_find(live_only, cx);
-                        return;
-                    }
-                    if let Some(request) =
-                        pane.find.as_mut().and_then(|find| find.results.restart())
-                    {
-                        cx.emit(PaneEvent::Search(request));
-                    }
-                    cx.notify();
-                });
+            self.find_refresh = Some(after(cx, REFRESH, move |pane, cx| {
+                pane.find_refresh = None;
+                if matches!(pane.state, PaneState::Connecting | PaneState::Disconnected)
+                    || (live_only && pane.scroll.view.is_some())
+                {
+                    return;
+                }
+                if pane
+                    .find
+                    .as_ref()
+                    .is_some_and(|find| find.results.pending.is_some())
+                {
+                    pane.schedule_find(live_only, cx);
+                    return;
+                }
+                if let Some(request) = pane.find.as_mut().and_then(|find| find.results.restart()) {
+                    cx.emit(PaneEvent::Search(request));
+                }
+                cx.notify();
             }));
         }
         cx.notify();
@@ -433,15 +422,13 @@ pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option
         .tooltip(theme)
     };
     Some(
-        div()
+        h_flex()
             .id("terminal-find")
             .role(gpui::Role::Group)
             .accessibility_id("terminal-find")
             .aria_label(tr!("Find in Terminal"))
             .debug_selector(|| "terminal-find".into())
-            .flex()
             .flex_none()
-            .items_center()
             .gap(metrics.spacing2())
             .p(metrics.spacing2())
             .bg(theme.surface)
@@ -455,7 +442,7 @@ pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option
                 }
                 bar
             })
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
                     .flex_1()

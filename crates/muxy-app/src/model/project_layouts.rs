@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
+use gpui::{Context, Entity};
 use muxy_app_core::project_layouts::{Config, Descriptor};
 use muxy_app_core::{PaneId, ProjectId, ProjectStatus, ServerId, TabId};
 use muxy_ui::icon::Icon;
@@ -13,7 +13,7 @@ use muxy_ui::tr;
 
 use super::{AppModel, ConnectionState, Quitting};
 use crate::boot::Work;
-use crate::views::overlays::{Mark, Overlay, OverlayView};
+use crate::views::overlays::Overlay;
 
 #[derive(Default)]
 pub(crate) struct ProjectLayouts {
@@ -30,23 +30,12 @@ struct Listing {
 }
 
 pub(crate) struct LayoutPicker {
+    _events: gpui::Subscription,
     pub(crate) picker: Entity<Picker>,
     project: ProjectId,
     directory: PathBuf,
     request: u64,
     loading: bool,
-}
-
-impl OverlayView for LayoutPicker {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.picker.clone().into_any_element()
-    }
 }
 
 impl AppModel {
@@ -112,12 +101,7 @@ impl AppModel {
         request
     }
 
-    pub(crate) fn open_layout_picker(
-        &mut self,
-        project: ProjectId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn open_layout_picker(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         if self.dialogs.is_open() || self.close_request.is_some() || self.quitting != Quitting::Idle
         {
             return;
@@ -132,26 +116,20 @@ impl AppModel {
         let directory = target.directory.clone();
         self.dismiss_overlay(cx);
         let request = self.request_project_layouts(project, cx);
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::new("project-layouts", tr!("Filter layouts…")),
-                self.theme.clone(),
-                self.metrics,
-                cx,
-            )
-        });
-        picker.focus_handle(cx).focus(window);
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
+        let (picker, events) = self.picker(
+            PickerConfig::new("project-layouts", tr!("Filter layouts…")),
+            |model, event, cx| match event {
                 PickerEvent::Confirmed(selection) => {
                     model.choose_project_layout(selection.id.as_ref(), cx);
                 }
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
                 PickerEvent::QueryChanged { .. } => model.update_layout_picker(cx),
                 _ => {}
-            }));
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::Layouts(LayoutPicker {
+                _events: events,
                 picker,
                 project,
                 directory,
@@ -209,7 +187,7 @@ impl AppModel {
             .filter(|(_, layout)| layout.name.to_lowercase().contains(&query))
             .map(|(index, layout)| {
                 let mut row = PickerRow::new(index.to_string(), layout.name.clone());
-                row.leading = Some(PickerLeading::Icon(Icon::LayoutSplit));
+                row.leading = Some(PickerLeading::Icon(Icon::LayoutSplit2x2));
                 row.detail = Some(String::from_utf8_lossy(&layout.path.0).into_owned().into());
                 PickerItem::Row(row)
             })

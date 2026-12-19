@@ -479,9 +479,6 @@ fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
 ) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, worktree_pane, _] = fixture.panes;
-    cx.update(|_, cx| {
-        crate::views::workspace::bind_keys(&muxy_app_core::settings::Keymap::default(), cx);
-    });
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.agents_panel_visible = false;
@@ -544,9 +541,6 @@ fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
 #[gpui::test]
 fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
-    cx.update(|_, cx| {
-        crate::views::workspace::bind_keys(&muxy_app_core::settings::Keymap::default(), cx);
-    });
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.sidebar_auto_hide = true;
@@ -557,8 +551,7 @@ fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut T
     cx.run_until_parked();
 
     cx.simulate_keystrokes(ShortcutId::ToggleAgentsPanel.definition().keys[0]);
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     view.read_with(cx, |model, _| {
         assert_eq!(model.agents_panel_placement(), Placement::Docked);
         assert!(model.sidebar_peeking(), "the shortcut reveals the sidebar");
@@ -578,15 +571,11 @@ fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut T
 #[gpui::test]
 fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
-    cx.update(|_, cx| {
-        crate::views::workspace::bind_keys(&muxy_app_core::settings::Keymap::default(), cx);
-    });
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = false;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     assert!(
         cx.debug_bounds("agents-panel-button").is_some(),
         "the visible panel has a button while the sidebar is collapsed"
@@ -603,8 +592,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |model, _| assert!(model.overlay.is_none()));
 
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     assert!(
         cx.debug_bounds("agents-panel-button").is_some(),
         "escape keeps the button after the first popup opening"
@@ -629,8 +617,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
         model.change_preference(crate::model::preferences::Change::AgentsPanel(true), cx);
         assert!(model.overlay.is_none());
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let button = cx
         .debug_bounds("agents-panel-button")
         .expect("button")
@@ -642,8 +629,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
         assert!(!model.agents_panel_shown());
         assert!(model.overlay.is_none());
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     cx.simulate_click(button, Modifiers::none());
     view.read_with(cx, |model, _| {
         assert!(!model.appearance.agents_panel_visible);
@@ -660,9 +646,6 @@ fn right_agents_share_the_panel_host_without_losing_the_composer_draft(cx: &mut 
     use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition};
 
     let (view, cx, fixture) = agents(cx);
-    cx.update(|_, cx| {
-        crate::views::workspace::bind_keys(&muxy_app_core::settings::Keymap::default(), cx);
-    });
     view.update_in(cx, |model, window, cx| {
         model.set_agents_panel_dock(AgentsPanelDock::Right, window, cx);
         model.settings.composer.presentation = ComposerPresentation::Panel;
@@ -797,15 +780,13 @@ fn a_saved_floating_frame_stays_inside_a_smaller_window(cx: &mut TestAppContext)
 #[gpui::test]
 fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     view.update_in(cx, |model, window, cx| {
         model.set_agents_panel_detached(true, window, cx);
         model.appearance.agents_panel_frame = Some([100.0, 100.0, 300.0, 300.0]);
     });
     let drag =
         |selector: &'static str, by: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext| {
-            cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
+            redraw(cx);
             let bounds = cx.debug_bounds(selector).expect(selector);
             let start = bounds.center();
             cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
@@ -839,14 +820,12 @@ fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut Tes
 #[gpui::test]
 fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.agents_panel_visible = true;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let key = EntryKey::Agent(ServerId::local(), SessionId::new(1).expect("session"));
     let bounds = |cx: &mut VisualTestContext, selector: String| {
         cx.debug_bounds(selector.leak()).expect("bounds")
@@ -871,8 +850,7 @@ fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppCo
         model.appearance.agents_panel_density = AgentsPanelDensity::Compact;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let row = bounds(cx, format!("agents-panel-row-{key}"));
     let title = bounds(cx, format!("agents-panel-title-{key}"));
     assert!(
@@ -888,7 +866,6 @@ fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppCo
 #[gpui::test]
 fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     let local = ServerId::local();
     let working = EntryKey::Agent(local, SessionId::new(1).expect("session"));
     let finished = EntryKey::Agent(local, SessionId::new(3).expect("session"));
@@ -901,8 +878,7 @@ fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext)
             update(&mut model.appearance);
             cx.notify();
         });
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        redraw(cx);
     };
     let mut headers = Vec::new();
     let mut glyphs = Vec::new();
@@ -975,7 +951,6 @@ fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.agents_panel_visible = true;
@@ -984,8 +959,7 @@ fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
         model.appearance.agents_panel_project_colors = true;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let key = EntryKey::Agent(ServerId::local(), SessionId::new(1).expect("session"));
     let bounds = |cx: &mut VisualTestContext, part: &str| {
         cx.debug_bounds(format!("agents-panel-{part}-{key}").leak())
@@ -1004,7 +978,6 @@ fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
 fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [_, _, _, home_pane] = fixture.panes;
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     let local = ServerId::local();
     let working = EntryKey::Agent(local, SessionId::new(1).expect("session"));
     let finished = EntryKey::Agent(local, SessionId::new(3).expect("session"));
@@ -1022,8 +995,7 @@ fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
         model.set_pane_completed(home_pane, false);
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let row = bounds(cx, format!("agents-panel-row-{finished}")).expect("row");
     let idle = bounds(cx, format!("agents-panel-idle-{finished}")).expect("idle time");
     let working_status = bounds(cx, format!("agents-panel-status-{working}")).expect("glyph");
@@ -1041,14 +1013,12 @@ fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
 #[gpui::test]
 fn rows_sit_under_their_project_heading_with_status_on_the_right(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.agents_panel_visible = true;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let key = EntryKey::Agent(ServerId::local(), SessionId::new(1).expect("session"));
     let bounds = |cx: &mut VisualTestContext, selector: String| {
         cx.debug_bounds(selector.leak()).expect("bounds")
@@ -1079,15 +1049,13 @@ fn rows_sit_under_their_project_heading_with_status_on_the_right(cx: &mut TestAp
 fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, _, home_pane] = fixture.panes;
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.agents_panel_visible = true;
         model.focus_pane(root_pane, cx);
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    redraw(cx);
     let home = EntryKey::Agent(ServerId::local(), SessionId::new(3).expect("session"));
     let row = cx
         .debug_bounds(format!("agents-panel-row-{home}").leak())
@@ -1185,32 +1153,29 @@ fn reading_a_finish_keeps_the_row_in_place(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_worktree_row_shows_its_counts_once(cx: &mut TestAppContext) {
+fn worktree_rows_expose_their_own_agent_counts(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.agents_panel_visible = true;
         model.appearance.agents_panel_grouping = AgentsPanelGrouping::Worktrees;
         cx.notify();
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let key = EntryKey::Worktree(fixture.root);
-    let bounds = |cx: &mut VisualTestContext, part: &str| {
-        cx.debug_bounds(format!("agents-panel-{part}-{key}").leak())
-    };
-    let row = bounds(cx, "row").expect("row");
-    let title = bounds(cx, "title").expect("title");
-    assert!(
-        bounds(cx, "details").is_none(),
-        "the counts on the right aren't repeated under the title"
-    );
-    assert_eq!(
-        title.center().y,
-        row.center().y,
-        "the title is centered on its row"
-    );
+    cx.simulate_accessibility_activation();
+    let tree = accessibility_tree(cx);
+    let nodes = tree["nodes"].as_object().expect("nodes");
+    for (project, expected) in [
+        (fixture.root, "1 Working"),
+        (fixture.worktree, "1 Needs input"),
+    ] {
+        let id = format!("agents-panel-row-{}", EntryKey::Worktree(project));
+        let id = accessibility_id(id);
+        let row = nodes
+            .values()
+            .find(|node| node["element_id"] == id)
+            .expect("worktree row");
+        assert_eq!(row["aria"]["description"], expected);
+    }
 }
 
 fn with_background_tabs(view: &Entity<AppModel>, cx: &mut VisualTestContext, root: ProjectId) {

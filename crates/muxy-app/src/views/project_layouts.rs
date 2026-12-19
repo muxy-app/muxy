@@ -12,16 +12,16 @@ pub(super) fn button(
 ) -> AnyElement {
     super::titlebar::icon_button(
         "project-layouts",
-        Icon::LayoutSplit,
+        Icon::LayoutSplit2x2,
         model.tooltip(tr!("Apply Layout"), ShortcutId::ApplyLayout),
         model,
     )
     .aria_label(tr!("Apply Layout"))
     .accessibility_id("project-layouts-button")
     .debug_selector(|| "project-layouts-button".into())
-    .on_click(cx.listener(move |model, _, window, cx| {
+    .on_click(cx.listener(move |model, _, _, cx| {
         cx.stop_propagation();
-        model.open_layout_picker(project, window, cx);
+        model.open_layout_picker(project, cx);
     }))
     .into_any_element()
 }

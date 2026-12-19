@@ -51,12 +51,50 @@ fn chooser(model: &Entity<AppModel>, cx: &VisualTestContext) -> Entity<muxy_ui::
 }
 
 #[gpui::test]
+fn replaced_file_picker_cannot_confirm_the_next_request(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).unwrap();
+    let (boot, _) = stub_boot(state);
+    let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
+    let mut request = model.update(cx, install);
+    model.update(cx, |model, cx| {
+        model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
+    });
+    let old = chooser(&model, cx);
+    request.target = Target::File(FileLocation {
+        path: request.context.project_directory.join("CHANGELOG.md"),
+        line: None,
+        column: None,
+    });
+    model.update(cx, |model, cx| {
+        model.route_terminal_file(request, Some("CHANGELOG.md".into()), cx);
+    });
+    let current = chooser(&model, cx);
+    assert_ne!(old, current);
+    old.update(cx, |_, cx| {
+        cx.emit(PickerEvent::Confirmed(PickerSelection::new("preview:open")));
+    });
+    assert_eq!(chooser(&model, cx), current);
+    click(cx, "picker-row-files:open");
+    model.read_with(cx, |model, _| {
+        let tabs = &first_project(&model.state).tabs;
+        assert_eq!(tabs.len(), 2);
+        let PaneContent::Webview(page) = &tabs[1].panes[0].content else {
+            panic!("extension tab")
+        };
+        assert_eq!(page.owner, "files");
+        assert_eq!(page.data["filePath"], "CHANGELOG.md");
+    });
+}
+
+#[gpui::test]
 fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
     let request = model.update(cx, install);
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -86,7 +124,7 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
     model.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
         assert_eq!(first_project(&model.state).tabs.len(), 1);
-        assert!(model.settings.openers.file_rules.is_empty());
+        assert_eq!(model.settings.openers.file_rules, []);
     });
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -151,8 +189,8 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
     let request = model.update(cx, install);
     model.update(cx, |model, cx| {
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
@@ -175,7 +213,7 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
             panic!("remaining extension")
         };
         assert_eq!(page.owner, "files");
-        assert!(model.settings.openers.file_rules.is_empty());
+        assert_eq!(model.settings.openers.file_rules, []);
     });
     model.update(cx, |model, cx| {
         model.settings.openers.always_ask = true;
@@ -190,7 +228,7 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
     });
     model.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
-        assert!(model.settings.openers.file_rules.is_empty());
+        assert_eq!(model.settings.openers.file_rules, []);
     });
 }
 
@@ -200,17 +238,18 @@ fn file_rule_settings_edit_custom_types_and_persist_priority(cx: &mut TestAppCon
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
     let (model, cx) = preferences::settings_tab(boot, cx);
+    wait_for_extensions(&model, cx);
     model.update(cx, |model, cx| {
         install(model, cx);
         model.sync_preferences(cx);
     });
-    preferences::click_preference(cx, "settings-search");
+    click(cx, "settings-search");
     cx.simulate_input("File type rules");
-    preferences::click_preference(cx, "settings-add-file-rule");
+    click(cx, "settings-add-file-rule");
     cx.simulate_input("*.custom");
-    preferences::click_preference(cx, "settings-picker-file-opener");
-    preferences::click_preference(cx, "picker-row-files:open");
-    preferences::click_preference(cx, "settings-save-file-rule");
+    click(cx, "settings-picker-file-opener");
+    click(cx, "picker-row-files:open");
+    click(cx, "settings-save-file-rule");
     model.read_with(cx, |model, _| {
         assert_eq!(
             model.settings.openers.file_rules[0],
@@ -265,7 +304,8 @@ fn renamed_file_rules_keep_priority_when_replacing_an_existing_pattern(cx: &mut 
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
     let (boot, _) = stub_boot(state);
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
+    wait_for_extensions(&model, cx);
     model.update(cx, |model, cx| {
         install(model, cx);
         model.settings.openers.file_rules = [

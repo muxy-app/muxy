@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use gpui::Context;
 use muxy_app_core::localization;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -22,35 +23,32 @@ impl AppModel {
             return;
         }
         let provider = localization::provider(&self.extensions.registry, &self.appearance.language);
-        self.language_task = Some(cx.spawn(async move |model, cx| {
-            let loaded = match provider {
+        let executor = cx.background_executor().clone();
+        let load = async move {
+            match provider {
                 Some(provider) => {
                     let owner = provider.extension.clone();
-                    let loaded = cx
-                        .background_executor()
+                    let loaded = executor
                         .spawn(async move { localization::load(&provider) })
                         .await;
                     Some((owner, loaded))
                 }
                 None => None,
+            }
+        };
+        self.language_task = Some(then(cx, load, move |model, loaded, cx| {
+            let language = match loaded {
+                Some((_, Ok(language))) => Some(Arc::new(language)),
+                Some((owner, Err(error))) => {
+                    model.extension_log(&owner, format!("Language pack failed to load: {error}"));
+                    None
+                }
+                None => None,
             };
-            let _ = model.update(cx, |model, cx| {
-                let language = match loaded {
-                    Some((_, Ok(language))) => Some(Arc::new(language)),
-                    Some((owner, Err(error))) => {
-                        model.extension_log(
-                            &owner,
-                            format!("Language pack failed to load: {error}"),
-                        );
-                        None
-                    }
-                    None => None,
-                };
-                muxy_core::l10n::set_language(language);
-                cx.set_menus(crate::menus());
-                model.sync_preferences(cx);
-                cx.refresh_windows();
-            });
+            muxy_core::l10n::set_language(language);
+            cx.set_menus(crate::menus());
+            model.sync_preferences(cx);
+            cx.refresh_windows();
         }));
     }
 }

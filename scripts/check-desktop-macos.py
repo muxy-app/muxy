@@ -13,6 +13,7 @@ import slow_test_guard  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 PARTS = {
     "lint": [
+        [sys.executable, "scripts/check-desktop-core-deps.py"],
         [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
         ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"],
     ],

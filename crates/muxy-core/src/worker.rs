@@ -1,8 +1,10 @@
 use std::collections::VecDeque;
 use std::io;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
+
+use crate::sync::Unpoison;
 
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -103,7 +105,7 @@ impl Drop for Handle {
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unpoison()
     }
 }
 
@@ -136,7 +138,7 @@ fn work(shared: &Arc<Shared>) {
         let (next, wait) = shared
             .ready
             .wait_timeout(state, shared.idle_timeout)
-            .unwrap_or_else(PoisonError::into_inner);
+            .unpoison();
         state = next;
         state.idle -= 1;
         if wait.timed_out() && state.queue.is_empty() {

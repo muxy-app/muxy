@@ -5,7 +5,7 @@ use gpui::{
 };
 use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -61,22 +61,18 @@ pub(super) fn header(
         .terminal(&id)
         .is_some_and(|terminal| terminal.view.read(cx).bell_flashing);
     let zoomed = tab.zoomed == Some(id);
-    let movable = tab.zoomed.is_none();
     let actions = actions(pane, tab, model);
     let count = u16::try_from(actions.len()).unwrap_or(u16::MAX);
     let edges = model.header_edges(id, tab);
-    let lone = edges.carries.is_some() && tab.panes.len() == 1;
     let shown = m.spacing4()
         + m.spacing4()
         + edges.trailing
         + m.control_small() * f32::from(count)
         + m.spacing2() * f32::from(count.saturating_sub(1));
-    div()
+    h_flex()
         .id(SharedString::from(format!("pane-header-{id}")))
         .debug_selector(move || format!("pane-header-{id}"))
-        .flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing3())
         .relative()
         .min_w(px(0.0))
@@ -103,9 +99,8 @@ pub(super) fn header(
                 if let Some(carried) = edges.carries
                     && event.click_count == 1
                 {
-                    model.begin_carry(carried, event.position, window, cx);
-                }
-                if let Some(float) = edges.floats {
+                    model.begin_tab_window_move(carried, window);
+                } else if let Some(float) = edges.floats {
                     model.enter_float(float, cx);
                     model.begin_floating_drag(
                         &crate::model::tab_windows::floating::panel(float),
@@ -116,8 +111,6 @@ pub(super) fn header(
                     );
                     window.prevent_default();
                     cx.stop_propagation();
-                } else if movable && edges.carries.is_none() {
-                    model.begin_pane_handle_drag(id, event, window, cx);
                 }
             }),
         )
@@ -129,7 +122,7 @@ pub(super) fn header(
                 }
             }))
         })
-        .child(handle(pane, tab, bell, lone, foreground, model, cx))
+        .child(handle(pane, tab, bell, foreground, model, cx))
         .child(
             div()
                 .debug_selector(move || format!("pane-header-actions-{id}"))
@@ -178,7 +171,6 @@ fn handle(
     pane: &Pane,
     tab: &Tab,
     bell: bool,
-    moves_window: bool,
     foreground: Hsla,
     model: &AppModel,
     cx: &Context<AppModel>,
@@ -191,13 +183,11 @@ fn handle(
     let hover = foreground.opacity(0.08);
     let title = title(pane, model, cx);
     let directory = directory(pane, &title, model, cx);
-    div()
+    h_flex()
         .id(group.clone())
         .debug_selector(move || format!("pane-handle-{id}"))
         .group(group.clone())
-        .flex()
-        .flex_shrink()
-        .items_center()
+        .flex_shrink(1.)
         .gap(m.spacing3())
         .min_w(px(0.0))
         .overflow_hidden()
@@ -209,21 +199,17 @@ fn handle(
             handle
                 .cursor(CursorStyle::OpenHand)
                 .hover(move |style| style.bg(hover))
-                .when(!moves_window, |handle| {
-                    handle.on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |model, event, window, cx| {
-                            model.begin_pane_handle_drag(id, event, window, cx);
-                        }),
-                    )
-                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |model, event, window, cx| {
+                        model.begin_pane_handle_drag(id, event, window, cx);
+                    }),
+                )
         })
         .child(
-            div()
+            h_flex()
                 .relative()
-                .flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(size)
                 .child(
@@ -336,7 +322,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if !tab.floating() && matches!(pane.content, PaneContent::Terminal { .. }) {
         actions.push(Action {
             name: "float",
-            icon: Icon::Overlap,
+            icon: Icon::Copy,
             label: tr!("Float Pane"),
             shortcut: Some(ShortcutId::FloatPane),
             perform: Perform::Pane(|model, pane, cx| {
@@ -349,8 +335,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
             model.float_scope(window.id) == Some(muxy_app_core::FloatScope::AllProjects);
         let project = model
             .tab_project(tab.id)
-            .map(|project| project.name.as_str())
-            .unwrap_or_default();
+            .map_or_default(|project| project.name.as_str());
         actions.push(Action {
             name: "float-scope",
             icon: if everywhere {
@@ -372,7 +357,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
         });
         actions.push(Action {
             name: "minimize",
-            icon: Icon::Minimize,
+            icon: Icon::Minus,
             label: tr!("Minimize"),
             shortcut: None,
             perform: Perform::Pane(AppModel::minimize_pane_float),
@@ -381,7 +366,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if tab.detached() {
         actions.push(Action {
             name: "return",
-            icon: Icon::AppWindow,
+            icon: Icon::Window,
             label: if tab.floating() {
                 tr!("Dock as Tab")
             } else {
@@ -398,7 +383,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if tab.zoomed == Some(pane.id) {
         actions.push(Action {
             name: "restore",
-            icon: Icon::Restore,
+            icon: Icon::Minimize,
             label: tr!("Restore Pane"),
             shortcut: Some(ShortcutId::ToggleZoomPane),
             perform: Perform::Active(AppModel::toggle_zoom_pane),
@@ -440,14 +425,12 @@ fn button(
     let perform = action.perform;
     let hover = foreground.opacity(0.12);
     super::super::titlebar::with_tooltip(
-        div()
+        h_flex()
             .id(SharedString::from(format!("pane-{name}-{id}")))
             .debug_selector(move || format!("pane-{name}-{id}"))
             .role(Role::Button)
             .aria_label(action.label)
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(m.control_small())
             .rounded(m.radius_sm())

@@ -33,7 +33,7 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
             model.capabilities.set(Feature::Updates, capability);
             model.sync_preferences(cx);
         });
-        preferences::click_preference(cx, "settings-category-About");
+        click(cx, "settings-category-About");
         for selector in [
             "settings-about-name",
             "settings-about-version",
@@ -53,7 +53,7 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
 fn about_version_is_searchable(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (_model, cx) = preferences::settings_tab(boot, cx);
-    preferences::click_preference(cx, "settings-search");
+    click(cx, "settings-search");
     cx.simulate_input("version");
     cx.run_until_parked();
     assert!(cx.debug_bounds("settings-about-version").is_some());
@@ -75,16 +75,16 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
         );
         model.sync_preferences(cx);
     });
-    preferences::click_preference(cx, "settings-category-About");
-    preferences::click_preference(cx, "settings-about-check-for-updates");
+    click(cx, "settings-category-About");
+    click(cx, "settings-about-check-for-updates");
     let prompt = cx.pending_prompt().expect("manual update result");
     assert_eq!(prompt.1, "Updates need an installed release");
-    cx.simulate_prompt_answer("Ok");
+    cx.simulate_prompt_answer("OK");
     cx.run_until_parked();
     cx.dispatch_action(crate::views::workspace::CheckForUpdates);
     cx.run_until_parked();
     assert_eq!(cx.pending_prompt(), Some(prompt));
-    cx.simulate_prompt_answer("Ok");
+    cx.simulate_prompt_answer("OK");
     cx.run_until_parked();
 }
 
@@ -92,7 +92,7 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
 fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppContext) {
     let (mut boot, requests) = stub_boot(state_with_project());
     boot.settings.quick_terminal.enabled = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, _, cx| {
         model.new_tab(cx);
         without(
@@ -137,7 +137,7 @@ fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppConte
 #[gpui::test]
 fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         without(model, &[Feature::BrowserPanes, Feature::SshRemotes]);
         let tabs = first_project(&model.state).tabs.len();
@@ -154,7 +154,7 @@ fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestApp
             model.save_remote_server(None, &form, cx),
             Err(reason(Feature::SshRemotes))
         );
-        assert!(model.settings.servers.is_empty());
+        assert_eq!(model.settings.servers, []);
     });
 }
 
@@ -184,8 +184,7 @@ fn windows_reports_why_each_missing_feature_is_unavailable() {
 #[gpui::test]
 fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.new_tab(cx);
         without(model, &[Feature::AppHiding]);
@@ -216,7 +215,7 @@ fn preferences_for_features_without_a_backend_survive_use_and_edits(cx: &mut Tes
         .save(&path)
         .expect("quick terminal");
     let imported = Settings::load(&path).expect("imported settings");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, _, cx| {
         without(model, &[Feature::ClipboardImages, Feature::QuickTerminal]);
         model.toggle_quick_terminal(cx);

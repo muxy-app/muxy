@@ -13,6 +13,7 @@ use muxy_app_core::{
     webview::{ModalOptions, ModalResult, WebviewDescriptor},
 };
 use muxy_core::capability::Feature;
+use muxy_ui::task::then;
 use muxy_ui::webview::Cover;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
@@ -125,7 +126,8 @@ impl AppModel {
                         self.webview_panel_shown(id) && panel.surface.view == view
                     });
             if live {
-                self.focus_owner.place(&view.read(cx).focus, window);
+                self.focus_owner
+                    .place(&view.read(cx).focus.clone(), window, cx);
             }
         }
         self.webviews.occlusions.borrow_mut().clear();
@@ -133,8 +135,7 @@ impl AppModel {
         let coverage = self.coverage();
         let blocked = coverage.hides_webviews();
         let resizing = self.resizing_surfaces(window, cx);
-        self.spinners
-            .set_blocked(resizing || coverage.hides_spinners());
+        self.spinners.set_blocked(self.spinners_hidden(window, cx));
         let shortcuts = self.webview_shortcuts();
         self.present_page_panes(&descriptors, blocked, resizing, window, cx);
         self.sync_webview_panels(blocked, resizing, window, cx);
@@ -250,10 +251,20 @@ impl AppModel {
     }
 
     fn resizing_surfaces(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.layout_drag_pending() || self.moving_surfaces(window, cx)
+    }
+
+    pub(crate) fn spinners_hidden(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.coverage().hides_spinners()
+            || self.tab_drag.is_active()
+            || self.layout_drag.active()
+            || self.moving_surfaces(window, cx)
+    }
+
+    fn moving_surfaces(&self, window: &Window, cx: &gpui::App) -> bool {
         self.sidebar_resize.is_some()
             || self.agents_panel.resize.is_active()
             || self.split_resize.active()
-            || self.layout_drag_pending()
             || self.floating.drag.is_some()
             || self
                 .webviews
@@ -729,7 +740,8 @@ impl AppModel {
         if let Some(pane) = pane {
             self.focus_pane(pane, cx);
         }
-        self.focus_owner.place(&view.read(cx).focus, window);
+        self.focus_owner
+            .place(&view.read(cx).focus.clone(), window, cx);
         if !in_overlay {
             let outside: Vec<_> = self
                 .webviews
@@ -805,7 +817,7 @@ impl AppModel {
             opener.entity_id(),
             opener.read(cx).native.generation(),
         )?;
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.show_webview_modal(
             Modal {
                 id: id.clone(),
@@ -822,7 +834,6 @@ impl AppModel {
     }
 
     fn show_webview_modal(&mut self, modal: Modal, cx: &mut Context<Self>) {
-        self.overlay_subscription = None;
         self.open_overlay(Overlay::Webview, cx);
         self.modal_event("modal.opened", &modal, cx);
         self.webviews.modal = Some(modal);
@@ -870,17 +881,18 @@ impl AppModel {
         modal.closing = true;
         let id = modal.id.clone();
         let result = modal.surface.view.update(cx, Webview::before_close);
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(modal) = model.webviews.modal.as_mut().filter(|modal| modal.id == id) {
                     modal.closing = false;
                     if !prevent {
                         model.complete_webview_modal(Value::Null, cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -916,10 +928,7 @@ impl AppModel {
                 {
                     return;
                 }
-                let Ok(reply) = view.update(cx, Webview::before_close) else {
-                    prevent = true;
-                    break;
-                };
+                let reply = view.update(cx, Webview::before_close);
                 if reply.recv().await.unwrap_or(true) {
                     prevent = true;
                     break;
@@ -1173,7 +1182,7 @@ fn surface_shortcuts(keymap: &muxy_app_core::settings::Keymap) -> Vec<gpui::Keys
                 .filter(|context| context.is_none() || **context == Some("WorkspaceTabs"))
                 .flat_map(|context| keymap.keys(shortcut.id, *context))
         })
-        .filter_map(|key| gpui::Keystroke::parse(&key).ok())
+        .filter_map(|key| gpui::Keystroke::parse_with_os(&key, crate::OS).ok())
         .collect()
 }
 
@@ -1311,13 +1320,14 @@ impl AppModel {
             if let Some(crate::views::webview::PageIcon::Svg(image)) = icon {
                 gpui::img(image.clone()).size(size).into_any_element()
             } else {
+                let fallback = muxy_ui::icon::Icon::Puzzle.name();
                 let symbol = if let Some(crate::views::webview::PageIcon::Symbol(symbol)) = icon {
                     symbol.clone()
                 } else {
-                    "puzzlepiece.extension".into()
+                    fallback.into()
                 };
                 muxy_ui::components::SymbolGlyph::new(symbol, size, foreground)
-                    .or("puzzlepiece.extension")
+                    .or(fallback)
                     .into_any_element()
             },
         )
@@ -1461,7 +1471,7 @@ impl AppModel {
             cx,
         )?;
         let (completion, result) = async_channel::bounded(1);
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.show_webview_modal(
             Modal {
                 id: id.clone(),
@@ -1509,8 +1519,7 @@ mod open_failure_tests {
     use muxy_core::capability::{Capability, Feature};
 
     use super::{Registered, Source};
-    use crate::model::AppModel;
-    use crate::model::tests::stub_boot;
+    use crate::model::tests::{launch, stub_boot};
 
     #[gpui::test]
     fn a_tab_that_cannot_open_in_a_missing_project_leaves_nothing_behind(cx: &mut TestAppContext) {
@@ -1522,7 +1531,7 @@ mod open_failure_tests {
             .add_project(ServerId::local(), folder.clone())
             .expect("project");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model
                 .capabilities

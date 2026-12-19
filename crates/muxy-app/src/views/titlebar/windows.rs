@@ -2,6 +2,8 @@ use gpui::{
     Div, InteractiveElement, IntoElement, ParentElement, Rgba, Stateful, Styled, Window,
     WindowControlArea, div, px, rgb, svg,
 };
+use muxy_ui::components::h_flex;
+use muxy_ui::icon::Icon;
 use muxy_ui::theme::Theme;
 
 const BUTTON_WIDTH: f32 = 46.0;
@@ -13,9 +15,9 @@ pub(in crate::views) fn controls_width() -> f32 {
 
 pub(in crate::views) fn controls(window: &Window, theme: &Theme) -> Stateful<Div> {
     let maximize = if window.is_maximized() {
-        "icons/window-restore.svg"
+        Icon::WindowRestore
     } else {
-        "icons/window-maximize.svg"
+        Icon::Square
     };
     div()
         .id("window-controls")
@@ -26,7 +28,7 @@ pub(in crate::views) fn controls(window: &Window, theme: &Theme) -> Stateful<Div
         .h_full()
         .child(button(
             "window-minimize",
-            "icons/window-minimize.svg",
+            Icon::Minus,
             WindowControlArea::Min,
             theme.hover.into(),
             theme,
@@ -40,7 +42,7 @@ pub(in crate::views) fn controls(window: &Window, theme: &Theme) -> Stateful<Div
         ))
         .child(button(
             "window-close",
-            "icons/window-close.svg",
+            Icon::X,
             WindowControlArea::Close,
             rgb(CLOSE_HOVER),
             theme,
@@ -49,7 +51,7 @@ pub(in crate::views) fn controls(window: &Window, theme: &Theme) -> Stateful<Div
 
 fn button(
     id: &'static str,
-    icon: &'static str,
+    icon: Icon,
     area: WindowControlArea,
     hover: Rgba,
     theme: &Theme,
@@ -60,21 +62,19 @@ fn button(
     } else {
         foreground
     };
-    div()
+    h_flex()
         .id(id)
         .group(id)
         .debug_selector(move || id.into())
         .window_control_area(area)
         .flex_none()
-        .flex()
-        .items_center()
         .justify_center()
         .w(px(BUTTON_WIDTH))
         .h_full()
         .hover(move |style| style.bg(hover))
         .child(
             svg()
-                .path(icon)
+                .path(icon.path())
                 .size(px(16.0))
                 .flex_none()
                 .text_color(theme.fg_muted)

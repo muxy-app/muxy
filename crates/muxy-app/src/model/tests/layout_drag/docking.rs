@@ -27,7 +27,7 @@ fn outer_edge_gesture_makes_three_columns_instead_of_splitting_one_pane(cx: &mut
     let (mut boot, _requests) = stub_boot(state);
     boot.terminal.options.padding_x = [0.0; 2];
     boot.terminal.options.padding_y = [0.0; 2];
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1001.0), px(701.0)));
     cx.run_until_parked();
     let bounds = view.read_with(cx, |model, _| {
@@ -58,8 +58,7 @@ fn stale_plans_cancel_if_the_tree_or_window_geometry_changes(cx: &mut TestAppCon
     for resize in [false, true] {
         let (state, [tab, _], [a, _, c, _]) = state();
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-        cx.run_until_parked();
+        let (view, cx) = launch(boot, cx);
         let from = pane_bounds(&view, a, cx).center();
         let target = pane_bounds(&view, c, cx).center();
         press(cx, from, true);
@@ -87,49 +86,61 @@ fn stale_plans_cancel_if_the_tree_or_window_geometry_changes(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn dragging_a_panes_header_moves_it_without_command(cx: &mut TestAppContext) {
-    for beside in [false, true] {
-        let (state, [tab, _], [a, b, c, _]) = state();
-        let (mut boot, _requests) = stub_boot(state);
-        boot.terminal.options.padding_x = [0.0; 2];
-        boot.terminal.options.padding_y = [0.0; 2];
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-        cx.simulate_resize(size(px(1001.0), px(701.0)));
-        cx.run_until_parked();
-        let bounds = view.read_with(cx, |model, _| {
-            model.layout_drag.geometry.get(tab).expect("geometry").0
-        });
-        let grab = |pane: PaneId, cx: &mut VisualTestContext| {
-            let handle = cx
-                .debug_bounds(format!("pane-handle-{pane}").leak())
-                .expect("handle");
-            if beside {
-                point(handle.right() + px(16.0), handle.center().y)
-            } else {
-                handle.center()
-            }
-        };
-        let from = grab(c, cx);
-        press(cx, from, false);
-        let target = point(bounds.right() - px(6.0), bounds.center().y);
-        pointer(cx, target, true);
-        assert!(view.read_with(cx, |model, _| model.layout_drag.preview.is_some()));
-        release(cx, target);
-        assert_eq!(
-            view.read_with(cx, |model, _| model.tab(tab).expect("tab").layout.leaves()),
-            [a, b, c]
-        );
-        let rectangles = [a, b, c].map(|pane| pane_bounds(&view, pane, cx));
-        assert!(rectangles[0].right() < rectangles[1].left());
-        assert!(rectangles[1].right() < rectangles[2].left());
+fn dragging_a_panes_title_handle_moves_it_without_command_and_empty_header_only_focuses(
+    cx: &mut TestAppContext,
+) {
+    let (state, [tab, _], [a, b, c, _]) = state();
+    let (mut boot, _requests) = stub_boot(state);
+    boot.terminal.options.padding_x = [0.0; 2];
+    boot.terminal.options.padding_y = [0.0; 2];
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1001.0), px(701.0)));
+    cx.run_until_parked();
+    let bounds = view.read_with(cx, |model, _| {
+        model.layout_drag.geometry.get(tab).expect("geometry").0
+    });
+    let handle = |pane: PaneId, cx: &mut VisualTestContext| {
+        cx.debug_bounds(format!("pane-handle-{pane}").leak())
+            .expect("handle")
+    };
 
-        let still = grab(b, cx);
-        press(cx, still, false);
-        release(cx, still);
-        view.read_with(cx, |model, _| {
-            assert_eq!(model.active_pane(), Some(b));
-            assert!(!model.layout_drag_pending());
-            assert_eq!(model.tab(tab).expect("tab").layout.leaves(), [a, b, c]);
-        });
-    }
+    let empty = {
+        let handle = handle(c, cx);
+        point(handle.right() + px(16.0), handle.center().y)
+    };
+    let target = point(bounds.right() - px(6.0), bounds.center().y);
+    let before = view.read_with(cx, |model, _| model.tab(tab).expect("tab").layout.clone());
+    press(cx, empty, false);
+    pointer(cx, target, true);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.active_pane(), Some(c));
+        assert!(!model.layout_drag_pending());
+        assert!(model.layout_drag.preview.is_none());
+    });
+    release(cx, target);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.tab(tab).expect("tab").layout, before);
+    });
+
+    let from = handle(c, cx).center();
+    press(cx, from, false);
+    pointer(cx, target, true);
+    assert!(view.read_with(cx, |model, _| model.layout_drag.preview.is_some()));
+    release(cx, target);
+    assert_eq!(
+        view.read_with(cx, |model, _| model.tab(tab).expect("tab").layout.leaves()),
+        [a, b, c]
+    );
+    let rectangles = [a, b, c].map(|pane| pane_bounds(&view, pane, cx));
+    assert!(rectangles[0].right() < rectangles[1].left());
+    assert!(rectangles[1].right() < rectangles[2].left());
+
+    let still = handle(b, cx).center();
+    press(cx, still, false);
+    release(cx, still);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.active_pane(), Some(b));
+        assert!(!model.layout_drag_pending());
+        assert_eq!(model.tab(tab).expect("tab").layout.leaves(), [a, b, c]);
+    });
 }

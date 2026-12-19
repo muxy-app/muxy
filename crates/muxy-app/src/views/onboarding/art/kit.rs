@@ -2,6 +2,7 @@ use gpui::{
     AnyElement, BoxShadow, Div, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Point,
     SharedString, Styled, canvas, div, point, px, size,
 };
+use muxy_ui::components::h_flex;
 use muxy_ui::theme::Metrics;
 
 use super::timeline::wave;
@@ -100,12 +101,14 @@ pub(super) fn mono(
 fn window_shadow(frame: &Frame) -> Vec<BoxShadow> {
     vec![
         BoxShadow {
+            inset: false,
             color: tint(BLACK, 0.55),
             offset: point(px(0.0), frame.px(18.0)),
             blur_radius: frame.px(38.0),
             spread_radius: frame.px(-6.0),
         },
         BoxShadow {
+            inset: false,
             color: tint(BLACK, 0.35),
             offset: point(px(0.0), frame.px(2.0)),
             blur_radius: frame.px(6.0),
@@ -142,10 +145,8 @@ fn traffic_lights(frame: &Frame, x: f32, y: f32) -> Div {
 }
 
 pub(super) fn letter_icon(frame: &Frame, side: f32, color: Hsla, letter: &str) -> Div {
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(frame.px(side))
         .rounded(frame.px(side * 0.26))
@@ -167,10 +168,8 @@ pub(super) fn caption(
         .justify_center()
         .opacity(opacity)
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .h(frame.px(28.0))
                 .px(frame.px(13.0))
                 .rounded_full()
@@ -183,10 +182,8 @@ pub(super) fn caption(
 
 pub(super) fn keycap(frame: &Frame, side: f32, pressed: f32, cap: String) -> Div {
     let depth = (1.0 - pressed) * 3.0;
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .min_w(frame.px(side))
         .h(frame.px(side))
@@ -198,12 +195,14 @@ pub(super) fn keycap(frame: &Frame, side: f32, pressed: f32, cap: String) -> Div
         .border_color(tint(WHITE, 0.14 + pressed * 0.4))
         .shadow(vec![
             BoxShadow {
+                inset: false,
                 color: tint(BLACK, 0.7),
                 offset: point(px(0.0), frame.px(depth)),
                 blur_radius: px(0.0),
                 spread_radius: px(0.0),
             },
             BoxShadow {
+                inset: false,
                 color: tint(VIOLET, pressed * 0.45),
                 offset: point(px(0.0), px(0.0)),
                 blur_radius: frame.px(18.0),

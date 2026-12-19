@@ -4,7 +4,7 @@ use gpui::{
 };
 use muxy_app_core::browser::SearchEngine;
 use muxy_ui::accessibility;
-use muxy_ui::components::{IconGlyph, SymbolGlyph};
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -41,13 +41,11 @@ pub(super) fn start(
                 )),
         )
         .child(
-            div()
+            h_flex()
                 .id("browser-start-search")
                 .role(Role::Button)
                 .accessibility_id("browser-start-search")
                 .aria_label(tr!("Search or enter address"))
-                .flex()
-                .items_center()
                 .justify_between()
                 .gap(metrics.spacing4())
                 .w(metrics.scaled(320.0))
@@ -82,14 +80,11 @@ pub(super) fn error(
         format!("{title}\n{}", error.message),
         true,
     )
-    .child(
-        SymbolGlyph::new(
-            "exclamationmark.triangle",
-            metrics.icon_xxl(),
-            theme.warning,
-        )
-        .regular(),
-    )
+    .child(IconGlyph::new(
+        Icon::Alert,
+        metrics.icon_xxl(),
+        theme.warning,
+    ))
     .child(
         div()
             .text_size(metrics.font_headline())
@@ -129,11 +124,9 @@ pub(super) fn error(
 }
 
 fn centered(metrics: Metrics) -> gpui::Div {
-    div()
+    v_flex()
         .absolute()
         .size_full()
-        .flex()
-        .flex_col()
         .items_center()
         .justify_center()
         .gap(metrics.spacing4())

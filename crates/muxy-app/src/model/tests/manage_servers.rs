@@ -1,5 +1,5 @@
 use super::preferences::settings_tab;
-use super::servers::{connect_remote, entry, page, work};
+use super::servers::{connect_remote, entry, page};
 use super::*;
 use crate::views::settings::SettingsEvent;
 use muxy_app_core::settings::{ServerEntry, Settings};
@@ -35,11 +35,6 @@ fn listed(path: &std::path::Path) -> Vec<ServerEntry> {
     Settings::load(path).expect("settings").servers
 }
 
-fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
-    model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-    acknowledge_catalog(model, cx);
-}
-
 #[gpui::test]
 fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
@@ -52,7 +47,7 @@ fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &m
         .appearance
         .sidebar_servers_expanded
         .insert(remote, true);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     let (generation, request) = worker.try_recv().expect("connect at launch");
     assert!(matches!(request, Work::Connect));
@@ -63,7 +58,7 @@ fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &m
         assert_eq!(model.status_of(remote), ServerStatus::Connected);
     });
     let reads_catalog = || {
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::ReadCatalog))
     };
@@ -114,18 +109,18 @@ fn remote_catalogs_use_the_cached_local_identity_after_local_startup_fails(
         entry(alias, "alias"),
     ];
     let (boot, _local_worker, remotes) = remote_boot(state, servers);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&early).expect("early worker");
     let early_project = ProjectId::new();
     let early_page = page(2, &[(early_project, "early")]);
     view.update(cx, |model, cx| {
         model.receive((early, 1, Update::Connected(vec![])), cx);
-        work(&worker);
+        drain_work(&worker);
         model.receive((early, 1, Update::Catalog(Ok(early_page.clone()))), cx);
         assert!(model.state.server_identity(early).is_none());
         model.receive(local(1, Update::ConnectFailed("offline".into(), None)), cx);
         assert!(
-            work(&worker)
+            drain_work(&worker)
                 .iter()
                 .any(|work| matches!(work, Work::ReadCatalog))
         );
@@ -154,7 +149,7 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
         .expect("cached local");
     let (boot, local_worker, remotes) =
         remote_boot(state, vec![entry(alias, "alias"), entry(remote, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&alias).expect("alias worker");
     let folder = tempfile::tempdir().expect("local project");
     let replaced = ProjectId::new();
@@ -163,7 +158,7 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
         model.receive((alias, 1, Update::Connected(vec![])), cx);
-        work(&worker);
+        drain_work(&worker);
         model.receive((alias, 1, Update::Catalog(Ok(replacement.clone()))), cx);
         assert!(model.state.server_identity(alias).is_none());
         model.receive(
@@ -171,7 +166,7 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
             cx,
         );
         assert!(
-            work(&worker)
+            drain_work(&worker)
                 .iter()
                 .any(|work| matches!(work, Work::ReadCatalog))
         );
@@ -207,7 +202,7 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
         assert!(model.state.server_identity(alias).is_none());
         assert!(model.server_error(alias).is_some());
         assert_eq!(model.state.project_server(other_project), Some(remote));
-        let requests = work(&local_worker);
+        let requests = drain_work(&local_worker);
         assert!(
             !requests.iter().any(
                 |work| matches!(work, Work::ReadEndReason { session: id, .. } if *id == session)
@@ -227,7 +222,7 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
         model.receive(local(1, Update::RestoreSessions(Ok(vec![live]))), cx);
         let size = Size { cols: 80, rows: 24 };
         model.start_attach(pane, size, cx);
-        assert!(work(&local_worker).iter().any(|work| matches!(
+        assert!(drain_work(&local_worker).iter().any(|work| matches!(
             work,
             Work::Attach { pane: id, session: Some(live), .. } if *id == pane && *live == session
         )));
@@ -247,7 +242,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
         .apply_provisional_catalog(alias, &replacement)
         .expect("saved alias");
     let (boot, local_worker, remotes) = remote_boot(state, vec![entry(alias, "alias")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&alias).expect("alias worker");
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![])), cx);
@@ -259,7 +254,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
         assert_eq!(model.state.project_server(replaced), Some(alias));
         assert_eq!(model.status_of(alias), ServerStatus::Connected);
         assert!(
-            !work(&worker)
+            !drain_work(&worker)
                 .iter()
                 .any(|work| matches!(work, Work::Disconnect))
         );
@@ -272,7 +267,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
         model.path = path;
         model.receive(local(1, Update::Catalog(Ok(replacement.clone()))), cx);
         assert!(
-            work(&worker)
+            drain_work(&worker)
                 .iter()
                 .any(|work| matches!(work, Work::Disconnect))
         );
@@ -282,7 +277,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
                 .project_server(replaced),
             Some(ServerId::local())
         );
-        work(&local_worker);
+        drain_work(&local_worker);
         model.receive(
             local(
                 1,
@@ -309,7 +304,7 @@ fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
         .apply_local_catalog(&page(1, &[]), false)
         .expect("cached local catalog");
     let (boot, _, remotes) = remote_boot(state, vec![entry(remote, "alias")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     let (generation, request) = worker.try_recv().expect("connect at launch");
     assert!(matches!(request, Work::Connect));
@@ -319,7 +314,7 @@ fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
     view.update(cx, |model, cx| {
         model.receive((remote, generation, Update::Connected(vec![])), cx);
     });
-    work(&worker);
+    drain_work(&worker);
     view.update(cx, |model, cx| {
         model.receive((remote, generation, catalog()), cx);
         model.receive(local(1, Update::Connected(vec![])), cx);
@@ -331,7 +326,7 @@ fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
         );
     });
     assert!(
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::ReadCatalog))
     );
@@ -349,7 +344,7 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
     let other = ServerId::new();
     let (boot, _, remotes) = boot_with(vec![entry(other, "other")]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let other_api = ProjectId::new();
     let device = view.update(cx, |model, cx| {
         connect_local(model, cx);
@@ -386,14 +381,14 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
     let device_api = ProjectId::new();
     view.update(cx, |model, cx| {
         connect_remote(model, device, vec![], &[(device_api, "api")], cx);
-        work(&first);
+        drain_work(&first);
         model
             .save_remote_server(Some(device), &form("box", "dev@box"), cx)
             .expect("renamed");
         assert_eq!(model.server_name(device), Some("box"));
         assert!(model.ready(device), "a new name keeps the connection");
         assert!(
-            !work(&first)
+            !drain_work(&first)
                 .iter()
                 .any(|work| matches!(work, Work::Stop | Work::Connect))
         );
@@ -435,18 +430,11 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
     );
 }
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    cx.run_until_parked();
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(bounds.center(), Modifiers::none());
-    cx.run_until_parked();
-}
-
 #[gpui::test]
 fn the_status_bar_shows_and_restarts_the_current_projects_server(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (boot, local_work, remotes) = boot_with(vec![entry(remote, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let api = ProjectId::new();
@@ -470,8 +458,8 @@ fn the_status_bar_shows_and_restarts_the_current_projects_server(cx: &mut TestAp
         );
     });
     let remote_work = remotes.borrow_mut().remove(&remote).expect("worker");
-    work(&remote_work);
-    work(&local_work);
+    drain_work(&remote_work);
+    drain_work(&local_work);
     cx.simulate_resize(size(px(1000.0), px(700.0)));
     click(cx, "project-connection-status");
     assert!(cx.debug_bounds("server-popover-name").is_some());
@@ -480,12 +468,12 @@ fn the_status_bar_shows_and_restarts_the_current_projects_server(cx: &mut TestAp
     cx.simulate_prompt_answer("Restart");
     cx.run_until_parked();
     assert!(
-        work(&remote_work)
+        drain_work(&remote_work)
             .iter()
             .any(|work| matches!(work, Work::StopServer { restart: true }))
     );
     assert!(
-        !work(&local_work)
+        !drain_work(&local_work)
             .iter()
             .any(|work| matches!(work, Work::StopServer { .. })),
         "this computer's server keeps running"
@@ -511,7 +499,7 @@ fn the_status_bar_shows_and_restarts_the_current_projects_server(cx: &mut TestAp
 fn saving_a_device_also_takes_in_devices_edited_by_hand(cx: &mut TestAppContext) {
     let (boot, _, remotes) = boot_with(vec![]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let by_hand = entry(ServerId::new(), "by hand");
     Settings::default()
         .add_server(by_hand.clone(), &path)
@@ -562,7 +550,6 @@ fn settings_server_control_stays_on_this_computer_while_a_remote_project_is_open
 ) {
     let remote = ServerId::new();
     let (boot, local_work, remotes) = boot_with(vec![entry(remote, "box")]);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
     let (view, cx) = settings_tab(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
@@ -580,8 +567,8 @@ fn settings_server_control_stays_on_this_computer_while_a_remote_project_is_open
         assert_eq!(model.status_server(), remote);
     });
     let remote_work = remotes.borrow_mut().remove(&remote).expect("worker");
-    work(&remote_work);
-    work(&local_work);
+    drain_work(&remote_work);
+    drain_work(&local_work);
     let settings = view.read_with(cx, |model, _| {
         model.settings_tab.as_ref().expect("settings").view.clone()
     });
@@ -593,12 +580,12 @@ fn settings_server_control_stays_on_this_computer_while_a_remote_project_is_open
     cx.simulate_prompt_answer("Stop");
     cx.run_until_parked();
     assert!(
-        work(&local_work)
+        drain_work(&local_work)
             .iter()
             .any(|work| matches!(work, Work::StopServer { restart: false }))
     );
     assert!(
-        !work(&remote_work)
+        !drain_work(&remote_work)
             .iter()
             .any(|work| matches!(work, Work::StopServer { .. }))
     );
@@ -656,14 +643,10 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
     let mut server = entry(remote, "box");
     server.password_login = true;
     let (boot, _, remotes) = boot_with(vec![server]);
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
-    });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     assert!(
-        work(&worker).is_empty(),
+        drain_work(&worker).is_empty(),
         "launching neither connects nor asks"
     );
     view.update(cx, |model, cx| {
@@ -698,7 +681,7 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
             "connecting asks again"
         );
     });
-    let connects = work(&worker)
+    let connects = drain_work(&worker)
         .iter()
         .filter(|work| matches!(work, Work::Connect))
         .count();
@@ -712,11 +695,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
     let mut server = entry(remote, "box");
     server.password_login = true;
     let (boot, _, remotes) = boot_with(vec![server]);
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
-    });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);
@@ -729,7 +708,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Connect))
     );
@@ -762,7 +741,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
 fn a_new_key_file_or_login_reconnects_through_a_new_worker(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let (boot, _, remotes) = boot_with(vec![]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let device = view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);
         model

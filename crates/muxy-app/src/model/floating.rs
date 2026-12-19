@@ -214,7 +214,7 @@ impl AppModel {
         }
         if let Some(input) = &self.agent_sessions.input {
             self.focus_owner
-                .place(&gpui::Focusable::focus_handle(input, cx), window);
+                .place(&gpui::Focusable::focus_handle(input, cx), window, cx);
         }
         cx.notify();
     }

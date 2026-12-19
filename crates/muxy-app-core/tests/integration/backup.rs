@@ -89,7 +89,7 @@ fn shortcuts_and_commands_migrate_without_running_commands() {
             "ctrl-b"
         }
     );
-    assert!(report.skipped.is_empty());
+    assert_eq!(report.skipped, Vec::<String>::new());
 }
 
 #[test]
@@ -106,8 +106,8 @@ fn portable_restore_clears_sessions_and_queues_projects_before_catalog_reconcili
         .set_pane_session(pane, muxy_protocol::SessionId::new(42))
         .unwrap();
     let portable = state.configuration_backup();
-    assert!(portable.session_references(ServerId::local()).is_empty());
-    assert!(portable.project_intents(ServerId::local()).is_empty());
+    assert_eq!(portable.session_references(ServerId::local()), []);
+    assert_eq!(portable.project_intents(ServerId::local()), []);
     let current = AppState::bootstrap().unwrap();
     let mut restored = portable.restore_configuration(&current).unwrap();
     assert_ne!(restored.project(project).unwrap().tabs[0].panes[0].id, pane);
@@ -298,7 +298,7 @@ fn one_x_home_uses_a_fresh_identity_and_resolves_primary_worktree_aliases() {
             &mut Settings::default(),
         )
         .unwrap();
-        assert!(report.skipped.is_empty());
+        assert_eq!(report.skipped, Vec::<String>::new());
         let project = state.home_project(ServerId::local()).unwrap();
         assert_eq!(project.tabs.len(), 1);
         project.id
@@ -316,7 +316,7 @@ fn one_x_home_uses_a_fresh_identity_and_resolves_primary_worktree_aliases() {
         &mut Settings::default(),
     )
     .unwrap();
-    assert!(empty.projects().is_empty());
+    assert_eq!(empty.projects(), []);
 }
 
 #[test]
@@ -522,7 +522,7 @@ fn the_interface_size_migrates_from_muxy_1() {
             backup::import_settings(&serde_json::to_vec(&source).unwrap(), &Settings::default())
                 .unwrap();
         assert_eq!(settings.appearance.interface_size, size);
-        assert!(report.skipped.is_empty());
+        assert_eq!(report.skipped, Vec::<String>::new());
     }
 }
 
@@ -539,7 +539,7 @@ fn one_x_close_tab_and_close_pane_defaults_take_the_two_x_defaults() {
             .unwrap();
     assert_eq!(settings.keymap, Settings::default().keymap);
     assert_eq!(report.imported, 2);
-    assert!(report.attention.is_empty());
+    assert_eq!(report.attention, Vec::<String>::new());
 }
 
 #[test]

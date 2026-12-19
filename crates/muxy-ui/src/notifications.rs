@@ -6,12 +6,14 @@ mod macos;
 mod windows;
 
 #[cfg(any(test, feature = "test-support"))]
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use async_channel::Receiver;
 #[cfg(any(test, feature = "test-support"))]
 use async_channel::Sender;
 use muxy_core::capability::Capability;
+#[cfg(any(test, feature = "test-support"))]
+use muxy_core::sync::Unpoison;
 
 #[cfg(windows)]
 use self::windows::Service;
@@ -126,7 +128,7 @@ impl SimulatedNotifications {
     }
 
     fn shown(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
-        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shown.lock().unpoison()
     }
 
     pub fn visible(&self) -> Vec<String> {

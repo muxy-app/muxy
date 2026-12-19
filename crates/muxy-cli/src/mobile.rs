@@ -178,8 +178,7 @@ fn print_state(state: &RemoteAccessState, push: bool) -> Result {
         let id = device.id.to_string();
         let notifications = device
             .push
-            .map(|status| format!("  {}", push_label(status)))
-            .unwrap_or_default();
+            .map_or_default(|status| format!("  {}", push_label(status)));
         writeln!(
             stdout,
             "  {}  {}  {seen}{notifications}",

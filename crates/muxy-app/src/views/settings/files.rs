@@ -4,10 +4,11 @@ use gpui::{
     div,
 };
 use muxy_app_core::opener::FileRule;
-use muxy_ui::l10n::{tr_key, translate};
+use muxy_ui::components::v_flex;
+use muxy_ui::l10n::translate;
 use muxy_ui::{controls, form, tr};
 
-use super::{Category, PickerKind, SettingsEvent, SettingsView, Snapshot};
+use super::{PickerKind, SettingsEvent, SettingsView, Snapshot};
 use crate::model::preferences::Change;
 
 pub(super) struct RuleEditor {
@@ -30,70 +31,64 @@ pub(super) fn opener_label(snapshot: &Snapshot, id: &str) -> String {
     }
 }
 
-pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
-    let mut rows = Vec::new();
-    if pane.matches(Category::General, tr_key!("Always show the file opener")) {
-        let ask = pane.snapshot.settings.openers.always_ask;
-        rows.push(pane.row(
-            "always-ask-files",
-            tr_key!("Always show the file opener"),
-            pane.toggle("always-ask-files", ask, Change::AlwaysAskFiles(!ask), cx),
-        ));
-    }
-    if pane.matches(Category::General, tr_key!("File type rules")) {
-        rows.push(pane.framed_row("file-rules", None, |description| {
-            div().flex().flex_col()
-                .child(form::row(pane.layout_style(), &tr!("File type rules"), description,
-                    controls::button(pane.style(), "add-file-rule", controls::Button::secondary(&tr!("Add Rule"))
-                        .enabled(pane.file_rule_editor.is_none()),
-                        cx.listener(|pane, _, window, cx| pane.edit_file_rule(None, window, cx)))
-                        .debug_selector(|| "settings-add-file-rule".into()).into_any_element(), pane.compact))
+pub(super) fn body(
+    pane: &SettingsView,
+    label: &str,
+    description: Option<&str>,
+    rules: bool,
+    cx: &mut Context<SettingsView>,
+) -> gpui::Div {
+    let action = if rules {
+        controls::button(
+            pane.style(),
+            "add-file-rule",
+            controls::Button::secondary(&tr!("Add Rule")).enabled(pane.file_rule_editor.is_none()),
+            cx.listener(|pane, _, window, cx| pane.edit_file_rule(None, window, cx)),
+        )
+        .debug_selector(|| "settings-add-file-rule".into())
+        .into_any_element()
+    } else {
+        div().into_any_element()
+    };
+    let body = v_flex().child(form::row(
+        pane.layout_style(),
+        label,
+        description,
+        action,
+        pane.compact,
+    ));
+    if rules {
+        body
                 .when(pane.file_rule_editor.is_some(), |body| body.child(editor(pane, cx)))
                 .children(pane.snapshot.settings.openers.file_rules.iter().enumerate().map(|(index, rule)| rule_row(pane, index, rule, cx)))
                 .when(pane.snapshot.settings.openers.file_rules.is_empty(), |body| body.child(pane.note(&tr!("No custom rules. Matching extensions open automatically; overlaps show a chooser. Unmatched local files go to the file manager."), false)))
-        }));
+    } else {
+        body.children(pane.snapshot.file_openers.iter().map(|handler| {
+            let patterns = if handler.patterns.is_empty() {
+                tr!("Custom rules only").to_string()
+            } else {
+                handler.patterns.join(", ")
+            };
+            form::row(
+                pane.layout_style(),
+                &handler.title,
+                Some(&patterns),
+                div().into_any_element(),
+                pane.compact,
+            )
+        }))
+        .when(pane.snapshot.file_openers.is_empty(), |body| {
+            body.child(pane.note(&tr!("No enabled extensions register file types."), false))
+        })
     }
-    if pane.matches(Category::General, tr_key!("Registered file types")) {
-        rows.push(pane.framed_row("file-registrations", None, |description| {
-            div()
-                .flex()
-                .flex_col()
-                .child(form::row(
-                    pane.layout_style(),
-                    &tr!("Registered file types"),
-                    description,
-                    div().into_any_element(),
-                    pane.compact,
-                ))
-                .children(pane.snapshot.file_openers.iter().map(|handler| {
-                    let patterns = if handler.patterns.is_empty() {
-                        tr!("Custom rules only").to_string()
-                    } else {
-                        handler.patterns.join(", ")
-                    };
-                    form::row(
-                        pane.layout_style(),
-                        &handler.title,
-                        Some(&patterns),
-                        div().into_any_element(),
-                        pane.compact,
-                    )
-                }))
-                .when(pane.snapshot.file_openers.is_empty(), |body| {
-                    body.child(pane.note(&tr!("No enabled extensions register file types."), false))
-                })
-        }));
-    }
-    rows
 }
 
 fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let Some(editor) = &pane.file_rule_editor else {
         return div().into_any_element();
     };
-    div()
-        .flex()
-        .flex_col()
+    let label = tr!("Open with");
+    v_flex()
         .child(form::row(
             pane.layout_style(),
             &tr!("File pattern"),
@@ -103,10 +98,11 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
         ))
         .child(form::row(
             pane.layout_style(),
-            &tr!("Open with"),
+            &label,
             None,
             pane.picker(
                 PickerKind::FileOpener,
+                &label,
                 &opener_label(&pane.snapshot, &editor.rule.opener),
                 cx,
             ),
@@ -210,7 +206,9 @@ impl SettingsView {
         self.file_rule_editor = Some(RuleEditor { previous, rule });
         self.errors.remove("file-rules");
         self.results.dirty = true;
-        self.fields["file-pattern"].focus_handle(cx).focus(window);
+        self.fields["file-pattern"]
+            .focus_handle(cx)
+            .focus(window, cx);
         cx.notify();
     }
 
