@@ -48,10 +48,7 @@ fn choice_focus(
             } else {
                 theme.raised()
             })
-            .border_color(theme.accent)
-            .shadow(vec![
-                gpui::BoxShadow::new(px(0.0), px(0.0), theme.fg).spread_radius(px(1.0)),
-            ])
+            .border_color(if selected { theme.fg } else { theme.accent })
     }
 }
 
@@ -389,6 +386,8 @@ pub fn segmented(
                 .h(metrics.control_medium() - px(4.0))
                 .px(metrics.spacing4())
                 .rounded(metrics.radius_sm())
+                .border_1()
+                .border_color(gpui::transparent_black())
                 .text_size(metrics.font_footnote())
                 .font_weight(if is_selected {
                     FontWeight::MEDIUM
@@ -540,8 +539,8 @@ fn input_focus(style: Style, input: &Entity<TextInput>) -> impl IntoElement {
         move |bounds, (), window, cx| {
             if input.focus_handle(cx).is_focused(window) {
                 window.paint_quad(
-                    gpui::outline(bounds, color, gpui::BorderStyle::Solid)
-                        .corner_radii(radius - px(1.0)),
+                    gpui::outline(bounds.dilate(px(1.0)), color, gpui::BorderStyle::Solid)
+                        .corner_radii(radius),
                 );
             }
         },
@@ -565,7 +564,6 @@ pub fn text_area(
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
-        .overflow_hidden()
         .map(|element| match content_height {
             Some(height) => element
                 .flex_none()
