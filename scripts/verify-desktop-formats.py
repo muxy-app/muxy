@@ -27,6 +27,12 @@ def wait_for(check, message, timeout=30):
         time.sleep(0.05)
 
 
+def stop_server(stop, home):
+    socket = home / "profile/server.sock"
+    stop()
+    wait_for(lambda: not socket.exists(), "Server did not finish stopping")
+
+
 def environment(home):
     env = {key: value for key, value in os.environ.items() if not key.startswith("MUXY_")}
     env.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"), MUXY_DIR=str(home / "profile"),
@@ -110,7 +116,8 @@ def appimage(archive, version, desktop, fuse):
                 os.killpg(gui.pid, signal.SIGTERM)
                 gui.wait(timeout=15)
             for cli in (home / "data/muxy-appimage").glob("*/usr/bin/muxy"):
-                subprocess.run([str(cli), "server", "stop", "--force"], env=env, check=True, timeout=15)
+                stop_server(lambda: subprocess.run([str(cli), "server", "stop", "--force"], env=env, check=True,
+                                                   timeout=15), home)
 
 
 def deb(archive, version, user):
@@ -144,7 +151,7 @@ def deb(archive, version, user):
                 assert blocked.returncode != 0 and b"stop its server" in blocked.stderr, blocked
                 assert before == {binary: digest(binaries / binary) for binary in before}
                 run(binaries / "muxy", "project", "list", check=True)
-            run(binaries / "muxy", "server", "stop", "--force", check=True)
+            stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=True), home)
             subprocess.run(["apt-get", "install", "--reinstall", "-y", str(archive)], check=True)
             retained = {path: path.read_bytes() for path in (home / "profile").rglob("*")
                         if path.is_file() and not path.is_symlink()}
@@ -155,7 +162,7 @@ def deb(archive, version, user):
             print("Verified Debian package: APT dependencies, helpers, live-server upgrade/removal guard, reinstall and retained data")
         finally:
             if installed:
-                run(binaries / "muxy", "server", "stop", "--force", check=False, timeout=15)
+                stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=False, timeout=15), home)
                 subprocess.run(["dpkg", "--remove", package], check=True)
 
 
