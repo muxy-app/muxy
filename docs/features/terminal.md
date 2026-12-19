@@ -38,8 +38,14 @@ quit the app, and every app shows the same screen and history.
 - Drag dividers to resize, or even them out with **Equalize Splits**
   (`Cmd+Ctrl+=`, or a pane's right-click menu). `Cmd`-drag a pane onto another
   pane to swap them, or onto an edge to dock it there.
+- **Split Left** and **Split Up** are in a pane's right-click menu, the
+  **Window** menu and the command palette. They have no default shortcut; give
+  them one in **Settings → Keyboard**.
 - Right-click a tab to rename, color, or pin it. Pinned tabs stay first and
   can't be closed until unpinned.
+- **Copy Session ID**, in the right-click menus of a terminal and its tab and in
+  the command palette, copies the ID that `muxy` commands such as
+  `muxy session send` take.
 
 See [Keyboard shortcuts](../user-guide/keyboard-shortcuts.md) for the full
 list.

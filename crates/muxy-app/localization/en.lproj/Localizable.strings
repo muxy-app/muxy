@@ -663,6 +663,7 @@
 "Copy Page Address" = "Copy Page Address";
 "Copy Path" = "Copy Path";
 "Copy Project Path" = "Copy Project Path";
+"Copy Session ID" = "Copy Session ID";
 "Copy Update Command" = "Copy Update Command";
 "Copy on select" = "Copy on select";
 "Copy selected terminal text to the clipboard as soon as you finish selecting." = "Copy selected terminal text to the clipboard as soon as you finish selecting.";
@@ -2070,7 +2071,9 @@
 "Spark" = "Spark";
 "Sparkles" = "Sparkles";
 "Split Down" = "Split Down";
+"Split Left" = "Split Left";
 "Split Right" = "Split Right";
+"Split Up" = "Split Up";
 "Split down" = "Split down";
 "Split right" = "Split right";
 "Sprout" = "Sprout";
@@ -2561,6 +2564,7 @@
 "composer submit" = "composer submit";
 "copy" = "copy";
 "copy project path" = "copy project path";
+"copy session id" = "copy session id";
 "couldn't commit" = "couldn't commit";
 "couldn't confirm the pull request" = "couldn't confirm the pull request";
 "couldn't open the pull request" = "couldn't open the pull request";
@@ -2710,7 +2714,9 @@
 "show tip" = "show tip";
 "show welcome tour" = "show welcome tour";
 "split down" = "split down";
+"split left" = "split left";
 "split right" = "split right";
+"split up" = "split up";
 "switch project" = "switch project";
 "switch workspace" = "switch workspace";
 "switch worktree" = "switch worktree";

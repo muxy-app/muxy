@@ -41,6 +41,8 @@ impl Command {
             Self::TerminalSelectCommandOutput(_) => Some(ShortcutId::SelectCommandOutput),
             Self::SplitPane(_, Direction::Right) => Some(ShortcutId::SplitRight),
             Self::SplitPane(_, Direction::Down) => Some(ShortcutId::SplitDown),
+            Self::SplitPane(_, Direction::Left) => Some(ShortcutId::SplitLeft),
+            Self::SplitPane(_, Direction::Up) => Some(ShortcutId::SplitUp),
             Self::ToggleZoomPane(_) => Some(ShortcutId::ToggleZoomPane),
             Self::EqualizeSplits(_) => Some(ShortcutId::EqualizeSplits),
             Self::ClosePane(_) => Some(ShortcutId::ClosePane),
@@ -48,6 +50,9 @@ impl Command {
             Self::ExistingSessions(_) => Some(ShortcutId::ExistingTerminals),
             Self::Tab(_, TabAction::Close) => Some(ShortcutId::CloseTab),
             Self::Tab(id, action) if model.active_tab() == Some(id) => tab_shortcut(action),
+            Self::CopySessionId(pane) if model.active_pane() == Some(pane) => {
+                Some(ShortcutId::CopySessionId)
+            }
             Self::MovePaneToWindow(pane) if model.active_pane() == Some(pane) => {
                 Some(ShortcutId::MovePaneToNewWindow)
             }
@@ -96,7 +101,8 @@ impl Command {
             | Self::ToggleZoomPane(id)
             | Self::EqualizeSplits(id)
             | Self::ClosePane(id)
-            | Self::DetachTerminal(id) => model.terminal(&id).map(|pane| pane.view.read(cx)),
+            | Self::DetachTerminal(id)
+            | Self::CopySessionId(id) => model.terminal(&id).map(|pane| pane.view.read(cx)),
             _ => None,
         };
         let bindings = terminal.map(|pane| &pane.terminal.keybindings);

@@ -12,11 +12,11 @@ use super::{
     AddProject, ApplyLayout, BrowserBack, BrowserCopyUrl, BrowserFocusAddress, BrowserForward,
     BrowserInspect, BrowserOpenExternally, BrowserReload, BrowserZoomIn, BrowserZoomOut,
     BrowserZoomReset, CheckForUpdates, ClearScreen, CloseOtherTabs, ClosePane, CloseTab,
-    CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CreateExtension, DecreaseFontSize,
-    DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt, EqualizeSplits,
-    ExistingTerminals, Find, FindNext, FindPrevious, FloatPane, FocusNextPane, FocusPaneDown,
-    FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HideApp, HideOthers,
-    IncreaseFontSize, InsertPath, InstallCommandLineTool, ManageExtensions, Minimize,
+    CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CopySessionId, CreateExtension,
+    DecreaseFontSize, DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt,
+    EqualizeSplits, ExistingTerminals, Find, FindNext, FindPrevious, FloatPane, FocusNextPane,
+    FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HideApp,
+    HideOthers, IncreaseFontSize, InsertPath, InstallCommandLineTool, ManageExtensions, Minimize,
     MovePaneToNewTab, MovePaneToNewWindow, MoveTabLeft, MoveTabRight, MoveTabToMainWindow,
     MoveTabToNewWindow, NavigateBack, NavigateForward, NewBrowserTab, NewHomeTab, NewTab,
     NewTabInProject, NewTabToTheLeft, NewTabToTheRight, NewWorkspace, NewWorktree, NextProject,
@@ -26,8 +26,8 @@ use super::{
     ResizePaneDown, ResizePaneLeft, ResizePaneRight, ResizePaneUp, RevealProject, ScrollToBottom,
     ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
     ShowFloatingTerminalInAllProjects, ShowFloatingTerminalInItsProject, ShowServers, ShowTip,
-    ShowWelcomeTour, SplitDown, SplitRight, SwitchProject, SwitchWorkspace, SwitchWorktree,
-    ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
+    ShowWelcomeTour, SplitDown, SplitLeft, SplitRight, SplitUp, SwitchProject, SwitchWorkspace,
+    SwitchWorktree, ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
     ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
     ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
@@ -47,8 +47,9 @@ use available::{
     can_rename_project, can_resize_down, can_resize_left, can_resize_right, can_resize_up,
     can_reveal_project, can_switch_worktree, can_toggle_worktrees, float_in_all_projects,
     float_in_project, has_browser, has_detached_tab, has_floats, has_listed_tab, has_other_project,
-    has_other_tab, has_pane, has_split, has_tab, has_terminal, has_titled_tab, has_workspaces,
-    in_float, pane_can_leave_window, project_available, project_present, tips_shown,
+    has_other_tab, has_pane, has_session, has_split, has_tab, has_terminal, has_titled_tab,
+    has_workspaces, in_float, pane_can_leave_window, project_available, project_present,
+    tips_shown,
 };
 
 pub(crate) const SWITCH_PROJECT_PAGE: &str = ALL[ShortcutId::SwitchProject as usize].id;
@@ -260,6 +261,12 @@ static COMMANDS: &[CommandDef] = &[
     row::<SplitDown>(ShortcutId::SplitDown, Label::Key(tr_key!("Split Down")))
         .available(has_pane)
         .run(|model, _, cx| model.split_pane(Direction::Down, cx)),
+    row::<SplitLeft>(ShortcutId::SplitLeft, Label::Key(tr_key!("Split Left")))
+        .available(has_pane)
+        .run(|model, _, cx| model.split_pane(Direction::Left, cx)),
+    row::<SplitUp>(ShortcutId::SplitUp, Label::Key(tr_key!("Split Up")))
+        .available(has_pane)
+        .run(|model, _, cx| model.split_pane(Direction::Up, cx)),
     row::<ClosePane>(ShortcutId::ClosePane, Label::Key(tr_key!("Close Pane")))
         .available(has_pane)
         .run(|model, _, cx| {
@@ -393,6 +400,17 @@ static COMMANDS: &[CommandDef] = &[
     )
     .available(has_terminal)
     .run(AppModel::detach_active_terminal),
+    row::<CopySessionId>(
+        ShortcutId::CopySessionId,
+        Label::Key(tr_key!("Copy Session ID")),
+    )
+    .keywords("Copy Session ID Terminal Identifier")
+    .available(has_session)
+    .run(|model, _, cx| {
+        if let Some(pane) = model.active_pane() {
+            model.copy_session_id(pane, cx);
+        }
+    }),
     row::<FocusPaneLeft>(
         ShortcutId::FocusPaneLeft,
         Label::Key(tr_key!("Focus Pane Left")),

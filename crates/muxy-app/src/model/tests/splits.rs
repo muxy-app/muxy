@@ -1,4 +1,5 @@
 use super::*;
+use crate::views::workspace::{SplitLeft, SplitUp};
 use muxy_app_core::Direction;
 use muxy_protocol::ChannelId;
 
@@ -128,8 +129,31 @@ fn equalize_splits_evens_resized_panes_from_the_shortcut_and_the_terminal_menu(
         model.terminal_menu(panes[0], gpui::point(px(100.0), px(100.0)), cx);
     });
     cx.run_until_parked();
-    click(cx, "menu-item-7");
+    click(cx, "menu-label-Equalize Splits");
     view.read_with(cx, |model, _| assert_even_and_saved(model));
+}
+
+#[gpui::test]
+fn split_left_and_up_open_the_new_pane_before_the_focused_one(cx: &mut TestAppContext) {
+    let (state, _, panes) = split_state();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    cx.dispatch_action(SplitLeft);
+    cx.run_until_parked();
+    let left = view.read_with(cx, |model, _| {
+        let left = model.active_pane().expect("new pane");
+        assert!(!panes.contains(&left));
+        assert_eq!(model.state.neighbor(panes[2], Direction::Left), Some(left));
+        left
+    });
+    cx.dispatch_action(SplitUp);
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        let up = model.active_pane().expect("new pane");
+        assert_ne!(up, left);
+        assert_eq!(model.state.neighbor(left, Direction::Up), Some(up));
+        assert_eq!(model.state.neighbor(up, Direction::Down), Some(left));
+    });
 }
 
 fn scroll_first_pane(
