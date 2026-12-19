@@ -8,7 +8,7 @@ fn window_title_follows_the_active_tab_and_project(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     let project = view.read_with(cx, |model, _| first_project(&model.state).name.clone());
-    assert_eq!(cx.window_title(), Some(format!("Terminal — {project}")));
+    assert_eq!(cx.window_title(), Some(project));
 
     view.update(cx, |model, cx| {
         model

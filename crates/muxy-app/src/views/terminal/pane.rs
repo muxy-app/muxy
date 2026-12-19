@@ -12,7 +12,7 @@ use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_client::{AttachedTerminal, Attachment, RunGrid};
 use muxy_protocol::{
     ChannelId, ExitReason, ForegroundProcess, HistoryPage, InputModes, MetadataEvent, MouseAction,
-    MouseEvent, SavedScreen, ScreenFrame, ScrollDirection, ServerPath, Size,
+    MouseEvent, SavedScreen, ScreenFrame, ScrollDirection, ServerPath, SessionMetadata, Size,
 };
 use muxy_ui::task::{after, then};
 use muxy_ui::tr;
@@ -58,6 +58,8 @@ gpui::actions!(terminal, [CloseFind]);
 const SHORTEST_IMAGE_FRAME: Duration = Duration::from_millis(8);
 const IMAGE_RETRY: Duration = Duration::from_secs(1);
 const SCROLL_SETTLE: Duration = Duration::from_millis(200);
+const TITLE_HOLD: Duration = Duration::from_millis(500);
+pub(crate) const TITLE_HOLD_LIMIT: Duration = Duration::from_secs(2);
 
 pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
     registry.register(
@@ -181,6 +183,9 @@ pub(crate) struct TerminalPane {
     pub(crate) process: Option<ForegroundProcess>,
     title: String,
     directory: ServerPath,
+    title_held: bool,
+    title_release: Option<Task<()>>,
+    title_deadline: Option<std::time::Instant>,
     pub(crate) bell_flashing: bool,
     bell_expiry: Option<Task<()>>,
     _keybindings: gpui::Subscription,
@@ -223,6 +228,9 @@ impl TerminalPane {
     }
 
     pub(crate) fn header_title(&self) -> Option<String> {
+        if self.title_held {
+            return None;
+        }
         (self.process.is_some() || !self.title.trim().is_empty()).then(|| {
             muxy_app_core::title::derive_for_header(
                 &self.title,
@@ -233,7 +241,53 @@ impl TerminalPane {
     }
 
     pub(crate) fn header_directory(&self, home: Option<&std::path::Path>) -> Option<String> {
+        if self.title_held {
+            return None;
+        }
         muxy_app_core::title::directory_for_header(&self.directory, home)
+    }
+
+    pub(crate) fn hold_title(&mut self, cx: &mut Context<Self>) {
+        self.title_held = true;
+        self.title_deadline = Some(cx.background_executor().now() + TITLE_HOLD_LIMIT);
+        self.title_release = Some(after(cx, TITLE_HOLD_LIMIT, TerminalPane::release_title));
+    }
+
+    pub(crate) fn title_held(&self) -> bool {
+        self.title_held
+    }
+
+    pub(crate) fn session_metadata(&self) -> Option<SessionMetadata> {
+        self.attachment().is_some().then(|| SessionMetadata {
+            title: self.title.clone(),
+            directory: self.directory.clone(),
+            process: self.process.clone(),
+        })
+    }
+
+    pub(crate) fn show_metadata(&mut self, metadata: SessionMetadata) {
+        self.title = metadata.title;
+        self.directory = metadata.directory;
+        self.process = metadata.process;
+    }
+
+    pub(crate) fn take_held_title(&mut self) -> Option<String> {
+        self.title_release = None;
+        std::mem::replace(&mut self.title_held, false).then(|| {
+            if self.attachment().is_some() {
+                self.derived_title()
+            } else {
+                String::new()
+            }
+        })
+    }
+
+    fn release_title(&mut self, cx: &mut Context<Self>) {
+        self.title_release = None;
+        if std::mem::replace(&mut self.title_held, false) {
+            self.emit_title(cx);
+            cx.notify();
+        }
     }
 
     #[allow(
@@ -323,6 +377,9 @@ impl TerminalPane {
             process: None,
             title: String::new(),
             directory: ServerPath(Vec::new()),
+            title_held: false,
+            title_release: None,
+            title_deadline: None,
             bell_flashing: false,
             bell_expiry: None,
         }
@@ -436,7 +493,17 @@ impl TerminalPane {
         self.title = attachment.title;
         self.directory = attachment.directory;
         self.process = attachment.process;
-        self.emit_title(cx);
+        if !self.title_held {
+            self.emit_title(cx);
+        } else if attachment.terminal.grid.prompts.is_empty() {
+            let now = cx.background_executor().now();
+            let wait = self.title_deadline.map_or(TITLE_HOLD, |deadline| {
+                TITLE_HOLD.min(deadline.saturating_duration_since(now))
+            });
+            self.title_release = Some(after(cx, wait, TerminalPane::release_title));
+        } else {
+            self.release_title(cx);
+        }
         self.grid = Some(Screen::Attached(server, attachment.terminal));
         self.restart_find(cx);
         if let Some(size) = resized
@@ -904,8 +971,12 @@ impl TerminalPane {
     pub(crate) fn metadata(&mut self, event: MetadataEvent, cx: &mut Context<Self>) {
         match event {
             MetadataEvent::ScreenPrompts { seq, rows } => {
+                let prompted = !rows.is_empty();
                 if let Some(grid) = &mut self.grid {
                     grid.screen_prompts(seq, rows);
+                }
+                if prompted {
+                    self.release_title(cx);
                 }
                 cx.notify();
                 return;
@@ -981,15 +1052,17 @@ impl TerminalPane {
                 return;
             }
         }
-        self.emit_title(cx);
+        if !self.title_held {
+            self.emit_title(cx);
+        }
     }
 
     fn emit_title(&self, cx: &mut Context<Self>) {
-        cx.emit(PaneEvent::Title(muxy_app_core::title::derive(
-            &self.title,
-            self.process.as_ref(),
-            &self.directory,
-        )));
+        cx.emit(PaneEvent::Title(self.derived_title()));
+    }
+
+    fn derived_title(&self) -> String {
+        muxy_app_core::title::derive(&self.title, self.process.as_ref(), &self.directory)
     }
 
     pub(crate) fn set_viewport(&mut self, size: Size, cx: &mut Context<Self>) {

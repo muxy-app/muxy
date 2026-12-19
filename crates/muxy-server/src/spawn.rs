@@ -21,6 +21,12 @@ pub(crate) struct Shell {
     pub(crate) job: crate::platform::windows::Job,
 }
 
+impl Shell {
+    pub(crate) fn end(self) {
+        let _ = self.pty.discard();
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Resume<'a> {
     pub(crate) token: Option<&'a str>,

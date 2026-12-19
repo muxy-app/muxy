@@ -51,6 +51,7 @@ mod session_links;
 pub(crate) mod sidebar_peek;
 pub(crate) mod tab_windows;
 mod tabs;
+mod terminal_areas;
 pub(crate) mod tips;
 mod updates;
 pub(crate) use updates::UpdateAction;
@@ -236,6 +237,7 @@ pub(crate) struct AppModel {
     notice_task: Option<Task<()>>,
     language_task: Option<Task<()>>,
     path: PathBuf,
+    terminal_areas: HashMap<Option<muxy_app_core::TabWindowId>, Size>,
     deferred_save: Option<Task<()>>,
     webview_shortcuts: Option<Rc<Vec<gpui::Keystroke>>>,
     pub(crate) spinners: crate::views::tab_activity::Spinners,
@@ -839,6 +841,7 @@ impl AppModel {
             notice_task: None,
             language_task: None,
             path: boot.state_path,
+            terminal_areas: HashMap::new(),
             deferred_save: None,
             webview_shortcuts: None,
             spinners: crate::views::tab_activity::Spinners::default(),
@@ -2087,11 +2090,32 @@ impl AppModel {
             width: f64::from(f32::from(bounds.size.width)),
             height: f64::from(f32::from(bounds.size.height)),
         };
-        if self.state.window().bounds != Some(bounds)
-            && self.state.set_window_bounds(Some(bounds)).is_ok()
-        {
+        let before = self.state.window().bounds;
+        self.window_resized(None, before, bounds);
+        if before != Some(bounds) && self.state.set_window_bounds(Some(bounds)).is_ok() {
             self.save_soon(cx);
         }
+    }
+
+    fn name_untitled(&mut self, pane: PaneId) -> bool {
+        let untitled = self
+            .state
+            .pane(pane)
+            .is_some_and(|placed| placed.title.is_empty());
+        untitled && self.state.set_pane_title(pane, String::new()).is_ok()
+    }
+
+    fn name_untitled_later(pane: PaneId, cx: &mut Context<Self>) {
+        after(
+            cx,
+            crate::views::terminal::pane::TITLE_HOLD_LIMIT,
+            move |model, cx| {
+                if model.terminal(&pane).is_none() && model.name_untitled(pane) {
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
     }
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {
@@ -2223,6 +2247,19 @@ impl AppModel {
             if let Some(pane) = self.grids.remove(&id) {
                 let zoom = pane.view.read(cx).zoomed_font_size();
                 self.set_pane_zoom(id, zoom);
+                let (held, metadata) = pane.view.update(cx, |pane, _| {
+                    (pane.take_held_title(), pane.session_metadata())
+                });
+                match held {
+                    Some(title) if title.is_empty() => Self::name_untitled_later(id, cx),
+                    Some(title) => {
+                        let _ = self.state.set_pane_title(id, title);
+                    }
+                    None => {}
+                }
+                if let Some(metadata) = metadata {
+                    self.keep_hidden_metadata(id, metadata);
+                }
                 pane.view.update(cx, |pane, cx| {
                     pane.set_focused(false, cx);
                     pane.set_native_visible(false, cx);
@@ -2275,6 +2312,8 @@ impl AppModel {
         }
         let open_context = self.opener_context(id);
         let (snapshot, scroll) = self.take_hidden_screen(id);
+        let metadata = self.hidden_metadata(id);
+        let starting = self.state.pane_session(id).is_none();
         let state = self.pane_state(id);
         let palette = self
             .is_quick_terminal(id)
@@ -2289,6 +2328,12 @@ impl AppModel {
             pane.copy_on_select = self.settings.clipboard.copy_on_select;
             pane.open_context = open_context;
             pane.grid = snapshot.map(Screen::Detached);
+            if let Some(metadata) = metadata {
+                pane.show_metadata(metadata);
+            }
+            if starting {
+                pane.hold_title(cx);
+            }
             pane.set_state(state, cx);
             if state == PaneState::Live {
                 pane.scroll = scroll;
@@ -2490,7 +2535,13 @@ impl AppModel {
                 }
             } else if let Some(pane) = self.terminal(&id)
                 && pane.view.read(cx).channel().is_none()
-                && let Some(size) = pane.view.read(cx).viewport()
+                && let Some(size) = pane.view.read(cx).viewport().or_else(|| {
+                    self.state
+                        .pane_session(id)
+                        .is_none()
+                        .then(|| self.estimated_viewport(id))
+                        .flatten()
+                })
             {
                 self.start_attach(id, size, cx);
             }
@@ -2581,6 +2632,7 @@ impl AppModel {
     }
 
     fn viewport(&mut self, id: PaneId, size: Size, cx: &mut Context<Self>) {
+        self.remember_terminal_area(id, size, cx);
         let attachment = self.attachment(id, cx);
         let server = attachment.map_or_else(
             || self.state.pane_server(id).unwrap_or_else(ServerId::local),
@@ -3048,6 +3100,20 @@ impl AppModel {
             }
         } else {
             self.send(server, Work::Detach(attachment.terminal.channel()), cx);
+            let metadata = muxy_protocol::SessionMetadata {
+                title: attachment.title,
+                directory: attachment.directory,
+                process: attachment.process,
+            };
+            let _ = self.state.set_pane_title(
+                pane,
+                muxy_app_core::title::derive(
+                    &metadata.title,
+                    metadata.process.as_ref(),
+                    &metadata.directory,
+                ),
+            );
+            self.keep_hidden_metadata(pane, metadata);
             self.refresh_hidden_screen(pane, attachment.terminal.grid);
         }
     }
@@ -3097,6 +3163,7 @@ impl AppModel {
         if self.state.pane_tab(pane).is_none() && !self.is_quick_terminal(pane) {
             return;
         }
+        self.name_untitled(pane);
         if session.is_none()
             && matches!(error, muxy_client::ClientError::Server(reply) if reply.code == muxy_protocol::ErrorCode::BadPath)
             && self.state.pane_session(pane).is_none()
@@ -3300,7 +3367,15 @@ impl AppModel {
         let panes: Vec<_> = self.state.session_panes(server, session).collect();
         let mut moved = false;
         for pane in panes {
-            let _ = self.state.set_pane_title(pane, title.clone());
+            let held = self
+                .terminal(&pane)
+                .map(|terminal| terminal.view.read(cx).title_held());
+            if held != Some(true) {
+                let _ = self.state.set_pane_title(pane, title.clone());
+            }
+            if held.is_none() {
+                self.keep_hidden_metadata(pane, metadata.clone());
+            }
             moved |= self.state.remember_directory(pane, &metadata.directory);
         }
         if moved {
@@ -3569,6 +3644,7 @@ pub(crate) mod tests {
     mod navigation;
     mod new_tab;
     mod onboarding;
+    mod pane_titles;
     mod preferences;
     mod project_apps;
     mod project_layouts;
@@ -4104,6 +4180,7 @@ pub(crate) mod tests {
                 name: "sleep".into(),
                 is_shell: false,
             });
+            attachment.terminal.grid.prompts.insert(0);
             model.receive(
                 (
                     ServerId::local(),

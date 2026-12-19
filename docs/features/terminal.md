@@ -21,7 +21,9 @@ quit the app, and every app shows the same screen and history.
   runs there) and title. At a prompt, the header names the shell, such as
   `zsh`, rather than the folder, unless the shell sets its own title. Beside
   the title, dimmed, the header shows the folder the terminal works in, such as
-  `~/Projects/muxy`, unless the title already shows it. The focused pane, or
+  `~/Projects/muxy`, unless the title already shows it. A new terminal shows
+  no title until its shell draws its first prompt or half a second passes
+  after it connects, so the title appears once. The focused pane, or
   the one under the pointer, shows buttons there to split it right or down,
   float it, maximize it, or close it.
   Drag a pane by its title to move it, as with `Cmd`-drag; in a tab window, the

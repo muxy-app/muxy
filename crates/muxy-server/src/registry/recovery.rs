@@ -229,3 +229,49 @@ fn a_session_moves_only_to_a_project_that_exists() -> TestResult {
     registry.shutdown();
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_shell_whose_session_cannot_be_saved_is_ended() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+
+    let profile = Profile::new()?;
+    let marker = profile.0.join("started");
+    let shell = profile.0.join("shell");
+    fs::write(
+        &shell,
+        format!(
+            "#!/bin/sh\ntrap '' HUP\nsleep 0.6\n: > '{}'\nexec sleep 30\n",
+            marker.display()
+        ),
+    )?;
+    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755))?;
+    let (events, _) = std::sync::mpsc::channel();
+    let registry = Registry::persistent(
+        ServerSettings {
+            default_shell: Some(shell),
+            shell_integration: false,
+            ..ServerSettings::default()
+        },
+        events,
+        &profile.0.join("sessions"),
+    )?;
+    let project = crate::test_support::add_project(&registry);
+    let catalog = profile.0.join("sessions").join(muxy_protocol::CATALOG_FILE);
+    fs::remove_file(&catalog)?;
+    fs::create_dir(&catalog)?;
+    let created = registry.create_project_session(
+        project,
+        OperationId::new(),
+        &crate::test_support::folder(),
+        Size { cols: 80, rows: 24 },
+    );
+    assert_eq!(
+        created.map(|_| ()).map_err(|error| error.code()),
+        Err(ErrorCode::PersistenceFailed)
+    );
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!marker.exists(), "the shell kept running");
+    assert_eq!(registry.list(), []);
+    Ok(())
+}

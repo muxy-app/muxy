@@ -240,7 +240,10 @@ fn minimized_pill(
     let tab = model.window_tab(id).and_then(|tab| model.tab(tab))?;
     let m = model.metrics;
     let theme = &model.theme;
-    let title = model.webview_title(tab, cx).to_owned();
+    let mut title = model.webview_title(tab, cx).to_owned();
+    if title.is_empty() {
+        title = tr!("Terminal").to_string();
+    }
     let label = SharedString::from(format!("{}: {title}", tr!("Restore Pane")));
     let hover = theme.raised();
     let icon = super::tab_activity::icon(

@@ -1164,3 +1164,47 @@ fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppC
         )));
     });
 }
+
+#[gpui::test]
+fn a_new_tab_starts_its_shell_before_its_first_layout(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
+    state
+        .set_pane_session(first, SessionId::new(7))
+        .expect("session");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        attach_panes(model, &[first], cx);
+    });
+    cx.run_until_parked();
+    let area = view.read_with(cx, |model, cx| {
+        model
+            .terminal(&first)
+            .expect("terminal")
+            .view
+            .read(cx)
+            .viewport()
+            .expect("laid out")
+    });
+    drain_work(&requests);
+    view.update(cx, |model, cx| {
+        model.new_tab(cx);
+        let opened = model.state.window().active_pane.expect("new pane");
+        let attached: Vec<_> = drain_work(&requests)
+            .into_iter()
+            .filter_map(|work| match work {
+                Work::Attach {
+                    pane,
+                    session: None,
+                    size,
+                    ..
+                } => Some((pane, size)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(attached, [(opened, area)]);
+    });
+}
