@@ -486,7 +486,8 @@ impl Registry {
             project,
             directory: directory_bytes,
         };
-        if let Err(error) = self.catalog.check_reservation(operation, &info) {
+        let reserved = launch.resume_from.is_some();
+        if let Err(error) = self.open_reservation(operation, &info, reserved) {
             self.fail_start(operation, &info, &error)?;
             return Err(error);
         }
@@ -496,7 +497,7 @@ impl Registry {
         let token = (cfg!(unix) && settings.resume_programs)
             .then(crate::resume::token)
             .flatten();
-        let started = self.reserve_and_spawn(operation, &info, record.is_none(), || {
+        let started = self.reserve_and_spawn(operation, &info, reserved, || {
             spawn_shell(
                 &settings,
                 self.shell_integration.as_ref(),
@@ -563,15 +564,28 @@ impl Registry {
         Ok(info)
     }
 
+    fn open_reservation(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        now: bool,
+    ) -> Result<(), ServerError> {
+        if now {
+            self.catalog.reserve(operation, info)
+        } else {
+            self.catalog.check_reservation(operation, info)
+        }
+    }
+
     fn reserve_and_spawn(
         &self,
         operation: muxy_protocol::OperationId,
         info: &SessionInfo,
-        parallel: bool,
+        reserved: bool,
         spawn: impl FnOnce() -> Result<crate::spawn::Shell, ServerError>,
     ) -> Result<crate::spawn::Shell, ServerError> {
-        if !parallel {
-            return self.catalog.reserve(operation, info).and_then(|()| spawn());
+        if reserved {
+            return spawn();
         }
         let (reserved, spawned) = std::thread::scope(|scope| {
             let reservation = std::thread::Builder::new()

@@ -106,8 +106,8 @@ Deleting always asks first and explains what will end.
 - A terminal's title is the one its program sets, otherwise the running
   program's name, otherwise its folder. Its pane header names the shell
   instead of the folder, and shows the folder beside the title. A new
-  terminal's title appears once its shell shows its first prompt, or after
-  half a second when the shell has no shell integration.
+  terminal's title appears once its shell shows its first prompt or half a
+  second after it connects, whichever comes first.
 - The phone app titles terminals the same way, including the tabs it isn't
   showing, and a custom title names every terminal in the tab there too.
 - New terminals open in the project's folder, or optionally in the folder of
