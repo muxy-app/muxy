@@ -231,7 +231,11 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.button != MouseButton::Left || !event.modifiers.platform || self.drag_blocked() {
+        if event.button != MouseButton::Left
+            || !event.modifiers.platform
+            || self.drag_blocked()
+            || self.covered_by_toast(window, event.position)
+        {
             return;
         }
         let placement = self
