@@ -53,7 +53,7 @@ Server settings apply to everyone using that server. Change them in
 
 | Setting | `server.toml` key | Default |
 | --- | --- | --- |
-| Default shell | `default_shell` | `$SHELL`, else `/bin/zsh` on macOS and `/bin/sh` on Linux |
+| Default shell | `default_shell` | Your account's login shell (what `chsh` sets), else `$SHELL`, else `/bin/zsh` on macOS and `/bin/sh` on Linux |
 | History budget per session | `history_budget_bytes` | `16777216` (16 MiB) |
 | Shell integration | `shell_integration` | `true` |
 | Resume programs after a restart | `enabled` in `program-resume.toml` | `true` |

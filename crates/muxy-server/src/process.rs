@@ -1,14 +1,10 @@
+#[cfg(windows)]
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "macos")]
-const FALLBACK_SHELL: &str = "/bin/zsh";
-#[cfg(target_os = "linux")]
-const FALLBACK_SHELL: &str = "/bin/sh";
-
 #[cfg(unix)]
 pub(crate) fn user_shell() -> PathBuf {
-    shell_or_fallback(std::env::var_os("SHELL"))
+    muxy_core::shell::user_shell()
 }
 
 #[cfg(windows)]
@@ -46,14 +42,6 @@ fn windows_shell(
             PathBuf::from(system_root.unwrap_or_else(|| r"C:\Windows".into()))
                 .join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
         })
-}
-
-#[cfg(unix)]
-fn shell_or_fallback(inherited: Option<OsString>) -> PathBuf {
-    inherited
-        .map(PathBuf::from)
-        .filter(|shell| shell.is_absolute() && is_executable(shell))
-        .unwrap_or_else(|| PathBuf::from(FALLBACK_SHELL))
 }
 
 pub(crate) fn find_executable(
@@ -109,30 +97,6 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
-    }
-
-    #[test]
-    fn shell_falls_back_unless_it_names_an_executable_file() {
-        let directory = TestDirectory::new();
-        let valid = directory.file("valid", 0o755);
-        let plain = directory.file("plain", 0o644);
-        let fallback = PathBuf::from(FALLBACK_SHELL);
-
-        assert_eq!(shell_or_fallback(None), fallback);
-        assert_eq!(shell_or_fallback(Some("".into())), fallback);
-        assert_eq!(shell_or_fallback(Some("sh".into())), fallback);
-        assert_eq!(shell_or_fallback(Some(plain.into())), fallback);
-        assert_eq!(
-            shell_or_fallback(Some(directory.0.clone().into())),
-            fallback
-        );
-        assert_eq!(shell_or_fallback(Some(valid.clone().into())), valid);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_falls_back_to_sh() {
-        assert_eq!(shell_or_fallback(None), Path::new("/bin/sh"));
     }
 
     #[test]

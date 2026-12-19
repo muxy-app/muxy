@@ -259,7 +259,7 @@ fields! {
         }
         tr_key!("Sessions") => {
             "default-shell", tr_key!("Default shell (executable path)"),
-                tr_key!("Shell for new sessions. Leave empty to use $SHELL, falling back to /bin/zsh.")
+                tr_key!("Shell for new sessions. Leave empty to use your login shell.")
                 => Text(|s| s.server.as_ref().and_then(|doc| doc.default_shell.as_ref())
                     .map_or_else(String::new, |path| String::from_utf8_lossy(&path.0).into_owned())),
                     if server::ready;
