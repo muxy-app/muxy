@@ -362,6 +362,9 @@ fields! {
             "top-bar-buttons", tr_key!("Show top bar buttons"),
                 tr_key!("Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.")
                 => Toggle(|s| s.settings.appearance.top_bar_buttons_visible, Change::TopBarButtons);
+            "menu-bar", tr_key!("Show menu bar item"),
+                tr_key!("Show Muxy in the macOS menu bar with local server status, controls, and versions.")
+                => Toggle(|s| s.settings.appearance.menu_bar_visible, Change::MenuBar), if |_| cfg!(target_os = "macos");
             "sidebar-collapsed-style", tr_key!("Collapsed sidebar style"),
                 tr_key!("Show project icons or hide the sidebar when it is collapsed.")
                 => segments!(|s| s.settings.appearance.sidebar_collapsed_style, SidebarCollapsedStyle,

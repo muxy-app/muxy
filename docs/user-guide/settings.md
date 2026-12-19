@@ -19,7 +19,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | General | Closing tabs and panes, file types and opener rules, default window size, worktree locations |
 | Quick Terminal | Enablement, pinning, global shortcut, size, light and dark themes, transparency and vibrancy where supported |
 | Composer | Clearing, font, line height and image submission |
-| Appearance | App language, themes, interface size, sidebar, status bar, rail, pane headers, Open in App, top bar buttons, tips, worktrees and the agents panel |
+| Appearance | App language, themes, interface size, sidebar, status bar, rail, pane headers, Open in App, top bar buttons, menu bar item (macOS), tips, worktrees and the agents panel |
 | Keyboard | Record or reset [app shortcuts](keyboard-shortcuts.md) |
 | Commands | Create shell commands that run in new tabs and assign optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, padding, colors, contrast, cursor, selection, scrolling, mouse, Option keys, working directory, recent paths and key bindings |

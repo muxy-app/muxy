@@ -239,6 +239,7 @@
 "Another update is in progress. Muxy will retry when it finishes." = "Another update is in progress. Muxy will retry when it finishes.";
 "Aperture" = "Aperture";
 "App" = "App";
+"App %@" = "App %@";
 "App Store" = "App Store";
 "App closed. Your terminals keep running." = "App closed. Your terminals keep running.";
 "App language" = "App language";
@@ -1818,6 +1819,7 @@
 "Resize Pane Up" = "Resize Pane Up";
 "Resolve merge conflicts first" = "Resolve merge conflicts first";
 "Restart" = "Restart";
+"Restart Server" = "Restart Server";
 "Restart Server?" = "Restart Server?";
 "Restart Server…" = "Restart Server…";
 "Restart Terminal?" = "Restart Terminal?";
@@ -2001,6 +2003,7 @@
 "Show Floating Terminal Only in Its Project" = "Show Floating Terminal Only in Its Project";
 "Show Floating Terminal in All Projects" = "Show Floating Terminal in All Projects";
 "Show Muxy Tip" = "Show Muxy Tip";
+"Show Muxy in the macOS menu bar with local server status, controls, and versions." = "Show Muxy in the macOS menu bar with local server status, controls, and versions.";
 "Show Only in %@" = "Show Only in %@";
 "Show Open in App button" = "Show Open in App button";
 "Show Pairing Code" = "Show Pairing Code";
@@ -2022,6 +2025,7 @@
 "Show in All Projects" = "Show in All Projects";
 "Show in File Explorer" = "Show in File Explorer";
 "Show in File Manager" = "Show in File Manager";
+"Show menu bar item" = "Show menu bar item";
 "Show or hide the sidebar" = "Show or hide the sidebar";
 "Show pane headers" = "Show pane headers";
 "Show project colors" = "Show project colors";
@@ -2099,6 +2103,7 @@
 "Still connecting to %@. Try again in a moment." = "Still connecting to %@. Try again in a moment.";
 "Stop" = "Stop";
 "Stop Always Allowing" = "Stop Always Allowing";
+"Stop Server" = "Stop Server";
 "Stop Server?" = "Stop Server?";
 "Stop Server…" = "Stop Server…";
 "Stop server…" = "Stop server…";
