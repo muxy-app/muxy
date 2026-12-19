@@ -25,7 +25,7 @@ fn back_and_forward_walk_projects_that_have_no_tabs(cx: &mut TestAppContext) {
     let [a, b, c] = [(); 3].map(|()| project(&mut state));
     state.open_terminal_tab(c).expect("tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         for project in [a, b, c] {
             model.select_project(project, cx);
@@ -60,7 +60,7 @@ fn go_to_agent(jump: Jump, cx: &mut TestAppContext) {
     state.select_tab(there, selected).expect("select");
     state.select_tab(here, start).expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         jump(model, there, agent, agent_pane, cx);
         assert_eq!(model.active_tab(), Some(agent));
@@ -83,8 +83,7 @@ fn going_back_reaches_a_floating_tab_and_leaves_it(cx: &mut TestAppContext) {
     let elsewhere = state.open_terminal_tab(other).expect("tab");
     state.select_tab(home, main).expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.float_pane(pane, FloatScope::AllProjects, cx);
         let float = model.state.pane_window(pane).expect("float");
@@ -113,8 +112,7 @@ fn leaving_a_project_float_for_another_project_is_a_step(cx: &mut TestAppContext
     state.open_terminal_tab(other).expect("tab");
     state.select_tab(home, main).expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.float_pane(pane, FloatScope::Project, cx);
         let float = model.state.pane_window(pane).expect("float");
@@ -139,8 +137,7 @@ fn typing_in_a_floating_tab_keeps_the_forward_history(cx: &mut TestAppContext) {
     let elsewhere = state.open_terminal_tab(other).expect("tab");
     state.select_tab(home, main).expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.float_pane(pane, FloatScope::AllProjects, cx);
         let float = model.state.pane_window(pane).expect("float");
@@ -171,7 +168,7 @@ fn focusing_a_tab_window_is_a_step(cx: &mut TestAppContext) {
     let elsewhere = state.open_terminal_tab(other).expect("tab");
     state.select_tab(home, main).expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.move_tab_to_window(windowed, None, None, cx);
     });

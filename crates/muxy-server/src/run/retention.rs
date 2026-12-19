@@ -1,6 +1,6 @@
 use super::{Arc, Duration, JoinHandle, Registry, Sender, io, mpsc, thread};
 
-const INTERVAL: Duration = Duration::from_secs(60 * 60);
+const INTERVAL: Duration = Duration::from_hours(1);
 
 pub(super) struct Retention {
     stop: Option<Sender<()>>,

@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::mpsc;
 
+use muxy_core::sync::lock;
 use muxy_protocol::{
     AgentActivity, AgentProvider, AgentState, DeviceKind, PushEnvironment, SessionId,
 };
@@ -26,13 +27,9 @@ struct FakeRelay {
     created: Mutex<u32>,
 }
 
-fn locked<T>(value: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 impl FakeRelay {
     fn calls(&self) -> Vec<Call> {
-        locked(&self.calls).clone()
+        lock(&self.calls).clone()
     }
 
     fn sent(&self) -> Vec<Outgoing> {
@@ -46,31 +43,31 @@ impl FakeRelay {
     }
 
     fn answer(script: &Mutex<VecDeque<RelayError>>) -> Result<(), RelayError> {
-        locked(script).pop_front().map_or(Ok(()), Err)
+        lock(script).pop_front().map_or(Ok(()), Err)
     }
 }
 
 impl Relay for FakeRelay {
     fn register(&self, token: &PushToken) -> Result<Credentials, RelayError> {
-        locked(&self.calls).push(Call::Register(token.token.clone()));
+        lock(&self.calls).push(Call::Register(token.token.clone()));
         Self::answer(&self.registers)?;
-        let mut created = locked(&self.created);
+        let mut created = lock(&self.created);
         *created += 1;
         credentials(*created).ok_or(RelayError::Refused)
     }
 
     fn replace(&self, credentials: &Credentials, token: &PushToken) -> Result<(), RelayError> {
-        locked(&self.calls).push(Call::Replace(credentials.id.clone(), token.token.clone()));
+        lock(&self.calls).push(Call::Replace(credentials.id.clone(), token.token.clone()));
         Self::answer(&self.replaces)
     }
 
     fn delete(&self, credentials: &Credentials) -> Result<(), RelayError> {
-        locked(&self.calls).push(Call::Delete(credentials.id.clone()));
+        lock(&self.calls).push(Call::Delete(credentials.id.clone()));
         Ok(())
     }
 
     fn send(&self, credentials: &Credentials, notification: &Outgoing) -> Result<(), RelayError> {
-        locked(&self.calls).push(Call::Send(credentials.id.clone(), notification.clone()));
+        lock(&self.calls).push(Call::Send(credentials.id.clone(), notification.clone()));
         Self::answer(&self.sends)
     }
 }
@@ -83,9 +80,7 @@ fn credentials(number: u32) -> Option<Credentials> {
 }
 
 fn relay_id(number: u32) -> String {
-    credentials(number)
-        .map(|credentials| credentials.id)
-        .unwrap_or_default()
+    credentials(number).map_or_default(|credentials| credentials.id)
 }
 
 const TIMING: Timing = Timing {
@@ -218,7 +213,7 @@ fn a_new_server_sends_nothing_to_the_relay_until_push_is_turned_on() {
     let paused = fixture.register(0, apns("ab"));
     assert_eq!(paused.status, PushStatus::Disabled);
     assert_eq!(paused.key, None);
-    assert!(fixture.relay.calls().is_empty());
+    assert_eq!(fixture.relay.calls(), []);
     assert!(fixture.registry.set_push_notifications(true).is_ok());
     assert_eq!(fixture.register(0, apns("ab")).status, PushStatus::Active);
     assert_eq!(fixture.relay.calls(), vec![Call::Register("ab".repeat(32))]);
@@ -255,7 +250,7 @@ fn a_changed_token_replaces_the_registration_and_keeps_the_key() {
 fn a_registration_the_relay_lost_is_created_again_with_the_same_key() {
     let fixture = fixture(1);
     let first = fixture.register(0, apns("ab"));
-    locked(&fixture.relay.replaces).push_back(RelayError::NotFound);
+    lock(&fixture.relay.replaces).push_back(RelayError::NotFound);
     assert_eq!(fixture.register(0, apns("cd")), first);
     assert_eq!(
         fixture.relay.calls()[1..],
@@ -269,7 +264,7 @@ fn a_registration_the_relay_lost_is_created_again_with_the_same_key() {
 #[test]
 fn an_unreachable_relay_leaves_the_phone_pending_and_is_retried() {
     let fixture = fixture(1);
-    locked(&fixture.relay.registers).extend([
+    lock(&fixture.relay.registers).extend([
         RelayError::Unavailable(None),
         RelayError::RateLimited(Some(Duration::from_millis(1))),
     ]);
@@ -290,7 +285,7 @@ fn an_unreachable_relay_leaves_the_phone_pending_and_is_retried() {
 #[test]
 fn a_rejected_token_is_refused_until_the_phone_reports_one_again() {
     let fixture = fixture(1);
-    locked(&fixture.relay.registers).push_back(RelayError::Refused);
+    lock(&fixture.relay.registers).push_back(RelayError::Refused);
     let refused = fixture.register(0, apns("ab"));
     assert_eq!(refused.status, PushStatus::Refused);
     assert!(refused.key.is_some());
@@ -362,7 +357,7 @@ fn nothing_is_sent_for_an_event_handled_in_time_or_while_sending_is_off() {
     fixture.blocked(3);
     settle();
     drop(connection);
-    assert!(fixture.relay.sent().is_empty());
+    assert_eq!(fixture.relay.sent(), []);
     fixture.blocked(4);
     assert!(eventually(|| fixture.relay.sent().len() == 1));
 }
@@ -396,7 +391,7 @@ fn turning_push_off_pauses_phones_and_turning_it_on_resumes_them_with_their_keys
     );
     fixture.blocked(1);
     settle();
-    assert!(fixture.relay.sent().is_empty());
+    assert_eq!(fixture.relay.sent(), []);
     let calls = fixture.relay.calls().len();
 
     let Ok(on) = fixture.registry.set_push_notifications(true) else {
@@ -485,7 +480,7 @@ fn unregistering_or_revoking_deletes_the_registration_and_a_new_one_gets_a_new_k
 fn a_dead_token_is_refused_and_gets_nothing_more() {
     let fixture = fixture(1);
     fixture.register(0, apns("ab"));
-    locked(&fixture.relay.sends).push_back(RelayError::Gone);
+    lock(&fixture.relay.sends).push_back(RelayError::Gone);
     fixture.blocked(1);
     assert!(eventually(|| fixture.status(0) == Some(PushStatus::Refused)));
     fixture.blocked(2);
@@ -501,7 +496,7 @@ fn a_dead_token_is_refused_and_gets_nothing_more() {
 fn a_pruned_registration_is_registered_again_and_the_event_still_arrives() {
     let fixture = fixture(1);
     let registration = fixture.register(0, apns("ab"));
-    locked(&fixture.relay.sends).push_back(RelayError::NotFound);
+    lock(&fixture.relay.sends).push_back(RelayError::NotFound);
     fixture.blocked(1);
     assert!(eventually(|| fixture.relay.sent().len() == 2));
     let calls = fixture.relay.calls();
@@ -522,7 +517,7 @@ fn a_pruned_registration_is_registered_again_and_the_event_still_arrives() {
 fn a_busy_relay_is_retried_and_a_wrong_secret_waits_for_the_phone() {
     let fixture = fixture(1);
     fixture.register(0, apns("ab"));
-    locked(&fixture.relay.sends).extend([
+    lock(&fixture.relay.sends).extend([
         RelayError::RateLimited(Some(Duration::from_millis(1))),
         RelayError::Unavailable(None),
     ]);
@@ -531,7 +526,7 @@ fn a_busy_relay_is_retried_and_a_wrong_secret_waits_for_the_phone() {
     settle();
     assert_eq!(fixture.relay.sent().len(), 3);
 
-    locked(&fixture.relay.sends).push_back(RelayError::Unauthorized);
+    lock(&fixture.relay.sends).push_back(RelayError::Unauthorized);
     fixture.blocked(2);
     assert!(eventually(|| fixture.status(0) == Some(PushStatus::Pending)));
     settle();

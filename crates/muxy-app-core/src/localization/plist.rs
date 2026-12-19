@@ -37,20 +37,15 @@ pub(super) fn dictionary(bytes: &[u8]) -> Result<BTreeMap<String, Value>, String
 
 fn decode(bytes: &[u8]) -> Result<String, String> {
     let utf16 = |little: bool, bytes: &[u8]| {
-        if !bytes.len().is_multiple_of(2) {
+        let (pairs, []) = bytes.as_chunks::<2>() else {
             return Err("invalid UTF-16 text".to_owned());
-        }
-        let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|pair| {
-                let pair = [pair[0], pair[1]];
-                if little {
-                    u16::from_le_bytes(pair)
-                } else {
-                    u16::from_be_bytes(pair)
-                }
-            })
-            .collect();
+        };
+        let decode = if little {
+            u16::from_le_bytes
+        } else {
+            u16::from_be_bytes
+        };
+        let units: Vec<u16> = pairs.iter().copied().map(decode).collect();
         String::from_utf16(&units).map_err(|error| error.to_string())
     };
     match bytes {

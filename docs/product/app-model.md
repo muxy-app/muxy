@@ -345,6 +345,7 @@ one is working, waiting for you, or done.
 
 ## Accessibility
 
-Screen readers and automation tools can find and operate Muxy's controls:
-projects, worktrees, tabs, panes, menus, forms and dialogs. Terminal contents
-aren't exposed yet.
+Screen readers and automation tools can find and operate projects,
+worktrees, tabs, panes, menus, forms and dialogs. Each terminal pane
+appears as a read-only control named Terminal. Its screen text stays
+out of the accessibility tree.

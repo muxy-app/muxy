@@ -5,8 +5,9 @@ use gpui::{
 };
 use muxy_protocol::{GitAction, GitMergeMethod, GitPullRequest, GitPullRequestAction, ProjectId};
 use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, SymbolGlyph};
+use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
+use muxy_ui::icon::Icon;
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::tr;
@@ -224,14 +225,23 @@ impl AppModel {
                     confirm: &label,
                     checkbox: None,
                 };
-                matches!(
-                    muxy_ui::dialog::ask(parent, question, cx).await,
-                    Ok(Some(_))
-                )
+                muxy_ui::dialog::ask(parent, question, cx)
+                    .await
+                    .map(|answer| answer.is_some())
+                    .map_err(|error| error.to_string())
             },
             move |model, confirmed, cx| {
-                if !confirmed {
-                    return;
+                model.focus_owner.request_active_pane();
+                match confirmed {
+                    Ok(true) => {}
+                    Ok(false) => return,
+                    Err(error) => {
+                        model.fail(
+                            tr!("Could not show confirmation: %@", error).to_string(),
+                            cx,
+                        );
+                        return;
+                    }
                 }
                 let fresh = model
                     .git
@@ -261,9 +271,7 @@ impl AppModel {
 }
 
 fn detail_row(m: Metrics, theme: &Theme, label: &str, value: String, color: Hsla) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(m.spacing3())
         .text_size(m.font_footnote())
         .child(
@@ -313,14 +321,12 @@ fn merge_selector(
 ) -> AnyElement {
     let Style { theme, metrics: m } = style;
     let project = popover.project;
-    let mut selector = div()
+    let mut selector = h_flex()
         .id("pr-merge-method")
         .role(Role::RadioGroup)
         .accessibility_id("pr-merge-method")
         .aria_label(tr!("Merge method"))
-        .flex()
         .flex_none()
-        .items_center()
         .p(m.spacing1())
         .rounded(m.radius_md())
         .bg(theme.hover)
@@ -388,10 +394,8 @@ fn merge_removal(
 ) -> AnyElement {
     let Style { theme, metrics: m } = style;
     let project = popover.project;
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing3())
         .text_size(m.font_footnote())
         .text_color(theme.fg_muted)
@@ -453,26 +457,20 @@ fn header(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let Style { theme, metrics: m } = style;
-    let (symbol, state, state_color) = match (pr.state.as_str(), pr.draft) {
-        ("OPEN", true) => ("pencil.circle", tr!("Draft · Open"), theme.fg_muted),
-        ("OPEN", false) if pr.checks.failing > 0 => {
-            ("xmark.octagon.fill", tr!("Open"), theme.danger)
-        }
-        ("OPEN", false) if pr.checks.pending > 0 => ("clock", tr!("Open"), theme.warning),
-        ("OPEN", false) => ("arrow.triangle.pull", tr!("Open"), theme.diff_add),
-        ("MERGED", _) => ("checkmark.circle.fill", tr!("Merged"), theme.accent),
-        _ => ("xmark.circle", tr!("Closed"), theme.danger),
+    let (icon, state, state_color) = match (pr.state.as_str(), pr.draft) {
+        ("OPEN", true) => (Icon::Pencil, tr!("Draft · Open"), theme.fg_muted),
+        ("OPEN", false) if pr.checks.failing > 0 => (Icon::OctagonX, tr!("Open"), theme.danger),
+        ("OPEN", false) if pr.checks.pending > 0 => (Icon::Clock, tr!("Open"), theme.warning),
+        ("OPEN", false) => (Icon::PullRequest, tr!("Open"), theme.diff_add),
+        ("MERGED", _) => (Icon::CheckCircle, tr!("Merged"), theme.accent),
+        _ => (Icon::XCircle, tr!("Closed"), theme.danger),
     };
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing4())
-        .child(SymbolGlyph::new(symbol, m.font_headline(), state_color))
+        .child(IconGlyph::new(icon, m.font_headline(), state_color))
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .flex_1()
                 .min_w(px(0.0))
                 .gap(m.spacing1())
@@ -487,15 +485,13 @@ fn header(
                 ),
         )
         .child(
-            div()
+            h_flex()
                 .id("pr-refresh")
                 .role(Role::Button)
                 .accessibility_id("pr-refresh")
                 .aria_label(tr!("Refresh"))
                 .aria_disabled(busy)
-                .flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(m.control_small())
                 .rounded(m.radius_sm())
@@ -508,8 +504,8 @@ fn header(
                         }))
                 })
                 .when(busy, |button| button.opacity(0.4))
-                .child(SymbolGlyph::new(
-                    "arrow.clockwise",
+                .child(IconGlyph::new(
+                    Icon::Refresh,
                     m.font_footnote(),
                     theme.fg_muted,
                 )),
@@ -519,18 +515,13 @@ fn header(
 
 fn details(pr: &GitPullRequest, has_local_changes: bool, style: Style<'_>) -> AnyElement {
     let Style { theme, metrics: m } = style;
-    let mut details = div()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .gap(m.spacing3())
-        .child(detail_row(
-            *m,
-            theme,
-            &tr!("Base"),
-            pr.base_branch.clone(),
-            theme.fg,
-        ));
+    let mut details = v_flex().flex_none().gap(m.spacing3()).child(detail_row(
+        *m,
+        theme,
+        &tr!("Base"),
+        pr.base_branch.clone(),
+        theme.fg,
+    ));
     if let Some((label, color)) = merge_status(pr, theme) {
         details = details.child(detail_row(*m, theme, &tr!("Merge"), label.into(), color));
     }
@@ -632,7 +623,7 @@ fn render_pr(
         .child(controls::button(
             style,
             "pr-open",
-            controls::Button::secondary(&tr!("Open on GitHub")).icon("arrow.up.right.square"),
+            controls::Button::secondary(&tr!("Open on GitHub")).icon(Icon::External),
             cx.listener(move |model, _, _, cx| model.open_pull_request_url(project, cx)),
         ))
         .when(pr.state == "OPEN", |surface| {
@@ -645,7 +636,7 @@ fn render_pr(
                             style,
                             "pr-update-branch",
                             controls::Button::secondary(&tr!("Update from %@", &pr.base_branch))
-                                .icon("arrow.down.circle")
+                                .icon(Icon::CircleArrowDown)
                                 .enabled(!busy && !has_local_changes),
                             cx.listener(move |model, _, _, cx| {
                                 model.request_pull_request_action(
@@ -672,7 +663,7 @@ fn render_pr(
                     style,
                     "pr-merge",
                     controls::Button::primary(&merge_action_label(merge_method))
-                        .icon("arrow.triangle.merge")
+                        .icon(Icon::Merge)
                         .enabled(can_merge(pr) && !busy),
                     cx.listener(move |model, _, _, cx| {
                         model.request_pull_request_action(
@@ -691,7 +682,7 @@ fn render_pr(
                     style,
                     "pr-close",
                     controls::Button::danger(&tr!("Close PR"))
-                        .icon("xmark.circle")
+                        .icon(Icon::XCircle)
                         .enabled(!busy),
                     cx.listener(move |model, _, _, cx| {
                         model.request_pull_request_action(

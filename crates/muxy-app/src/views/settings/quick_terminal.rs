@@ -1,5 +1,5 @@
 use super::slider::{Commit, Slider};
-use super::{Category, PickerKind, SettingsEvent, SettingsView};
+use super::{Category, SettingsEvent, SettingsView, fields};
 use crate::model::preferences::Change;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -9,299 +9,243 @@ use muxy_app_core::settings::QuickTerminalSettings;
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
 use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
+use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
-use muxy_ui::l10n::tr_key;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
-fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> gpui::SharedString {
+pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> gpui::SharedString {
     settings
         .theme(dark)
         .map_or_else(|| tr!("Same as App"), |name| name.to_owned().into())
 }
 
-fn stored_rows(view: &SettingsView, reason: &str) -> Vec<AnyElement> {
+pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let settings = &view.snapshot.settings.quick_terminal;
+    let reason = view.snapshot.capabilities.reason(Feature::QuickTerminal);
     let mut rows = Vec::new();
-    for (id, label, value) in [
-        (
-            "quick-enabled",
-            tr_key!("Enable Quick Terminal"),
-            if settings.enabled {
-                tr!("On")
-            } else {
-                tr!("Off")
-            },
-        ),
-        (
-            "quick-pinned",
-            tr_key!("Pin Quick Terminal"),
-            if settings.pinned {
-                tr!("On")
-            } else {
-                tr!("Off")
-            },
-        ),
-        (
-            "quick-shortcut",
-            tr_key!("Open Quick Terminal"),
-            settings.shortcut.key_combo().map_or_else(
-                || tr!("No shortcut assigned"),
-                |combo| combo.display().into(),
-            ),
-        ),
-        (
-            "quick-size",
-            tr_key!("Terminal size"),
-            format!("{} × {}", settings.width, settings.height).into(),
-        ),
-        (
-            "quick-light-theme",
-            tr_key!("Light theme"),
-            theme_label(settings, false),
-        ),
-        (
-            "quick-dark-theme",
-            tr_key!("Dark theme"),
-            theme_label(settings, true),
-        ),
-        (
-            "quick-transparency",
-            tr_key!("Terminal transparency"),
-            tr!("%lld%%", settings.transparency),
-        ),
-        (
-            "quick-blur",
-            tr_key!("Background vibrancy"),
-            tr!("%lld%%", settings.blur),
-        ),
-    ] {
-        if !view.matches(Category::QuickTerminal, label) {
-            continue;
-        }
-        rows.push(view.row(id, label, view.stored(id, &value)));
-        if rows.len() == 1 {
-            rows.push(view.note(reason, false).into_any_element());
+    for field in fields::matching(view, Category::QuickTerminal) {
+        let id = field.setting.id;
+        if let Some(reason) = &reason {
+            let value = match id {
+                "quick-enabled" => {
+                    if settings.enabled {
+                        tr!("On")
+                    } else {
+                        tr!("Off")
+                    }
+                }
+                "quick-pinned" => {
+                    if settings.pinned {
+                        tr!("On")
+                    } else {
+                        tr!("Off")
+                    }
+                }
+                "quick-shortcut" => settings.shortcut.key_combo().map_or_else(
+                    || tr!("No shortcut assigned"),
+                    |combo| combo.display().into(),
+                ),
+                "quick-size" => format!("{} × {}", settings.width, settings.height).into(),
+                "quick-light-theme" => theme_label(settings, false),
+                "quick-dark-theme" => theme_label(settings, true),
+                "quick-transparency" => tr!("%lld%%", settings.transparency),
+                "quick-blur" => tr!("%lld%%", settings.blur),
+                _ => continue,
+            };
+            let label = muxy_ui::l10n::translate(field.setting.label);
+            let button = controls::button(
+                view.style(),
+                id,
+                controls::Button::secondary(&value)
+                    .named(&tr!("%@: %@", &label, &value))
+                    .enabled(false),
+                |_, _, _| {},
+            );
+            rows.push(field.control_row(
+                view,
+                &label,
+                None,
+                button.into_any_element(),
+                view.compact,
+            ));
+            if rows.len() == 1 {
+                rows.push(view.note(reason, false).into_any_element());
+            }
+        } else {
+            rows.push(field.row(view, cx));
+            if id == "quick-enabled" && !settings.enabled {
+                rows.push(view.note(&tr!("The Quick Terminal shortcut listener and shell are off. Your shortcut, size, and appearance settings are preserved."), false).into_any_element());
+            }
         }
     }
     rows
 }
 
-#[allow(clippy::too_many_lines, reason = "Declarative settings layout")]
-pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
-    if let Some(reason) = view.snapshot.capabilities.reason(Feature::QuickTerminal) {
-        return stored_rows(view, &reason);
-    }
+pub(super) fn toggle(
+    view: &SettingsView,
+    id: &'static str,
+    label: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let mut next = view.snapshot.settings.quick_terminal.clone();
+    let value = if id == "quick-enabled" {
+        &mut next.enabled
+    } else {
+        &mut next.pinned
+    };
+    let current = *value;
+    *value = !current;
+    view.toggle(id, label, current, Change::QuickTerminal(next), cx)
+}
+
+pub(super) fn shortcut(
+    view: &SettingsView,
+    _: &'static str,
+    _: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
     let settings = &view.snapshot.settings.quick_terminal;
-    let mut rows = Vec::new();
-    if view.matches(Category::QuickTerminal, tr_key!("Enable Quick Terminal")) {
-        let mut next = settings.clone();
-        next.enabled = !next.enabled;
-        rows.push(view.row(
-            "quick-enabled",
-            tr_key!("Enable Quick Terminal"),
-            view.toggle(
-                "quick-enabled",
-                settings.enabled,
-                Change::QuickTerminal(next),
-                cx,
-            ),
-        ));
-        if !settings.enabled {
-            rows.push(view.note(&tr!("The Quick Terminal shortcut listener and shell are off. Your shortcut, size, and appearance settings are preserved."), false).into_any_element());
-        }
-    }
-    if view.matches(Category::QuickTerminal, tr_key!("Pin Quick Terminal")) {
-        let mut next = settings.clone();
-        next.pinned = !next.pinned;
-        rows.push(view.row(
-            "quick-pinned",
-            tr_key!("Pin Quick Terminal"),
-            view.toggle(
-                "quick-pinned",
-                settings.pinned,
-                Change::QuickTerminal(next),
-                cx,
-            ),
-        ));
-    }
-    if view.matches(Category::QuickTerminal, tr_key!("Open Quick Terminal")) {
-        let mut buttons = div()
-            .flex()
-            .flex_wrap()
-            .gap(view.layout_metrics.scaled(8.0));
-        let mut unassigned = settings.clone();
-        unassigned.shortcut = QuickTerminalShortcut::Unassigned;
-        buttons = buttons.child(
-            controls::button(
-                view.style(),
-                "quick-unassigned",
-                controls::Button::secondary(&tr!("No Shortcut")),
-                cx.listener(move |_: &mut SettingsView, _, _, cx| {
-                    cx.emit(SettingsEvent::Change(Change::QuickTerminal(
-                        unassigned.clone(),
-                    )));
-                }),
-            )
-            .when(
-                settings.shortcut == QuickTerminalShortcut::Unassigned,
-                |button| button.border_color(view.theme.accent),
-            )
-            .debug_selector(|| "settings-quick-unassigned".to_owned()),
-        );
-        buttons = buttons.child(
-            controls::button(
-                view.style(),
-                "quick-record",
-                controls::Button::secondary(&if view.quick_recording.is_some() {
-                    tr!("Cancel Recording")
-                } else {
-                    tr!("Record Shortcut…")
-                }),
-                cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)),
-            )
-            .debug_selector(|| "settings-quick-record".to_owned()),
-        );
-        let status = if !settings.enabled {
-            tr!("Disabled")
-        } else if settings.shortcut == QuickTerminalShortcut::Unassigned {
-            tr!("No shortcut assigned")
-        } else {
-            view.snapshot.quick_shortcut_status.clone().into()
-        };
-        let label = settings
-            .shortcut
-            .key_combo()
-            .map(muxy_core::quick_terminal::keys::KeyCombo::display);
-        rows.push(
-            view.row(
-                "quick-shortcut",
-                tr_key!("Open Quick Terminal"),
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(view.layout_metrics.scaled(8.0))
-                    .child(buttons)
-                    .children(label.map(|label| {
-                        div().child(muxy_ui::accessibility::label(
-                            "settings-quick-shortcut",
-                            label,
-                        ))
-                    }))
-                    .child(muxy_ui::accessibility::announced(
-                        view.note(&status, false)
-                            .id("settings-quick-shortcut-status"),
-                        status.clone(),
-                        false,
-                    ))
-                    .into_any_element(),
-            ),
-        );
-    }
-    if view.matches(Category::QuickTerminal, tr_key!("Terminal size")) {
-        let mut next = settings.clone();
-        next.width = DEFAULT_WIDTH;
-        next.height = DEFAULT_HEIGHT;
-        let sizes = [
-            ("quick-width", tr!("Width"), settings.width, &WIDTH),
-            ("quick-height", tr!("Height"), settings.height, &HEIGHT),
-        ];
-        rows.push(
-            view.row(
-                "quick-size",
-                tr_key!("Terminal size"),
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(view.layout_metrics.scaled(8.0))
-                    .children(sizes.into_iter().map(|(id, label, value, range)| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(view.layout_metrics.scaled(8.0))
-                            .child(div().w(view.layout_metrics.scaled(60.0)).child(label))
-                            .child(view.slider(
-                                Slider::new(
-                                    id,
-                                    (f32::from(*range.start()), f32::from(*range.end())),
-                                    10.0,
-                                    "",
-                                    Commit::Quick,
-                                ),
-                                f32::from(value),
-                                cx,
-                            ))
-                    }))
-                    .child(
-                        div().flex().child(controls::button(
-                            view.style(),
-                            "quick-size-reset",
-                            controls::Button::secondary(&tr!("Reset"))
-                                .named(&tr!("Reset %@", &tr!("Terminal size"))),
-                            cx.listener(move |_: &mut SettingsView, _, _, cx| {
-                                cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
-                            }),
-                        )),
-                    )
-                    .into_any_element(),
-            ),
-        );
-    }
-    for (dark, label) in [
-        (false, tr_key!("Light theme")),
-        (true, tr_key!("Dark theme")),
-    ] {
-        if view.matches(Category::QuickTerminal, label) {
-            let kind = PickerKind::QuickTheme(dark);
-            rows.push(view.row(
-                kind.id(),
+    let mut buttons = div()
+        .flex()
+        .flex_wrap()
+        .gap(view.layout_metrics.scaled(8.0));
+    let mut unassigned = settings.clone();
+    unassigned.shortcut = QuickTerminalShortcut::Unassigned;
+    buttons = buttons.child(
+        controls::button(
+            view.style(),
+            "quick-unassigned",
+            controls::Button::secondary(&tr!("No Shortcut")),
+            cx.listener(move |_: &mut SettingsView, _, _, cx| {
+                cx.emit(SettingsEvent::Change(Change::QuickTerminal(
+                    unassigned.clone(),
+                )));
+            }),
+        )
+        .when(
+            settings.shortcut == QuickTerminalShortcut::Unassigned,
+            |button| button.border_color(view.theme.accent),
+        )
+        .debug_selector(|| "settings-quick-unassigned".to_owned()),
+    );
+    buttons = buttons.child(
+        controls::button(
+            view.style(),
+            "quick-record",
+            controls::Button::secondary(&if view.quick_recording.is_some() {
+                tr!("Cancel Recording")
+            } else {
+                tr!("Record Shortcut…")
+            }),
+            cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)),
+        )
+        .debug_selector(|| "settings-quick-record".to_owned()),
+    );
+    let status = if !settings.enabled {
+        tr!("Disabled")
+    } else if settings.shortcut == QuickTerminalShortcut::Unassigned {
+        tr!("No shortcut assigned")
+    } else {
+        view.snapshot.quick_shortcut_status.clone().into()
+    };
+    let label = settings
+        .shortcut
+        .key_combo()
+        .map(muxy_core::quick_terminal::keys::KeyCombo::display);
+    v_flex()
+        .gap(view.layout_metrics.scaled(8.0))
+        .child(buttons)
+        .children(label.map(|label| {
+            div().child(muxy_ui::accessibility::label(
+                "settings-quick-shortcut",
                 label,
-                view.picker(kind, &theme_label(settings, dark), cx),
-            ));
-        }
-    }
-    for (id, label, value, max) in [
-        (
-            "quick-transparency",
-            tr_key!("Terminal transparency"),
-            settings.transparency,
-            55.0,
-        ),
-        (
-            "quick-blur",
-            tr_key!("Background vibrancy"),
-            settings.blur,
-            100.0,
-        ),
-    ] {
-        if view.matches(Category::QuickTerminal, label) {
-            let slider = view.slider(
-                Slider::new(id, (0.0, max), 1.0, "%", Commit::Quick),
-                f32::from(value),
-                cx,
-            );
-            let mut control = div()
-                .flex()
-                .items_center()
+            ))
+        }))
+        .child(muxy_ui::accessibility::announced(
+            view.note(&status, false)
+                .id("settings-quick-shortcut-status"),
+            status.clone(),
+            false,
+        ))
+        .into_any_element()
+}
+
+pub(super) fn size(
+    view: &SettingsView,
+    _: &'static str,
+    label: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let settings = &view.snapshot.settings.quick_terminal;
+    let mut next = settings.clone();
+    next.width = DEFAULT_WIDTH;
+    next.height = DEFAULT_HEIGHT;
+    let sizes = [
+        ("quick-width", tr!("Width"), settings.width, &WIDTH),
+        ("quick-height", tr!("Height"), settings.height, &HEIGHT),
+    ];
+    v_flex()
+        .gap(view.layout_metrics.scaled(8.0))
+        .children(sizes.into_iter().map(|(id, label, value, range)| {
+            h_flex()
                 .gap(view.layout_metrics.scaled(8.0))
-                .child(slider);
-            if id == "quick-blur" {
-                let mut next = settings.clone();
-                next.transparency = 18;
-                next.blur = 70;
-                control = control.child(controls::button(
-                    view.style(),
-                    "quick-appearance-reset",
-                    controls::Button::secondary(&tr!("Reset"))
-                        .named(&tr!("Reset %@", &tr!("Appearance"))),
-                    cx.listener(move |_: &mut SettingsView, _, _, cx| {
-                        cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
-                    }),
-                ));
-            }
-            rows.push(view.row(id, label, control.into_any_element()));
-        }
-    }
-    rows
+                .child(
+                    div()
+                        .w(view.layout_metrics.scaled(60.0))
+                        .child(label.clone()),
+                )
+                .child(view.slider(
+                    Slider::new(
+                        id,
+                        (f32::from(*range.start()), f32::from(*range.end())),
+                        10.0,
+                        "",
+                        Commit::Quick,
+                    ),
+                    &label,
+                    f32::from(value),
+                    cx,
+                ))
+        }))
+        .child(div().flex().child(controls::button(
+            view.style(),
+            "quick-size-reset",
+            controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", label)),
+            cx.listener(move |_: &mut SettingsView, _, _, cx| {
+                cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
+            }),
+        )))
+        .into_any_element()
+}
+
+pub(super) fn blur(
+    view: &SettingsView,
+    id: &'static str,
+    label: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let mut next = view.snapshot.settings.quick_terminal.clone();
+    let slider = view.slider(
+        Slider::new(id, (0.0, 100.0), 1.0, "%", Commit::Quick),
+        label,
+        f32::from(next.blur),
+        cx,
+    );
+    next.transparency = 18;
+    next.blur = 70;
+    h_flex()
+        .gap(view.layout_metrics.scaled(8.0))
+        .child(slider)
+        .child(controls::button(
+            view.style(),
+            "quick-appearance-reset",
+            controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", &tr!("Appearance"))),
+            cx.listener(move |_, _, _, cx| {
+                cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
+            }),
+        ))
+        .into_any_element()
 }
 
 impl SettingsView {
@@ -321,14 +265,16 @@ impl SettingsView {
             cx.notify();
             return;
         }
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         match muxy_ui::quick_terminal::start_shortcut_recording() {
             Ok((recorder, receiver)) => {
                 self.recording = None;
                 cx.emit(SettingsEvent::QuickRecording(true));
-                let task = cx.spawn(async move |view, cx| {
-                    if let Ok(event) = receiver.recv().await {
-                        let _ = view.update(cx, |view, cx| {
+                let task = then(
+                    cx,
+                    async move { receiver.recv().await },
+                    move |view, result, cx| {
+                        if let Ok(event) = result {
                             use muxy_ui::quick_terminal::ShortcutRecordingEvent;
                             view.cancel_quick_recording(cx);
                             match event {
@@ -348,9 +294,9 @@ impl SettingsView {
                             }
                             view.results.dirty = true;
                             cx.notify();
-                        });
-                    }
-                });
+                        }
+                    },
+                );
                 self.quick_recording = Some((recorder, task));
             }
             Err(error) => {

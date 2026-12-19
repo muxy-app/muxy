@@ -30,11 +30,7 @@ pub fn resolve_target(
             .or_else(|| state.current_project().map(|project| project.id))
             .ok_or_else(|| "no project is open".into());
     };
-    let Some(family) = root.or_else(|| {
-        state
-            .current_project()
-            .map(|current| current.parent_id.unwrap_or(current.id))
-    }) else {
+    let Some(family) = root.or_else(|| state.current_project().map(Project::root_id)) else {
         return Err("no project is open".into());
     };
     let in_family =

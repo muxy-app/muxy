@@ -5,11 +5,11 @@ fn simulated_windows_report_unavailable_native_handles(cx: &mut gpui::TestAppCon
     cx.add_window(|window, _| {
         assert!(matches!(
             HasWindowHandle::window_handle(window),
-            Err(HandleError::Unavailable)
+            Err(HandleError::NotSupported)
         ));
         assert!(matches!(
             HasDisplayHandle::display_handle(window),
-            Err(HandleError::Unavailable)
+            Err(HandleError::NotSupported)
         ));
         gpui::Empty
     });

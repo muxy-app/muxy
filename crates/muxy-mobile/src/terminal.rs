@@ -68,8 +68,8 @@ impl Terminal {
 
     #[doc = " Sends text as one paste, marked as such when the program asks for it."]
     pub fn paste(&self, text: String) -> Result<(), MobileError> {
-        let bracketed = self.view.lock().terminal.grid.modes.bracketed_paste;
-        self.send_input(keys::paste(&text, bracketed))
+        let modes = self.view.lock().terminal.grid.modes;
+        self.send_input(muxy_client::input::paste(&text, modes))
     }
 
     #[doc = " Sends a file of up to 100 MiB, such as a pasted image, for this"]

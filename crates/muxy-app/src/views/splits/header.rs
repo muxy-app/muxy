@@ -5,7 +5,7 @@ use gpui::{
 };
 use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -69,12 +69,10 @@ pub(super) fn header(
         + edges.trailing
         + m.control_small() * f32::from(count)
         + m.spacing2() * f32::from(count.saturating_sub(1));
-    div()
+    h_flex()
         .id(SharedString::from(format!("pane-header-{id}")))
         .debug_selector(move || format!("pane-header-{id}"))
-        .flex()
         .flex_none()
-        .items_center()
         .gap(m.spacing3())
         .relative()
         .min_w(px(0.0))
@@ -185,13 +183,11 @@ fn handle(
     let hover = foreground.opacity(0.08);
     let title = title(pane, model, cx);
     let directory = directory(pane, &title, model, cx);
-    div()
+    h_flex()
         .id(group.clone())
         .debug_selector(move || format!("pane-handle-{id}"))
         .group(group.clone())
-        .flex()
-        .flex_shrink()
-        .items_center()
+        .flex_shrink(1.)
         .gap(m.spacing3())
         .min_w(px(0.0))
         .overflow_hidden()
@@ -211,11 +207,9 @@ fn handle(
                 )
         })
         .child(
-            div()
+            h_flex()
                 .relative()
-                .flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(size)
                 .child(
@@ -328,7 +322,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if !tab.floating() && matches!(pane.content, PaneContent::Terminal { .. }) {
         actions.push(Action {
             name: "float",
-            icon: Icon::Overlap,
+            icon: Icon::Copy,
             label: tr!("Float Pane"),
             shortcut: Some(ShortcutId::FloatPane),
             perform: Perform::Pane(|model, pane, cx| {
@@ -341,8 +335,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
             model.float_scope(window.id) == Some(muxy_app_core::FloatScope::AllProjects);
         let project = model
             .tab_project(tab.id)
-            .map(|project| project.name.as_str())
-            .unwrap_or_default();
+            .map_or_default(|project| project.name.as_str());
         actions.push(Action {
             name: "float-scope",
             icon: if everywhere {
@@ -364,7 +357,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
         });
         actions.push(Action {
             name: "minimize",
-            icon: Icon::Minimize,
+            icon: Icon::Minus,
             label: tr!("Minimize"),
             shortcut: None,
             perform: Perform::Pane(AppModel::minimize_pane_float),
@@ -373,7 +366,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if tab.detached() {
         actions.push(Action {
             name: "return",
-            icon: Icon::AppWindow,
+            icon: Icon::Window,
             label: if tab.floating() {
                 tr!("Dock as Tab")
             } else {
@@ -390,7 +383,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if tab.zoomed == Some(pane.id) {
         actions.push(Action {
             name: "restore",
-            icon: Icon::Restore,
+            icon: Icon::Minimize,
             label: tr!("Restore Pane"),
             shortcut: Some(ShortcutId::ToggleZoomPane),
             perform: Perform::Active(AppModel::toggle_zoom_pane),
@@ -432,14 +425,12 @@ fn button(
     let perform = action.perform;
     let hover = foreground.opacity(0.12);
     super::super::titlebar::with_tooltip(
-        div()
+        h_flex()
             .id(SharedString::from(format!("pane-{name}-{id}")))
             .debug_selector(move || format!("pane-{name}-{id}"))
             .role(Role::Button)
             .aria_label(action.label)
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(m.control_small())
             .rounded(m.radius_sm())

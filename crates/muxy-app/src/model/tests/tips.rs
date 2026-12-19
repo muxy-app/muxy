@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
+use gpui::{TestAppContext, VisualTestContext, px};
 use muxy_app_core::settings::SidebarCollapsedStyle;
 
 use super::*;
@@ -11,8 +11,7 @@ use crate::model::tips::{FIRST_TIP_DELAY, TIP_DURATION, TIP_INTERVAL};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     (view, cx)
@@ -20,12 +19,6 @@ fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
 
 fn advance(cx: &mut VisualTestContext, by: Duration) {
     cx.executor().advance_clock(by);
-    cx.run_until_parked();
-}
-
-fn press(cx: &mut VisualTestContext, selector: &'static str) {
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(bounds.center(), Modifiers::none());
     cx.run_until_parked();
 }
 
@@ -52,7 +45,7 @@ fn got_it_hides_the_tip_and_another_comes_later(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
     let first = view.read_with(cx, |model, _| model.tips.current());
-    press(cx, "tip-got-it");
+    click(cx, "tip-got-it");
     advance(cx, TOAST_TRANSITION);
     assert!(!tip_on_screen(&view, cx));
     assert!(view.read_with(cx, |model, _| model.appearance.tips_visible));
@@ -65,7 +58,7 @@ fn got_it_hides_the_tip_and_another_comes_later(cx: &mut TestAppContext) {
 fn dont_show_tips_stops_them_and_says_where_to_turn_them_back_on(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
-    press(cx, "tip-turn-off");
+    click(cx, "tip-turn-off");
     view.read_with(cx, |model, _| {
         assert!(!model.appearance.tips_visible);
         assert_eq!(model.notice.as_deref(), Some("Tips turned off"));
@@ -97,9 +90,9 @@ fn the_tip_buttons_leave_the_keyboard_where_it_was(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
         advance(cx, FIRST_TIP_DELAY);
         let held = view.read_with(cx, |model, _| model.overlay_focus.clone());
-        cx.update(|window, _| held.focus(window));
+        cx.update(|window, cx| held.focus(window, cx));
         cx.run_until_parked();
-        press(cx, button);
+        click(cx, button);
         cx.update(|window, _| assert!(held.is_focused(window), "{button}"));
     }
 }
@@ -154,15 +147,10 @@ fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppC
 #[gpui::test]
 fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &mut TestAppContext) {
     for footer in [true, false] {
-        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (view, cx) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.sidebar_expanded = true;
-            model.appearance.sidebar_footer_visible = footer;
-            model
-        });
-        cx.simulate_resize(size(px(1200.0), px(800.0)));
-        cx.run_until_parked();
+        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        boot.settings.appearance.sidebar_expanded = true;
+        boot.settings.appearance.sidebar_footer_visible = footer;
+        let (view, cx) = launch(boot, cx);
         assert_eq!(cx.debug_bounds("sidebar-extensions").is_some(), footer);
         assert_eq!(cx.debug_bounds("settings-button").is_some(), footer);
         assert!(!view.read_with(cx, |model, _| model.settings_button_in_top_bar()));
@@ -179,16 +167,11 @@ fn hidden_top_bar_buttons_leave_the_sidebar_toggle_and_a_narrower_title_bar(
 ) {
     let mut widths = Vec::new();
     for shown in [true, false] {
-        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (_view, cx) = cx.add_window_view(|window, cx| {
-            let mut model = AppModel::new(boot, window, cx);
-            model.appearance.sidebar_expanded = false;
-            model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Hidden;
-            model.appearance.top_bar_buttons_visible = shown;
-            model
-        });
-        cx.simulate_resize(size(px(1200.0), px(800.0)));
-        cx.run_until_parked();
+        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        boot.settings.appearance.sidebar_expanded = false;
+        boot.settings.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Hidden;
+        boot.settings.appearance.top_bar_buttons_visible = shown;
+        let (_view, cx) = launch(boot, cx);
         for button in [
             "nav-back",
             "nav-forward",
@@ -233,4 +216,26 @@ fn assert_settings_button(cx: &mut VisualTestContext, in_footer: bool, case: imp
         .debug_bounds("titlebar-actions")
         .expect("titlebar actions");
     assert_eq!(actions.contains(&button.center()), !in_footer, "{case:?}");
+}
+
+#[gpui::test]
+fn clicking_a_notice_keeps_a_newer_one_that_has_not_been_drawn(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| model.show_notice("Copied".into(), cx));
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.show_notice("Saved".into(), cx);
+        model.dismiss_notice(cx);
+    });
+    advance(cx, TOAST_TRANSITION);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.notice.as_deref(), Some("Saved"));
+        assert_eq!(
+            model
+                .notice_toast
+                .as_ref()
+                .map(|toast| toast.message.as_str()),
+            Some("Saved")
+        );
+    });
 }

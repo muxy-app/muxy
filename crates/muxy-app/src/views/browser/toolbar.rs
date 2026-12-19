@@ -9,7 +9,7 @@ use gpui::{
 };
 use muxy_ui::accessibility;
 use muxy_ui::browser::NativeBrowser;
-use muxy_ui::components::{IconButton, IconGlyph, Tooltip};
+use muxy_ui::components::{IconButton, IconGlyph, Tooltip, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::shortcuts::key_for;
 use muxy_ui::tr;
@@ -49,19 +49,15 @@ pub(super) fn render(
     )]
     let progress = progress as f32;
     let address = address(view, editing, cx);
-    div()
-        .flex()
-        .flex_col()
+    v_flex()
         .flex_none()
         .child(
-            div()
+            h_flex()
                 .id("browser-toolbar")
                 .role(Role::Group)
                 .accessibility_id("browser-toolbar")
                 .aria_label(tr!("Browser"))
                 .debug_selector(|| "browser-toolbar".into())
-                .flex()
-                .items_center()
                 .gap(metrics.spacing2())
                 .h(metrics.header_height())
                 .px(metrics.spacing3())
@@ -92,7 +88,7 @@ pub(super) fn render(
                     button("browser-stop", Icon::X, tr!("Stop"), true)
                         .on_click(cx.listener(|view, _, _, cx| view.stop(cx)))
                 } else {
-                    button("browser-reload", Icon::RotateCw, tr!("Reload"), true)
+                    button("browser-reload", Icon::Refresh, tr!("Reload"), true)
                         .shortcut(key_for(&BrowserReload, cx))
                         .on_click(cx.listener(|view, _, _, cx| view.reload(cx)))
                 })
@@ -126,7 +122,7 @@ fn element_picker_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> A
     } else {
         view.theme.fg_dim
     };
-    let glyph = IconGlyph::new(Icon::Overlap, view.metrics.icon_md(), color);
+    let glyph = IconGlyph::new(Icon::Copy, view.metrics.icon_md(), color);
     let tooltip = if view.selecting_element {
         tr!("Click an element to copy its HTML and text. Press Escape to cancel")
     } else {
@@ -150,11 +146,7 @@ fn element_picker_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> A
 }
 
 fn external_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> AnyElement {
-    let glyph = IconGlyph::new(
-        Icon::ExternalLink,
-        view.metrics.icon_md(),
-        view.theme.fg_muted,
-    );
+    let glyph = IconGlyph::new(Icon::External, view.metrics.icon_md(), view.theme.fg_muted);
     toolbar_button(
         view,
         "browser-external",
@@ -170,9 +162,7 @@ fn external_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> AnyElem
 
 fn profile_button(view: &BrowserView, cx: &mut Context<BrowserView>) -> AnyElement {
     let (theme, metrics) = (&view.theme, view.metrics);
-    let content = div()
-        .flex()
-        .items_center()
+    let content = h_flex()
         .gap(metrics.spacing2())
         .max_w(metrics.scaled(140.0))
         .child(IconGlyph::new(
@@ -208,14 +198,12 @@ fn address(
 ) -> gpui::Stateful<gpui::Div> {
     let theme = &view.theme;
     let metrics = view.metrics;
-    div()
+    h_flex()
         .id("browser-address")
         .debug_selector(|| "browser-address".into())
         .relative()
-        .flex()
         .flex_1()
         .min_w(px(0.0))
-        .items_center()
         .gap(metrics.spacing3())
         .h(metrics.control_medium())
         .px(metrics.spacing4())
@@ -269,16 +257,14 @@ fn toolbar_button(
     let action = Rc::new(action);
     let press = action.clone();
     let owner = cx.weak_entity();
-    let button = div()
+    let button = h_flex()
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(tooltip)
         .aria_selected(selected)
         .aria_disabled(!enabled)
-        .flex()
         .flex_none()
-        .items_center()
         .h(metrics.control_medium())
         .px(metrics.spacing3())
         .rounded(metrics.radius_sm())
@@ -344,14 +330,12 @@ pub(super) fn suggestions(view: &BrowserView, cx: &mut Context<BrowserView>) -> 
             let url = suggestion.url.clone();
             let pressed_url = url.clone();
             let owner = cx.weak_entity();
-            div()
+            v_flex()
                 .id(("browser-suggestion", index))
                 .role(Role::Button)
                 .aria_label(suggestion.title.clone().unwrap_or_else(|| url.clone()))
                 .aria_description(url.clone())
                 .aria_selected(selected)
-                .flex()
-                .flex_col()
                 .flex_none()
                 .px(metrics.spacing4())
                 .py(metrics.spacing2())
@@ -386,14 +370,12 @@ pub(super) fn suggestions(view: &BrowserView, cx: &mut Context<BrowserView>) -> 
                         .child(suggestion.url.clone()),
                 )
         });
-    let menu = div()
+    let menu = v_flex()
         .id("browser-suggestions")
         .role(Role::Group)
         .aria_label(tr!("Suggestions"))
         .debug_selector(|| "browser-suggestions".into())
         .occlude()
-        .flex()
-        .flex_col()
         .overflow_y_scroll()
         .track_scroll(&view.suggestions.scroll)
         .p(metrics.spacing2())
@@ -455,15 +437,13 @@ pub(super) fn find_bar(view: &BrowserView, cx: &mut Context<BrowserView>) -> Opt
     };
     let missing = find.found == Some(false);
     Some(
-        div()
+        h_flex()
             .id("browser-find")
             .role(Role::Group)
             .accessibility_id("browser-find")
             .aria_label(tr!("Find on page"))
             .debug_selector(|| "browser-find".into())
-            .flex()
             .flex_none()
-            .items_center()
             .gap(metrics.spacing2())
             .p(metrics.spacing2())
             .bg(theme.surface)

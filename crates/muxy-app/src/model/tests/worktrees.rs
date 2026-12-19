@@ -55,7 +55,7 @@ pub(super) fn connected(
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, &mut VisualTestContext, Sent) {
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let mut sent = Sent(requests, Vec::new());
     view.update(cx, |model, _| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -222,13 +222,13 @@ fn failed_and_obsolete_worktree_lists_never_prune(cx: &mut TestAppContext) {
             Err(muxy_client::ClientError::Disconnected),
             cx,
         );
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
         model.sync_worktrees(root, cx);
         assert_eq!(sent.syncs(), 1);
         let previous = model.generation(ServerId::local());
         model.servers.local.generation += 1;
         model.worktrees_synced(root, previous, Ok(Vec::new()), cx);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
     });
 }
 
@@ -253,7 +253,7 @@ fn worktree_sync_preserves_tabs_opened_while_it_was_running(cx: &mut TestAppCont
         model.state.open_terminal_tab(with_tab).expect("tab");
         model.state.select_project(root).expect("parent");
         model.worktrees_synced(root, model.generation(ServerId::local()), Ok(entries), cx);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
     });
 }
 
@@ -700,9 +700,7 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
 
     let (state, root, _, _directory) = pruning_fixture();
     let (boot, requests) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     let mut sent = Sent(requests, Vec::new());
     view.update(cx, |model, _| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -714,8 +712,7 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
         })
     };
     let row_top = |id: ProjectId, cx: &mut VisualTestContext| {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        redraw(cx);
         cx.debug_bounds(format!("picker-row-{id}").leak())
             .map(|bounds| bounds.top())
     };
@@ -801,7 +798,6 @@ fn worktree_switcher_lists_this_projects_worktrees_by_recent_use_and_removes_thr
 
 fn open_worktree_switcher(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Entity<Picker> {
     view.update_in(cx, |model, window, cx| {
-        crate::views::workspace::bind_keys(&model.settings.keymap, cx);
         model.toggle_worktree_switcher(window, cx);
         let Some(Overlay::Worktrees(switcher)) = &model.overlay else {
             panic!("worktree switcher did not open");
@@ -912,28 +908,16 @@ fn worktree_switcher_refreshes_catalog_without_losing_query_or_selection(cx: &mu
 }
 
 #[gpui::test]
-fn tab_moves_through_the_visible_git_form_fields_and_stays_in_the_branch_chooser(
-    cx: &mut TestAppContext,
-) {
+fn tab_reaches_the_branch_chooser_and_stays_inside_it(cx: &mut TestAppContext) {
     let (mut state, root, _, _directory) = pruning_fixture();
     state.select_project(root).expect("project");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let focused = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         cx.update(|window, cx| match &view.read(cx).overlay {
             Some(Overlay::GitForm(form)) => form.focused_input(window, cx),
             _ => panic!("the form is open"),
         })
-    };
-    let set_modes = |view: &Entity<AppModel>, cx: &mut VisualTestContext, existing, location| {
-        view.update(cx, |model, cx| {
-            if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                form.set_modes(existing, location);
-            }
-            cx.notify();
-        });
-        cx.run_until_parked();
     };
     let press = |view: &Entity<AppModel>, cx: &mut VisualTestContext, key, expected| {
         cx.simulate_keystrokes(key);
@@ -943,25 +927,7 @@ fn tab_moves_through_the_visible_git_form_fields_and_stays_in_the_branch_chooser
     cx.simulate_keystrokes(NEW_WORKTREE);
     cx.run_until_parked();
     assert_eq!(focused(&view, cx), Some("name"));
-    press(&view, cx, "tab", "branch");
-    press(&view, cx, "tab", "name");
-    press(&view, cx, "shift-tab", "branch");
-
-    set_modes(&view, cx, false, "template");
-    press(&view, cx, "tab", "template");
-    press(&view, cx, "tab", "name");
-    press(&view, cx, "shift-tab", "template");
-
-    set_modes(&view, cx, true, "folder");
-    cx.update(|window, cx| {
-        view.read(cx).focus_git_form(window, cx);
-    });
-    cx.run_until_parked();
-    press(&view, cx, "tab", "directory");
-    press(&view, cx, "tab", "name");
-
-    set_modes(&view, cx, false, "default");
-    view.update(cx, |model, cx| model.choose_worktree_branch(true, cx));
+    cx.simulate_keystrokes("tab tab tab tab enter");
     cx.run_until_parked();
     assert_eq!(focused(&view, cx), Some("chooser"));
     press(&view, cx, "tab", "chooser");
@@ -973,8 +939,7 @@ fn a_new_branch_form_ignores_the_location_it_does_not_show(cx: &mut TestAppConte
     let (mut state, root, _, _directory) = pruning_fixture();
     state.select_project(root).expect("project");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.open_git_form(root, false, cx);
         if let Some(Overlay::GitForm(form)) = &mut model.overlay {
@@ -982,30 +947,14 @@ fn a_new_branch_form_ignores_the_location_it_does_not_show(cx: &mut TestAppConte
         }
     });
     cx.run_until_parked();
-    cx.update(|window, cx| view.read(cx).focus_git_form(window, cx));
+    cx.update(|window, cx| view.update(cx, |model, cx| model.focus_git_form(window, cx)));
     cx.run_until_parked();
-    cx.simulate_keystrokes("tab");
+    cx.simulate_keystrokes("tab tab");
     let focused = cx.update(|window, cx| match &view.read(cx).overlay {
         Some(Overlay::GitForm(form)) => form.focused_input(window, cx),
         _ => panic!("the form is open"),
     });
     assert_eq!(focused, Some("branch"));
-}
-
-#[gpui::test]
-fn with_no_field_focused_tab_takes_the_first_field_and_shift_tab_the_last(cx: &mut TestAppContext) {
-    let cx = cx.add_empty_window();
-    cx.update(|window, cx| {
-        let fields = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
-        muxy_ui::form::advance_focus(&fields, false, window);
-        assert!(fields[0].is_focused(window));
-        window.blur();
-        muxy_ui::form::advance_focus(&fields, true, window);
-        assert!(fields[2].is_focused(window));
-        muxy_ui::form::advance_focus(&fields, false, window);
-        assert!(fields[0].is_focused(window));
-        muxy_ui::form::advance_focus(&[], false, window);
-    });
 }
 
 #[gpui::test]
@@ -1015,8 +964,7 @@ fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_wor
     let (mut state, root, [worktree, ..], _directory) = pruning_fixture();
     state.select_project(worktree).expect("worktree");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let form = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.read_with(cx, |model, _| match &model.overlay {
             Some(Overlay::GitForm(form)) => Some(form.target()),
@@ -1034,11 +982,7 @@ fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_wor
 
     cx.simulate_keystrokes(SWITCH_WORKTREE);
     cx.run_until_parked();
-    let create = cx
-        .debug_bounds("picker-footer-new-worktree")
-        .expect("create");
-    cx.simulate_click(create.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "picker-footer-new-worktree");
     assert_eq!(form(&view, cx), Some((root, true)));
     cx.simulate_keystrokes("escape");
     assert_eq!(form(&view, cx), None, "the picker also focuses the form");
@@ -1070,8 +1014,7 @@ fn new_worktree_form_stays_closed_when_the_parent_is_no_longer_a_repository(
     let (mut state, root, [worktree, ..], _directory) = pruning_fixture();
     state.select_project(worktree).expect("worktree");
     let (boot, _) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
         model.git.projects.entry(root).or_default().loaded = true;
         assert_eq!(model.new_worktree_target(), None, "the command is disabled");
@@ -1084,11 +1027,7 @@ fn new_worktree_form_stays_closed_when_the_parent_is_no_longer_a_repository(
     });
     open_worktree_switcher(&view, cx);
     cx.run_until_parked();
-    let create = cx
-        .debug_bounds("picker-footer-new-worktree")
-        .expect("create");
-    cx.simulate_click(create.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "picker-footer-new-worktree");
     assert!(view.read_with(cx, |model, _| matches!(
         model.overlay,
         Some(Overlay::Worktrees(_))

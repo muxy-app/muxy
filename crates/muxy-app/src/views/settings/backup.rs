@@ -1,9 +1,9 @@
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use muxy_ui::controls;
-use muxy_ui::l10n::tr_key;
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
-use super::{Category, SettingsEvent, SettingsView, tab::SettingsTab};
+use super::{Category, SettingsEvent, SettingsView, fields, tab::SettingsTab};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
@@ -17,65 +17,9 @@ pub(crate) enum Action {
 
 pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let mut rows = Vec::new();
-    for (id, row, actions) in [
-        (
-            "backup-export",
-            tr_key!("Export backup"),
-            vec![(tr!("Export…"), Action::Export)],
-        ),
-        (
-            "backup-restore",
-            tr_key!("Restore backup"),
-            vec![(tr!("Choose file…"), Action::Choose)],
-        ),
-        (
-            "backup-legacy",
-            tr_key!("Import from Muxy 1.x"),
-            vec![
-                (tr!("Import installed 1.x"), Action::Legacy),
-                (
-                    tr!("Import projects and workspaces"),
-                    Action::LegacyProjects,
-                ),
-                (tr!("Choose file…"), Action::Choose),
-            ],
-        ),
-    ] {
-        if !view.matches(Category::Backup, row) {
-            continue;
-        }
-        let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
-        for (index, (label, action)) in actions.into_iter().enumerate() {
-            let selector = format!("{id}-{index}");
-            control = control.child(
-                controls::button(
-                    view.style(),
-                    &selector,
-                    controls::Button::secondary(&label)
-                        .named(&tr!("%@: %@", &muxy_ui::l10n::translate(row), &label))
-                        .enabled(!view.backup_busy),
-                    cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Backup(action))),
-                )
-                .debug_selector(move || selector.clone()),
-            );
-        }
-        if id == "backup-restore" {
-            control = control.child(controls::button(
-                view.style(),
-                "backup-confirm",
-                controls::Button::secondary(&tr!("Restore on next launch"))
-                    .enabled(!view.backup_busy && view.backup_import.is_some()),
-                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Confirm))),
-            ));
-            control = control.child(controls::button(
-                view.style(),
-                "backup-cancel",
-                controls::Button::secondary(&tr!("Cancel import")).enabled(!view.backup_busy),
-                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Cancel))),
-            ));
-        }
-        rows.push(view.row(id, row, control.into_any_element()));
-        if id == "backup-restore" {
+    for field in fields::matching(view, Category::Backup) {
+        rows.push(field.row(view, cx));
+        if field.setting.id == "backup-restore" {
             let status = view
                 .backup_import
                 .as_ref()
@@ -92,23 +36,76 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
             }
         }
     }
-    if view.matches(Category::Backup, tr_key!("Configuration files")) {
-        let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
-        for name in ["settings.toml", "terminal.toml", "server.toml"] {
-            control = control.child(controls::button(
+    rows
+}
+
+pub(super) fn actions(
+    view: &SettingsView,
+    id: &'static str,
+    row: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let actions: &[_] = match id {
+        "backup-export" => &[(tr!("Export…"), Action::Export)],
+        "backup-restore" => &[(tr!("Choose file…"), Action::Choose)],
+        _ => &[
+            (tr!("Import installed 1.x"), Action::Legacy),
+            (
+                tr!("Import projects and workspaces"),
+                Action::LegacyProjects,
+            ),
+            (tr!("Choose file…"), Action::Choose),
+        ],
+    };
+    let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
+    for (index, &(ref label, action)) in actions.iter().enumerate() {
+        let selector = format!("{id}-{index}");
+        control = control.child(
+            controls::button(
                 view.style(),
-                &format!("backup-edit-{name}"),
-                controls::Button::secondary(name),
-                cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::OpenConfiguration(name))),
-            ));
-        }
-        rows.push(view.row(
-            "backup-files",
-            tr_key!("Configuration files"),
-            control.into_any_element(),
+                &selector,
+                controls::Button::secondary(label)
+                    .named(&tr!("%@: %@", row, label))
+                    .enabled(!view.backup_busy),
+                cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Backup(action))),
+            )
+            .debug_selector(move || selector.clone()),
+        );
+    }
+    if id == "backup-restore" {
+        control = control.child(controls::button(
+            view.style(),
+            "backup-confirm",
+            controls::Button::secondary(&tr!("Restore on next launch"))
+                .enabled(!view.backup_busy && view.backup_import.is_some()),
+            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Confirm))),
+        ));
+        control = control.child(controls::button(
+            view.style(),
+            "backup-cancel",
+            controls::Button::secondary(&tr!("Cancel import")).enabled(!view.backup_busy),
+            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Cancel))),
         ));
     }
-    rows
+    control.into_any_element()
+}
+
+pub(super) fn files(
+    view: &SettingsView,
+    _: &'static str,
+    _: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
+    for name in ["settings.toml", "terminal.toml", "server.toml"] {
+        control = control.child(controls::button(
+            view.style(),
+            &format!("backup-edit-{name}"),
+            controls::Button::secondary(name),
+            cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::OpenConfiguration(name))),
+        ));
+    }
+    control.into_any_element()
 }
 
 impl SettingsTab {
@@ -201,55 +198,55 @@ impl SettingsTab {
                 .detach();
             }
             Action::Legacy => {
-                cx.spawn(async move |root, cx| {
-                    let result = cx
-                        .background_executor()
+                let executor = cx.background_executor().clone();
+                let work = async move {
+                    executor
                         .spawn(async move {
                             crate::backup::prepare_installed(&profile)
                                 .map(Some)
                                 .map_err(|error| error.to_string())
                         })
-                        .await;
-                    let _ = root.update(cx, |root, cx| root.backup_prepared(result, cx));
-                })
-                .detach();
+                        .await
+                };
+                then(cx, work, Self::backup_prepared).detach();
             }
             Action::LegacyProjects => {
-                cx.spawn(async move |root, cx| {
-                    let import = cx
-                        .background_executor()
+                let executor = cx.background_executor().clone();
+                let work = async move {
+                    executor
                         .spawn(async move {
                             crate::backup::installed_projects().map_err(|error| error.to_string())
                         })
-                        .await;
-                    let _ = root.update(cx, |root, cx| {
-                        let result = import.and_then(|import| {
-                            let (projects, workspaces) = root
-                                .model
-                                .update(cx, |model, cx| model.import_legacy_projects(&import, cx))
-                                .map_err(|error| error.to_string())??;
-                            import
-                                .summary(projects, workspaces)
-                                .map(Some)
-                                .map_err(|error| error.to_string())
-                        });
-                        root.backup_finished(result, cx);
+                        .await
+                };
+                then(cx, work, move |root, import, cx| {
+                    let result = import.and_then(|import| {
+                        let (projects, workspaces) = root
+                            .model
+                            .update(cx, |model, cx| model.import_legacy_projects(&import, cx))
+                            .map_err(|error| error.to_string())??;
+                        import
+                            .summary(projects, workspaces)
+                            .map(Some)
+                            .map_err(|error| error.to_string())
                     });
+                    root.backup_finished(result, cx);
                 })
                 .detach();
             }
             Action::Confirm | Action::Cancel => {
                 let import = self.view.update(cx, |view, _| view.backup_import.take());
-                cx.spawn(async move |root, cx| {
-                    let result = cx.background_executor().spawn(async move {
+                let executor = cx.background_executor().clone();
+                let work = async move {
+                    executor.spawn(async move {
                         if matches!(action, Action::Cancel) {
                             crate::backup::cancel_pending(&profile).map(|()| Some(tr!("Import cancelled.").to_string()))
                         } else if let Some(import) = import {
                                 crate::backup::stage(&profile, &import).map(|()| Some(tr!("Import ready. Quit and reopen Muxy to restore it. A recovery copy will be saved in Backups. Restart the server from Settings to apply server settings.").to_string()))
                         } else { Ok(None) }.map_err(|error| error.to_string())
-                    }).await;
-                    let _ = root.update(cx, |root, cx| root.backup_finished(result, cx));
-                }).detach();
+                    }).await
+                };
+                then(cx, work, Self::backup_finished).detach();
             }
         }
     }

@@ -11,7 +11,7 @@ use gpui::{
     WindowId, canvas, div, point, px, size,
 };
 use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -681,26 +681,32 @@ impl AppModel {
                     theme: self.theme.clone(),
                     metrics: self.metrics,
                 };
-                let model = cx.weak_entity();
-                cx.defer(move |cx| {
-                    let opened = ghost::open(chip, cx);
-                    let _ = model.update(cx, |model, cx| {
-                        model.move_drag.ghost_opening = false;
-                        match opened {
-                            Some(handle) if model.move_drag.gesture.is_some() => {
+                let moving = gesture.moving;
+                cx.spawn(async move |model, cx| {
+                    let opened = ghost::open(chip, cx).await;
+                    let adopted = model
+                        .update(cx, |model, cx| {
+                            model.move_drag.ghost_opening = false;
+                            let Some(handle) = opened else {
+                                return false;
+                            };
+                            let Some(gesture) = &model.move_drag.gesture else {
+                                return false;
+                            };
+                            let shown = gesture.outside;
+                            let matches = gesture.moving == moving;
+                            if matches {
                                 model.move_drag.ghost = Some(handle);
-                                let shown = model
-                                    .move_drag
-                                    .gesture
-                                    .as_ref()
-                                    .is_some_and(|gesture| gesture.outside);
-                                model.place_ghost(shown, cx);
                             }
-                            Some(handle) => ghost::close(handle, cx),
-                            None => {}
-                        }
-                    });
-                });
+                            model.place_ghost(shown, cx);
+                            matches
+                        })
+                        .unwrap_or(false);
+                    if !adopted && let Some(handle) = opened {
+                        cx.update(|cx| ghost::close(handle, cx));
+                    }
+                })
+                .detach();
             }
             (None, ..) | (_, None, _) => {
                 if let Some(handle) = self.move_drag.ghost.take() {
@@ -778,8 +784,7 @@ pub(super) fn label(moving: Moving, model: &AppModel, cx: &App) -> SharedString 
         }
         Moving::Tab(tab) => model
             .tab(tab)
-            .map(|tab| SharedString::from(model.webview_title(tab, cx).to_owned()))
-            .unwrap_or_default(),
+            .map_or_default(|tab| SharedString::from(model.webview_title(tab, cx).to_owned())),
     }
 }
 
@@ -1059,7 +1064,7 @@ fn chip(
                 .inset_0(),
             )
         });
-    let placed = div().absolute().flex().flex_col();
+    let placed = v_flex().absolute();
     let placed = match across {
         Side::Start(left) => placed.left(left),
         Side::End(right) => placed.items_end().right(right),

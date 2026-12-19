@@ -7,7 +7,7 @@ use gpui::{
 };
 use muxy_app_core::{FloatScope, Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::ButtonInteraction;
+use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
@@ -69,10 +69,8 @@ fn card(
             });
         })
         .child(
-            div()
+            v_flex()
                 .debug_selector(|| "floating-tab".into())
-                .flex()
-                .flex_col()
                 .size_full()
                 .min_h(px(0.0))
                 .rounded(m.radius_xl())
@@ -100,7 +98,12 @@ fn card(
     )
 }
 
-fn take_focus(model: &mut AppModel, id: TabWindowId, window: &mut Window, cx: &Context<AppModel>) {
+fn take_focus(
+    model: &mut AppModel,
+    id: TabWindowId,
+    window: &mut Window,
+    cx: &mut Context<AppModel>,
+) {
     let requested = model.tab_windows.key_window() == Some(id)
         && model.overlay.is_none()
         && model.focus_owner.wants_active_pane();
@@ -118,18 +121,15 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
     let everywhere = model.float_scope(id) == Some(FloatScope::AllProjects);
     let project = model
         .tab_project(tab.id)
-        .map(|project| project.name.as_str())
-        .unwrap_or_default();
+        .map_or_default(|project| project.name.as_str());
     let scope_label = if everywhere {
         tr!("Show Only in %@", project)
     } else {
         tr!("Show in All Projects")
     };
-    div()
+    h_flex()
         .debug_selector(|| "floating-tab-bar".into())
-        .flex()
         .flex_none()
-        .items_center()
         .h(m.scaled(32.0))
         .pl(m.spacing5())
         .pr(m.spacing2())
@@ -171,7 +171,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         ))
         .child(tab_window::button(
             "floating-tab-minimize",
-            Icon::Minimize,
+            Icon::Minus,
             &tr!("Minimize"),
             None,
             model,
@@ -179,7 +179,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         ))
         .child(tab_window::button(
             "floating-tab-dock",
-            Icon::AppWindow,
+            Icon::Window,
             &tr!("Dock as Tab"),
             Some(ShortcutId::DockFloatingTerminal),
             model,
@@ -240,7 +240,10 @@ fn minimized_pill(
     let tab = model.window_tab(id).and_then(|tab| model.tab(tab))?;
     let m = model.metrics;
     let theme = &model.theme;
-    let title = model.webview_title(tab, cx).to_owned();
+    let mut title = model.webview_title(tab, cx).to_owned();
+    if title.is_empty() {
+        title = tr!("Terminal").to_string();
+    }
     let label = SharedString::from(format!("{}: {title}", tr!("Restore Pane")));
     let hover = theme.raised();
     let icon = super::tab_activity::icon(
@@ -251,15 +254,13 @@ fn minimized_pill(
             .into_any_element(),
     );
     Some(
-        div()
+        h_flex()
             .id(SharedString::from(format!("minimized-float-{id}")))
             .debug_selector(move || format!("minimized-float-{id}"))
             .role(Role::Button)
             .aria_label(label)
             .relative()
-            .flex()
             .flex_none()
-            .items_center()
             .gap(m.spacing4())
             .w(m.scaled(176.0))
             .h(m.scaled(32.0))

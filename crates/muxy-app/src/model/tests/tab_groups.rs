@@ -20,7 +20,7 @@ fn open(state: AppState, cx: &mut TestAppContext) -> (Entity<AppModel>, &mut Vis
     let (mut boot, _requests) = stub_boot(state);
     boot.terminal.options.padding_x = [0.0; 2];
     boot.terminal.options.padding_y = [0.0; 2];
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1201.0), px(801.0)));
     cx.run_until_parked();
     (view, cx)

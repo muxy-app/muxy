@@ -1,95 +1,60 @@
-use super::slider::{Commit, Slider};
-use super::{Category, SettingsEvent, SettingsView};
-use crate::model::preferences::Change;
+use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
 use muxy_ui::controls;
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::tr;
 
+pub(super) fn ready(snapshot: &Snapshot) -> bool {
+    snapshot.connected && snapshot.server.is_some()
+}
+
+pub(super) fn supports_resume(snapshot: &Snapshot) -> bool {
+    snapshot.connected
+        && snapshot
+            .server
+            .as_ref()
+            .is_some_and(|doc| doc.resume_programs.is_some())
+}
+
+pub(super) fn update_note(pane: &SettingsView) -> Option<&str> {
+    pane.snapshot
+        .server_update
+        .as_deref()
+        .filter(|_| pane.matches(Category::LocalServer, tr_key!("Server update version")))
+}
+
+pub(super) fn status_note(pane: &SettingsView) -> Option<gpui::SharedString> {
+    if !pane.snapshot.connected {
+        pane.matches(Category::LocalServer, tr_key!("Server disconnected")).then(|| tr!(
+            "Server disconnected. App preferences still work. Connect to edit server settings."
+        ))
+    } else if pane.snapshot.server.is_none()
+        && pane.matches(Category::LocalServer, tr_key!("Loading settings"))
+    {
+        Some(tr!("Loading the local server's settings…"))
+    } else {
+        None
+    }
+}
+
 pub(super) fn rows(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let mut rows = Vec::new();
-    let connected = pane.snapshot.connected;
-    if let Some(description) = &pane.snapshot.server_update
-        && pane.matches(Category::LocalServer, tr_key!("Server update version"))
-    {
+    if let Some(description) = update_note(pane) {
         rows.push(pane.note(description, false).into_any_element());
     }
-    if pane.matches(Category::LocalServer, tr_key!("Local server")) {
-        rows.push(pane.row("server", tr_key!("Local server"), server_controls(pane, cx)));
-    }
-    rows.extend(background_activity(pane, cx));
-    if !connected {
-        if pane.matches(Category::LocalServer, tr_key!("Server disconnected")) {
-            let note = tr!(
-                "Server disconnected. App preferences still work. Connect to edit server settings."
-            );
-            rows.push(pane.note(&note, false).into_any_element());
-        }
-        return rows;
-    }
-    if let Some(server) = &pane.snapshot.server {
-        if pane.matches(
-            Category::LocalServer,
-            tr_key!("Default shell (executable path)"),
-        ) {
-            rows.push(pane.row(
-                "default-shell",
-                tr_key!("Default shell (executable path)"),
-                pane.field("default-shell"),
-            ));
-        }
-        if pane.matches(
-            Category::LocalServer,
-            tr_key!("History budget per session (MiB)"),
-        ) {
-            rows.push(history_budget(pane, server, cx));
-        }
-        if pane.matches(Category::LocalServer, tr_key!("Shell integration")) {
-            rows.push(pane.row(
-                "shell-integration",
-                tr_key!("Shell integration"),
-                pane.toggle(
-                    "shell-integration",
-                    server.shell_integration,
-                    Change::ShellIntegration(!server.shell_integration),
-                    cx,
-                ),
-            ));
-        }
-        if let Some(resume) = server.resume_programs {
-            if pane.matches(
-                Category::LocalServer,
-                tr_key!("Resume programs after a restart"),
-            ) {
-                rows.push(pane.row(
-                    "resume-programs",
-                    tr_key!("Resume programs after a restart"),
-                    pane.toggle(
-                        "resume-programs",
-                        resume,
-                        Change::ResumePrograms(!resume),
-                        cx,
-                    ),
-                ));
-            }
-            if server.resume_allowlist.is_some()
-                && pane.matches(Category::LocalServer, tr_key!("Programs to resume"))
-            {
-                rows.push(pane.row(
-                    "resume-allowlist",
-                    tr_key!("Programs to resume"),
-                    pane.field_with_width("resume-allowlist", 520.0),
-                ));
-            }
-        }
-    } else if pane.matches(Category::LocalServer, tr_key!("Loading settings")) {
-        let note = tr!("Loading the local server's settings…");
+    rows.extend(fields::matching(pane, Category::LocalServer).map(|field| field.row(pane, cx)));
+    if let Some(note) = status_note(pane) {
         rows.push(pane.note(&note, false).into_any_element());
     }
     rows
 }
 
-fn server_controls(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+pub(super) fn server_controls(
+    pane: &SettingsView,
+    _: &'static str,
+    _: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
     let enabled = !pane.snapshot.server_busy;
     if !pane.snapshot.connected {
         return controls::button(
@@ -119,40 +84,28 @@ fn server_controls(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyEl
         .into_any_element()
 }
 
-fn background_activity(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Option<AnyElement> {
-    let label = tr_key!("Keep terminals running after quitting");
-    (cfg!(target_os = "macos") && pane.matches(Category::LocalServer, label)).then(|| {
-        pane.row(
-            "background-activity",
-            label,
-            controls::button(
-                pane.style(),
-                "background-activity",
-                controls::Button::secondary(&translate(crate::views::confirm::OPEN_LOGIN_ITEMS)),
-                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenLoginItems)),
-            )
-            .into_any_element(),
-        )
-    })
-}
-
-fn history_budget(
+pub(super) fn background_activity(
     pane: &SettingsView,
-    server: &muxy_protocol::ServerSettingsDoc,
+    id: &'static str,
+    _: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "The budget is at most 65536 MiB"
-    )]
-    let budget = (server.history_budget_bytes / (1024 * 1024)) as f32;
-    pane.row(
-        "history-budget",
-        tr_key!("History budget per session (MiB)"),
-        pane.slider_field(
-            Slider::new("history-budget", (0.0, 65536.0), 1.0, "", Commit::Field),
-            budget,
-            cx,
-        ),
+    controls::button(
+        pane.style(),
+        id,
+        controls::Button::secondary(&translate(crate::views::confirm::OPEN_LOGIN_ITEMS)),
+        cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenLoginItems)),
     )
+    .into_any_element()
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "The budget is at most 65536 MiB"
+)]
+pub(super) fn history_budget(snapshot: &Snapshot) -> f32 {
+    snapshot
+        .server
+        .as_ref()
+        .map_or(0.0, |doc| (doc.history_budget_bytes / (1024 * 1024)) as f32)
 }

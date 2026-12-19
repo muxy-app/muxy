@@ -51,19 +51,21 @@ impl Catalog {
         Ok(Some(creation.info.clone()))
     }
 
+    pub(crate) fn check_reservation(
+        &self,
+        operation: OperationId,
+        info: &SessionInfo,
+    ) -> Result<(), ServerError> {
+        reservable(&self.lock(), operation, info)
+    }
+
     pub(crate) fn reserve(
         &self,
         operation: OperationId,
         info: &SessionInfo,
     ) -> Result<(), ServerError> {
         self.update(|state| {
-            if !state.projects.contains_key(&info.project) || state.deleting.contains(&info.project)
-            {
-                return Err(unknown());
-            }
-            if state.sessions.contains_key(&info.id) || state.creations.contains_key(&operation) {
-                return Err(bad("session identity already reserved"));
-            }
+            reservable(state, operation, info)?;
             state.sessions.insert(
                 info.id,
                 Membership {
@@ -302,4 +304,18 @@ impl State {
         };
         Ok(membership.info.project != project)
     }
+}
+
+fn reservable(
+    state: &State,
+    operation: OperationId,
+    info: &SessionInfo,
+) -> Result<(), ServerError> {
+    if !state.projects.contains_key(&info.project) || state.deleting.contains(&info.project) {
+        return Err(unknown());
+    }
+    if state.sessions.contains_key(&info.id) || state.creations.contains_key(&operation) {
+        return Err(bad("session identity already reserved"));
+    }
+    Ok(())
 }

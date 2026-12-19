@@ -10,6 +10,7 @@ use muxy_app_core::opener::{FileLocation, Target};
 use muxy_app_core::{PaneId, ServerId};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{ErrorCode, MAX_UPLOAD_BYTES, ProjectId, ServerPath, SessionId};
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -424,39 +425,36 @@ impl AppModel {
                 })
                 .collect::<Vec<_>>()
         });
-        cx.spawn(async move |model, cx| {
-            let checked = checked.await;
-            let _ = model.update(cx, |model, cx| {
-                let latest = model
-                    .servers
-                    .get(server)
-                    .is_some_and(|runtime| runtime.status_checks == check);
-                if model.generation(server) != generation || !model.ready(server) || !latest {
-                    return;
-                }
-                let mut changed = false;
-                for (project, available) in checked {
-                    let status = if available {
-                        muxy_app_core::ProjectStatus::Available
-                    } else {
-                        muxy_app_core::ProjectStatus::Missing
-                    };
-                    if model
+        then(cx, checked, move |model, checked, cx| {
+            let latest = model
+                .servers
+                .get(server)
+                .is_some_and(|runtime| runtime.status_checks == check);
+            if model.generation(server) != generation || !model.ready(server) || !latest {
+                return;
+            }
+            let mut changed = false;
+            for (project, available) in checked {
+                let status = if available {
+                    muxy_app_core::ProjectStatus::Available
+                } else {
+                    muxy_app_core::ProjectStatus::Missing
+                };
+                if model
+                    .state
+                    .project(project)
+                    .is_some_and(|project| project.status() != status)
+                {
+                    changed |= model
                         .state
-                        .project(project)
-                        .is_some_and(|project| project.status() != status)
-                    {
-                        changed |= model
-                            .state
-                            .set_remote_project_status(project, status)
-                            .is_ok();
-                    }
+                        .set_remote_project_status(project, status)
+                        .is_ok();
                 }
-                if changed {
-                    model.sync_visible(cx);
-                    cx.notify();
-                }
-            });
+            }
+            if changed {
+                model.sync_visible(cx);
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -479,20 +477,17 @@ impl AppModel {
         let sent = cx
             .background_executor()
             .spawn(async move { files.upload(session, upload) });
-        cx.spawn(async move |model, cx| {
-            let result = sent.await;
-            let _ = model.update(cx, |model, cx| match result {
-                Ok(paths) => {
-                    let current = model.generation(server) == generation
-                        && model.attachment(pane, cx) == Some(attachment);
-                    if let Some(view) = model.terminal(&pane).map(|pane| pane.view.clone())
-                        && current
-                    {
-                        view.update(cx, |pane, cx| pane.paste_paths(&paths, cx));
-                    }
+        then(cx, sent, move |model, result, cx| match result {
+            Ok(paths) => {
+                let current = model.generation(server) == generation
+                    && model.attachment(pane, cx) == Some(attachment);
+                if let Some(view) = model.terminal(&pane).map(|pane| pane.view.clone())
+                    && current
+                {
+                    view.update(cx, |pane, cx| pane.paste_paths(&paths, cx));
                 }
-                Err(error) => model.fail(error, cx),
-            });
+            }
+            Err(error) => model.fail(error, cx),
         })
         .detach();
     }
@@ -519,7 +514,7 @@ impl AppModel {
             .spawn(async move { wanted.resolve(|text| files.resolve(text, &context.directory)) });
         cx.spawn(async move |_, cx| {
             let found = resolved.await;
-            let _ = view.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
+            let () = view.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
         })
         .detach();
     }
@@ -535,12 +530,8 @@ impl AppModel {
             .remote_files(server, cx)
             .is_ok_and(|files| files.reaches(&file.path));
         self.remote_links.menu = Some((pane, server, file.path.clone()));
-        let mut copy = Item::action(tr!("Open a Copy"), Command::OpenRemoteCopy);
-        if !reachable {
-            copy = copy.disabled();
-        }
         let items = vec![
-            copy,
+            Item::action(tr!("Open a Copy"), Command::OpenRemoteCopy).enabled(reachable),
             Item::action(tr!("Copy Path"), Command::CopyRemotePath),
         ];
         let model = cx.entity().downgrade();
@@ -584,11 +575,9 @@ impl AppModel {
             let copy = save_copy(&bytes, &path, &name).map_err(|error| error.to_string())?;
             open(&copy).map_err(|error| error.to_string())
         });
-        cx.spawn(async move |model, cx| {
-            if let Err(error) = opened.await {
-                let _ = model.update(cx, |model, cx| {
-                    model.fail(tr!("Could not open a copy: %@", &error).to_string(), cx);
-                });
+        then(cx, opened, move |model, result, cx| {
+            if let Err(error) = result {
+                model.fail(tr!("Could not open a copy: %@", &error).to_string(), cx);
             }
         })
         .detach();

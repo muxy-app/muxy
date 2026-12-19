@@ -1,5 +1,5 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -49,7 +49,7 @@ fn clients() -> [Client; 4] {
         Client {
             x: left,
             y: top,
-            icon: Icon::AppWindow,
+            icon: Icon::Window,
             hex: CYAN,
             curve: link((client_left_edge, top_middle), (hub_left, hub_upper)),
         },
@@ -70,7 +70,7 @@ fn clients() -> [Client; 4] {
         Client {
             x: right,
             y: bottom,
-            icon: Icon::Tower,
+            icon: Icon::RadioTower,
             hex: PINK,
             curve: link((right, bottom_middle), (hub_right, hub_lower)),
         },
@@ -210,9 +210,7 @@ fn hub(frame: &Frame) -> Div {
         .child(div().h(gpui::px(1.0)).bg(line()))
         .children(sessions.map(|(name, period, phase)| {
             let level = wave(frame.t + phase, period);
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(6.0))
                 .child(
                     div()

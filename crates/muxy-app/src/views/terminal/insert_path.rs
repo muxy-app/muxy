@@ -119,7 +119,7 @@ impl TerminalPane {
             return;
         }
         if refocus {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
         cx.notify();
     }

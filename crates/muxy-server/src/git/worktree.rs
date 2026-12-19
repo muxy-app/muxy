@@ -1,13 +1,13 @@
 use super::{Result, error, path, read, run, server_path, validate_branch, validate_member};
 use crate::{Registry, catalog::GitReceipt};
 use muxy_core::files::FileId;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{
     GitReply, ProjectDescriptor, ProjectId, ProjectIntent, ProjectKind, ProjectMutation,
     ServerPath, WorktreeAction, WorktreeIntent, WorktreeRemoval,
 };
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
-use std::sync::PoisonError;
 
 impl Registry {
     pub(crate) fn validate_worktree_registration(&self, project: &ProjectDescriptor) -> Result<()> {
@@ -72,7 +72,7 @@ impl Registry {
         intent: &WorktreeIntent,
     ) -> Result<GitReply> {
         let token = self.git.operations.tokens.get(intent.operation);
-        let _token = token.lock().unwrap_or_else(PoisonError::into_inner);
+        let _token = token.lock().unpoison();
         let previous = self.catalog.git_receipt(intent.operation);
         if let Some(receipt) = &previous {
             self.catalog.ensure_durable()?;
@@ -107,7 +107,7 @@ impl Registry {
             parent.clone()
         };
         let lock = self.git.lock_for(&path(&repository.directory)?)?;
-        let _guard = lock.write().unwrap_or_else(PoisonError::into_inner);
+        let _guard = lock.write().unpoison();
         let (project, removal) = match &intent.action {
             WorktreeAction::Create { project, .. }
             | WorktreeAction::Register { project, .. }

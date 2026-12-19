@@ -43,7 +43,7 @@ fn the_control_opens_the_project_in_the_chosen_app_and_remembers_it(cx: &mut Tes
         .expect("project");
     state.open_terminal_tab(project).expect("tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1200.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
@@ -84,9 +84,7 @@ fn the_control_opens_the_project_in_the_chosen_app_and_remembers_it(cx: &mut Tes
         );
     });
 
-    let chevron = cx.debug_bounds("open-in-ide-menu").expect("menu button");
-    cx.simulate_click(chevron.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "open-in-ide-menu");
     assert!(cx.debug_bounds("menu-heading-Editors & IDEs").is_some());
     assert!(cx.debug_bounds("menu-icon-Xcode").is_some());
     let labels: Vec<_> = ["menu-label-Finder", "menu-label-Xcode", "menu-label-Zed"]
@@ -97,9 +95,7 @@ fn the_control_opens_the_project_in_the_chosen_app_and_remembers_it(cx: &mut Tes
         labels.is_sorted(),
         "Finder, then editors by name: {labels:?}"
     );
-    let xcode = cx.debug_bounds("menu-label-Xcode").expect("Xcode");
-    cx.simulate_click(xcode.center(), Modifiers::default());
-    cx.run_until_parked();
+    click(cx, "menu-label-Xcode");
     assert_eq!(
         launched(&launches),
         (
@@ -131,7 +127,7 @@ fn projects_on_other_computers_have_no_open_in_ide_control(cx: &mut TestAppConte
         .add_project(server, PathBuf::from("/srv/app"))
         .expect("project");
     let (boot, _requests, _remotes) = remote_boot(state, vec![servers::entry(server, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let launches = view.update(cx, |model, cx| {
         let launches = install(model);
         model.select_project(project, cx);
@@ -152,7 +148,7 @@ fn a_choice_that_cannot_be_saved_still_opens_and_says_so(cx: &mut TestAppContext
         .expect("project");
     state.open_terminal_tab(project).expect("tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -186,14 +182,14 @@ fn a_choice_that_cannot_be_saved_still_opens_and_says_so(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext) {
+async fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext) {
     let mut state = AppState::bootstrap().expect("state");
     let project = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
     state.open_terminal_tab(project).expect("tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -217,13 +213,7 @@ fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext
         model.project_apps.open = Arc::new(|_, _| Err(io::Error::other("not installed")));
         model.open_project_in_default(cx);
     });
-    cx.run_until_parked();
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while view.read_with(cx, |model, _| model.error.is_none()) {
-        assert!(std::time::Instant::now() < deadline, "the launch failed");
-        cx.run_until_parked();
-        std::thread::yield_now();
-    }
+    cx.condition(&view, |model, _| model.error.is_some()).await;
     view.read_with(cx, |model, _| {
         let ids: Vec<_> = model
             .project_apps
@@ -256,7 +246,7 @@ fn hiding_the_control_is_saved_and_keeps_the_shortcut_working(cx: &mut TestAppCo
         .expect("project");
     state.open_terminal_tab(project).expect("tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1200.0), px(600.0)));
     let launches = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;

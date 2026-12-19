@@ -4,13 +4,14 @@ use std::time::Duration;
 use gpui::{Context, Task, Window};
 use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::motion::VisibilityMotion;
+use muxy_ui::task::after;
 use muxy_ui::tr;
 
 use super::AppModel;
 use super::banners::TOAST_TRANSITION;
 
-pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_secs(10 * 60);
-pub(crate) const TIP_INTERVAL: Duration = Duration::from_secs(2 * 60 * 60);
+pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_mins(10);
+pub(crate) const TIP_INTERVAL: Duration = Duration::from_hours(2);
 pub(crate) const TIP_RETRY: Duration = Duration::from_secs(60);
 pub(crate) const TIP_DURATION: Duration = Duration::from_secs(30);
 
@@ -137,10 +138,7 @@ impl AppModel {
     }
 
     fn start_tip_timer(&mut self, cx: &mut Context<Self>) {
-        self.tips.hide = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(TIP_DURATION).await;
-            let _ = model.update(cx, Self::hide_tip);
-        }));
+        self.tips.hide = Some(after(cx, TIP_DURATION, Self::hide_tip));
     }
 
     pub(crate) fn hover_tip(&mut self, hovered: bool, cx: &mut Context<Self>) {
@@ -160,12 +158,9 @@ impl AppModel {
         };
         toast.motion.hide();
         toast.leaving = true;
-        self.tips.hide = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(TOAST_TRANSITION).await;
-            let _ = model.update(cx, |model, cx| {
-                model.tips.toast = None;
-                cx.notify();
-            });
+        self.tips.hide = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
+            model.tips.toast = None;
+            cx.notify();
         }));
         cx.notify();
     }

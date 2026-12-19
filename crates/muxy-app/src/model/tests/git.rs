@@ -17,7 +17,7 @@ fn git_refreshes_coalesce_and_disconnected_mutations_are_not_queued(cx: &mut Tes
     let (state, _, _, _, _) = two_projects();
     let project = state.current_project_id().expect("project");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         requests.try_iter().for_each(drop);
@@ -46,7 +46,7 @@ fn git_refreshes_coalesce_and_disconnected_mutations_are_not_queued(cx: &mut Tes
 fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestAppContext) {
     let (state, first, second, _, _) = two_projects();
     let (boot, _) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.git_request(first, GitAction::CreateBranch("old".into()), cx);
@@ -85,12 +85,9 @@ fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestApp
     });
 }
 
-fn click_form(cx: &mut VisualTestContext, selector: &str) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let bounds = cx
-        .debug_bounds(selector.to_owned().leak())
-        .expect("control");
+fn click_form(cx: &mut VisualTestContext, selector: &'static str) {
+    redraw(cx);
+    let bounds = cx.debug_bounds(selector).expect("control");
     let position = gpui::point(bounds.center().x, bounds.bottom() - px(10.0));
     cx.simulate_event(gpui::MouseDownEvent {
         position,
@@ -118,9 +115,7 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
     let (state, project) = registered_current_project();
     let (boot, requests) = stub_boot(state);
     let settings_path = boot.state_path.with_file_name("settings.toml");
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let hooks = vec![muxy_protocol::WorktreeHook {
         command: "echo setup".into(),
         name: Some("Setup".into()),
@@ -180,7 +175,8 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
         "ctrl-a"
     });
     cx.simulate_input("../trees/{branch}");
-    click_form(cx, "settings-toggle-worktree-setup");
+    click_form(cx, "settings-field-git-name");
+    cx.simulate_keystrokes("shift-tab shift-tab shift-tab space");
     click_form(cx, "settings-field-git-name");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -240,5 +236,128 @@ fn worktree_form_reviews_hooks_validates_templates_and_saves_the_submitted_locat
     assert_eq!(
         saved.worktrees.projects[&project].path_template,
         "../trees/{branch}"
+    );
+}
+
+fn focused_control(cx: &mut VisualTestContext) -> String {
+    let tree = accessibility_tree(cx);
+    let focus = tree["gpui_focus"].as_str().expect("focused node");
+    let aria = &tree["nodes"][focus]["aria"];
+    let label = aria["label"].as_str().expect("label");
+    if matches!(label, "Template" | "Folder") {
+        return format!("{} {label}", aria["role"].as_str().expect("role"));
+    }
+    label.to_owned()
+}
+
+fn check_form_cycle(cx: &mut VisualTestContext, first: &'static str, controls: &[&str]) {
+    cx.simulate_accessibility_activation();
+    click_form(cx, first);
+    for &control in controls.iter().skip(1).chain(&controls[..1]) {
+        cx.simulate_keystrokes("tab");
+        assert_eq!(focused_control(cx), control, "Tab in {controls:?}");
+    }
+    for &control in controls.iter().rev() {
+        cx.simulate_keystrokes("shift-tab");
+        assert_eq!(focused_control(cx), control, "Shift-Tab in {controls:?}");
+    }
+}
+
+#[gpui::test]
+fn tab_cycles_enabled_controls_in_ssh_and_pair_forms(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| model.open_server_form(None, cx));
+    let name = "settings-field-server-name";
+    let mut ssh = vec![
+        "Name",
+        "Group",
+        "Custom command",
+        "SSH host",
+        "User",
+        "Port",
+        "Identity file",
+        "Browse…",
+        "Log in with a password",
+        "Cancel",
+    ];
+    check_form_cycle(cx, name, &ssh);
+    click_form(cx, "settings-toggle-server-password-login");
+    ssh.insert(9, "Password");
+    check_form_cycle(cx, name, &ssh);
+    cx.simulate_keystrokes("tab tab space");
+    cx.simulate_input("ssh example");
+    check_form_cycle(
+        cx,
+        name,
+        &[
+            "Name",
+            "Group",
+            "Custom command",
+            "SSH command",
+            "Test Connection",
+            "Cancel",
+            "Save",
+        ],
+    );
+    cx.simulate_keystrokes("shift-tab escape");
+    assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
+    view.update(cx, |model, cx| model.open_pair_form(None, cx));
+    let link = "settings-field-pair-link";
+    let mut pair = vec!["Pairing Link", "Name", "Group", "Cancel"];
+    check_form_cycle(cx, link, &pair);
+    cx.simulate_input("link");
+    pair.push("Pair");
+    check_form_cycle(cx, link, &pair);
+    cx.simulate_keystrokes("shift-tab shift-tab enter");
+    assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
+}
+
+#[gpui::test]
+fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.open_git_form(project, true, cx);
+    });
+    let name = "settings-field-git-name";
+    let mut controls = vec![
+        "Name",
+        "Create new branch",
+        "Use existing branch",
+        "Branch name",
+        "Base branch",
+        "Default",
+        "RadioButton Template",
+        "RadioButton Folder",
+        "Cancel",
+    ];
+    check_form_cycle(cx, name, &controls);
+    cx.simulate_input("feature");
+    controls.push("Create");
+    check_form_cycle(cx, name, &controls);
+    click_form(cx, "settings-segment-worktree-location-template");
+    controls.pop();
+    controls.insert(8, "TextInput Template");
+    check_form_cycle(cx, name, &controls);
+    click_form(cx, "settings-segment-worktree-branch-mode-existing");
+    click_form(cx, "settings-segment-worktree-location-folder");
+    check_form_cycle(
+        cx,
+        name,
+        &[
+            "Name",
+            "Create new branch",
+            "Use existing branch",
+            "Branch",
+            "Default",
+            "RadioButton Template",
+            "RadioButton Folder",
+            "TextInput Folder",
+            "Choose Folder…",
+            "Cancel",
+        ],
     );
 }

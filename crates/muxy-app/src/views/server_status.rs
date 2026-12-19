@@ -3,7 +3,7 @@ use gpui::{
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use muxy_ui::accessibility;
-use muxy_ui::components::ButtonInteraction;
+use muxy_ui::components::{ButtonInteraction, h_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::l10n::translate;
 use muxy_ui::popover;
@@ -35,13 +35,11 @@ impl OverlayView for ServerPopover {
 }
 
 fn status_color(status: ServerStatus, model: &AppModel) -> Hsla {
-    match status {
-        ServerStatus::Connected => model.theme.accent,
-        ServerStatus::Disconnected => model.theme.danger,
-        ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
-            model.theme.warning
-        }
-    }
+    super::remote_servers::status_tone(
+        status,
+        model.server_error(model.status_server()).is_some(),
+        model,
+    )
 }
 
 fn control_text(remote: Option<&str>, status: ServerStatus) -> SharedString {
@@ -61,19 +59,17 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
     let server = model.status_server();
     let remote = (!server.is_local()).then(|| model.server_label(server));
     let text = control_text(remote.as_deref(), status);
-    div()
+    h_flex()
         .id("project-server-status")
         .role(Role::Button)
         .accessibility_id("project-connection-status")
         .aria_label(text.clone())
         .debug_selector(|| "project-connection-status".into())
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .h_full()
-        .gap(m.scaled(6.0))
-        .pl(m.scaled(8.0))
+        .gap(m.spacing3())
+        .pl(m.spacing4())
         .border_l_1()
         .border_color(theme.border)
         .text_color(theme.fg_muted)
@@ -91,13 +87,10 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
             .absolute()
             .size_full(),
         )
-        .child(
-            div()
-                .size(m.scaled(5.0))
-                .flex_none()
-                .rounded_full()
-                .bg(status_color(status, model)),
-        )
+        .child(super::remote_servers::dot(
+            status_color(status, model),
+            model,
+        ))
         .child(
             div()
                 .text_size(m.font_footnote())
@@ -121,7 +114,9 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         || model.server_error(server).map(str::to_owned),
         super::remote_servers::install_error,
     );
-    let note = remote.as_ref().and_then(super::remote_servers::update_note);
+    let note = remote
+        .as_ref()
+        .and_then(|remote| super::remote_servers::install_note(remote, model));
     let width = m
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
@@ -159,9 +154,9 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 .text_color(theme.danger)
                 .child(accessibility::label("server-popover-error", error))
         }))
-        .children(note.map(|note| {
+        .children(note.map(|(note, color)| {
             div()
-                .text_color(theme.warning)
+                .text_color(color)
                 .child(accessibility::label("server-popover-update", note))
         }))
         .child(

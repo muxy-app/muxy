@@ -4,6 +4,7 @@ use muxy_app_core::{PaneContent, PaneId, ProjectId, ServerId, TabId};
 use muxy_protocol::{ActivityKind, AgentProvider, AgentState, AgentTab, SessionId};
 use muxy_ui::floating::{Edges, FloatingDrag, FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::task::{after, every};
 
 use super::AppModel;
 use crate::views::overlays::Overlay;
@@ -143,6 +144,10 @@ pub(crate) enum Entry {
         project: ProjectId,
         counts: [usize; 4],
     },
+    Group {
+        project: ProjectId,
+        counts: [usize; 4],
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -150,6 +155,7 @@ pub(crate) enum EntryKey {
     Agent(ServerId, SessionId),
     Hidden(ServerId, u64),
     Worktree(ProjectId),
+    Group(ProjectId),
 }
 
 impl std::fmt::Display for EntryKey {
@@ -158,6 +164,7 @@ impl std::fmt::Display for EntryKey {
             Self::Agent(server, session) => write!(f, "agent-{server}-{}", session.get()),
             Self::Hidden(server, key) => write!(f, "tab-{server}-{key:x}"),
             Self::Worktree(project) => write!(f, "worktree-{project}"),
+            Self::Group(project) => write!(f, "group-{project}"),
         }
     }
 }
@@ -171,11 +178,22 @@ impl RunningAgent {
     }
 }
 
+fn status_counts(statuses: impl IntoIterator<Item = AgentStatus>) -> [usize; 4] {
+    let mut counts = [0; 4];
+    for status in statuses {
+        if let Some(index) = AgentStatus::ALL.iter().position(|entry| *entry == status) {
+            counts[index] += 1;
+        }
+    }
+    counts
+}
+
 impl Entry {
     pub(crate) fn key(&self) -> EntryKey {
         match self {
             Self::Agent(agent) => agent.key(),
             Self::Worktree { project, .. } => EntryKey::Worktree(*project),
+            Self::Group { project, .. } => EntryKey::Group(*project),
         }
     }
 }
@@ -383,7 +401,29 @@ impl AppModel {
         let rank = |project: &ProjectId| order.get(project).copied().unwrap_or(usize::MAX);
         if self.appearance.agents_panel_grouping == AgentsPanelGrouping::Agents {
             agents.sort_by_key(|agent| (rank(&agent.project), agent.status.urgency(), agent.order));
-            return agents.into_iter().map(Entry::Agent).collect();
+            let collapsed = |project: &ProjectId| {
+                self.appearance.agents_panel_grouped
+                    && self.appearance.agents_panel_collapsed.contains(project)
+            };
+            let mut entries: Vec<Entry> = Vec::new();
+            for agent in &agents {
+                if !collapsed(&agent.project) {
+                    entries.push(Entry::Agent(*agent));
+                } else if !entries.iter().any(
+                    |entry| matches!(entry, Entry::Group { project, .. } if *project == agent.project),
+                ) {
+                    entries.push(Entry::Group {
+                        project: agent.project,
+                        counts: status_counts(
+                            agents
+                                .iter()
+                                .filter(|other| other.project == agent.project)
+                                .map(|other| other.status),
+                        ),
+                    });
+                }
+            }
+            return entries;
         }
         let mut entries: Vec<(ProjectId, [usize; 4])> = Vec::new();
         for agent in agents {
@@ -479,7 +519,7 @@ impl AppModel {
         if self.agents_panel_placement() == Placement::Floating {
             self.raise_floating(&PanelId::new(PANEL), cx);
         }
-        self.focus_agents_panel(window);
+        self.focus_agents_panel(window, cx);
         cx.notify();
     }
 
@@ -533,7 +573,9 @@ impl AppModel {
                 Entry::Agent(agent) => {
                     agent.hidden.is_none() && session == Some((agent.server, agent.session))
                 }
-                Entry::Worktree { project: id, .. } => *id == project.id,
+                Entry::Worktree { project: id, .. } | Entry::Group { project: id, .. } => {
+                    *id == project.id
+                }
             })
             .or_else(|| {
                 let tab = project.tabs.iter().find(|entry| Some(entry.id) == tab)?;
@@ -545,7 +587,7 @@ impl AppModel {
                                 matches!(pane.content, PaneContent::Terminal { session: Some(session) } if session == agent.session)
                             })
                     }
-                    Entry::Worktree { .. } => false,
+                    Entry::Worktree { .. } | Entry::Group { .. } => false,
                 })
             })
             .map(Entry::key)
@@ -602,6 +644,10 @@ impl AppModel {
         else {
             return;
         };
+        if let Entry::Group { project, .. } = entry {
+            self.toggle_agents_group(project, cx);
+            return;
+        }
         self.agents_panel.selected = None;
         self.agents_panel.switching = None;
         self.agents_panel.pending_switch = None;
@@ -612,6 +658,7 @@ impl AppModel {
             Entry::Agent(agent) if agent.hidden.is_some() => self.open_agent_tab(agent, cx),
             Entry::Agent(agent) => self.focus_agent(agent.project, agent.tab, agent.pane, cx),
             Entry::Worktree { project, .. } => self.select_project(project, cx),
+            Entry::Group { .. } => {}
         }
         self.focus_active(window, cx);
         cx.notify();
@@ -631,11 +678,7 @@ impl AppModel {
         if let Some(input) = switch {
             self.focus_agent(agent.project, agent.tab, agent.pane, cx);
             self.agents_panel.switching = Some((agent.key(), std::time::Instant::now()));
-            cx.spawn(async move |model, cx| {
-                cx.background_executor().timer(SWITCH_TIMEOUT).await;
-                let _ = model.update(cx, |_, cx| cx.notify());
-            })
-            .detach();
+            after(cx, SWITCH_TIMEOUT, move |_, cx| cx.notify()).detach();
             match self
                 .terminal(&agent.pane)
                 .and_then(|pane| pane.view.read(cx).channel())
@@ -743,25 +786,19 @@ impl AppModel {
         if self.agents_panel.clock.is_some() {
             return;
         }
-        self.agents_panel.clock = Some(cx.spawn(async move |model, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(60))
-                    .await;
-                let tick = model.update(cx, |model, cx| {
-                    if model
-                        .running_agents()
-                        .iter()
-                        .any(|agent| agent.finished_at.is_some())
-                    {
-                        cx.notify();
-                    }
-                });
-                if tick.is_err() {
-                    break;
+        self.agents_panel.clock = Some(every(
+            cx,
+            std::time::Duration::from_secs(60),
+            |model, cx| {
+                if model
+                    .running_agents()
+                    .iter()
+                    .any(|agent| agent.finished_at.is_some())
+                {
+                    cx.notify();
                 }
-            }
-        }));
+            },
+        ));
     }
 
     pub(crate) fn agents_right_placement() -> PanelPlacement {
@@ -802,9 +839,41 @@ impl AppModel {
         if self.agents_panel_placement() == Placement::Popup {
             self.focus_active(window, cx);
         } else {
-            self.focus_agents_panel(window);
+            self.focus_agents_panel(window, cx);
         }
         cx.notify();
+    }
+
+    pub(crate) fn toggle_agents_group(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+        let collapsed = &mut self.appearance.agents_panel_collapsed;
+        if !collapsed.remove(&project) {
+            collapsed.insert(project);
+        }
+        self.save_appearance(cx);
+        self.agents_panel.selected = self
+            .agents_panel_entries()
+            .iter()
+            .find(|entry| match entry {
+                Entry::Agent(agent) => agent.project == project,
+                Entry::Worktree { project: id, .. } | Entry::Group { project: id, .. } => {
+                    *id == project
+                }
+            })
+            .map(Entry::key);
+        cx.notify();
+    }
+
+    pub(crate) fn press_agents_group(
+        &mut self,
+        project: ProjectId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_agents_group(project, cx);
+        self.agents_panel.selected = None;
+        if self.agents_panel_placement() != Placement::Popup {
+            self.focus_active(window, cx);
+        }
     }
 
     pub(crate) fn agents_panel_headings(&self) -> bool {
@@ -812,9 +881,9 @@ impl AppModel {
             && self.appearance.agents_panel_grouping == AgentsPanelGrouping::Agents
     }
 
-    pub(crate) fn focus_agents_panel(&mut self, window: &mut Window) {
+    pub(crate) fn focus_agents_panel(&mut self, window: &mut Window, cx: &mut gpui::App) {
         self.agents_panel.selected = None;
-        self.focus_owner.place(&self.agents_panel.focus, window);
+        self.focus_owner.place(&self.agents_panel.focus, window, cx);
     }
 
     pub(crate) fn agents_panel_frame(&self, viewport: gpui::Size<Pixels>) -> [f32; 4] {
@@ -882,7 +951,7 @@ impl AppModel {
                 ratio,
             } => {
                 let scroll = &self.agents_panel.scroll;
-                let max = scroll.max_offset().height;
+                let max = scroll.max_offset().y;
                 let target = (offset + (pointer.y - from) * ratio).clamp(px(0.0), max);
                 scroll.set_offset(gpui::point(scroll.offset().x, -target));
             }

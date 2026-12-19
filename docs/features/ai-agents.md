@@ -121,7 +121,9 @@ focus. Use the arrow keys and Return to open a row.
   counts, where Return opens the worktree. Completed and idle agents keep their
   place, so opening a finished agent doesn't move it.
 - **Settings → Appearance → Group by project** puts a heading naming each
-  project above its agents. It's on by default.
+  project above its agents. It's on by default. Click a heading to fold its
+  project into that one line, which counts its agents by status; click it or
+  press Return on it to unfold. Muxy remembers which projects are folded.
 - **Settings → Appearance → Agents panel density** shows each agent on two
   lines, its tab's title and then its agent and status, with its project too
   when agents aren't grouped (**Normal**), or on one short line with just its

@@ -52,7 +52,8 @@ help.
 Click to focus a pane or pick a project or tab, and drag a divider to resize.
 Drag across text to select it; it is copied on release. Double-click selects a
 word and triple-click a line. Right-click opens a menu. When a program uses the
-mouse, hold `Shift` to select.
+mouse, hold `Shift` to select. The menu of a pane or tab can also split left or
+up, and copy the terminal's session ID for `muxy session` commands.
 
 `Ctrl-B [` or `Ctrl-B PageUp` opens scrollback. Scroll with the arrows,
 `PageUp`, and `PageDown`; `q` or `Esc` returns to the live screen. The mouse

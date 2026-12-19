@@ -12,10 +12,6 @@ pub(super) fn bounds(cx: &mut VisualTestContext, selector: String) -> gpui::Poin
     cx.debug_bounds(selector.leak()).expect("shown").center()
 }
 
-pub(super) fn press(cx: &mut VisualTestContext, selector: String) {
-    press_with(cx, selector, Modifiers::none());
-}
-
 pub(super) fn press_with(cx: &mut VisualTestContext, selector: String, modifiers: Modifiers) {
     let at = bounds(cx, selector);
     cx.simulate_click(at, modifiers);
@@ -81,7 +77,7 @@ fn a_server_removed_from_the_popover_menu_takes_only_its_projects(cx: &mut TestA
         grouped(devbox, "devbox", None),
     ]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     let (service, tools) = (ProjectId::new(), ProjectId::new());
     view.update(cx, |model, cx| {
@@ -92,9 +88,9 @@ fn a_server_removed_from_the_popover_menu_takes_only_its_projects(cx: &mut TestA
         model.receive((devbox, 1, Update::Catalog(Ok(catalog))), cx);
         model.disconnect_remote_servers(&[devbox], cx);
     });
-    press(cx, "remote-servers-section".into());
+    click(cx, "remote-servers-section");
     right_click(cx, format!("remote-server-{devbox}"));
-    press(cx, "menu-label-Remove…".into());
+    click(cx, "menu-label-Remove…");
     cx.simulate_prompt_answer("Forget");
     cx.run_until_parked();
     assert_eq!(groups(&path), [in_group("api", "Production")]);
@@ -117,15 +113,15 @@ fn the_ungrouped_heading_removes_only_ungrouped_servers(cx: &mut TestAppContext)
         grouped(other, "other", None),
     ]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         model.disconnect_remote_servers(&[team, loose, other], cx);
     });
-    press(cx, "remote-servers-section".into());
+    click(cx, "remote-servers-section");
     right_click(cx, "remote-group-".into());
-    press(cx, "menu-item-1".into());
+    click(cx, "menu-item-1");
     cx.simulate_prompt_answer("Forget");
     cx.run_until_parked();
     assert_eq!(groups(&path), [in_group("team", "Team")]);
@@ -140,20 +136,16 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
         grouped(devbox, "devbox", None),
     ]);
     let path = boot.state_path.with_file_name("settings.toml");
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
-    });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         model.disconnect_remote_servers(&[api, db, devbox], cx);
     });
 
-    press(cx, "remote-servers-section".into());
+    click(cx, "remote-servers-section");
     right_click(cx, "remote-group-Production".into());
-    press(cx, "menu-item-1".into());
+    click(cx, "menu-item-1");
     cx.simulate_input("Prod");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -162,10 +154,10 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
         [in_group("api", "Prod"), in_group("db", "Prod")]
     );
 
-    press(cx, "remote-servers-section".into());
+    click(cx, "remote-servers-section");
     right_click(cx, format!("remote-server-{devbox}"));
     open_submenu(cx, "menu-label-Move to Group".into());
-    press(cx, "menu-label-New Group…".into());
+    click(cx, "menu-label-New Group…");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(
@@ -177,9 +169,9 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
     cx.run_until_parked();
     assert_eq!(groups(&path)[2], in_group("devbox", "Personal"));
 
-    press(cx, "remote-servers-section".into());
+    click(cx, "remote-servers-section");
     right_click(cx, "remote-group-Prod".into());
-    press(cx, "menu-item-2".into());
+    click(cx, "menu-item-2");
     assert!(cx.has_pending_prompt());
     cx.simulate_prompt_answer("Delete");
     cx.run_until_parked();
@@ -212,11 +204,11 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
 fn a_rows_edit_button_opens_its_form(cx: &mut TestAppContext) {
     let devbox = ServerId::new();
     let (boot, _, _) = boot_with(vec![grouped(devbox, "devbox", None)]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(1000.0)));
     view.update(cx, connect_local);
-    press(cx, "remote-servers-section".into());
-    press(cx, format!("remote-server-edit-{devbox}"));
+    click(cx, "remote-servers-section");
+    click(cx, format!("remote-server-edit-{devbox}").leak());
     view.read_with(cx, |model, _| {
         assert!(matches!(model.overlay, Some(Overlay::ServerForm(_))));
     });
@@ -235,11 +227,7 @@ fn connecting_several_servers_asks_only_for_the_first_missing_password(cx: &mut 
         entry(open, "open"),
         asking(second, "second"),
     ]);
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&boot.settings.keymap, cx);
-        cx.bind_keys(muxy_ui::text_input::key_bindings());
-    });
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);
         model.reconnect_remote_servers(&[first, open, second], cx);

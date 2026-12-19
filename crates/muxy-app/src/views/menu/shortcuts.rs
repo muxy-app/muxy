@@ -1,7 +1,7 @@
 use gpui::App;
 use muxy_app_core::{
     Direction,
-    settings::{KeyChord, TerminalAction},
+    settings::{KeyChord, TerminalAction, TerminalBindings},
 };
 use muxy_core::shortcuts::ShortcutId;
 
@@ -41,6 +41,8 @@ impl Command {
             Self::TerminalSelectCommandOutput(_) => Some(ShortcutId::SelectCommandOutput),
             Self::SplitPane(_, Direction::Right) => Some(ShortcutId::SplitRight),
             Self::SplitPane(_, Direction::Down) => Some(ShortcutId::SplitDown),
+            Self::SplitPane(_, Direction::Left) => Some(ShortcutId::SplitLeft),
+            Self::SplitPane(_, Direction::Up) => Some(ShortcutId::SplitUp),
             Self::ToggleZoomPane(_) => Some(ShortcutId::ToggleZoomPane),
             Self::EqualizeSplits(_) => Some(ShortcutId::EqualizeSplits),
             Self::ClosePane(_) => Some(ShortcutId::ClosePane),
@@ -48,6 +50,9 @@ impl Command {
             Self::ExistingSessions(_) => Some(ShortcutId::ExistingTerminals),
             Self::Tab(_, TabAction::Close) => Some(ShortcutId::CloseTab),
             Self::Tab(id, action) if model.active_tab() == Some(id) => tab_shortcut(action),
+            Self::CopySessionId(pane) if model.active_pane() == Some(pane) => {
+                Some(ShortcutId::CopySessionId)
+            }
             Self::MovePaneToWindow(pane) if model.active_pane() == Some(pane) => {
                 Some(ShortcutId::MovePaneToNewWindow)
             }
@@ -96,36 +101,45 @@ impl Command {
             | Self::ToggleZoomPane(id)
             | Self::EqualizeSplits(id)
             | Self::ClosePane(id)
-            | Self::DetachTerminal(id) => model.terminal(&id).map(|pane| pane.view.read(cx)),
+            | Self::DetachTerminal(id)
+            | Self::CopySessionId(id) => model.terminal(&id).map(|pane| pane.view.read(cx)),
             _ => None,
         };
-        let chord = chord
-            .filter(|chord| {
-                terminal.is_none_or(|pane| {
-                    pane.terminal
-                        .keybindings
-                        .bindings
-                        .get(chord)
-                        .is_none_or(|bound| terminal_action.as_ref() == Some(bound))
-                })
-            })
-            .or_else(|| {
-                let wanted = terminal_action.as_ref()?;
-                let bindings = &terminal?.terminal.keybindings;
-                bindings.chords_for_action(wanted).find(|chord| {
-                    bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
-                })
-            })?;
-        Some(crate::views::command_palette::chord_label(chord))
+        let bindings = terminal.map(|pane| &pane.terminal.keybindings);
+        let chord = resolved_chord(chord, terminal_action.as_ref(), bindings, cx)?;
+        Some(crate::views::command_palette::chord_label(chord.as_str()))
     }
 }
 
-pub(crate) fn application_handles(chord: &KeyChord, cx: &App) -> bool {
-    let Ok(key) = gpui::Keystroke::parse(chord.as_str()) else {
+pub(crate) fn resolved_chord<'a>(
+    chord: Option<&'a KeyChord>,
+    action: Option<&'a TerminalAction>,
+    bindings: Option<&'a TerminalBindings>,
+    cx: &App,
+) -> Option<&'a KeyChord> {
+    chord
+        .filter(|chord| {
+            bindings.is_none_or(|bindings| {
+                bindings
+                    .bindings
+                    .get(chord)
+                    .is_none_or(|bound| action == Some(bound))
+            })
+        })
+        .or_else(|| {
+            let bindings = bindings?;
+            bindings.chords_for_action(action?).find(|chord| {
+                bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
+            })
+        })
+}
+
+fn application_handles(chord: &KeyChord, cx: &App) -> bool {
+    let Ok(key) = gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS) else {
         return true;
     };
     let mut contexts = [
-        gpui::KeyContext::new_with_defaults(),
+        gpui::KeyContext::new_with_defaults(cx.platform_info().os),
         gpui::KeyContext::default(),
         gpui::KeyContext::default(),
     ];

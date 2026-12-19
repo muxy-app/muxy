@@ -76,13 +76,8 @@ pub(super) fn read(
             line.clear();
         }
     }
-    if provider == AgentProvider::Cursor {
-        sidecar_identity(path, "store.db", &mut metadata);
-        if metadata.reject {
-            return Ok(None);
-        }
-    } else if provider == AgentProvider::Grok {
-        sidecar_identity(path, "session.sqlite", &mut metadata);
+    if matches!(provider, AgentProvider::Cursor | AgentProvider::Grok) {
+        sidecar_identity(path, &mut metadata);
         if metadata.reject {
             return Ok(None);
         }
@@ -192,42 +187,45 @@ impl Metadata {
                     }
                 }
             }
-            AgentProvider::Cursor => {
-                if value.get("schemaVersion").is_some() || value.get("hasConversation").is_some() {
-                    self.reject |=
-                        value["hasConversation"] != true || !value["createdAtMs"].is_number();
-                    self.child |= value["isSubagent"] == true;
-                    if self.directory.is_none() {
-                        self.directory = value["cwd"].as_str().map(PathBuf::from);
-                    }
-                    if self.title.is_none() {
-                        self.title = text(&value["title"]);
-                    }
+            AgentProvider::Cursor
+                if value.get("schemaVersion").is_some()
+                    || value.get("hasConversation").is_some() =>
+            {
+                self.reject |=
+                    value["hasConversation"] != true || !value["createdAtMs"].is_number();
+                self.child |= value["isSubagent"] == true;
+                if self.directory.is_none() {
+                    self.directory = value["cwd"].as_str().map(PathBuf::from);
+                }
+                if self.title.is_none() {
+                    self.title = text(&value["title"]);
                 }
             }
-            AgentProvider::Grok => {
-                if value.get("schemaVersion").is_some() || value.get("sessionId").is_some() {
-                    let empty = value["latestRootBlobIdHex"].as_str() == Some(EMPTY_SHA256);
-                    self.reject |=
-                        !value["createdAtMs"].is_number() || value["isArchived"] == true || empty;
-                    self.child |=
-                        value["isSubagent"] == true || value["origin"].as_str() == Some("subagent");
-                    if self.id.is_none() {
-                        self.id = value["sessionId"].as_str().map(str::to_owned);
-                    }
-                    if self.directory.is_none() {
-                        self.directory = value["workspacePaths"]
-                            .as_array()
-                            .and_then(|paths| paths.iter().find_map(Value::as_str))
-                            .or_else(|| value["cwd"].as_str())
-                            .map(PathBuf::from);
-                    }
-                    if self.title.is_none() {
-                        self.title = text(&value["title"]);
-                    }
-                }
+            AgentProvider::Grok
+                if value.get("schemaVersion").is_some() || value.get("sessionId").is_some() =>
+            {
+                self.grok(value);
             }
             _ => {}
+        }
+    }
+
+    fn grok(&mut self, value: &Value) {
+        let empty = value["latestRootBlobIdHex"].as_str() == Some(EMPTY_SHA256);
+        self.reject |= !value["createdAtMs"].is_number() || value["isArchived"] == true || empty;
+        self.child |= value["isSubagent"] == true || value["origin"].as_str() == Some("subagent");
+        if self.id.is_none() {
+            self.id = value["sessionId"].as_str().map(str::to_owned);
+        }
+        if self.directory.is_none() {
+            self.directory = value["workspacePaths"]
+                .as_array()
+                .and_then(|paths| paths.iter().find_map(Value::as_str))
+                .or_else(|| value["cwd"].as_str())
+                .map(PathBuf::from);
+        }
+        if self.title.is_none() {
+            self.title = text(&value["title"]);
         }
     }
 }
@@ -241,11 +239,7 @@ fn json_record(line: &[u8]) -> Option<Value> {
     serde_json::from_slice(line).ok()
 }
 
-fn sidecar_identity(path: &Path, database: &str, metadata: &mut Metadata) {
-    if !path.with_file_name(database).is_file() {
-        metadata.reject = true;
-        return;
-    }
+fn sidecar_identity(path: &Path, metadata: &mut Metadata) {
     if metadata.id.is_none() {
         metadata.id = path
             .parent()

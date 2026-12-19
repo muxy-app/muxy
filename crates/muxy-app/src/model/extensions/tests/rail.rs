@@ -5,11 +5,11 @@ use serde_json::json;
 use super::super::{Call, Placement, Reply};
 use crate::model::AppModel;
 use crate::model::preferences::Change;
-use crate::model::tests::{state_with_project, stub_boot};
+use crate::model::tests::{launch, state_with_project, stub_boot};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
         let manifest: Manifest = serde_json::from_value(json!({
             "permissions": ["panels:write"],

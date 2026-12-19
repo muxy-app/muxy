@@ -1,11 +1,11 @@
 use super::*;
-use crate::repository_actions::Action as AiAction;
 use crate::views::git::Kind as GitKind;
 use crate::views::menu::{Command, Item};
 use crate::views::overlays::Overlay;
 use crate::views::project_editor::Field;
 use gpui::{Bounds, Pixels};
 use muxy_app_core::settings::ComposerPresentation;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 
 fn attached_terminal(
     cx: &mut TestAppContext,
@@ -18,23 +18,11 @@ fn attached_terminal(
         .set_pane_session(pane, Some(session))
         .expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        model.receive(
-            (
-                ServerId::local(),
-                1,
-                Update::Attached {
-                    pane,
-                    session,
-                    attachment: attachment(),
-                    created: false,
-                },
-            ),
-            cx,
-        );
+        attach(model, pane, attachment(), cx);
     });
     cx.run_until_parked();
     (view, cx, pane)
@@ -144,8 +132,8 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         ),
         (
             "git branches",
-            Box::new(move |model, window, cx| {
-                model.open_git_picker(project, GitKind::Branches, window, cx);
+            Box::new(move |model, _, cx| {
+                model.open_git_picker(project, GitKind::Branches, cx);
                 if let Some(Overlay::Git(picker)) = &model.overlay {
                     anchor(&picker.anchor);
                 }
@@ -206,7 +194,7 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         ("worktrees", Box::new(AppModel::toggle_worktree_switcher)),
         (
             "layouts",
-            Box::new(move |model, window, cx| model.open_layout_picker(project, window, cx)),
+            Box::new(move |model, _, cx| model.open_layout_picker(project, cx)),
         ),
         (
             "server form",
@@ -231,7 +219,7 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
 fn overlays_mark_exactly_when_their_variant_says(cx: &mut TestAppContext) {
     let (state, project) = git::registered_current_project();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, _| {
         model.servers.local.connection = ConnectionState::Ready;

@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 
 use gpui::Context;
 use muxy_app_core::settings::WorktreeLocation;
-use muxy_app_core::{ProjectStatus, ServerId};
+use muxy_app_core::{Project, ProjectStatus, ServerId};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{
     GitAction, GitRequest, GitWorktree, OperationId, ProjectId, ServerPath, WorktreeAction,
     WorktreeIntent,
 };
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::{AppModel, Work, git::Repository};
@@ -302,11 +303,7 @@ impl AppModel {
     }
 
     fn request_worktree_sync(&mut self, project: ProjectId, changed: bool, cx: &mut Context<Self>) {
-        let Some(root) = self
-            .state
-            .project(project)
-            .map(|project| project.parent_id.unwrap_or(project.id))
-        else {
+        let Some(root) = self.state.project(project).map(Project::root_id) else {
             return;
         };
         let generation = self.project_generation(root);
@@ -390,21 +387,18 @@ impl AppModel {
                     _ => Err(ClientError::Disconnected),
                 }
             });
-            cx.spawn(async move |model, cx| {
-                let result = task.await;
-                let _ = model.update(cx, |model, cx| {
-                    let result = result.map(|(worktrees, eligible)| {
-                        if model.git.worktrees.running == Some((root, generation)) {
-                            model
-                                .git
-                                .worktrees
-                                .candidates
-                                .retain(|id| eligible.contains(id));
-                        }
-                        worktrees
-                    });
-                    model.worktrees_synced(root, generation, result, cx);
+            then(cx, task, move |model, result, cx| {
+                let result = result.map(|(worktrees, eligible)| {
+                    if model.git.worktrees.running == Some((root, generation)) {
+                        model
+                            .git
+                            .worktrees
+                            .candidates
+                            .retain(|id| eligible.contains(id));
+                    }
+                    worktrees
                 });
+                model.worktrees_synced(root, generation, result, cx);
             })
             .detach();
             break;

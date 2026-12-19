@@ -1,5 +1,7 @@
 use gpui::SharedString;
-use muxy_app_core::{Color, Project, ProjectId, TabCloseScope, TabId, TabSide};
+use muxy_app_core::{
+    Color, PaneContent, PaneId, Project, ProjectId, TabCloseScope, TabId, TabSide,
+};
 
 use muxy_ui::tr;
 
@@ -39,30 +41,42 @@ pub(crate) fn move_to_project(
 pub(crate) fn items(
     project: &Project,
     id: TabId,
+    shown: Option<PaneId>,
     destinations: &[(ProjectId, SharedString)],
 ) -> Vec<Item> {
     let Some(tab) = project.tabs.iter().find(|tab| tab.id == id) else {
         return Vec::new();
     };
     let item = |label: SharedString, action| Item::action(label, Command::Tab(id, action));
-    if tab.detached() {
-        let mut items = vec![item(tr!("Move to Main Window"), Action::ReturnToMainWindow)];
-        items.extend(move_to_project(destinations, |project| {
-            Command::Tab(id, Action::MoveToProject(project))
-        }));
-        items.push(item(tr!("Rename Tab"), Action::Rename).separated());
-        items.push(item(tr!("Close Tab"), Action::Close).separated());
-        return items;
-    }
-    let mut items = vec![
-        item(tr!("New Tab to the Left"), Action::New(TabSide::Left)),
-        item(tr!("New Tab to the Right"), Action::New(TabSide::Right)),
-        item(tr!("Move to New Window"), Action::MoveToWindow).separated(),
-    ];
+    let mut items = if tab.detached() {
+        vec![item(tr!("Move to Main Window"), Action::ReturnToMainWindow)]
+    } else {
+        vec![
+            item(tr!("New Tab to the Left"), Action::New(TabSide::Left)),
+            item(tr!("New Tab to the Right"), Action::New(TabSide::Right)),
+            item(tr!("Move to New Window"), Action::MoveToWindow).separated_if(true),
+        ]
+    };
     items.extend(move_to_project(destinations, |project| {
         Command::Tab(id, Action::MoveToProject(project))
     }));
-    items.push(item(tr!("Rename Tab"), Action::Rename).separated());
+    items.extend(
+        tab.panes
+            .iter()
+            .find(|pane| {
+                Some(pane.id) == shown && matches!(pane.content, PaneContent::Terminal { .. })
+            })
+            .map(|pane| {
+                Item::action(tr!("Copy Session ID"), Command::CopySessionId(pane.id))
+                    .separated_if(true)
+                    .enabled(pane.session().is_some())
+            }),
+    );
+    items.push(item(tr!("Rename Tab"), Action::Rename).separated_if(true));
+    if tab.detached() {
+        items.push(item(tr!("Close Tab"), Action::Close).separated_if(true));
+        return items;
+    }
     if tab.custom_title.is_some() {
         items.push(item(tr!("Reset Title"), Action::ResetTitle));
     }
@@ -71,39 +85,28 @@ pub(crate) fn items(
     })
     .into_iter();
     let mut colors = vec![item(tr!("Default"), Action::ResetColor).checked_if(tab.color.is_none())];
-    colors.extend(palette.next().map(Item::separated));
+    colors.extend(palette.next().map(|item| item.separated_if(true)));
     colors.extend(palette);
     items.push(Item::submenu(tr!("Color"), colors));
-    items.push(
-        item(
-            if tab.pinned {
-                tr!("Unpin Tab")
-            } else {
-                tr!("Pin Tab")
-            },
-            Action::TogglePin,
-        )
-        .separated(),
-    );
+    let pin = if tab.pinned {
+        tr!("Unpin Tab")
+    } else {
+        tr!("Pin Tab")
+    };
+    items.push(item(pin, Action::TogglePin).separated_if(true));
     if !tab.pinned {
-        items.push(item(tr!("Close Tab"), Action::Close).separated());
+        items.push(item(tr!("Close Tab"), Action::Close).separated_if(true));
     }
     for (label, scope) in [
         (tr!("Close Other Tabs"), TabCloseScope::Other),
         (tr!("Close Tabs to the Left"), TabCloseScope::Left),
         (tr!("Close Tabs to the Right"), TabCloseScope::Right),
     ] {
-        let action = item(label, Action::CloseTabs(scope));
-        let action = if tab.pinned && scope == TabCloseScope::Other {
-            action.separated()
-        } else {
-            action
-        };
-        items.push(if project.closable_tabs(id, scope).is_empty() {
-            action.disabled()
-        } else {
-            action
-        });
+        items.push(
+            item(label, Action::CloseTabs(scope))
+                .separated_if(tab.pinned && scope == TabCloseScope::Other)
+                .enabled(!project.closable_tabs(id, scope).is_empty()),
+        );
     }
     items
 }

@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
-use muxy_ui::components::IconButton;
+use muxy_ui::components::{IconButton, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -15,11 +15,9 @@ pub(super) fn toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Any
     let m = model.metrics;
     let theme = &model.theme;
     Some(
-        div()
+        h_flex()
             .debug_selector(|| "toggle-rail".into())
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(m.control_medium())
             .mr(m.spacing2())
@@ -28,8 +26,8 @@ pub(super) fn toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Any
                 IconButton::new(
                     "toggle-rail",
                     tr!("Toggle Rail"),
-                    Icon::SidebarRight,
-                    m.font_body(),
+                    Icon::PanelRight,
+                    m.icon_lg(),
                     m.scaled(22.0),
                     theme.fg_muted,
                     theme.fg,
@@ -59,11 +57,9 @@ pub(super) fn content(
         .size_full()
         .child(div().flex_1().min_w(px(0.0)).h_full().child(content))
         .child(
-            div()
+            v_flex()
                 .id("rail")
                 .debug_selector(|| "rail".into())
-                .flex()
-                .flex_col()
                 .flex_none()
                 .items_center()
                 .gap(m.spacing2())

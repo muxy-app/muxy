@@ -50,13 +50,13 @@ fn five_thousand_lines_have_exact_bounded_history_and_leave_the_screen_unchanged
                 .all(|(index, row)| usize::from(row.index) == index)
         );
     }
-    assert!(terminal.history(10..10)?.is_empty());
-    assert!(terminal.history(count..usize::MAX)?.is_empty());
+    assert_eq!(terminal.history(10..10)?, []);
+    assert_eq!(terminal.history(count..usize::MAX)?, []);
     assert_eq!(terminal.screen()?, screen);
     assert_eq!(terminal.cursor()?, cursor);
     assert_eq!(terminal.take_changed_rows()?, screen);
     terminal.history(0..500)?;
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     terminal.feed(b"\x1b[2;1Hchanged");
     terminal.history(0..500)?;
     let changed = terminal.take_changed_rows()?;
@@ -83,7 +83,7 @@ fn generation_survives_append_and_changes_after_resize_clear_and_screen_switch()
     let generation = terminal.history_generation()?;
     terminal.feed(b"\x1b[?1049h");
     assert_ne!(terminal.history_generation()?, generation);
-    assert!(terminal.history(0..10)?.is_empty());
+    assert_eq!(terminal.history(0..10)?, []);
     terminal.feed(b"\x1b[?1049l");
     assert_eq!(terminal.history(0..10)?, primary);
     Ok(())

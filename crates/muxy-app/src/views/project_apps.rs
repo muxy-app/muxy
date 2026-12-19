@@ -3,7 +3,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, canvas, div, px,
 };
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -35,12 +35,10 @@ fn render(shown: &Listed, model: &AppModel, cx: &mut Context<AppModel>) -> AnyEl
     let m = model.metrics;
     let theme = &model.theme;
     let anchor = model.project_apps.anchor.clone();
-    div()
+    h_flex()
         .debug_selector(|| "open-in-ide".into())
         .relative()
-        .flex()
         .flex_none()
-        .items_center()
         .h(m.control_medium())
         .mr(m.spacing2())
         .rounded(m.radius_md())
@@ -94,14 +92,12 @@ fn primary_button(
     );
     let name = tr!("Open Project in %@", shown.app.name.clone());
     with_tooltip(
-        div()
+        h_flex()
             .id("open-in-ide-primary")
             .role(Role::Button)
             .accessibility_id("open-in-ide-primary")
             .aria_label(name.clone())
             .debug_selector(|| "open-in-ide-primary".into())
-            .flex()
-            .items_center()
             .h_full()
             .px(m.spacing4())
             .cursor_pointer()
@@ -122,14 +118,12 @@ fn menu_button(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement
     let theme = &model.theme;
     let name = tr!("Choose App to Open Project");
     with_tooltip(
-        div()
+        h_flex()
             .id("open-in-ide-menu")
             .role(Role::Button)
             .accessibility_id("open-in-ide-menu")
             .aria_label(name.clone())
             .debug_selector(|| "open-in-ide-menu".into())
-            .flex()
-            .items_center()
             .justify_center()
             .w(m.control_medium())
             .h_full()

@@ -18,7 +18,7 @@ impl AppModel {
             return;
         }
         let id = project.id;
-        let parent = project.parent_id.unwrap_or(id);
+        let parent = project.root_id();
         let switched = previous.is_none_or(|previous| previous.0 != id);
         if clear_focus {
             self.appearance.sidebar_focus = false;
@@ -29,7 +29,7 @@ impl AppModel {
                     .state
                     .projects()
                     .iter()
-                    .map(|project| (project.id, project.parent_id.unwrap_or(project.id)))
+                    .map(|project| (project.id, project.root_id()))
                     .collect();
                 let mut seen = HashSet::new();
                 self.appearance.project_recent = self

@@ -1,3 +1,4 @@
+use crate::components::{h_flex, v_flex};
 use crate::theme::{Metrics, Theme};
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -15,10 +16,8 @@ pub const ROW_GAP: f32 = 1.0;
 pub const ROW_PADDING: f32 = 6.0;
 
 pub fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
-    div()
+    v_flex()
         .occlude()
-        .flex()
-        .flex_col()
         .rounded(metrics.radius_lg())
         .border_1()
         .border_color(theme.border)
@@ -33,11 +32,9 @@ pub fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
 pub const MODAL_TOP: f32 = 48.0;
 
 pub fn modal(theme: &Theme, metrics: Metrics, content: impl IntoElement) -> AnyElement {
-    div()
+    v_flex()
         .absolute()
         .inset_0()
-        .flex()
-        .flex_col()
         .items_center()
         .bg(theme.backdrop)
         .pt(metrics.scaled(MODAL_TOP))
@@ -84,11 +81,9 @@ pub fn menu_row(
     enabled: bool,
     highlighted: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
+    h_flex()
         .id(id)
-        .flex()
         .flex_none()
-        .items_center()
         .gap(metrics.scaled(ROW_PADDING))
         .px(metrics.scaled(ROW_PADDING))
         .h(metrics.scaled(ROW_HEIGHT))
@@ -100,10 +95,8 @@ pub fn menu_row(
 }
 
 pub fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .px(metrics.scaled(ROW_PADDING))
         .pb(metrics.spacing2())
         .gap(metrics.spacing3())
@@ -113,20 +106,16 @@ pub fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
 }
 
 pub fn body(metrics: Metrics) -> gpui::Div {
-    div()
-        .flex()
+    v_flex()
         .flex_none()
-        .flex_col()
         .px(metrics.scaled(ROW_PADDING))
         .py(metrics.spacing2())
         .gap(metrics.spacing4())
 }
 
 pub fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_end()
         .px(metrics.scaled(ROW_PADDING))
         .pt(metrics.spacing2())

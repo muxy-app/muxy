@@ -12,12 +12,17 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
             .expect("session");
         let (mut boot, requests) = stub_boot(state);
         boot.settings.window.close_behavior = CloseBehavior::Detach;
-        cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
-            attach_pane(model, first, 1, cx);
-            attach_pane(model, second, 2, cx);
+            for (pane, channel) in [(first, 1), (second, 2)] {
+                let mut running = attachment_on(channel);
+                running.process = Some(muxy_protocol::ForegroundProcess {
+                    name: "sleep".into(),
+                    is_shell: false,
+                });
+                attach(model, pane, running, cx);
+            }
             requests.try_iter().for_each(drop);
         });
         cx.run_until_parked();
@@ -38,17 +43,12 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
                 assert_eq!(model.active_pane(), Some(first));
                 assert_eq!(first_project(&model.state).tabs[0].panes.len(), 1);
             }
-            assert!(
-                model
-                    .state
-                    .pending_cancellations(ServerId::local())
-                    .is_empty()
-            );
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert!(!model.dialogs.is_open());
             assert_eq!(store::load(&model.path).expect("layout"), model.state);
         });
-        let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+        let work: Vec<_> = drain_work(&requests);
         assert!(work.iter().all(non_destructive));
         assert!(
             work.iter()
@@ -73,7 +73,7 @@ fn configured_detach_during_creation_preserves_late_sessions_and_releases_owners
         state.prepare_creation(pane, std::path::Path::new("/tmp"));
         let (mut boot, requests) = stub_boot(state);
         boot.settings.window.close_behavior = CloseBehavior::Detach;
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             model.pending.insert(pane, ServerId::local());
@@ -94,15 +94,10 @@ fn configured_detach_during_creation_preserves_late_sessions_and_releases_owners
                 );
             }
             assert!(model.detached_pending.is_empty());
-            assert!(first_project(&model.state).tabs.is_empty());
-            assert!(
-                model
-                    .state
-                    .pending_cancellations(ServerId::local())
-                    .is_empty()
-            );
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            assert_eq!(first_project(&model.state).tabs, []);
+            assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
+            let work: Vec<_> = drain_work(&requests);
             assert!(work.iter().all(non_destructive));
             assert!(
                 work.iter().any(

@@ -4,11 +4,12 @@
     reason = "The COM implement macro generates such code"
 )]
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use async_channel::{Receiver, Sender};
 use muxy_core::capability::Capability;
+use muxy_core::sync::lock;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::UI::Notifications::{
     NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier,
@@ -111,10 +112,6 @@ struct Worker {
     notifier: ToastNotifier,
     availability: Arc<Mutex<Capability>>,
     events: Sender<Event>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn unavailable(error: &dyn std::fmt::Display) -> Capability {

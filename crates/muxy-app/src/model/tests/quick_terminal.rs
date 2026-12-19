@@ -1,22 +1,43 @@
 use super::*;
 use crate::model::quick_terminal::QuickClose;
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn toggling_twice_while_opening_leaves_one_hidden_panel(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_home());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.settings.quick_terminal.enabled = true;
+        model.toggle_quick_terminal(cx);
+        assert_eq!(model.quick.opening, Some(true));
+        model.toggle_quick_terminal(cx);
+        assert_eq!(model.quick.opening, Some(false));
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, cx| {
+        assert!(model.quick.panel.is_some());
+        assert!(model.error.is_none(), "{:?}", model.error);
+        assert!(!model.quick.visible);
+        assert_eq!(cx.windows().len(), 2);
+    });
+}
+
 #[gpui::test]
 fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide(
     cx: &mut TestAppContext,
 ) {
     let (boot, requests) = stub_boot(state_with_home());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         model.new_tab(cx);
         let window = model.state.window().clone();
         let quick = model.state.ensure_quick_terminal();
         model.quick.visible = true;
         model.sync_visible(cx);
         model.start_attach(quick, Size { cols: 100, rows: 30 }, cx);
-        let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+        let work: Vec<_> = drain_work(&requests);
         assert!(work.iter().any(|work| matches!(work, Work::Attach { pane, session: None, directory, .. } if *pane == quick && *directory == home_project(&model.state).directory)));
         assert_eq!(model.state.window(), &window);
         assert!(!model.visible_panes().contains(&quick));
@@ -41,7 +62,7 @@ fn quick_terminal_disable_queues_cleanup_offline_and_preserves_preferences(
     cx: &mut TestAppContext,
 ) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let pane = model.state.ensure_quick_terminal();
         let session = SessionId::new(702).expect("session");
@@ -66,8 +87,7 @@ fn quick_terminal_disable_queues_cleanup_offline_and_preserves_preferences(
                 .try_iter()
                 .any(|(_, work)| matches!(work, Work::Discard(_, _)))
         );
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert!(
             requests
                 .try_iter()
@@ -110,7 +130,7 @@ fn close_quick_terminal_running(
 #[gpui::test]
 fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         let session = SessionId::new(702).expect("session");
@@ -156,7 +176,7 @@ fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAp
 #[gpui::test]
 fn quick_terminal_pin_is_saved_and_survives_reopening(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let saved = |model: &AppModel| {
             muxy_app_core::settings::Settings::load(&model.path.with_file_name("settings.toml"))
@@ -184,11 +204,11 @@ fn removing_the_cached_owner_does_not_discard_a_moved_quick_terminal(cx: &mut Te
     state.set_pane_session(quick, Some(id)).expect("session");
     let new = state.ensure_home_project(ServerId::local()).expect("Home");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert!(model.remove_project_confirmed(old, cx));
         let saved = store::load(&model.path).expect("saved deletion");
-        assert!(saved.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(saved.pending_discards(ServerId::local()), []);
         assert_eq!(saved.pane_session(quick), Some((ServerId::local(), id)));
         assert!(saved.pane_project(quick).is_none());
         let live = SessionInfo {
@@ -219,7 +239,7 @@ fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &m
         directory: local_home_directory(),
     };
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive(local(1, Update::Connected(vec![info.clone()])), cx);
         acknowledge_catalog(model, cx);
@@ -255,14 +275,14 @@ fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &m
             catalog.projects.clear();
             catalog.revision += 1;
         }
-        assert!(model.state.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(model.state.pending_discards(ServerId::local()), []);
     });
 }
 
 #[gpui::test]
 fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let pane = model.state.ensure_quick_terminal();
         let stale = SessionId::new(703).expect("session");
@@ -270,8 +290,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
             .state
             .set_pane_session(pane, Some(stale))
             .expect("session");
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert!(model.state.quick_terminal().is_none());
 
         let pane = model.state.ensure_quick_terminal();
@@ -313,7 +332,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
             cx,
         );
         assert!(model.state.quick_terminal().is_none());
-        assert!(model.state.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(model.state.pending_discards(ServerId::local()), []);
         assert!(
             !requests
                 .try_iter()
@@ -325,10 +344,9 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
 #[gpui::test]
 fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let pane = model.state.ensure_quick_terminal();
         let session = SessionId::new(703).expect("session");
         model
@@ -359,7 +377,7 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
         assert_eq!(model.palette.terminal_colors(), app);
         assert_eq!(sent(), [(session, Some(colors))]);
         model.refresh_quick_terminal(cx);
-        assert!(sent().is_empty());
+        assert_eq!(sent(), []);
         settings.set_theme(model.dark, None);
         model
             .apply_quick_settings(settings, cx)
@@ -372,10 +390,9 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
 #[gpui::test]
 fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let mut settings = model.settings.quick_terminal.clone();
         let other = if model.dark { "Muxy Light" } else { "Muxy" };
         settings.set_theme(model.dark, Some(other.into()));
@@ -419,10 +436,9 @@ fn quick_terminal_takes_session_titles_and_marks_completions_only_while_hidden(
     cx: &mut TestAppContext,
 ) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let quick = model.state.ensure_quick_terminal();
         let session = SessionId::new(703).expect("session");
         model
@@ -459,10 +475,10 @@ fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_
     cx: &mut TestAppContext,
 ) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        assert!(model.state.projects().is_empty());
+        assert_eq!(model.state.projects(), []);
         let quick = model
             .prepare_quick_terminal_session(cx)
             .expect("quick terminal");
@@ -489,7 +505,7 @@ fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_
         .complete_project_intent(ServerId::local(), operation, true)
         .expect("acknowledged");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         let quick = model
@@ -523,7 +539,7 @@ fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
     let active = state.window().active_pane.expect("remote pane");
     let (boot, _requests, _remotes) = remote_boot(state, vec![servers::entry(remote, "remote")]);
     let path = boot.state_path.clone();
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let quick = model
             .prepare_quick_terminal_session(cx)
@@ -546,10 +562,9 @@ fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
     let existing = project_id(&state);
     state.open_terminal_tab(existing).expect("tab");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         requests.try_iter().for_each(drop);
 
         let quick = model

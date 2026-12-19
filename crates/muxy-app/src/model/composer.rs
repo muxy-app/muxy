@@ -1,7 +1,8 @@
+use muxy_ui::components::h_flex;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -21,8 +22,10 @@ use muxy_app_core::{
 };
 use muxy_client::input::PathQuoting;
 use muxy_core::capability::Feature;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
+use muxy_ui::task::{after, then};
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -110,7 +113,7 @@ impl AppModel {
         self.open_composer(cx);
         self.blur_webviews(cx);
         if let Some(view) = &self.composer.view {
-            self.focus_owner.place(&view.focus_handle(cx), window);
+            self.focus_owner.place(&view.focus_handle(cx), window, cx);
         }
     }
 
@@ -129,11 +132,7 @@ impl AppModel {
         self.composer.exit = None;
         let key = self.composer_key();
         let (draft, error) = {
-            let store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let store = self.composer.store.lock().unpoison();
             (
                 store.draft(&key).cloned().unwrap_or_default(),
                 (!store.load_status().is_ready()).then(|| store.load_status().warnings.join("; ")),
@@ -224,10 +223,9 @@ impl AppModel {
         self.composer
             .store
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .draft(&key)
-            .map(|draft| draft.text.clone())
-            .unwrap_or_default()
+            .map_or_default(|draft| draft.text.clone())
     }
 
     pub(crate) fn set_composer_text(
@@ -329,15 +327,23 @@ impl AppModel {
         };
         self.dismiss_prompt_enhancement_for(&key, cx);
         let (id, cancellation) = self.start_prompt_enhancement(&key, cx);
-        cx.spawn(async move |model, cx| {
-            let result = crate::ai::run(move || {
-                provider.generate_with_model(&prompt, Some(&model_id), &directory, &cancellation)
-            })
-            .await;
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move {
+                crate::ai::run(move || {
+                    provider.generate_with_model(
+                        &prompt,
+                        Some(&model_id),
+                        &directory,
+                        &cancellation,
+                    )
+                })
+                .await
+            },
+            move |model, result, cx| {
                 model.finish_prompt_enhancement(id, &key, &original, result, cx);
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -380,10 +386,9 @@ impl AppModel {
         self.composer
             .store
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .draft(key)
-            .map(|draft| draft.text.clone())
-            .unwrap_or_default()
+            .map_or_default(|draft| draft.text.clone())
     }
 
     fn set_enhancing(&mut self, key: &DraftId, enhancing: bool, cx: &mut Context<Self>) {
@@ -478,11 +483,7 @@ impl AppModel {
             })
             .flatten();
         let outcome = {
-            let mut store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut store = self.composer.store.lock().unpoison();
             let existing = store.draft(key);
             let stored_text = existing.map_or("", |draft| draft.text.as_str());
             let view_diverged = open_draft
@@ -497,22 +498,16 @@ impl AppModel {
                     preview.rewritten.clone()
                 };
                 let attachments = open_draft.map_or_else(
-                    || {
-                        existing
-                            .map(|draft| draft.file_attachments.clone())
-                            .unwrap_or_default()
-                    },
+                    || existing.map_or_default(|draft| draft.file_attachments.clone()),
                     |draft| draft.file_attachments,
                 );
-                let image_numbers: Vec<u64> = existing
-                    .map(|draft| {
-                        draft
-                            .image_attachments
-                            .iter()
-                            .map(|attachment| attachment.number)
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let image_numbers: Vec<u64> = existing.map_or_default(|draft| {
+                    draft
+                        .image_attachments
+                        .iter()
+                        .map(|attachment| attachment.number)
+                        .collect()
+                });
                 let next_text =
                     crate::prompt::preserve_image_placeholders(base_text, &image_numbers);
                 store
@@ -591,12 +586,11 @@ impl AppModel {
         self.close_composer_menu(cx);
         if clear && let Some(key) = &self.composer.key {
             self.composer.enhancement_previews.remove(key);
-            let result = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .edit_content(key.clone(), String::new(), Vec::new());
+            let result = self.composer.store.lock().unpoison().edit_content(
+                key.clone(),
+                String::new(),
+                Vec::new(),
+            );
             if let Err(error) = result {
                 self.composer_error(error.to_string(), cx);
             }
@@ -612,15 +606,14 @@ impl AppModel {
                 cx.notify();
             });
             self.composer.closing = Some(view);
-            self.composer.exit = Some(cx.spawn(async move |model, cx| {
-                cx.background_executor()
-                    .timer(crate::views::composer::TRANSITION)
-                    .await;
-                let _ = model.update(cx, |model, cx| {
+            self.composer.exit = Some(after(
+                cx,
+                crate::views::composer::TRANSITION,
+                move |model, cx| {
                     model.composer.closing = None;
                     cx.notify();
-                });
-            }));
+                },
+            ));
         }
         self.composer.subscription = None;
         self.composer.key = None;
@@ -663,11 +656,7 @@ impl AppModel {
             .get(&key)
             .is_some_and(|preview| preview.original != draft.text);
         let result = {
-            let mut store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut store = self.composer.store.lock().unpoison();
             store
                 .edit_content(key.clone(), draft.text, draft.file_attachments)
                 .map(|_| store.draft(&key).cloned().unwrap_or_default())
@@ -701,7 +690,7 @@ impl AppModel {
                 .spawn(async move {
                     store
                         .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
+                        .unpoison()
                         .flush()
                         .map_err(|error| error.to_string())
                 })
@@ -732,7 +721,7 @@ impl AppModel {
         let path = self.path.with_file_name("settings.toml");
         let preferences = self.composer.preferences_dirty;
         cx.background_executor().spawn(async move {
-            if let Err(error) = store.lock().unwrap_or_else(PoisonError::into_inner).flush() {
+            if let Err(error) = store.lock().unpoison().flush() {
                 let _ = writeln!(
                     std::io::stderr(),
                     "Could not flush composer drafts: {error}"
@@ -766,19 +755,16 @@ impl AppModel {
             multiple: true,
             prompt: Some(tr!("Attach")),
         });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.composer.key != key {
-                    return;
-                }
-                match result {
-                    Ok(Ok(Some(paths))) => model.attach_composer_files(paths, cx),
-                    Ok(Ok(None)) => {}
-                    Ok(Err(error)) => model.composer_error(error.to_string(), cx),
-                    Err(error) => model.composer_error(error.to_string(), cx),
-                }
-            });
+        then(cx, result, move |model, result, cx| {
+            if model.composer.key != key {
+                return;
+            }
+            match result {
+                Ok(Ok(Some(paths))) => model.attach_composer_files(paths, cx),
+                Ok(Ok(None)) => {}
+                Ok(Err(error)) => model.composer_error(error.to_string(), cx),
+                Err(error) => model.composer_error(error.to_string(), cx),
+            }
         })
         .detach();
     }
@@ -813,20 +799,15 @@ impl AppModel {
             return;
         };
         let selection = view.read(cx).input.read(cx).selected_range();
-        let revision = self
-            .composer
-            .store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .draft_revision(&key);
+        let revision = self.composer.store.lock().unpoison().draft_revision(&key);
         let store = self.composer.store.clone();
-        cx.spawn(async move |model, cx| {
-            let target = key.clone();
-            let result = cx
-                .background_executor()
+        let executor = cx.background_executor().clone();
+        let target = key.clone();
+        let attach = async move {
+            executor
                 .spawn(async move {
                     let source = prepare_image_source(bytes).map_err(|error| error.to_string())?;
-                    let mut store = store.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut store = store.lock().unpoison();
                     if store.draft_revision(&target) != revision {
                         return Err(tr!("Draft changed while preparing the image. Paste again.")
                             .to_string());
@@ -836,30 +817,23 @@ impl AppModel {
                         .map_err(|error| error.to_string())?;
                     Ok((revision, store.draft(&target).cloned().unwrap_or_default()))
                 })
-                .await;
-            let _ = model.update(cx, |model, cx| {
-                if model.composer.key.as_ref() != Some(&key) {
-                    return;
-                }
-                match result {
-                    Ok((revision, draft)) => {
-                        if model
-                            .composer
-                            .store
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .draft_revision(&key)
-                            == revision
-                        {
-                            model.composer.enhancement_previews.remove(&key);
-                            if let Some(view) = &model.composer.view {
-                                view.update(cx, |view, cx| view.set_draft(draft, cx));
-                            }
+                .await
+        };
+        then(cx, attach, move |model, result, cx| {
+            if model.composer.key.as_ref() != Some(&key) {
+                return;
+            }
+            match result {
+                Ok((revision, draft)) => {
+                    if model.composer.store.lock().unpoison().draft_revision(&key) == revision {
+                        model.composer.enhancement_previews.remove(&key);
+                        if let Some(view) = &model.composer.view {
+                            view.update(cx, |view, cx| view.set_draft(draft, cx));
                         }
                     }
-                    Err(error) => model.composer_error(error, cx),
                 }
-            });
+                Err(error) => model.composer_error(error, cx),
+            }
         })
         .detach();
     }
@@ -952,11 +926,9 @@ impl AppModel {
         {
             return div().into_any_element();
         }
-        div()
+        h_flex()
             .absolute()
             .inset_0()
-            .flex()
-            .items_center()
             .justify_center()
             .opacity(view.read(cx).visibility.sample(window))
             .bg(gpui::black().opacity(0.62))
@@ -969,43 +941,44 @@ impl AppModel {
             .into_any_element()
     }
 
+    #[cfg(not(target_os = "macos"))]
+    fn composer_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &self.composer.view {
+            self.open_composer_menu(view.read(cx).menu_anchor.get(), cx);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
     fn composer_menu(&mut self, cx: &mut Context<Self>) {
         let Some(view) = &self.composer.view else {
             return;
         };
-        let choices = view.read(cx).menu_items();
+        let choices = view.read(cx).menu_items(view.entity_id());
         let button = view.read(cx).menu_anchor.get();
-        let Ok(shown) = self.window.update(cx, |_, window, cx| {
-            muxy_ui::native_menu::show(
-                choices.iter().map(|(item, _)| item.clone()).collect(),
-                gpui::point(button.left(), button.bottom() + gpui::px(1.0)),
-                window,
-                cx,
-            )
+        let anchor = gpui::point(button.left(), button.bottom() + gpui::px(1.0));
+        let Ok(receiver) = self.window.update(cx, |_, window, _| {
+            muxy_ui::menu::show_native(choices, anchor, window)
         }) else {
             return;
         };
-        let Some(receiver) = shown else {
-            self.open_composer_menu(&choices, button, cx);
-            return;
-        };
         let view = view.downgrade();
-        cx.spawn(async move |model, cx| {
-            let selected = receiver.recv().await.ok().flatten();
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { receiver.recv().await.ok().flatten() },
+            move |model, selected, cx| {
                 let Some(active) = &model.composer.view else {
                     return;
                 };
                 if active.downgrade() != view {
                     return;
                 }
-                if let Some((_, command)) = selected.and_then(|index| choices.get(index)) {
-                    active.update(cx, |view, cx| view.menu_action(*command, cx));
+                if let Some(crate::views::menu::Command::Composer(_, command)) = selected {
+                    active.update(cx, |view, cx| view.menu_action(command, cx));
                 }
                 model.focus_owner.request(&active.focus_handle(cx));
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
     }
 }
@@ -1016,6 +989,7 @@ impl AppModel {
 
         if let Some(Overlay::Menu(menu)) = &self.overlay
             && menu
+                .popup
                 .items
                 .iter()
                 .any(|item| matches!(item.command(), Some(Command::Composer(..))))
@@ -1027,42 +1001,20 @@ impl AppModel {
         }
     }
 
+    #[cfg(any(test, not(target_os = "macos")))]
     pub(super) fn open_composer_menu(
         &mut self,
-        choices: &[(
-            muxy_ui::native_menu::Item,
-            crate::views::composer::menu::Command,
-        )],
         button: gpui::Bounds<gpui::Pixels>,
         cx: &mut Context<Self>,
     ) {
-        use crate::views::menu::{Command, Item, Menu};
-
+        use crate::views::menu::Menu;
         let Some(view) = &self.composer.view else {
             return;
         };
-        let composer = view.entity_id();
-        let items = choices
-            .iter()
-            .map(|(choice, command)| {
-                let mut item =
-                    Item::action(choice.label.clone(), Command::Composer(composer, *command));
-                if choice.checked {
-                    item = item.checked_if(true);
-                }
-                if !choice.enabled {
-                    item = item.disabled();
-                }
-                if choice.separator {
-                    item = item.separated();
-                }
-                item
-            })
-            .collect();
+        let items = view.read(cx).menu_items(view.entity_id());
         let mut menu = Menu::new(items, button.bottom_left());
-        menu.drops_from = Some(button);
-        menu.returns_focus_to = Some(view.focus_handle(cx).downgrade());
-        self.overlay_subscription = None;
+        menu.popup.drops_from = Some(button);
+        menu.popup.returns_focus_to = Some(view.focus_handle(cx).downgrade());
         self.open_overlay(crate::views::overlays::Overlay::Menu(menu), cx);
         self.focus_owner.request(&self.overlay_focus);
         cx.notify();
@@ -1279,12 +1231,7 @@ impl AppModel {
         cx: &gpui::App,
     ) -> Option<(u64, SubmissionPlan)> {
         let composer = view.read(cx);
-        let revision = self
-            .composer
-            .store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .draft_revision(key);
+        let revision = self.composer.store.lock().unpoison().draft_revision(key);
         let plan = plan_submission(SubmissionSnapshot {
             text: composer.draft.text.clone(),
             revision,
@@ -1341,12 +1288,7 @@ impl AppModel {
         self.composer.submission = Some(cx.spawn(async move |model, cx| {
             let prepared = cx
                 .background_executor()
-                .spawn(async move {
-                    prepare(
-                        &plan,
-                        &mut store.lock().unwrap_or_else(PoisonError::into_inner),
-                    )
-                })
+                .spawn(async move { prepare(&plan, &mut store.lock().unpoison()) })
                 .await;
             let mut completed = 0;
             let result = async {
@@ -1424,7 +1366,7 @@ impl AppModel {
                     .composer
                     .store
                     .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
+                    .unpoison()
                     .clear_if_revision(key, revision);
                 match cleared {
                     Ok(true) => {

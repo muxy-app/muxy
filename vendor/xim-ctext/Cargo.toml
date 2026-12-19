@@ -1,6 +1,6 @@
 [package]
 edition = "2021"
-name = "xim-ctext"
+name = "zed-xim-ctext"
 version = "0.3.0"
 authors = ["Riey <creeper844@gmail.com>"]
 build = false

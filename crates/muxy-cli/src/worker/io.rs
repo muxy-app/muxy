@@ -1,17 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 use muxy_app_core::PaneId;
+use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{AttachedTerminal, Attachment, Client, ClientError, ClientEvent};
+pub(crate) use muxy_core::sync::lock;
 use muxy_protocol::{
     ActivitySnapshot, CatalogPage, ChannelId, ForegroundProcess, InputModes, MetadataEvent,
     MouseEvent, ProjectSession, SessionId, SessionMetadata, Size,
 };
 
-use crate::scroll::{HistoryRequest, Scroll};
+use crate::scroll::Scroll;
 use crate::state::{Result, State};
 
 #[derive(Clone, Debug)]
@@ -210,10 +212,6 @@ impl Shared {
     }
 }
 
-pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 pub(super) fn reader(client: Client, shared: Arc<Mutex<Shared>>) -> Result<JoinHandle<()>> {
     let events = client.events().ok_or("Connection events already taken")?;
     thread::Builder::new()
@@ -258,8 +256,6 @@ pub(super) fn reader(client: Client, shared: Arc<Mutex<Shared>>) -> Result<JoinH
                         }
                     }
                     ClientEvent::ClipboardWrite { channel, write } => {
-                        // Take only for an eligible channel: taking advances the
-                        // shared watermark, which would drop an older write.
                         if state.accepts_clipboard(channel)
                             && let Some(text) = write.take()
                         {
@@ -364,7 +360,7 @@ impl InputWriter {
     pub(crate) fn send(&self, client: Client, channel: ChannelId, bytes: Vec<u8>) -> Result {
         let length = bytes.len();
         self.queued
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 count
                     .checked_add(length)
                     .filter(|count| *count <= 16 * muxy_protocol::MAX_INPUT)

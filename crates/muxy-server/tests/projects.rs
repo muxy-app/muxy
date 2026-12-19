@@ -115,13 +115,13 @@ fn exact_identity_duplicate_paths_private_catalog_and_idempotent_mutations() -> 
     );
     reopened.mutate_project(&intent(ProjectMutation::Delete(first.id)))?;
     reopened.mutate_project(&intent(ProjectMutation::Delete(second.id)))?;
-    assert!(
+    assert_eq!(
         reopened
             .read_catalog(None, None)?
             .into_catalog()
             .map_err(|_| "catalog")?
-            .projects
-            .is_empty()
+            .projects,
+        []
     );
     Ok(())
 }
@@ -153,14 +153,14 @@ fn deleting_and_recreating_home_keeps_a_usable_v2_catalog_without_restoring_the_
     wire.validate().map_err(|_| "invalid v2 catalog")?;
     assert_ne!(wire.home, home.id);
     assert!(wire.projects.iter().any(|p| p.home && p.id == wire.home));
-    assert!(
+    assert_eq!(
         registry
             .list_project_sessions(wire.home, None, None)?
-            .sessions
-            .is_empty()
+            .sessions,
+        []
     );
     let catalog = wire.into_catalog().map_err(|_| "catalog")?;
-    assert!(catalog.projects.is_empty());
+    assert_eq!(catalog.projects, []);
     assert_eq!(catalog.home_directory, directory);
     let recreated = ProjectDescriptor::new(directory, []);
     registry.mutate_project(&intent(ProjectMutation::Create(recreated.clone())))?;
@@ -197,7 +197,7 @@ fn a_legacy_catalog_rewrite_preserves_absence_but_never_hides_an_edited_home() -
         if edited {
             assert_eq!(projects[0].name, "Personal");
         } else {
-            assert!(projects.is_empty());
+            assert_eq!(projects, []);
         }
     }
     Ok(())

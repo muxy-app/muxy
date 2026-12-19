@@ -52,7 +52,7 @@ fn reservation_survives_restart_before_pty_start() -> TestResult {
         )?,
         info
     );
-    assert!(registry.list().is_empty());
+    assert_eq!(registry.list(), []);
     assert_eq!(
         registry
             .list_project_sessions(info.project, None, None)?
@@ -79,7 +79,7 @@ fn failed_marker_removal_cannot_replay_an_unstarted_shell_as_a_success() -> Test
         create(&registry, operation).unwrap_err().code(),
         ErrorCode::PersistenceFailed
     );
-    assert!(registry.list().is_empty());
+    assert_eq!(registry.list(), []);
     fs::remove_dir(&marker)?;
     assert_eq!(
         create(&registry, operation).unwrap_err().code(),
@@ -171,11 +171,9 @@ fn a_moved_session_leaves_its_old_project_and_survives_restart() -> TestResult {
 
     assert_eq!(registry.catalog.owned(app.id), Vec::new());
     assert_eq!(registry.catalog.owned(target), vec![info.id]);
-    assert!(
-        registry
-            .list_project_sessions(app.id, None, None)?
-            .sessions
-            .is_empty()
+    assert_eq!(
+        registry.list_project_sessions(app.id, None, None)?.sessions,
+        []
     );
     let listed = registry.list_project_sessions(target, None, None)?.sessions;
     assert_eq!(listed.len(), 1);
@@ -229,5 +227,51 @@ fn a_session_moves_only_to_a_project_that_exists() -> TestResult {
     );
     assert_eq!(registry.list()[0].project, project);
     registry.shutdown();
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shell_whose_session_cannot_be_saved_is_ended() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+
+    let profile = Profile::new()?;
+    let marker = profile.0.join("started");
+    let shell = profile.0.join("shell");
+    fs::write(
+        &shell,
+        format!(
+            "#!/bin/sh\ntrap '' HUP\nsleep 0.6\n: > '{}'\nexec sleep 30\n",
+            marker.display()
+        ),
+    )?;
+    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755))?;
+    let (events, _) = std::sync::mpsc::channel();
+    let registry = Registry::persistent(
+        ServerSettings {
+            default_shell: Some(shell),
+            shell_integration: false,
+            ..ServerSettings::default()
+        },
+        events,
+        &profile.0.join("sessions"),
+    )?;
+    let project = crate::test_support::add_project(&registry);
+    let catalog = profile.0.join("sessions").join(muxy_protocol::CATALOG_FILE);
+    fs::remove_file(&catalog)?;
+    fs::create_dir(&catalog)?;
+    let created = registry.create_project_session(
+        project,
+        OperationId::new(),
+        &crate::test_support::folder(),
+        Size { cols: 80, rows: 24 },
+    );
+    assert_eq!(
+        created.map(|_| ()).map_err(|error| error.code()),
+        Err(ErrorCode::PersistenceFailed)
+    );
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!marker.exists(), "the shell kept running");
+    assert_eq!(registry.list(), []);
     Ok(())
 }

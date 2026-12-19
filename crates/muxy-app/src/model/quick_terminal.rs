@@ -5,17 +5,19 @@ use gpui::{
 use muxy_app_core::{PaneId, ServerId};
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT};
+use muxy_core::quick_terminal::presentation::PresentationState;
 use muxy_core::quick_terminal::{ConflictCandidate, QuickTerminalShortcut};
 use muxy_core::shortcuts::ShortcutSettings;
 use muxy_protocol::{SessionId, TerminalColors};
 use muxy_ui::quick_terminal::{
     panel::{
-        AccessibilityPreferences, PanelPresentation, QuickTerminalConfiguration,
-        effective_appearance, transition_duration,
+        AccessibilityPreferences, QuickTerminalConfiguration, effective_appearance,
+        transition_duration,
     },
     platform::{self, SystemMutation},
     shortcut_service::QuickTerminalShortcutService,
 };
+use muxy_ui::task::{after, each};
 use muxy_ui::tr;
 
 use super::close_check::CloseCheck;
@@ -28,10 +30,11 @@ use muxy_ui::theme::Theme;
 pub(crate) struct QuickTerminalRuntime {
     pub(crate) panel: Option<WindowHandle<QuickTerminalView>>,
     pub(crate) visible: bool,
+    pub(super) opening: Option<bool>,
     recording: bool,
     shortcuts: QuickTerminalShortcutService,
     accessibility: AccessibilityPreferences,
-    presentation: PanelPresentation,
+    presentation: PresentationState,
     transition: Option<Task<()>>,
     colors: Option<(SessionId, TerminalColors)>,
     _triggers: Task<()>,
@@ -75,12 +78,8 @@ impl QuickTerminalRuntime {
         );
         let _ = shortcuts.start();
         let triggers = shortcuts.trigger_receiver();
-        let trigger_task = cx.spawn(async move |model, cx| {
-            while triggers.recv().await.is_ok() {
-                if model.update(cx, AppModel::toggle_quick_terminal).is_err() {
-                    break;
-                }
-            }
+        let trigger_task = each(cx, triggers, |model, (), cx| {
+            model.toggle_quick_terminal(cx);
         });
         let (sender, receiver) = async_channel::bounded(16);
         #[cfg(not(test))]
@@ -90,39 +89,35 @@ impl QuickTerminalRuntime {
             drop(sender);
             None
         };
-        let system_task = cx.spawn(async move |model, cx| {
-            while let Ok(mutation) = receiver.recv().await {
-                let _ = model.update(cx, |model, cx| {
-                    match mutation {
-                        SystemMutation::Accessibility => {
-                            model.quick.accessibility = Self::accessibility();
-                            cx.notify();
+        let system_task = each(cx, receiver, move |model, mutation, cx| {
+            match mutation {
+                SystemMutation::Accessibility => {
+                    model.quick.accessibility = Self::accessibility();
+                    cx.notify();
+                }
+                SystemMutation::KeyboardLayout => {
+                    if let Some(shortcut) = platform::canonicalize(model.quick.shortcuts.shortcut())
+                    {
+                        let mut settings = model.settings.quick_terminal.clone();
+                        settings.shortcut = shortcut;
+                        if let Err(error) = model.apply_quick_settings(settings, cx) {
+                            model.fail(error, cx);
                         }
-                        SystemMutation::KeyboardLayout => {
-                            if let Some(shortcut) =
-                                platform::canonicalize(model.quick.shortcuts.shortcut())
-                            {
-                                let mut settings = model.settings.quick_terminal.clone();
-                                settings.shortcut = shortcut;
-                                if let Err(error) = model.apply_quick_settings(settings, cx) {
-                                    model.fail(error, cx);
-                                }
-                            }
-                        }
-                        SystemMutation::Screens => {}
                     }
-                    model.refresh_quick_terminal(cx);
-                    model.prepare_quick_terminal(cx);
-                });
+                }
+                SystemMutation::Screens => {}
             }
+            model.refresh_quick_terminal(cx);
+            model.prepare_quick_terminal(cx);
         });
         Self {
             panel: None,
+            opening: None,
             visible: false,
             recording: false,
             shortcuts,
             accessibility: Self::accessibility(),
-            presentation: PanelPresentation::default(),
+            presentation: PresentationState::default(),
             transition: None,
             colors: None,
             _triggers: trigger_task,
@@ -222,13 +217,25 @@ impl AppModel {
     }
 
     pub(crate) fn toggle_quick_terminal(&mut self, cx: &mut Context<Self>) {
+        let show = !self.quick.opening.unwrap_or(self.quick.visible);
+        self.set_quick_terminal_visible(show, cx);
+    }
+
+    pub(super) fn set_quick_terminal_visible(&mut self, show: bool, cx: &mut Context<Self>) {
         if self.quitting != Quitting::Idle
             || !self.settings.quick_terminal.enabled
             || self.quick.recording
         {
             return;
         }
-        if self.quick.visible {
+        if let Some(target) = &mut self.quick.opening {
+            *target = show;
+            return;
+        }
+        if self.quick.visible == show {
+            return;
+        }
+        if !show {
             self.hide_quick_terminal(true, cx);
             return;
         }
@@ -290,29 +297,64 @@ impl AppModel {
                 titlebar: None,
                 focus: false,
                 show: false,
-                kind: WindowKind::PopUp,
+                kind: if cfg!(target_os = "linux") {
+                    WindowKind::Normal
+                } else {
+                    WindowKind::PopUp
+                },
                 is_movable: false,
                 is_resizable: false,
                 is_minimizable: false,
                 window_background: model.appearance.background,
                 ..crate::window_options()
             };
-            let panel = cx
-                .open_window(options, |window, cx| {
-                    window.set_window_title(&tr!("Muxy Quick Terminal"));
-                    let closing_owner = owner.clone();
-                    window.on_window_should_close(cx, move |_, cx| {
-                        let owner = closing_owner.clone();
-                        cx.defer(move |cx| {
-                            let _ = owner.update(cx, AppModel::request_close_quick_terminal);
-                        });
-                        false
+            self.quick.opening = Some(true);
+            let open = cx.open_window(options, move |window, cx| {
+                window.set_window_title(&tr!("Muxy Quick Terminal"));
+                let closing_owner = owner.clone();
+                window.on_window_should_close(cx, move |_, cx| {
+                    let owner = closing_owner.clone();
+                    cx.defer(move |cx| {
+                        let _ = owner.update(cx, AppModel::request_close_quick_terminal);
                     });
-                    cx.new(|cx| QuickTerminalView::new(owner, model, window, cx))
-                })
-                .map_err(|error| error.to_string())?;
-            self.quick.panel = Some(panel);
+                    false
+                });
+                cx.new(|cx| QuickTerminalView::new(owner, model, window, cx))
+            });
+            cx.spawn(async move |model, cx| {
+                let opened = open.await;
+                let panel = opened.as_ref().ok().copied();
+                if model
+                    .update(cx, |model, cx| {
+                        let show = model.quick.opening.take() == Some(true)
+                            && model.quitting == Quitting::Idle
+                            && model.settings.quick_terminal.enabled
+                            && !model.quick.recording;
+                        match opened {
+                            Ok(panel) => {
+                                model.quick.panel = Some(panel);
+                                model.refresh_quick_terminal(cx);
+                                if show && let Err(error) = model.present_quick_terminal(cx) {
+                                    model.fail(error, cx);
+                                }
+                            }
+                            Err(error) if show => model.fail(error.to_string(), cx),
+                            Err(_) => {}
+                        }
+                    })
+                    .is_err()
+                    && let Some(panel) = panel
+                {
+                    let _ = panel.update(cx, |_, window, _| window.remove_window());
+                }
+            })
+            .detach();
+            return Ok(());
         }
+        self.present_quick_terminal(cx)
+    }
+
+    fn present_quick_terminal(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
         let Some(panel) = self.quick.panel else {
             return Err(tr!("Quick Terminal panel unavailable").to_string());
         };
@@ -325,7 +367,7 @@ impl AppModel {
         self.sync_visible(cx);
         self.refresh_quick_terminal(cx);
         let duration = transition_duration(true, self.quick.accessibility.reduce_motion);
-        let transition = self.quick.presentation.request(true);
+        let transition = self.quick.presentation.request_visibility(true);
         panel
             .update(cx, |view, window, cx| {
                 view.begin_show(duration, window, cx);
@@ -341,12 +383,15 @@ impl AppModel {
     }
 
     pub(crate) fn hide_quick_terminal(&mut self, restore_focus: bool, cx: &mut Context<Self>) {
+        if let Some(show) = &mut self.quick.opening {
+            *show = false;
+        }
         self.quick.visible = false;
         self.quick.closing = None;
         let Some(panel) = self.quick.panel else {
             return;
         };
-        let Some(transition) = self.quick.presentation.request(false) else {
+        let Some(transition) = self.quick.presentation.request_visibility(false) else {
             return;
         };
         let duration = transition_duration(false, self.quick.accessibility.reduce_motion);
@@ -361,15 +406,12 @@ impl AppModel {
         {
             pane.view.update(cx, |pane, cx| pane.set_focused(false, cx));
         }
-        self.quick.transition = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(duration).await;
-            let _ = model.update(cx, |model, cx| {
-                if model.quick.presentation.complete(transition) {
-                    let _ = panel.update(cx, |view, _, _| view.finish_hide(restore_focus));
-                    model.sync_visible(cx);
-                    model.refresh_quick_terminal(cx);
-                }
-            });
+        self.quick.transition = Some(after(cx, duration, move |model, cx| {
+            if model.quick.presentation.complete(transition) {
+                let _ = panel.update(cx, |view, _, _| view.finish_hide(restore_focus));
+                model.sync_visible(cx);
+                model.refresh_quick_terminal(cx);
+            }
         }));
     }
 

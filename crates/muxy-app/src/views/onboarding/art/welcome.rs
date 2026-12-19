@@ -1,4 +1,5 @@
 use gpui::{Div, ParentElement, Styled, div};
+use muxy_ui::components::{h_flex, v_flex};
 
 use super::kit::{
     CYAN, Frame, GREEN, TEXT, VIOLET, app_window, cursor, dim, mono, muted, solid, tint, units,
@@ -95,14 +96,12 @@ fn window(frame: &Frame, terminal: &Terminal, index: usize) -> Div {
     app_window(frame, x, y, terminal.width, terminal.height)
         .opacity(progress(t, 0.35 + units(index) * 0.12, 0.45))
         .child(
-            div()
+            h_flex()
                 .absolute()
                 .top_0()
                 .left_0()
                 .w_full()
                 .h(frame.px(25.0))
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(mono(frame, 9.5, dim(), terminal.title)),
         )
@@ -125,18 +124,14 @@ fn screen(frame: &Frame, terminal: &Terminal) -> Div {
             })
         });
     let finished = local >= done_typing + 0.5 + units(terminal.output.len()) * 0.85;
-    div()
+    v_flex()
         .absolute()
         .top(frame.px(28.0))
         .left(frame.px(12.0))
-        .flex()
-        .flex_col()
         .gap(frame.px(3.0))
         .opacity(ending)
         .child(
-            div()
-                .flex()
-                .items_center()
+            h_flex()
                 .gap(frame.px(5.0))
                 .child(mono(frame, 10.0, tint(CYAN, 0.9), "❯"))
                 .child(mono(frame, 10.0, solid(TEXT), typed_command.to_owned()))

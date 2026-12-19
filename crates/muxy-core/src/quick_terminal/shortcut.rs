@@ -64,11 +64,6 @@ pub struct ConflictCandidate {
     pub combo: KeyCombo,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ShortcutConflict {
-    pub label: String,
-}
-
 impl QuickTerminalShortcut {
     pub fn canonicalized(
         &self,
@@ -111,20 +106,5 @@ impl QuickTerminalShortcut {
             Self::KeyCombo { key_combo, .. } => Some(key_combo),
             Self::Unassigned => None,
         }
-    }
-
-    pub fn find_conflict(
-        &self,
-        candidates: &[ConflictCandidate],
-        key_resolver: impl FnMut(u16) -> Option<String>,
-    ) -> Option<ShortcutConflict> {
-        let shortcut = self.canonicalized(key_resolver)?;
-        let combo = shortcut.key_combo()?;
-        candidates
-            .iter()
-            .find(|candidate| combo.conflicts_with(&candidate.combo))
-            .map(|candidate| ShortcutConflict {
-                label: candidate.label.clone(),
-            })
     }
 }

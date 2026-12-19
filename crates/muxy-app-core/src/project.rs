@@ -138,6 +138,10 @@ pub const PROJECT_COLORS: [(&str, &str); 12] = [
 ];
 
 impl Project {
+    pub fn root_id(&self) -> ProjectId {
+        self.parent_id.unwrap_or(self.id)
+    }
+
     pub fn status(&self) -> ProjectStatus {
         self.status
     }

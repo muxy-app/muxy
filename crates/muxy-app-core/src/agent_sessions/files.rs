@@ -99,13 +99,8 @@ impl Catalog {
             let mut read_budget = PROVIDER_READ_BYTES;
             let mut paths = Vec::new();
             let mut budget = MAX_ENTRIES;
-            if let Err(error) = discover(
-                root,
-                *depth,
-                matches!(provider, AgentProvider::Cursor | AgentProvider::Grok),
-                &mut budget,
-                &mut paths,
-            ) {
+            if let Err(error) = discover(root, *depth, database(*provider), &mut budget, &mut paths)
+            {
                 listing.warnings.push((*provider, error.to_string()));
             }
             listing.limited |= budget == 0;
@@ -202,7 +197,7 @@ fn absolute_env(key: &str) -> Option<PathBuf> {
 fn discover(
     path: &Path,
     depth: usize,
-    meta_json: bool,
+    database: Option<&str>,
     budget: &mut usize,
     paths: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
@@ -221,7 +216,7 @@ fn discover(
         let kind = entry.file_type()?;
         if kind.is_dir() && depth > 0 {
             directories.push(entry.path());
-        } else if kind.is_file() && session_file(&entry.path(), meta_json) {
+        } else if kind.is_file() && session_file(&entry.path(), database) {
             paths.push(entry.path());
         }
     }
@@ -230,17 +225,25 @@ fn discover(
         if *budget == 0 {
             break;
         }
-        discover(&directory, depth - 1, meta_json, budget, paths)?;
+        discover(&directory, depth - 1, database, budget, paths)?;
     }
     Ok(())
 }
 
-fn session_file(path: &Path, meta_json: bool) -> bool {
-    if meta_json {
-        path.file_name().is_some_and(|name| name == "meta.json")
-            && (path.with_file_name("store.db").is_file()
-                || path.with_file_name("session.sqlite").is_file())
-    } else {
-        path.extension().is_some_and(|ext| ext == "jsonl")
+fn database(provider: AgentProvider) -> Option<&'static str> {
+    match provider {
+        AgentProvider::Cursor => Some("store.db"),
+        AgentProvider::Grok => Some("session.sqlite"),
+        _ => None,
+    }
+}
+
+fn session_file(path: &Path, database: Option<&str>) -> bool {
+    match database {
+        Some(database) => {
+            path.file_name().is_some_and(|name| name == "meta.json")
+                && path.with_file_name(database).is_file()
+        }
+        None => path.extension().is_some_and(|ext| ext == "jsonl"),
     }
 }

@@ -16,7 +16,7 @@ fn muxy(arguments: &[&str]) -> Result<Output, Box<dyn Error>> {
 fn help_is_grouped_specific_and_plain_when_piped() -> Result<(), Box<dyn Error>> {
     let root = muxy(&["--help"])?;
     assert!(root.status.success());
-    assert!(root.stderr.is_empty());
+    assert_eq!(root.stderr, b"");
     let root = String::from_utf8(root.stdout)?;
     for heading in ["Common commands:", "Resources:", "Options:", "Examples:"] {
         assert!(root.contains(heading));
@@ -83,7 +83,7 @@ fn invalid_arguments_fail_before_connecting() -> Result<(), Box<dyn Error>> {
     ] {
         let result = muxy(&arguments)?;
         assert!(!result.status.success(), "{arguments:?}");
-        assert!(result.stdout.is_empty());
+        assert_eq!(result.stdout, b"");
         assert!(String::from_utf8(result.stderr)?.starts_with("muxy:"));
     }
     Ok(())

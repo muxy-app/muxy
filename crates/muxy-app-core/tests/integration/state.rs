@@ -8,7 +8,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 #[test]
 fn home_project_is_created_on_demand_reused_and_removable() -> TestResult {
     let mut state = AppState::bootstrap()?;
-    assert!(state.projects().is_empty());
+    assert_eq!(state.projects(), []);
     assert!(state.current_project().is_none());
 
     let first_tab = state.open_home_tab(ServerId::local())?;
@@ -34,7 +34,7 @@ fn home_project_is_created_on_demand_reused_and_removable() -> TestResult {
     let pane = state.project(home).ok_or("home")?.tabs[0].panes[0].id;
     state.set_pane_session(pane, Some(session))?;
     assert_eq!(state.remove_project(home)?, [session]);
-    assert!(state.projects().is_empty());
+    assert_eq!(state.projects(), []);
     assert!(state.current_project().is_none());
     assert_eq!(state.window().current_project, None);
     assert_eq!(state.window().active_pane, None);
@@ -111,7 +111,7 @@ fn removed_projects_are_kept_newest_first_and_come_back_as_they_were() -> TestRe
     while let Some(intent) = state.project_intents(ServerId::local()).first().cloned() {
         state.complete_project_intent(ServerId::local(), intent.operation, true)?;
     }
-    assert!(state.removed_projects().is_empty());
+    assert_eq!(state.removed_projects(), []);
 
     for _ in 0..12 {
         let project = state.add_project(ServerId::local(), directory.clone())?;

@@ -4,8 +4,9 @@ use gpui::{
     Stateful, StatefulInteractiveElement, Styled, Window,
 };
 
-use crate::components::{ButtonInteraction, SymbolGlyph};
+use crate::components::{ButtonInteraction, IconGlyph, h_flex};
 use crate::controls::Style;
+use crate::icon::Icon;
 
 pub fn item(
     style: Style,
@@ -16,19 +17,17 @@ pub fn item(
 ) -> Stateful<Div> {
     let Style { theme, metrics } = style;
     let id = id.into();
-    gpui::div()
+    h_flex()
         .id(id.clone())
         .role(Role::Tab)
         .accessibility_id(id)
         .aria_label(name)
         .aria_selected(selected)
         .button_interaction(on_click)
-        .flex()
-        .items_center()
         .gap(metrics.spacing6())
         .px(metrics.spacing5())
-        .h(metrics.spacing10())
-        .rounded(metrics.scaled(5.0))
+        .h(metrics.control_large())
+        .rounded(metrics.radius_sm())
         .cursor_pointer()
         .text_size(metrics.font_headline())
         .text_color(if selected { theme.fg } else { theme.fg_muted })
@@ -64,16 +63,14 @@ pub fn disclosure(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let Style { theme, metrics } = style;
-    gpui::div()
+    h_flex()
         .id(id)
-        .flex()
-        .items_center()
         .h_full()
-        .child(SymbolGlyph::new(
+        .child(IconGlyph::new(
             if expanded {
-                "chevron.down"
+                Icon::ChevronDown
             } else {
-                "chevron.right"
+                Icon::ChevronRight
             },
             metrics.icon_xs(),
             theme.fg_muted,

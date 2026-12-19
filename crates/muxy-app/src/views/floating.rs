@@ -1,12 +1,12 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, DispatchPhase, InteractiveElement, IntoElement, MouseButton,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Styled, Window, canvas, div,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
 };
 
 use std::collections::HashMap;
 
 use muxy_app_core::TabWindowId;
+use muxy_ui::drag::{Pointer, drag_tracker};
 
 use crate::model::AppModel;
 
@@ -54,48 +54,28 @@ pub(crate) fn layer(
                     .when_some(cursor, Styled::cursor),
             )
         })
-        .child(drag_tracker(cx))
+        .child(drag_tracker(cx.processor(AppModel::floating_pointer)))
         .into_any_element()
 }
 
-fn drag_tracker(cx: &mut Context<AppModel>) -> AnyElement {
-    let weak = cx.weak_entity();
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            let moving = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = moving.update(cx, |model, cx| {
-                    if model.floating.drag.is_none() {
-                        return;
-                    }
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        model.move_floating_drag(event.position, window, cx);
-                    } else {
-                        model.finish_floating_drag(cx);
-                    }
-                    cx.stop_propagation();
-                });
-            });
-            let ending = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let _ = ending.update(cx, |model, cx| {
-                    if model.floating.drag.is_some() {
-                        model.move_floating_drag(event.position, window, cx);
-                        model.finish_floating_drag(cx);
-                        cx.stop_propagation();
-                    }
-                });
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .into_any_element()
+impl AppModel {
+    fn floating_pointer(
+        &mut self,
+        pointer: Pointer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.floating.drag.is_none() {
+            return false;
+        }
+        match pointer {
+            Pointer::Moved(at) => self.move_floating_drag(at, window, cx),
+            Pointer::Released(at) => {
+                self.move_floating_drag(at, window, cx);
+                self.finish_floating_drag(cx);
+            }
+            Pointer::Lost => self.finish_floating_drag(cx),
+        }
+        true
+    }
 }

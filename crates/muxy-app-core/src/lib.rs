@@ -28,6 +28,7 @@ mod state;
 pub mod store;
 mod tab;
 mod tab_windows;
+pub mod terminal;
 pub use muxy_protocol::title;
 pub mod webview;
 mod window;

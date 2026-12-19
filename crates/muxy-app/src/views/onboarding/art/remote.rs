@@ -1,6 +1,6 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::tr;
 
@@ -112,7 +112,7 @@ fn laptop(frame: &Frame) -> Div {
         .items_center()
         .justify_center()
         .gap(frame.px(7.0))
-        .child(IconGlyph::new(Icon::AppWindow, frame.px(22.0), solid(CYAN)))
+        .child(IconGlyph::new(Icon::Window, frame.px(22.0), solid(CYAN)))
         .child(text(frame, 11.0, tint(TEXT, 0.95), tr!("Local Server")))
 }
 
@@ -130,9 +130,7 @@ fn server(frame: &Frame, y: f32, name: &str, reach: f32, offline: f32) -> Div {
         .px(frame.px(11.0))
         .child(IconGlyph::new(Icon::Network, frame.px(18.0), solid(VIOLET)))
         .child(
-            div()
-                .flex()
-                .flex_col()
+            v_flex()
                 .child(
                     text(frame, 11.0, tint(TEXT, 0.96), name.to_owned())
                         .font_weight(FontWeight::SEMIBOLD),
@@ -142,13 +140,11 @@ fn server(frame: &Frame, y: f32, name: &str, reach: f32, offline: f32) -> Div {
 }
 
 fn lock(frame: &Frame, at: (f32, f32), reach: f32) -> Div {
-    div()
+    h_flex()
         .absolute()
         .left(frame.px(at.0 - 15.0))
         .top(frame.px(at.1 - 8.0))
         .h(frame.px(16.0))
-        .flex()
-        .items_center()
         .px(frame.px(5.0))
         .rounded_full()
         .bg(solid(RAISED))
@@ -169,10 +165,8 @@ fn list(frame: &Frame, offline: f32) -> Div {
         .flex()
         .flex_col()
         .child(
-            div()
-                .flex()
+            h_flex()
                 .flex_none()
-                .items_center()
                 .h(frame.px(34.0))
                 .px(frame.px(12.0))
                 .border_b_1()
@@ -185,10 +179,8 @@ fn list(frame: &Frame, offline: f32) -> Div {
                 .map(|(index, (name, letter, hex, server))| {
                     let shown = rise(frame.t, 1.2 + units(index) * 0.22, 0.5);
                     let dropped = index == 2 && offline > 0.5;
-                    div()
-                        .flex()
+                    h_flex()
                         .flex_none()
-                        .items_center()
                         .gap(frame.px(10.0))
                         .h(frame.px(ROW))
                         .pl(frame.px(12.0 + (1.0 - shown) * 16.0))
@@ -203,9 +195,7 @@ fn list(frame: &Frame, offline: f32) -> Div {
                         )))
                         .when_some(server, |row, server| {
                             row.child(
-                                div()
-                                    .flex()
-                                    .items_center()
+                                h_flex()
                                     .gap(frame.px(5.0))
                                     .px(frame.px(8.0))
                                     .h(frame.px(20.0))

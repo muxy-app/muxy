@@ -1,8 +1,8 @@
+use muxy_ui::components::h_flex;
 use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, Modifiers, ParentElement, Pixels, Styled, Task,
-    div,
 };
 use muxy_app_core::settings::Keymap;
 use muxy_core::shortcuts::ShortcutId;
@@ -27,7 +27,7 @@ impl ShortcutHints {
             return None;
         }
         let chord = keymap.chord(id)?;
-        let key = gpui::Keystroke::parse(chord.as_str()).ok()?;
+        let key = gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS).ok()?;
         if self.modifiers == Modifiers::default() || key.modifiers != self.modifiers {
             return None;
         }
@@ -71,7 +71,7 @@ impl AppModel {
 
     pub(crate) fn shortcut_label(&self, id: ShortcutId) -> Option<gpui::SharedString> {
         let chord = self.settings.keymap.chord(id)?;
-        Some(super::command_palette::chord_label(chord).into())
+        Some(super::command_palette::chord_label(chord.as_str()).into())
     }
 
     pub(crate) fn update_shortcut_hints(&mut self, modifiers: Modifiers, cx: &mut Context<Self>) {
@@ -119,10 +119,8 @@ impl AppModel {
 
 pub(super) fn badge(label: String, size: Pixels, model: &AppModel) -> AnyElement {
     let scale = if label.chars().count() > 1 { 0.4 } else { 0.7 };
-    div()
-        .flex()
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_center()
         .size(size)
         .rounded(size * 0.25)

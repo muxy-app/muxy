@@ -2,15 +2,8 @@ use super::*;
 
 #[gpui::test]
 fn clear_frame_invalidates_frozen_history_selection_and_pending_pages(cx: &mut TestAppContext) {
-    let pane = cx.new(|cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
+    let pane = cx.new(live_pane);
     pane.update(cx, |pane, cx| {
-        prepare_mouse(pane);
         pane.grid.as_mut().unwrap().history_fresh = false;
         let request = pane
             .scroll

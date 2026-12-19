@@ -7,11 +7,11 @@ use muxy_app_core::browser::automation::{
 };
 use muxy_app_core::extensions::{Action, Extension};
 use muxy_app_core::webview::WebviewDescriptor;
-use muxy_ui::javascript::is_async_function_body;
+use muxy_desktop_core::javascript::is_async_function_body;
 use serde_json::{Value, json};
 
 use super::AppModel;
-use crate::views::webview::automation::{Picture, png};
+use crate::views::webview::automation::png;
 use crate::views::webview::{SurfaceKind, Webview};
 
 type Reply = Task<Result<Value, String>>;
@@ -394,7 +394,7 @@ fn screenshot(view: &Entity<Webview>, cx: &mut Context<AppModel>) -> Reply {
         cx,
     );
     cx.spawn(async move |_, cx| {
-        let picture: Picture = picture.await?;
+        let picture = picture.await?;
         cx.background_executor()
             .spawn(async move {
                 let png = png(picture)?;

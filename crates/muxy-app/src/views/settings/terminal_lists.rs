@@ -1,7 +1,8 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, Context, Focusable, IntoElement, ParentElement, Styled, Window, div, px};
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
-use muxy_ui::l10n::{tr_key, translate};
+use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::l10n::tr_key;
 use muxy_ui::{controls, form, tr};
 
 use super::pickers::FontSlot;
@@ -60,10 +61,7 @@ fn takes_parameter(action: &str) -> bool {
 }
 
 fn action_label(action: &str) -> gpui::SharedString {
-    ACTIONS
-        .iter()
-        .find(|(id, _)| *id == action)
-        .map_or_else(|| action.to_owned().into(), |(_, label)| translate(label))
+    super::fields::choice_label(&ACTIONS, action).unwrap_or_else(|| action.to_owned().into())
 }
 
 fn split_action(action: &TerminalAction) -> (&'static str, String) {
@@ -85,16 +83,13 @@ fn range_text(map: &FontMap) -> String {
     }
 }
 
-pub(super) fn action_choices(pane: &SettingsView) -> (String, Vec<(&'static str, String)>) {
+pub(super) fn action_choices(pane: &SettingsView) -> (String, super::fields::Choices) {
     (
         pane.binding_editor
             .as_ref()
             .map_or("text", |editor| editor.action)
             .to_owned(),
-        ACTIONS
-            .iter()
-            .map(|(id, label)| (*id, translate(label).to_string()))
-            .collect(),
+        &ACTIONS,
     )
 }
 
@@ -103,9 +98,7 @@ fn list_row(
     label: String,
     controls: impl IntoIterator<Item = AnyElement>,
 ) -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
+    h_flex()
         .gap(pane.layout_metrics.scaled(6.0))
         .child(div().flex_1().min_w(px(0.0)).child(label))
         .children(controls)
@@ -137,16 +130,18 @@ type ListControl = (AnyElement, Option<AnyElement>);
 
 fn entries(pane: &SettingsView, rows: Vec<gpui::Div>) -> Option<AnyElement> {
     (!rows.is_empty()).then(|| {
-        div()
-            .flex()
-            .flex_col()
+        v_flex()
             .gap(pane.layout_metrics.scaled(6.0))
             .children(rows)
             .into_any_element()
     })
 }
 
-pub(super) fn fallbacks(pane: &SettingsView, cx: &mut Context<SettingsView>) -> ListControl {
+pub(super) fn fallbacks(
+    pane: &SettingsView,
+    label: &str,
+    cx: &mut Context<SettingsView>,
+) -> ListControl {
     let names = pane
         .snapshot
         .terminal
@@ -202,12 +197,21 @@ pub(super) fn fallbacks(pane: &SettingsView, cx: &mut Context<SettingsView>) -> 
         })
         .collect();
     (
-        pane.picker(PickerKind::Font(FontSlot::Fallback), &tr!("Add Font…"), cx),
+        pane.picker(
+            PickerKind::Font(FontSlot::Fallback),
+            label,
+            &tr!("Add Font…"),
+            cx,
+        ),
         entries(pane, rows),
     )
 }
 
-pub(super) fn codepoint_maps(pane: &SettingsView, cx: &mut Context<SettingsView>) -> ListControl {
+pub(super) fn codepoint_maps(
+    pane: &SettingsView,
+    _: &str,
+    cx: &mut Context<SettingsView>,
+) -> ListControl {
     let editing = pane.codepoint_editor.is_some();
     let rows: Vec<_> = pane
         .snapshot
@@ -270,9 +274,8 @@ fn codepoint_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui
         .as_ref()
         .map_or("", |editor| editor.family.as_str());
     let choose = tr!("Choose Font…");
-    div()
-        .flex()
-        .flex_col()
+    let label = tr!("Font");
+    v_flex()
         .child(form::row(
             pane.layout_style(),
             &tr!("Range"),
@@ -282,10 +285,11 @@ fn codepoint_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui
         ))
         .child(form::row(
             pane.layout_style(),
-            &tr!("Font"),
+            &label,
             None,
             pane.picker(
                 PickerKind::Font(FontSlot::Codepoint),
+                &label,
                 if family.is_empty() { &choose } else { family },
                 cx,
             ),
@@ -294,7 +298,11 @@ fn codepoint_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui
         .child(editor_buttons(pane, CODEPOINT_RANGE, cx))
 }
 
-pub(super) fn bindings(pane: &SettingsView, cx: &mut Context<SettingsView>) -> ListControl {
+pub(super) fn bindings(
+    pane: &SettingsView,
+    _: &str,
+    cx: &mut Context<SettingsView>,
+) -> ListControl {
     let editing = pane.binding_editor.is_some();
     let bindings = &pane.snapshot.terminal.keybindings.bindings;
     let rows: Vec<_> = bindings
@@ -381,9 +389,8 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
             "Text to send. Write special keys as escapes, such as \\e for Escape or \\x01 for Control-A."
         )
     };
-    div()
-        .flex()
-        .flex_col()
+    let label = tr!("Action");
+    v_flex()
         .child(form::row(
             pane.layout_style(),
             &tr!("Key"),
@@ -399,10 +406,11 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
         ))
         .child(form::row(
             pane.layout_style(),
-            &tr!("Action"),
+            &label,
             None,
             pane.picker(
                 PickerKind::Terminal(BINDING_ACTION),
+                &label,
                 &action_label(editor.action),
                 cx,
             ),
@@ -486,7 +494,9 @@ impl SettingsView {
         });
         self.errors.remove("font-codepoint-map");
         self.results.dirty = true;
-        self.fields[CODEPOINT_RANGE].focus_handle(cx).focus(window);
+        self.fields[CODEPOINT_RANGE]
+            .focus_handle(cx)
+            .focus(window, cx);
         cx.notify();
     }
 

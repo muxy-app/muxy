@@ -4,6 +4,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use muxy_core::sync::Unpoison;
 use muxy_core::worker::WorkerPool;
 
 use muxy_protocol::wire::{Decoder, WireError};
@@ -206,7 +207,7 @@ impl Requests {
                         ) {
                             watch
                                 .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .unpoison()
                                 .request(&registry, &output, &request)
                         } else {
                             registry.files(&request)
@@ -251,9 +252,7 @@ impl Requests {
                             return;
                         }
                         let result = if request.action == muxy_protocol::GitAction::Watch {
-                            let mut watch = watch
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let mut watch = watch.lock().unpoison();
                             if watch
                                 .as_ref()
                                 .is_some_and(|current| current.project() == request.project)
@@ -597,18 +596,14 @@ pub(super) fn ordered_request(
             SearchSource::Live(channel) => {
                 live_search(connection, channel, query, ignore_case, before, max_results)?
             }
-            SearchSource::Saved(session) => ReplyBody::SearchPage(
-                registry.archive().search(
-                    session,
-                    &query,
-                    ignore_case,
-                    before,
-                    max_results,
-                    &mut search_cache
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner),
-                )?,
-            ),
+            SearchSource::Saved(session) => ReplyBody::SearchPage(registry.archive().search(
+                session,
+                &query,
+                ignore_case,
+                before,
+                max_results,
+                &mut search_cache.lock().unpoison(),
+            )?),
         },
     }))
 }
@@ -791,7 +786,7 @@ fn attach(
     );
     let id = AttachmentId(
         NEXT_ATTACHMENT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| ServerError::new(ErrorCode::BadRequest, "attachment IDs exhausted"))?,
     );
     last_channel.store(channel.0, Ordering::Release);

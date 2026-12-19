@@ -6,11 +6,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use muxy_core::files::FileId;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::transport::{
     BindError, ByteStream, Listener, StreamCancellation, UnixSocketListener, lock_socket_directory,
 };
@@ -30,7 +31,7 @@ struct Clients {
 
 impl Clients {
     fn lock(&self) -> MutexGuard<'_, BTreeMap<u64, Client>> {
-        self.serving.lock().unwrap_or_else(PoisonError::into_inner)
+        self.serving.lock().unpoison()
     }
 
     fn remove(&self, id: u64) {
@@ -97,7 +98,7 @@ impl Connections {
                 return Err(error);
             }
         };
-        let mut workers = self.workers.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut workers = self.workers.lock().unpoison();
         let workers = if remote {
             &mut workers.remote
         } else {
@@ -144,8 +145,7 @@ impl Connections {
     }
 
     fn join(&self) -> io::Result<()> {
-        let workers =
-            std::mem::take(&mut *self.workers.lock().unwrap_or_else(PoisonError::into_inner));
+        let workers = std::mem::take(&mut *self.workers.lock().unpoison());
         let mut result = Ok(());
         for worker in workers.local.into_iter().chain(workers.remote) {
             if worker.join().is_err() {
@@ -189,7 +189,7 @@ impl Socket {
     }
 
     fn remove(&self) -> io::Result<()> {
-        let mut owned = self.identity.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut owned = self.identity.lock().unpoison();
         let Some(identity) = owned.take() else {
             return Ok(());
         };

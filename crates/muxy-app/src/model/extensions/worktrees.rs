@@ -154,7 +154,7 @@ impl AppModel {
             .state
             .project(call.project)
             .ok_or("project was not found")?;
-        let root = origin.parent_id.unwrap_or(origin.id);
+        let root = origin.root_id();
         let target = self
             .state
             .projects()

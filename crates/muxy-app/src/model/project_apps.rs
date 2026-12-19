@@ -5,6 +5,8 @@ use std::sync::Arc;
 use gpui::{Context, Window};
 use muxy_app_core::ProjectStatus;
 use muxy_ui::popover::PopoverAnchor;
+#[cfg(not(test))]
+use muxy_ui::task::then;
 use muxy_ui::tr;
 
 use super::AppModel;
@@ -73,12 +75,9 @@ impl AppModel {
                 })
                 .collect::<Vec<_>>()
         });
-        cx.spawn(async move |model, cx| {
-            let listed = found.await;
-            let _ = model.update(cx, |model, cx| {
-                model.project_apps.listed = Some(listed);
-                cx.notify();
-            });
+        then(cx, found, move |model, listed, cx| {
+            model.project_apps.listed = Some(listed);
+            cx.notify();
         })
         .detach();
     }
@@ -139,22 +138,10 @@ impl AppModel {
     ) {
         let open = Arc::clone(&self.project_apps.open);
         let result = crate::opener::submit(move || open(&directory, &app));
-        let failed = |model: &mut Self, error: String, cx: &mut Context<Self>| {
+        self.on_open_error(result, cx, |model, error, cx| {
             model.forget_uninstalled_project_apps();
             model.fail(tr!("Could not open project: %@", error).to_string(), cx);
-        };
-        match result {
-            Ok(result) => cx
-                .spawn(async move |model, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = model.update(cx, |model, cx| {
-                            failed(model, error.to_string(), cx);
-                        });
-                    }
-                })
-                .detach(),
-            Err(error) => failed(self, error.to_string(), cx),
-        }
+        });
     }
 
     fn forget_uninstalled_project_apps(&mut self) {
@@ -199,7 +186,7 @@ impl AppModel {
             .collect();
         editors.sort_by_key(|(_, listed)| listed.app.name.to_lowercase());
         if !editors.is_empty() {
-            items.push(Item::heading(tr!("Editors & IDEs")).separated());
+            items.push(Item::heading(tr!("Editors & IDEs")).separated_if(true));
             items.extend(
                 editors
                     .into_iter()
@@ -213,7 +200,7 @@ impl AppModel {
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.drops_from = anchor;
+            menu.popup.drops_from = anchor;
         }
     }
 }

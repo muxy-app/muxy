@@ -5,6 +5,7 @@ use muxy_app_core::{PaneId, ServerId, TabId};
 use muxy_client::ClientError;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ActivitySnapshot, AgentActivity, SessionId};
+use muxy_ui::task::each;
 use muxy_ui::tr;
 
 use super::{AppModel, Work};
@@ -446,9 +447,8 @@ impl AppModel {
             .map(|(project, tab, pane)| (project.id, tab, pane))
         {
             self.jump_to_pane(project, tab, pane, cx);
-        } else if server.is_local() && !self.quick.visible && self.supports(Feature::QuickTerminal)
-        {
-            self.toggle_quick_terminal(cx);
+        } else if server.is_local() && self.supports(Feature::QuickTerminal) {
+            self.set_quick_terminal_visible(true, cx);
         }
     }
 
@@ -466,23 +466,16 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         use muxy_ui::notifications::Event;
-        cx.spawn(async move |this, cx| {
-            while let Ok(event) = events.recv().await {
-                let followed = this.update(cx, |model, cx| match event {
-                    Event::Opened(identifier) => {
-                        if let Some((server, id)) = notification_event(&identifier) {
-                            cx.activate(true);
-                            model.navigate_activity(server, id, cx);
-                        }
-                    }
-                    Event::Capability(capability) => {
-                        model.capabilities.set(Feature::Notifications, capability);
-                        cx.notify();
-                    }
-                });
-                if followed.is_err() {
-                    break;
+        each(cx, events, move |model, event, cx| match event {
+            Event::Opened(identifier) => {
+                if let Some((server, id)) = notification_event(&identifier) {
+                    cx.activate(true);
+                    model.navigate_activity(server, id, cx);
                 }
+            }
+            Event::Capability(capability) => {
+                model.capabilities.set(Feature::Notifications, capability);
+                cx.notify();
             }
         })
         .detach();

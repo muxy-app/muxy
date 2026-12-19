@@ -36,7 +36,7 @@ fn showing_a_terminal_opens_one_tab_and_then_selects_it(cx: &mut TestAppContext)
     let state = state_with_project();
     let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -72,7 +72,7 @@ fn showing_a_terminal_reveals_its_project_workspace(cx: &mut TestAppContext) {
         .select_workspace(Some(other))
         .expect("other workspace");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -97,7 +97,7 @@ fn a_terminal_that_ended_before_showing_closes_its_tab(cx: &mut TestAppContext) 
     let state = state_with_project();
     let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
@@ -130,7 +130,7 @@ fn showing_waits_for_the_server_and_rejects_bad_ids(cx: &mut TestAppContext) {
     let state = state_with_project();
     let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert_eq!(
             show(model, "7", project, cx),
@@ -159,7 +159,7 @@ fn showing_a_terminal_leaves_the_app_in_the_background(cx: &mut TestAppContext) 
     let state = state_with_project();
     let project = project_id(&state);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let in_front = |cx: &mut VisualTestContext| cx.update(|window, _| window.is_window_active());
     cx.deactivate_window();
     cx.run_until_parked();
@@ -184,7 +184,7 @@ fn showing_in_the_background_keeps_the_window_where_it_is(cx: &mut TestAppContex
     let home = project_id(&state);
     state.open_terminal_tab(home).expect("home tab");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);

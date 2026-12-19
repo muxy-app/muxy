@@ -398,6 +398,12 @@ pub fn remap_project_settings(
         .into_iter()
         .map(remap)
         .collect();
+    settings.appearance.agents_panel_collapsed = settings
+        .appearance
+        .agents_panel_collapsed
+        .into_iter()
+        .map(remap)
+        .collect();
     settings.ai.project_pr_prompts = remap_keys(settings.ai.project_pr_prompts, |id| {
         id.parse::<ProjectId>()
             .map_or_else(|_| id.clone(), |id| remap(id).to_string())

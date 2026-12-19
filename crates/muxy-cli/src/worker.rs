@@ -149,7 +149,7 @@ impl Worker {
             _ => 0,
         };
         self.queued_bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 count
                     .checked_add(bytes)
                     .filter(|count| *count <= 16 * muxy_protocol::MAX_INPUT)
@@ -866,8 +866,7 @@ impl Core {
         let references = shared
             .state
             .as_ref()
-            .map(State::session_references)
-            .unwrap_or_default();
+            .map_or_default(State::session_references);
         shared
             .sessions
             .retain(|session| !references.contains(&session.info.id));

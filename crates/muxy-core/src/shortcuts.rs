@@ -283,6 +283,9 @@ pub enum ShortcutId {
     ResetFontSize,
     BrowserOpenExternally,
     InsertPath,
+    SplitLeft,
+    SplitUp,
+    CopySessionId,
 }
 
 impl ShortcutId {
@@ -1808,6 +1811,24 @@ pub const ALL: &[Shortcut] = &[
         keys: platform_keys!(&["cmd-ctrl-i"], &["ctrl-alt-i"]),
         contexts: &[Some("WorkspaceTabs"), Some("QuickTerminal")],
         key_contexts: &[&[Some("WorkspaceTabs"), Some("QuickTerminal")]],
+    },
+    Shortcut {
+        id: "split_left",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "split_up",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "copy_session_id",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
     },
 ];
 

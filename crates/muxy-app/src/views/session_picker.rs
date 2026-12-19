@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::{boot::Work, model::AppModel};
-use gpui::{AnyElement, AppContext, Context, Focusable, IntoElement, Window};
+use gpui::Context;
 use muxy_app_core::{ProjectId, ServerId};
 use muxy_protocol::{ProjectSession, ProjectSessions, SessionId};
 use muxy_ui::icon::Icon;
@@ -25,43 +25,32 @@ struct Listing {
 }
 
 pub(crate) struct SessionPicker {
+    _events: gpui::Subscription,
     pub(crate) project: ProjectId,
     pub(crate) picker: gpui::Entity<Picker>,
 }
 
-impl OverlayView for SessionPicker {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.picker.clone().into_any_element()
-    }
-}
-
 impl AppModel {
     pub(crate) fn open_session_picker(&mut self, project: ProjectId, cx: &mut Context<Self>) {
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig::new("project-terminals", tr!("Filter terminals or owners…")),
-                self.theme.clone(),
-                self.metrics,
-                cx,
-            )
-        });
-        self.focus_owner.request(&picker.focus_handle(cx));
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
+        let (picker, events) = self.picker(
+            PickerConfig::new("project-terminals", tr!("Filter terminals or owners…")),
+            |model, event, cx| match event {
                 PickerEvent::Confirmed(selection) => {
                     model.choose_existing_session(selection.id.as_ref(), cx);
                 }
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
                 PickerEvent::QueryChanged { .. } => model.update_session_picker(cx),
                 _ => {}
-            }));
-        self.open_overlay(Overlay::Sessions(SessionPicker { project, picker }), cx);
+            },
+            cx,
+        );
+        self.open_overlay(
+            Overlay::Sessions(SessionPicker {
+                _events: events,
+                project,
+                picker,
+            }),
+            cx,
+        );
         self.refresh_session_picker(cx);
         cx.notify();
     }
@@ -76,8 +65,7 @@ impl AppModel {
         let references = self
             .state
             .project_server(project)
-            .map(|server| self.state.session_references(server))
-            .unwrap_or_default();
+            .map_or_default(|server| self.state.session_references(server));
         self.existing_sessions
             .projects
             .get(&project)

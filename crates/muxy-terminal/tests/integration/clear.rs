@@ -33,8 +33,8 @@ fn clear_removes_screen_and_history_but_preserves_the_current_line() -> Result {
     assert_eq!(text(&mut terminal)?, vec!["prompt> input", "", "", "", ""]);
     assert_eq!(terminal.cursor()?.row, 0);
     assert_eq!(terminal.cursor()?.col, column);
-    assert!(terminal.take_pty_output().is_empty());
-    assert!(terminal.archive()?.history.is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
+    assert_eq!(terminal.archive()?.history.len(), 0);
     assert_eq!(terminal.take_changed_rows()?.len(), usize::from(SIZE.rows));
     terminal.feed(b"X");
     assert_eq!(text(&mut terminal)?[0], "prompt> inputX");
@@ -56,7 +56,7 @@ fn clear_is_inert_on_the_alternate_screen() -> Result {
     assert_eq!(terminal.screen()?, screen);
     assert_eq!(terminal.cursor()?, cursor);
     assert_eq!(terminal.input_modes()?, modes);
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.take_pty_output(), b"");
     terminal.feed(b"\x1b[?1049l");
     assert_eq!(terminal.archive()?.history, primary.history);
     Ok(())
@@ -110,11 +110,11 @@ fn clear_at_a_semantic_prompt_requests_a_shell_redraw_without_retaining_old_outp
 fn clear_discards_inline_graphics() -> Result {
     let mut terminal = Terminal::new(SIZE, 1024 * 1024)?;
     terminal.feed(b"\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\");
-    assert!(!terminal.graphics()?.images.is_empty());
+    assert_ne!(terminal.graphics()?.images, []);
     terminal.take_pty_output();
     assert!(terminal.clear_screen()?);
-    assert!(terminal.graphics()?.images.is_empty());
-    assert!(terminal.graphics()?.placements.is_empty());
-    assert!(terminal.take_pty_output().is_empty());
+    assert_eq!(terminal.graphics()?.images, []);
+    assert_eq!(terminal.graphics()?.placements, []);
+    assert_eq!(terminal.take_pty_output(), b"");
     Ok(())
 }

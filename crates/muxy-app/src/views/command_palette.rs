@@ -1,29 +1,18 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
+use gpui::{AppContext, Context, Entity, Focusable, Window};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::model::AppModel;
 
 pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppModel>)>;
 
 pub(crate) struct Palette {
-    pub(crate) palette: Entity<CommandPalette<Handler>>,
+    _events: gpui::Subscription,
+    pub(crate) picker: Entity<CommandPalette<Handler>>,
     pub(crate) dark: bool,
-}
-
-impl OverlayView for Palette {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.palette.clone().into_any_element()
-    }
 }
 
 pub(crate) fn with_shortcut(
@@ -32,13 +21,16 @@ pub(crate) fn with_shortcut(
     command: Command<Handler>,
 ) -> Command<Handler> {
     match model.settings.keymap.chord(id) {
-        Some(chord) => command.shortcut(chord_label(chord)),
+        Some(chord) => command.shortcut(chord_label(chord.as_str())),
         None => command,
     }
 }
 
-pub(crate) fn chord_label(chord: &muxy_app_core::settings::KeyChord) -> String {
-    gpui::Keystroke::parse(chord.as_str()).map_or_else(|_| chord.to_string(), |key| key.to_string())
+pub(crate) fn chord_label(chord: &str) -> String {
+    gpui::Keystroke::parse_with_os(chord, crate::OS).map_or_else(
+        |_| chord.to_string(),
+        |key| key.display(crate::OS).to_string(),
+    )
 }
 
 impl AppModel {
@@ -74,8 +66,8 @@ impl AppModel {
         if self.dialogs.is_open() {
             return;
         }
-        if let Some(Overlay::Commands(Palette { palette, .. })) = &self.overlay
-            && !palette.read(cx).is_page(super::theme_picker::PAGE_ID)
+        if let Some(Overlay::Commands(Palette { picker, .. })) = &self.overlay
+            && !picker.read(cx).is_page(super::theme_picker::PAGE_ID)
         {
             self.dismiss_overlay(cx);
             return;
@@ -93,8 +85,8 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Overlay::Commands(Palette { palette, .. })) = &self.overlay
-            && palette.read(cx).is_page(page)
+        if let Some(Overlay::Commands(Palette { picker, .. })) = &self.overlay
+            && picker.read(cx).is_page(page)
         {
             self.dismiss_overlay(cx);
             return;
@@ -135,7 +127,7 @@ impl AppModel {
             });
         }
         let dark = self.dark;
-        self.overlay_subscription = Some(cx.subscribe_in(
+        let events = cx.subscribe_in(
             &palette,
             window,
             move |model, palette, event, window, cx| {
@@ -152,9 +144,16 @@ impl AppModel {
                     handler(model, window, cx);
                 }
             },
-        ));
-        palette.focus_handle(cx).focus(window);
-        self.open_overlay(Overlay::Commands(Palette { palette, dark }), cx);
+        );
+        palette.focus_handle(cx).focus(window, cx);
+        self.open_overlay(
+            Overlay::Commands(Palette {
+                _events: events,
+                picker: palette,
+                dark,
+            }),
+            cx,
+        );
         cx.notify();
     }
 }

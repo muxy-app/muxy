@@ -7,7 +7,7 @@ use muxy_ui::dialog::{
 use muxy_ui::tr;
 
 use crate::ai::Provider;
-use crate::repository_actions::Action;
+use muxy_desktop_core::repository_actions::Action;
 
 pub(crate) struct AiConfirmation {
     pub(crate) project: ProjectId,

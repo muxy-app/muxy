@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
 
 use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
@@ -13,8 +12,9 @@ use super::cards::{self, Entry};
 use super::detail::Section;
 use super::{AgentTask, ExtensionsView, Mutation, Tab, permissions_note};
 use crate::extensions::marketplace::{About, ExtensionDetails, MarketplaceItem, Sort};
+use crate::model::AppModel;
 use crate::model::extensions::{ActiveInstall, FinishedInstall};
-use crate::model::{AppModel, tests::stub_boot};
+use crate::model::tests::{launch, pump_until, stub_boot};
 use crate::views::overlays::Overlay;
 use muxy_app_core::settings::ExtensionsLayout;
 
@@ -58,23 +58,12 @@ fn newer_versions(names: &[String]) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension job did not finish");
-}
-
 fn open_model<'a>(
     names: &[&str],
     cx: &'a mut TestAppContext,
 ) -> (Entity<AppModel>, &'a mut VisualTestContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     let directory = model.read_with(cx, |model, _| model.extensions.registry.directory());
     for name in names {
         write_package(&directory.join(name), name, "1.0.0", &[]);
@@ -407,7 +396,6 @@ fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
     let task = model.update(cx, |model, cx| {
         model.load_unpacked_extension(source.path().to_owned(), cx)
     });
-    cx.background_executor.allow_parking();
     pump_until(cx, |cx| {
         model.read_with(cx, |model, _| {
             model.extensions.registry.extensions.contains_key("mine")
@@ -466,7 +454,7 @@ fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
 fn publishing_a_marketplace_extension_is_refused(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let task = model.update(cx, |model, cx| model.publish_extension("reader", cx));
-    let result = cx.background_executor.block_test(task);
+    let result = cx.foreground_executor().block_test(task);
     assert!(matches!(
         result,
         Err(crate::extensions::publish::PublishFailure::Failed(reason)) if reason.contains("reader")
@@ -481,12 +469,16 @@ fn always_allowing_needs_a_second_yes_and_can_be_stopped(cx: &mut TestAppContext
     let trusted = |cx: &mut VisualTestContext| {
         model.read_with(cx, |model, _| model.extension_trusted("runner"))
     };
-    view.update_in(cx, |view, window, cx| view.trust("runner", window, cx));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.trust("runner", window, cx));
+    });
     cx.run_until_parked();
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert!(!trusted(cx));
-    view.update_in(cx, |view, window, cx| view.trust("runner", window, cx));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.trust("runner", window, cx));
+    });
     cx.run_until_parked();
     cx.simulate_prompt_answer("Always Allow");
     pump_until(cx, |cx| trusted(cx));

@@ -83,7 +83,7 @@ impl AppModel {
     }
 
     pub(super) fn project_list(&self) -> Vec<Value> {
-        let root = self.state.current_project().map(super::events::root_of);
+        let root = self.state.current_project().map(Project::root_id);
         self.state
             .projects()
             .iter()
@@ -134,7 +134,7 @@ impl AppModel {
         let project = self
             .find_project(identifier)
             .ok_or_else(|| format!("project not found {identifier}"))?;
-        Ok(project.parent_id.unwrap_or(project.id))
+        Ok(project.root_id())
     }
 
     fn mutable_project(&self, identifier: &str) -> Result<ProjectId, String> {
@@ -171,7 +171,7 @@ impl AppModel {
             "projects.switch" => {
                 let root = self
                     .find_project(text("identifier")?)
-                    .map(|project| project.parent_id.unwrap_or(project.id))
+                    .map(Project::root_id)
                     .ok_or_else(|| {
                         format!("project not found {}", text("identifier").unwrap_or(""))
                     })?;
@@ -638,8 +638,7 @@ impl AppModel {
             .registry
             .enabled(id)
             .and_then(|extension| extension.manifest.tab_type(tab_type))
-            .map(|kind| kind.default_data.clone())
-            .unwrap_or_default();
+            .map_or_default(|kind| kind.default_data.clone());
         let pane = self.open_webview_tab(
             WebviewDescriptor {
                 owner: id.into(),
@@ -702,7 +701,7 @@ impl AppModel {
                             "workingDirectory": directory.display().to_string(),
                             "isFocused": Some(pane.id) == active,
                             "tabID": tab.id.to_string(),
-                            "projectID": super::events::root_of(project).to_string(),
+                            "projectID": project.root_id().to_string(),
                             "worktreeID": project.id.to_string(),
                             "isZoomed": tab.zoomed == Some(pane.id),
                         })
@@ -772,7 +771,7 @@ impl AppModel {
         let root = self
             .state
             .project(project)
-            .map_or(project, super::events::root_of);
+            .map_or(project, Project::root_id);
         Value::Array(
             self.state
                 .projects()

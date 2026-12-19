@@ -67,7 +67,7 @@ pub fn ensure_running_hosted(socket: &Path, executable: &Path) -> Result<Client,
     )
 }
 
-pub fn ensure_listening(
+pub(crate) fn ensure_listening(
     socket: &Path,
     executable: &Path,
 ) -> Result<Box<dyn ByteStream>, ClientError> {

@@ -29,7 +29,7 @@ fn settings_reuses_one_tab_across_projects_and_restores_it() -> TestResult {
     assert_eq!(loaded, state);
     assert_eq!(loaded.settings_tab(), Some((home, tab)));
     loaded.close_tab(home, tab)?;
-    assert!(loaded.pending_discards(ServerId::local()).is_empty());
+    assert_eq!(loaded.pending_discards(ServerId::local()), []);
     assert!(loaded.settings_tab().is_none());
     assert_ne!(loaded.show_settings_tab(Some(home), "Settings")?, tab);
     Ok(())
@@ -67,13 +67,7 @@ fn settings_from_a_remote_project_opens_in_local_home() -> TestResult {
         .ok_or("local home")?
         .id;
     assert_eq!(state.settings_tab(), Some((local_home, tab)));
-    assert!(
-        state
-            .project(project)
-            .ok_or("remote project")?
-            .tabs
-            .is_empty()
-    );
+    assert_eq!(state.project(project).ok_or("remote project")?.tabs, []);
     Ok(())
 }
 
@@ -108,7 +102,7 @@ fn settings_recovers_from_a_missing_project_without_duplicates() -> TestResult {
         state.pane_session(terminal),
         Some((ServerId::local(), session))
     );
-    assert!(state.pending_discards(ServerId::local()).is_empty());
+    assert_eq!(state.pending_discards(ServerId::local()), []);
     Ok(())
 }
 
@@ -136,7 +130,7 @@ fn restoring_settings_preserves_terminal_splits_sessions_and_focus() -> TestResu
         restored.pane_session(terminal),
         Some((ServerId::local(), session))
     );
-    assert!(restored.pending_discards(ServerId::local()).is_empty());
+    assert_eq!(restored.pending_discards(ServerId::local()), []);
     restored.focus_pane(terminal)?;
     restored.toggle_zoom(terminal)?;
     assert_eq!(restored.show_settings_tab(Some(project), "Settings")?, tab);
@@ -174,7 +168,7 @@ fn backup_restore_keeps_one_settings_pane_and_preserves_other_splits() -> TestRe
             restored.pane_session(terminal),
             Some((ServerId::local(), session))
         );
-        assert!(restored.pending_discards(ServerId::local()).is_empty());
+        assert_eq!(restored.pending_discards(ServerId::local()), []);
         let loaded: AppState = serde_json::from_value(serde_json::to_value(&restored)?)?;
         assert_eq!(loaded, restored);
     }
@@ -203,14 +197,14 @@ fn loading_duplicate_settings_preserves_the_focused_one_and_terminal_splits() ->
         Some((ServerId::local(), session))
     );
     assert_eq!(loaded.projects()[0].tabs[0].layout.leaves(), vec![terminal]);
-    assert!(loaded.pending_discards(ServerId::local()).is_empty());
+    assert_eq!(loaded.pending_discards(ServerId::local()), []);
     Ok(())
 }
 
 #[test]
 fn settings_and_local_project_lookup_create_home_only_when_no_local_project_exists() -> TestResult {
     let mut empty = AppState::bootstrap()?;
-    assert!(empty.projects().is_empty());
+    assert_eq!(empty.projects(), []);
     let home = empty.ensure_local_project()?;
     assert_eq!(empty.projects().len(), 1);
     assert_eq!(empty.project(home).ok_or("home")?.name, "Home");

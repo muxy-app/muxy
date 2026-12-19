@@ -1,11 +1,13 @@
+use muxy_ui::icon::Icon;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{Context, ObjectFit, ParentElement, Pixels, RenderImage, Styled, StyledImage, div, img};
+use gpui::{Context, ObjectFit, ParentElement, Pixels, RenderImage, Styled, StyledImage, img};
 use muxy_app_core::extensions::Extension;
-use muxy_ui::components::SymbolGlyph;
+use muxy_ui::components::{IconGlyph, h_flex};
+use muxy_ui::task::then;
 
 use super::ExtensionsView;
 use crate::extensions::pictures::{self, Size, Source};
@@ -131,10 +133,15 @@ impl ExtensionsView {
             }
         }
         let source = source.clone();
-        cx.spawn(async move |view, cx| {
-            let result =
-                crate::extensions::io::pictures(move || pictures::load(&source, size)).await;
-            let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move {
+                crate::extensions::io::pictures(move || {
+                    pictures::load(&source, size).map(crate::views::render_image)
+                })
+                .await
+            },
+            move |view, result, cx| {
                 let state = match result {
                     Ok(image) => State::Ready(Arc::new(image)),
                     Err(error) => {
@@ -155,8 +162,8 @@ impl ExtensionsView {
                     drop_later(vec![image], cx);
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
         None
     }
@@ -168,10 +175,8 @@ impl ExtensionsView {
         cx: &Context<Self>,
     ) -> gpui::Div {
         let radius = side * 0.22;
-        let tile = div()
-            .flex()
+        let tile = h_flex()
             .flex_none()
-            .items_center()
             .justify_center()
             .size(side)
             .rounded(radius);
@@ -186,8 +191,8 @@ impl ExtensionsView {
                 .bg(self.theme.hover)
                 .border_1()
                 .border_color(self.theme.border)
-                .child(SymbolGlyph::new(
-                    "puzzlepiece.extension.fill",
+                .child(IconGlyph::new(
+                    Icon::Puzzle,
                     side * 0.5,
                     self.theme.fg_muted,
                 )),
@@ -206,15 +211,14 @@ impl ExtensionsView {
             Some(image) => {
                 rounding(img(image).size_full().object_fit(ObjectFit::Cover)).into_any_element()
             }
-            None => div()
+            None => h_flex()
                 .size_full()
-                .flex()
-                .items_center()
                 .justify_center()
-                .child(
-                    SymbolGlyph::new("photo", self.metrics.icon_xxl(), self.theme.fg_dim)
-                        .or("puzzlepiece.extension"),
-                )
+                .child(IconGlyph::new(
+                    Icon::Image,
+                    self.metrics.icon_xxl(),
+                    self.theme.fg_dim,
+                ))
                 .into_any_element(),
         }
     }

@@ -35,6 +35,26 @@ fn cursor_side_files(home: &Path, project: &Path) -> Result {
     Ok(())
 }
 
+fn grok_side_files(home: &Path, project: &Path) -> Result {
+    let blob = "b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01";
+    let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    for (id, origin, archived, root, store) in [
+        ("grok-1", "host-native", false, blob, true),
+        ("grok-empty", "host-native", false, empty, true),
+        ("grok-archived", "host-native", true, blob, true),
+        ("grok-sub", "subagent", false, blob, true),
+        ("grok-nostore", "host-native", false, blob, false),
+    ] {
+        let record = json!({"schemaVersion":1,"sessionId":id,"origin":origin,"createdAtMs":1,"title":id,"isArchived":archived,"workspacePaths":[project],"latestRootBlobIdHex":root});
+        let directory = home.join(format!(".grok/agent-host/sessions/{id}"));
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("meta.json"), record.to_string())?;
+        let database = if store { "session.sqlite" } else { "store.db" };
+        fs::write(directory.join(database), [])?;
+    }
+    Ok(())
+}
+
 fn fixture(home: &Path, relative: &str, records: &[serde_json::Value]) -> std::io::Result<PathBuf> {
     let path = home.join(relative);
     if let Some(parent) = path.parent() {
@@ -60,15 +80,15 @@ fn cursor_meta_without_a_trailing_newline_is_listed_while_its_store_exists() -> 
     fs::write(&path, record.to_string())?;
     let roots = Roots::from_home(home.path());
     let mut catalog = Catalog::default();
-    assert!(catalog.scan(&roots, &project).sessions.is_empty());
+    assert_eq!(catalog.scan(&roots, &project).sessions, []);
     fs::write(path.with_file_name("store.db"), [])?;
     let listing = catalog.scan(&roots, &project);
-    assert!(listing.warnings.is_empty());
+    assert_eq!(listing.warnings, []);
     assert_eq!(listing.sessions.len(), 1);
     assert_eq!(listing.sessions[0].id, "cursor-plain");
     assert_eq!(listing.sessions[0].title, "Plain");
     fs::remove_file(path.with_file_name("store.db"))?;
-    assert!(catalog.scan(&roots, &project).sessions.is_empty());
+    assert_eq!(catalog.scan(&roots, &project).sessions, []);
     Ok(())
 }
 
@@ -111,15 +131,12 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
             ".cursor/chats/bucket/cursor-1/meta.json",
             json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"title":"Fix regression","cwd":project}),
         ),
-        (
-            ".grok/agent-host/sessions/grok-1/meta.json",
-            json!({"schemaVersion":1,"sessionId":"grok-1","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"Fix regression","isArchived":false,"workspacePaths":[project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
-        ),
     ];
     for (path, record) in examples {
         fixture(home.path(), path, &[record])?;
     }
     cursor_side_files(home.path(), &project)?;
+    grok_side_files(home.path(), &project)?;
     fixture(
         home.path(),
         ".codex/session_index.jsonl",
@@ -142,20 +159,11 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
             json!({"type":"session_meta","payload":{"id":"subagent-1","cwd":project,"source":{"subagent":{}}}}),
         ],
     )?;
-    fs::write(
-        home.path().join(".cursor/chats/bucket/cursor-1/store.db"),
-        [],
-    )?;
-    fs::write(
-        home.path()
-            .join(".grok/agent-host/sessions/grok-1/session.sqlite"),
-        [],
-    )?;
     let roots = Roots::from_home(home.path());
     let mut catalog = Catalog::default();
     let listing = catalog.scan(&roots, &project);
     assert_eq!(listing.sessions.len(), 9);
-    assert!(listing.warnings.is_empty());
+    assert_eq!(listing.warnings, []);
     let title = |provider| {
         listing
             .sessions
@@ -166,6 +174,7 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
     assert_eq!(title(AgentProvider::Claude), Some("Fix regression"));
     assert_eq!(title(AgentProvider::Codex), Some("Codex saved title"));
     assert_eq!(title(AgentProvider::Cursor), Some("Fix regression"));
+    assert_eq!(title(AgentProvider::Grok), Some("grok-1"));
     for provider in PROVIDERS
         .into_iter()
         .filter(|provider| supported(*provider))
@@ -180,117 +189,6 @@ fn reads_native_formats_and_scopes_to_the_exact_project() -> Result {
     let listing = catalog.scan(&roots, &worktree);
     assert_eq!(listing.sessions.len(), 1);
     assert_eq!(listing.sessions[0].id, "worktree-1");
-    Ok(())
-}
-
-#[test]
-fn cursor_filters_subagents_empty_chats_and_missing_stores() -> Result {
-    let home = tempfile::tempdir()?;
-    let project = home.path().join("project");
-    fs::create_dir_all(&project)?;
-    let cases = [
-        (
-            "cursor-1",
-            true,
-            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"title":"Fix regression","cwd":&project}),
-        ),
-        (
-            "cursor-sub",
-            true,
-            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"isSubagent":true,"title":"child","cwd":&project}),
-        ),
-        (
-            "cursor-empty",
-            true,
-            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":false,"title":"empty","cwd":&project}),
-        ),
-        (
-            "cursor-nostore",
-            false,
-            json!({"schemaVersion":1,"createdAtMs":1,"hasConversation":true,"title":"missing","cwd":&project}),
-        ),
-    ];
-    for (name, with_store, record) in cases {
-        fixture(
-            home.path(),
-            &format!(".cursor/chats/bucket/{name}/meta.json"),
-            &[record],
-        )?;
-        if with_store {
-            fs::write(
-                home.path()
-                    .join(format!(".cursor/chats/bucket/{name}/store.db")),
-                [],
-            )?;
-        }
-    }
-    let roots = Roots::from_home(home.path());
-    let listing = Catalog::default().scan(&roots, &project);
-    assert!(listing.warnings.is_empty());
-    assert_eq!(
-        listing
-            .sessions
-            .iter()
-            .map(|session| (session.id.as_str(), session.title.as_str()))
-            .collect::<Vec<_>>(),
-        [("cursor-1", "Fix regression")]
-    );
-    Ok(())
-}
-
-#[test]
-fn grok_reads_meta_without_newline_and_filters_empty_archived_and_missing_stores() -> Result {
-    let home = tempfile::tempdir()?;
-    let project = home.path().join("project");
-    fs::create_dir_all(&project)?;
-    let cases = [
-        (
-            "grok-1",
-            true,
-            json!({"schemaVersion":1,"sessionId":"grok-1","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"Fix regression","isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
-        ),
-        (
-            "grok-empty",
-            true,
-            json!({"schemaVersion":1,"sessionId":"grok-empty","origin":"host-native","createdAtMs":1,"isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}),
-        ),
-        (
-            "grok-archived",
-            true,
-            json!({"schemaVersion":1,"sessionId":"grok-archived","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"archived","isArchived":true,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
-        ),
-        (
-            "grok-sub",
-            true,
-            json!({"schemaVersion":1,"sessionId":"grok-sub","origin":"subagent","createdAtMs":1,"updatedAtMs":2,"title":"child","isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
-        ),
-        (
-            "grok-nostore",
-            false,
-            json!({"schemaVersion":1,"sessionId":"grok-nostore","origin":"host-native","createdAtMs":1,"updatedAtMs":2,"title":"missing","isArchived":false,"workspacePaths":[&project],"latestRootBlobIdHex":"b762da1180c2eea5b8251aff4a9ddea09240729943f80030f00fb75737c09c01"}),
-        ),
-    ];
-    for (name, with_store, record) in cases {
-        let path = home
-            .path()
-            .join(format!(".grok/agent-host/sessions/{name}/meta.json"));
-        fs::create_dir_all(path.parent().unwrap())?;
-        fs::write(&path, record.to_string())?;
-        if with_store {
-            fs::write(path.with_file_name("session.sqlite"), [])?;
-        }
-    }
-    let roots = Roots::from_home(home.path());
-    let listing = Catalog::default().scan(&roots, &project);
-    assert!(listing.warnings.is_empty());
-    assert_eq!(
-        listing
-            .sessions
-            .iter()
-            .map(|session| (session.id.as_str(), session.title.as_str()))
-            .collect::<Vec<_>>(),
-        [("grok-1", "Fix regression")]
-    );
     Ok(())
 }
 
@@ -331,7 +229,7 @@ fn refresh_handles_appends_partial_records_renames_and_deletions() -> Result {
     assert!(listing.sessions[0].matches("rename CLAUDE"));
     assert!(!listing.sessions[0].matches("missing"));
     fs::remove_file(path)?;
-    assert!(catalog.scan(&roots, home.path()).sessions.is_empty());
+    assert_eq!(catalog.scan(&roots, home.path()).sessions, []);
     Ok(())
 }
 

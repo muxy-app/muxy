@@ -26,27 +26,16 @@ fn moved(x: f32) -> gpui::MouseMoveEvent {
 
 #[gpui::test]
 fn working_in_a_pane_takes_back_a_size_another_client_changed(cx: &mut TestAppContext) {
-    let pane = cx.new(|cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
+    let pane = cx.new(live_pane);
     let cx = cx.add_empty_window();
-    let requested = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let requested = record(&pane, cx, |event| match event {
+        PaneEvent::Viewport(size) => Some(*size),
+        _ => None,
+    });
     let phone = Size { cols: 8, rows: 2 };
     let mut own = None;
     cx.update(|window, cx| {
-        let sizes = requested.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::Viewport(size) = event {
-                sizes.borrow_mut().push(*size);
-            }
-        })
-        .detach();
         pane.update(cx, |pane, cx| {
-            prepare_mouse(pane);
             let viewport = pane.viewport.unwrap();
             own = Some(viewport);
 
