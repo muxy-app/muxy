@@ -202,3 +202,28 @@ fn a_tab_dropped_where_nothing_changes_marks_its_own_place_and_stays(cx: &mut Te
         assert!(!model.layout_drag_pending());
     });
 }
+
+#[gpui::test]
+fn pressing_a_tab_keeps_spinners_turning_until_the_tab_lifts(cx: &mut TestAppContext) {
+    let (state, [a, _], _) = state();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let first = cx.debug_bounds("tab-cell-0").expect("first cell");
+    let second = cx.debug_bounds("tab-cell-1").expect("second cell");
+    let hidden = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
+        view.update_in(cx, |model, window, cx| model.spinners_hidden(window, cx))
+    };
+    press(cx, second.center(), false);
+    assert!(view.read_with(cx, |model, _| model.layout_drag_pending()));
+    assert!(!hidden(&view, cx));
+    release(cx, second.center());
+    press(cx, first.center(), false);
+    pointer(cx, point(second.left() + px(4.0), second.center().y), true);
+    assert_eq!(
+        view.read_with(cx, |model, _| model.tab_drag.lifted()),
+        Some(a)
+    );
+    assert!(hidden(&view, cx));
+    release(cx, point(second.left() + px(4.0), second.center().y));
+    assert!(!hidden(&view, cx));
+}
