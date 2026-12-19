@@ -347,7 +347,7 @@ impl AppModel {
         let icon = self.extension_icon(
             &item.root,
             &item.icon,
-            self.metrics.icon_md(),
+            self.metrics.icon_lg(),
             self.theme.fg_muted,
         );
         let rail = item.placement == Placement::Rail;
