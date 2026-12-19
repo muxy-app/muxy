@@ -149,7 +149,7 @@ mod tests {
         Command::new("id").arg("-P").output().unwrap().stdout
     }
 
-    #[cfg(not(target_vendor = "apple"))]
+    #[cfg(target_os = "linux")]
     fn database_entry() -> Vec<u8> {
         let uid = rustix::process::getuid().as_raw().to_string();
         Command::new("getent")
@@ -159,6 +159,7 @@ mod tests {
             .stdout
     }
 
+    #[cfg(any(target_vendor = "apple", target_os = "linux"))]
     #[test]
     fn reads_the_login_shell_from_the_user_database() {
         let entry = database_entry();
