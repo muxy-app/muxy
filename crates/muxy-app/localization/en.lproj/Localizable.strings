@@ -1990,7 +1990,7 @@
 "Setup hooks unavailable: %@. You can create without hooks." = "Setup hooks unavailable: %@. You can create without hooks.";
 "Share" = "Share";
 "Share Up" = "Share Up";
-"Shell for new sessions. Leave empty to use $SHELL, falling back to /bin/zsh." = "Shell for new sessions. Leave empty to use $SHELL, falling back to /bin/zsh.";
+"Shell for new sessions. Leave empty to use your login shell." = "Shell for new sessions. Leave empty to use your login shell.";
 "Shell integration" = "Shell integration";
 "Shield" = "Shield";
 "Shield Check" = "Shield Check";

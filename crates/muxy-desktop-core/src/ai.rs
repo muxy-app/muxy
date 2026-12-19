@@ -259,8 +259,7 @@ impl Provider {
     #[cfg(all(unix, not(test)))]
     pub fn discover() -> Vec<Self> {
         LOGIN_PATH.get_or_init(|| {
-            let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
-            let mut command = Command::new(shell);
+            let mut command = Command::new(muxy_core::shell::user_shell());
             command.args([
                 "-l",
                 "-i",

@@ -232,21 +232,14 @@ impl AppModel {
     }
 
     #[cfg(not(windows))]
-    fn local_shell(&self) -> Option<PathBuf> {
+    fn local_shell(&self) -> PathBuf {
         use std::os::unix::ffi::OsStrExt;
         self.server_preferences
             .document
             .as_ref()
             .and_then(|settings| settings.default_shell.as_ref())
-            .map(|shell| std::ffi::OsStr::from_bytes(&shell.0).into())
-            .or_else(|| {
-                std::env::var_os("SHELL")
-                    .map(PathBuf::from)
-                    .filter(|shell| {
-                        shell.is_absolute()
-                            && shell.is_file()
-                            && rustix::fs::access(shell, rustix::fs::Access::EXEC_OK).is_ok()
-                    })
+            .map_or_else(muxy_core::shell::user_shell, |shell| {
+                std::ffi::OsStr::from_bytes(&shell.0).into()
             })
     }
 
@@ -265,9 +258,7 @@ impl AppModel {
             _ => None,
         };
         #[cfg(not(windows))]
-        if let Some(shell) = self.local_shell()
-            && !authoring::reads_launch_line(&shell)
-        {
+        if !authoring::reads_launch_line(&self.local_shell()) {
             return Err(tr!(
                 "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again."
             )
