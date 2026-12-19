@@ -269,7 +269,7 @@ pub(super) fn icon_button(
 ) -> Stateful<Div> {
     action_button(id, tooltip, model).child(IconGlyph::new(
         icon,
-        model.metrics.icon_md(),
+        model.metrics.icon_lg(),
         model.theme.fg_muted,
     ))
 }
@@ -356,7 +356,7 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                 "toggle-sidebar",
                 tr!("Toggle Sidebar"),
                 Icon::Sidebar,
-                m.font_body(),
+                m.icon_lg(),
                 m.scaled(22.0),
                 theme.fg_muted,
                 theme.fg,
@@ -390,7 +390,7 @@ pub(crate) fn initial_traffic_lights(
 
 fn toggle_inset(m: Metrics) -> Pixels {
     if cfg!(target_os = "macos") {
-        m.traffic_light_width() + m.spacing4()
+        m.traffic_light_width()
     } else {
         m.spacing4()
     }
@@ -432,7 +432,7 @@ fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElem
         } else {
             Icon::ChevronLeft
         },
-        m.icon_sm(),
+        m.icon_md(),
         color,
     );
     let arrow = h_flex()
