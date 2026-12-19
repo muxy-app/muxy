@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, Clear, Paragraph},
 };
 
-use super::{Target, Ui, theme};
+use super::{Overlay, Target, Ui, theme};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Command {
@@ -54,6 +54,7 @@ pub(crate) struct Menu {
     pub at: Position,
     pub items: Vec<Option<Item>>,
     pub selected: Option<usize>,
+    pub first: usize,
 }
 
 impl Menu {
@@ -62,6 +63,7 @@ impl Menu {
             at,
             items,
             selected: None,
+            first: 0,
         }
     }
 
@@ -116,9 +118,16 @@ pub(super) fn draw(frame: &mut Frame<'_>, ui: &mut Ui, menu: &Menu) {
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     ui.hits.push((rect, Target::Panel));
-    let first = menu.selected.map_or(0, |selected| {
-        (selected + 1).saturating_sub(usize::from(inner.height))
-    });
+    let rows = usize::from(inner.height).max(1);
+    let first = match menu.selected {
+        Some(selected) if selected < menu.first => selected,
+        Some(selected) if selected >= menu.first + rows => selected + 1 - rows,
+        _ => menu.first,
+    }
+    .min(menu.items.len().saturating_sub(rows));
+    if let Overlay::Menu(shown) = &mut ui.overlay {
+        shown.first = first;
+    }
     for (index, item) in menu.items.iter().enumerate().skip(first) {
         let Some(y) = u16::try_from(index - first)
             .ok()
@@ -173,8 +182,30 @@ mod tests {
 
     use super::*;
 
+    fn rows(menu: &Menu, terminal: &mut Terminal<TestBackend>) -> (Menu, Vec<(usize, u16)>) {
+        let mut ui = Ui {
+            overlay: Overlay::Menu(menu.clone()),
+            ..Ui::default()
+        };
+        terminal
+            .draw(|frame| draw(frame, &mut ui, menu))
+            .expect("draw");
+        let Overlay::Menu(drawn) = ui.overlay else {
+            panic!("menu");
+        };
+        let rows = ui
+            .hits
+            .iter()
+            .filter_map(|(rect, target)| match target {
+                Target::Item(index) => Some((*index, rect.y)),
+                _ => None,
+            })
+            .collect();
+        (drawn, rows)
+    }
+
     #[test]
-    fn a_menu_taller_than_the_screen_keeps_the_selected_item_clickable() {
+    fn a_menu_taller_than_the_screen_scrolls_to_the_selection_but_not_on_hover() {
         let pane = PaneId::new();
         let mut menu = Menu::new(
             Position::new(0, 0),
@@ -189,23 +220,22 @@ mod tests {
                 .collect(),
         );
         let mut terminal = Terminal::new(TestBackend::new(30, 8)).expect("terminal");
-        for selected in [11, 0] {
-            menu.selected = Some(selected);
-            let mut ui = Ui::default();
-            terminal
-                .draw(|frame| draw(frame, &mut ui, &menu))
-                .expect("draw");
-            let rows: Vec<_> = ui
-                .hits
-                .iter()
-                .filter_map(|(rect, target)| match target {
-                    Target::Item(index) => Some((*index, rect.y)),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(rows.len(), 6);
-            assert!(rows.iter().any(|(index, _)| *index == selected));
-            assert!(rows.windows(2).all(|pair| pair[1].1 == pair[0].1 + 1));
-        }
+        menu.selected = Some(11);
+        let (drawn, bottom) = rows(&menu, &mut terminal);
+        assert_eq!(bottom.len(), 6);
+        assert_eq!(bottom.last().map(|(index, _)| *index), Some(11));
+        let hovered = bottom[1];
+        menu = Menu {
+            selected: Some(hovered.0),
+            ..drawn
+        };
+        let (drawn, still) = rows(&menu, &mut terminal);
+        assert_eq!(still, bottom);
+        menu = Menu {
+            selected: Some(0),
+            ..drawn
+        };
+        let (_, top) = rows(&menu, &mut terminal);
+        assert_eq!(top.first().map(|(index, _)| *index), Some(0));
     }
 }
