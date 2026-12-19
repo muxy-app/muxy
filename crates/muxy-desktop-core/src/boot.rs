@@ -8,6 +8,7 @@ use std::thread;
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{AppState, PaneId, ServerId, store};
 use muxy_client::{Attachment, Client, ClientError, ClientEvent, RemoteEndpoint, SshTarget, Start};
+use muxy_core::sync::Unpoison;
 use muxy_core::tr;
 use muxy_core::worker::WorkerPool;
 use muxy_protocol::{
@@ -1041,10 +1042,7 @@ fn schedule(
     let queued = Arc::clone(&work);
     requests
         .try_spawn(move || {
-            let work = queued
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take();
+            let work = queued.lock().unpoison().take();
             let update = work.and_then(|work| {
                 let span = crate::diagnostics::Span::new(
                     "worker",
@@ -1062,7 +1060,7 @@ fn schedule(
         .err()
         .and_then(|error| {
             work.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .unpoison()
                 .take()
                 .map(|work| rejected(work, error.into()))
         })

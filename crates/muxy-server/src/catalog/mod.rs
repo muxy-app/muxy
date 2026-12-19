@@ -15,10 +15,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::notifier::Notifier;
 use crate::{ServerError, archive::Archive};
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{
     CATALOG_PAGE_SIZE, ErrorCode, ErrorReply, MAX_PROJECTS, OperationId, ProjectDescriptor,
     ProjectId, ProjectIntent, ServerIdentity, ServerPath, SessionId, SessionInfo, SessionStatus,
@@ -291,14 +292,14 @@ impl Catalog {
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unpoison()
     }
 
     fn update<T>(
         &self,
         edit: impl FnOnce(&mut State) -> Result<T, ServerError>,
     ) -> Result<T, ServerError> {
-        let mut write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut write = self.write.lock().unpoison();
         let mut next = self.lock().clone();
         let previous_placeholder = next.placeholder();
         let result = edit(&mut next)?;
@@ -335,7 +336,7 @@ impl Catalog {
     }
 
     pub(crate) fn ensure_durable(&self) -> Result<(), ServerError> {
-        let mut write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut write = self.write.lock().unpoison();
         if let Some(path) = &self.path {
             muxy_core::fs::sync_parent(path).map_err(|error| storage_error(&error))?;
             write.save_marker(&self.lock(), path)?;

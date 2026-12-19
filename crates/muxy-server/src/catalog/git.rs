@@ -1,7 +1,7 @@
 use super::{Catalog, ServerError, State, bad, unknown};
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{GitReply, OperationId, ProjectDescriptor, ProjectId, WorktreeIntent};
 use std::path::Path;
-use std::sync::PoisonError;
 
 #[derive(Clone, Debug)]
 pub(crate) struct GitReceipt {
@@ -26,11 +26,7 @@ pub(crate) struct WorktreeSlot<'a> {
 
 impl Drop for WorktreeSlot<'_> {
     fn drop(&mut self) {
-        let _write = self
-            .catalog
-            .write
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _write = self.catalog.write.lock().unpoison();
         self.catalog.lock().preparing_worktrees.remove(&self.parent);
     }
 }
@@ -75,7 +71,7 @@ impl Catalog {
         &self,
         parent: ProjectId,
     ) -> Result<WorktreeSlot<'_>, ServerError> {
-        let _write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let _write = self.write.lock().unpoison();
         let mut state = self.lock();
         state.check_project_capacity(Some(parent), false)?;
         if !state.preparing_worktrees.insert(parent) {

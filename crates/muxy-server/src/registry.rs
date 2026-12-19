@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use muxy_core::sync::{Unpoison, lock};
 use muxy_protocol::{
     ErrorCode, HistoryCursor, HistoryPage, SavedScreen, ServerPath, SessionId, SessionInfo, Size,
     TerminalColors, validate_size,
@@ -384,10 +385,7 @@ impl Registry {
     }
 
     pub fn settings(&self) -> ServerSettings {
-        self.settings
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.settings.lock().unpoison().clone()
     }
 
     #[must_use]
@@ -414,10 +412,7 @@ impl Registry {
         &self,
         change: impl FnOnce(&ServerSettings) -> ServerSettings,
     ) -> Result<(), ServerError> {
-        let _write = self
-            .settings_write
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _write = self.settings_write.lock().unpoison();
         let settings = change(&self.settings());
         settings.validate()?;
         (self.persist.0)(&settings).map_err(|error| {
@@ -426,7 +421,7 @@ impl Registry {
                 format!("Could not save server settings: {error}"),
             )
         })?;
-        *self.settings.lock().unwrap_or_else(PoisonError::into_inner) = settings;
+        *self.settings.lock().unpoison() = settings;
         Ok(())
     }
 
@@ -663,10 +658,7 @@ impl Registry {
         &self,
         operation: muxy_protocol::OperationId,
     ) -> Result<(), ServerError> {
-        let _operation = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _operation = self.operations.lock().unpoison();
         if let Some(session) = self.catalog.cancel_creation(operation)? {
             self.discard_owned(session)?;
         }
@@ -674,9 +666,7 @@ impl Registry {
     }
 
     pub(crate) fn session_operation(&self) -> MutexGuard<'_, Owners> {
-        self.operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        self.operations.lock().unpoison()
     }
 
     pub(crate) fn claim_activity(&self, requester: &Connection, ids: &[u64]) -> Vec<u64> {
@@ -833,10 +823,7 @@ impl Registry {
     }
 
     pub fn discard(&self, id: SessionId) -> Result<(), ServerError> {
-        let _operation = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _operation = self.operations.lock().unpoison();
         self.discard_owned(id)
     }
 
@@ -883,10 +870,7 @@ impl Registry {
                     "session termination timed out",
                 ));
             }
-            (state, _) = self
-                .completed
-                .wait_timeout(state, remaining)
-                .unwrap_or_else(PoisonError::into_inner);
+            (state, _) = self.completed.wait_timeout(state, remaining).unpoison();
         }
         Ok(())
     }
@@ -904,20 +888,13 @@ impl Registry {
     pub fn wait_stopped(&self) {
         let mut state = lock(&self.sessions);
         while !(state.stopping && state.sessions.is_empty() && state.starting.is_empty()) {
-            state = self
-                .completed
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            state = self.completed.wait(state).unpoison();
         }
     }
 
     pub fn close_connections(&self) {
         self.notifier.close_all();
     }
-}
-
-fn lock(sessions: &Sessions) -> MutexGuard<'_, State> {
-    sessions.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn fresh_id(archive: &Archive) -> Result<SessionId, ServerError> {

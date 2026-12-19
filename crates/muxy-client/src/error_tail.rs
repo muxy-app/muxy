@@ -1,8 +1,10 @@
 use std::collections::VecDeque;
 use std::io::{self, Read};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
+
+use muxy_core::sync::Unpoison;
 
 use crate::bridge::BridgeExit;
 
@@ -70,7 +72,7 @@ impl ErrorTail {
         let (mut state, _) = self
             .ended
             .wait_timeout_while(self.lock(), timeout, |state| !state.ended)
-            .unwrap_or_else(PoisonError::into_inner);
+            .unpoison();
         BridgeExit {
             status: state.status,
             stderr: String::from_utf8_lossy(state.bytes.make_contiguous()).into_owned(),
@@ -78,7 +80,7 @@ impl ErrorTail {
     }
 
     fn lock(&self) -> MutexGuard<'_, TailState> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unpoison()
     }
 }
 

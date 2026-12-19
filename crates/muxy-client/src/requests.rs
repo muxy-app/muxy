@@ -1,9 +1,10 @@
 use crate::async_request::Response;
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{ChannelId, ReplyBody, RequestId, SessionId};
 
 use crate::ClientError;
@@ -272,12 +273,10 @@ impl Pending {
                 state = if let Some(deadline) = next {
                     self.deadlines
                         .wait_timeout(state, deadline.saturating_duration_since(Instant::now()))
-                        .unwrap_or_else(PoisonError::into_inner)
+                        .unpoison()
                         .0
                 } else {
-                    self.deadlines
-                        .wait(state)
-                        .unwrap_or_else(PoisonError::into_inner)
+                    self.deadlines.wait(state).unpoison()
                 };
             }
             if state.closed {
@@ -312,7 +311,7 @@ impl Pending {
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unpoison()
     }
 }
 

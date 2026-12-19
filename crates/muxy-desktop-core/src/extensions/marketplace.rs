@@ -2,10 +2,11 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use muxy_app_core::extensions::{Extension, Marketplace};
+use muxy_core::sync::Unpoison;
 use muxy_core::tr;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer};
@@ -269,10 +270,11 @@ fn bytes(response: reqwest::blocking::Response, limit: u64) -> Result<Vec<u8>> {
 fn index(source: &Marketplace) -> Result<Arc<[Listing]>> {
     let directory = cache::directory();
     let parse = |body: &[u8]| parse_index(body, source).map(Into::into);
-    let lookup = INDEXES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .lookup(source, Instant::now(), directory.as_deref(), parse);
+    let lookup =
+        INDEXES
+            .lock()
+            .unpoison()
+            .lookup(source, Instant::now(), directory.as_deref(), parse);
     let etag = match lookup {
         cache::Lookup::Ready(listings) => return Ok(listings),
         cache::Lookup::Fetch { etag } => etag,
@@ -280,7 +282,7 @@ fn index(source: &Marketplace) -> Result<Arc<[Listing]>> {
     let fetched = fetch_index(source, etag.as_deref());
     INDEXES
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+        .unpoison()
         .settle(source, Instant::now(), directory.as_deref(), parse, fetched)
 }
 
@@ -289,7 +291,7 @@ pub fn serve_index(source: &Marketplace, body: &[u8]) -> Result<()> {
     let parse = |body: &[u8]| parse_index(body, source).map(Into::into);
     INDEXES
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+        .unpoison()
         .load(source, Instant::now(), None, parse, |_| {
             Ok(cache::Fetched::Modified {
                 body: body.to_vec(),
@@ -300,10 +302,7 @@ pub fn serve_index(source: &Marketplace, body: &[u8]) -> Result<()> {
 }
 
 pub fn refresh() {
-    INDEXES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .expire();
+    INDEXES.lock().unpoison().expire();
 }
 
 fn fetch_index(
@@ -527,7 +526,7 @@ pub(super) fn picture(url: &str, limit: u64) -> Result<Vec<u8>> {
     let paused = tr!("GitHub is limiting requests. Pictures load again in a few minutes.");
     if PICTURES_PAUSED
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+        .unpoison()
         .is_some_and(|until| Instant::now() < until)
     {
         return Err(paused.into());
@@ -537,9 +536,7 @@ pub(super) fn picture(url: &str, limit: u64) -> Result<Vec<u8>> {
         .send()
         .map_err(|error| error.to_string())?;
     if limited(response.status()) {
-        *PICTURES_PAUSED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) =
+        *PICTURES_PAUSED.lock().unpoison() =
             Some(Instant::now() + cache::retry_delay(retry_after(&response)));
         return Err(paused.into());
     }

@@ -2,10 +2,11 @@ mod payload;
 mod relay;
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{
     ActivityEvent, DeviceId, ErrorCode, PUSH_KEY_BYTES, PushPlatform, PushRegistration, PushStatus,
     PushToken,
@@ -82,7 +83,7 @@ impl Push {
     fn send(&self, command: Command) -> bool {
         self.commands
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .as_ref()
             .is_some_and(|commands| commands.send(command).is_ok())
     }
@@ -113,11 +114,7 @@ impl Registry {
     }
 
     pub fn start_push(self: &Arc<Self>) {
-        let mut commands = self
-            .push
-            .commands
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut commands = self.push.commands.lock().unpoison();
         if commands.is_some() {
             log::warn!("push notifications already started");
             return;

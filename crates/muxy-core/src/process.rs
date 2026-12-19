@@ -11,13 +11,16 @@ use std::os::unix::process::CommandExt;
 use std::process::Stdio;
 use std::process::{Child, Command, ExitStatus};
 #[cfg(unix)]
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 #[cfg(unix)]
 use std::time::Instant;
 
 #[cfg(unix)]
 use rustix::process::{Pid, Signal};
+
+#[cfg(unix)]
+use crate::sync::Unpoison;
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
@@ -268,7 +271,7 @@ impl Group {
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Pid>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock().unpoison()
     }
 }
 

@@ -5,10 +5,11 @@ pub(crate) use shared::{Shared, Subscribers, Subscription};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::ErrorCode;
 use notify::{RecursiveMode, Watcher};
 
@@ -44,7 +45,7 @@ impl DebouncedWatch {
         let recorded = Arc::clone(&pending);
         let mut watcher = notify::RecommendedWatcher::new(
             move |event| {
-                let mut pending = recorded.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut pending = recorded.lock().unpoison();
                 if record(&mut pending, event) {
                     let _ = notify.try_send(());
                 }
@@ -66,9 +67,7 @@ impl DebouncedWatch {
                     if !settle(&wakes, timing, &stopped) {
                         return;
                     }
-                    let changes = std::mem::take(
-                        &mut *pending.lock().unwrap_or_else(PoisonError::into_inner),
-                    );
+                    let changes = std::mem::take(&mut *pending.lock().unpoison());
                     flush(changes);
                 }
             })

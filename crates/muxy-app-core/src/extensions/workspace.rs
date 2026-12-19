@@ -1,7 +1,9 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
+
+use muxy_core::sync::Unpoison;
 
 use crate::agent_skills::{AGENT_SKILLS, refuse_links_on_the_way, write_if_changed};
 
@@ -109,7 +111,7 @@ pub fn skill_file(root: &Path) -> PathBuf {
 }
 
 pub fn prepare(root: &Path) -> io::Result<()> {
-    let _preparing = PREPARING.lock().unwrap_or_else(PoisonError::into_inner);
+    let _preparing = PREPARING.lock().unpoison();
     fs::create_dir_all(root.join("extensions"))?;
     for skills in AGENT_SKILLS {
         let folder = root.join(skills).join(SKILL_NAME);

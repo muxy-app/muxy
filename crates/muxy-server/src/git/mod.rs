@@ -17,12 +17,13 @@ mod worktree;
 
 use crate::{Registry, ServerError, locks::KeyedLocks};
 use command::run;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{
     GitAction, GitPullRequestAction, GitReply, GitRequest, ProjectId, ProjectKind, ServerPath,
 };
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, RwLock};
 
 type Result<T> = std::result::Result<T, ServerError>;
 fn error(message: impl std::fmt::Display) -> ServerError {
@@ -118,7 +119,7 @@ impl Registry {
                         .join(".git"),
                 )
             };
-            let _guard = lock.write().unwrap_or_else(PoisonError::into_inner);
+            let _guard = lock.write().unpoison();
             self.catalog.project(request.project)?;
             run(directory, &["init"])?;
             return Ok(GitReply::Done);
@@ -147,8 +148,8 @@ impl Registry {
             return reply;
         }
         let read = is_read(&request.action);
-        let _read = read.then(|| lock.read().unwrap_or_else(PoisonError::into_inner));
-        let _write = (!read).then(|| lock.write().unwrap_or_else(PoisonError::into_inner));
+        let _read = read.then(|| lock.read().unpoison());
+        let _write = (!read).then(|| lock.write().unpoison());
         self.catalog.project(request.project)?;
         let reply = self.dispatch_git(&project, directory, &request.action);
         if !read {
@@ -210,7 +211,7 @@ impl Registry {
         lock: &RwLock<()>,
         read: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
-        let _read = lock.read().unwrap_or_else(PoisonError::into_inner);
+        let _read = lock.read().unpoison();
         self.catalog.project(project)?;
         read()
     }

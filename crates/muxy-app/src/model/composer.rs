@@ -2,7 +2,7 @@ use muxy_ui::components::h_flex;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -22,6 +22,7 @@ use muxy_app_core::{
 };
 use muxy_client::input::PathQuoting;
 use muxy_core::capability::Feature;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
 use muxy_ui::task::{after, then};
@@ -131,11 +132,7 @@ impl AppModel {
         self.composer.exit = None;
         let key = self.composer_key();
         let (draft, error) = {
-            let store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let store = self.composer.store.lock().unpoison();
             (
                 store.draft(&key).cloned().unwrap_or_default(),
                 (!store.load_status().is_ready()).then(|| store.load_status().warnings.join("; ")),
@@ -226,7 +223,7 @@ impl AppModel {
         self.composer
             .store
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .draft(&key)
             .map_or_default(|draft| draft.text.clone())
     }
@@ -389,7 +386,7 @@ impl AppModel {
         self.composer
             .store
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .draft(key)
             .map_or_default(|draft| draft.text.clone())
     }
@@ -486,11 +483,7 @@ impl AppModel {
             })
             .flatten();
         let outcome = {
-            let mut store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut store = self.composer.store.lock().unpoison();
             let existing = store.draft(key);
             let stored_text = existing.map_or("", |draft| draft.text.as_str());
             let view_diverged = open_draft
@@ -593,12 +586,11 @@ impl AppModel {
         self.close_composer_menu(cx);
         if clear && let Some(key) = &self.composer.key {
             self.composer.enhancement_previews.remove(key);
-            let result = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .edit_content(key.clone(), String::new(), Vec::new());
+            let result = self.composer.store.lock().unpoison().edit_content(
+                key.clone(),
+                String::new(),
+                Vec::new(),
+            );
             if let Err(error) = result {
                 self.composer_error(error.to_string(), cx);
             }
@@ -664,11 +656,7 @@ impl AppModel {
             .get(&key)
             .is_some_and(|preview| preview.original != draft.text);
         let result = {
-            let mut store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut store = self.composer.store.lock().unpoison();
             store
                 .edit_content(key.clone(), draft.text, draft.file_attachments)
                 .map(|_| store.draft(&key).cloned().unwrap_or_default())
@@ -702,7 +690,7 @@ impl AppModel {
                 .spawn(async move {
                     store
                         .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
+                        .unpoison()
                         .flush()
                         .map_err(|error| error.to_string())
                 })
@@ -733,7 +721,7 @@ impl AppModel {
         let path = self.path.with_file_name("settings.toml");
         let preferences = self.composer.preferences_dirty;
         cx.background_executor().spawn(async move {
-            if let Err(error) = store.lock().unwrap_or_else(PoisonError::into_inner).flush() {
+            if let Err(error) = store.lock().unpoison().flush() {
                 let _ = writeln!(
                     std::io::stderr(),
                     "Could not flush composer drafts: {error}"
@@ -811,12 +799,7 @@ impl AppModel {
             return;
         };
         let selection = view.read(cx).input.read(cx).selected_range();
-        let revision = self
-            .composer
-            .store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .draft_revision(&key);
+        let revision = self.composer.store.lock().unpoison().draft_revision(&key);
         let store = self.composer.store.clone();
         let executor = cx.background_executor().clone();
         let target = key.clone();
@@ -824,7 +807,7 @@ impl AppModel {
             executor
                 .spawn(async move {
                     let source = prepare_image_source(bytes).map_err(|error| error.to_string())?;
-                    let mut store = store.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut store = store.lock().unpoison();
                     if store.draft_revision(&target) != revision {
                         return Err(tr!("Draft changed while preparing the image. Paste again.")
                             .to_string());
@@ -842,14 +825,7 @@ impl AppModel {
             }
             match result {
                 Ok((revision, draft)) => {
-                    if model
-                        .composer
-                        .store
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .draft_revision(&key)
-                        == revision
-                    {
+                    if model.composer.store.lock().unpoison().draft_revision(&key) == revision {
                         model.composer.enhancement_previews.remove(&key);
                         if let Some(view) = &model.composer.view {
                             view.update(cx, |view, cx| view.set_draft(draft, cx));
@@ -1255,12 +1231,7 @@ impl AppModel {
         cx: &gpui::App,
     ) -> Option<(u64, SubmissionPlan)> {
         let composer = view.read(cx);
-        let revision = self
-            .composer
-            .store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .draft_revision(key);
+        let revision = self.composer.store.lock().unpoison().draft_revision(key);
         let plan = plan_submission(SubmissionSnapshot {
             text: composer.draft.text.clone(),
             revision,
@@ -1317,12 +1288,7 @@ impl AppModel {
         self.composer.submission = Some(cx.spawn(async move |model, cx| {
             let prepared = cx
                 .background_executor()
-                .spawn(async move {
-                    prepare(
-                        &plan,
-                        &mut store.lock().unwrap_or_else(PoisonError::into_inner),
-                    )
-                })
+                .spawn(async move { prepare(&plan, &mut store.lock().unpoison()) })
                 .await;
             let mut completed = 0;
             let result = async {
@@ -1400,7 +1366,7 @@ impl AppModel {
                     .composer
                     .store
                     .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
+                    .unpoison()
                     .clear_if_revision(key, revision);
                 match cleared {
                     Ok(true) => {

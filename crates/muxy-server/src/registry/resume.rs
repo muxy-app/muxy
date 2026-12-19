@@ -250,10 +250,7 @@ fn a_shell_that_fails_to_start_keeps_the_record_for_the_next_try() -> TestResult
         cwd: None,
     };
     registry.resumes.save(old, Some(&record));
-    *registry
-        .settings
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = ServerSettings {
+    *registry.settings.lock().unpoison() = ServerSettings {
         default_shell: Some(profile.root.join("missing-shell")),
         ..profile.settings()
     };

@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::shared_memory::Region;
 use muxy_protocol::{
     AttachSnapshot, ChannelId, ClientKind, DeviceId, DeviceKind, ErrorCode, ExitReason,
@@ -519,7 +520,7 @@ impl Connection {
     }
 
     pub(super) fn next(&self) -> Option<(ChannelId, Message)> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut inner = self.inner.lock().unpoison();
         loop {
             if let Some(next) = inner.outbox.next_control() {
                 return Some(next);
@@ -531,10 +532,7 @@ impl Connection {
             if let Some(next) = inner.outbox.next_channel(images) {
                 return Some(next);
             }
-            inner = self
-                .ready
-                .wait(inner)
-                .unwrap_or_else(PoisonError::into_inner);
+            inner = self.ready.wait(inner).unpoison();
         }
     }
 
@@ -563,7 +561,7 @@ impl Connection {
 
     fn lock(&self) -> Locked<'_> {
         Locked {
-            inner: Some(self.inner.lock().unwrap_or_else(PoisonError::into_inner)),
+            inner: Some(self.inner.lock().unpoison()),
             notifier: &self.notifier,
         }
     }

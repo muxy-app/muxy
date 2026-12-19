@@ -1,6 +1,7 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{Message, ProjectId};
 
 use super::DebouncedWatch;
@@ -21,7 +22,7 @@ pub(crate) struct Subscribers(Arc<Mutex<Vec<Weak<Connection>>>>);
 
 impl Subscribers {
     pub(crate) fn send(&self, message: &Message) {
-        let mut connections = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut connections = self.0.lock().unpoison();
         connections.retain(|connection| match connection.upgrade() {
             Some(connection) => {
                 connection.push_control(message.clone());
@@ -32,14 +33,11 @@ impl Subscribers {
     }
 
     fn add(&self, connection: Weak<Connection>) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(connection);
+        self.0.lock().unpoison().push(connection);
     }
 
     fn remove(&self, connection: &Weak<Connection>) -> bool {
-        let mut connections = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut connections = self.0.lock().unpoison();
         if let Some(index) = connections
             .iter()
             .position(|other| other.ptr_eq(connection))
@@ -73,7 +71,7 @@ impl Shared {
     ) -> Result<Option<Subscription>, ServerError> {
         loop {
             let slot = Arc::clone(self.slots().entry(project).or_default());
-            let mut watch = slot.watch.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut watch = slot.watch.lock().unpoison();
             if !self.holds(project, &slot) {
                 continue;
             }
@@ -103,7 +101,7 @@ impl Shared {
     }
 
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<ProjectId, Arc<Slot>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock().unpoison()
     }
 
     fn holds(&self, project: ProjectId, slot: &Arc<Slot>) -> bool {
@@ -131,11 +129,7 @@ impl Shared {
 impl Drop for Subscription {
     fn drop(&mut self) {
         let stopped_watch = {
-            let mut watch = self
-                .slot
-                .watch
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut watch = self.slot.watch.lock().unpoison();
             if self.slot.subscribers.remove(&self.connection) {
                 None
             } else {

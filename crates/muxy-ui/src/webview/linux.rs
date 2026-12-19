@@ -6,11 +6,12 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 
 use async_channel::{Receiver, Sender};
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Rgba, Window};
 use muxy_core::capability::Capability;
+use muxy_core::sync::Unpoison;
 use raw_window_handle::HasWindowHandle;
 
 use self::page::{Key, Runtime, Setup};
@@ -29,16 +30,11 @@ pub(super) fn probe() -> Capability {
 static DATA_DIRECTORY: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub(super) fn set_data_directory(directory: &Path) {
-    *DATA_DIRECTORY
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Some(directory.to_owned());
+    *DATA_DIRECTORY.lock().unpoison() = Some(directory.to_owned());
 }
 
 fn data_directory() -> Option<PathBuf> {
-    DATA_DIRECTORY
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone()
+    DATA_DIRECTORY.lock().unpoison().clone()
 }
 
 type Job = Box<dyn FnOnce(Result<&Rc<Runtime>, &str>) + Send>;
@@ -53,7 +49,7 @@ static THREAD: Mutex<Thread> = Mutex::new(Thread::Idle);
 
 fn post(job: impl FnOnce(Result<&Rc<Runtime>, &str>) + Send + 'static) {
     let job: Job = Box::new(job);
-    let mut thread = THREAD.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut thread = THREAD.lock().unpoison();
     let job = match &*thread {
         Thread::Running(jobs) => match jobs.send(job) {
             Ok(()) => {
@@ -94,7 +90,7 @@ fn run(queue: mpsc::Receiver<Job>) {
         Ok(runtime) => return runtime.serve(queue),
         Err(reason) => reason,
     };
-    *THREAD.lock().unwrap_or_else(PoisonError::into_inner) = Thread::Failed(reason.clone());
+    *THREAD.lock().unpoison() = Thread::Failed(reason.clone());
     while let Ok(job) = queue.try_recv() {
         job(Err(&reason));
     }
