@@ -1,8 +1,12 @@
+mod keys;
+
 use std::path::PathBuf;
 
 use muxy_protocol::{
     ForegroundProcess, Modes, ServerPath, validate_absolute_path, validate_relative_path,
 };
+
+pub use keys::{Key, Modifiers, encode_key};
 
 pub fn paste(text: &str, modes: Modes) -> Vec<u8> {
     let text = text.replace("\r\n", "\n").replace('\n', "\r");
