@@ -278,7 +278,12 @@ fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
     );
 
     click(cx, "sidebar-host-filter");
-    click(cx, "menu-item-3");
+    let toggle = menu_item(
+        &view,
+        cx,
+        |command| matches!(command, crate::views::menu::Command::ToggleHost(server) if server == remote),
+    );
+    click(cx, toggle);
     view.read_with(cx, |model, _| {
         assert!(
             matches!(model.overlay, Some(Overlay::Menu(_))),

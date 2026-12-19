@@ -70,8 +70,11 @@ Each heading shows how its server is doing and has the server's menu. A shown
 server's projects are followed by its **Add Project** row. With only this
 computer shown, there are no headings.
 
-The **Servers** filter at the bottom left of the sidebar picks which servers are
-shown. It appears once there is another server:
+The filter at the bottom left of the sidebar picks the workspace and the servers
+shown. Its **Workspaces** section lists **All Projects**, each workspace and
+**Focus Current Project**, the same choices as the sidebar header. Its
+**Servers** section lists only this computer, which stays shown, until there is
+another server. Then it offers:
 
 - **All Servers**, the default, shows every server.
 - **Online Servers** shows servers that are connected or connecting.

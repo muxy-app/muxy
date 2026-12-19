@@ -1,10 +1,10 @@
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
-use crate::theme::{Metrics, Theme};
+use crate::theme::{Metrics, Theme, contrast_ratio};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
     Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, px,
 };
@@ -37,21 +37,28 @@ impl Choice {
     }
 }
 
+const FOCUS_CONTRAST: f32 = 3.0;
+
+fn legible(preferred: Hsla, fallback: Hsla, fill: Hsla) -> Hsla {
+    let contrast = contrast_ratio(preferred, fill);
+    if contrast >= FOCUS_CONTRAST || contrast >= contrast_ratio(fallback, fill) {
+        preferred
+    } else {
+        fallback
+    }
+}
+
 fn choice_focus(
     theme: &Theme,
     selected: bool,
 ) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement {
     move |focus| {
-        focus
-            .bg(if selected {
-                theme.accent
-            } else {
-                theme.raised()
-            })
-            .border_color(theme.accent)
-            .shadow(vec![
-                gpui::BoxShadow::new(px(0.0), px(0.0), theme.fg).spread_radius(px(1.0)),
-            ])
+        let (fill, border) = if selected {
+            (theme.accent, theme.accent_foreground)
+        } else {
+            (theme.raised(), theme.accent)
+        };
+        focus.bg(fill).border_color(legible(border, theme.fg, fill))
     }
 }
 
@@ -232,7 +239,7 @@ pub fn button(
             theme.accent,
             theme.accent,
             theme.accent_foreground,
-            theme.fg,
+            legible(theme.accent_foreground, theme.fg, theme.accent),
         ),
         ButtonKind::Secondary => (theme.surface, theme.border, theme.fg, theme.accent),
         ButtonKind::Danger => (theme.surface, theme.border, theme.danger, theme.danger),
@@ -389,6 +396,8 @@ pub fn segmented(
                 .h(metrics.control_medium() - px(4.0))
                 .px(metrics.spacing4())
                 .rounded(metrics.radius_sm())
+                .border_1()
+                .border_color(gpui::transparent_black())
                 .text_size(metrics.font_footnote())
                 .font_weight(if is_selected {
                     FontWeight::MEDIUM
@@ -540,8 +549,8 @@ fn input_focus(style: Style, input: &Entity<TextInput>) -> impl IntoElement {
         move |bounds, (), window, cx| {
             if input.focus_handle(cx).is_focused(window) {
                 window.paint_quad(
-                    gpui::outline(bounds, color, gpui::BorderStyle::Solid)
-                        .corner_radii(radius - px(1.0)),
+                    gpui::outline(bounds.dilate(px(1.0)), color, gpui::BorderStyle::Solid)
+                        .corner_radii(radius),
                 );
             }
         },
@@ -565,7 +574,6 @@ pub fn text_area(
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
-        .overflow_hidden()
         .map(|element| match content_height {
             Some(height) => element
                 .flex_none()

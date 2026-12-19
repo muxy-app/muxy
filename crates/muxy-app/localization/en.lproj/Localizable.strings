@@ -1969,7 +1969,6 @@
 "Server update pending" = "Server update pending";
 "Server update version" = "Server update version";
 "Servers" = "Servers";
-"Servers: %@" = "Servers: %@";
 "Servers…" = "Servers…";
 "Services" = "Services";
 "Session belongs to a different project" = "Session belongs to a different project";
@@ -2498,6 +2497,7 @@
 "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys." = "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys.";
 "Working, waiting, or done" = "Working, waiting, or done";
 "Workspace Filter: %@" = "Workspace Filter: %@";
+"Workspace: %@, Servers: %@" = "Workspace: %@, Servers: %@";
 "Workspaces" = "Workspaces";
 "Worktree created, but its location preference could not be saved: %@" = "Worktree created, but its location preference could not be saved: %@";
 "Worktree created, but setup failed" = "Worktree created, but setup failed";

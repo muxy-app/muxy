@@ -159,6 +159,24 @@ pub(crate) fn click(cx: &mut VisualTestContext, selector: &'static str) {
     cx.run_until_parked();
 }
 
+pub(in crate::model) fn menu_item(
+    view: &Entity<AppModel>,
+    cx: &mut VisualTestContext,
+    wanted: impl Fn(crate::views::menu::Command) -> bool,
+) -> &'static str {
+    let index = view.read_with(cx, |model, _| {
+        let Some(Overlay::Menu(menu)) = &model.overlay else {
+            panic!("no menu is open");
+        };
+        menu.popup
+            .items
+            .iter()
+            .position(|item| item.command().is_some_and(&wanted))
+            .expect("the menu lists the item")
+    });
+    format!("menu-item-{index}").leak()
+}
+
 pub(crate) fn redraw(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
