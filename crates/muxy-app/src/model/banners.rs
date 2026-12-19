@@ -5,6 +5,9 @@ use muxy_ui::toast::ToastKind;
 pub(crate) const TOAST_TRANSITION: std::time::Duration = std::time::Duration::from_millis(200);
 const NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(3);
 
+pub(crate) type Covers =
+    std::rc::Rc<std::cell::RefCell<Vec<(gpui::WindowId, gpui::Bounds<gpui::Pixels>)>>>;
+
 pub(crate) struct Toast {
     pub(crate) kind: ToastKind,
     pub(crate) message: String,
@@ -32,6 +35,7 @@ pub(crate) enum BannerKind {
 
 impl AppModel {
     pub(crate) fn sync_toast(&mut self, cx: &mut gpui::Context<Self>) {
+        self.toast_covers.borrow_mut().clear();
         self.sync_problem_toast(cx);
         self.sync_notice_toast(cx);
     }
@@ -124,8 +128,10 @@ impl AppModel {
         let serial = toast.serial;
         toast.closing = true;
         toast.motion.hide();
-        self.notice = None;
-        self.notice_body = None;
+        if self.notice_serial == serial {
+            self.notice = None;
+            self.notice_body = None;
+        }
         self.notice_task = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
             if model
                 .notice_toast
@@ -137,6 +143,36 @@ impl AppModel {
             cx.notify();
         }));
         cx.notify();
+    }
+
+    pub(crate) fn toast_cover(&self) -> gpui::AnyElement {
+        use gpui::{IntoElement, Styled};
+        let covers = self.toast_covers.clone();
+        gpui::canvas(
+            move |bounds, window, _| {
+                covers
+                    .borrow_mut()
+                    .push((window.window_handle().window_id(), bounds));
+            },
+            |_, (), _, _| (),
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element()
+    }
+
+    pub(crate) fn covered_by_toast(
+        &self,
+        window: &gpui::Window,
+        position: gpui::Point<gpui::Pixels>,
+    ) -> bool {
+        let id = window.window_handle().window_id();
+        self.toast_covers
+            .borrow()
+            .iter()
+            .any(|(window, bounds)| *window == id && bounds.contains(&position))
     }
 
     pub(crate) fn visible_banner(&self) -> Option<(BannerKind, &str)> {

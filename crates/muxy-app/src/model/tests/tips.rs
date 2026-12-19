@@ -217,3 +217,25 @@ fn assert_settings_button(cx: &mut VisualTestContext, in_footer: bool, case: imp
         .expect("titlebar actions");
     assert_eq!(actions.contains(&button.center()), !in_footer, "{case:?}");
 }
+
+#[gpui::test]
+fn clicking_a_notice_keeps_a_newer_one_that_has_not_been_drawn(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| model.show_notice("Copied".into(), cx));
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.show_notice("Saved".into(), cx);
+        model.dismiss_notice(cx);
+    });
+    advance(cx, TOAST_TRANSITION);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.notice.as_deref(), Some("Saved"));
+        assert_eq!(
+            model
+                .notice_toast
+                .as_ref()
+                .map(|toast| toast.message.as_str()),
+            Some("Saved")
+        );
+    });
+}

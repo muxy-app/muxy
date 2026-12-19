@@ -89,3 +89,20 @@ fn dismissing_an_error_toast_over_a_pane_handle_does_not_grab_the_pane(cx: &mut 
         assert!(!model.layout_drag_pending());
     });
 }
+
+#[gpui::test]
+fn command_pressing_a_toast_over_a_pane_does_not_start_a_pane_drag(cx: &mut TestAppContext) {
+    let (state, _, [_, b, _, _]) = state();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| model.fail("Could not open link".into(), cx));
+    redraw(cx);
+    let toast = cx.debug_bounds("workspace-toast").expect("toast");
+    let pane = cx
+        .debug_bounds(format!("pane-header-{b}").leak())
+        .expect("header");
+    let at = point(pane.left() + px(8.0), toast.bottom() - px(4.0));
+    assert!(toast.contains(&at));
+    press(cx, at, true);
+    assert!(!view.read_with(cx, |model, _| model.layout_drag_pending()));
+}

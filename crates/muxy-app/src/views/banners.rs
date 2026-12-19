@@ -118,7 +118,8 @@ fn placed(
                 )
             })
             .children(close)
-            .child(model.webview_occlusion()),
+            .child(model.webview_occlusion())
+            .child(model.toast_cover()),
             toast.kind,
             &toast.message,
             toast.body.as_deref(),
