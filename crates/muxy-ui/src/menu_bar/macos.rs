@@ -18,6 +18,7 @@ const TAG_CONNECT: isize = 1;
 const TAG_RESTART: isize = 2;
 const TAG_STOP: isize = 3;
 const TAG_SETTINGS: isize = 4;
+const TAG_HIDE: isize = 7;
 const TAG_QUIT: isize = 5;
 const TAG_END_ALL: isize = 6;
 
@@ -49,6 +50,7 @@ fn action_from_tag(tag: isize) -> Option<Action> {
         TAG_RESTART => Some(Action::RestartServer),
         TAG_STOP => Some(Action::StopServer),
         TAG_SETTINGS => Some(Action::OpenSettings),
+        TAG_HIDE => Some(Action::HideMenuBar),
         TAG_QUIT => Some(Action::Quit),
         TAG_END_ALL => Some(Action::EndAllAndQuit),
         _ => None,
@@ -195,6 +197,13 @@ fn sync_item(item: &Item, state: &State, mtm: MainThreadMarker) {
         &state.labels.settings,
         TAG_SETTINGS,
         true,
+        &item.target,
+        mtm,
+    ));
+    menu.addItem(&action_item(
+        &state.labels.hide,
+        TAG_HIDE,
+        state.can_quit,
         &item.target,
         mtm,
     ));

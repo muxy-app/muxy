@@ -1067,6 +1067,8 @@
 "Hidden" = "Hidden";
 "Hide" = "Hide";
 "Hide %@" = "Hide %@";
+"Hide Menu Bar Item?" = "Hide Menu Bar Item?";
+"Hide Menu Bar Item…" = "Hide Menu Bar Item…";
 "Hide Others" = "Hide Others";
 "Hide agents panel" = "Hide agents panel";
 "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off." = "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.";
@@ -2517,6 +2519,7 @@
 "X11 returned an empty keyboard map." = "X11 returned an empty keyboard map.";
 "Yellow" = "Yellow";
 "Yen" = "Yen";
+"You can show the menu bar item again in Settings → Appearance." = "You can show the menu bar item again in Settings → Appearance.";
 "You can show tips again in Settings → Appearance → Interface by turning on Show tips." = "You can show tips again in Settings → Appearance → Interface by turning on Show tips.";
 "Your code appears here" = "Your code appears here";
 "Your draft stays" = "Your draft stays";

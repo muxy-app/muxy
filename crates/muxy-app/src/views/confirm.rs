@@ -207,6 +207,15 @@ pub(crate) async fn prompt_reset_terminal(
     server_prompt(parent, &title, &tr!("Reset"), &message, cx).await
 }
 
+pub(crate) async fn prompt_hide_menu_bar(
+    parent: &Parent,
+    cx: &mut AsyncApp,
+) -> Result<bool, String> {
+    let title = tr!("Hide Menu Bar Item?");
+    let message = tr!("You can show the menu bar item again in Settings → Appearance.");
+    server_prompt(parent, &title, &tr!("Hide"), &message, cx).await
+}
+
 pub(crate) const BACKGROUND_TITLE: &str = tr_key!("Allow Muxy to Run in the Background?");
 pub(crate) const OPEN_LOGIN_ITEMS: &str = tr_key!("Open Login Items");
 

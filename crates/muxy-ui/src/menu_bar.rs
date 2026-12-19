@@ -23,6 +23,7 @@ pub enum Action {
     RestartServer,
     StopServer,
     OpenSettings,
+    HideMenuBar,
     Quit,
     EndAllAndQuit,
 }
@@ -37,6 +38,7 @@ pub struct Labels {
     pub restart: String,
     pub stop: String,
     pub settings: String,
+    pub hide: String,
     pub quit: String,
     pub end_all_and_quit: String,
 }

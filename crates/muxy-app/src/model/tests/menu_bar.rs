@@ -159,6 +159,40 @@ fn menu_bar_opens_settings(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn menu_bar_hide_confirms_and_persists_visibility(cx: &mut TestAppContext) {
+    let (boot, _work) = stub_boot(state_with_project());
+    let settings_path = boot.state_path.with_file_name("settings.toml");
+    let (view, cx) = launch(boot, cx);
+    let (menu_bar, actions, simulated) = SimulatedMenuBar::start();
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        model.install_menu_bar(menu_bar, actions, cx);
+    });
+
+    simulated.trigger(Action::HideMenuBar);
+    cx.run_until_parked();
+    assert!(cx.has_pending_prompt());
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(simulated.state().expect("still visible").visible);
+    assert!(view.read_with(cx, |model, _| model.appearance.menu_bar_visible));
+
+    simulated.trigger(Action::HideMenuBar);
+    cx.run_until_parked();
+    assert!(cx.has_pending_prompt());
+    cx.simulate_prompt_answer("Hide");
+    cx.run_until_parked();
+    assert!(!simulated.state().expect("hidden state").visible);
+    assert!(!view.read_with(cx, |model, _| model.appearance.menu_bar_visible));
+    assert!(
+        !Settings::load(&settings_path)
+            .expect("settings")
+            .appearance
+            .menu_bar_visible
+    );
+}
+
+#[gpui::test]
 fn menu_bar_quits_preserving_sessions(cx: &mut TestAppContext) {
     let (boot, work) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
