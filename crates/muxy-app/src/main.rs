@@ -15,6 +15,8 @@ mod profiler;
 mod prompt;
 mod shortcuts;
 mod theme;
+#[cfg(test)]
+mod ui_boundary_tests;
 mod views {
     pub(crate) mod agent_sessions;
     pub(crate) mod agents_panel;
