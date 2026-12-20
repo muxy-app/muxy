@@ -7,7 +7,11 @@ use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled
 use muxy_app_core::{Tab, TabGroup, TabId, TabSide};
 use muxy_ui::runtime::{
     AccessibleAction, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement,
-    MouseButton, Role, SharedString, Window, px, relative,
+    MouseButton, Role, SharedString, Window, px,
+};
+use muxy_ui::{
+    Align, BorderWidth, Cursor, Identified, Justify, Length, Paint, PressInfo, Radius, Sides,
+    Space, Stack, Style, TextStyle, color,
 };
 
 use super::sidebar::{client_button, client_press};
@@ -336,49 +340,48 @@ fn close_control(
     active: bool,
     shows_title: bool,
     group: SharedString,
-    model: &AppModel,
+    style: &Style,
     cx: &mut Context<AppModel>,
-) -> AnyElement {
-    let theme = &model.theme;
-    let m = model.metrics;
-    h_flex()
+) -> Stack<Identified> {
+    let size = Length::scaled(14.0);
+    Stack::new(style)
         .id(SharedString::from(format!("close-{id}")))
-        .debug_selector(|| "close-tab-button".into())
+        .test_selector(|| "close-tab-button".into())
         .absolute()
-        .top_0()
-        .justify_center()
-        .h_full()
-        .when(shows_title, |button| {
-            button.right(m.scaled(10.0)).w(m.scaled(14.0))
-        })
+        .top(Length::ZERO)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .width(size)
+        .height(Length::FULL)
+        .when(shows_title, |button| button.right(Space::S5))
         .when(!shows_title, |button| {
             button
-                .left(relative(0.5))
-                .ml(m.scaled(-7.0))
-                .w(m.scaled(14.0))
+                .left(Length::relative(0.5))
+                .margin(Sides::LEFT, -Space::scaled(7.0))
         })
         .opacity(if active { 1.0 } else { 0.0 })
-        .group_hover(group, |style| style.opacity(1.0))
-        .cursor_pointer()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .group_hover(group, |button| button.opacity(1.0))
+        .cursor(Cursor::PointingHand)
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(move |model, _, window, cx| {
             cx.stop_propagation();
             model.close_tab(id, cx);
             model.focus_active(window, cx);
         }))
         .child(
-            h_flex()
-                .justify_center()
-                .size(model.metrics.scaled(14.0))
-                .rounded(model.metrics.scaled(4.0))
-                .hover(|style| style.bg(theme.hover))
+            Stack::new(style)
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .width(size)
+                .height(size)
+                .radius(Radius::SM)
+                .hover(|icon| icon.background(Paint::Hover))
                 .child(IconGlyph::new(
                     Icon::X,
-                    model.metrics.scaled(10.0),
-                    theme.fg_muted,
+                    style.metrics.icon_xs(),
+                    style.paint(Paint::FgMuted),
                 )),
         )
-        .into_any_element()
 }
 
 #[allow(
@@ -392,8 +395,8 @@ fn tab_cell(
     shortcuts: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
-) -> AnyElement {
-    let theme = &model.theme;
+) -> Stack<Identified> {
+    let style = model.style();
     let pane = tab.displayed_pane(model.state.shown_pane(tab));
     let active = model.visible_tabs().contains(&tab.id);
     let focused = active
@@ -418,72 +421,100 @@ fn tab_cell(
     let color = tab
         .color
         .as_ref()
-        .and_then(|color| muxy_ui::theme::parse_hex(color.as_str()))
-        .map(Color::from);
+        .and_then(|color| color::hex(color.as_str()));
     let settings = pane.is_some_and(|pane| pane.content == muxy_app_core::PaneContent::Settings);
-    let shows_title = width >= f32::from(model.metrics.scaled(80.0));
+    let shows_title = width >= f32::from(style.metrics.scaled(80.0));
     let id = tab.id;
     let group = SharedString::from(format!("tab-{id}"));
     let show_close = active && shows_title;
-    let close = close_control(id, show_close, shows_title, group.clone(), model, cx);
-    let foreground = if active { theme.fg } else { theme.fg_muted };
+    let close = close_control(id, show_close, shows_title, group.clone(), &style, cx);
+    let foreground = if active { Paint::Fg } else { Paint::FgMuted };
     let status = super::tab_activity::tab_status(tab, model);
+    let description = tab_description(tab.pinned, status, bell);
+    let dragging = model.tab_drag.is_active();
     let lifted = model.tab_drag.lifted() == Some(id);
-    h_flex()
+    let shortcut = ShortcutId::TABS
+        .get(index)
+        .filter(|_| shortcuts)
+        .and_then(|id| model.shortcut_hints.label(*id, &model.settings.keymap));
+    let size = style.metrics.icon_md();
+    let glyph = if let Some(label) = shortcut {
+        Stack::new(&style)
+            .test_selector(move || format!("tab-shortcut-{index}"))
+            .child(super::shortcut_hints::badge(label, size, model))
+            .into_any_element()
+    } else {
+        let foreground = style.paint(foreground);
+        let icon = model
+            .webview_glyph(tab, size, foreground, cx)
+            .unwrap_or_else(|| {
+                let glyph = if bell {
+                    Glyph::Bell
+                } else if tab.pinned {
+                    Glyph::Pin
+                } else if settings {
+                    Glyph::Settings
+                } else if tab.uses_proxy() {
+                    Glyph::Proxy
+                } else {
+                    Glyph::Terminal
+                };
+                tab_glyph(glyph, foreground, model)
+            });
+        super::tab_activity::glyph(tab, model, size, icon)
+    };
+    Stack::new(&style)
         .id(group.clone())
         .role(Role::Tab)
-        .aria_label(spoken.clone())
-        .aria_selected(active)
-        .when_some(
-            tab_description(tab.pinned, status, bell),
-            StatefulInteractiveElement::aria_description,
-        )
-        .on_a11y_action(
+        .label(spoken.clone())
+        .selected(active)
+        .when_some(description, Stack::description)
+        .on_accessible_action(
             AccessibleAction::Click,
             client_press(cx, move |model, window, cx| {
                 model.select_tab(id, cx);
                 model.focus_active(window, cx);
             }),
         )
-        .debug_selector(move || {
+        .test_selector(move || {
             if grouped {
                 format!("group-tab-{id}")
             } else {
                 format!("tab-cell-{index}")
             }
         })
-        .when(!model.tab_drag.is_active(), |cell| {
-            cell.group(group.clone())
-        })
-        .when(cfg!(windows), InteractiveElement::occlude)
+        .when(!dragging, |cell| cell.group(group.clone()))
+        .occlude(cfg!(windows))
         .relative()
-        .flex_none()
-        .w(px(width))
-        .h_full()
-        .overflow_hidden()
-        .border_r(px(1.0))
-        .border_color(theme.border)
-        .cursor_pointer()
-        .text_size(model.metrics.scaled(12.0))
-        .text_color(foreground)
-        .when(active, |tab| tab.bg(theme.surface))
+        .align(Align::Center)
+        .shrink(0.0)
+        .width(Length::px(width))
+        .height(Length::FULL)
+        .clip(true)
+        .border_width(Sides::RIGHT, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .cursor(Cursor::PointingHand)
+        .text_style(TextStyle::BODY)
+        .text_paint(foreground)
+        .when(active, |cell| cell.background(Paint::Surface))
         .when_some(color, |cell, color| {
-            cell.bg(color.opacity(if active { 0.18 } else { 0.04 }))
-                .when(!model.tab_drag.is_active(), |cell| {
-                    cell.hover(|style| style.bg(color.opacity(if active { 0.18 } else { 0.08 })))
-                })
+            let background = color.opacity(if active { 0.18 } else { 0.04 });
+            let hover = color.opacity(if active { 0.18 } else { 0.08 });
+            cell.background(background).when(!dragging, |cell| {
+                cell.hover(|state| state.background(hover))
+            })
         })
         .when(lifted, |cell| cell.opacity(0.4))
-        .on_mouse_down(
+        .on_press(
             MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
                 model.open_tab_menu(id, event.position, window, cx);
             }),
         )
-        .on_mouse_down(
+        .on_press(
             MouseButton::Left,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
                 model.begin_tab_drag(id, event.position, cx);
                 model.select_tab(id, cx);
@@ -495,7 +526,7 @@ fn tab_cell(
             model.select_tab(id, cx);
             model.focus_active(window, cx);
         }))
-        .on_mouse_down(
+        .on_press(
             MouseButton::Middle,
             cx.listener(move |model, _, window, cx| {
                 cx.stop_propagation();
@@ -522,68 +553,24 @@ fn tab_cell(
         })
         .child(tab_label(
             &title,
-            model.metrics,
+            style.metrics,
             shows_title,
             active,
             group,
             tab.pinned,
-            ShortcutId::TABS
-                .get(index)
-                .filter(|_| shortcuts)
-                .and_then(|id| model.shortcut_hints.label(*id, &model.settings.keymap))
-                .map_or_else(
-                    || {
-                        super::tab_activity::glyph(
-                            tab,
-                            model,
-                            model.metrics.scaled(14.0),
-                            model
-                                .webview_glyph(tab, model.metrics.scaled(14.0), foreground, cx)
-                                .unwrap_or_else(|| {
-                                    tab_glyph(
-                                        if bell {
-                                            Glyph::Bell
-                                        } else if tab.pinned {
-                                            Glyph::Pin
-                                        } else if settings {
-                                            Glyph::Settings
-                                        } else if tab.uses_proxy() {
-                                            Glyph::Proxy
-                                        } else {
-                                            Glyph::Terminal
-                                        },
-                                        foreground,
-                                        model,
-                                    )
-                                }),
-                        )
-                    },
-                    |label| {
-                        div()
-                            .debug_selector(move || format!("tab-shortcut-{index}"))
-                            .child(super::shortcut_hints::badge(
-                                label,
-                                model.metrics.scaled(14.0),
-                                model,
-                            ))
-                            .into_any_element()
-                    },
-                ),
+            glyph,
         ))
         .when(!tab.pinned, |cell| cell.child(close))
         .when(focused, |cell| {
             cell.child(
-                div()
-                    .debug_selector(move || format!("tab-focused-{id}"))
+                Stack::new(&style)
+                    .test_selector(move || format!("tab-focused-{id}"))
                     .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .h(px(2.0))
-                    .bg(theme.accent),
+                    .inset(Sides::HORIZONTAL | Sides::BOTTOM, Length::ZERO)
+                    .height(Length::px(2.0))
+                    .background(Paint::Accent),
             )
         })
-        .into_any_element()
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]

@@ -47,6 +47,7 @@ pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod spinner;
+mod stack;
 mod style;
 mod sync;
 pub mod task;
@@ -89,6 +90,9 @@ pub mod browser;
 
 pub use identity::AppIdentity;
 pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
+pub use stack::{
+    Align, ClickInfo, Identified, Justify, Plain, PressInfo, Stack, StackState, StateStyle,
+};
 pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
 pub use theme::Elevation;
 

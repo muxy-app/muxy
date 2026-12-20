@@ -176,7 +176,7 @@ src/views/splits/drag.rs 1
 src/views/splits/header.rs 5
 src/views/status_bar.rs 2
 src/views/tab_activity.rs 4
-src/views/tab_strip.rs 8
+src/views/tab_strip.rs 6
 src/views/tab_strip/drag.rs 1
 src/views/tab_window.rs 2
 src/views/terminal/element.rs 19

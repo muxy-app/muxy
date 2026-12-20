@@ -126,6 +126,9 @@ enum Unit {
 }
 
 impl Length {
+    pub const ZERO: Self = Self::px(0.0);
+    pub const FULL: Self = Self::relative(1.0);
+
     pub const fn px(value: f32) -> Self {
         Self(Unit::Absolute(Distance::Pixels(value)))
     }

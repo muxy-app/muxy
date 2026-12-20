@@ -238,6 +238,7 @@ impl RenderOnce for IconButton {
 #[derive(Clone, Debug)]
 pub struct Tooltip {
     text: SharedString,
+    metrics: Option<Metrics>,
     background: Hsla,
     foreground: Hsla,
     border: Hsla,
@@ -245,6 +246,13 @@ pub struct Tooltip {
 }
 
 impl Tooltip {
+    pub(crate) fn styled(text: impl Into<SharedString>, style: &crate::Style) -> Self {
+        Self {
+            metrics: Some(style.metrics),
+            ..Self::themed(text, &style.theme)
+        }
+    }
+
     pub fn themed(text: impl Into<SharedString>, theme: &Theme) -> Self {
         Self::new(text, theme.raised(), theme.fg, theme.border, theme.bg)
     }
@@ -258,6 +266,7 @@ impl Tooltip {
     ) -> Self {
         Self {
             text: text.into(),
+            metrics: None,
             background,
             foreground,
             border,
@@ -286,7 +295,7 @@ impl Tooltip {
 
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        self.surface(Metrics::of_window(window))
+        self.surface(self.metrics.unwrap_or_else(|| Metrics::of_window(window)))
     }
 }
 
