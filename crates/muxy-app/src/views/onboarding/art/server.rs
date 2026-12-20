@@ -1,13 +1,13 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INK, Mark, ORCHID, PINK, TEXT, VIOLET, caption, card, dim,
     line, mono, muted, packet, paint_marks, place, solid, text, tint, units,
 };
 use super::timeline::{cycle, lerp, progress, span, wave};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 5.5;
 

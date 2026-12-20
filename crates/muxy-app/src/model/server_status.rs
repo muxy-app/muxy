@@ -1,9 +1,8 @@
 use gpui::{Context, Window};
 use muxy_app_core::ServerId;
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
 
 use super::{AppModel, ConnectionState, Quitting};
+use crate::l10n::{tr, tr_key};
 use crate::views::overlays::Overlay;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

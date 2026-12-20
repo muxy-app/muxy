@@ -13,9 +13,9 @@ use muxy_desktop_core::app_socket;
 use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
 use muxy_ui::task::{after, then};
-use muxy_ui::tr;
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::browser::{BrowserView, BrowserViewEvent, Menu, Setup};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

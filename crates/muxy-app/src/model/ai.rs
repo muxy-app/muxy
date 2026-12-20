@@ -3,12 +3,11 @@ use std::collections::HashMap;
 use gpui::{Context, Window};
 use muxy_protocol::{GitAction, GitPullRequestAction, ProjectId};
 use muxy_ui::dialog::ADDITIONAL_PROMPT_LIMIT;
-use muxy_ui::l10n::translate;
 use muxy_ui::task::{each, then};
-use muxy_ui::tr;
 
 use super::{AppModel, Work, git::Presence};
 use crate::ai::{Cancellation, Provider};
+use crate::l10n::{tr, translate};
 use crate::views::git::AiConfirmation;
 use crate::views::overlays::Overlay;
 use muxy_desktop_core::repository_actions::{self, Action, Outcome, Step};

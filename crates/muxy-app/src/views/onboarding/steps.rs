@@ -11,10 +11,10 @@ use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::art::kit::units;
 use super::art::{STORE_QR_MODULE, chord_text, key_caps};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::onboarding::{APP_STORE_URL, Offer, OfferState, PLAY_STORE_URL, Step};
 

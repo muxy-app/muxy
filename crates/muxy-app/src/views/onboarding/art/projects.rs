@@ -2,13 +2,13 @@ use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::kit::{
     BLUE, CYAN, Frame, GREEN, INDIGO, ORCHID, PINK, RAISED, TEXT, VIOLET, app_window, caption,
     card, cursor, dim, letter_icon, line, mono, muted, place, solid, text, tint, units,
 };
 use super::timeline::{cycle, lerp, progress, rise, span, typed};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 7.8;
 

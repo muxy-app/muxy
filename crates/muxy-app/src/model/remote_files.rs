@@ -11,9 +11,9 @@ use muxy_app_core::{PaneId, ServerId};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{ErrorCode, MAX_UPLOAD_BYTES, ProjectId, ServerPath, SessionId};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::menu::{Command, Item};
 
 #[derive(Clone, Debug)]

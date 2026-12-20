@@ -6,10 +6,10 @@ use muxy_protocol::{
     DeviceId, ListenerStatus, PairingOffer, RemoteAccessSettings, RemoteAccessState,
 };
 use muxy_ui::task::after;
-use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::views::clients::Pairing;
 
 #[derive(Default)]

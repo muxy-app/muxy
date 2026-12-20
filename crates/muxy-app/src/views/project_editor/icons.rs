@@ -1,3 +1,4 @@
+use crate::l10n::{tr, tr_key, translate};
 use crate::{
     model::AppModel,
     views::{
@@ -17,9 +18,7 @@ use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
     icon::{Icon, Orbit},
-    l10n::tr_key,
     text_input::{InputStyle, TextInput},
-    tr,
 };
 
 pub(crate) struct Icons {
@@ -231,7 +230,7 @@ fn icon_button(
         .id(id.clone())
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label(muxy_ui::l10n::translate(entry.title))
+        .aria_label(translate(entry.title))
         .aria_selected(active)
         .debug_selector(move || format!("project-symbol-{name}"))
         .size(m.control_large())
@@ -241,10 +240,7 @@ fn icon_button(
         .cursor_pointer()
         .when(active, |button| button.bg(theme.accent_soft))
         .hover(|style| style.bg(theme.hover))
-        .tooltip(muxy_ui::components::tooltip(
-            muxy_ui::l10n::translate(entry.title),
-            theme,
-        ))
+        .tooltip(muxy_ui::components::tooltip(translate(entry.title), theme))
         .child(IconGlyph::new(
             icon,
             m.font_title_large(),

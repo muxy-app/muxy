@@ -8,10 +8,10 @@ use muxy_app_core::{Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::overlays::Overlay;
 use super::{move_drag, overlays, splits, titlebar};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_windows::Surface;
 

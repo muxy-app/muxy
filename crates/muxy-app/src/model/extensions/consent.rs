@@ -5,12 +5,11 @@ use muxy_app_core::extensions::{
     AuditEntry, Choice, Consent, Gate, Request, Rule, TRUSTED, timestamp,
 };
 use muxy_ui::dialog::ConsentResponse;
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::task::after;
-use muxy_ui::tr;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call};
+use crate::l10n::{tr, tr_key, translate};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(60);
 const PROMPTS_PER_EXTENSION: usize = 5;

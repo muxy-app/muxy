@@ -5,6 +5,7 @@ use super::{
     Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, backup, browser,
     composer, files, quick_terminal, server, terminal, terminal_lists,
 };
+use crate::l10n::{tr_key, translate};
 use crate::model::preferences::{
     AgentsPanelToggle, BrowserChange, Change, ComposerToggle, WorktreeToggle,
 };
@@ -17,7 +18,6 @@ use muxy_app_core::settings::{
 use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::CursorShape;
 use muxy_ui::controls::{self, Choice};
-use muxy_ui::l10n::{tr_key, translate};
 
 type Key = &'static str;
 pub(super) type Choices = &'static [(Key, Key)];

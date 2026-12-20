@@ -77,13 +77,13 @@ use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
 use muxy_ui::task::{after, each};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
+use crate::l10n::tr;
 use crate::navigation::{Location, Step};
 use crate::views::overlays::Overlay;
 use crate::views::terminal::colors::Palette;
 use crate::views::terminal::pane::{PaneEvent, PaneState, Screen, TerminalPane};
 use close_check::CloseCheck;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 pub(crate) struct PaneView {
     pub(crate) view: Entity<TerminalPane>,

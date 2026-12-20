@@ -6,7 +6,6 @@ use muxy_app_core::{Direction, TabCloseScope, TabSide};
 use muxy_core::capability::Feature;
 use muxy_core::shortcuts::{ALL, ShortcutId};
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::l10n::tr_key;
 
 use super::{
     AddProject, ApplyLayout, BrowserBack, BrowserCopyUrl, BrowserFocusAddress, BrowserForward,
@@ -31,6 +30,7 @@ use super::{
     ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
     ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
+use crate::l10n::{tr_key, translate};
 use crate::model::AppModel;
 use crate::model::browsers::BrowserAction;
 use crate::views::command_palette::{Handler, chord_label};
@@ -177,7 +177,7 @@ impl CommandDef {
 
     fn title(&self) -> SharedString {
         match self.label {
-            Label::Key(key) => muxy_ui::l10n::translate(key),
+            Label::Key(key) => translate(key),
             Label::WithAppName(key) => {
                 muxy_core::l10n::format(key, &[muxy_core::l10n::Arg::from(crate::app_name())])
                     .into()

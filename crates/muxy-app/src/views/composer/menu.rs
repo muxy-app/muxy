@@ -1,8 +1,8 @@
 use super::Composer;
+use crate::l10n::tr;
 use crate::views::menu::{Command as MenuCommand, Item};
 use gpui::Context;
 use muxy_app_core::settings::ComposerPresentation;
-use muxy_ui::tr;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Command {

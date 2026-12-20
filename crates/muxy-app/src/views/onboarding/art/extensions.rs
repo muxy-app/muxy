@@ -2,13 +2,13 @@ use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, Hsla, ParentElement, SharedString, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::kit::{
     AMBER, CYAN, Frame, GREEN, INDIGO, PINK, RAISED, TEXT, VIOLET, app_window, card, cursor, dim,
     line, mono, muted, place, solid, text, tint,
 };
 use super::timeline::{cycle, ease_in_out, lerp, progress, rise};
+use crate::l10n::tr;
 use crate::model::onboarding::OfferState;
 
 pub(super) const STILL: f32 = 3.2;

@@ -1,3 +1,4 @@
+use crate::l10n::tr;
 use gpui::{
     AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Subscription, Task,
     Window,
@@ -8,7 +9,6 @@ use muxy_ui::picker::{
 };
 use muxy_ui::task::after;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 pub(crate) struct NativeModal {
     state: ModalState,

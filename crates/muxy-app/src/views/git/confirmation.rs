@@ -1,6 +1,6 @@
+use crate::l10n::tr;
 use gpui::AsyncApp;
 use muxy_ui::dialog::{Parent, Question, ask};
-use muxy_ui::tr;
 
 pub(super) async fn prompt(
     parent: &Parent,

@@ -1,9 +1,9 @@
 use gpui::Context;
 use muxy_app_core::{PaneId, ServerId};
 use muxy_protocol::{ErrorCode, ServerPath};
-use muxy_ui::tr;
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::terminal::insert_path::{Entry, Lister, Source};
 
 impl AppModel {

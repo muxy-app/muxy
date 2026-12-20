@@ -2,7 +2,6 @@ use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::h_flex;
-use muxy_ui::tr;
 
 use super::key_caps;
 use super::kit::{
@@ -10,6 +9,7 @@ use super::kit::{
     mono, muted, place, solid, text, tint,
 };
 use super::timeline::{cycle, ease_in_out, lerp, progress, span};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 6.4;
 

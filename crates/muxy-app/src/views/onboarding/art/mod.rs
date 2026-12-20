@@ -18,11 +18,11 @@ use gpui::{
     div, linear_color_stop, linear_gradient, point,
 };
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::tr;
 
 use self::kit::{BACKDROP, CYAN, Frame, H, INDIGO, PINK, VIOLET, W, solid};
 use self::timeline::progress;
 use super::{ART_RADIUS, Layout};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::onboarding::Step;
 use crate::views::shortcut_hints::key_glyph;

@@ -1,9 +1,9 @@
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use muxy_ui::controls;
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::{Category, SettingsEvent, SettingsView, fields, tab::SettingsTab};
+use crate::l10n::tr;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Action {

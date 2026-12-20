@@ -4,10 +4,9 @@ use muxy_app_core::settings::KeyChord;
 use muxy_core::capability::Feature;
 use muxy_core::shortcuts::ShortcutSettings;
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
 
 use super::AppModel;
+use crate::l10n::{tr, tr_key};
 use crate::views::command_palette::Handler;
 
 #[derive(Clone, Debug, PartialEq)]

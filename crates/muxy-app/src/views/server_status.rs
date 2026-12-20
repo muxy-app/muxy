@@ -5,11 +5,10 @@ use gpui::{
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, h_flex};
 use muxy_ui::controls::{self, Style};
-use muxy_ui::l10n::translate;
 use muxy_ui::popover;
-use muxy_ui::tr;
 
 use super::overlays::{Mark, OverlayView, Placement};
+use crate::l10n::{tr, translate};
 use crate::model::{AppModel, ServerStatus};
 
 pub(crate) struct ServerPopover;

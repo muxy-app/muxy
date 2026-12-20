@@ -10,9 +10,9 @@ use muxy_protocol::{
     WorktreeIntent,
 };
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::{AppModel, Work, git::Repository};
+use crate::l10n::tr;
 
 pub(crate) struct Creation {
     pub(crate) parent: ProjectId,

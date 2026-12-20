@@ -37,10 +37,10 @@ use muxy_core::capability::Feature;
 use muxy_desktop_core::extensions::{local, logs};
 use muxy_protocol::ProjectId;
 use muxy_ui::task::then;
-use muxy_ui::tr;
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::webview::{Request as PageRequest, Webview};
 
 pub(crate) struct Runtime {

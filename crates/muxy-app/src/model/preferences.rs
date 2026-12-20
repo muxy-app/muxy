@@ -1,10 +1,10 @@
 use gpui::{AppContext, Context, Entity, Subscription, Window};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::TerminalEdit;
-use muxy_ui::tr;
 
 use super::{AppModel, Overlay, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::views::settings::extensions::ExtensionsView;
 use crate::views::settings::tab::SettingsTab;
 use crate::views::settings::{SettingsView, Snapshot, prompt_setting};

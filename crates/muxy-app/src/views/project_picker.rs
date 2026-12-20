@@ -1,6 +1,7 @@
 mod targets;
 
 use super::overlays::Overlay;
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, PendingRemote, RemoteIntent};
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
@@ -16,14 +17,12 @@ use muxy_desktop_core::picker::search::{SearchService, Snapshot};
 use muxy_desktop_core::picker::session::{InputMode, LoadState, Session};
 use muxy_ui::command_palette::Registry;
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent as ListEvent, PickerFooterStyle, PickerItem,
     PickerLeading, PickerRow, PickerStatus,
 };
 use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc,
@@ -509,7 +508,7 @@ impl ProjectPicker {
             .zip(titles)
             .zip(&self.shortcuts)
             .map(|((id, title), shortcut)| {
-                let mut action = PickerAction::new(id, muxy_ui::l10n::translate(title));
+                let mut action = PickerAction::new(id, translate(title));
                 action.shortcut = shortcut.clone().map(Into::into);
                 action.disabled(disabled)
             })

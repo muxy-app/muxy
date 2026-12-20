@@ -14,9 +14,9 @@ use muxy_protocol::{
 use muxy_ui::accessibility;
 use muxy_ui::controls;
 use muxy_ui::theme::Metrics;
-use muxy_ui::tr;
 
 use super::servers_page::{card, style};
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 pub(crate) const CODE_SIZE: f32 = 196.0;

@@ -8,13 +8,12 @@ use muxy_protocol::ProjectId;
 use muxy_ui::components::{IconGlyph, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::popover;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
-use muxy_ui::tr;
 
 use crate::ai::{PROVIDERS, Provider};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
 use crate::views::menu;
 use crate::views::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};

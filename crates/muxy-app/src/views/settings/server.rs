@@ -1,8 +1,7 @@
 use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
+use crate::l10n::{tr, tr_key, translate};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
 use muxy_ui::controls;
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
 
 pub(super) fn ready(snapshot: &Snapshot) -> bool {
     snapshot.connected && snapshot.server.is_some()

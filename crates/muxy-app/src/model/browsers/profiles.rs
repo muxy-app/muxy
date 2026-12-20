@@ -3,8 +3,8 @@ use muxy_ui::browser::polybrowser::{
     self, ExternalProfile, ImportOptions, Profile, ProfileId, ProfileManager,
 };
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::preferences::BrowserChange;
 use crate::views::settings::browser::Profile as SettingsProfile;

@@ -5,9 +5,10 @@ use gpui::{
 };
 use muxy_app_core::settings::CustomCommand;
 use muxy_ui::components::v_flex;
-use muxy_ui::{controls, form, tr};
+use muxy_ui::{controls, form};
 
 use super::{Category, SettingsEvent, SettingsView};
+use crate::l10n::tr;
 use crate::model::preferences::Change;
 
 pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {

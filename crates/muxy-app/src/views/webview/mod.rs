@@ -3,6 +3,7 @@ pub(crate) mod input;
 pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popover;
+use crate::l10n::tr;
 use muxy_ui::components::v_flex;
 use muxy_ui::icon::Icon;
 use std::collections::HashMap;
@@ -18,7 +19,6 @@ use gpui::{
 use muxy_app_core::webview::{ACKNOWLEDGEMENT_TIMEOUT, CloseRequests};
 use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 use muxy_ui::webview::{Event, NativeWebview, OptionMenu, assets::Source};
 use serde_json::{Value, json};
 

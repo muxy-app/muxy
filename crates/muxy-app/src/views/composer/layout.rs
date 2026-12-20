@@ -1,4 +1,5 @@
 use super::{Close, Composer, ComposerEvent, Insert, Submit};
+use crate::l10n::{tr, tr_key, translate};
 use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, FontWeight, MouseButton, Pixels, Point, Size, size};
 use gpui::{
@@ -13,9 +14,7 @@ use muxy_ui::{
     controls::{self, Style},
     drag::{Pointer, drag_tracker},
     icon::Icon,
-    l10n::{tr_key, translate},
     panel::{PanelAction, PanelChrome, PanelControl, PanelFrame, PanelStyle},
-    tr,
 };
 
 #[derive(Clone, Copy, Eq, PartialEq)]

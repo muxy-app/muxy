@@ -9,13 +9,12 @@ use muxy_app_core::{
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
 use muxy_ui::components::h_flex;
-use muxy_ui::l10n::{tr_key, translate};
 #[cfg(target_os = "macos")]
 use muxy_ui::spinner::{MotionObserver, NativeSpinner};
-use muxy_ui::tr;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
 use crate::model::agents_panel::RunningAgent;
 use gpui::InteractiveElement;

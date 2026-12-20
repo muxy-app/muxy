@@ -6,13 +6,13 @@ use muxy_app_core::extensions::Extension;
 use muxy_core::capability::Feature;
 use muxy_ui::picker::PickerStatus;
 use muxy_ui::task::then;
-use muxy_ui::tr;
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
 use crate::ai::Provider;
 use crate::extensions::authoring::{self, AgentTask, CliPlan, LocalTools};
 use crate::extensions::publish::{self, GitHub, PublishFailure, PullRequest};
+use crate::l10n::tr;
 use crate::model::tabs::OpenTerminal;
 use crate::views::overlays::Overlay;
 

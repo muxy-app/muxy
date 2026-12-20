@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use gpui::{AsyncApp, Context, Task, WeakEntity};
 use muxy_app_core::extensions::{Extension, Marketplace, Registry};
-use muxy_ui::tr;
 
 use super::AppModel;
 use crate::extensions::{
     io,
     marketplace::{self, ExtensionDetails},
 };
+use crate::l10n::tr;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum ActiveInstall {

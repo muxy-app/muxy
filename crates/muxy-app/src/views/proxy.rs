@@ -10,13 +10,12 @@ use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
 use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::popover;
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
+use crate::l10n::{tr, tr_key};
 use crate::model::AppModel;
 
 pub(crate) struct ProxyForm {

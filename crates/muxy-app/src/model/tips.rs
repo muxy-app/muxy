@@ -2,13 +2,12 @@ use std::hash::{BuildHasher, RandomState};
 use std::time::Duration;
 
 use gpui::{Context, Task, Window};
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::motion::VisibilityMotion;
 use muxy_ui::task::after;
-use muxy_ui::tr;
 
 use super::AppModel;
 use super::banners::TOAST_TRANSITION;
+use crate::l10n::{tr, tr_key, translate};
 
 pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_mins(10);
 pub(crate) const TIP_INTERVAL: Duration = Duration::from_hours(2);

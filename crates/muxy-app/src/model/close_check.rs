@@ -3,11 +3,11 @@ use muxy_app_core::closing::runs_program;
 use muxy_app_core::{PaneId, ServerId};
 use muxy_client::ClientError;
 use muxy_protocol::{ForegroundProcess, SessionId, Size};
-use muxy_ui::tr;
 
 use super::AppModel;
 use super::quick_terminal::QuickClose;
 use crate::boot::{CloseCheckId, Work, missing_session};
+use crate::l10n::tr;
 use crate::views::terminal::pane::PaneState;
 
 pub(super) enum CloseCheck {

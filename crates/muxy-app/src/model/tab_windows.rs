@@ -10,10 +10,10 @@ use muxy_app_core::{
 };
 use muxy_protocol::Feature;
 use muxy_protocol::SessionId;
-use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::views::tab_window::TabWindowView;
 
 pub(crate) mod floating;

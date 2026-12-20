@@ -1,5 +1,6 @@
 use super::slider::{Commit, Slider};
 use super::{Category, SettingsEvent, SettingsView, fields};
+use crate::l10n::{tr, translate};
 use crate::model::preferences::Change;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -12,7 +13,6 @@ use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, W
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> gpui::SharedString {
     settings
@@ -53,7 +53,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 "quick-blur" => tr!("%lld%%", settings.blur),
                 _ => continue,
             };
-            let label = muxy_ui::l10n::translate(field.setting.label);
+            let label = translate(field.setting.label);
             let button = controls::button(
                 view.style(),
                 id,

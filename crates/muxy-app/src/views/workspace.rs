@@ -9,9 +9,9 @@ use muxy_app_core::settings::Keymap;
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::{menu, overlays, sidebar, status_bar, tab_strip, titlebar};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::focus::Next;
 use crate::model::tab_windows::Surface;

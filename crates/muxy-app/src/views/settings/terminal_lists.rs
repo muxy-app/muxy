@@ -2,12 +2,12 @@ use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, Context, Focusable, IntoElement, ParentElement, Styled, Window, div, px};
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
 use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::{controls, form, tr};
+use muxy_ui::{controls, form};
 
 use super::pickers::FontSlot;
 use super::terminal::change_button;
 use super::{PickerKind, SettingsEvent, SettingsView};
+use crate::l10n::{tr, tr_key};
 use crate::model::preferences::Change;
 
 pub(super) const BINDING_ACTION: &str = "keybind-action";

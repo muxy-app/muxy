@@ -7,10 +7,10 @@ use muxy_app_core::ProjectStatus;
 use muxy_ui::popover::PopoverAnchor;
 #[cfg(not(test))]
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::AppModel;
 use super::preferences::Change;
+use crate::l10n::tr;
 use crate::opener::ProjectApp;
 
 pub(crate) type Open = Arc<dyn Fn(&Path, &str) -> io::Result<()> + Send + Sync>;

@@ -7,8 +7,8 @@ use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 #[derive(Clone, Copy)]

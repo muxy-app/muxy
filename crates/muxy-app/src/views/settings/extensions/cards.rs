@@ -20,9 +20,8 @@ use crate::extensions::{
     marketplace::{About, ExtensionDetails, Sort},
     pictures::Size,
 };
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
 
 pub(super) const CATEGORIES: [(Option<&str>, &str); 6] = [
     (None, tr_key!("All")),
@@ -276,7 +275,7 @@ impl ExtensionsView {
                     .role(gpui::Role::RadioButton)
                     .accessibility_id(id)
                     .debug_selector(move || selector.to_string())
-                    .aria_label(muxy_ui::l10n::translate(label))
+                    .aria_label(translate(label))
                     .aria_toggled(if selected {
                         gpui::Toggled::True
                     } else {
@@ -310,7 +309,7 @@ impl ExtensionsView {
                                 }
                             }))
                     })
-                    .child(muxy_ui::l10n::translate(label)),
+                    .child(translate(label)),
             );
         }
         chips

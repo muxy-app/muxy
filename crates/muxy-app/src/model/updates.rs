@@ -9,12 +9,12 @@ use muxy_ui::task::{every, then};
 
 use super::{AppModel, ConnectionState, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::server::{ServerUpdate, UpdateMode};
 use crate::updater::{Installation, PreparedUpdate, Release};
 use muxy_app_core::ServerId;
 use muxy_core::capability::{Capability, Feature};
 use muxy_core::release::{Channel, Version};
-use muxy_ui::tr;
 
 pub(crate) use status::UpdateAction;
 use std::io::Write;

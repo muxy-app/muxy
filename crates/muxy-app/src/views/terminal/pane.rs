@@ -15,7 +15,6 @@ use muxy_protocol::{
     MouseEvent, SavedScreen, ScreenFrame, ScrollDirection, ServerPath, SessionMetadata, Size,
 };
 use muxy_ui::task::{after, then};
-use muxy_ui::tr;
 
 use super::{
     clipboard,
@@ -27,6 +26,7 @@ use super::{
     slide::Slide,
     swipe::{Swipe, SwipeTracker},
 };
+use crate::l10n::tr;
 
 pub(crate) enum PaneEvent {
     Focused,

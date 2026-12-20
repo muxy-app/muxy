@@ -7,9 +7,9 @@ use muxy_ui::accessibility;
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 use super::{BrowserView, LoadError};
+use crate::l10n::tr;
 
 pub(super) fn start(
     engine: SearchEngine,

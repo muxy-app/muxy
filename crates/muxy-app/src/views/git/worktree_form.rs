@@ -13,9 +13,9 @@ use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
 
 use super::{AppModel, Form, Overlay};
+use crate::l10n::tr;
 use muxy_ui::form::{labeled, message};
 
 impl Form {

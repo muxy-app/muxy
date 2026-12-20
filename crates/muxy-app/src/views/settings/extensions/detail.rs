@@ -19,8 +19,7 @@ use crate::extensions::{
     marketplace::{self, ExtensionDetails},
     pictures::Size,
 };
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
+use crate::l10n::{tr, tr_key, translate};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Section {

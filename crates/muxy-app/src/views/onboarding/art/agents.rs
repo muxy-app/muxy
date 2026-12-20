@@ -4,13 +4,13 @@ use gpui::{
 };
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::kit::{
     AMBER, CYAN, Frame, GREEN, TEXT, W, card, dim, line, muted, paint_marks, place, solid, spinner,
     text, tint, units,
 };
 use super::timeline::{cycle, rise, span, wave};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 4.4;
 

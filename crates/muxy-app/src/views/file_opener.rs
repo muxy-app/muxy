@@ -1,9 +1,9 @@
 use gpui::{Context, Entity};
 use muxy_app_core::opener::{FileHandler, FileRule, OpenRequest, file_pattern, matches_pattern};
 use muxy_ui::picker::{Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow};
-use muxy_ui::tr;
 
 use super::overlays::Overlay;
+use crate::l10n::{tr, translate};
 use crate::model::{AppModel, preferences::Change};
 
 pub(crate) struct FileChooser {
@@ -82,7 +82,7 @@ impl AppModel {
         handlers.push(FileHandler {
             id: "system.finder".into(),
             title: if open.request.context.server.is_local() {
-                muxy_ui::l10n::translate(crate::opener::FILE_MANAGER).to_string()
+                translate(crate::opener::FILE_MANAGER).to_string()
             } else {
                 tr!("Remote file actions").to_string()
             },

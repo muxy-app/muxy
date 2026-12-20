@@ -1,6 +1,5 @@
-use muxy_core::tr_key;
-
 use super::Category;
+use crate::l10n::tr_key;
 
 pub(super) struct Setting {
     pub(super) id: &'static str,

@@ -5,11 +5,11 @@ use muxy_core::capability::Feature;
 use muxy_desktop_core::javascript::{Event, Script};
 use muxy_protocol::ProjectId;
 use muxy_ui::task::{each, then};
-use muxy_ui::tr;
 use serde_json::{Value, json};
 use std::io::Read;
 
 use super::{AppModel, Call, Reply, events::strings};
+use crate::l10n::tr;
 use crate::views::{native_modal::NativeModal, overlays::Overlay};
 
 pub(super) struct Running {

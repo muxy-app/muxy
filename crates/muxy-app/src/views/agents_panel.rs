@@ -12,8 +12,8 @@ use muxy_ui::icon::Icon;
 use muxy_ui::panel::{PanelFrame, PanelSizeBounds, PanelSizing, PanelStyle};
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
 use muxy_ui::theme::contrasting_foreground;
-use muxy_ui::tr;
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::agents_panel::{
     AgentStatus, Entry, MIN_HEIGHT, MIN_WIDTH, PANEL, Placement, RunningAgent, in_background,

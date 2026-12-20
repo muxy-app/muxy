@@ -635,6 +635,14 @@ impl TextInput {
         self.accessible_name = Some(name.into());
     }
 
+    fn placeholder(&self) -> SharedString {
+        if self.placeholder_key {
+            crate::l10n::translate(&self.placeholder)
+        } else {
+            self.placeholder.clone()
+        }
+    }
+
     fn accessible_name(&self) -> Option<SharedString> {
         if self.accessible_name.is_some() {
             return self.accessible_name.clone();
@@ -642,12 +650,7 @@ impl TextInput {
         match self.accessible_label {
             Some(key) => Some(crate::l10n::translate(key)),
             None if self.placeholder.is_empty() => None,
-            None if self.placeholder_key => Some(
-                muxy_core::l10n::translate(&self.placeholder)
-                    .into_owned()
-                    .into(),
-            ),
-            None => Some(self.placeholder.clone()),
+            None => Some(self.placeholder()),
         }
     }
 
@@ -1819,13 +1822,7 @@ impl Element for TextElement {
 
         let shows_placeholder = input.content.is_empty();
         let display_text: SharedString = if shows_placeholder {
-            if input.placeholder_key {
-                muxy_core::l10n::translate(&input.placeholder)
-                    .into_owned()
-                    .into()
-            } else {
-                input.placeholder.clone()
-            }
+            input.placeholder()
         } else if input.secure {
             "*".repeat(input.content.len()).into()
         } else {

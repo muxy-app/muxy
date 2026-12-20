@@ -18,11 +18,11 @@ use muxy_ui::quick_terminal::{
     shortcut_service::QuickTerminalShortcutService,
 };
 use muxy_ui::task::{after, each};
-use muxy_ui::tr;
 
 use super::close_check::CloseCheck;
 use super::{AppModel, ConnectionState, Quitting};
 use crate::boot::{CloseCheckId, Work};
+use crate::l10n::tr;
 use crate::views::quick_terminal::{QuickTerminalView, QuickTerminalViewModel};
 use crate::views::terminal::colors::Palette;
 use muxy_ui::theme::Theme;

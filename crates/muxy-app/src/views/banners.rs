@@ -5,8 +5,8 @@ use gpui::{
 };
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
+use crate::l10n::tr;
 use crate::model::{AppModel, banners::Toast};
 
 pub(crate) fn render(

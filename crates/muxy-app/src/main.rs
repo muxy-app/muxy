@@ -6,6 +6,7 @@ mod cli_install;
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
 mod console;
 mod identity;
+mod l10n;
 #[cfg(test)]
 mod localization_tests;
 mod model;
@@ -103,6 +104,7 @@ use gpui::{
     WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
 };
 
+use l10n::tr;
 use model::AppModel;
 #[cfg(any(target_os = "linux", windows))]
 use muxy_desktop_core::instance;
@@ -112,7 +114,6 @@ use muxy_desktop_core::{
     ai, askpass, backup, boot, diagnostics, extensions, opener, proxy, remote_install, server,
     updater,
 };
-use muxy_ui::tr;
 use views::titlebar::initial_traffic_lights;
 use views::workspace::{
     AddProject, CheckForUpdates, ClosePane, CloseTab, DecreaseFontSize, EndAllSessionsAndQuit,
@@ -136,6 +137,7 @@ const OS: gpui::OperatingSystem = if cfg!(target_os = "macos") {
 
 fn main() -> ExitCode {
     identity::install();
+    l10n::install();
     if std::env::args_os()
         .nth(1)
         .is_some_and(|argument| argument == "--build-info")

@@ -4,9 +4,9 @@ use muxy_app_core::browser::SearchEngine;
 use muxy_core::capability::Feature;
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::tr;
 
 use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
+use crate::l10n::tr;
 use crate::model::preferences::{BrowserChange, Change};
 
 #[derive(Clone, Debug)]

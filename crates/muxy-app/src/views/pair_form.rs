@@ -6,12 +6,11 @@ use muxy_app_core::ServerId;
 use muxy_ui::components::h_flex;
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{labeled, message};
-use muxy_ui::l10n::tr_key;
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
+use crate::l10n::{tr, tr_key};
 use crate::model::{AppModel, PairingForm};
 
 pub(crate) struct PairForm {

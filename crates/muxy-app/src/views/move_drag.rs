@@ -13,8 +13,8 @@ use gpui::{
 use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace};
 use muxy_ui::components::{IconGlyph, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_windows::dropped_bounds;
 use crate::views::splits::drag::{DropTarget, Placement};

@@ -1,10 +1,8 @@
-use std::{collections::HashMap, sync::Arc};
-
 use gpui::AssetSource;
-use muxy_core::l10n::{Language, PluralCategory, set_language};
 
 use super::{ICONS, Icon, matching};
 use crate::assets::Assets;
+use crate::l10n;
 
 fn names(query: &str) -> Vec<&'static str> {
     matching(query).iter().map(|entry| entry.name).collect()
@@ -59,13 +57,12 @@ fn searches_titles_names_keywords_and_translated_titles() {
     assert!(names("git").contains(&"branch"));
     assert_eq!(names("no such icon"), Vec::<&str>::new());
 
-    set_language(Some(Arc::new(Language::new(
-        HashMap::from([("Folder Open".into(), "Dossier ouvert".into())]),
-        HashMap::new(),
-        |_| PluralCategory::Other,
-    ))));
+    l10n::set_translator(|key, args| match key {
+        "Folder Open" => "Dossier ouvert".into(),
+        _ => l10n::english(key, args),
+    });
     assert_eq!(names(" DOSSIER OUVERT "), ["folder-open"]);
     assert_eq!(names("Folder Open"), ["folder-open"]);
-    set_language(None);
+    l10n::set_translator(l10n::english);
     assert_eq!(names("dossier"), Vec::<&str>::new());
 }

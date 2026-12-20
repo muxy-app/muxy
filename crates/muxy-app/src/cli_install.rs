@@ -1,3 +1,4 @@
+use crate::l10n::tr;
 use crate::model::AppModel;
 use gpui::Context;
 use muxy_core::capability::Feature;
@@ -5,7 +6,6 @@ pub(crate) use muxy_desktop_core::cli_install::{
     CAPABILITY, install, installation_message, installed_tool,
 };
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 impl AppModel {
     pub(crate) fn install_command_line(&mut self, cx: &mut Context<Self>) {

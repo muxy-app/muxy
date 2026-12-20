@@ -66,7 +66,7 @@ fn rank(entry: &Orbit, query: &str) -> Option<u8> {
         Some(1)
     } else if entry.name.contains(query)
         || entry.title.to_lowercase().contains(query)
-        || muxy_core::l10n::translate(entry.title)
+        || crate::l10n::translate(entry.title)
             .to_lowercase()
             .contains(query)
     {

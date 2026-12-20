@@ -1,8 +1,7 @@
 use gpui::{AsyncApp, Context};
 use muxy_ui::dialog::{ConfirmationResponse, Parent, Question, ask, choose};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
 use crate::model::dialogs::DialogId;
 
@@ -59,9 +58,9 @@ async fn prompt(
     cx: &mut AsyncApp,
 ) -> Result<ConfirmationResponse, String> {
     let question = Question::Confirm {
-        title: &muxy_ui::l10n::translate(title),
-        message: &muxy_ui::l10n::translate(message),
-        confirm: &muxy_ui::l10n::translate(action),
+        title: &translate(title),
+        message: &translate(message),
+        confirm: &translate(action),
         checkbox: Some(&tr!("Don't ask again")),
     };
     let answer = ask(parent, question, cx)
@@ -226,9 +225,9 @@ pub(crate) async fn prompt_background_activity(
     let message = tr!(
         "macOS ended your terminals when Muxy quit, because Muxy isn't allowed to run in the background. To keep them running, allow Muxy to run in the background in Login Items settings."
     );
-    let labels = [muxy_ui::l10n::translate(OPEN_LOGIN_ITEMS), tr!("Not Now")];
+    let labels = [translate(OPEN_LOGIN_ITEMS), tr!("Not Now")];
     let labels = labels.each_ref().map(gpui::SharedString::as_str);
-    let title = muxy_ui::l10n::translate(BACKGROUND_TITLE);
+    let title = translate(BACKGROUND_TITLE);
     let answer = choose(parent, &title, &message, &labels, cx)
         .await
         .map_err(|error| error.to_string())?;
@@ -322,7 +321,7 @@ async fn install_prompt(
     let question = Question::Choose {
         title: &tr!("Muxy Update"),
         message,
-        confirm: &muxy_ui::l10n::translate(INSTALL),
+        confirm: &translate(INSTALL),
         decline: &tr!("Not Now"),
         checkbox: &tr!("Also restart the server"),
     };

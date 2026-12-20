@@ -1,3 +1,4 @@
+use crate::l10n::tr;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Decorations, Div, InteractiveElement, IntoElement, MouseButton,
@@ -6,7 +7,6 @@ use gpui::{
 use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 const BUTTON_SIZE: f32 = 24.0;
 const BUTTON_GAP: f32 = 4.0;

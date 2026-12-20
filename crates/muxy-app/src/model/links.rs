@@ -7,9 +7,8 @@ use muxy_app_core::{
 };
 use muxy_ui::task::then;
 
-use muxy_ui::tr;
-
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::{
     menu::{Command, Item},
     terminal::pane::PaneState,

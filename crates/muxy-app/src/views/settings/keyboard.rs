@@ -1,9 +1,10 @@
 use super::{Category, SettingsEvent, SettingsView};
+use crate::l10n::tr;
 use crate::model::preferences::Change;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, Keystroke, ParentElement, Styled, div,
 };
-use muxy_ui::{controls, tr};
+use muxy_ui::controls;
 
 pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
     pane.shortcut_names

@@ -7,9 +7,9 @@ use muxy_protocol::AgentProvider;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{Style, button as text_button};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::{AppModel, icon_button, provider_icon};
+use crate::l10n::tr;
 use muxy_app_core::agent_sessions::{PROVIDERS, supported};
 use muxy_ui::popover;
 

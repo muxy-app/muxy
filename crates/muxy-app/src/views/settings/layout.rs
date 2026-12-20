@@ -6,10 +6,10 @@ use gpui::{
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::{controls, navigation, tr};
+use muxy_ui::{controls, navigation};
 
 use super::{Category, SettingsEvent, SettingsView};
+use crate::l10n::{tr, tr_key, translate};
 
 impl Category {
     fn sections(self) -> &'static [&'static str] {

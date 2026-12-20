@@ -12,16 +12,71 @@ const SOURCES: [&str; 5] = [
 ];
 const MACROS: [&str; 2] = ["tr!(", "tr_key!("];
 
+#[gpui::test]
+fn ui_translations_follow_language_changes_after_launch(cx: &mut gpui::TestAppContext) {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use muxy_core::l10n::{Language, Plural, PluralCategory, set_language};
+    use muxy_ui::icon::{Icon, matching};
+
+    use crate::model::tests::{launch, stub_boot};
+
+    let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().expect("state"));
+    let (_model, _) = launch(boot, cx);
+    let title = Icon::FolderOpen.entry().title;
+    let translated = "Dossier ouvert";
+    let files = Plural {
+        format: "%#@files@ dans %@".into(),
+        variables: HashMap::from([(
+            "files".into(),
+            HashMap::from([
+                (PluralCategory::One, "%lld fichier".into()),
+                (PluralCategory::Other, "%lld fichiers".into()),
+            ]),
+        )]),
+    };
+    set_language(Some(Arc::new(Language::new(
+        HashMap::from([(title.into(), translated.into())]),
+        HashMap::from([("%lld files in %@".into(), files)]),
+        |count| match count {
+            0 | 1 => PluralCategory::One,
+            _ => PluralCategory::Other,
+        },
+    ))));
+    assert_eq!(
+        matching(translated).first().map(|entry| entry.icon),
+        Some(Icon::FolderOpen)
+    );
+    let label =
+        |count: usize| muxy_ui::l10n::format("%lld files in %@", &[count.into(), "A".into()]);
+    assert_eq!(label(0).as_str(), "0 fichier dans A");
+    assert_eq!(label(2).as_str(), "2 fichiers dans A");
+    set_language(None);
+    assert!(matching(translated).is_empty());
+    assert_eq!(label(2).as_str(), "2 files in A");
+}
+
 #[test]
 fn english_catalog_lists_every_translated_string() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut keys = BTreeSet::new();
     let mut problems = Vec::new();
     for source in SOURCES {
+        let mut source_keys = BTreeSet::new();
         for file in rust_files(&crates.join(source)) {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
-            extract(&text, &file, &mut keys, &mut problems);
+            extract(&text, &file, &mut source_keys, &mut problems);
         }
+        if source == "muxy-ui/src" {
+            for key in &source_keys {
+                let mut specs = key.split("%%").flat_map(|part| part.split('%').skip(1));
+                if specs.any(|spec| !spec.starts_with('@') && !spec.starts_with("lld")) {
+                    problems.push(format!("'{key}' in muxy-ui can only use %@, %lld or %%"));
+                }
+            }
+        }
+        keys.extend(source_keys);
     }
     keys.extend(
         muxy_core::shortcuts::ALL

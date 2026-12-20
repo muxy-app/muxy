@@ -13,10 +13,10 @@ use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::theme::Metrics;
-use muxy_ui::tr;
 
 use super::menu::{CloseSubmenu, ConfirmHighlighted, DismissMenu, OpenSubmenu};
 use super::overlays::{Dismissal, Mark, OverlayView, Placement};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::onboarding::{OfferState, Step};
 

@@ -6,13 +6,13 @@ use muxy_app_core::qr::QrCode;
 use muxy_app_core::{ProjectId, ServerId};
 use muxy_protocol::{DeviceId, ListenerStatus, RemoteAccessSettings};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::AppModel;
 use super::extensions::ActiveInstall;
 use crate::boot::Work;
 use crate::extensions::io;
 use crate::extensions::marketplace::{self, ExtensionDetails};
+use crate::l10n::tr;
 use crate::views::onboarding::art::ArtView;
 use crate::views::overlays::Overlay;
 

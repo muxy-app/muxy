@@ -2,16 +2,15 @@ use gpui::{AppContext, Context, Focusable, Window};
 use muxy_app_core::{Project, ProjectId, ProjectStatus};
 use muxy_protocol::ProgressState;
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::translate;
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
     PickerStatus,
 };
-use muxy_ui::tr;
 
 use super::overlays::Overlay;
 use super::project_editor::Field;
 use super::tab_activity::{self, Status};
+use crate::l10n::{tr, translate};
 use crate::model::AppModel;
 
 const NEW_WORKTREE: &str = "new-worktree";

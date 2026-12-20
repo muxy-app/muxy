@@ -6,10 +6,10 @@ use muxy_app_core::{PaneId, Project, ServerId};
 use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ChannelId, SessionId, SessionProgress};
-use muxy_ui::tr;
 
 use super::{AppModel, ConnectionState, Quitting, activity, catalog};
 use crate::boot::{Target, Work, Worker, Workers};
+use crate::l10n::tr;
 use crate::views::terminal::pane::PaneState;
 
 pub(crate) struct Runtime {

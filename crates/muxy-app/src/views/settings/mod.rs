@@ -34,7 +34,6 @@ use gpui::{
 };
 use muxy_app_core::settings::{Settings, TerminalSettings};
 use muxy_core::l10n::searchable;
-use muxy_core::tr_key;
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Style};
@@ -42,6 +41,7 @@ use muxy_ui::form;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
 
 pub(crate) fn register_commands(
@@ -341,7 +341,7 @@ impl SettingsView {
                 if let Some(label) = catalog::control_label(id) {
                     input = input.with_accessible_label(label);
                 } else if let Some(index) = palette_index(id) {
-                    input.set_accessible_name(muxy_ui::tr!("Palette color %@", index));
+                    input.set_accessible_name(tr!("Palette color %@", index));
                 }
                 if multiline { input.multiline() } else { input }
             });
@@ -780,7 +780,7 @@ fn palette_index(id: &str) -> Option<&str> {
 }
 
 fn control_name(id: &str) -> gpui::SharedString {
-    catalog::control_label(id).map_or_else(Default::default, muxy_ui::l10n::translate)
+    catalog::control_label(id).map_or_else(Default::default, translate)
 }
 
 impl Render for SettingsView {

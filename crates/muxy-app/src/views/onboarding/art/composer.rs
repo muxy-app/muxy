@@ -3,7 +3,6 @@ use gpui::{Div, FontWeight, ParentElement, Styled, div};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::kit::{
     CYAN, Frame, INDIGO, RAISED, TEXT, VIOLET, app_window, card, cursor, dim, line, mono, muted,
@@ -11,6 +10,7 @@ use super::kit::{
 };
 use super::shortcuts::{Beat, keys};
 use super::timeline::{cycle, ease_in_out, progress, rise, typed};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 5.4;
 

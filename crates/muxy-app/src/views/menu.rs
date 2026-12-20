@@ -1,4 +1,5 @@
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement, backdrop, place};
+use crate::l10n::translate;
 use crate::model::AppModel;
 use gpui::{
     AnyElement, App, Context, FocusHandle, IntoElement, ParentElement, Pixels, Point, Styled,
@@ -77,8 +78,8 @@ pub(crate) fn color_items(current: Option<&str>, command: impl Fn(usize) -> Comm
         .iter()
         .enumerate()
         .map(|(index, (name, hex))| {
-            let item = Item::action(muxy_ui::l10n::translate(name), command(index))
-                .checked_if(current == Some(*hex));
+            let item =
+                Item::action(translate(name), command(index)).checked_if(current == Some(*hex));
             match muxy_ui::theme::parse_hex(hex) {
                 Some(color) => item.swatch(color.into()),
                 None => item,

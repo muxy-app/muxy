@@ -6,9 +6,9 @@ use muxy_client::ClientError;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ActivitySnapshot, AgentActivity, SessionId};
 use muxy_ui::task::each;
-use muxy_ui::tr;
 
 use super::{AppModel, Work};
+use crate::l10n::tr;
 
 #[derive(Default)]
 pub(crate) struct ActivityView {

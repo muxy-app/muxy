@@ -14,9 +14,9 @@ use gpui::{
 };
 use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, TabGroup, TabId};
 use muxy_ui::drag::{Pointer, drag_tracker, track_drag};
-use muxy_ui::tr;
 
 use super::terminal::pane::PaneEvent;
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 #[derive(Clone, Default)]

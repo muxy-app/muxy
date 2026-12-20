@@ -7,12 +7,12 @@ use muxy_app_core::{Project, ProjectId};
 use muxy_ui::floating::{FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
 
 use super::panel_sessions::SavedPanel;
 use super::{AppModel, Page, Request, Surface, SurfaceKind, Webview};
+use crate::l10n::tr;
 
 const DEFAULT_FRAME: [f32; 4] = [80.0, 80.0, 360.0, 260.0];
 const CASCADE: f32 = 24.0;

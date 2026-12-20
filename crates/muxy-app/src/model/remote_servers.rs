@@ -5,11 +5,10 @@ use muxy_app_core::ServerId;
 use muxy_app_core::settings::ServerEntry;
 use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::{AppModel, ConnectionState, Quitting, ServerStatus};
+use crate::l10n::{tr, tr_key};
 
 #[derive(Clone, Debug)]
 pub(crate) struct RemoteServer {

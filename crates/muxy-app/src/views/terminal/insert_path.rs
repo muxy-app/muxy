@@ -12,9 +12,9 @@ use muxy_ui::picker::{
 };
 use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 use super::pane::{PaneEvent, PaneState, TerminalPane};
+use crate::l10n::tr;
 
 mod browser;
 

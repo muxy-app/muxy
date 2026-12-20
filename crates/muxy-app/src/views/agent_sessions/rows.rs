@@ -4,9 +4,9 @@ use gpui::{
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div,
 };
 use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::tr;
 
 use super::{AppModel, provider_icon};
+use crate::l10n::tr;
 use crate::model::agent_sessions::{Entry, Recency};
 use muxy_app_core::agent_sessions::Session;
 

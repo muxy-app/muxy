@@ -3,10 +3,10 @@ use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
     PickerStatus,
 };
-use muxy_ui::tr;
 
 use super::overlays::Overlay;
 use crate::extensions::authoring::{AgentTask, clone_name};
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 const CHECK_AGAIN: &str = "check-again";

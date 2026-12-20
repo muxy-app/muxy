@@ -1,3 +1,4 @@
+use crate::l10n::tr;
 use crate::views::form::{modal, traversal};
 use gpui::{
     Anchor, AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -5,7 +6,6 @@ use gpui::{
 };
 use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::form::{labeled, message};
-use muxy_ui::tr;
 
 use super::{AppModel, Form, Repository};
 

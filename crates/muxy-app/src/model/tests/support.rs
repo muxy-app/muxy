@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn test_model(boot: Boot, window: &mut Window, cx: &mut Context<AppModel>) -> AppModel {
+    crate::l10n::install();
     cx.background_executor().allow_parking();
     AppModel::new(boot, window, cx)
 }

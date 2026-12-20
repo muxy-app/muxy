@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::overlays::Overlay;
+use crate::l10n::tr;
 use crate::{boot::Work, model::AppModel};
 use gpui::Context;
 use muxy_app_core::{ProjectId, ServerId};
@@ -9,7 +10,6 @@ use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
     Picker, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow, PickerStatus,
 };
-use muxy_ui::tr;
 
 #[derive(Default)]
 pub(crate) struct ExistingSessions {

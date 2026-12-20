@@ -1,10 +1,10 @@
+use crate::l10n::tr;
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
     Subscription,
 };
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerStatus};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 pub(crate) enum FontEvent {
     Selected(String),

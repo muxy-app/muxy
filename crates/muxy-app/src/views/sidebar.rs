@@ -27,13 +27,13 @@ use super::{
     overlays::Overlay,
     tab_activity,
 };
+use crate::l10n::{tr, translate};
 use muxy_core::capability::Feature;
 use muxy_desktop_core::picker::path_service::natural_compare;
 use muxy_ui::accessibility::hidden_button;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{contrasting_foreground, parse_hex};
-use muxy_ui::tr;
 
 use crate::model::AppModel;
 
@@ -932,7 +932,7 @@ fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
     {
         return super::remote_servers::status_label(&remote);
     }
-    muxy_ui::l10n::translate(model.status_of(server).label())
+    translate(model.status_of(server).label())
 }
 
 fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {

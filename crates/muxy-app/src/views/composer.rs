@@ -1,6 +1,7 @@
 mod layout;
 pub(crate) mod menu;
 
+use crate::l10n::tr_key;
 use gpui::{
     AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
     Subscription, Window, actions, px,
@@ -10,7 +11,6 @@ use muxy_app_core::{
     settings::{ComposerPosition, ComposerSettings},
 };
 use muxy_ui::{
-    l10n::tr_key,
     panel::{
         PanelMode, PanelPlacement, PanelPosition, PanelResizeState, PanelSizeBounds, PanelSizing,
     },

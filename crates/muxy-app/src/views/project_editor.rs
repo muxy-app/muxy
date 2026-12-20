@@ -2,6 +2,7 @@ pub(crate) mod icons;
 pub(crate) mod logo;
 
 use super::form;
+use crate::l10n::{tr, tr_key, translate};
 use gpui::{
     AnyElement, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Pixels,
     Point, StatefulInteractiveElement, Styled, Window, px, size,
@@ -9,9 +10,7 @@ use gpui::{
 use muxy_app_core::{ProjectId, ProjectStatus, TabId, WorkspaceId};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::message;
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
 
 use super::overlays::{Mark, Overlay, OverlayView, clamp};
 use super::server_menu::Servers;

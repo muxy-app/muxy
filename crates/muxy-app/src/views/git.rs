@@ -10,18 +10,17 @@ pub(crate) use pr::PullRequestPopover;
 
 use super::form::{bind, input};
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, git::Repository};
 use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
 use muxy_protocol::{
     GitAction, OperationId, ProjectId, ServerPath, WorktreeAction, WorktreeIntent,
 };
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerSelectionStyle,
     PickerStatus,
 };
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
 
 fn end_git_interaction(model: &mut AppModel) -> Dismissal {
     model.git.interaction = model.git.interaction.wrapping_add(1);

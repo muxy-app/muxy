@@ -1,10 +1,10 @@
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use muxy_core::capability::Feature;
 use muxy_core::release::Channel;
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::{accessibility, controls, form, tr};
+use muxy_ui::{accessibility, controls, form};
 
 use super::{Category, SettingsEvent, SettingsView};
+use crate::l10n::{tr, tr_key, translate};
 
 impl SettingsView {
     pub(crate) fn show_about(&mut self, cx: &mut Context<Self>) {

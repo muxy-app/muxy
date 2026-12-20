@@ -10,9 +10,9 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::{splits, tab_window};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_windows::Surface;
 use crate::model::tab_windows::floating::panel;

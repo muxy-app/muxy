@@ -11,14 +11,13 @@ use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
 use muxy_ui::components::{IconButton, h_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::shortcuts::key_for;
 use muxy_ui::task::after;
 use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 use super::pane::{PaneEvent, PaneState, TerminalPane};
+use crate::l10n::{tr, tr_key};
 use crate::views::workspace::{FindNext, FindPrevious};
 
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);

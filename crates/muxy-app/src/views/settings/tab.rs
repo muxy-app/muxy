@@ -7,11 +7,10 @@ use muxy_ui::task::then;
 
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::command_palette::{CommandPalette, CommandPaletteEvent};
-use muxy_ui::l10n::translate;
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow};
-use muxy_ui::tr;
 
 use super::{PickerRequest, SettingsEvent, SettingsView, pickers};
+use crate::l10n::{tr, translate};
 use crate::model::AppModel;
 use crate::model::preferences::Change;
 use crate::views::{

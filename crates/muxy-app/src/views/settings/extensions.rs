@@ -20,6 +20,7 @@ use muxy_ui::{
     theme::{Metrics, Theme},
 };
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::{
     extensions::{
         authoring::AgentTask,
@@ -32,8 +33,6 @@ use crate::{
     },
 };
 use muxy_app_core::extensions::{Consent, Extension, Marketplace, Rule};
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
 
 mod cards;
 mod configuration;
@@ -905,9 +904,10 @@ impl Render for ExtensionsView {
         ]
         .into_iter()
         .filter_map(|feature| capabilities.reason(feature))
+        .map(SharedString::from)
         .collect();
         if !unavailable.is_empty() {
-            unavailable.push(muxy_core::tr!(
+            unavailable.push(tr!(
                 "Language packs and other resource-only extensions keep working."
             ));
         }

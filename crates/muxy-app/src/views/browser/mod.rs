@@ -3,6 +3,7 @@ mod pages;
 mod tests;
 mod toolbar;
 
+use crate::l10n::{tr, tr_key};
 use muxy_ui::components::v_flex;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -19,7 +20,6 @@ use muxy_ui::browser::polybrowser::{
     BrowserEvent, FindOptions, History, HistoryOrder, HistoryQuery, Profile,
 };
 use muxy_ui::browser::{Event, NativeBrowser, Options};
-use muxy_ui::l10n::tr_key;
 use muxy_ui::task::{each, then};
 use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
@@ -1037,7 +1037,7 @@ pub(crate) fn placeholder(
                     .text_size(metrics.font_body())
                     .child(muxy_ui::accessibility::label(
                         "browser-placeholder-hint",
-                        muxy_ui::tr!("Enable it in Settings → Browser."),
+                        tr!("Enable it in Settings → Browser."),
                     )),
             )
         })

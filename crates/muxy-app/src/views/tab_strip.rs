@@ -13,12 +13,12 @@ use muxy_app_core::{Tab, TabGroup, TabId, TabSide};
 
 use super::sidebar::{client_button, client_press};
 use super::titlebar;
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::views::move_drag;
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::Metrics;
-use muxy_ui::tr;
 
 pub(crate) fn tab_strip(
     model: &AppModel,

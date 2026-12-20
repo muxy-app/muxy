@@ -6,9 +6,9 @@ use gpui::{Window, WindowAppearance};
 use muxy_app_core::settings::Appearance;
 use muxy_ui::assets::theme_name;
 use muxy_ui::theme::{ColorScheme, Theme};
-use muxy_ui::tr;
 
 use crate::assets;
+use crate::l10n::tr;
 use crate::views::terminal::colors::Palette;
 
 #[derive(Clone, Debug)]

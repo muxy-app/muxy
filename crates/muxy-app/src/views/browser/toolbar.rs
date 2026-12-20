@@ -12,9 +12,9 @@ use muxy_ui::browser::NativeBrowser;
 use muxy_ui::components::{IconButton, IconGlyph, Tooltip, h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::shortcuts::key_for;
-use muxy_ui::tr;
 
 use super::{BrowserView, BrowserViewEvent, Menu};
+use crate::l10n::tr;
 use crate::views::workspace::{BrowserBack, BrowserForward, BrowserReload, FindNext, FindPrevious};
 
 pub(super) fn render(

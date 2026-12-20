@@ -2,9 +2,10 @@ use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
 };
 use muxy_ui::components::v_flex;
-use muxy_ui::{controls, tr};
+use muxy_ui::controls;
 
 use super::{SettingsEvent, SettingsView, Snapshot};
+use crate::l10n::tr;
 use crate::model::preferences::Change;
 use muxy_desktop_core::repository_actions::Action;
 

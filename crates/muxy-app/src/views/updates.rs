@@ -3,11 +3,10 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 use muxy_ui::controls::{self, Style};
-use muxy_ui::l10n::tr_key;
 use muxy_ui::popover;
-use muxy_ui::tr;
 
 use super::overlays::{Mark, OverlayView, Placement};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, UpdateAction};
 
 pub(crate) struct UpdatesPopover;
@@ -144,8 +143,7 @@ fn action_button(
             metrics: &model.metrics,
         },
         id,
-        controls::Button::secondary(&muxy_ui::l10n::translate(label))
-            .enabled(model.update_action_enabled(action)),
+        controls::Button::secondary(&translate(label)).enabled(model.update_action_enabled(action)),
         cx.listener(move |model, _, _, cx| model.perform_update_action(action, cx)),
     )
     .debug_selector(move || id.into())

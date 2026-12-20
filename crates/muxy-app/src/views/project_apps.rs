@@ -5,9 +5,9 @@ use gpui::{
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::titlebar::with_tooltip;
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::project_apps::Listed;
 

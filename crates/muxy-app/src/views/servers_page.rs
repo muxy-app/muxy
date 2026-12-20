@@ -9,14 +9,13 @@ use muxy_ui::accessibility;
 use muxy_ui::components::{IconButton, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::Metrics;
-use muxy_ui::tr;
 
 use super::remote_servers::{dot, status_color, status_label};
 use super::server_menu::{Action, Servers, connect_choice};
 use super::sidebar::client_button;
+use crate::l10n::{tr, tr_key};
 use crate::model::{AppModel, RemoteServer, ServerStatus};
 
 pub(crate) struct ServersPage {

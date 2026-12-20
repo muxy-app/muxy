@@ -8,10 +8,9 @@ use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
 use crate::views::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
 

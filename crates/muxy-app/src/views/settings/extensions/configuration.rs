@@ -6,13 +6,12 @@ use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::task::then;
 use muxy_ui::{
     controls, form,
-    l10n::tr_key,
     text_input::{InputEvent, InputStyle, TextInput},
-    tr,
 };
 use serde_json::{Map, Value};
 
 use super::ExtensionsView;
+use crate::l10n::{tr, tr_key};
 
 fn number(text: &str) -> Option<Value> {
     let text = text.trim();

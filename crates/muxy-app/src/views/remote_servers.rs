@@ -12,16 +12,15 @@ use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph, h_flex, v_fl
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
 
 use super::command_palette::Handler;
 use super::form;
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
 use super::server_menu::{Servers, server_actions};
 use super::sidebar::client_button;
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, ConnectionTest, RemoteServer, ServerFields, ServerStatus};
 
 pub(crate) struct ServerForm {
@@ -93,7 +92,7 @@ pub(crate) fn status_label(server: &RemoteServer) -> SharedString {
     } else if server.install == Some(crate::model::Install::Updating) {
         tr!("Updating…")
     } else {
-        muxy_ui::l10n::translate(server.status.label())
+        translate(server.status.label())
     }
 }
 

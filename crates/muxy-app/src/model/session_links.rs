@@ -3,10 +3,10 @@ use muxy_app_core::session_link::SessionLink;
 use muxy_app_core::{AppError, Direction, Pane, PaneId, ProjectId, ServerId, TabId};
 use muxy_client::ClientError;
 use muxy_protocol::{SessionId, SessionInfo};
-use muxy_ui::tr;
 
 use super::catalog::Opening;
 use super::{AppModel, Work};
+use crate::l10n::tr;
 
 #[derive(Default)]
 pub(crate) struct SessionLinks {

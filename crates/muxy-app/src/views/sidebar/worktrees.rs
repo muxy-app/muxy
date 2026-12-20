@@ -9,9 +9,9 @@ use muxy_ui::{
     accessibility::OnPress,
     components::{IconButton, IconGlyph},
     icon::Icon,
-    tr,
 };
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 impl AppModel {

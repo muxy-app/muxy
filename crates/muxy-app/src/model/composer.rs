@@ -26,10 +26,10 @@ use muxy_core::sync::Unpoison;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
 use muxy_ui::task::{after, then};
-use muxy_ui::tr;
 
 use super::AppModel;
 use super::remote_files::Upload;
+use crate::l10n::tr;
 use crate::{
     boot::Work,
     views::composer::{Composer, ComposerEvent, PANEL},

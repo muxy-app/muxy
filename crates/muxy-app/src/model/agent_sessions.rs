@@ -9,13 +9,12 @@ use muxy_app_core::agent_sessions::{Catalog, Listing, PROVIDERS, Roots, Session,
 use muxy_app_core::settings::AgentSessionsPosition;
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_protocol::AgentProvider;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
 use muxy_ui::task::then;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
-use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
+use crate::l10n::{tr, tr_key};
 use crate::views::overlays::Overlay;
 
 pub(crate) const PANEL: &str = "builtin:agent-sessions";

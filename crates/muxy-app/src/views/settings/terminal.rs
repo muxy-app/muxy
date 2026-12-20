@@ -3,14 +3,13 @@ use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::terminal_lists::{self, BINDING_ACTION};
 use super::{Category, PickerKind, SettingsEvent, SettingsView, catalog};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
 use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 use muxy_app_core::settings::{CellHeight, PaneSettings, TerminalColor, TerminalSettings};
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
 
 const PERCENT_RANGE: (f32, f32) = (-50.0, 200.0);
 const PIXEL_RANGE: (f32, f32) = (-5.0, 20.0);

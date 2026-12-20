@@ -1,3 +1,4 @@
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::views::terminal::pane::TerminalPane;
 use gpui::prelude::FluentBuilder;
@@ -13,7 +14,6 @@ use muxy_ui::popover;
 use muxy_ui::quick_terminal::panel::{EffectiveAppearance, QuickTerminalConfiguration};
 use muxy_ui::quick_terminal::platform::PanelAdapter;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 use std::time::Duration;
 
 #[derive(Clone, Copy)]

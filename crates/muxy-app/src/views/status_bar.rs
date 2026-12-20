@@ -10,10 +10,10 @@ use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
-use muxy_ui::tr;
 
 use super::git::Kind;
 use super::menu::{Command, Item};
+use crate::l10n::{tr, translate};
 use crate::model::{AppModel, ai::Availability, git::Presence};
 use muxy_desktop_core::repository_actions::Action as AiAction;
 
@@ -359,9 +359,8 @@ fn ai_action_chip(
     };
     let m = model.metrics;
     let theme = &model.theme;
-    let label =
-        muxy_ui::l10n::translate(step.map_or_else(|| action.title(), |step| step.title(action)));
-    let title = muxy_ui::l10n::translate(action.title());
+    let label = translate(step.map_or_else(|| action.title(), |step| step.title(action)));
+    let title = translate(action.title());
     let id = match action {
         AiAction::Commit => "ai-commit-status",
         AiAction::CreatePullRequest => "ai-create-pr-status",

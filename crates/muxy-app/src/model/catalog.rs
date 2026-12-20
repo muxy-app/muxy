@@ -1,13 +1,13 @@
 use std::convert::Infallible;
 
 use super::{AppModel, ConnectionState, Overlay, Work};
+use crate::l10n::tr;
 use gpui::Context;
 use muxy_app_core::browser::api;
 use muxy_app_core::browser::automation::{Args, flag, string};
 use muxy_app_core::{AppError, LocalCatalog, PaneId, ServerId};
 use muxy_client::ClientError;
 use muxy_protocol::{CatalogPage, ErrorCode, OperationId, ProjectId, ProjectMutation, SessionId};
-use muxy_ui::tr;
 use serde_json::Value;
 
 impl AppModel {

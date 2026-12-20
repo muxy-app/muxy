@@ -2,11 +2,11 @@ use gpui::prelude::FluentBuilder;
 use gpui::{Context, InteractiveElement, ParentElement, SharedString, Styled, Window, div};
 use muxy_app_core::extensions::Marketplace;
 use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::l10n::tr_key;
 use muxy_ui::task::then;
-use muxy_ui::{accessibility, controls, form, tr};
+use muxy_ui::{accessibility, controls, form};
 
 use super::{ExtensionsView, Mutation, Tab};
+use crate::l10n::{tr, tr_key};
 
 impl ExtensionsView {
     pub(super) fn marketplaces(&self, cx: &gpui::App) -> Vec<Marketplace> {

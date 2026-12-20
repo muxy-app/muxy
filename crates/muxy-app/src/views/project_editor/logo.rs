@@ -1,3 +1,4 @@
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::views::overlays::{Mark, Overlay, OverlayView};
 use gpui::{
@@ -7,7 +8,6 @@ use gpui::{
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_desktop_core::logo::load;
 use muxy_ui::components::h_flex;
-use muxy_ui::tr;
 use std::{
     collections::HashMap,
     io::Cursor,

@@ -1,9 +1,9 @@
 use gpui::Context;
 use muxy_app_core::extensions::{Extension, Registry};
-use muxy_ui::tr;
 
 use super::AppModel;
 use crate::extensions::{io, marketplace};
+use crate::l10n::tr;
 
 impl AppModel {
     pub(crate) fn update_extension(

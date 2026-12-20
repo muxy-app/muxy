@@ -5,10 +5,10 @@ use gpui::{
 };
 use muxy_app_core::opener::FileRule;
 use muxy_ui::components::v_flex;
-use muxy_ui::l10n::translate;
-use muxy_ui::{controls, form, tr};
+use muxy_ui::{controls, form};
 
 use super::{PickerKind, SettingsEvent, SettingsView, Snapshot};
+use crate::l10n::{tr, translate};
 use crate::model::preferences::Change;
 
 pub(super) struct RuleEditor {

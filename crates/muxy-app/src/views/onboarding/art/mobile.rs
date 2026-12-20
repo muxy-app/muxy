@@ -1,13 +1,13 @@
 use gpui::{Div, FontWeight, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INK, Mark, RAISED, TEXT, VIOLET, card, cursor, dim, mono,
     muted, packet, paint_marks, place, solid, text, tint,
 };
 use super::timeline::{cycle, ease_in_out, progress, rise, span, typed};
+use crate::l10n::tr;
 use crate::views::clients;
 
 pub(super) const STILL: f32 = 2.4;

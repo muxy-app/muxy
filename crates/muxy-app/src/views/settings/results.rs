@@ -1,10 +1,9 @@
 use super::{Category, SettingsView, fields, keyboard, server};
+use crate::l10n::{tr, tr_key, translate};
 use gpui::{
     AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ListAlignment, ListState,
     ParentElement, Pixels, Styled, Window, div, px,
 };
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 pub(super) struct Results {
@@ -396,7 +395,7 @@ impl SettingsView {
             muxy_ui::controls::button(
                 self.style(),
                 id,
-                muxy_ui::controls::Button::secondary(&muxy_ui::l10n::translate(label)),
+                muxy_ui::controls::Button::secondary(&translate(label)),
                 cx.listener(move |view, _, _, cx| view.show_page(category, cx)),
             )
             .debug_selector(move || format!("settings-{id}"))
@@ -415,7 +414,7 @@ impl SettingsView {
             .text_size(metrics.font_display())
             .child(muxy_ui::accessibility::label(
                 gpui::SharedString::from(format!("settings-heading-{}", category.label())),
-                muxy_ui::l10n::translate(category.label()),
+                translate(category.label()),
             ))
             .into_any_element()
     }
@@ -428,7 +427,7 @@ impl SettingsView {
         muxy_ui::form::section_heading(
             self.layout_style(),
             gpui::SharedString::from(format!("settings-heading-{}-{section}", category.label())),
-            &muxy_ui::l10n::translate(section),
+            &translate(section),
         )
         .debug_selector(move || format!("settings-heading-{section}"))
         .into_any_element()

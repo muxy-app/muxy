@@ -8,6 +8,7 @@ use muxy_app_core::{
 use serde_json::{Value, json};
 
 use super::{AppModel, Call};
+use crate::l10n::tr;
 
 pub(super) fn standardized(path: &str) -> PathBuf {
     let expanded =
@@ -510,7 +511,7 @@ impl AppModel {
         };
         self.transact(|state| state.split_tab(tab, beside, edge), cx)
             .map_err(|error| error.to_string())?
-            .ok_or_else(|| muxy_ui::tr!("Could not save tabs").to_string())?;
+            .ok_or_else(|| tr!("Could not save tabs").to_string())?;
         self.changed(cx);
         self.focus_owner.request_active_pane();
         Ok(Value::Null)
@@ -603,7 +604,7 @@ impl AppModel {
                     },
                     cx,
                 )?
-                .ok_or_else(|| muxy_ui::tr!("Could not save tabs").to_string())?;
+                .ok_or_else(|| tr!("Could not save tabs").to_string())?;
             return Ok(json!(tab.to_string()));
         }
         if args["kind"] == "browser" {

@@ -20,9 +20,9 @@ use muxy_ui::panel::{
     PanelPosition, PanelSizeBounds, PanelSizing, PanelStyle,
 };
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, TabPressed};
-use muxy_ui::tr;
 
 use super::tab_activity::provider_icon;
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::agent_sessions::PANEL;
 
