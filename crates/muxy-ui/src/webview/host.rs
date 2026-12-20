@@ -90,7 +90,7 @@ fn contains_point(rect: NSRect, point: NSPoint) -> bool {
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "MuxyPageContainer"]
+    #[name = "MuxyUIPageContainer"]
     #[ivars = HitTestRegions]
     #[derive(Debug)]
     struct Container;
@@ -119,7 +119,7 @@ define_class!(
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "MuxyWebviewGrips"]
+    #[name = "MuxyUIWebviewGrips"]
     #[ivars = RefCell<Vec<(NSRect, CursorStyle)>>]
     #[derive(Debug)]
     struct GripOverlay;
@@ -1030,7 +1030,7 @@ mod tests {
     }
 
     #[test]
-    fn kept_shortcuts_and_modal_escape_go_to_muxy() {
+    fn kept_shortcuts_and_modal_escape_go_to_the_host() {
         let emitted = RefCell::new(Vec::new());
         let on_key = |key: Signal| {
             emitted.borrow_mut().push(format!("{key:?}"));

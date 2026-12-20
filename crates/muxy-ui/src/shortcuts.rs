@@ -55,7 +55,8 @@ impl<'a> Registry<'a> {
             Err(error) => {
                 let _ = writeln!(
                     std::io::stderr(),
-                    "muxy: could not bind {key:?} in {context:?}: {error}"
+                    "{}: could not bind {key:?} in {context:?}: {error}",
+                    crate::identity::current().log_prefix
                 );
             }
         }

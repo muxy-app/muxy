@@ -360,7 +360,7 @@ impl FocusOnMap {
         let listener = connection.clone();
         let requested = pending.clone();
         std::thread::Builder::new()
-            .name("muxy-quick-panel".into())
+            .name(crate::identity::current().quick_panel_id.clone())
             .spawn(move || {
                 while let Ok(event) = listener.wait_for_event() {
                     match event {

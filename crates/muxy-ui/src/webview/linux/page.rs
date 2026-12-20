@@ -105,7 +105,8 @@ impl Runtime {
         let g = ffi::load()?;
         let sandboxed = sandbox_available();
         let runtime = unsafe {
-            g.g_set_prgname(c"muxy-app".as_ptr());
+            let program = cstring(&crate::identity::current().program_name);
+            g.g_set_prgname(program.as_ptr());
             g.gtk_disable_setlocale();
             if g.gtk_init_check(ptr::null_mut(), ptr::null_mut()) == FALSE {
                 return Err(tr!("Extension pages need a desktop session to render in.").into());
@@ -152,7 +153,7 @@ impl Runtime {
             if self.sandboxed {
                 g.webkit_web_context_set_sandbox_enabled(context, TRUE);
             }
-            let scheme = cstring(rules::SCHEME);
+            let scheme = cstring(rules::scheme());
             g.webkit_web_context_register_uri_scheme(
                 context,
                 scheme.as_ptr(),
@@ -313,7 +314,7 @@ impl Runtime {
                         c"Cache-Control".as_ptr(),
                         c"no-store".as_ptr(),
                     );
-                    let policy = cstring(rules::CONTENT_SECURITY_POLICY);
+                    let policy = cstring(&rules::content_security_policy(rules::scheme()));
                     g.soup_message_headers_append(
                         headers,
                         c"Content-Security-Policy".as_ptr(),
@@ -386,19 +387,16 @@ unsafe fn web_context(g: &Api, data: Option<&Path>) -> gpointer {
 unsafe fn web_view(g: &Api, context: gpointer, data: usize, browser: bool) -> (gpointer, gpointer) {
     unsafe {
         let manager = g.webkit_user_content_manager_new();
-        let handler = cstring(rules::HANDLER);
+        let handler = cstring(rules::handler());
+        let world = cstring(&crate::identity::current().browser_world);
         g.webkit_user_content_manager_register_script_message_handler_with_reply(
             manager,
             handler.as_ptr(),
-            if browser {
-                c"muxy-browser".as_ptr()
-            } else {
-                ptr::null()
-            },
+            if browser { world.as_ptr() } else { ptr::null() },
         );
         let signal = cstring(&format!(
             "script-message-with-reply-received::{}",
-            rules::HANDLER
+            rules::handler()
         ));
         connect(
             g,
@@ -722,6 +720,7 @@ impl Page {
             .and_then(rules::origin)
             .is_some_and(|(scheme, host)| {
                 rules::owns(
+                    rules::scheme(),
                     scheme,
                     host,
                     self.source
@@ -754,13 +753,14 @@ impl Page {
         let Ok(script) = CString::new(script) else {
             return;
         };
+        let world = cstring(&crate::identity::current().browser_world);
         unsafe {
             runtime.g.webkit_web_view_evaluate_javascript(
                 self.view,
                 script.as_ptr(),
                 -1,
                 if self.browser.is_some() {
-                    c"muxy-browser".as_ptr()
+                    world.as_ptr()
                 } else {
                     ptr::null()
                 },
@@ -1131,7 +1131,7 @@ impl Page {
         }
         self.evaluate(
             runtime,
-            &format!("window.__muxyPaste&&__muxyPaste({})", quoted(text)),
+            &format!("window.__webviewPaste&&__webviewPaste({})", quoted(text)),
         );
     }
 
@@ -1162,7 +1162,7 @@ fn guard(token: &str) -> String {
          window.webkit.messageHandlers.{name};if(!handler)return;\
          const post=handler.postMessage.bind(handler);const stamp='{token}';\
          Object.defineProperty(handler,'postMessage',{{value:body=>post({{document:stamp,body}})}});\
-         Object.defineProperty(window,'__muxyHandler',{{value:handler}});\
+         Object.defineProperty(window,'__webviewHandler',{{value:handler}});\
          const copy=text=>{{if(text)post({{document:stamp,copied:String(text)}}).catch(()=>{{}})}};\
          const copied=event=>{{if(!event.isTrusted)return;const field=document.activeElement;\
          const chosen=event.clipboardData&&event.clipboardData.getData('text/plain');\
@@ -1176,7 +1176,7 @@ fn guard(token: &str) -> String {
          (copy(text),Promise.resolve()):\
          Promise.reject(new DOMException('The request is not allowed','NotAllowedError'));\
          let offered=null;\
-         Object.defineProperty(window,'__muxyPaste',\
+         Object.defineProperty(window,'__webviewPaste',\
          {{value:text=>{{offered=[String(text),performance.now()]}}}});\
          addEventListener('keydown',event=>{{\
          if(event.defaultPrevented||event.altKey||event.metaKey)return;\
@@ -1191,7 +1191,7 @@ fn guard(token: &str) -> String {
          if(target.dispatchEvent(new ClipboardEvent('paste',\
          {{clipboardData:data,bubbles:true,cancelable:true}})))\
          document.execCommand('insertText',false,text)}});}})();",
-        name = rules::HANDLER,
+        name = rules::handler(),
         patience = PASTE_PATIENCE_MS,
     )
 }
@@ -1385,6 +1385,7 @@ unsafe extern "C" fn on_asset(request: gpointer, _data: gpointer) {
             .filter(|page| {
                 rules::origin(&url).is_some_and(|(scheme, host)| {
                     rules::owns(
+                        rules::scheme(),
                         scheme,
                         host,
                         page.source
@@ -1526,6 +1527,7 @@ unsafe extern "C" fn on_policy(
                     .and_then(rules::origin)
                     .is_some_and(|(scheme, host)| {
                         rules::may_navigate(
+                            rules::scheme(),
                             scheme,
                             host,
                             page.source

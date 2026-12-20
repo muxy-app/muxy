@@ -816,7 +816,7 @@
 "Desktop" = "Desktop";
 "Desktop app" = "Desktop app";
 "Desktop notifications are not available on this platform yet." = "Desktop notifications are not available on this platform yet.";
-"Desktop notifications need Muxy to run from its app bundle." = "Desktop notifications need Muxy to run from its app bundle.";
+"Desktop notifications need %@ to run from its app bundle." = "Desktop notifications need %@ to run from its app bundle.";
 "Desktop notifications need the session's D-Bus: %@" = "Desktop notifications need the session's D-Bus: %@";
 "Detach" = "Detach";
 "Detach Terminal" = "Detach Terminal";
@@ -1490,8 +1490,8 @@
 "Notes about imported terminal settings. Your original configuration is preserved." = "Notes about imported terminal settings. Your original configuration is preserved.";
 "Nothing is staged. Stage changes first or include unstaged changes." = "Nothing is staged. Stage changes first or include unstaged changes.";
 "Nothing to manage" = "Nothing to manage";
-"Notifications are turned off for Muxy in System Settings." = "Notifications are turned off for Muxy in System Settings.";
-"Notifications are turned off for Muxy in Windows Settings." = "Notifications are turned off for Muxy in Windows Settings.";
+"Notifications are turned off for %@ in System Settings." = "Notifications are turned off for %@ in System Settings.";
+"Notifications are turned off for %@ in Windows Settings." = "Notifications are turned off for %@ in Windows Settings.";
 "Notifications on" = "Notifications on";
 "Notifications paused" = "Notifications paused";
 "Notifications pending" = "Notifications pending";

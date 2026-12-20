@@ -4,6 +4,7 @@ mod cli_install;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
 mod console;
+mod identity;
 #[cfg(test)]
 mod localization_tests;
 mod model;
@@ -133,6 +134,7 @@ const OS: gpui::OperatingSystem = if cfg!(target_os = "macos") {
 };
 
 fn main() -> ExitCode {
+    identity::install();
     if std::env::args_os()
         .nth(1)
         .is_some_and(|argument| argument == "--build-info")

@@ -62,6 +62,7 @@ pub(super) struct Service {
 }
 
 struct Worker {
+    display_name: String,
     connection: Connection,
     proxy: Proxy<'static>,
     shown: Arc<Mutex<Shown>>,
@@ -99,6 +100,7 @@ impl Service {
         let (events, reported) = async_channel::bounded(32);
         let (commands, queue) = mpsc::channel();
         let worker = Worker {
+            display_name: crate::identity::current().display_name.clone(),
             availability: Arc::new(Mutex::new(availability(&connection))),
             connection,
             proxy,
@@ -182,7 +184,6 @@ impl Worker {
     }
 
     fn deliver(&self, id: String, title: &str, body: &str, opens: bool) {
-        let name = muxy_core::release::Channel::current().app_name();
         let open = tr!("Show");
         let body = if self.reads_markup() {
             escaped(body)
@@ -198,7 +199,7 @@ impl Worker {
         let sent = self.proxy.call::<_, _, u32>(
             "Notify",
             &(
-                name,
+                self.display_name.as_str(),
                 shown.replaces(&id),
                 "",
                 title,

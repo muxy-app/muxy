@@ -18,7 +18,7 @@ use muxy_core::sync::Unpoison;
 #[cfg(windows)]
 use self::windows::Service;
 #[cfg(windows)]
-pub use self::windows::{ACTIVATION_ARGUMENT, CAPABILITY, identify_process};
+pub use self::windows::{ACTIVATION_ARGUMENT, CAPABILITY, identify_process, registration};
 #[cfg(target_os = "linux")]
 pub use linux::CAPABILITY;
 #[cfg(target_os = "linux")]

@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn windows_prefers_cascadia_mono_and_falls_back_to_consolas() -> std::io::Result<()> {
-        let fonts = std::env::temp_dir().join(format!("muxy-fonts-{}", std::process::id()));
+        let fonts = std::env::temp_dir().join(format!("muxy-ui-fonts-{}", std::process::id()));
         std::fs::create_dir_all(&fonts)?;
         assert_eq!(windows_family(&fonts), "Consolas");
         std::fs::write(fonts.join("CascadiaMono.ttf"), b"")?;

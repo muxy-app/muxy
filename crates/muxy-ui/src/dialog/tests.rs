@@ -273,7 +273,7 @@ fn a_confirmation_takes_the_callers_theme_and_metrics(cx: &mut TestAppContext) {
         confirm_with_checkbox(
             window,
             cx,
-            "Muxy Update",
+            "Software Update",
             "Install?",
             ["Update", "Not Now"],
             "Also restart the server",
@@ -315,7 +315,7 @@ fn a_choice_takes_the_parents_theme_and_reports_the_button_chosen(cx: &mut TestA
                 "Not Now",
             ];
             *answer.borrow_mut() =
-                Some(choose(&parent, "Muxy Update", "Restart?", &buttons, cx).await);
+                Some(choose(&parent, "Software Update", "Restart?", &buttons, cx).await);
         })
         .detach();
     });
@@ -342,7 +342,7 @@ fn a_long_dialog_keeps_its_buttons_in_a_short_window(cx: &mut TestAppContext) {
         confirm_with_checkbox(
             window,
             cx,
-            "Muxy Update",
+            "Software Update",
             &message,
             ["Update", "Not Now"],
             "Also restart the server",

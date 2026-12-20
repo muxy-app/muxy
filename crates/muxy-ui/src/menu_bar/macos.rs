@@ -61,7 +61,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Sender<Action>]
-    #[name = "MuxyMenuBarTarget"]
+    #[name = "MuxyUIMenuBarTarget"]
     #[derive(Debug)]
     struct Target;
 

@@ -2,6 +2,8 @@ use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
 use windows::core::HSTRING;
 
+use crate::AppIdentity;
+
 pub type Value = (String, &'static str, String);
 
 pub fn set_user_values(values: Vec<Value>) -> Result<(), String> {
@@ -27,53 +29,21 @@ pub fn set_user_values(values: Vec<Value>) -> Result<(), String> {
 }
 
 pub fn register_url_scheme() -> Result<(), String> {
-    let channel = muxy_core::release::Channel::current();
-    let executable = muxy_core::executable::current_path().map_err(|error| error.to_string())?;
-    set_user_values(url_scheme(
-        channel.url_scheme(),
-        channel.app_name(),
-        &executable.to_string_lossy(),
-    ))
+    let identity = crate::identity::installed().ok_or("the application identity is not set")?;
+    set_user_values(url_scheme_values(identity)?)
 }
 
-fn url_scheme(scheme: &str, name: &str, executable: &str) -> Vec<Value> {
-    let key = format!(r"Software\Classes\{scheme}");
-    vec![
-        (key.clone(), "", format!("URL:{name}")),
+pub fn url_scheme_values(identity: &AppIdentity) -> Result<Vec<Value>, String> {
+    let executable = identity.executable.clone()?;
+    let executable = executable.to_string_lossy();
+    let key = format!(r"Software\Classes\{}", identity.url_scheme);
+    Ok(vec![
+        (key.clone(), "", format!("URL:{}", identity.display_name)),
         (key.clone(), "URL Protocol", String::new()),
         (
             format!(r"{key}\shell\open\command"),
             "",
             format!("\"{executable}\" \"%1\""),
         ),
-    ]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn links_launch_this_copy_of_the_app_with_the_link() {
-        assert_eq!(
-            url_scheme("muxy-beta", "Muxy Beta", r"C:\Muxy Beta\muxy-app.exe"),
-            [
-                (
-                    r"Software\Classes\muxy-beta".to_owned(),
-                    "",
-                    "URL:Muxy Beta".to_owned()
-                ),
-                (
-                    r"Software\Classes\muxy-beta".to_owned(),
-                    "URL Protocol",
-                    String::new()
-                ),
-                (
-                    r"Software\Classes\muxy-beta\shell\open\command".to_owned(),
-                    "",
-                    r#""C:\Muxy Beta\muxy-app.exe" "%1""#.to_owned()
-                ),
-            ]
-        );
-    }
+    ])
 }

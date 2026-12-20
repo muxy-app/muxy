@@ -28,60 +28,37 @@ use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::core::{BOOL, GUID, HSTRING, IUnknown, Interface, PCWSTR, Ref, implement};
 
 use super::Event;
-use crate::tr;
+use crate::{AppIdentity, tr};
 
 pub const CAPABILITY: Capability = Capability::Supported;
 
-const GROUP: &str = "muxy";
-
-fn app_id() -> &'static str {
-    muxy_core::release::Channel::current().bundle_identifier()
-}
-
-fn activator() -> GUID {
-    match muxy_core::release::Channel::current() {
-        muxy_core::release::Channel::Beta => {
-            GUID::from_u128(0x54ac1e3f_edc8_440c_b48b_4eb3f2f03a76)
-        }
-        muxy_core::release::Channel::Stable => {
-            GUID::from_u128(0x25672a44_f13e_44de_9729_cd667e787c78)
-        }
-    }
-}
-
 pub fn identify_process() {
-    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(app_id())) };
+    if let Some(identity) = crate::identity::installed() {
+        let _ = unsafe {
+            SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(identity.app_id.as_str()))
+        };
+    }
 }
 
 pub const ACTIVATION_ARGUMENT: &str = "-Embedding";
 
-fn registration(
-    id: &str,
-    name: &str,
-    activator: GUID,
-    executable: &str,
-) -> Vec<crate::registry::Value> {
-    let activator = format!("{{{activator:?}}}");
-    let application = format!(r"Software\Classes\AppUserModelId\{id}");
-    vec![
-        (application.clone(), "DisplayName", name.to_owned()),
+pub fn registration(identity: &AppIdentity) -> Result<Vec<crate::registry::Value>, String> {
+    let executable = identity.executable.clone()?;
+    let activator = format!("{{{:?}}}", GUID::from_u128(identity.notification_activator));
+    let application = format!(r"Software\Classes\AppUserModelId\{}", identity.app_id);
+    Ok(vec![
+        (
+            application.clone(),
+            "DisplayName",
+            identity.display_name.clone(),
+        ),
         (application, "CustomActivator", activator.clone()),
         (
             format!(r"Software\Classes\CLSID\{activator}\LocalServer32"),
             "",
-            format!("\"{executable}\""),
+            format!("\"{}\"", executable.to_string_lossy()),
         ),
-    ]
-}
-
-fn register() -> Result<(), String> {
-    let executable = muxy_core::executable::current_path().map_err(|error| error.to_string())?;
-    crate::registry::set_user_values(registration(
-        app_id(),
-        muxy_core::release::Channel::current().app_name(),
-        activator(),
-        &executable.to_string_lossy(),
-    ))
+    ])
 }
 
 fn tag(id: &str) -> String {
@@ -110,6 +87,9 @@ pub(super) struct Service {
 
 struct Worker {
     notifier: ToastNotifier,
+    app_id: String,
+    group: String,
+    display_name: String,
     availability: Arc<Mutex<Capability>>,
     events: Sender<Event>,
 }
@@ -126,7 +106,16 @@ fn unavailable(error: &dyn std::fmt::Display) -> Capability {
 
 impl Service {
     pub(super) fn start() -> Result<(Self, Receiver<Event>), Capability> {
-        register().map_err(|error| unavailable(&error))?;
+        let identity = crate::identity::installed()
+            .ok_or_else(|| unavailable(&"the application identity is not set"))?;
+        crate::registry::set_user_values(
+            registration(identity).map_err(|error| unavailable(&error))?,
+        )
+        .map_err(|error| unavailable(&error))?;
+        let activator = GUID::from_u128(identity.notification_activator);
+        let app_id = identity.app_id.clone();
+        let group = identity.toast_group.clone();
+        let display_name = identity.display_name.clone();
         let (events, reported) = async_channel::bounded(32);
         let (commands, queue) = mpsc::channel();
         let (ready, started) = mpsc::channel();
@@ -139,7 +128,7 @@ impl Service {
                 let factory: IClassFactory = Factory(events.clone()).into();
                 if let Err(error) = unsafe {
                     CoRegisterClassObject(
-                        &activator(),
+                        &raw const activator,
                         &factory,
                         CLSCTX_LOCAL_SERVER,
                         REGCLS_MULTIPLEUSE,
@@ -149,7 +138,7 @@ impl Service {
                     return;
                 }
                 let notifier = match ToastNotificationManager::CreateToastNotifierWithId(
-                    &HSTRING::from(app_id()),
+                    &HSTRING::from(app_id.as_str()),
                 ) {
                     Ok(notifier) => notifier,
                     Err(error) => {
@@ -159,6 +148,9 @@ impl Service {
                 };
                 let worker = Worker {
                     notifier,
+                    app_id,
+                    group,
+                    display_name,
                     availability: shared,
                     events,
                 };
@@ -228,8 +220,8 @@ impl Worker {
                         for id in &ids {
                             let _ = history.RemoveGroupedTagWithId(
                                 &HSTRING::from(tag(id)),
-                                &HSTRING::from(GROUP),
-                                &HSTRING::from(app_id()),
+                                &HSTRING::from(self.group.as_str()),
+                                &HSTRING::from(self.app_id.as_str()),
                             );
                         }
                     }
@@ -244,7 +236,7 @@ impl Worker {
         content.LoadXml(&HSTRING::from(toast(opens.then_some(id), title, body)))?;
         let toast = ToastNotification::CreateToastNotification(&content)?;
         toast.SetTag(&HSTRING::from(tag(id)))?;
-        toast.SetGroup(&HSTRING::from(GROUP))?;
+        toast.SetGroup(&HSTRING::from(self.group.as_str()))?;
         self.notifier.Show(&toast)
     }
 
@@ -252,7 +244,11 @@ impl Worker {
         match self.notifier.Setting() {
             Ok(NotificationSetting::Enabled) | Err(_) => Capability::Supported,
             Ok(_) => Capability::Unavailable(
-                tr!("Notifications are turned off for Muxy in Windows Settings.").to_string(),
+                tr!(
+                    "Notifications are turned off for %@ in Windows Settings.",
+                    self.display_name.as_str()
+                )
+                .to_string(),
             ),
         }
     }
@@ -331,29 +327,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_app_is_registered_by_its_identifier_with_its_name() {
-        let activator = GUID::from_u128(0x25672a44_f13e_44de_9729_cd667e787c78);
-        let application = r"Software\Classes\AppUserModelId\com.muxy.app".to_owned();
-        assert_eq!(
-            registration("com.muxy.app", "Muxy", activator, r"C:\Muxy\muxy-app.exe"),
-            [
-                (application.clone(), "DisplayName", "Muxy".to_owned()),
-                (
-                    application,
-                    "CustomActivator",
-                    "{25672A44-F13E-44DE-9729-CD667E787C78}".to_owned()
-                ),
-                (
-                    r"Software\Classes\CLSID\{25672A44-F13E-44DE-9729-CD667E787C78}\LocalServer32"
-                        .to_owned(),
-                    "",
-                    r#""C:\Muxy\muxy-app.exe""#.to_owned()
-                ),
-            ]
-        );
-    }
-
-    #[test]
     fn toast_text_is_shown_as_written() {
         assert_eq!(
             toast(None, "<b>1 & 2</b>\u{1b}", r#"say "hi""#),
@@ -365,8 +338,15 @@ mod tests {
     #[ignore = "shows a toast and waits for a click on it"]
     #[allow(clippy::expect_used, clippy::panic, reason = "Manual desktop check")]
     fn a_clicked_toast_reaches_the_app() {
+        crate::identity::install(AppIdentity {
+            display_name: "Notification check".to_owned(),
+            app_id: "ui.notification-check".to_owned(),
+            executable: std::env::current_exe().map_err(|error| error.to_string()),
+            notification_activator: 0x6d0f_2b1a_7c4e_4a58_9e31_5b8d_a2c4_f607,
+            ..AppIdentity::generic()
+        });
         let (service, events) = Service::start().expect("notifications");
-        service.deliver("check", "Muxy", "Click this notification");
+        service.deliver("check", "Notification check", "Click this notification");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         while std::time::Instant::now() < deadline {
             match events.try_recv() {

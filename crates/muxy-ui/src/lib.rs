@@ -23,6 +23,7 @@ pub mod floating;
 pub mod font;
 pub mod form;
 pub mod icon;
+pub mod identity;
 #[cfg(target_os = "macos")]
 pub mod keyboard;
 pub mod l10n;
@@ -77,6 +78,8 @@ pub mod webview;
     reason = "The browser view is built inside a native container"
 )]
 pub mod browser;
+
+pub use identity::AppIdentity;
 
 #[cfg(test)]
 fn bind_test_keys(cx: &mut gpui::App) {

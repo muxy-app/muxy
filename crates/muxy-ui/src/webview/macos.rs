@@ -78,7 +78,12 @@ fn reject(reply: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>, error: &str) 
 }
 
 fn own_url(url: &NSURL, owner: &str) -> bool {
-    rules::owns(&part(url.scheme()), &part(url.host()), owner)
+    rules::owns(
+        rules::scheme(),
+        &part(url.scheme()),
+        &part(url.host()),
+        owner,
+    )
 }
 
 fn part(text: Option<Retained<NSString>>) -> String {
@@ -88,7 +93,7 @@ fn part(text: Option<Retained<NSString>>) -> String {
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "MuxyWebviewDelegate"]
+    #[name = "MuxyUIWebviewDelegate"]
     #[ivars = State]
     #[derive(Debug)]
     struct Delegate;
@@ -156,6 +161,7 @@ define_class!(
         ) {
             let allowed = unsafe { action.request() }.URL().is_some_and(|url| {
                 rules::may_navigate(
+                    rules::scheme(),
                     &part(url.scheme()),
                     &part(url.host()),
                     &self.ivars().source.owner,
@@ -256,7 +262,7 @@ define_class!(
 
 fn fail_asset(task: &ProtocolObject<dyn WKURLSchemeTask>) {
     let error = unsafe {
-        NSError::errorWithDomain_code_userInfo(&NSString::from_str("MuxyWebviewAsset"), 1, None)
+        NSError::errorWithDomain_code_userInfo(&NSString::from_str("MuxyUIWebviewAsset"), 1, None)
     };
     unsafe {
         task.didFailWithError(&error);
@@ -298,12 +304,12 @@ impl NativeWebview {
         unsafe {
             configuration.setURLSchemeHandler_forURLScheme(
                 Some(ProtocolObject::from_ref(&*delegate)),
-                &NSString::from_str("muxy-ext"),
+                &NSString::from_str(rules::scheme()),
             );
             controller.addScriptMessageHandlerWithReply_contentWorld_name(
                 ProtocolObject::from_ref(&*delegate),
                 &WKContentWorld::pageWorld(mtm),
-                &NSString::from_str(rules::HANDLER),
+                &NSString::from_str(rules::handler()),
             );
         }
         install_script(&controller, script, mtm);
@@ -589,7 +595,7 @@ fn asset_response(
             &*NSString::from_str(content_type),
             &*NSString::from_str(&length.to_string()),
             &*NSString::from_str("no-store"),
-            &*NSString::from_str(rules::CONTENT_SECURITY_POLICY),
+            &*NSString::from_str(&rules::content_security_policy(rules::scheme())),
         ],
     );
     objc2_foundation::NSHTTPURLResponse::initWithURL_statusCode_HTTPVersion_headerFields(

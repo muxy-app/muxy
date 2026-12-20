@@ -360,7 +360,7 @@ mod tests {
         let ticked = ticked_label("Close", "Don't ask again");
         assert!(answer(confirm, &ticked, cx).is_some_and(|answer| answer.ticked()));
         let choose = Question::Choose {
-            title: "Muxy Update",
+            title: "Software Update",
             message: "Install?",
             confirm: "Update",
             decline: "Not Now",

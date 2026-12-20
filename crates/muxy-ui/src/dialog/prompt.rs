@@ -45,7 +45,7 @@ impl Drop for PromptConfirmation {
 define_class!(
     #[unsafe(super(NSPanel))]
     #[thread_kind = MainThreadOnly]
-    #[name = "MuxyPromptPanel"]
+    #[name = "MuxyUIPromptPanel"]
     #[ivars = Cell<bool>]
     #[derive(Debug)]
     struct PromptPanel;
@@ -122,7 +122,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = PromptState]
-    #[name = "MuxyPromptTarget"]
+    #[name = "MuxyUIPromptTarget"]
     struct PromptTarget;
 
     unsafe impl NSObjectProtocol for PromptTarget {}
