@@ -52,6 +52,8 @@ mod stack;
 mod style;
 mod sync;
 pub mod task;
+#[cfg(feature = "test-support")]
+pub mod testing;
 pub mod text_input;
 pub mod theme;
 pub mod toast;
@@ -92,8 +94,9 @@ pub mod browser;
 pub use identity::AppIdentity;
 pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
 pub use stack::{
-    Align, Bitmap, ClickInfo, Direction, Identified, Image, ImageFit, Justify, LiveRegion, Measure,
-    Plain, PressInfo, ScrollInfo, Spacer, Span, Stack, StackState, StateStyle, Text,
+    Align, Anchor, AnchorPosition, Anchored, Bitmap, ClickInfo, Direction, Identified, Image,
+    ImageFit, Justify, Layer, LiveRegion, Measure, Plain, PressInfo, Scroll, ScrollAxis,
+    ScrollInfo, ScrollState, Spacer, Span, Stack, StackState, StateStyle, Text,
 };
 pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
 pub use theme::Elevation;

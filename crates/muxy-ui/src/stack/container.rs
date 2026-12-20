@@ -317,7 +317,11 @@ macro_rules! interactions {
             self.element = self.element.window_control_area(area);
             self
         }
+    };
+}
 
+macro_rules! composition {
+    () => {
         pub fn child(mut self, child: impl IntoElement) -> Self {
             self.element = self.element.child(child);
             self

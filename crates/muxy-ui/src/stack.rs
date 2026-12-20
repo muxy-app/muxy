@@ -487,27 +487,65 @@ macro_rules! primitive {
 
 #[macro_use]
 mod container;
+mod anchored;
 mod image;
+mod layer;
+mod scroll;
 mod text;
 
+pub use anchored::{Anchor, AnchorPosition, Anchored};
 pub use image::{Bitmap, ImageFit};
+pub use scroll::{ScrollAxis, ScrollState};
 pub use text::Span;
 
 primitive!(Stack);
+primitive!(Layer, children: Vec<(i32, AnyElement)>);
 primitive!(Spacer);
 primitive!(Measure);
 primitive!(Image, source: image::Source, fit: ImageFit, radius: Pixels);
 primitive!(Text, content: text::Content);
 
+macro_rules! container {
+    () => {
+        dimensions!();
+        typography!();
+        surface!();
+        layout!();
+        interactions!();
+    };
+}
+
 impl<S: StackState> Stack<S> {
-    dimensions!();
-    typography!();
-    surface!();
-    layout!();
-    interactions!();
+    container!();
+    composition!();
 }
 
 impl Stack<Identified> {
+    identified_interactions!();
+}
+
+impl<S: StackState> Layer<S> {
+    container!();
+}
+
+impl Layer<Identified> {
+    identified_interactions!();
+}
+
+#[must_use]
+pub struct Scroll {
+    style: Style,
+    element: gpui::Stateful<gpui::Div>,
+    options: Options,
+    axis: ScrollAxis,
+    state: Option<ScrollState>,
+}
+
+impl Scroll {
+    identity!();
+    accessibility!();
+    container!();
+    composition!();
     identified_interactions!();
 }
 

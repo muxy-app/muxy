@@ -701,3 +701,5 @@ fn focus_routes_bound_actions_and_unbound_keys_in_their_respective_phases(cx: &m
 
 #[path = "stack/primitives.rs"]
 mod primitives;
+#[path = "stack/regions.rs"]
+mod regions;
