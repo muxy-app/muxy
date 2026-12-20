@@ -1259,7 +1259,7 @@ impl AppModel {
 }
 
 fn confirmation_shortcut(keymap: &Keymap, id: ShortcutId) -> Option<String> {
-    let keys = keymap.keys(id.name(), Some("Picker"));
+    let keys = keymap.keys(id.name(), Some(muxy_ui::picker::KEY_CONTEXT));
     let preferred = if cfg!(target_os = "macos") {
         "cmd-enter"
     } else {

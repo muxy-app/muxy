@@ -280,7 +280,7 @@ fn render_provider_menu(
         .role(Role::Dialog)
         .aria_label(tr!("Create PR Prompt"))
         .debug_selector(|| "ai-provider-menu".into())
-        .key_context("Menu")
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .max_h((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
         .overflow_y_scroll()

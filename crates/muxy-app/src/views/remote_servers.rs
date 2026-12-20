@@ -412,7 +412,7 @@ impl OverlayView for RemotePopover {
 
 fn popover(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     list(model, window, cx)
-        .key_context("Menu")
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .on_action(cx.listener(|model, _: &super::menu::DismissMenu, _, cx| {
             model.dismiss_overlay(cx);

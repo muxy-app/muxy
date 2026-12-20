@@ -157,7 +157,7 @@ fn render(
         .accessibility_id("proxy-popover")
         .aria_label(tr!("Proxy"))
         .debug_selector(|| "proxy-popover".into())
-        .key_context("Menu Form");
+        .key_context(form::menu_context());
     form::track_focus(surface, model, cx)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),

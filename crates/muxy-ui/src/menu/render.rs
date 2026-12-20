@@ -51,7 +51,7 @@ impl Popup<'_> {
         view: Row,
         cx: &Context<H>,
     ) -> Row {
-        view.key_context("Menu")
+        view.key_context(super::KEY_CONTEXT)
             .track_focus(self.focus)
             .on_action(cx.listener(|host, _: &DismissMenu, window, cx| {
                 if NESTED && host.menu().is_some_and(Menu::close_submenu) {

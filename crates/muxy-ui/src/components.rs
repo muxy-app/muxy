@@ -1,11 +1,3 @@
-use muxy_core::shortcuts::ShortcutId;
-
-gpui::actions!(button, [ActivateButton]);
-
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::ButtonActivate, &ActivateButton);
-}
-
 use crate::accessibility::OnPress;
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
@@ -14,6 +6,10 @@ use gpui::{
     ParentElement, Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement,
     Styled, Window, div, px,
 };
+
+gpui::actions!(button, [ActivateButton]);
+
+pub const BUTTON_CONTEXT: &str = "Button";
 
 pub fn h_flex() -> gpui::Div {
     div().flex().items_center()
@@ -40,7 +36,7 @@ impl ButtonInteraction for gpui::Stateful<gpui::Div> {
     ) -> Self {
         let on_click = std::rc::Rc::new(on_click);
         let on_key = on_click.clone();
-        self.key_context("Button")
+        self.key_context(BUTTON_CONTEXT)
             .tab_index(0)
             .on_action(move |_: &ActivateButton, window, cx| {
                 on_key(&ClickEvent::default(), window, cx);

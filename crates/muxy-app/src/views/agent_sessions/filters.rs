@@ -100,7 +100,7 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
         .accessibility_id("session-providers")
         .aria_label(tr!("Include providers"))
         .debug_selector(|| "session-providers".into())
-        .key_context("Menu")
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .w(m.scaled(240.0))
         .max_h((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))

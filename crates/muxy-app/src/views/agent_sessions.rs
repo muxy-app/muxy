@@ -389,7 +389,7 @@ fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<Div> {
         .role(Role::Group)
         .accessibility_id("agent-sessions")
         .aria_label(tr!("Agent Sessions"))
-        .key_context("Picker")
+        .key_context(muxy_ui::picker::KEY_CONTEXT)
         .on_action(cx.listener(|model, _: &SelectNext, _, cx| model.move_agent_session(false, cx)))
         .on_action(
             cx.listener(|model, _: &SelectPrevious, _, cx| model.move_agent_session(true, cx)),

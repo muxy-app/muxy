@@ -700,7 +700,7 @@ fn body(
         .aria_label(tr!("Agents"))
         .debug_selector(|| "agents-panel".into())
         .track_focus(&model.agents_panel.focus)
-        .key_context("Picker")
+        .key_context(muxy_ui::picker::KEY_CONTEXT)
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|model, _, window, cx| {

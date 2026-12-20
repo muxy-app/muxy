@@ -1,20 +1,20 @@
-use muxy_core::shortcuts::ShortcutId;
-
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Context, FontWeight, InteractiveElement, IntoElement, KeyBinding, ParentElement, Render,
-    Role, StatefulInteractiveElement, Styled, Window, actions, div, px, relative,
+    App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role,
+    StatefulInteractiveElement, Styled, Window, actions, div, px, relative,
 };
-use muxy_app_core::settings::Keymap;
+use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::shortcuts::{self, Binding};
 
-use super::{menu, overlays, sidebar, status_bar, tab_strip, titlebar};
+use super::{overlays, sidebar, status_bar, tab_strip, titlebar};
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::focus::Next;
 use crate::model::tab_windows::Surface;
+use crate::shortcuts::Registry;
 
 pub(crate) mod commands;
 
@@ -153,15 +153,12 @@ pub(crate) struct SelectProject {
     pub(crate) index: usize,
 }
 
-pub(crate) fn bind_keys(keymap: &Keymap, cx: &mut App) {
-    cx.bind_keys(workspace_bindings(keymap, cx));
+pub(crate) fn bind_keys(keymap: &impl ShortcutSettings, cx: &mut App) {
+    shortcuts::register(workspace_bindings(keymap), cx);
 }
 
-fn workspace_bindings(
-    keymap: &impl muxy_core::shortcuts::ShortcutSettings,
-    cx: &App,
-) -> Vec<KeyBinding> {
-    let mut registry = muxy_ui::shortcuts::Registry::new(keymap, cx);
+fn workspace_bindings(keymap: &impl ShortcutSettings) -> Vec<Binding> {
+    let mut registry = Registry::new(keymap);
     commands::bind_shortcuts(&mut registry);
     registry.register(ShortcutId::ComposerSubmit, &super::composer::Submit);
     registry.register(ShortcutId::ComposerInsert, &super::composer::Insert);
@@ -174,11 +171,7 @@ fn workspace_bindings(
     }
     registry.register(ShortcutId::Copy, &muxy_ui::text_input::Copy);
     registry.register(ShortcutId::Paste, &muxy_ui::text_input::Paste);
-    muxy_ui::text_input::register_shortcuts(&mut registry);
-    muxy_ui::picker::register_shortcuts(&mut registry);
-    muxy_ui::components::register_shortcuts(&mut registry);
-    muxy_ui::form::register_shortcuts(&mut registry);
-    menu::register_shortcuts(&mut registry);
+    registry.register_ui();
     super::terminal::pane::register_shortcuts(&mut registry);
     super::settings::register_shortcuts(&mut registry);
     registry.into_bindings()
@@ -307,7 +300,7 @@ impl AppModel {
 
 pub(crate) fn action_handlers(cx: &mut Context<AppModel>) -> gpui::Div {
     commands::action_handlers(cx)
-        .key_context("WorkspaceTabs")
+        .key_context(crate::shortcuts::WORKSPACE)
         .on_modifiers_changed(
             cx.listener(|model, event: &gpui::ModifiersChangedEvent, _, cx| {
                 model.update_shortcut_hints(event.modifiers, cx);

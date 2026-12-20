@@ -13,6 +13,7 @@ mod model;
 mod navigation;
 mod profiler;
 mod prompt;
+mod shortcuts;
 mod theme;
 mod views {
     pub(crate) mod agent_sessions;

@@ -975,7 +975,7 @@ impl Render for BrowserView {
             );
         v_flex()
             .track_focus(&self.focus)
-            .key_context("Browser")
+            .key_context(crate::shortcuts::BROWSER)
             .when(drawn, |page| {
                 page.on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, window, cx| {
                     if !view.inputs_focused(window, cx) {

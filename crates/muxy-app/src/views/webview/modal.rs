@@ -46,7 +46,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         .justify_center()
         .items_start()
         .pt(top)
-        .key_context("Menu")
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &crate::views::menu::DismissMenu, _, cx| {

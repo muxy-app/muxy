@@ -82,17 +82,9 @@ struct CommandDef {
     visible: Option<fn(&AppModel) -> bool>,
     terminal: Option<fn() -> TerminalAction>,
     palette: Palette,
-    bind: fn(&mut muxy_ui::shortcuts::Registry<'_>, ShortcutId),
     boxed: fn() -> Box<dyn Action>,
     run: Option<Run>,
     listen: fn(Div, Run, &mut Context<AppModel>) -> Div,
-}
-
-fn bind<A: Action + Clone + Default>(
-    registry: &mut muxy_ui::shortcuts::Registry<'_>,
-    id: ShortcutId,
-) {
-    registry.register(id, &A::default());
 }
 
 fn listen<A: Action>(div: Div, run: Run, cx: &mut Context<AppModel>) -> Div {
@@ -103,10 +95,7 @@ fn boxed<A: Action + Default>() -> Box<dyn Action> {
     Box::new(A::default())
 }
 
-const fn unbound<A: Action + Clone + Default>(
-    palette_id: &'static str,
-    label: Label,
-) -> CommandDef {
+const fn unbound<A: Action + Default>(palette_id: &'static str, label: Label) -> CommandDef {
     CommandDef {
         shortcut: None,
         palette_id,
@@ -117,20 +106,19 @@ const fn unbound<A: Action + Clone + Default>(
         visible: None,
         terminal: None,
         palette: Palette::Listed,
-        bind: bind::<A>,
         boxed: boxed::<A>,
         run: None,
         listen: listen::<A>,
     }
 }
 
-const fn row<A: Action + Clone + Default>(shortcut: ShortcutId, label: Label) -> CommandDef {
+const fn row<A: Action + Default>(shortcut: ShortcutId, label: Label) -> CommandDef {
     let mut row = unbound::<A>(ALL[shortcut as usize].id, label);
     row.shortcut = Some(shortcut);
     row
 }
 
-const fn shortcut_only<A: Action + Clone + Default>(shortcut: ShortcutId) -> CommandDef {
+const fn shortcut_only<A: Action + Default>(shortcut: ShortcutId) -> CommandDef {
     row::<A>(shortcut, Label::None).hidden()
 }
 
@@ -1055,10 +1043,10 @@ fn with_id(id: ShortcutId) -> Option<&'static CommandDef> {
     COMMANDS.iter().find(|row| row.shortcut == Some(id))
 }
 
-pub(super) fn bind_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
+pub(super) fn bind_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     for row in COMMANDS {
         if let Some(id) = row.shortcut {
-            (row.bind)(registry, id);
+            registry.register(id, (row.boxed)().as_ref());
         }
     }
 }

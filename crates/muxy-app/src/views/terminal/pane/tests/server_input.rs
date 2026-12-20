@@ -216,7 +216,7 @@ fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAp
         cx.bind_keys([gpui::KeyBinding::new(
             "cmd-k",
             muxy_ui::text_input::Copy,
-            Some("TerminalPane"),
+            Some(crate::shortcuts::TERMINAL_PANE),
         )]);
     });
     cx.simulate_keystrokes("cmd-k");

@@ -720,7 +720,7 @@ impl SettingsTab {
 
     fn actions(cx: &Context<Self>) -> gpui::Div {
         div()
-            .key_context("SettingsTab")
+            .key_context(crate::shortcuts::SETTINGS_TAB)
             .on_action(cx.listener(|root, _: &super::CloseSettings, _, cx| root.close(cx)))
             .on_action(
                 cx.listener(|root, _: &workspace::OpenSettings, window, cx| root.focus(window, cx)),

@@ -143,8 +143,8 @@ fn application_handles(chord: &KeyChord, cx: &App) -> bool {
         gpui::KeyContext::default(),
         gpui::KeyContext::default(),
     ];
-    contexts[1].add("WorkspaceTabs");
-    contexts[2].add("TerminalPane");
+    contexts[1].add(crate::shortcuts::WORKSPACE);
+    contexts[2].add(crate::shortcuts::TERMINAL_PANE);
     let (bindings, pending) = cx
         .key_bindings()
         .borrow()

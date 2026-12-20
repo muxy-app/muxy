@@ -105,12 +105,3 @@ impl From<&str> for ServiceError {
         Self::Unavailable(error.to_owned())
     }
 }
-
-#[cfg(test)]
-fn bind_test_keys(cx: &mut gpui::App) {
-    let mut registry = shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);
-    text_input::register_shortcuts(&mut registry);
-    picker::register_shortcuts(&mut registry);
-    let bindings = registry.into_bindings();
-    cx.bind_keys(bindings);
-}

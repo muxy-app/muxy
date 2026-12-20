@@ -619,7 +619,7 @@ impl Composer {
         v_flex()
             .id("composer-body")
             .debug_selector(|| "composer-body".into())
-            .key_context("Composer")
+            .key_context(crate::shortcuts::COMPOSER)
             .size_full()
             .min_w_0()
             .min_h_0()

@@ -241,9 +241,9 @@ impl Render for QuickTerminalView {
         let metrics = self.model.metrics;
         v_flex()
             .key_context(if self.confirm_close {
-                "QuickTerminalConfirmation"
+                crate::shortcuts::QUICK_TERMINAL_CONFIRMATION
             } else {
-                "QuickTerminal"
+                crate::shortcuts::QUICK_TERMINAL
             })
             .on_action(
                 cx.listener(|view, _: &crate::views::workspace::CloseTab, _, cx| {

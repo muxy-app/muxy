@@ -695,7 +695,12 @@ impl AppModel {
                 shortcut
                     .contexts
                     .iter()
-                    .filter(|context| matches!(context, None | Some("WorkspaceTabs" | "Browser")))
+                    .filter(|context| {
+                        matches!(
+                            context,
+                            None | Some(crate::shortcuts::WORKSPACE | crate::shortcuts::BROWSER)
+                        )
+                    })
                     .flat_map(|context| keymap.keys(shortcut.id, *context))
             })
             .filter_map(|key| gpui::Keystroke::parse_with_os(&key, crate::OS).ok())

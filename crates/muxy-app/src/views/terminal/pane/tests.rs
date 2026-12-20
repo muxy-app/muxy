@@ -217,7 +217,7 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
         cx.bind_keys([gpui::KeyBinding::new(
             "cmd-v",
             muxy_ui::text_input::Paste,
-            Some("TerminalPane"),
+            Some(crate::shortcuts::TERMINAL_PANE),
         )]);
     });
     let input = record(&pane, cx, input_bytes);

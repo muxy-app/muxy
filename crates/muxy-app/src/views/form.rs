@@ -35,13 +35,20 @@ pub(super) fn bind(
     })
 }
 
+pub(super) fn menu_context() -> gpui::KeyContext {
+    let mut context = gpui::KeyContext::default();
+    context.add(muxy_ui::menu::KEY_CONTEXT);
+    context.add(muxy_ui::form::KEY_CONTEXT);
+    context
+}
+
 pub(super) fn traversal<E: InteractiveElement>(
     element: E,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> E {
     track_focus(element, model, cx)
-        .key_context("Form")
+        .key_context(muxy_ui::form::KEY_CONTEXT)
         .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                 cx.stop_propagation();

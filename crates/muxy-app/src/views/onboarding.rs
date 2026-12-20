@@ -105,7 +105,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     )
     .debug_selector(|| "onboarding".into())
     .accessibility_id("onboarding")
-    .key_context("Menu Form");
+    .key_context(super::form::menu_context());
     let card = super::form::track_focus(card, model, cx)
         .on_action(cx.listener(|model, _: &DismissMenu, _, cx| model.finish_onboarding(cx)))
         .on_action(cx.listener(|model, _: &CloseSubmenu, _, cx| model.step_onboarding(false, cx)))

@@ -12,9 +12,9 @@ mod probe {
         AppContext, AsyncApp, Context, InteractiveElement, IntoElement, Menu, MenuItem, OsAction,
         Render, Window, WindowOptions, div, point, px, size,
     };
-    use muxy_core::shortcuts::{Defaults, ShortcutId};
+    use muxy_ui::shortcuts::{self, Binding};
+    use muxy_ui::text_input;
     use muxy_ui::webview::{Event, NativeWebview, assets::Source};
-    use muxy_ui::{shortcuts::Registry, text_input};
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
@@ -564,14 +564,12 @@ mod probe {
     }
 
     fn install_edit_menu_and_shortcuts(cx: &mut gpui::App) {
-        let mut registry = Registry::new(&Defaults, cx);
-        registry.register(ShortcutId::Copy, &text_input::Copy);
-        registry.register(ShortcutId::Paste, &text_input::Paste);
-        registry.register(ShortcutId::Find, &Find);
-        registry.register(ShortcutId::FindNext, &FindNext);
-        registry.register(ShortcutId::FindPrevious, &FindPrevious);
-        text_input::register_shortcuts(&mut registry);
-        cx.bind_keys(registry.into_bindings());
+        let find = [
+            Binding::new("cmd-f", &Find, None),
+            Binding::new("cmd-g", &FindNext, None),
+            Binding::new("cmd-shift-g", &FindPrevious, None),
+        ];
+        shortcuts::register(shortcuts::defaults().chain(find), cx);
         cx.on_action(|_: &Find, _| {});
         cx.on_action(|_: &FindNext, _| {});
         cx.on_action(|_: &FindPrevious, _| {});

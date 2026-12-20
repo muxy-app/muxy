@@ -581,7 +581,7 @@ fn panel_action(
             cx.stop_propagation();
         })
         .on_click(move |_, window, cx| click_handler(window, cx))
-        .key_context("Button")
+        .key_context(crate::components::BUTTON_CONTEXT)
         .on_action(move |_: &crate::components::ActivateButton, window, cx| {
             key_handler(window, cx);
             cx.stop_propagation();

@@ -52,7 +52,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     let mut panel = popover::surface(theme, m)
         .id("update-popover")
         .debug_selector(|| "update-popover".into())
-        .key_context("Menu")
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),

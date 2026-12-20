@@ -53,8 +53,8 @@ fn every_command_the_palette_or_a_menu_shows_has_a_title() {
 fn every_workspace_shortcut_starts_as_a_command() {
     let scopes = [
         None,
-        Some("WorkspaceTabs"),
-        Some("Browser"),
+        Some(crate::shortcuts::WORKSPACE),
+        Some(crate::shortcuts::BROWSER),
         Some(WORKSPACE_CLIPBOARD_CONTEXT),
     ];
     for shortcut in ALL {

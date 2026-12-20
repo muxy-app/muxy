@@ -61,7 +61,7 @@ const SCROLL_SETTLE: Duration = Duration::from_millis(200);
 const TITLE_HOLD: Duration = Duration::from_millis(500);
 pub(crate) const TITLE_HOLD_LIMIT: Duration = Duration::from_secs(2);
 
-pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
+pub(crate) fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     registry.register(
         muxy_core::shortcuts::ShortcutId::TerminalCloseFind,
         &CloseFind,
@@ -397,9 +397,9 @@ impl TerminalPane {
 
     fn key_context(&self) -> &'static str {
         if self.find.is_some() {
-            "TerminalFindOpen"
+            crate::shortcuts::TERMINAL_FIND_OPEN
         } else {
-            "TerminalPane"
+            crate::shortcuts::TERMINAL_PANE
         }
     }
 

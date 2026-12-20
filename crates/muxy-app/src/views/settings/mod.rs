@@ -861,7 +861,7 @@ gpui::actions!(
     ]
 );
 
-pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
+pub(crate) fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     use muxy_core::shortcuts::ShortcutId;
     registry.register(ShortcutId::CloseSettings, &CloseSettings);
     registry.register(ShortcutId::SearchSettings, &SearchSettings);

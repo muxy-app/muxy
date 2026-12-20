@@ -1,19 +1,14 @@
 use crate::components::{h_flex, v_flex};
+use crate::controls::Style;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px, relative,
 };
-use muxy_core::shortcuts::ShortcutId;
-
-use crate::controls::Style;
 
 gpui::actions!(form, [NextControl, PreviousControl]);
 
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::FormNextControl, &NextControl);
-    registry.register(ShortcutId::FormPreviousControl, &PreviousControl);
-}
+pub const KEY_CONTEXT: &str = "Form";
 
 pub fn advance_focus_within(
     container: &FocusHandle,

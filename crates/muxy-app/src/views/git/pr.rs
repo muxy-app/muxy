@@ -568,7 +568,7 @@ fn surface(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<gpui::Div> 
         .id("pull-request-popover")
         .role(Role::Group)
         .accessibility_id("pull-request-popover")
-        .key_context("Menu")
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &crate::views::menu::DismissMenu, _, cx| {

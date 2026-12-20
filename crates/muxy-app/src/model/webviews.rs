@@ -1179,7 +1179,9 @@ fn surface_shortcuts(keymap: &muxy_app_core::settings::Keymap) -> Vec<gpui::Keys
             shortcut
                 .contexts
                 .iter()
-                .filter(|context| context.is_none() || **context == Some("WorkspaceTabs"))
+                .filter(|context| {
+                    context.is_none() || **context == Some(crate::shortcuts::WORKSPACE)
+                })
                 .flat_map(|context| keymap.keys(shortcut.id, *context))
         })
         .filter_map(|key| gpui::Keystroke::parse_with_os(&key, crate::OS).ok())

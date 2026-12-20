@@ -1,5 +1,3 @@
-use muxy_core::shortcuts::ShortcutId;
-
 use crate::accessibility::OnPress;
 use crate::components::{IconGlyph, SymbolGlyph, h_flex, v_flex};
 use crate::controls::{self, Style};
@@ -18,7 +16,7 @@ use gpui::{
 };
 use std::collections::HashMap;
 
-const KEY_CONTEXT: &str = "Picker";
+pub const KEY_CONTEXT: &str = "Picker";
 
 actions!(
     picker,
@@ -34,18 +32,6 @@ actions!(
         NavigateBack,
     ]
 );
-
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::PopoverSelectNext, &SelectNext);
-    registry.register(ShortcutId::PopoverSelectPrevious, &SelectPrevious);
-    registry.register(ShortcutId::PopoverConfirm, &Confirm);
-    registry.register(ShortcutId::PopoverSecondaryConfirm, &SecondaryConfirm);
-    registry.register(ShortcutId::PopoverTabPressed, &TabPressed);
-    registry.register(ShortcutId::PopoverNavigateBack, &NavigateBack);
-    registry.register(ShortcutId::PopoverDismiss, &Dismiss);
-    registry.register(ShortcutId::PopoverNextTab, &NextTab);
-    registry.register(ShortcutId::PopoverPreviousTab, &PreviousTab);
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PickerPresentation {
@@ -2052,7 +2038,7 @@ mod gpui_regression_tests {
         presentation: PickerPresentation,
         completion_on_tab: bool,
     ) -> (Entity<Host>, &mut VisualTestContext) {
-        cx.update(crate::bind_test_keys);
+        cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
         let (host, cx) = cx.add_window_view(|_, cx| {
             let popover = cx.new(|cx| {
                 Picker::new(
