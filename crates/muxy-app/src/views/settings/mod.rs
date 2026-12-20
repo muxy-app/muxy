@@ -749,7 +749,7 @@ impl SettingsView {
     }
 }
 
-fn announced_error(note: gpui::Div, id: &str, error: &str) -> accessibility::LiveRegion {
+fn announced_error(note: gpui::Div, id: &str, error: &str) -> accessibility::Announcement {
     accessibility::announced(
         note.id(runtime::SharedString::from(format!("settings-error-{id}"))),
         error.to_owned(),

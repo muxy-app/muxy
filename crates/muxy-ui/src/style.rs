@@ -83,10 +83,7 @@ impl Style {
             target.font_weight = Some(weight);
         }
         if let Some(family) = text.family {
-            target.font_family = Some(match family {
-                FontFamily::Ui => ".SystemUIFont".into(),
-                FontFamily::Monospace => font::monospace(),
-            });
+            target.font_family = Some(family.resolve());
         }
         if let Some(align) = text.align {
             target.text_align = Some(align);
@@ -278,6 +275,15 @@ impl From<Color> for Paint {
 pub enum FontFamily {
     Ui,
     Monospace,
+}
+
+impl FontFamily {
+    pub(crate) fn resolve(self) -> gpui::SharedString {
+        match self {
+            Self::Ui => ".SystemUIFont".into(),
+            Self::Monospace => font::monospace(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

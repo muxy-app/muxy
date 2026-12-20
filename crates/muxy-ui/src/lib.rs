@@ -19,6 +19,7 @@ pub mod dialog;
 #[path = "dialog/types.rs"]
 mod dialog_types;
 pub mod drag;
+mod element;
 pub mod field;
 pub mod floating;
 pub mod font;
@@ -91,7 +92,8 @@ pub mod browser;
 pub use identity::AppIdentity;
 pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
 pub use stack::{
-    Align, ClickInfo, Identified, Justify, Plain, PressInfo, Stack, StackState, StateStyle,
+    Align, Bitmap, ClickInfo, Direction, Identified, Image, ImageFit, Justify, LiveRegion, Measure,
+    Plain, PressInfo, ScrollInfo, Spacer, Span, Stack, StackState, StateStyle, Text,
 };
 pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
 pub use theme::Elevation;

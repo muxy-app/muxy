@@ -1,0 +1,389 @@
+macro_rules! layout {
+    () => {
+        pub fn direction(mut self, direction: Direction) -> Self {
+            self.element = match direction {
+                Direction::Row => self.element.flex_row(),
+                Direction::Column => self.element.flex_col(),
+                Direction::RowReverse => self.element.flex_row_reverse(),
+                Direction::ColumnReverse => self.element.flex_col_reverse(),
+            };
+            self
+        }
+
+        pub fn grow(mut self, factor: f32) -> Self {
+            self.element = self.element.flex_grow(factor);
+            self
+        }
+
+        pub fn basis(mut self, basis: impl Into<Length>) -> Self {
+            self.element = self.element.flex_basis(self.style.length(basis));
+            self
+        }
+
+        pub fn wrap(mut self, wrap: bool) -> Self {
+            self.element = if wrap {
+                self.element.flex_wrap()
+            } else {
+                self.element.flex_nowrap()
+            };
+            self
+        }
+
+        pub fn shrink(mut self, factor: f32) -> Self {
+            self.element = self.element.flex_shrink(factor);
+            self
+        }
+
+        pub fn align(mut self, align: Align) -> Self {
+            self.element.style().align_items = Some(match align {
+                Align::Start => gpui::AlignItems::Start,
+                Align::Center => gpui::AlignItems::Center,
+                Align::End => gpui::AlignItems::End,
+                Align::Stretch => gpui::AlignItems::Stretch,
+                Align::Baseline => gpui::AlignItems::Baseline,
+            });
+            self
+        }
+
+        pub fn justify(mut self, justify: Justify) -> Self {
+            self.element.style().justify_content = Some(match justify {
+                Justify::Start => gpui::JustifyContent::Start,
+                Justify::Center => gpui::JustifyContent::Center,
+                Justify::End => gpui::JustifyContent::End,
+                Justify::SpaceBetween => gpui::JustifyContent::SpaceBetween,
+                Justify::SpaceAround => gpui::JustifyContent::SpaceAround,
+                Justify::SpaceEvenly => gpui::JustifyContent::SpaceEvenly,
+            });
+            self
+        }
+
+        pub fn gap(mut self, gap: Space) -> Self {
+            self.element = self.element.gap(self.style.space(gap));
+            self
+        }
+
+        pub fn padding(self, padding: Space) -> Self {
+            self.padding_on(Sides::ALL, padding)
+        }
+
+        pub fn padding_on(mut self, sides: Sides, padding: Space) -> Self {
+            set_edges(
+                &mut self.element.style().padding,
+                sides,
+                self.style.space(padding).into(),
+            );
+            self
+        }
+
+        pub fn margin(mut self, sides: Sides, margin: impl Into<Length>) -> Self {
+            set_edges(
+                &mut self.element.style().margin,
+                sides,
+                self.style.length(margin),
+            );
+            self
+        }
+
+        pub fn relative(mut self) -> Self {
+            self.element = self.element.relative();
+            self
+        }
+
+        pub fn absolute(mut self) -> Self {
+            self.element = self.element.absolute();
+            self
+        }
+
+        pub fn inset(mut self, sides: Sides, inset: impl Into<Length>) -> Self {
+            set_edges(
+                &mut self.element.style().inset,
+                sides,
+                self.style.length(inset),
+            );
+            self
+        }
+
+        pub fn top(self, offset: impl Into<Length>) -> Self {
+            self.inset(Sides::TOP, offset)
+        }
+
+        pub fn right(self, offset: impl Into<Length>) -> Self {
+            self.inset(Sides::RIGHT, offset)
+        }
+
+        pub fn bottom(self, offset: impl Into<Length>) -> Self {
+            self.inset(Sides::BOTTOM, offset)
+        }
+
+        pub fn left(self, offset: impl Into<Length>) -> Self {
+            self.inset(Sides::LEFT, offset)
+        }
+
+        pub fn clip(mut self, clip: bool) -> Self {
+            let overflow = &mut self.element.style().overflow;
+            overflow.x = clip.then_some(gpui::Overflow::Hidden);
+            overflow.y = clip.then_some(gpui::Overflow::Hidden);
+            self
+        }
+
+        pub fn occlude(mut self, occlude: bool) -> Self {
+            self.options.occlude = occlude;
+            self
+        }
+
+        pub fn order(mut self, order: i32) -> Self {
+            self.options.order = Some(order);
+            self
+        }
+
+        pub fn cursor(mut self, cursor: Cursor) -> Self {
+            self.element = self.element.cursor(cursor);
+            self
+        }
+    };
+}
+
+macro_rules! interactions {
+    () => {
+        pub fn group(mut self, name: impl Into<SharedString>) -> Self {
+            self.element = self.element.group(name);
+            self
+        }
+
+        pub fn hover(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+            self.element = self.element.hover(state_style(&self.style, build));
+            self
+        }
+
+        pub fn focused(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+            self.element = self.element.focus(state_style(&self.style, build));
+            self
+        }
+
+        pub fn group_hover(
+            mut self,
+            name: impl Into<SharedString>,
+            build: impl FnOnce(StateStyle) -> StateStyle,
+        ) -> Self {
+            self.element = self
+                .element
+                .group_hover(name, state_style(&self.style, build));
+            self
+        }
+
+        pub fn on_press(
+            mut self,
+            button: MouseButton,
+            handler: impl Fn(&PressInfo, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_mouse_down(button, press_handler(handler));
+            self
+        }
+
+        pub fn on_press_capture(
+            mut self,
+            handler: impl Fn(&PressInfo, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.capture_any_mouse_down(press_handler(handler));
+            self
+        }
+
+        pub fn on_press_outside(
+            mut self,
+            handler: impl Fn(&PressInfo, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_mouse_down_out(press_handler(handler));
+            self
+        }
+
+        pub fn on_scroll(
+            mut self,
+            handler: impl Fn(&ScrollInfo, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_scroll(move |event, window, cx| {
+                let scroll = ScrollInfo {
+                    position: event.position,
+                    delta: event.delta,
+                    modifiers: event.modifiers,
+                    phase: event.touch_phase,
+                    source: event.source,
+                };
+                handler(&scroll, window, cx);
+            });
+            self
+        }
+
+        pub fn on_drag_move<T: 'static>(
+            mut self,
+            handler: impl Fn(&DragMoveEvent<T>, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_drag_move(handler);
+            self
+        }
+
+        pub fn on_drop<T: 'static>(
+            mut self,
+            handler: impl Fn(&T, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_drop(handler);
+            self
+        }
+
+        pub fn on_drop_paths(
+            self,
+            handler: impl Fn(&ExternalPaths, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.on_drop(handler)
+        }
+
+        pub fn drag_over<T: 'static>(
+            mut self,
+            build: impl for<'a> Fn(StateStyle<'a>, &T, &mut Window, &mut App) -> StateStyle<'a>
+            + 'static,
+        ) -> Self {
+            let style = self.style.clone();
+            self.element = self.element.drag_over(move |element, payload, window, cx| {
+                build(
+                    StateStyle {
+                        style: &style,
+                        element,
+                    },
+                    payload,
+                    window,
+                    cx,
+                )
+                .element
+            });
+            self
+        }
+
+        pub fn key_context<C: TryInto<KeyContext>>(mut self, context: C) -> Self
+        where
+            C::Error: fmt::Display,
+        {
+            self.element = self.element.key_context(context);
+            self
+        }
+
+        pub fn on_action<A: Action>(
+            mut self,
+            handler: impl Fn(&A, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_action(handler);
+            self
+        }
+
+        pub fn capture_action<A: Action>(
+            mut self,
+            handler: impl Fn(&A, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.capture_action(handler);
+            self
+        }
+
+        pub fn on_key_down(
+            mut self,
+            handler: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_key_down(handler);
+            self
+        }
+
+        pub fn capture_key_down(
+            mut self,
+            handler: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.capture_key_down(handler);
+            self
+        }
+
+        pub fn on_key_up(
+            mut self,
+            handler: impl Fn(&KeyUpEvent, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_key_up(handler);
+            self
+        }
+
+        pub fn on_modifiers_changed(
+            mut self,
+            handler: impl Fn(&ModifiersChangedEvent, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_modifiers_changed(handler);
+            self
+        }
+
+        pub fn window_control_area(mut self, area: WindowControlArea) -> Self {
+            self.element = self.element.window_control_area(area);
+            self
+        }
+
+        pub fn child(mut self, child: impl IntoElement) -> Self {
+            self.element = self.element.child(child);
+            self
+        }
+
+        pub fn children(mut self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
+            self.element = self.element.children(children);
+            self
+        }
+    };
+}
+
+macro_rules! identified_interactions {
+    () => {
+        pub fn active(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+            self.element = self.element.active(state_style(&self.style, build));
+            self
+        }
+
+        pub fn on_click(
+            mut self,
+            handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_click(move |event, window, cx| {
+                let click = ClickInfo {
+                    button: match event {
+                        ClickEvent::Mouse(mouse) => Some(mouse.up.button),
+                        ClickEvent::Keyboard(_) | ClickEvent::Touch(_) => None,
+                    },
+                    position: event.position(),
+                    modifiers: event.modifiers(),
+                    click_count: event.click_count(),
+                };
+                handler(&click, window, cx);
+            });
+            self
+        }
+
+        pub fn on_hover(
+            mut self,
+            handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_hover(handler);
+            self
+        }
+
+        pub fn draggable<T: 'static, V: Render>(
+            mut self,
+            payload: T,
+            preview: impl Fn(&T, Point<Pixels>, &mut Window, &mut App) -> Entity<V> + 'static,
+        ) -> Self {
+            self.element = self.element.on_drag(payload, preview);
+            self
+        }
+
+        pub fn tooltip(self, text: impl Into<SharedString>) -> Self {
+            let tooltip = crate::components::Tooltip::styled(text, &self.style);
+            self.tooltip_view(move |_, cx| cx.new(|_| tooltip.clone()).into())
+        }
+
+        pub fn tooltip_view(
+            mut self,
+            build: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
+        ) -> Self {
+            self.element = self.element.tooltip(build);
+            self
+        }
+    };
+}

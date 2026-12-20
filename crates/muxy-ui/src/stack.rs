@@ -1,12 +1,40 @@
 use crate::runtime::ActionData;
-use crate::{BorderWidth, Cursor, Length, Paint, Radius, Sides, Style, TextStyle};
+use crate::{
+    BorderWidth, Cursor, Elevation, Length, Paint, Radius, Sides, Space, Style, TextStyle,
+};
+use gpui::accesskit::Live;
 use gpui::{
-    A11ySubtreeBuilder, AccessibleAction, App, AppContext, Bounds, ClickEvent, EdgesRefinement,
-    Element, ElementId, Entity, GlobalElementId, InspectorElementId, InteractiveElement,
-    IntoElement, LayoutId, Modifiers, MouseButton, ParentElement, Pixels, Point, Render, Role,
-    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
+    AccessibleAction, Action, AnyElement, AnyView, App, AppContext, Bounds, ClickEvent,
+    DragMoveEvent, EdgesRefinement, Element, ElementId, Entity, ExternalPaths, FocusHandle,
+    InteractiveElement, IntoElement, KeyContext, KeyDownEvent, KeyUpEvent, Modifiers,
+    ModifiersChangedEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
+    ScrollDelta, ScrollSource, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
+    Toggled, TouchPhase, Window, WindowControlArea, div,
 };
 use std::fmt;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Direction {
+    Row,
+    Column,
+    RowReverse,
+    ColumnReverse,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LiveRegion {
+    Polite,
+    Assertive,
+}
+
+impl LiveRegion {
+    fn live(self) -> Live {
+        match self {
+            Self::Polite => Live::Polite,
+            Self::Assertive => Live::Assertive,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Align {
@@ -43,6 +71,29 @@ pub struct ClickInfo {
     pub click_count: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ScrollInfo {
+    pub position: Point<Pixels>,
+    pub delta: ScrollDelta,
+    pub modifiers: Modifiers,
+    pub phase: TouchPhase,
+    pub source: ScrollSource,
+}
+
+fn press_handler(
+    handler: impl Fn(&PressInfo, &mut Window, &mut App),
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) {
+    move |event, window, cx| {
+        let press = PressInfo {
+            button: event.button,
+            position: event.position,
+            modifiers: event.modifiers,
+            click_count: event.click_count,
+        };
+        handler(&press, window, cx);
+    }
+}
+
 #[derive(Debug)]
 pub enum Plain {}
 
@@ -70,87 +121,58 @@ pub trait StackState: sealed::Sealed {}
 impl StackState for Plain {}
 impl StackState for Identified {}
 
-#[must_use]
-pub struct Stack<S: StackState = Plain> {
-    style: Style,
-    element: S::Element,
+#[derive(Default)]
+struct Options {
     occlude: bool,
+    has_role: bool,
+    has_description: bool,
+    order: Option<i32>,
+    live: Option<Live>,
+    focus: Option<FocusHandle>,
+    tab_stop: Option<bool>,
 }
 
-impl<S: StackState> fmt::Debug for Stack<S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Stack")
-            .field("metrics", &self.style.metrics)
-            .finish_non_exhaustive()
+impl<S: StackState> Stack<S> {
+    fn prepare(&mut self) {
+        if self.options.occlude {
+            self.element.interactivity().occlude_mouse();
+        }
     }
 }
 
-impl<S: StackState> Element for Stack<S> {
-    type RequestLayoutState = <S::Element as Element>::RequestLayoutState;
-    type PrepaintState = <S::Element as Element>::PrepaintState;
+struct StackElement<S: StackState> {
+    element: Stack<S>,
+}
 
-    fn id(&self) -> Option<ElementId> {
-        Element::id(&self.element)
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        self.element.source_location()
-    }
-
-    fn a11y_role(&self) -> Option<Role> {
-        self.element.a11y_role()
-    }
+impl<S: StackState> Element for StackElement<S> {
+    crate::element::forward_element!(Stack<S>);
 
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
         self.element.write_a11y_info(node);
     }
+}
 
-    fn a11y_synthetic_children(
-        &mut self,
-        prepaint: &mut Self::PrepaintState,
-        builder: &mut A11ySubtreeBuilder,
-    ) {
-        self.element.a11y_synthetic_children(prepaint, builder);
-    }
+impl<S: StackState> Element for Stack<S> {
+    crate::element::forward_element!(S::Element, prepare);
 
-    fn request_layout(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        if self.occlude {
-            self.element.interactivity().occlude_mouse();
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        self.element.write_a11y_info(node);
+        if let Some(live) = self.options.live {
+            node.set_live(live);
         }
-        self.element.request_layout(id, inspector_id, window, cx)
     }
 
-    fn prepaint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        state: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        self.element
-            .prepaint(id, inspector_id, bounds, state, window, cx)
-    }
-
-    fn paint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        state: &mut Self::RequestLayoutState,
-        prepaint: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.element
-            .paint(id, inspector_id, bounds, state, prepaint, window, cx);
+    fn into_any(self) -> AnyElement {
+        let order = self.options.order;
+        let element = StackElement { element: self };
+        if let Some(order) = order {
+            let priority = (order ^ i32::MIN).cast_unsigned() as usize;
+            gpui::deferred(element)
+                .with_priority(priority)
+                .into_any_element()
+        } else {
+            element.into_any_element()
+        }
     }
 }
 
@@ -160,15 +182,7 @@ impl Stack {
         Self {
             style: style.clone(),
             element: div().flex(),
-            occlude: false,
-        }
-    }
-
-    pub fn id(self, id: impl Into<ElementId>) -> Stack<Identified> {
-        Stack {
-            style: self.style,
-            element: self.element.id(id),
-            occlude: self.occlude,
+            options: Options::default(),
         }
     }
 }
@@ -233,6 +247,11 @@ macro_rules! surface {
             self
         }
 
+        pub fn shadow(mut self, elevation: Elevation) -> Self {
+            self.element = self.element.shadow(elevation.shadow(self.style.theme.bg));
+            self
+        }
+
         pub fn opacity(mut self, opacity: f32) -> Self {
             self.element = self.element.opacity(opacity);
             self
@@ -247,10 +266,6 @@ pub struct StateStyle<'a> {
     element: StyleRefinement,
 }
 
-impl StateStyle<'_> {
-    surface!();
-}
-
 fn state_style(
     style: &Style,
     build: impl FnOnce(StateStyle) -> StateStyle,
@@ -258,264 +273,362 @@ fn state_style(
     move |element| build(StateStyle { style, element }).element
 }
 
-impl<S: StackState> Stack<S> {
-    surface!();
-
-    pub fn test_selector(mut self, selector: impl FnOnce() -> String) -> Self {
-        if cfg!(feature = "test-support") {
-            self.element = self.element.debug_selector(selector);
+macro_rules! identity {
+    () => {
+        pub fn test_selector(mut self, selector: impl FnOnce() -> String) -> Self {
+            if cfg!(feature = "test-support") {
+                self.element = self.element.debug_selector(selector);
+            }
+            self
         }
-        self
-    }
 
-    pub fn width(mut self, width: impl Into<Length>) -> Self {
-        self.element = self.element.w(self.style.length(width));
-        self
-    }
+        pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
+            let mut handle = handle.clone();
+            if let Some(tab_stop) = self.options.tab_stop {
+                handle = handle.tab_stop(tab_stop);
+            }
+            self.element = self.element.track_focus(&handle);
+            self.options.focus = Some(handle);
+            self
+        }
+    };
+}
 
-    pub fn height(mut self, height: impl Into<Length>) -> Self {
-        self.element = self.element.h(self.style.length(height));
-        self
-    }
+macro_rules! accessibility {
+    () => {
+        pub fn role(mut self, role: Role) -> Self {
+            self.options.has_role = true;
+            self.element = self.element.role(role);
+            self
+        }
 
-    pub fn min_width(mut self, width: impl Into<Length>) -> Self {
-        self.element = self.element.min_w(self.style.length(width));
-        self
-    }
+        pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+            self.element = self.element.accessibility_id(id);
+            self
+        }
 
-    pub fn max_width(mut self, width: impl Into<Length>) -> Self {
-        self.element = self.element.max_w(self.style.length(width));
-        self
-    }
+        pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+            self.element = self.element.aria_label(label);
+            self
+        }
 
-    pub fn min_height(mut self, height: impl Into<Length>) -> Self {
-        self.element = self.element.min_h(self.style.length(height));
-        self
-    }
+        pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+            self.options.has_description = true;
+            self.element = self.element.aria_description(description);
+            self
+        }
 
-    pub fn max_height(mut self, height: impl Into<Length>) -> Self {
-        self.element = self.element.max_h(self.style.length(height));
-        self
-    }
+        pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+            let value = value.into();
+            if cfg!(target_os = "linux") && !self.options.has_description {
+                self.element = self.element.aria_description(value.clone());
+            }
+            self.element = self.element.aria_value(value);
+            self
+        }
 
-    pub fn shrink(mut self, factor: f32) -> Self {
-        self.element = self.element.flex_shrink(factor);
-        self
-    }
+        pub fn toggled(mut self, toggled: Toggled) -> Self {
+            self.element = self.element.aria_toggled(toggled);
+            self
+        }
 
-    pub fn align(mut self, align: Align) -> Self {
-        self.element.style().align_items = Some(match align {
-            Align::Start => gpui::AlignItems::Start,
-            Align::Center => gpui::AlignItems::Center,
-            Align::End => gpui::AlignItems::End,
-            Align::Stretch => gpui::AlignItems::Stretch,
-            Align::Baseline => gpui::AlignItems::Baseline,
-        });
-        self
-    }
+        pub fn expanded(mut self, expanded: bool) -> Self {
+            self.element = self.element.aria_expanded(expanded);
+            self
+        }
 
-    pub fn justify(mut self, justify: Justify) -> Self {
-        self.element.style().justify_content = Some(match justify {
-            Justify::Start => gpui::JustifyContent::Start,
-            Justify::Center => gpui::JustifyContent::Center,
-            Justify::End => gpui::JustifyContent::End,
-            Justify::SpaceBetween => gpui::JustifyContent::SpaceBetween,
-            Justify::SpaceAround => gpui::JustifyContent::SpaceAround,
-            Justify::SpaceEvenly => gpui::JustifyContent::SpaceEvenly,
-        });
-        self
-    }
+        pub fn disabled(mut self, disabled: bool) -> Self {
+            self.element = self.element.aria_disabled(disabled);
+            self
+        }
 
-    pub fn margin(mut self, sides: Sides, margin: impl Into<Length>) -> Self {
-        set_edges(
-            &mut self.element.style().margin,
-            sides,
-            self.style.length(margin),
-        );
-        self
-    }
+        pub fn read_only(mut self, read_only: bool) -> Self {
+            self.element = self.element.aria_read_only(read_only);
+            self
+        }
 
-    pub fn relative(mut self) -> Self {
-        self.element = self.element.relative();
-        self
-    }
+        pub fn level(mut self, level: usize) -> Self {
+            self.element = self.element.aria_level(level);
+            self
+        }
 
-    pub fn absolute(mut self) -> Self {
-        self.element = self.element.absolute();
-        self
-    }
+        pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+            self.options.tab_stop = Some(tab_stop);
+            if let Some(handle) = self.options.focus.take() {
+                self.track_focus(&handle)
+            } else {
+                self.element = self.element.focusable().tab_stop(tab_stop);
+                self
+            }
+        }
 
-    pub fn inset(mut self, sides: Sides, inset: impl Into<Length>) -> Self {
-        set_edges(
-            &mut self.element.style().inset,
-            sides,
-            self.style.length(inset),
-        );
-        self
-    }
+        pub fn live_region(mut self, region: LiveRegion) -> Self {
+            self.options.live = Some(region.live());
+            if !self.options.has_role {
+                self.element = self.element.role(match region {
+                    LiveRegion::Polite => Role::Status,
+                    LiveRegion::Assertive => Role::Alert,
+                });
+            }
+            self
+        }
 
-    pub fn top(self, offset: impl Into<Length>) -> Self {
-        self.inset(Sides::TOP, offset)
-    }
+        pub fn selected(mut self, selected: bool) -> Self {
+            self.element = self.element.aria_selected(selected);
+            self
+        }
 
-    pub fn right(self, offset: impl Into<Length>) -> Self {
-        self.inset(Sides::RIGHT, offset)
-    }
+        pub fn on_accessible_action(
+            mut self,
+            action: AccessibleAction,
+            handler: impl FnMut(Option<&ActionData>, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_a11y_action(action, handler);
+            self
+        }
+    };
+}
 
-    pub fn bottom(self, offset: impl Into<Length>) -> Self {
-        self.inset(Sides::BOTTOM, offset)
-    }
+macro_rules! dimensions {
+    () => {
+        pub fn fill(self) -> Self {
+            self.width(Length::FULL).height(Length::FULL)
+        }
 
-    pub fn left(self, offset: impl Into<Length>) -> Self {
-        self.inset(Sides::LEFT, offset)
-    }
+        pub fn width(mut self, width: impl Into<Length>) -> Self {
+            self.element = self.element.w(self.style.length(width));
+            self
+        }
 
-    pub fn clip(mut self, clip: bool) -> Self {
-        let overflow = &mut self.element.style().overflow;
-        overflow.x = clip.then_some(gpui::Overflow::Hidden);
-        overflow.y = clip.then_some(gpui::Overflow::Hidden);
-        self
-    }
+        pub fn height(mut self, height: impl Into<Length>) -> Self {
+            self.element = self.element.h(self.style.length(height));
+            self
+        }
 
-    pub fn occlude(mut self, occlude: bool) -> Self {
-        self.occlude = occlude;
-        self
-    }
+        pub fn min_width(mut self, width: impl Into<Length>) -> Self {
+            self.element = self.element.min_w(self.style.length(width));
+            self
+        }
 
-    pub fn cursor(mut self, cursor: Cursor) -> Self {
-        self.element = self.element.cursor(cursor);
-        self
-    }
+        pub fn max_width(mut self, width: impl Into<Length>) -> Self {
+            self.element = self.element.max_w(self.style.length(width));
+            self
+        }
 
-    pub fn text_style(mut self, text: TextStyle) -> Self {
-        self.element = self.style.apply_text(self.element, text);
-        self
-    }
+        pub fn min_height(mut self, height: impl Into<Length>) -> Self {
+            self.element = self.element.min_h(self.style.length(height));
+            self
+        }
 
-    pub fn text_paint(mut self, paint: impl Into<Paint>) -> Self {
-        self.element = self.element.text_color(self.style.paint(paint));
-        self
-    }
+        pub fn max_height(mut self, height: impl Into<Length>) -> Self {
+            self.element = self.element.max_h(self.style.length(height));
+            self
+        }
+    };
+}
 
-    pub fn group(mut self, name: impl Into<SharedString>) -> Self {
-        self.element = self.element.group(name);
-        self
-    }
+macro_rules! typography {
+    () => {
+        pub fn text_style(mut self, text: TextStyle) -> Self {
+            self.element = self.style.apply_text(self.element, text);
+            self
+        }
 
-    pub fn hover(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.element = self.element.hover(state_style(&self.style, build));
-        self
-    }
+        pub fn text_paint(mut self, paint: impl Into<Paint>) -> Self {
+            self.element = self.element.text_color(self.style.paint(paint));
+            self
+        }
+    };
+}
 
-    pub fn group_hover(
-        mut self,
-        name: impl Into<SharedString>,
-        build: impl FnOnce(StateStyle) -> StateStyle,
-    ) -> Self {
-        self.element = self
-            .element
-            .group_hover(name, state_style(&self.style, build));
-        self
-    }
+impl StateStyle<'_> {
+    surface!();
+    typography!();
+}
 
-    pub fn on_press(
-        mut self,
-        button: MouseButton,
-        handler: impl Fn(&PressInfo, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.element = self
-            .element
-            .on_mouse_down(button, move |event, window, cx| {
-                let press = PressInfo {
-                    button: event.button,
-                    position: event.position,
-                    modifiers: event.modifiers,
-                    click_count: event.click_count,
-                };
-                handler(&press, window, cx);
-            });
-        self
-    }
+macro_rules! primitive {
+    ($name:ident $(, $field:ident: $type:ty)*) => {
+        #[must_use]
+        pub struct $name<S: StackState = Plain> {
+            style: Style,
+            element: S::Element,
+            options: Options,
+            $($field: $type,)*
+        }
 
-    pub fn child(mut self, child: impl IntoElement) -> Self {
-        self.element = self.element.child(child);
-        self
-    }
+        impl<S: StackState> fmt::Debug for $name<S> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.debug_struct(stringify!($name))
+                    .field("metrics", &self.style.metrics)
+                    .finish_non_exhaustive()
+            }
+        }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
-        self.element = self.element.children(children);
-        self
-    }
+        impl $name {
+            pub fn id(self, id: impl Into<ElementId>) -> $name<Identified> {
+                $name {
+                    style: self.style,
+                    element: self.element.id(id),
+                    options: self.options,
+                    $($field: self.$field,)*
+                }
+            }
+        }
+
+        impl<S: StackState> $name<S> {
+            identity!();
+        }
+
+        impl $name<Identified> {
+            accessibility!();
+        }
+    };
+}
+
+#[macro_use]
+mod container;
+mod image;
+mod text;
+
+pub use image::{Bitmap, ImageFit};
+pub use text::Span;
+
+primitive!(Stack);
+primitive!(Spacer);
+primitive!(Measure);
+primitive!(Image, source: image::Source, fit: ImageFit, radius: Pixels);
+primitive!(Text, content: text::Content);
+
+impl<S: StackState> Stack<S> {
+    dimensions!();
+    typography!();
+    surface!();
+    layout!();
+    interactions!();
 }
 
 impl Stack<Identified> {
-    pub fn role(mut self, role: Role) -> Self {
-        self.element = self.element.role(role);
-        self
+    identified_interactions!();
+}
+
+impl<S: StackState> Image<S> {
+    dimensions!();
+}
+
+impl<S: StackState> Text<S> {
+    dimensions!();
+    typography!();
+}
+
+impl Spacer {
+    #[track_caller]
+    pub fn new(style: &Style) -> Self {
+        Self {
+            style: style.clone(),
+            element: div().flex_1(),
+            options: Options::default(),
+        }
+    }
+}
+
+impl Measure {
+    #[track_caller]
+    pub fn new(style: &Style, report: impl FnOnce(Bounds<Pixels>) + 'static) -> Self {
+        Self {
+            style: style.clone(),
+            element: div().absolute().inset_0().child(
+                gpui::canvas(move |bounds, _, _| report(bounds), |_, (), _, _| ()).size_full(),
+            ),
+            options: Options::default(),
+        }
+    }
+}
+
+macro_rules! leaf {
+    ($name:ident) => {
+        impl<S: StackState> IntoElement for $name<S> {
+            type Element = Stack<S>;
+
+            fn into_element(self) -> Self::Element {
+                Stack {
+                    style: self.style,
+                    element: self.element,
+                    options: self.options,
+                }
+            }
+        }
+    };
+}
+
+leaf!(Spacer);
+leaf!(Measure);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{ColorScheme, Metrics, Theme};
+    use gpui::accesskit::Node;
+    use std::rc::Rc;
+
+    fn node_for(stack: Stack<Identified>) -> Node {
+        let mut erased = stack.into_any_element();
+        let element = erased
+            .downcast_mut::<StackElement<Identified>>()
+            .expect("stack element");
+        let mut node = Node::new(element.a11y_role().expect("role"));
+        element.write_a11y_info(&mut node);
+        node
     }
 
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.element = self.element.aria_label(label);
-        self
-    }
+    #[test]
+    fn accessibility_states_and_live_updates_survive_type_erasure() {
+        let style = Style::new(
+            Rc::new(Theme::from_scheme(&ColorScheme::default())),
+            Metrics::new(1.0),
+        );
+        let control = Stack::new(&style)
+            .id("row")
+            .role(Role::TreeItem)
+            .accessibility_id("branch")
+            .level(2)
+            .expanded(false)
+            .toggled(Toggled::Mixed)
+            .disabled(true)
+            .read_only(true)
+            .value("partial")
+            .live_region(LiveRegion::Polite);
+        let node = node_for(control);
+        assert_eq!(node.role(), Role::TreeItem);
+        assert_eq!(node.author_id(), Some("branch"));
+        assert_eq!(node.level(), Some(2));
+        assert_eq!(node.is_expanded(), Some(false));
+        assert_eq!(node.toggled(), Some(Toggled::Mixed));
+        assert!(node.is_disabled() && node.is_read_only());
+        assert_eq!(node.value(), Some("partial"));
+        assert_eq!(
+            node.description(),
+            cfg!(target_os = "linux").then_some("partial")
+        );
+        assert_eq!(node.live(), Some(Live::Polite));
 
-    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
-        self.element = self.element.aria_description(description);
-        self
-    }
+        let alert = Stack::new(&style)
+            .id("error")
+            .description("Failed to sync")
+            .value("5")
+            .live_region(LiveRegion::Polite)
+            .live_region(LiveRegion::Assertive);
+        let node = node_for(alert);
+        assert_eq!(node.role(), Role::Alert);
+        assert_eq!(node.description(), Some("Failed to sync"));
+        assert_eq!(node.live(), Some(Live::Assertive));
 
-    pub fn selected(mut self, selected: bool) -> Self {
-        self.element = self.element.aria_selected(selected);
-        self
-    }
-
-    pub fn on_accessible_action(
-        mut self,
-        action: AccessibleAction,
-        handler: impl FnMut(Option<&ActionData>, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.element = self.element.on_a11y_action(action, handler);
-        self
-    }
-
-    pub fn active(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.element = self.element.active(state_style(&self.style, build));
-        self
-    }
-
-    pub fn on_click(
-        mut self,
-        handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.element = self.element.on_click(move |event, window, cx| {
-            let click = ClickInfo {
-                button: match event {
-                    ClickEvent::Mouse(mouse) => Some(mouse.up.button),
-                    ClickEvent::Keyboard(_) | ClickEvent::Touch(_) => None,
-                },
-                position: event.position(),
-                modifiers: event.modifiers(),
-                click_count: event.click_count(),
-            };
-            handler(&click, window, cx);
-        });
-        self
-    }
-
-    pub fn draggable<T: 'static, V: Render>(
-        mut self,
-        payload: T,
-        preview: impl Fn(&T, Point<Pixels>, &mut Window, &mut App) -> Entity<V> + 'static,
-    ) -> Self {
-        self.element = self.element.on_drag(payload, preview);
-        self
-    }
-
-    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
-        let tooltip = crate::components::Tooltip::styled(text, &self.style);
-        self.element = self
-            .element
-            .tooltip(move |_, cx| cx.new(|_| tooltip.clone()).into());
-        self
+        let cleared = Stack::new(&style)
+            .id("field")
+            .role(Role::TextInput)
+            .value("private")
+            .value("");
+        let node = node_for(cleared);
+        assert_eq!(node.value(), Some(""));
+        assert_eq!(node.description().unwrap_or_default(), "");
     }
 }

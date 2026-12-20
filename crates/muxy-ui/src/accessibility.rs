@@ -2,10 +2,9 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::accesskit::{Live, Node, Role};
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId,
-    GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, LayoutId, ParentElement,
-    Pixels, Point, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, canvas, div,
-    px,
+    AccessibleAction, AnyElement, App, ClickEvent, Div, Element, ElementId, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Point, SharedString, Stateful, StatefulInteractiveElement,
+    Styled, Window, canvas, div, px,
 };
 
 pub trait OnPress: Sized {
@@ -70,13 +69,13 @@ pub fn announced(
     element: Stateful<Div>,
     text: impl Into<SharedString>,
     is_problem: bool,
-) -> LiveRegion {
+) -> Announcement {
     let role = if is_problem {
         Role::Alert
     } else {
         Role::Status
     };
-    LiveRegion {
+    Announcement {
         element: element.role(role).aria_label(text),
         live: if is_problem {
             Live::Assertive
@@ -86,21 +85,21 @@ pub fn announced(
     }
 }
 
-pub struct LiveRegion {
+pub struct Announcement {
     element: Stateful<Div>,
     live: Live,
 }
 
-impl std::fmt::Debug for LiveRegion {
+impl std::fmt::Debug for Announcement {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("LiveRegion")
+            .debug_struct("Announcement")
             .field("live", &self.live)
             .finish_non_exhaustive()
     }
 }
 
-impl LiveRegion {
+impl Announcement {
     #[must_use]
     pub fn child(mut self, child: impl IntoElement) -> Self {
         self.element = self.element.child(child);
@@ -108,69 +107,12 @@ impl LiveRegion {
     }
 }
 
-impl Element for LiveRegion {
-    type RequestLayoutState = <Stateful<Div> as Element>::RequestLayoutState;
-    type PrepaintState = <Stateful<Div> as Element>::PrepaintState;
-
-    fn id(&self) -> Option<ElementId> {
-        Element::id(&self.element)
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        Element::source_location(&self.element)
-    }
-
-    fn a11y_role(&self) -> Option<Role> {
-        self.element.a11y_role()
-    }
+impl Element for Announcement {
+    crate::element::forward_element!(Stateful<Div>);
 
     fn write_a11y_info(&self, node: &mut Node) {
         self.element.write_a11y_info(node);
         node.set_live(self.live);
-    }
-
-    fn request_layout(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        self.element.request_layout(id, inspector_id, window, cx)
-    }
-
-    fn prepaint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        request_layout: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        self.element
-            .prepaint(id, inspector_id, bounds, request_layout, window, cx)
-    }
-
-    fn paint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        request_layout: &mut Self::RequestLayoutState,
-        prepaint: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.element.paint(
-            id,
-            inspector_id,
-            bounds,
-            request_layout,
-            prepaint,
-            window,
-            cx,
-        );
     }
 }
 

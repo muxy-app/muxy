@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use crate::{
-    accessibility::LiveRegion,
+    accessibility::Announcement,
     components::{IconGlyph, h_flex, v_flex},
     icon::Icon,
     theme::{Elevation, Metrics, Theme},
@@ -23,7 +23,7 @@ pub fn announced(
     kind: ToastKind,
     message: &str,
     body: Option<&str>,
-) -> LiveRegion {
+) -> Announcement {
     let text = match body {
         Some(body) => format!("{message}\n{body}"),
         None => message.to_owned(),
