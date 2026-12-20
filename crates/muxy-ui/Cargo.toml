@@ -1,6 +1,6 @@
 [package]
 name = "muxy-ui"
-description = "Reusable GPUI components for Muxy"
+description = "Reusable gpui components"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,6 @@ test-support = []
 
 [dependencies]
 serde_json.workspace = true
-muxy-core = { path = "../muxy-core" }
 gpui.workspace = true
 image = { version = "0.25", default-features = false }
 roxmltree = "0.20"
@@ -63,5 +62,4 @@ workspace = true
 [dev-dependencies]
 gpui_platform = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
-muxy-core = { path = "../muxy-core", features = ["test-support"] }
 tempfile = "3"
