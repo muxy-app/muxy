@@ -5,7 +5,7 @@ mod form;
 mod pr;
 mod worktree_form;
 pub(crate) use ai::AiConfirmation;
-pub(crate) use ai_provider::{AiProviderMenu, provider_icon_path};
+pub(crate) use ai_provider::AiProviderMenu;
 pub(crate) use pr::PullRequestPopover;
 
 use super::form::{bind, input};

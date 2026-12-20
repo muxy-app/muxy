@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+mod assets;
 mod cli_install;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Attaching to the console of the caller")]
@@ -223,7 +224,7 @@ fn run() -> ExitCode {
     };
     #[cfg(target_os = "macos")]
     muxy_ui::native_scroll::use_overlay_scrollers();
-    let application = gpui_platform::application().with_assets(muxy_ui::assets::Assets);
+    let application = gpui_platform::application().with_assets(assets::BUNDLED);
     application.on_open_urls(move |urls| {
         let _ = opened.try_send(urls);
     });

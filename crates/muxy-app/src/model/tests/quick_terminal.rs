@@ -365,7 +365,7 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
         let _ = sent();
         assert!(model.quick_theme().is_none());
         let app = model.palette.terminal_colors();
-        let other = if model.dark { "Muxy Light" } else { "Muxy" };
+        let other = model.appearance.theme(!model.dark);
         let mut settings = model.settings.quick_terminal.clone();
         settings.set_theme(model.dark, Some(other.into()));
         model
@@ -394,7 +394,7 @@ fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppCon
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let mut settings = model.settings.quick_terminal.clone();
-        let other = if model.dark { "Muxy Light" } else { "Muxy" };
+        let other = model.appearance.theme(!model.dark);
         settings.set_theme(model.dark, Some(other.into()));
         model.apply_quick_settings(settings, cx).expect("theme");
         let colors = model

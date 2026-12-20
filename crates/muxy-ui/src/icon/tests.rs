@@ -12,10 +12,11 @@ fn names(query: &str) -> Vec<&'static str> {
 
 #[test]
 fn every_icon_is_bundled_and_found_by_its_name() {
+    let assets = Assets::default();
     for (index, entry) in ICONS.iter().enumerate() {
         assert_eq!(entry.icon as usize, index, "{} is out of order", entry.name);
         assert_eq!(Icon::named(entry.name), Some(entry.icon));
-        let bytes = Assets.load(entry.path).ok().flatten();
+        let bytes = assets.load(entry.path).ok().flatten();
         assert!(
             bytes.is_some_and(|bytes| bytes.starts_with(b"<svg")),
             "{} is not bundled",

@@ -82,7 +82,7 @@ const PROVIDERS: [&str; 12] = [
     "opencode",
     "cursor",
     "copilot",
-    "factory",
+    "droid",
     "pi",
     "grok",
     "kiro",
@@ -217,9 +217,9 @@ fn state_label(frame: &Frame, state: State, attention: f32) -> AnyElement {
         .into_any_element()
 }
 
-fn provider(frame: &Frame, name: &str, side: f32) -> AnyElement {
-    let path = SharedString::from(format!("icons/provider-{name}.svg"));
-    if name == "claude" {
+fn provider(frame: &Frame, id: &str, side: f32) -> AnyElement {
+    let path = crate::assets::provider_icon_path(id);
+    if id == "claude" {
         return gpui::img(path).size(frame.px(side)).into_any_element();
     }
     gpui::svg()

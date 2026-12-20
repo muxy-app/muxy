@@ -1,8 +1,8 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, px, svg,
+    IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, Subscription, Window,
+    div, px, svg,
 };
 use muxy_protocol::ProjectId;
 use muxy_ui::components::{IconGlyph, v_flex};
@@ -160,21 +160,12 @@ impl AppModel {
     }
 }
 
-pub(crate) fn provider_icon_path(provider: Provider) -> SharedString {
-    let name = if provider.id == "droid" {
-        "factory"
-    } else {
-        provider.id
-    };
-    SharedString::from(format!("icons/provider-{name}.svg"))
-}
-
 fn provider_icon(provider: Option<Provider>, model: &AppModel) -> AnyElement {
     let size = model.metrics.icon_md();
     match provider {
         None => IconGlyph::new(Icon::Sparkles, size, model.theme.fg).into_any_element(),
         Some(provider) => {
-            let path = provider_icon_path(provider);
+            let path = crate::assets::provider_icon_path(provider.id);
             if provider.id == "claude" {
                 gpui::img(path).size(size).into_any_element()
             } else {

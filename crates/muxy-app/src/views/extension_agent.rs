@@ -85,7 +85,9 @@ impl AppModel {
             .filter(|agent| agent.name.to_lowercase().contains(&query))
             .map(|agent| {
                 let mut row = PickerRow::new(agent.id, agent.name);
-                row.leading = Some(PickerLeading::Asset(super::git::provider_icon_path(*agent)));
+                row.leading = Some(PickerLeading::Asset(crate::assets::provider_icon_path(
+                    agent.id,
+                )));
                 PickerItem::Row(row)
             })
             .collect();

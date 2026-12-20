@@ -138,7 +138,10 @@ fn screen(frame: &Frame) -> Div {
                 .child(
                     h_flex()
                         .gap(frame.px(5.0))
-                        .child(gpui::img("icons/provider-claude.svg").size(frame.px(11.0)))
+                        .child(
+                            gpui::img(crate::assets::provider_icon_path("claude"))
+                                .size(frame.px(11.0)),
+                        )
                         .child(text(
                             frame,
                             9.5,

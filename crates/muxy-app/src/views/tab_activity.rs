@@ -697,29 +697,13 @@ fn ring_path(bounds: Bounds<Pixels>, fraction: f32, line_width: Pixels) -> Optio
 }
 
 pub(super) fn provider_icon(provider: AgentProvider, size: Pixels, model: &AppModel) -> AnyElement {
-    let name = match provider {
-        AgentProvider::Claude => "claude",
-        AgentProvider::Codex => "codex",
-        AgentProvider::OpenCode => "opencode",
-        AgentProvider::Cursor => "cursor",
-        AgentProvider::Copilot => "copilot",
-        AgentProvider::Droid => "factory",
-        AgentProvider::Pi => "pi",
-        AgentProvider::Grok => "grok",
-        AgentProvider::Kiro => "kiro",
-        AgentProvider::Xal => "xal",
-        AgentProvider::Antigravity => "antigravity",
-        AgentProvider::OhMyPi => "omp",
-        AgentProvider::Hermes => "hermes",
-        AgentProvider::Unrecognized(_) => {
-            return svg()
-                .path(muxy_ui::icon::Icon::Terminal.path())
-                .size(size)
-                .text_color(model.theme.fg)
-                .into_any_element();
-        }
+    let Some(path) = crate::assets::agent_icon_path(provider) else {
+        return svg()
+            .path(muxy_ui::icon::Icon::Terminal.path())
+            .size(size)
+            .text_color(model.theme.fg)
+            .into_any_element();
     };
-    let path = SharedString::from(format!("icons/provider-{name}.svg"));
     if provider == AgentProvider::Claude {
         gpui::img(path).size(size).into_any_element()
     } else {

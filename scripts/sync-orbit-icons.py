@@ -9,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "crates/muxy-ui/assets/icons"
 SOURCE = ROOT / "crates/muxy-ui/src/icon/orbit.rs"
-PROVIDER = "provider-"
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ACRONYMS = {"cpu": "CPU", "dna": "DNA", "qr": "QR", "rss": "RSS", "tv": "TV"}
 
@@ -34,14 +33,14 @@ def read(orbit):
     if set(keywords) != set(files):
         sys.exit(f"icons.json and svg/ disagree: {sorted(set(keywords) ^ set(files))}")
     for name in files:
-        if not NAME.match(name) or name.startswith(PROVIDER):
+        if not NAME.match(name):
             sys.exit(f"unexpected icon name: {name}")
     return {name: (files[name], " ".join(keywords[name].lower().split())) for name in sorted(files)}
 
 
 def copy(icons):
     for path in ASSETS.glob("*.svg"):
-        if not path.name.startswith(PROVIDER) and path.stem not in icons:
+        if path.stem not in icons:
             path.unlink()
     for name, (path, _) in icons.items():
         shutil.copyfile(path, ASSETS / f"{name}.svg")

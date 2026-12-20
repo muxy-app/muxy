@@ -359,7 +359,7 @@ fn render_screens() {
     for scheme in ["dark", "light"] {
         let mut cx = HeadlessAppContext::with_platform(
             Arc::new(gpui_platform_apple::AppleTextSystem::new()),
-            Arc::new(muxy_ui::assets::Assets),
+            Arc::new(crate::assets::BUNDLED),
             gpui_platform::current_headless_renderer,
         );
         let (state, tab, panes) = workspace_state();
