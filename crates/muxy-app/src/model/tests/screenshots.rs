@@ -2,9 +2,9 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 
-use gpui::{HeadlessAppContext, WindowHandle, point};
 use muxy_app_core::Direction;
 use muxy_protocol::{GitAction, GitReply, GitRequest, ServerPath};
+use muxy_ui::runtime::{self, HeadlessAppContext, WindowHandle, point};
 
 use super::*;
 use crate::views::{git::Kind, settings::Category};
@@ -360,7 +360,7 @@ fn render_screens() {
         let mut cx = HeadlessAppContext::with_platform(
             Arc::new(gpui_platform_apple::AppleTextSystem::new()),
             Arc::new(crate::assets::BUNDLED),
-            gpui_platform::current_headless_renderer,
+            runtime::current_headless_renderer,
         );
         let (state, tab, panes) = workspace_state();
         let remote = ServerId::new();

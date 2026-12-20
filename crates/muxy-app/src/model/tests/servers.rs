@@ -3,6 +3,7 @@
 use super::*;
 use muxy_app_core::settings::ServerEntry;
 use muxy_protocol::{ChannelId, ProjectDescriptor, ServerPath};
+use muxy_ui::runtime;
 
 pub(super) fn entry(id: ServerId, name: &str) -> ServerEntry {
     ServerEntry {
@@ -92,7 +93,7 @@ fn frame(text: &str) -> muxy_protocol::ScreenFrame {
     }
 }
 
-fn first_row(model: &AppModel, pane: PaneId, cx: &gpui::App) -> String {
+fn first_row(model: &AppModel, pane: PaneId, cx: &runtime::App) -> String {
     model.grids[&pane]
         .view
         .read(cx)

@@ -1,6 +1,6 @@
-use gpui::Context;
 use muxy_app_core::ServerId;
 use muxy_ui::menu_bar::{Action, Labels, State};
+use muxy_ui::runtime::Context;
 use muxy_ui::task::each;
 
 use super::preferences::Change;

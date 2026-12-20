@@ -2,6 +2,7 @@ use super::*;
 use crate::views::menu::Command;
 use crate::views::workspace::CopySessionId;
 use muxy_app_core::{Direction, TabCloseScope};
+use muxy_ui::runtime;
 
 fn fixture() -> (AppState, [TabId; 4]) {
     let mut state = state_with_project();
@@ -120,14 +121,14 @@ fn copy_session_id_copies_the_terminal_each_place_points_at(cx: &mut TestAppCont
     assert_eq!(copied(cx).as_deref(), Some("102"));
 
     view.update_in(cx, |model, window, cx| {
-        model.open_tab_menu(split_tab, gpui::point(px(100.0), px(20.0)), window, cx);
+        model.open_tab_menu(split_tab, runtime::point(px(100.0), px(20.0)), window, cx);
     });
     cx.run_until_parked();
     assert_eq!(click_copy_session(cx, &view), focused);
     assert_eq!(copied(cx).as_deref(), Some("101"));
 
     view.update(cx, |model, cx| {
-        model.terminal_menu(other, gpui::point(px(100.0), px(100.0)), cx);
+        model.terminal_menu(other, runtime::point(px(100.0), px(100.0)), cx);
     });
     cx.run_until_parked();
     assert_eq!(click_copy_session(cx, &view), other);

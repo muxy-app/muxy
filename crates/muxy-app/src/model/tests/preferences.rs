@@ -3,6 +3,7 @@
 use super::*;
 use crate::model::banners::BannerKind;
 use crate::model::preferences::Change;
+use muxy_ui::runtime;
 
 fn settings_view(model: &AppModel) -> Entity<crate::views::settings::SettingsView> {
     model
@@ -240,20 +241,20 @@ fn press_top_bar_reaches_window_move(cx: &mut VisualTestContext) -> bool {
         cx.on_action(move |_: &crate::views::titlebar::BeginWindowMove, _| flag.set(true));
     });
     let strip = cx.debug_bounds("tab-strip").expect("tab strip");
-    let position = gpui::point(
+    let position = runtime::point(
         strip.origin.x + strip.size.width - px(700.0),
         strip.origin.y + px(16.0),
     );
-    cx.simulate_event(gpui::MouseDownEvent {
+    cx.simulate_event(runtime::MouseDownEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
     cx.run_until_parked();
-    cx.simulate_event(gpui::MouseUpEvent {
+    cx.simulate_event(runtime::MouseUpEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
@@ -445,9 +446,9 @@ fn terminal_slider_previews_without_writing_and_saves_when_settings_close(cx: &m
         .debug_bounds("terminal-slider-font-size")
         .expect("font slider")
         .center();
-    settings.simulate_event(gpui::MouseDownEvent {
+    settings.simulate_event(runtime::MouseDownEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
@@ -833,7 +834,7 @@ fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) 
     let row = cx
         .debug_bounds("picker-row-block_hollow")
         .expect("outline cursor");
-    let point = gpui::point(row.right() - px(8.0), row.center().y);
+    let point = runtime::point(row.right() - px(8.0), row.center().y);
     assert!(!pane.contains(&point), "picker extends beyond its split");
     cx.simulate_click(point, Modifiers::default());
     cx.run_until_parked();
@@ -948,9 +949,9 @@ fn the_size_row_stays_on_screen_when_the_interface_grows(cx: &mut TestAppContext
         row.bottom(),
     );
 
-    cx.simulate_event(gpui::ScrollEvent {
+    cx.simulate_event(runtime::ScrollEvent {
         position: row.center(),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(200.0))),
+        delta: runtime::ScrollDelta::Pixels(runtime::point(px(0.0), px(200.0))),
         ..Default::default()
     });
     cx.run_until_parked();
@@ -1117,18 +1118,18 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
     let row = settings.debug_bounds(selector).expect("line height slider");
     let saved = || std::fs::read_to_string(&path).unwrap_or_default();
     let before = saved();
-    let at = |x: f32| gpui::point(row.origin.x + px(x), row.center().y);
-    settings.simulate_event(gpui::MouseDownEvent {
+    let at = |x: f32| runtime::point(row.origin.x + px(x), row.center().y);
+    settings.simulate_event(runtime::MouseDownEvent {
         position: at(2.0),
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
     settings.run_until_parked();
     for x in [60.0, 120.0, 180.0] {
-        settings.simulate_event(gpui::MouseMoveEvent {
+        settings.simulate_event(runtime::MouseMoveEvent {
             position: at(x),
-            pressed_button: Some(gpui::MouseButton::Left),
+            pressed_button: Some(runtime::MouseButton::Left),
             ..Default::default()
         });
         settings.run_until_parked();
@@ -1139,9 +1140,9 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
         );
         assert_eq!(saved(), before, "saved while dragging");
     }
-    settings.simulate_event(gpui::MouseUpEvent {
+    settings.simulate_event(runtime::MouseUpEvent {
         position: at(180.0),
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });

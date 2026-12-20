@@ -1,5 +1,5 @@
-use gpui::Context;
 use muxy_app_core::{AppError, AppState, ProjectId, ProjectStatus, WorkspaceId};
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, Quitting};
 

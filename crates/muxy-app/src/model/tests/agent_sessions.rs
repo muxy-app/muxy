@@ -6,6 +6,7 @@ use muxy_app_core::agent_sessions::{Roots, Session};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::AgentProvider;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition};
+use muxy_ui::runtime;
 
 fn session(model: &AppModel, directory: &std::path::Path) -> Session {
     let path = directory.join("session.jsonl");
@@ -238,20 +239,20 @@ fn titlebar_toggle_and_resize_persist_without_saving_during_drag(cx: &mut TestAp
         .debug_bounds("toggle-agent-sessions")
         .expect("titlebar toggle")
         .center();
-    cx.simulate_mouse_down(button, gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(button, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_down(button, runtime::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(button, runtime::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     let start = cx
         .debug_bounds("panel-resize-builtin:agent-sessions")
         .expect("resize grip")
         .center();
-    let end = start - gpui::point(px(80.0), px(0.0));
-    cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_move(end, Some(gpui::MouseButton::Left), Modifiers::none());
+    let end = start - runtime::point(px(80.0), px(0.0));
+    cx.simulate_mouse_down(start, runtime::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(end, Some(runtime::MouseButton::Left), Modifiers::none());
     view.read_with(cx, |model, _| {
         assert!(model.settings.appearance.agent_sessions_width.is_none());
     });
-    cx.simulate_mouse_up(end, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(end, runtime::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         let appearance =
@@ -264,7 +265,7 @@ fn titlebar_toggle_and_resize_persist_without_saving_during_drag(cx: &mut TestAp
 
 #[gpui::test]
 fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContext) {
-    use gpui::Focusable;
+    use muxy_ui::runtime::Focusable;
     let directory = tempfile::tempdir().expect("directory");
     let mut state = state_with_project();
     let project = state
@@ -291,8 +292,16 @@ fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContex
         bounds.size.width > px(100.0) && bounds.size.height > px(12.0),
         "search input has usable bounds: {bounds:?}"
     );
-    cx.simulate_mouse_down(bounds.center(), gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(bounds.center(), gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_down(
+        bounds.center(),
+        runtime::MouseButton::Left,
+        Modifiers::none(),
+    );
+    cx.simulate_mouse_up(
+        bounds.center(),
+        runtime::MouseButton::Left,
+        Modifiers::none(),
+    );
     view.update_in(cx, |model, window, cx| {
         assert!(
             model
@@ -369,10 +378,10 @@ fn header_moves_pins_and_floats_the_panel(cx: &mut TestAppContext) {
         .debug_bounds("panel-resize-builtin:agent-sessions")
         .expect("resize grip")
         .center();
-    let end = start - gpui::point(px(0.0), px(60.0));
-    cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_move(end, Some(gpui::MouseButton::Left), Modifiers::none());
-    cx.simulate_mouse_up(end, gpui::MouseButton::Left, Modifiers::none());
+    let end = start - runtime::point(px(0.0), px(60.0));
+    cx.simulate_mouse_down(start, runtime::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(end, Some(runtime::MouseButton::Left), Modifiers::none());
+    cx.simulate_mouse_up(end, runtime::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         let appearance = saved(model);
@@ -386,7 +395,7 @@ fn header_moves_pins_and_floats_the_panel(cx: &mut TestAppContext) {
         assert_eq!(placement.mode, PanelMode::Floating);
         assert!(!saved(model).agent_sessions_pinned);
     });
-    cx.simulate_click(gpui::point(px(600.0), px(200.0)), Modifiers::none());
+    cx.simulate_click(runtime::point(px(600.0), px(200.0)), Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use async_channel::{Receiver, Sender};
-use gpui::EntityId;
+use muxy_ui::runtime::EntityId;
 use serde_json::Value;
 
 const MAX_UNCONSUMED: usize = 128;
@@ -71,10 +71,12 @@ impl Results {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::AppContext;
+    use muxy_ui::runtime::AppContext;
 
     #[gpui::test]
-    fn replacement_before_await_preserves_cancellation_and_scope(cx: &mut gpui::TestAppContext) {
+    fn replacement_before_await_preserves_cancellation_and_scope(
+        cx: &mut muxy_ui::runtime::TestAppContext,
+    ) {
         let first_owner = cx.new(|_| ()).entity_id();
         let other_owner = cx.new(|_| ()).entity_id();
         let mut results = Results::default();

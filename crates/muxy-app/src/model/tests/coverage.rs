@@ -3,9 +3,9 @@ use crate::views::git::Kind as GitKind;
 use crate::views::menu::{Command, Item};
 use crate::views::overlays::Overlay;
 use crate::views::project_editor::Field;
-use gpui::{Bounds, Pixels};
 use muxy_app_core::settings::ComposerPresentation;
 use muxy_desktop_core::repository_actions::Action as AiAction;
+use muxy_ui::runtime::{self, Bounds, Pixels};
 
 fn attached_terminal(
     cx: &mut TestAppContext,
@@ -108,13 +108,13 @@ pub(super) type Open = Box<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppMo
 
 fn anchor(anchor: &muxy_ui::popover::PopoverAnchor) {
     anchor.set(Some(Bounds::new(
-        gpui::point(px(300.0), px(500.0)),
+        runtime::point(px(300.0), px(500.0)),
         size(px(40.0), px(20.0)),
     )));
 }
 
 pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
-    let at = gpui::point(px(200.0), px(200.0));
+    let at = runtime::point(px(200.0), px(200.0));
     let openers: [(&'static str, Open); 22] = [
         ("updates", Box::new(AppModel::toggle_update_popover)),
         ("server", Box::new(AppModel::toggle_server_popover)),

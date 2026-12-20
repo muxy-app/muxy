@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{AsyncApp, Context, Task, WeakEntity};
 use muxy_app_core::extensions::{Extension, Marketplace, Registry};
+use muxy_ui::runtime::{self, AsyncApp, Context, Task, WeakEntity};
 
 use super::AppModel;
 use crate::extensions::{
@@ -218,7 +218,7 @@ impl AppModel {
     pub(crate) fn add_extension_marketplace(
         &mut self,
         marketplace: Marketplace,
-        window: gpui::AnyWindowHandle,
+        window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) -> Task<Result<bool, String>> {
         if self.extensions.registry.has_marketplace(&marketplace) {

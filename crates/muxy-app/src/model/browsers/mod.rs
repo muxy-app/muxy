@@ -5,13 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{Context, Entity, Pixels, Point, Subscription, Task, Window};
 use muxy_app_core::browser::BrowserPane;
 use muxy_app_core::{PaneContent, PaneId, ProjectId, Tab};
 use muxy_core::capability::Feature;
 use muxy_desktop_core::app_socket;
 use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
+use muxy_ui::runtime::{self, Color, Context, Entity, Pixels, Point, Subscription, Task, Window};
 use muxy_ui::task::{after, then};
 
 use super::AppModel;
@@ -50,13 +50,13 @@ pub(crate) struct Browsers {
     pub views: HashMap<PaneId, Surface>,
     profiles: Option<ProfileManager>,
     retiring: HashSet<String>,
-    favicons: HashMap<String, Option<Arc<gpui::RenderImage>>>,
+    favicons: HashMap<String, Option<Arc<runtime::RenderImage>>>,
     favicons_loading: HashMap<String, Vec<PaneId>>,
     focus_address: HashSet<PaneId>,
     opened_by_page: HashSet<PaneId>,
     save: Option<Task<()>>,
     failures: HashMap<PaneId, String>,
-    shortcuts: Option<Rc<Vec<gpui::Keystroke>>>,
+    shortcuts: Option<Rc<Vec<runtime::Keystroke>>>,
     profile_list: Vec<(String, String)>,
     pub(crate) import_sources: Vec<muxy_ui::browser::polybrowser::ExternalProfile>,
     pub(crate) socket: Option<app_socket::AppSocket>,
@@ -400,7 +400,7 @@ impl AppModel {
                 BrowserAction::ZoomReset => view.set_zoom(1.0, cx),
                 BrowserAction::CopyUrl => {
                     if !muxy_app_core::browser::is_blank(&view.page.url) {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                        cx.write_to_clipboard(runtime::ClipboardItem::new_string(
                             view.page.url.clone(),
                         ));
                     }
@@ -683,7 +683,7 @@ impl AppModel {
         }
     }
 
-    fn browser_shortcuts(&mut self) -> Rc<Vec<gpui::Keystroke>> {
+    fn browser_shortcuts(&mut self) -> Rc<Vec<runtime::Keystroke>> {
         use muxy_core::shortcuts::{ALL, ShortcutSettings};
         if let Some(shortcuts) = &self.browsers.shortcuts {
             return shortcuts.clone();
@@ -703,7 +703,7 @@ impl AppModel {
                     })
                     .flat_map(|context| keymap.keys(shortcut.id, *context))
             })
-            .filter_map(|key| gpui::Keystroke::parse_with_os(&key, crate::OS).ok())
+            .filter_map(|key| runtime::Keystroke::parse_with_os(&key, crate::OS).ok())
             .collect();
         shortcuts.extend(self.extension_keystrokes());
         let shortcuts = Rc::new(shortcuts);
@@ -715,7 +715,11 @@ impl AppModel {
         self.browsers.shortcuts = None;
     }
 
-    pub(crate) fn browser_title<'a>(&'a self, pane: PaneId, cx: &'a gpui::App) -> Option<&'a str> {
+    pub(crate) fn browser_title<'a>(
+        &'a self,
+        pane: PaneId,
+        cx: &'a runtime::App,
+    ) -> Option<&'a str> {
         self.browser_view(pane)
             .and_then(|view| view.read(cx).title())
             .or_else(|| {
@@ -728,10 +732,11 @@ impl AppModel {
         &self,
         pane: PaneId,
         size: Pixels,
-        foreground: gpui::Hsla,
-        cx: &gpui::App,
-    ) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
+        foreground: Color,
+        cx: &runtime::App,
+    ) -> runtime::AnyElement {
+        use gpui::Styled;
+        use muxy_ui::runtime::IntoElement;
         match self
             .browser_view(pane)
             .and_then(|view| view.read(cx).favicon.clone())

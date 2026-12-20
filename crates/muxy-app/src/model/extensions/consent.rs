@@ -1,10 +1,10 @@
 use std::time::{Duration, SystemTime};
 
-use gpui::{Context, SharedString, Window};
 use muxy_app_core::extensions::{
     AuditEntry, Choice, Consent, Gate, Request, Rule, TRUSTED, timestamp,
 };
 use muxy_ui::dialog::ConsentResponse;
+use muxy_ui::runtime::{self, Context, SharedString, Window};
 use muxy_ui::task::after;
 use serde_json::{Value, json};
 
@@ -37,7 +37,7 @@ impl Waiting {
         &self.call().owner
     }
 
-    pub(super) fn fail(self, error: &str, cx: &mut gpui::App) {
+    pub(super) fn fail(self, error: &str, cx: &mut runtime::App) {
         match self {
             Self::Consent { call, .. } | Self::Dialog(call) => {
                 call.reply.send(Err(error.into()), cx);
@@ -223,7 +223,7 @@ impl AppModel {
         self.extensions.logs.audit(&self.extensions.audit, entry);
     }
 
-    pub(super) fn fail_waiting(&self, waiting: Waiting, error: &str, cx: &mut gpui::App) {
+    pub(super) fn fail_waiting(&self, waiting: Waiting, error: &str, cx: &mut runtime::App) {
         if let Waiting::Consent { call, request, .. } = &waiting {
             self.audit(call, request, "deny", None, Some("cancelled"));
         }
@@ -760,11 +760,11 @@ fn reported(label: String) -> String {
         .map_or(label, str::to_owned)
 }
 
-fn dialog_result(verb: &str, args: &Value, value: Option<String>, cx: &mut gpui::App) -> Value {
+fn dialog_result(verb: &str, args: &Value, value: Option<String>, cx: &mut runtime::App) -> Value {
     match verb {
         "dialog.alert" => {
             if value.as_deref() == Some(tr!("Copy").as_ref()) {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                cx.write_to_clipboard(runtime::ClipboardItem::new_string(
                     args["message"].as_str().unwrap_or("").to_owned(),
                 ));
             }

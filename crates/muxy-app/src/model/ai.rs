@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use gpui::{Context, Window};
 use muxy_protocol::{GitAction, GitPullRequestAction, ProjectId};
 use muxy_ui::dialog::ADDITIONAL_PROMPT_LIMIT;
+use muxy_ui::runtime::{Context, Window};
 use muxy_ui::task::{each, then};
 
 use super::{AppModel, Work, git::Presence};

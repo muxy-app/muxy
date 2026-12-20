@@ -1,5 +1,5 @@
-use gpui::Context;
 use muxy_app_core::extensions::{Extension, Registry};
+use muxy_ui::runtime::{self, Context};
 
 use super::AppModel;
 use crate::extensions::{io, marketplace};
@@ -11,7 +11,7 @@ impl AppModel {
         expected: Extension,
         stage: tempfile::TempDir,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let checks = self.extension_close_checks(Some(&expected.name), cx);
         let epoch = self.extensions.epoch;
         cx.spawn(async move |model, cx| {

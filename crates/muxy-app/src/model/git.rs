@@ -1,11 +1,11 @@
 use super::{AppModel, Work};
 use crate::l10n::tr;
 use crate::views::overlays::Overlay;
-use gpui::Context;
 use muxy_protocol::{
     GitAction, GitBaseSwitch, GitBranch, GitFile, GitPullRequest, GitPullRequestAction, GitReply,
     GitRequest, GitSummary, ProjectId, WorktreeAction, WorktreeIntent,
 };
+use muxy_ui::runtime::Context;
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Default)]

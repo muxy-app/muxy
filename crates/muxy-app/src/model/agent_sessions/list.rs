@@ -1,6 +1,7 @@
-use gpui::{ListAlignment, ListState, px};
+use gpui::{ListAlignment, ListState};
 use muxy_app_core::agent_sessions::{PROVIDERS, Session};
 use muxy_protocol::AgentProvider;
+use muxy_ui::runtime::px;
 use muxy_ui::scrollbar::ListScrollbar;
 
 pub(crate) type Key = (AgentProvider, String);

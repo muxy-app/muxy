@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use gpui::{Focusable, Modifiers, VisualTestContext};
 use muxy_app_core::extensions::workspace;
 use muxy_ui::picker::{Picker, PickerEvent};
+use muxy_ui::runtime::{Focusable, Modifiers, VisualTestContext};
 use serde_json::{Map, Value, json};
 
 use super::*;

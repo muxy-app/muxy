@@ -4,12 +4,14 @@ pub(crate) use list::{Entry, Recency};
 
 use std::path::PathBuf;
 
-use gpui::{AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window};
 use muxy_app_core::agent_sessions::{Catalog, Listing, PROVIDERS, Roots, Session, supported};
 use muxy_app_core::settings::AgentSessionsPosition;
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_protocol::AgentProvider;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::runtime::{
+    AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window,
+};
 use muxy_ui::task::then;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 

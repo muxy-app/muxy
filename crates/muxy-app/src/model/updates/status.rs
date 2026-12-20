@@ -1,5 +1,5 @@
-use gpui::{Context, Window};
 use muxy_app_core::ServerId;
+use muxy_ui::runtime::{Context, Window};
 
 use super::{AppModel, AppUpdatePhase, ConnectionState, Quitting, ServerUpdatePhase};
 use crate::l10n::{tr, tr_key};

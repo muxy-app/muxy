@@ -4,11 +4,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Styled,
-    Subscription, Task, Window, div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::{
     PaneId, ServerId,
     composer::{
@@ -25,6 +21,10 @@ use muxy_core::capability::Feature;
 use muxy_core::sync::Unpoison;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FluentBuilder, Focusable, IntoElement, Subscription, Task,
+    Window,
+};
 use muxy_ui::task::{after, then};
 
 use super::AppModel;
@@ -216,7 +216,7 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn composer_text(&self, cx: &gpui::App) -> String {
+    pub(crate) fn composer_text(&self, cx: &runtime::App) -> String {
         if let Some(view) = &self.composer.view {
             return view.read(cx).draft.text.clone();
         }
@@ -378,7 +378,7 @@ impl AppModel {
         }
     }
 
-    fn draft_text(&self, key: &DraftId, cx: &gpui::App) -> String {
+    fn draft_text(&self, key: &DraftId, cx: &runtime::App) -> String {
         if self.composer.key.as_ref() == Some(key)
             && let Some(view) = &self.composer.view
         {
@@ -750,7 +750,7 @@ impl AppModel {
 
     fn choose_composer_files(&mut self, cx: &mut Context<Self>) {
         let key = self.composer.key.clone();
-        let result = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let result = cx.prompt_for_paths(runtime::PathPromptOptions {
             files: true,
             directories: true,
             multiple: true,
@@ -841,10 +841,10 @@ impl AppModel {
 
     pub(crate) fn composer_content(
         &self,
-        content: gpui::AnyElement,
+        content: runtime::AnyElement,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    ) -> runtime::AnyElement {
         let Some(view) = &self.composer.view else {
             return content;
         };
@@ -866,7 +866,7 @@ impl AppModel {
         {
             return content;
         }
-        let dimension = gpui::px(view.read(cx).sizing(window).layout().dimension() + 1.0);
+        let dimension = runtime::px(view.read(cx).sizing(window).layout().dimension() + 1.0);
         let Some(placement) = self.panels.placement(&PanelId::new(PANEL)) else {
             return content;
         };
@@ -913,7 +913,7 @@ impl AppModel {
         &self,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    ) -> runtime::AnyElement {
         let Some(view) = self
             .composer
             .view
@@ -932,10 +932,10 @@ impl AppModel {
             .inset_0()
             .justify_center()
             .opacity(view.read(cx).visibility.sample(window))
-            .bg(gpui::black().opacity(0.62))
+            .bg(muxy_ui::color::black().opacity(0.62))
             .occlude()
             .on_mouse_down(
-                gpui::MouseButton::Left,
+                runtime::MouseButton::Left,
                 cx.listener(|model, _, _, cx| model.close_composer(cx)),
             )
             .child(view.clone())
@@ -956,7 +956,7 @@ impl AppModel {
         };
         let choices = view.read(cx).menu_items(view.entity_id());
         let button = view.read(cx).menu_anchor.get();
-        let anchor = gpui::point(button.left(), button.bottom() + gpui::px(1.0));
+        let anchor = runtime::point(button.left(), button.bottom() + runtime::px(1.0));
         let Ok(receiver) = self.window.update(cx, |_, window, _| {
             muxy_ui::menu::show_native(choices, anchor, window)
         }) else {
@@ -1005,7 +1005,7 @@ impl AppModel {
     #[cfg(any(test, not(target_os = "macos")))]
     pub(super) fn open_composer_menu(
         &mut self,
-        button: gpui::Bounds<gpui::Pixels>,
+        button: runtime::Bounds<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) {
         use crate::views::menu::Menu;
@@ -1136,8 +1136,8 @@ fn quoted(
 }
 
 async fn send_remote(
-    model: &gpui::WeakEntity<AppModel>,
-    cx: &mut gpui::AsyncApp,
+    model: &runtime::WeakEntity<AppModel>,
+    cx: &mut runtime::AsyncApp,
     pane: PaneId,
     server: ServerId,
     quoting: Option<PathQuoting>,
@@ -1169,7 +1169,7 @@ impl AppModel {
         attachment: (ServerId, ChannelId),
         generation: u64,
         quoting: Option<PathQuoting>,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> bool {
         self.generation(attachment.0) == generation
             && &self.composer_key() == key
@@ -1192,7 +1192,7 @@ impl AppModel {
             .collect()
     }
 
-    fn composer_targets(&self, cx: &gpui::App) -> Result<Vec<Target>, String> {
+    fn composer_targets(&self, cx: &runtime::App) -> Result<Vec<Target>, String> {
         let requested = if self.settings.composer.broadcast {
             self.visible_panes()
         } else {
@@ -1229,7 +1229,7 @@ impl AppModel {
         view: &Entity<Composer>,
         targets: &[Target],
         enter: bool,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<(u64, SubmissionPlan)> {
         let composer = view.read(cx);
         let revision = self.composer.store.lock().unpoison().draft_revision(key);
@@ -1406,8 +1406,8 @@ impl AppModel {
     reason = "Async delivery helper receives submission state from submit_composer"
 )]
 async fn deliver_composer_target(
-    model: &gpui::WeakEntity<AppModel>,
-    cx: &mut gpui::AsyncApp,
+    model: &runtime::WeakEntity<AppModel>,
+    cx: &mut runtime::AsyncApp,
     key: &DraftId,
     target: Target,
     workers: &HashMap<ServerId, (crate::boot::Worker, u64)>,

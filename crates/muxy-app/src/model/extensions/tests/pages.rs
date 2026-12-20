@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 use muxy_core::capability::{Capability, Feature};
+use muxy_ui::runtime::{Entity, TestAppContext, VisualTestContext};
 use serde_json::{Map, Value, json};
 
 use crate::model::AppModel;

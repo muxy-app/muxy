@@ -1,5 +1,6 @@
 use super::worktrees::pruning_fixture;
 use super::*;
+use muxy_ui::runtime;
 
 fn three_projects() -> (AppState, [ProjectId; 3], TabId) {
     let mut state = state_with_project();
@@ -19,7 +20,7 @@ fn open(state: AppState, cx: &mut TestAppContext) -> (Entity<AppModel>, &mut Vis
     launch(boot, cx)
 }
 
-fn row(cx: &mut VisualTestContext, selector: String) -> Option<gpui::Bounds<gpui::Pixels>> {
+fn row(cx: &mut VisualTestContext, selector: String) -> Option<runtime::Bounds<runtime::Pixels>> {
     cx.debug_bounds(selector.leak())
 }
 

@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::Receiver;
 
 use super::*;
-use gpui::{Entity, VisualTestContext};
 use muxy_app_core::{Direction, PaneId};
+use muxy_ui::runtime::{Entity, VisualTestContext};
 use serde_json::Map;
 
 use crate::model::tests::pump_until;

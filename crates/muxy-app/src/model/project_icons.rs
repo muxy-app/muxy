@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{Context, RenderImage, Task};
 use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId};
 use muxy_desktop_core::project_icon::{self, Source};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, Context, RenderImage, Task};
 use muxy_ui::task::then;
 
 use super::AppModel;
@@ -63,7 +63,7 @@ impl ProjectIcons {
             .and_then(|entry| entry.image.clone())
     }
 
-    pub(super) fn release(&mut self, cx: &mut gpui::App) {
+    pub(super) fn release(&mut self, cx: &mut runtime::App) {
         for (_, entry) in self.entries.drain() {
             if let Some(image) = entry.image {
                 cx.defer(move |cx| cx.drop_image(image, None));
@@ -221,8 +221,8 @@ impl AppModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::TestAppContext;
     use muxy_app_core::AppState;
+    use muxy_ui::runtime::TestAppContext;
 
     #[test]
     fn project_icons_distinguish_orbit_values_from_legacy_sf_symbols() {

@@ -1,7 +1,7 @@
-use gpui::Context;
 use muxy_app_core::extensions::api;
 use muxy_client::Client;
 use muxy_protocol::{ProjectId, ServerPath, WorktreeAction, WorktreeIntent};
+use muxy_ui::runtime::Context;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call};

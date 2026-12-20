@@ -1,8 +1,8 @@
-use gpui::Context;
 use muxy_app_core::closing::runs_program;
 use muxy_app_core::{PaneId, ServerId};
 use muxy_client::ClientError;
 use muxy_protocol::{ForegroundProcess, SessionId, Size};
+use muxy_ui::runtime::Context;
 
 use super::AppModel;
 use super::quick_terminal::QuickClose;

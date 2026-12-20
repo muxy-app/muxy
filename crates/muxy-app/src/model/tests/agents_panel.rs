@@ -4,7 +4,6 @@ use crate::model::agents_panel::{
     AgentStatus, Entry, EntryKey, Placement, RunningAgent, starts_project_group,
 };
 use crate::model::webviews::panel_sessions::SavedPanel;
-use gpui::Modifiers;
 use muxy_app_core::settings::{
     AgentsPanelDensity, AgentsPanelDock, AgentsPanelGrouping, AgentsPanelIcon,
 };
@@ -12,6 +11,7 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::{
     ActivityEvent, ActivityKind, ActivitySnapshot, AgentActivity, AgentProvider, AgentState,
 };
+use muxy_ui::runtime::{self, Modifiers};
 
 struct Fixture {
     root: ProjectId,
@@ -757,9 +757,9 @@ fn a_saved_floating_frame_stays_inside_a_smaller_window(cx: &mut TestAppContext)
         );
         model.appearance.agents_panel_frame = Some([2000.0, -50.0, 5000.0, 10.0]);
 
-        let origin = gpui::point(px(100.0), px(100.0));
+        let origin = runtime::point(px(100.0), px(100.0));
         model.begin_agents_panel_drag(None, origin, window, cx);
-        model.move_agents_panel_drag(gpui::point(px(-900.0), px(900.0)), window, cx);
+        model.move_agents_panel_drag(runtime::point(px(-900.0), px(900.0)), window, cx);
         model.finish_agents_panel_drag(cx);
         let [x, y, _, height] = model.agents_panel_frame(window.viewport_size());
         assert!(x.abs() < 0.01, "dragged past the left edge, it stops there");
@@ -784,21 +784,30 @@ fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut Tes
         model.set_agents_panel_detached(true, window, cx);
         model.appearance.agents_panel_frame = Some([100.0, 100.0, 300.0, 300.0]);
     });
-    let drag =
-        |selector: &'static str, by: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext| {
-            redraw(cx);
-            let bounds = cx.debug_bounds(selector).expect(selector);
-            let start = bounds.center();
-            cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
-            cx.simulate_mouse_move(start + by, Some(gpui::MouseButton::Left), Modifiers::none());
-            cx.simulate_mouse_up(start + by, gpui::MouseButton::Left, Modifiers::none());
-            cx.run_until_parked();
-        };
+    let drag = |selector: &'static str,
+                by: runtime::Point<runtime::Pixels>,
+                cx: &mut VisualTestContext| {
+        redraw(cx);
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        let start = bounds.center();
+        cx.simulate_mouse_down(start, runtime::MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(
+            start + by,
+            Some(runtime::MouseButton::Left),
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_up(start + by, runtime::MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    };
     let frame = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.read_with(cx, |model, _| model.settings.appearance.agents_panel_frame)
             .expect("saved frame")
     };
-    drag("agents-panel-resize", gpui::point(px(80.0), px(40.0)), cx);
+    drag(
+        "agents-panel-resize",
+        runtime::point(px(80.0), px(40.0)),
+        cx,
+    );
     let [x, y, width, height] = frame(&view, cx);
     assert!(
         (x - 100.0).abs() < 0.5 && (y - 100.0).abs() < 0.5,
@@ -808,7 +817,11 @@ fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut Tes
         (width - 380.0).abs() < 0.5 && (height - 340.0).abs() < 0.5,
         "the corner resizes: {width}x{height}"
     );
-    drag("agents-panel-header", gpui::point(px(50.0), px(20.0)), cx);
+    drag(
+        "agents-panel-header",
+        runtime::point(px(50.0), px(20.0)),
+        cx,
+    );
     let [x, y, width, _] = frame(&view, cx);
     assert!(
         (x - 150.0).abs() < 0.5 && (y - 120.0).abs() < 0.5,
@@ -1061,7 +1074,7 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
         .debug_bounds(format!("agents-panel-row-{home}").leak())
         .expect("row")
         .center();
-    cx.simulate_mouse_down(row, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_down(row, runtime::MouseButton::Left, Modifiers::none());
     view.read_with(cx, |model, _| {
         let entries = model.agents_panel_entries();
         assert_eq!(
@@ -1070,7 +1083,7 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
             "the pressed row lights up, not the active agent"
         );
     });
-    cx.simulate_mouse_up(row, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(row, runtime::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(model.active_pane(), Some(home_pane));

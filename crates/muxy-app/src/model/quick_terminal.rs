@@ -1,7 +1,3 @@
-use gpui::{
-    AppContext, Bounds, Context, Task, WindowBounds, WindowHandle, WindowKind, WindowOptions, px,
-    size,
-};
 use muxy_app_core::{PaneId, ServerId};
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::{QuickTerminalShortcut, keys::KeyCombo as StoredKeyCombo};
@@ -13,6 +9,10 @@ use muxy_ui::drop_down_panel::{
     keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT},
     platform::{self, SystemMutation},
     transition_duration,
+};
+use muxy_ui::runtime::{
+    self, AppContext, Bounds, Context, Task, WindowBounds, WindowHandle, WindowKind, WindowOptions,
+    px, size,
 };
 use muxy_ui::task::{after, each};
 
@@ -490,7 +490,7 @@ impl AppModel {
         self.hide_quick_terminal(false, cx);
         let workspace = self.window;
         let owner = cx.entity();
-        gpui::App::defer(cx, move |cx| {
+        runtime::App::defer(cx, move |cx| {
             let _ = workspace.update(cx, |_, window, cx| {
                 owner.update(cx, |model, cx| {
                     model.show_settings(window, cx);
@@ -507,7 +507,7 @@ impl AppModel {
 
     pub(super) fn quick_terminal_menu(
         &self,
-        position: gpui::Point<gpui::Pixels>,
+        position: runtime::Point<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) {
         if let Some(panel) = self.quick.panel {

@@ -3,8 +3,8 @@ use super::git;
 use super::*;
 use crate::model::{PendingRemote, RemoteIntent};
 use crate::views::overlays::Overlay;
-use gpui::Focusable;
 use muxy_app_core::Direction;
+use muxy_ui::runtime::Focusable;
 
 fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext, PaneId) {
     let mut state = state_with_project();

@@ -7,6 +7,7 @@ use crate::views::workspace::{
 };
 use muxy_app_core::Layout;
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime;
 
 fn tabs(count: usize) -> (AppState, Vec<TabId>) {
     let mut state = state_with_project();
@@ -167,7 +168,7 @@ fn the_switch_project_shortcut_opens_and_closes_its_palette_page(cx: &mut TestAp
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     let key = ShortcutId::SwitchProject.definition().keys[0];
-    let page = |model: &AppModel, cx: &gpui::App| match &model.overlay {
+    let page = |model: &AppModel, cx: &runtime::App| match &model.overlay {
         Some(Overlay::Commands(Palette { picker, .. })) => {
             Some(picker.read(cx).is_page(ShortcutId::SwitchProject.name()))
         }
@@ -340,7 +341,7 @@ fn hovering_shows(cx: &mut VisualTestContext, selector: String, expected: &str) 
     let selector: &'static str = selector.leak();
     let expected: &'static str = format!("tooltip:{expected}").leak();
     let position = cx.debug_bounds(selector).expect(selector).center();
-    cx.simulate_mouse_move(gpui::point(px(1.0), px(1.0)), None, Modifiers::default());
+    cx.simulate_mouse_move(runtime::point(px(1.0), px(1.0)), None, Modifiers::default());
     cx.simulate_mouse_move(position, None, Modifiers::default());
     cx.executor().advance_clock(Duration::from_millis(700));
     cx.run_until_parked();

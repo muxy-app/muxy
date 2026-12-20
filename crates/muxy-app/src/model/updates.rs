@@ -4,7 +4,7 @@ mod tests;
 
 use std::time::Duration;
 
-use gpui::{Context, Task};
+use muxy_ui::runtime::{Context, Task};
 use muxy_ui::task::{every, then};
 
 use super::{AppModel, ConnectionState, Quitting};

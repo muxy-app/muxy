@@ -2,6 +2,7 @@ use super::*;
 use crate::views::terminal::find::Results;
 use crate::views::terminal::pane::TerminalPane;
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
+use muxy_ui::runtime;
 
 fn found(row: u64) -> SearchMatch {
     SearchMatch {
@@ -57,7 +58,7 @@ fn search_replies_ignore_old_queries_continue_empty_pages_and_restart_stale_curs
     assert_eq!(results.current, Some(0));
 }
 
-fn pane<'a>(model: &'a AppModel, cx: &'a gpui::App) -> &'a TerminalPane {
+fn pane<'a>(model: &'a AppModel, cx: &'a runtime::App) -> &'a TerminalPane {
     model
         .terminal(&model.active_pane().expect("pane"))
         .expect("terminal")

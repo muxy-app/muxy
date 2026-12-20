@@ -1,6 +1,6 @@
 use super::*;
-use gpui::{MouseButton, point};
 use muxy_protocol::{ChannelId, InputModes, MetadataEvent};
+use muxy_ui::runtime::{self, MouseButton, point};
 
 #[gpui::test]
 fn terminal_menu_focuses_the_clicked_split_and_routes_clipboard_actions(cx: &mut TestAppContext) {
@@ -92,7 +92,7 @@ fn terminal_menu_focuses_the_clicked_split_and_routes_clipboard_actions(cx: &mut
 fn verify_reporting_menu(
     view: &Entity<AppModel>,
     terminal: &Entity<TerminalPane>,
-    position: gpui::Point<gpui::Pixels>,
+    position: runtime::Point<runtime::Pixels>,
     cx: &mut VisualTestContext,
 ) {
     terminal.update(cx, |pane, cx| {

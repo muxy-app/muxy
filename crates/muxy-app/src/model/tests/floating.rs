@@ -1,6 +1,7 @@
 use super::*;
 use muxy_app_core::settings::{AgentsPanelDock, Appearance};
 use muxy_ui::panel::PanelId;
+use muxy_ui::runtime;
 
 fn sessions() -> PanelId {
     PanelId::new(super::super::agent_sessions::PANEL)
@@ -10,12 +11,16 @@ fn agents() -> PanelId {
     PanelId::new(super::super::agents_panel::PANEL)
 }
 
-fn drag(cx: &mut VisualTestContext, selector: &'static str, by: gpui::Point<gpui::Pixels>) {
+fn drag(cx: &mut VisualTestContext, selector: &'static str, by: runtime::Point<runtime::Pixels>) {
     redraw(cx);
     let start = cx.debug_bounds(selector).expect(selector).center();
-    cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_move(start + by, Some(gpui::MouseButton::Left), Modifiers::none());
-    cx.simulate_mouse_up(start + by, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_down(start, runtime::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        start + by,
+        Some(runtime::MouseButton::Left),
+        Modifiers::none(),
+    );
+    cx.simulate_mouse_up(start + by, runtime::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
 }
 
@@ -95,7 +100,7 @@ fn floating_panels_stack_and_the_clicked_one_comes_to_the_front(cx: &mut TestApp
     drag(
         cx,
         "floating-agent-sessions-resize-left",
-        gpui::point(px(-40.0), px(0.0)),
+        runtime::point(px(-40.0), px(0.0)),
     );
     view.read_with(cx, |model, _| {
         assert_eq!(model.floating_members(), [agents(), sessions()]);
@@ -116,11 +121,11 @@ fn a_detached_panel_moves_within_the_window_and_keeps_its_minimum(cx: &mut TestA
         model.begin_floating_drag(
             &sessions(),
             None,
-            gpui::point(px(10.0), px(10.0)),
+            runtime::point(px(10.0), px(10.0)),
             window,
             cx,
         );
-        model.move_floating_drag(gpui::point(px(5000.0), px(-500.0)), window, cx);
+        model.move_floating_drag(runtime::point(px(5000.0), px(-500.0)), window, cx);
         model.finish_floating_drag(cx);
         let [x, y, width, height] = saved(model).agent_sessions_frame.expect("frame");
         assert!(
@@ -131,11 +136,11 @@ fn a_detached_panel_moves_within_the_window_and_keeps_its_minimum(cx: &mut TestA
         model.begin_floating_drag(
             &sessions(),
             Some(muxy_ui::floating::Edges::BOTTOM_RIGHT),
-            gpui::point(px(10.0), px(10.0)),
+            runtime::point(px(10.0), px(10.0)),
             window,
             cx,
         );
-        model.move_floating_drag(gpui::point(px(-5000.0), px(-5000.0)), window, cx);
+        model.move_floating_drag(runtime::point(px(-5000.0), px(-5000.0)), window, cx);
         model.finish_floating_drag(cx);
         let [_, _, width, height] = saved(model).agent_sessions_frame.expect("frame");
         assert!(
@@ -156,7 +161,7 @@ fn hiding_a_floating_panel_drops_it_from_the_stack(cx: &mut TestAppContext) {
         model.begin_floating_drag(
             &sessions(),
             None,
-            gpui::point(px(10.0), px(10.0)),
+            runtime::point(px(10.0), px(10.0)),
             window,
             cx,
         );

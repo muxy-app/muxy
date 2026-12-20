@@ -1,9 +1,9 @@
-use gpui::{AppContext, Context, Focusable, Window};
 use muxy_app_core::extensions::{Action, Extension};
 use muxy_app_core::modal::{ModalItem, ModalOptions, ModalToken};
 use muxy_core::capability::Feature;
 use muxy_desktop_core::javascript::{Event, Script};
 use muxy_protocol::ProjectId;
+use muxy_ui::runtime::{self, AppContext, Context, Focusable, Window};
 use muxy_ui::task::{each, then};
 use serde_json::{Value, json};
 use std::io::Read;
@@ -21,7 +21,7 @@ pub(super) struct Picker {
     pub owner: String,
     id: String,
     opener: Reply,
-    view: gpui::WeakEntity<NativeModal>,
+    view: runtime::WeakEntity<NativeModal>,
     token: ModalToken,
     result: Option<Value>,
     waiter: Option<Reply>,
@@ -273,7 +273,7 @@ impl AppModel {
         }
     }
 
-    pub(super) fn extension_evaluate(&self, target: &Reply, source: &str, cx: &gpui::App) {
+    pub(super) fn extension_evaluate(&self, target: &Reply, source: &str, cx: &runtime::App) {
         match target {
             Reply::Page(view, request) => {
                 if let Some(view) = view.upgrade()

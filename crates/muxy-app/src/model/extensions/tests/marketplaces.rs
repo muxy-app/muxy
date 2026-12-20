@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 use muxy_app_core::extensions::Marketplace;
+use muxy_ui::runtime::{Entity, TestAppContext, VisualTestContext};
 
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::AppModel;

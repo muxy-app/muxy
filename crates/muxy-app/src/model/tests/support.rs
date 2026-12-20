@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 pub(super) fn test_model(boot: Boot, window: &mut Window, cx: &mut Context<AppModel>) -> AppModel {
     crate::l10n::install();
@@ -184,7 +185,7 @@ pub(crate) fn redraw(cx: &mut VisualTestContext) {
 }
 
 pub(crate) fn accessibility_id(id: String) -> String {
-    let element = gpui::ElementId::from(gpui::SharedString::from(id));
+    let element = runtime::ElementId::from(runtime::SharedString::from(id));
     format!("{element:?}")
 }
 

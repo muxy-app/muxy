@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
+use muxy_ui::runtime::{self, Entity, TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::model::tests::{click, launch, pump_until, stub_boot};
@@ -72,7 +72,7 @@ fn click_check(cx: &mut VisualTestContext) {
     let button = cx
         .debug_bounds("extension-check-updates")
         .expect("check for extension updates");
-    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    cx.simulate_click(button.center(), runtime::Modifiers::none());
 }
 
 #[gpui::test]
@@ -179,7 +179,7 @@ fn updates_are_checked_again_while_the_app_stays_open(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
-    cx.simulate_resize(gpui::size(gpui::px(1200.0), gpui::px(800.0)));
+    cx.simulate_resize(runtime::size(runtime::px(1200.0), runtime::px(800.0)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("sidebar-extensions-dot").is_none());
     model.update(cx, |model, cx| {
@@ -198,7 +198,7 @@ fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
         model.extensions.checks.resolve =
             Some(|_| Ok(BTreeMap::from([("reader".into(), "3.0.0".into())])));
     });
-    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    cx.simulate_click(button.center(), runtime::Modifiers::none());
     cx.run_until_parked();
     click(cx, "menu-item-1");
     assert!(cx.debug_bounds("settings-view").is_some());

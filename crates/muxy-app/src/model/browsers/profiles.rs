@@ -1,8 +1,8 @@
-use gpui::Context;
 use muxy_ui::browser::ProfileError;
 use muxy_ui::browser::polybrowser::{
     self, ExternalProfile, ImportOptions, Profile, ProfileId, ProfileManager,
 };
+use muxy_ui::runtime::Context;
 use muxy_ui::task::then;
 
 use crate::l10n::tr;

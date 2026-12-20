@@ -1,8 +1,8 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Duration;
 
-use gpui::{Context, Task, Window};
 use muxy_ui::motion::VisibilityMotion;
+use muxy_ui::runtime::{self, Context, Task, Window};
 use muxy_ui::task::after;
 
 use super::AppModel;
@@ -90,7 +90,7 @@ impl Tips {
         }
     }
 
-    pub(crate) fn current(&self) -> gpui::SharedString {
+    pub(crate) fn current(&self) -> runtime::SharedString {
         translate(TIPS[self.index])
     }
 }

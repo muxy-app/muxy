@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use gpui::{
+use muxy_app_core::settings::SidebarCollapsedStyle;
+use muxy_ui::runtime::{
     Bounds, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, TestAppContext,
     VisualTestContext, point, px,
 };
-use muxy_app_core::settings::SidebarCollapsedStyle;
 
 use super::*;
 use crate::model::sidebar_peek::{DWELL, GRACE, SLIDE};

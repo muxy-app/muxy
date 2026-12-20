@@ -2,8 +2,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{Bounds, Context, Pixels, Point, Task};
 use muxy_ui::motion::VisibilityMotion;
+use muxy_ui::runtime::{Bounds, Context, Pixels, Point, Task};
 use muxy_ui::task::after;
 
 use super::AppModel;

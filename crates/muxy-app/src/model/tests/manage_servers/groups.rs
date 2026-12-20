@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 pub(super) fn grouped(id: ServerId, name: &str, group: Option<&str>) -> ServerEntry {
     ServerEntry {
@@ -7,7 +8,10 @@ pub(super) fn grouped(id: ServerId, name: &str, group: Option<&str>) -> ServerEn
     }
 }
 
-pub(super) fn bounds(cx: &mut VisualTestContext, selector: String) -> gpui::Point<gpui::Pixels> {
+pub(super) fn bounds(
+    cx: &mut VisualTestContext,
+    selector: String,
+) -> runtime::Point<runtime::Pixels> {
     cx.run_until_parked();
     cx.debug_bounds(selector.leak()).expect("shown").center()
 }
@@ -21,8 +25,8 @@ pub(super) fn press_with(cx: &mut VisualTestContext, selector: String, modifiers
 pub(super) fn right_click(cx: &mut VisualTestContext, selector: String) {
     let at = bounds(cx, selector);
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::none());
-    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_down(at, runtime::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(at, runtime::MouseButton::Right, Modifiers::none());
     cx.run_until_parked();
 }
 

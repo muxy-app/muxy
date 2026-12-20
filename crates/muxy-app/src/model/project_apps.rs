@@ -2,9 +2,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{Context, Window};
 use muxy_app_core::ProjectStatus;
 use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::runtime::{self, Context, Window};
 #[cfg(not(test))]
 use muxy_ui::task::then;
 
@@ -18,7 +18,7 @@ pub(crate) type Open = Arc<dyn Fn(&Path, &str) -> io::Result<()> + Send + Sync>;
 #[derive(Clone)]
 pub(crate) struct Listed {
     pub(crate) app: ProjectApp,
-    pub(crate) icon: Option<Arc<gpui::RenderImage>>,
+    pub(crate) icon: Option<Arc<runtime::RenderImage>>,
 }
 
 impl AsRef<ProjectApp> for Listed {
@@ -47,12 +47,12 @@ impl Default for ProjectApps {
 const ICON_PIXELS: u32 = 64;
 
 #[cfg(not(test))]
-fn icon(app: &ProjectApp) -> Option<Arc<gpui::RenderImage>> {
+fn icon(app: &ProjectApp) -> Option<Arc<runtime::RenderImage>> {
     #[cfg(target_os = "macos")]
     {
         let bgra = muxy_ui::app_icon::bgra(&app.path, ICON_PIXELS)?;
         let pixels = image::RgbaImage::from_raw(ICON_PIXELS, ICON_PIXELS, bgra)?;
-        Some(Arc::new(gpui::RenderImage::new([image::Frame::new(
+        Some(Arc::new(runtime::RenderImage::new([image::Frame::new(
             pixels,
         )])))
     }
@@ -195,7 +195,7 @@ impl AppModel {
         }
         let anchor = self.project_apps.anchor.get();
         let position = anchor.map_or_else(
-            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
         );
         self.open_menu(items, position, window, cx);

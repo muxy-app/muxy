@@ -1,6 +1,6 @@
 use super::*;
-use gpui::{MouseButton, point};
 use muxy_app_core::{Direction, FloatScope, TabWindowId};
+use muxy_ui::runtime::{self, MouseButton, point};
 
 use crate::model::tab_windows::Surface;
 use crate::model::tab_windows::floating::panel;
@@ -130,7 +130,7 @@ fn showing_a_pane_in_a_hidden_float_reveals_it_over_its_project(cx: &mut TestApp
     });
 }
 
-fn bounds(cx: &mut VisualTestContext, selector: String) -> gpui::Bounds<gpui::Pixels> {
+fn bounds(cx: &mut VisualTestContext, selector: String) -> runtime::Bounds<runtime::Pixels> {
     cx.debug_bounds(selector.leak()).expect("drawn")
 }
 
@@ -292,7 +292,7 @@ fn closing_tabs_around_a_float_leaves_the_main_windows_tabs(cx: &mut TestAppCont
         }
     });
     for action in [
-        Box::new(crate::views::workspace::CloseOtherTabs) as Box<dyn gpui::Action>,
+        Box::new(crate::views::workspace::CloseOtherTabs) as Box<dyn runtime::Action>,
         Box::new(crate::views::workspace::CloseTabsToTheLeft),
         Box::new(crate::views::workspace::CloseTabsToTheRight),
     ] {
@@ -694,12 +694,12 @@ fn minimized_floats_scroll_in_a_small_window_and_restore_inside_it(cx: &mut Test
     });
     let before = bounds(cx, format!("minimized-float-{last}"));
     assert!(before.right() > row.right());
-    cx.simulate_event(gpui::ScrollEvent {
-        source: gpui::ScrollSource::Pointer,
+    cx.simulate_event(runtime::ScrollEvent {
+        source: runtime::ScrollSource::Pointer,
         position: row.center(),
-        delta: gpui::ScrollDelta::Pixels(point(px(-1000.0), px(0.0))),
+        delta: runtime::ScrollDelta::Pixels(point(px(-1000.0), px(0.0))),
         modifiers: Modifiers::none(),
-        touch_phase: gpui::TouchPhase::Moved,
+        touch_phase: runtime::TouchPhase::Moved,
     });
     redraw(cx);
     let after = bounds(cx, format!("minimized-float-{last}"));

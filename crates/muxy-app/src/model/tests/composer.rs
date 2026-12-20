@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 fn composer_text(view: &Entity<AppModel>, cx: &VisualTestContext) -> String {
     view.read_with(cx, |model, cx| {
@@ -237,10 +238,13 @@ fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
     cx: &mut TestAppContext,
 ) {
     use crate::views::overlays::Overlay;
-    use gpui::Focusable;
+    use muxy_ui::runtime::Focusable;
 
     let (view, cx, _requests) = attached_composer(cx);
-    let button = gpui::Bounds::new(gpui::point(px(120.0), px(300.0)), size(px(20.0), px(20.0)));
+    let button = runtime::Bounds::new(
+        runtime::point(px(120.0), px(300.0)),
+        size(px(20.0), px(20.0)),
+    );
     let composer = view.update(cx, |model, cx| {
         let composer = model.composer.view.clone().expect("composer");
         composer.update(cx, |composer, _| composer.sending = true);
@@ -277,7 +281,10 @@ fn a_floating_composer_closed_by_its_menu_row_leaves_the_keyboard_to_the_termina
     use crate::views::composer::menu::Command;
 
     let (view, cx, _requests) = attached_composer(cx);
-    let button = gpui::Bounds::new(gpui::point(px(120.0), px(300.0)), size(px(20.0), px(20.0)));
+    let button = runtime::Bounds::new(
+        runtime::point(px(120.0), px(300.0)),
+        size(px(20.0), px(20.0)),
+    );
     view.update(cx, |model, cx| {
         let composer = model.composer.view.clone().expect("composer");
         composer.update(cx, |composer, cx| {

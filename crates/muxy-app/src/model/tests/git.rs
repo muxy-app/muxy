@@ -1,6 +1,7 @@
 use super::projects::two_projects;
 use super::*;
 use muxy_protocol::{GitAction, GitReply, GitRequest, ServerPath};
+use muxy_ui::runtime;
 
 pub(super) fn registered_current_project() -> (AppState, ProjectId) {
     let (mut state, _, project, _, _) = two_projects();
@@ -88,16 +89,16 @@ fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestApp
 fn click_form(cx: &mut VisualTestContext, selector: &'static str) {
     redraw(cx);
     let bounds = cx.debug_bounds(selector).expect("control");
-    let position = gpui::point(bounds.center().x, bounds.bottom() - px(10.0));
-    cx.simulate_event(gpui::MouseDownEvent {
+    let position = runtime::point(bounds.center().x, bounds.bottom() - px(10.0));
+    cx.simulate_event(runtime::MouseDownEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
-    cx.simulate_event(gpui::MouseUpEvent {
+    cx.simulate_event(runtime::MouseUpEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });

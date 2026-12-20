@@ -1,6 +1,7 @@
 use super::*;
 use muxy_core::capability::{Capability, Feature};
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime;
 
 const TERMINAL: [ShortcutId; 10] = [
     ShortcutId::Find,
@@ -101,11 +102,14 @@ fn palette_queries_still_run_the_commands_they_found_first(cx: &mut TestAppConte
     });
 }
 
-fn menu_actions(items: &[gpui::MenuItem], actions: &mut Vec<(String, Box<dyn gpui::Action>)>) {
+fn menu_actions(
+    items: &[runtime::MenuItem],
+    actions: &mut Vec<(String, Box<dyn runtime::Action>)>,
+) {
     for item in items {
         match item {
-            gpui::MenuItem::Submenu(menu) => menu_actions(&menu.items, actions),
-            gpui::MenuItem::Action {
+            runtime::MenuItem::Submenu(menu) => menu_actions(&menu.items, actions),
+            runtime::MenuItem::Action {
                 name,
                 action,
                 os_action: None,
@@ -163,7 +167,7 @@ fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext
                     let shortcut = command.shortcut(model, cx).expect("shortcut");
                     let mut style = window.text_style();
                     style.font_family = ".SystemUIFont".into();
-                    style.font_weight = gpui::FontWeight::NORMAL;
+                    style.font_weight = runtime::FontWeight::NORMAL;
                     let measure = |text: &str, font_size| {
                         window
                             .text_system()
@@ -182,7 +186,7 @@ fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext
                     );
                     model.open_menu(
                         vec![Item::action(label, command)],
-                        gpui::point(px(40.0), px(40.0)),
+                        runtime::point(px(40.0), px(40.0)),
                         window,
                         cx,
                     );
@@ -215,7 +219,7 @@ fn about_menu_is_first_and_only_shown_on_macos() {
     assert_eq!(about, cfg!(target_os = "macos").then_some(0));
     if let Some(index) = about {
         assert_eq!(actions[index].0, format!("About {}", crate::app_name()));
-        assert!(matches!(items[1], gpui::MenuItem::Separator));
+        assert!(matches!(items[1], runtime::MenuItem::Separator));
     }
 }
 

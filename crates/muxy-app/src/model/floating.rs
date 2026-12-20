@@ -1,6 +1,6 @@
-use gpui::{Context, Pixels, Point, Size, Window};
 use muxy_ui::floating::{Edges, FloatingDrag, FloatingFrame, FloatingStack, SizeLimits};
 use muxy_ui::panel::PanelId;
+use muxy_ui::runtime::{self, Context, Pixels, Point, Size, Window};
 
 use super::AppModel;
 
@@ -214,7 +214,7 @@ impl AppModel {
         }
         if let Some(input) = &self.agent_sessions.input {
             self.focus_owner
-                .place(&gpui::Focusable::focus_handle(input, cx), window, cx);
+                .place(&runtime::Focusable::focus_handle(input, cx), window, cx);
         }
         cx.notify();
     }

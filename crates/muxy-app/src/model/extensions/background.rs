@@ -1,5 +1,5 @@
-use gpui::Context;
 use muxy_core::capability::Feature;
+use muxy_ui::runtime::Context;
 use muxy_ui::task::then;
 
 use super::AppModel;

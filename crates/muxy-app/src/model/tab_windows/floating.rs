@@ -1,7 +1,7 @@
-use gpui::{Context, Size, Window};
 use muxy_app_core::{FloatScope, PaneId, Project, TabId, TabWindow, TabWindowId};
 use muxy_ui::floating::{FloatingFrame, SizeLimits};
 use muxy_ui::panel::PanelId;
+use muxy_ui::runtime::{self, Context, Size, Window};
 
 use super::{AppModel, Surface};
 
@@ -93,7 +93,7 @@ impl AppModel {
             )
     }
 
-    pub(crate) fn focused_float(&self, window: &Window, cx: &gpui::App) -> Option<TabWindowId> {
+    pub(crate) fn focused_float(&self, window: &Window, cx: &runtime::App) -> Option<TabWindowId> {
         self.shown_floats().into_iter().find(|id| {
             self.state.tab_window(*id).is_some_and(|(_, tab, _)| {
                 tab.panes.iter().any(|pane| {
@@ -295,7 +295,7 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn sync_float_focus(&mut self, window: &Window, cx: &gpui::App) {
+    pub(crate) fn sync_float_focus(&mut self, window: &Window, cx: &runtime::App) {
         if !window.is_window_active() || self.overlay.is_some() || self.dialogs.is_open() {
             return;
         }

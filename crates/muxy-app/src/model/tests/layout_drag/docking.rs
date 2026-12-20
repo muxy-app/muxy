@@ -1,9 +1,10 @@
 use super::*;
+use muxy_ui::runtime;
 
 fn drag_to(
     view: &Entity<AppModel>,
     source: PaneId,
-    target: Point<gpui::Pixels>,
+    target: Point<runtime::Pixels>,
     cx: &mut VisualTestContext,
 ) {
     let from = pane_bounds(view, source, cx).center();

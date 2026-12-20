@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use gpui::Context;
 use muxy_app_core::{PaneId, ServerId, TabId};
 use muxy_client::ClientError;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ActivitySnapshot, AgentActivity, SessionId};
+use muxy_ui::runtime::{self, Context};
 use muxy_ui::task::each;
 
 use super::{AppModel, Work};
@@ -56,7 +56,7 @@ fn notification_id(server: ServerId, id: u64) -> String {
     }
 }
 
-fn activity_description(kind: muxy_protocol::ActivityKind) -> gpui::SharedString {
+fn activity_description(kind: muxy_protocol::ActivityKind) -> runtime::SharedString {
     use muxy_protocol::ActivityKind;
     match kind {
         ActivityKind::Attention => tr!("Needs your attention"),

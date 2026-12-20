@@ -1,6 +1,6 @@
 use super::*;
-use gpui::{MouseButton, Point, point, px};
 use muxy_app_core::{Direction, TabPlace};
+use muxy_ui::runtime::{self, MouseButton, Point, point, px};
 
 use crate::model::tab_windows::Surface;
 
@@ -151,8 +151,8 @@ fn pane_menu_moves_a_pane_into_a_new_tab(cx: &mut TestAppContext) {
     });
 }
 
-fn press(cx: &mut VisualTestContext, position: Point<gpui::Pixels>, command: bool) {
-    cx.simulate_event(gpui::MouseDownEvent {
+fn press(cx: &mut VisualTestContext, position: Point<runtime::Pixels>, command: bool) {
+    cx.simulate_event(runtime::MouseDownEvent {
         position,
         button: MouseButton::Left,
         click_count: 1,
@@ -165,8 +165,8 @@ fn press(cx: &mut VisualTestContext, position: Point<gpui::Pixels>, command: boo
     cx.run_until_parked();
 }
 
-fn pointer(cx: &mut VisualTestContext, position: Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::MouseMoveEvent {
+fn pointer(cx: &mut VisualTestContext, position: Point<runtime::Pixels>) {
+    cx.simulate_event(runtime::MouseMoveEvent {
         position,
         pressed_button: Some(MouseButton::Left),
         ..Default::default()
@@ -174,8 +174,8 @@ fn pointer(cx: &mut VisualTestContext, position: Point<gpui::Pixels>) {
     cx.run_until_parked();
 }
 
-fn release(cx: &mut VisualTestContext, position: Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::MouseUpEvent {
+fn release(cx: &mut VisualTestContext, position: Point<runtime::Pixels>) {
+    cx.simulate_event(runtime::MouseUpEvent {
         position,
         button: MouseButton::Left,
         click_count: 1,

@@ -1,8 +1,8 @@
-use gpui::{Context, Task};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::{PairedServer, PairingTokens, ServerEntry};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{DeviceKind, ErrorCode, Paired, PairingInvite};
+use muxy_ui::runtime::{Context, Task};
 use muxy_ui::task::then;
 
 use super::{AppModel, Quitting};

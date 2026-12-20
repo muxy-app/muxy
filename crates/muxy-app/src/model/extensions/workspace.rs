@@ -1,10 +1,10 @@
 use std::path::{Component, Path, PathBuf};
 
-use gpui::Context;
 use muxy_app_core::{
     Direction, PaneContent, PaneId, Project, ProjectId, TabId, Workspace, WorkspaceId,
     webview::WebviewDescriptor,
 };
+use muxy_ui::runtime::Context;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call};

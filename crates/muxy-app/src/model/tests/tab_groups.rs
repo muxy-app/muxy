@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{Bounds, MouseButton, Point, point};
+use muxy_ui::runtime::{self, Bounds, MouseButton, Point, point};
 
 fn state() -> (AppState, [TabId; 3]) {
     let mut state = state_with_project();
@@ -26,8 +26,8 @@ fn open(state: AppState, cx: &mut TestAppContext) -> (Entity<AppModel>, &mut Vis
     (view, cx)
 }
 
-fn drag(cx: &mut VisualTestContext, from: Point<gpui::Pixels>, to: Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::MouseDownEvent {
+fn drag(cx: &mut VisualTestContext, from: Point<runtime::Pixels>, to: Point<runtime::Pixels>) {
+    cx.simulate_event(runtime::MouseDownEvent {
         position: from,
         button: MouseButton::Left,
         click_count: 1,
@@ -35,7 +35,7 @@ fn drag(cx: &mut VisualTestContext, from: Point<gpui::Pixels>, to: Point<gpui::P
     });
     cx.run_until_parked();
     for position in [from + point(px(0.0), px(6.0)), to] {
-        cx.simulate_event(gpui::MouseMoveEvent {
+        cx.simulate_event(runtime::MouseMoveEvent {
             position,
             pressed_button: Some(MouseButton::Left),
             ..Default::default()
@@ -44,8 +44,8 @@ fn drag(cx: &mut VisualTestContext, from: Point<gpui::Pixels>, to: Point<gpui::P
     }
 }
 
-fn release(cx: &mut VisualTestContext, position: Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::MouseUpEvent {
+fn release(cx: &mut VisualTestContext, position: Point<runtime::Pixels>) {
+    cx.simulate_event(runtime::MouseUpEvent {
         position,
         button: MouseButton::Left,
         click_count: 1,
@@ -58,13 +58,13 @@ fn content(
     view: &Entity<AppModel>,
     tab: TabId,
     cx: &mut VisualTestContext,
-) -> Bounds<gpui::Pixels> {
+) -> Bounds<runtime::Pixels> {
     view.read_with(cx, |model, _| {
         model.layout_drag.geometry.get(tab).expect("tab geometry").0
     })
 }
 
-fn cell(cx: &mut VisualTestContext, selector: &str) -> Point<gpui::Pixels> {
+fn cell(cx: &mut VisualTestContext, selector: &str) -> Point<runtime::Pixels> {
     cx.debug_bounds(selector.to_owned().leak())
         .unwrap_or_else(|| panic!("{selector}"))
         .center()

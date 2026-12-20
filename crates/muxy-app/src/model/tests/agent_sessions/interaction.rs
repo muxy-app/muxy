@@ -1,5 +1,5 @@
 use super::*;
-use gpui::Focusable;
+use muxy_ui::runtime::Focusable;
 use std::time::{Duration, SystemTime};
 
 fn populate(model: &mut AppModel, directory: &std::path::Path, cx: &mut Context<AppModel>) {

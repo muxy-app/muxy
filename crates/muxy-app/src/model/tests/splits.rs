@@ -2,6 +2,7 @@ use super::*;
 use crate::views::workspace::{SplitLeft, SplitUp};
 use muxy_app_core::Direction;
 use muxy_protocol::ChannelId;
+use muxy_ui::runtime;
 
 fn split_state() -> (AppState, TabId, [PaneId; 3]) {
     let mut state = state_with_project();
@@ -126,7 +127,7 @@ fn equalize_splits_evens_resized_panes_from_the_shortcut_and_the_terminal_menu(
 
     view.update(cx, |model, cx| {
         resize(model, cx);
-        model.terminal_menu(panes[0], gpui::point(px(100.0), px(100.0)), cx);
+        model.terminal_menu(panes[0], runtime::point(px(100.0), px(100.0)), cx);
     });
     cx.run_until_parked();
     click(cx, "menu-label-Equalize Splits");
@@ -190,7 +191,7 @@ fn a_hidden_tab_comes_back_scrolled_where_it_was_left(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        let top_row = |model: &AppModel, pane: PaneId, cx: &gpui::App| {
+        let top_row = |model: &AppModel, pane: PaneId, cx: &runtime::App| {
             let pane = model.terminal(&pane).expect("terminal").view.read(cx);
             let grid = pane.displayed_grid().expect("grid");
             grid.content_row(pane.visible_start(grid))

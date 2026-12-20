@@ -1,7 +1,7 @@
-use gpui::{Context, Window};
 use muxy_app_core::PaneContent;
 use muxy_app_core::extensions::{api, event_permission};
 use muxy_protocol::{ErrorCode, ExecRequest, FilesRequest, GitRequest, ServerPath};
+use muxy_ui::runtime::{self, Context, Window};
 use muxy_ui::task::then;
 use serde_json::{Value, json};
 
@@ -338,7 +338,7 @@ impl AppModel {
         &mut self,
         argv: Vec<String>,
         cx: &mut Context<Self>,
-    ) -> Result<gpui::Task<Result<muxy_protocol::ExecResult, String>>, String> {
+    ) -> Result<runtime::Task<Result<muxy_protocol::ExecResult, String>>, String> {
         let client = self
             .extensions
             .clients

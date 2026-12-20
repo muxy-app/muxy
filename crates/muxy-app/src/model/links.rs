@@ -1,10 +1,10 @@
 use std::io;
 
-use gpui::Context;
 use muxy_app_core::{
     Direction, PaneId, Project, ProjectStatus, Tab,
     opener::{FileHandler, FileResolution, OpenContext, OpenRequest, Target, resolve_file},
 };
+use muxy_ui::runtime::{self, Context};
 use muxy_ui::task::then;
 
 use super::AppModel;
@@ -300,7 +300,7 @@ impl AppModel {
     pub(super) fn terminal_menu(
         &self,
         id: PaneId,
-        position: gpui::Point<gpui::Pixels>,
+        position: runtime::Point<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) {
         let Some(pane) = self.terminal(&id) else {
@@ -376,7 +376,7 @@ impl AppModel {
 
 #[cfg(test)]
 #[gpui::test]
-fn closed_opener_channel_reports_failure(cx: &mut gpui::TestAppContext) {
+fn closed_opener_channel_reports_failure(cx: &mut runtime::TestAppContext) {
     use super::tests::{launch, state_with_home, stub_boot};
 
     let (boot, _requests) = stub_boot(state_with_home());

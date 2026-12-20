@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use gpui::{TestAppContext, VisualTestContext, px};
 use muxy_app_core::settings::SidebarCollapsedStyle;
+use muxy_ui::runtime::{self, TestAppContext, VisualTestContext, px};
 
 use super::*;
 use crate::model::banners::TOAST_TRANSITION;
@@ -203,7 +203,7 @@ fn toggling_the_top_bar_buttons_saves_the_choice(cx: &mut TestAppContext) {
     }
 }
 
-fn navigation_width(cx: &mut VisualTestContext) -> gpui::Pixels {
+fn navigation_width(cx: &mut VisualTestContext) -> runtime::Pixels {
     cx.debug_bounds("titlebar-navigation")
         .expect("titlebar navigation")
         .size

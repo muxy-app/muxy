@@ -6,8 +6,8 @@ mod rail;
 
 use super::*;
 use crate::model::tests::{first_project, launch, project_id, state_with_project, stub_boot};
-use gpui::TestAppContext;
 use muxy_app_core::{AppState, TabId};
+use muxy_ui::runtime::TestAppContext;
 
 #[gpui::test]
 fn exec_consent_preflight_validates_sync_and_async_commands(cx: &mut TestAppContext) {
@@ -150,7 +150,7 @@ fn a_finished_script_cancels_its_commands_without_a_frame(cx: &mut TestAppContex
 
 #[gpui::test]
 fn rendering_sends_no_extension_events(cx: &mut TestAppContext) {
-    use gpui::Render;
+    use muxy_ui::runtime::Render;
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {

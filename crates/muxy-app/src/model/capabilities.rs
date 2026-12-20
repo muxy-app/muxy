@@ -1,7 +1,7 @@
-use gpui::Context;
 use muxy_core::capability::{Capabilities, Capability, Feature};
 use muxy_ui::drop_down_panel::platform::PanelFailure;
 use muxy_ui::notifications::Failure as NotificationFailure;
+use muxy_ui::runtime::Context;
 use muxy_ui::webview::Failure as WebviewFailure;
 use muxy_ui::{ServiceError, Support};
 

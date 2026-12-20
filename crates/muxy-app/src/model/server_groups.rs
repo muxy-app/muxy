@@ -1,7 +1,7 @@
 use crate::navigation::Location;
-use gpui::Context;
 use muxy_app_core::settings::HostFilter;
 use muxy_app_core::{ProjectId, ProjectStatus, ServerId};
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, ServerStatus};
 

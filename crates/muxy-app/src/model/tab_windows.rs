@@ -1,15 +1,15 @@
 use std::collections::{HashMap, HashSet};
 
-use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Point, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowHandle, WindowOptions, point, px, size,
-};
 use muxy_app_core::{
     AppError, AppState, PaneDrop, PaneId, ProjectId, ServerId, SessionMove, TabId, TabPlace,
     TabWindowId, WindowBounds,
 };
 use muxy_protocol::Feature;
 use muxy_protocol::SessionId;
+use muxy_ui::runtime::{
+    self, App, AppContext, Bounds, Context, Pixels, Point, TitlebarOptions, Window,
+    WindowBackgroundAppearance, WindowHandle, WindowOptions, point, px, size,
+};
 
 use super::{AppModel, Quitting};
 use crate::boot::Work;
@@ -47,7 +47,7 @@ pub(crate) struct TabWindows {
     focus: HashSet<TabWindowId>,
     grabs: HashMap<TabWindowId, Point<Pixels>>,
     pub(crate) overlay: Surface,
-    pages: HashMap<PaneId, gpui::WindowId>,
+    pages: HashMap<PaneId, runtime::WindowId>,
     titles: HashMap<TabWindowId, String>,
     moving: HashMap<(ServerId, SessionId), ProjectId>,
     retried: HashSet<(ServerId, SessionId)>,
@@ -85,15 +85,15 @@ impl TabWindows {
         }
     }
 
-    pub(crate) fn page_home(&self, pane: PaneId) -> Option<gpui::WindowId> {
+    pub(crate) fn page_home(&self, pane: PaneId) -> Option<runtime::WindowId> {
         self.pages.get(&pane).copied()
     }
 
     pub(crate) fn set_page_home(
         &mut self,
         pane: PaneId,
-        window: gpui::WindowId,
-        main: gpui::WindowId,
+        window: runtime::WindowId,
+        main: runtime::WindowId,
     ) {
         if window == main {
             self.pages.remove(&pane);
@@ -242,14 +242,14 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn window_for_tab(&self, tab: TabId) -> gpui::AnyWindowHandle {
+    pub(crate) fn window_for_tab(&self, tab: TabId) -> runtime::AnyWindowHandle {
         self.tab(tab)
             .and_then(|tab| tab.window.as_ref())
             .and_then(|window| self.tab_windows.handle(window.id))
             .map_or(self.window, Into::into)
     }
 
-    pub(crate) fn window_for_pane(&self, pane: PaneId) -> gpui::AnyWindowHandle {
+    pub(crate) fn window_for_pane(&self, pane: PaneId) -> runtime::AnyWindowHandle {
         self.state
             .pane_window(pane)
             .and_then(|id| self.tab_windows.handle(id))
@@ -322,11 +322,11 @@ impl AppModel {
             .and_then(gpui_bounds)
             .unwrap_or_else(|| default_bounds(self.main_bounds(cx)));
         let options = WindowOptions {
-            window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+            window_bounds: Some(runtime::WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
             window_background: WindowBackgroundAppearance::Transparent,
             #[cfg(target_os = "linux")]
-            window_decorations: Some(gpui::WindowDecorations::Client),
+            window_decorations: Some(runtime::WindowDecorations::Client),
             is_movable: !cfg!(target_os = "macos"),
             titlebar: Some(TitlebarOptions {
                 title: Some(title.into()),
@@ -907,7 +907,7 @@ fn default_bounds(main: Option<Bounds<Pixels>>) -> Bounds<Pixels> {
     Bounds::new(origin, size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1)))
 }
 
-pub(crate) fn dropped_bounds(size: gpui::Size<Pixels>) -> WindowBounds {
+pub(crate) fn dropped_bounds(size: runtime::Size<Pixels>) -> WindowBounds {
     WindowBounds {
         x: 120.0,
         y: 120.0,
@@ -916,7 +916,7 @@ pub(crate) fn dropped_bounds(size: gpui::Size<Pixels>) -> WindowBounds {
     }
 }
 
-fn open_tab_window(model: gpui::WeakEntity<AppModel>, id: TabWindowId, cx: &mut App) {
+fn open_tab_window(model: runtime::WeakEntity<AppModel>, id: TabWindowId, cx: &mut App) {
     let Ok(Some((options, grab))) = model.update(cx, |model, cx| {
         let options = model.tab_window_options(id, cx);
         if options.is_none() {

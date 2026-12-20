@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::tests::{launch, stub_boot};
-use gpui::TestAppContext;
 use muxy_app_core::AppState;
+use muxy_ui::runtime::TestAppContext;
 
 #[gpui::test]
 fn newer_release_replaces_downloaded_update_and_preserves_schedule(cx: &mut TestAppContext) {

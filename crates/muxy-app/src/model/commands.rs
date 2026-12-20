@@ -1,6 +1,6 @@
-use gpui::Context;
 use muxy_app_core::settings::KeyChord;
 use muxy_ui::command_palette::{Command, Registry};
+use muxy_ui::runtime::Context;
 
 use super::tabs::OpenTerminal;
 use super::{AppModel, ProjectStatus, Quitting};

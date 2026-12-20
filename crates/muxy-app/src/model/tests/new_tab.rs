@@ -1,6 +1,7 @@
 use super::*;
 use crate::views::project_picker::Purpose;
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime;
 use std::sync::{Arc, Mutex};
 
 fn open_add_project(cx: &mut VisualTestContext) {
@@ -413,7 +414,7 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
     }
 }
 
-fn compact_footer_bounds(cx: &mut VisualTestContext) -> [gpui::Bounds<gpui::Pixels>; 2] {
+fn compact_footer_bounds(cx: &mut VisualTestContext) -> [runtime::Bounds<runtime::Pixels>; 2] {
     assert!(cx.debug_bounds("picker-footer-finder").is_none());
     assert!(cx.debug_bounds("picker-footer-location").is_none());
     let actions = ["picker-footer-confirm", "picker-footer-secondary-confirm"]

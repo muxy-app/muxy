@@ -1,13 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    StatefulInteractiveElement, Styled, Window, canvas, div,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::extensions::{Action, Extension, Icon, Side};
 use muxy_ui::components::{ButtonInteraction, SymbolGlyph, TemplateGlyph, h_flex};
+use muxy_ui::runtime::{
+    self, AnyElement, Color, Context, FluentBuilder, IntoElement, Pixels, Window,
+};
 use muxy_ui::task::then;
 
 use super::AppModel;
@@ -36,8 +35,8 @@ pub(crate) struct Item {
     pub root: PathBuf,
 }
 
-fn item_tooltip(item: &Item, cx: &gpui::App) -> gpui::SharedString {
-    let name = gpui::SharedString::from(item.tooltip.clone());
+fn item_tooltip(item: &Item, cx: &runtime::App) -> runtime::SharedString {
+    let name = runtime::SharedString::from(item.tooltip.clone());
     match super::RunCommand::key(&item.owner, &item.command, cx) {
         Some(key) => muxy_ui::shortcuts::with_key(&name, &key),
         None => name,
@@ -183,7 +182,7 @@ impl AppModel {
         root: &Path,
         icon: &Icon,
         size: Pixels,
-        color: Hsla,
+        color: Color,
     ) -> AnyElement {
         match icon {
             Icon::Symbol(symbol) => SymbolGlyph::new(symbol.clone(), size, color)
@@ -351,7 +350,7 @@ impl AppModel {
             self.theme.fg_muted,
         );
         let rail = item.placement == Placement::Rail;
-        let element_id = gpui::SharedString::from(format!("extension-item-{}", item.key));
+        let element_id = runtime::SharedString::from(format!("extension-item-{}", item.key));
         let tooltip = item_tooltip(&item, cx);
         titlebar::action_button(element_id, tooltip, self)
             .aria_label(item.tooltip.clone())
@@ -397,7 +396,7 @@ impl AppModel {
             );
             let text = item.text.clone();
             let element_id =
-                gpui::SharedString::from(format!("extension-status-{}-{}", item.owner, item.id));
+                runtime::SharedString::from(format!("extension-status-{}-{}", item.owner, item.id));
             elements.push(
                 h_flex()
                     .debug_selector(|| "extension-status-item".into())
@@ -411,7 +410,7 @@ impl AppModel {
                     .cursor_pointer()
                     .hover(|style| style.text_color(self.theme.fg))
                     .tooltip(muxy_ui::components::tooltip(tooltip, &self.theme))
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .button_interaction(cx.listener(move |model, _, window, cx| {
                         model.click_extension_item(&item, window, cx);
                     }))
@@ -427,7 +426,7 @@ impl AppModel {
                     .children(text.map(|text| {
                         div()
                             .text_size(metrics.font_footnote())
-                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .font_weight(runtime::FontWeight::MEDIUM)
                             .child(text)
                     }))
                     .into_any_element(),

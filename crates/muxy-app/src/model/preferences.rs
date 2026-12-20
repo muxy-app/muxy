@@ -1,6 +1,6 @@
-use gpui::{AppContext, Context, Entity, Subscription, Window};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::TerminalEdit;
+use muxy_ui::runtime::{self, AppContext, Context, Entity, Subscription, Window};
 
 use super::{AppModel, Overlay, Quitting};
 use crate::boot::Work;
@@ -1117,7 +1117,7 @@ impl AppModel {
         let offset = self.sidebar_width();
         let width = (f32::from(window.viewport_size().width) - offset).max(0.0);
         let background = self.palette.background;
-        let background = gpui::rgb(background).into();
+        let background = muxy_ui::color::rgb(background);
         if let Some(effect) = &mut self.terminal_background.native {
             effect.update(offset, width, background);
         } else {
@@ -1150,7 +1150,7 @@ impl AppModel {
 
     pub(crate) fn confirm_terminal_reset(
         &mut self,
-        window: gpui::AnyWindowHandle,
+        window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) {
         if self.quitting != Quitting::Idle {
@@ -1435,7 +1435,7 @@ impl AppModel {
         &mut self,
         server: ServerId,
         restart: bool,
-        window: gpui::AnyWindowHandle,
+        window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) {
         if !self.control_enabled(server) {

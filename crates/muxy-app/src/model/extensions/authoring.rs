@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use gpui::{Context, Task};
 use muxy_app_core::ServerId;
 use muxy_app_core::extensions::Extension;
 use muxy_core::capability::Feature;
 use muxy_ui::picker::PickerStatus;
+use muxy_ui::runtime::{self, Context, Task};
 use muxy_ui::task::then;
 use serde_json::{Map, Value, json};
 
@@ -770,8 +770,8 @@ fn not_loaded(name: &str) -> String {
 }
 
 async fn close_views(
-    checks: Vec<gpui::Entity<crate::views::webview::Webview>>,
-    cx: &mut gpui::AsyncApp,
+    checks: Vec<runtime::Entity<crate::views::webview::Webview>>,
+    cx: &mut runtime::AsyncApp,
 ) -> Result<(), String> {
     for view in checks {
         let check = view.update(cx, crate::views::webview::Webview::before_close);

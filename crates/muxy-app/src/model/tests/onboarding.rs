@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use gpui::point;
+use muxy_ui::runtime::{self, point};
 
 use muxy_protocol::{
     DeviceId, DeviceKind, ListenerStatus, PairedDevice, PairingInvite, PairingOffer,
@@ -131,16 +131,16 @@ fn the_tour_comes_back_after_what_opened_over_it_closes(cx: &mut TestAppContext)
     assert_eq!(step(&view, cx), Some(Step::Remote));
 }
 
-fn press(cx: &mut VisualTestContext, position: gpui::Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::MouseDownEvent {
+fn press(cx: &mut VisualTestContext, position: runtime::Point<runtime::Pixels>) {
+    cx.simulate_event(runtime::MouseDownEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
-    cx.simulate_event(gpui::MouseUpEvent {
+    cx.simulate_event(runtime::MouseUpEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
@@ -178,9 +178,9 @@ fn every_empty_surface_moves_the_window(cx: &mut TestAppContext) {
 fn the_skip_button_does_not_move_the_window(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let skip = cx.debug_bounds("onboarding-skip").expect("skip");
-    cx.simulate_event(gpui::MouseDownEvent {
+    cx.simulate_event(runtime::MouseDownEvent {
         position: skip.center(),
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });

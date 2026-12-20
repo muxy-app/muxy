@@ -1,8 +1,8 @@
-use gpui::{ClipboardItem, Context, Window};
 use muxy_app_core::extensions::SettingKind;
 use muxy_app_core::project_layouts::{Config, DIRECTORY, discover};
 use muxy_app_core::settings::InterfaceSize;
 use muxy_protocol::ServerPath;
+use muxy_ui::runtime::{ClipboardItem, Context, Window};
 use muxy_ui::task::then;
 use serde_json::{Map, Value, json};
 
@@ -481,7 +481,7 @@ impl AppModel {
 
 #[cfg(all(test, target_os = "macos"))]
 #[gpui::test]
-fn explicit_quick_terminal_actions_while_opening(cx: &mut gpui::TestAppContext) {
+fn explicit_quick_terminal_actions_while_opening(cx: &mut muxy_ui::runtime::TestAppContext) {
     use crate::model::tests::{launch, state_with_home, stub_boot};
 
     let (boot, _requests) = stub_boot(state_with_home());

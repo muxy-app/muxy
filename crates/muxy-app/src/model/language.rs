@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use gpui::Context;
 use muxy_app_core::localization;
+use muxy_ui::runtime::Context;
 use muxy_ui::task::then;
 
 use super::AppModel;

@@ -1,4 +1,4 @@
-use gpui::{FocusHandle, WeakFocusHandle, Window};
+use muxy_ui::runtime::{self, FocusHandle, WeakFocusHandle, Window};
 
 #[derive(Default)]
 pub(crate) struct FocusOwner {
@@ -27,7 +27,12 @@ impl FocusOwner {
         self.next = Some(Target::Element(focus.downgrade()));
     }
 
-    pub(crate) fn place(&mut self, focus: &FocusHandle, window: &mut Window, cx: &mut gpui::App) {
+    pub(crate) fn place(
+        &mut self,
+        focus: &FocusHandle,
+        window: &mut Window,
+        cx: &mut runtime::App,
+    ) {
         self.next = None;
         focus.focus(window, cx);
     }

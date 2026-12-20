@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use gpui::{Context, Entity};
 use muxy_app_core::project_layouts::{Config, Descriptor};
 use muxy_app_core::{PaneId, ProjectId, ProjectStatus, ServerId, TabId};
 use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
     Picker, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow, PickerStatus,
 };
+use muxy_ui::runtime::{self, Context, Entity};
 
 use super::{AppModel, ConnectionState, Quitting};
 use crate::boot::Work;
@@ -29,7 +29,7 @@ struct Listing {
 }
 
 pub(crate) struct LayoutPicker {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     pub(crate) picker: Entity<Picker>,
     project: ProjectId,
     directory: PathBuf,

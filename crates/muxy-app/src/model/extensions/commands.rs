@@ -1,11 +1,11 @@
 use std::sync::LazyLock;
 
-use gpui::Context;
 use muxy_app_core::extensions::Action;
 use muxy_app_core::settings::KeyChord;
 use muxy_core::capability::Feature;
 use muxy_core::shortcuts::ShortcutSettings;
 use muxy_ui::command_palette::{Command, Registry};
+use muxy_ui::runtime::{self, Context};
 use muxy_ui::shortcuts::{self, Binding};
 
 use super::AppModel;
@@ -29,7 +29,11 @@ pub(crate) struct RunCommand {
 }
 
 impl RunCommand {
-    pub(crate) fn key(owner: &str, command: &str, cx: &gpui::App) -> Option<gpui::SharedString> {
+    pub(crate) fn key(
+        owner: &str,
+        command: &str,
+        cx: &runtime::App,
+    ) -> Option<runtime::SharedString> {
         shortcuts::key_for(
             &Self {
                 owner: owner.into(),
@@ -194,10 +198,10 @@ impl AppModel {
         shortcuts::register(extensions.chain(custom), cx);
     }
 
-    pub(in crate::model) fn extension_keystrokes(&self) -> Vec<gpui::Keystroke> {
+    pub(in crate::model) fn extension_keystrokes(&self) -> Vec<runtime::Keystroke> {
         self.extension_bindings()
             .iter()
-            .filter_map(|(_, key)| gpui::Keystroke::parse_with_os(key.as_str(), crate::OS).ok())
+            .filter_map(|(_, key)| runtime::Keystroke::parse_with_os(key.as_str(), crate::OS).ok())
             .collect()
     }
 
