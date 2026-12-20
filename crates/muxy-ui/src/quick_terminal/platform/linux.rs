@@ -5,21 +5,21 @@ pub(super) use shortcut::LinuxShortcutBackendFactory;
 
 use async_channel::Sender;
 use gpui::{Keystroke, Window};
-use muxy_core::capability::Capability;
 use muxy_core::quick_terminal::keys::{CONTROL, KeyCombo, OPTION, SHIFT, legacy_virtual_key_code};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::super::{ShortcutCapture, ShortcutRecordingEvent};
-use crate::tr;
+use super::PanelFailure;
+use crate::{ServiceError, Support, tr};
 
-pub const CAPABILITY: Capability = Capability::Supported;
+pub const CAPABILITY: Support<PanelFailure> = Ok(());
 
 pub(super) fn wayland_session() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some_and(|value| !value.is_empty())
         || std::env::var("XDG_SESSION_TYPE").is_ok_and(|value| value == "wayland")
 }
 
-pub(super) fn capability(window: &Window) -> Capability {
+pub(super) fn capability(window: &Window) -> Support<PanelFailure> {
     let x11 = HasWindowHandle::window_handle(window).is_ok_and(|handle| {
         matches!(
             handle.as_raw(),
@@ -29,13 +29,13 @@ pub(super) fn capability(window: &Window) -> Capability {
     availability(x11, wayland_session())
 }
 
-fn availability(x11: bool, wayland: bool) -> Capability {
+fn availability(x11: bool, wayland: bool) -> Support<PanelFailure> {
     if wayland {
-        Capability::Unavailable(tr!("Quick Terminal requires an X11 desktop session. Wayland dropdown placement, hiding and activation are not supported by the window backend yet.").to_string())
+        Err(PanelFailure::Wayland.into())
     } else if !x11 {
-        Capability::Unavailable(tr!("Quick Terminal requires an X11 display.").to_string())
+        Err(PanelFailure::NoX11Display.into())
     } else {
-        Capability::Supported
+        Ok(())
     }
 }
 
@@ -50,7 +50,7 @@ impl ShortcutRecorder {
         clippy::unnecessary_wraps,
         reason = "Shared recorder backend interface"
     )]
-    pub fn start(sender: Sender<ShortcutRecordingEvent>) -> Result<Self, String> {
+    pub fn start(sender: Sender<ShortcutRecordingEvent>) -> Result<Self, ServiceError> {
         Ok(Self(sender))
     }
 
@@ -101,9 +101,13 @@ mod tests {
 
     #[test]
     fn xwayland_never_claims_a_system_wide_shortcut() {
-        assert!(!availability(true, true).is_supported());
-        assert!(!availability(false, false).is_supported());
-        assert!(availability(true, false).is_supported());
+        assert_eq!(availability(true, true), Err(PanelFailure::Wayland.into()));
+        assert_eq!(availability(false, true), Err(PanelFailure::Wayland.into()));
+        assert_eq!(
+            availability(false, false),
+            Err(PanelFailure::NoX11Display.into())
+        );
+        assert!(availability(true, false).is_ok());
     }
 
     #[test]

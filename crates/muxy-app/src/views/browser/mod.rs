@@ -4,6 +4,7 @@ mod tests;
 mod toolbar;
 
 use crate::l10n::{tr, tr_key};
+use crate::model::capabilities::service_error;
 use muxy_ui::components::v_flex;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -16,6 +17,7 @@ use gpui::{
     Subscription, Task, Window, canvas, div, img, px,
 };
 use muxy_app_core::browser::{self, SearchEngine};
+use muxy_core::capability::Feature;
 use muxy_ui::browser::polybrowser::{
     BrowserEvent, FindOptions, History, HistoryOrder, HistoryQuery, Profile,
 };
@@ -148,7 +150,8 @@ impl BrowserView {
                 url: setup.url,
                 allows: browser::engine_loads,
             },
-        )?;
+        )
+        .map_err(|error| service_error(Feature::BrowserPanes, error))?;
         let history = setup.profile.history().ok();
         let url = setup.url.unwrap_or_default().to_owned();
         Ok(cx.new(|cx| {

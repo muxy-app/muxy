@@ -1,10 +1,10 @@
 use crate::quick_terminal::panel::{AccessibilityPreferences, QuickTerminalConfiguration};
-use crate::quick_terminal::platform::SystemMutation;
+use crate::quick_terminal::platform::{PanelFailure, SystemMutation};
 use crate::quick_terminal::shortcut_service::{
     ShortcutBackend, ShortcutBackendFactory, ShortcutState,
 };
 use crate::quick_terminal::{ShortcutCapture, ShortcutRecordingEvent};
-use crate::tr;
+use crate::{ServiceError, Support, tr};
 use block2::RcBlock;
 use gpui::{Window, px, size};
 use muxy_core::quick_terminal::QuickTerminalShortcut;
@@ -46,8 +46,7 @@ impl Drop for SystemObserver {
     }
 }
 
-pub const CAPABILITY: muxy_core::capability::Capability =
-    muxy_core::capability::Capability::Supported;
+pub const CAPABILITY: Support<PanelFailure> = Ok(());
 
 #[derive(Debug)]
 pub struct SystemObservers {
@@ -158,7 +157,9 @@ pub struct ShortcutRecorder {
 }
 
 impl ShortcutRecorder {
-    pub fn start(sender: async_channel::Sender<ShortcutRecordingEvent>) -> Result<Self, String> {
+    pub fn start(
+        sender: async_channel::Sender<ShortcutRecordingEvent>,
+    ) -> Result<Self, ServiceError> {
         let block = RcBlock::new(move |event_pointer: NonNull<NSEvent>| -> *mut NSEvent {
             let event = unsafe { event_pointer.as_ref() };
             let virtual_key_code = event.keyCode();
@@ -250,7 +251,7 @@ pub struct PanelAdapter {
 }
 
 impl PanelAdapter {
-    pub fn configure(window: &Window) -> Result<Self, String> {
+    pub fn configure(window: &Window) -> Result<Self, ServiceError<PanelFailure>> {
         MainThreadMarker::new().ok_or_else(|| {
             "Quick Terminal panel must be configured on the main thread".to_owned()
         })?;

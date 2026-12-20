@@ -19,7 +19,8 @@ use super::ffi::{
 use super::{Events, Job, Shared, post};
 use crate::tr;
 use crate::webview::{
-    AssetResult, Event, MenuOption, OptionMenu, Pointer, Snapshot, assets, assets::Source, rules,
+    AssetResult, Event, Failure, MenuOption, OptionMenu, Pointer, Snapshot, assets, assets::Source,
+    rules,
 };
 use crate::worker::WorkerPool;
 
@@ -101,7 +102,7 @@ pub(super) struct Runtime {
 }
 
 impl Runtime {
-    pub(super) fn start() -> Result<Rc<Self>, String> {
+    pub(super) fn start() -> Result<Rc<Self>, Failure> {
         let g = ffi::load()?;
         let sandboxed = sandbox_available();
         let runtime = unsafe {
@@ -109,7 +110,9 @@ impl Runtime {
             g.g_set_prgname(program.as_ptr());
             g.gtk_disable_setlocale();
             if g.gtk_init_check(ptr::null_mut(), ptr::null_mut()) == FALSE {
-                return Err(tr!("Extension pages need a desktop session to render in.").into());
+                return Err(Failure::Native(
+                    tr!("Extension pages need a desktop session to render in.").into(),
+                ));
             }
             g.gdk_error_trap_push();
             g.gdk_event_handler_set(on_event, ptr::null_mut(), None);

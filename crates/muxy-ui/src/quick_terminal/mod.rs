@@ -28,7 +28,7 @@ impl ShortcutRecording {
 }
 
 pub fn start_shortcut_recording()
--> Result<(ShortcutRecording, Receiver<ShortcutRecordingEvent>), String> {
+-> Result<(ShortcutRecording, Receiver<ShortcutRecordingEvent>), crate::ServiceError> {
     let (sender, receiver) = async_channel::bounded(1);
     let native = platform::start_shortcut_recorder(sender)?;
     Ok((ShortcutRecording { native }, receiver))

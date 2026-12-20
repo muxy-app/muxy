@@ -1,12 +1,13 @@
+use super::PanelFailure;
 use crate::quick_terminal::ShortcutRecordingEvent;
 use crate::quick_terminal::shortcut_service::{
     ShortcutBackend, ShortcutBackendFactory, ShortcutState,
 };
+use crate::{ServiceError, Support};
 use muxy_core::quick_terminal::QuickTerminalShortcut;
 use std::rc::Rc;
 
-pub const CAPABILITY: muxy_core::capability::Capability =
-    muxy_core::capability::Capability::Unsupported;
+pub const CAPABILITY: Support<PanelFailure> = Err(ServiceError::Unsupported);
 
 #[derive(Debug)]
 pub struct SystemObservers;
@@ -15,10 +16,10 @@ pub struct SystemObservers;
 pub struct ShortcutRecorder;
 
 impl ShortcutRecorder {
-    pub fn start(_sender: async_channel::Sender<ShortcutRecordingEvent>) -> Result<Self, String> {
-        Err(muxy_core::capability::Feature::QuickTerminal
-            .unsupported_reason()
-            .into_owned())
+    pub fn start(
+        _sender: async_channel::Sender<ShortcutRecordingEvent>,
+    ) -> Result<Self, ServiceError> {
+        Err(ServiceError::Unsupported)
     }
 }
 
@@ -46,23 +47,19 @@ impl ShortcutBackend for UnsupportedShortcutBackend {
 }
 
 #[derive(Debug)]
-pub(super) struct PanelAdapter;
+pub(super) enum PanelAdapter {}
 
 #[allow(clippy::unused_self, reason = "Shared panel backend interface")]
 impl PanelAdapter {
-    pub(super) fn configure(_window: &gpui::Window) -> Result<Self, String> {
-        Err(muxy_core::capability::Feature::QuickTerminal
-            .unsupported_reason()
-            .into_owned())
+    pub(super) fn configure(_window: &gpui::Window) -> Result<Self, ServiceError<PanelFailure>> {
+        Err(ServiceError::Unsupported)
     }
     pub(super) fn prepare(
         &mut self,
         _configuration: crate::quick_terminal::panel::QuickTerminalConfiguration,
         _window: &mut gpui::Window,
     ) -> Result<(), String> {
-        Err(muxy_core::capability::Feature::QuickTerminal
-            .unsupported_reason()
-            .into_owned())
+        match *self {}
     }
     pub(super) fn sync_bounds(&self, _visible: bool) {}
     pub(super) fn is_active(&self, active: bool) -> bool {

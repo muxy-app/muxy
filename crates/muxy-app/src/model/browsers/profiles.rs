@@ -1,4 +1,5 @@
 use gpui::Context;
+use muxy_ui::browser::ProfileError;
 use muxy_ui::browser::polybrowser::{
     self, ExternalProfile, ImportOptions, Profile, ProfileId, ProfileManager,
 };
@@ -6,10 +7,20 @@ use muxy_ui::task::then;
 
 use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::model::capabilities::UnavailableReason;
 use crate::model::preferences::BrowserChange;
 use crate::views::settings::browser::Profile as SettingsProfile;
 
 const DEFAULT: &str = "Default";
+
+fn profile_error(error: impl Into<ProfileError>) -> String {
+    match error.into() {
+        ProfileError::Runtime(failure) => {
+            polybrowser::Error::backend(muxy_ui::browser::ENGINE, failure.reason()).to_string()
+        }
+        ProfileError::Browser(error) => error.to_string(),
+    }
+}
 
 impl AppModel {
     fn browser_profiles(&mut self) -> Result<&ProfileManager, String> {
@@ -269,7 +280,7 @@ impl AppModel {
                     let notice = tr!("Cleared browsing data for “%@”", &name).to_string();
                     model.show_notice(notice, cx);
                 }
-                Ok(Err(error)) => model.fail(error.to_string(), cx),
+                Ok(Err(error)) => model.fail(profile_error(error), cx),
                 Err(_) => {}
             },
         )
@@ -358,7 +369,7 @@ impl AppModel {
                     .to_string(),
                     cx,
                 ),
-                Ok(Err(error)) => model.fail(error.to_string(), cx),
+                Ok(Err(error)) => model.fail(profile_error(error), cx),
                 Err(_) => {}
             },
         )

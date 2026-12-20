@@ -25,15 +25,14 @@ use objc2_web_kit::{
 };
 
 use super::host::{Host, Signal};
-use super::{AssetResult, Event, Pointer, assets, assets::Source, rules};
-use crate::tr;
+use super::{AssetResult, Event, Failure, Pointer, assets, assets::Source, rules};
 use crate::worker::WorkerPool;
-use muxy_core::capability::Capability;
+use crate::{ServiceError, Support, tr};
 use std::path::Path;
 
-pub const CAPABILITY: Capability = Capability::Supported;
+pub const CAPABILITY: Support<Failure> = Ok(());
 pub(super) const DRAWN_BY_APP: bool = false;
-pub(super) fn probe() -> Capability {
+pub(super) fn probe() -> Support<Failure> {
     CAPABILITY
 }
 pub(super) fn set_data_directory(_directory: &Path) {}
@@ -283,7 +282,7 @@ impl NativeWebview {
         source: Source,
         script: &str,
         background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), String> {
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
         let url = source.entry_url().map_err(|error| error.to_string())?;
         let mtm = MainThreadMarker::new().ok_or("webview must be created on the main thread")?;
         let parent = crate::appkit::gpui_view(window)?;

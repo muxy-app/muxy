@@ -1,6 +1,7 @@
 use super::slider::{Commit, Slider};
 use super::{Category, SettingsEvent, SettingsView, fields};
 use crate::l10n::{tr, translate};
+use crate::model::capabilities::service_error;
 use crate::model::preferences::Change;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -300,7 +301,10 @@ impl SettingsView {
                 self.quick_recording = Some((recorder, task));
             }
             Err(error) => {
-                self.errors.insert("quick-shortcut".into(), error);
+                self.errors.insert(
+                    "quick-shortcut".into(),
+                    service_error(Feature::QuickTerminal, error),
+                );
             }
         }
         self.results.dirty = true;

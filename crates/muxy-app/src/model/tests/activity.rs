@@ -1,16 +1,17 @@
 use super::*;
-use muxy_core::capability::{Capability, Feature};
+use muxy_core::capability::Feature;
 use muxy_protocol::{ActivityEvent, ActivityKind, ActivitySnapshot, AgentProvider};
-use muxy_ui::notifications::SimulatedNotifications;
+use muxy_ui::notifications::{Failure, SimulatedNotifications};
 
 fn simulate_notifications(
     model: &mut AppModel,
     cx: &mut Context<AppModel>,
 ) -> SimulatedNotifications {
     let (notifications, opened, simulated) = SimulatedNotifications::start();
-    model
-        .capabilities
-        .set(Feature::Notifications, notifications.capability());
+    model.capabilities.set(
+        Feature::Notifications,
+        crate::model::capabilities::from_ui(notifications.capability()),
+    );
     model.notifications = notifications;
     AppModel::follow_notifications(opened, cx);
     simulated
@@ -52,9 +53,7 @@ fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mu
         model.window_active = false;
         model.receive_attached(ServerId::local(), pane, session, attachment(), true, cx);
         model.servers.local.activity.loaded = true;
-        model
-            .capabilities
-            .set(Feature::Notifications, Capability::Unsupported);
+        assert!(!model.capabilities.has_backend(Feature::Notifications));
         let mut snapshot = ActivitySnapshot {
             events: vec![completed(1, session, home)],
             ..ActivitySnapshot::default()
@@ -185,16 +184,20 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
         model.servers.local.activity.loaded = true;
         simulate_notifications(model, cx)
     });
-    simulated.report(Capability::Unavailable("turned off".into()));
+    let detail = "AccessDenied";
+    simulated.report(Err(Failure::DesktopRefused(detail.into()).into()));
     cx.run_until_parked();
     let mut snapshot = ActivitySnapshot {
         events: vec![completed(1, session, home)],
         ..ActivitySnapshot::default()
     };
     view.update(cx, |model, cx| {
-        assert_eq!(
-            model.capabilities.reason(Feature::Notifications).as_deref(),
-            Some("turned off")
+        assert!(model.capabilities.has_backend(Feature::Notifications));
+        assert!(
+            model
+                .capabilities
+                .reason(Feature::Notifications)
+                .is_some_and(|reason| reason.contains(detail))
         );
         let _ = requests.try_iter().count();
         model.receive_activity(ServerId::local(), Ok(snapshot.clone()), cx);
@@ -203,7 +206,7 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
             "a client that may not notify leaves the alert to another"
         );
     });
-    simulated.report(Capability::Supported);
+    simulated.report(Ok(()));
     cx.run_until_parked();
     view.update(cx, |model, cx| {
         snapshot.events.push(completed(2, session, home));

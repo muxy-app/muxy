@@ -16,6 +16,34 @@ fn reason(feature: Feature) -> String {
     feature.unsupported_reason().into_owned()
 }
 
+#[test]
+fn a_cached_webkit_failure_is_translated_when_the_app_receives_it() {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use crate::model::capabilities::{from_ui, service_error};
+    use muxy_core::l10n::{Language, PluralCategory, set_language};
+    use muxy_ui::ServiceError;
+    use muxy_ui::webview::Failure;
+
+    let detail = "libwebkit2gtk-4.1.so: missing symbol";
+    let failure = ServiceError::Unavailable(Failure::MissingWebKit(detail.into()));
+    let english = service_error(Feature::BrowserPanes, failure.clone());
+    let key = english.replace(detail, "%@");
+    set_language(Some(Arc::new(Language::new(
+        HashMap::from([(key, "WebKit indisponible (%@)".into())]),
+        HashMap::new(),
+        |_| PluralCategory::Other,
+    ))));
+    let probe = from_ui(Err(failure.clone()));
+    let browser = service_error(Feature::BrowserPanes, failure);
+    set_language(None);
+
+    assert_ne!(browser, english);
+    assert!(browser.contains(detail));
+    assert_eq!(probe, Capability::Unavailable(browser));
+}
+
 #[gpui::test]
 fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut TestAppContext) {
     use crate::views::settings::Category;

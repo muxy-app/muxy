@@ -10,6 +10,7 @@ pub use panel::PanelAdapter;
 
 use super::ShortcutRecordingEvent;
 use super::shortcut_service::ShortcutBackendFactory;
+use crate::{ServiceError, Support};
 use async_channel::Sender;
 
 #[cfg(target_os = "linux")]
@@ -18,6 +19,20 @@ pub use linux::CAPABILITY;
 pub use macos::CAPABILITY;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub use unsupported::CAPABILITY;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PanelFailure {
+    Wayland,
+    NoX11Display,
+    NoX11Window,
+    Native(String),
+}
+
+impl From<String> for ServiceError<PanelFailure> {
+    fn from(error: String) -> Self {
+        Self::Unavailable(PanelFailure::Native(error))
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SystemMutation {
@@ -70,17 +85,9 @@ pub fn canonicalize(
     }
 }
 
-#[cfg(target_os = "macos")]
 pub fn start_shortcut_recorder(
     sender: Sender<ShortcutRecordingEvent>,
-) -> Result<ShortcutRecorder, String> {
-    macos::ShortcutRecorder::start(sender)
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn start_shortcut_recorder(
-    sender: Sender<ShortcutRecordingEvent>,
-) -> Result<ShortcutRecorder, String> {
+) -> Result<ShortcutRecorder, ServiceError> {
     ShortcutRecorder::start(sender)
 }
 
@@ -103,7 +110,7 @@ pub fn observe_system_mutations(
     Ok(unsupported::SystemObservers)
 }
 
-pub fn capability(window: &gpui::Window) -> muxy_core::capability::Capability {
+pub fn capability(window: &gpui::Window) -> Support<PanelFailure> {
     #[cfg(target_os = "linux")]
     {
         linux::capability(window)

@@ -9,8 +9,8 @@ use std::rc::Rc;
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Modifiers, MouseButton, Pixels, Point, Rgba, Window};
-use muxy_core::capability::Capability;
 
+use crate::{ServiceError, Support};
 use assets::Source;
 
 #[cfg(target_os = "linux")]
@@ -27,6 +27,12 @@ use macos as backend;
 use unsupported as backend;
 
 pub use backend::CAPABILITY;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Failure {
+    MissingWebKit(String),
+    Native(String),
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cover {
@@ -106,6 +112,7 @@ pub enum Event {
     },
     Navigated,
     Loaded,
+    Unavailable(Failure),
     Failed(String),
     Escape,
     Shortcut(Keystroke),
@@ -123,7 +130,7 @@ pub enum Event {
     Menu(Option<OptionMenu>),
 }
 
-pub fn probe() -> Capability {
+pub fn probe() -> Support<Failure> {
     backend::probe()
 }
 
@@ -142,7 +149,7 @@ impl NativeWebview {
         source: Source,
         script: &str,
         background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), String> {
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
         backend::NativeWebview::new(window, source, script, background)
             .map(|(view, events)| (Self(view), events))
     }

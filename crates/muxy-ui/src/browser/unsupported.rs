@@ -7,6 +7,7 @@ use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
 use polybrowser::{Cookie, FindOptions, Image, Profile, Result};
 
 use super::{Event, Options};
+use crate::ServiceError;
 use crate::webview::Pointer;
 
 #[derive(Debug)]
@@ -24,10 +25,8 @@ impl NativeBrowser {
     pub fn new(
         _window: &Window,
         _options: &Options<'_>,
-    ) -> std::result::Result<(Self, Receiver<Event>), String> {
-        Err(muxy_core::capability::Feature::BrowserPanes
-            .unsupported_reason()
-            .into_owned())
+    ) -> std::result::Result<(Self, Receiver<Event>), ServiceError> {
+        Err(ServiceError::Unsupported)
     }
 
     pub fn move_to_window(&self, _window: &Window) -> std::result::Result<(), String> {

@@ -16,6 +16,8 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
+use super::PanelFailure;
+use crate::ServiceError;
 use crate::quick_terminal::panel::QuickTerminalConfiguration;
 
 #[derive(Debug)]
@@ -31,21 +33,19 @@ pub(in crate::quick_terminal::platform) struct PanelAdapter {
 
 #[allow(clippy::unused_self, reason = "Shared panel backend interface")]
 impl PanelAdapter {
-    pub(in crate::quick_terminal::platform) fn configure(window: &Window) -> Result<Self, String> {
-        if let Some(reason) =
-            super::capability(window).reason(muxy_core::capability::Feature::QuickTerminal)
-        {
-            return Err(reason.to_string());
-        }
+    pub(in crate::quick_terminal::platform) fn configure(
+        window: &Window,
+    ) -> Result<Self, ServiceError<PanelFailure>> {
+        super::capability(window)?;
         let handle = HasWindowHandle::window_handle(window).map_err(|error| error.to_string())?;
         let native = match handle.as_raw() {
             RawWindowHandle::Xcb(handle) => handle.window.get(),
             RawWindowHandle::Xlib(handle) => {
                 u32::try_from(handle.window).map_err(|error| error.to_string())?
             }
-            _ => return Err("Quick Terminal needs an X11 window".into()),
+            _ => return Err(PanelFailure::NoX11Window.into()),
         };
-        Self::native(native)
+        Self::native(native).map_err(ServiceError::from)
     }
 
     fn native(native: u32) -> Result<Self, String> {

@@ -1,11 +1,13 @@
 use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::model::capabilities::service_error;
 use crate::views::terminal::pane::TerminalPane;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, Role, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
 };
+use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconButton, h_flex, v_flex};
 use muxy_ui::icon::Icon;
@@ -89,7 +91,8 @@ impl QuickTerminalView {
                 panel.forget_previous_focus();
             }
         });
-        let panel = PanelAdapter::configure(window);
+        let panel = PanelAdapter::configure(window)
+            .map_err(|error| service_error(Feature::QuickTerminal, error));
         let bounds_subscription = cx.observe_window_bounds(window, |view, _, _| {
             if let Ok(panel) = &view.panel {
                 panel.sync_bounds(view.visible);

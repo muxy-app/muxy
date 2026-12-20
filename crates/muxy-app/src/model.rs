@@ -726,11 +726,11 @@ impl AppModel {
         #[cfg(not(test))]
         capabilities.set(
             muxy_core::capability::Feature::QuickTerminal,
-            muxy_ui::quick_terminal::platform::capability(window),
+            capabilities::from_ui(muxy_ui::quick_terminal::platform::capability(window)),
         );
         capabilities.set(
             muxy_core::capability::Feature::Notifications,
-            notifications.capability(),
+            capabilities::from_ui(notifications.capability()),
         );
         let mut model = Self {
             extensions: extensions::Runtime::new(

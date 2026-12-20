@@ -4,6 +4,7 @@ pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popover;
 use crate::l10n::tr;
+use crate::model::capabilities::{UnavailableReason, service_error};
 use muxy_ui::components::v_flex;
 use muxy_ui::icon::Icon;
 use std::collections::HashMap;
@@ -17,6 +18,7 @@ use gpui::{
     div, img, prelude::FluentBuilder, px,
 };
 use muxy_app_core::webview::{ACKNOWLEDGEMENT_TIMEOUT, CloseRequests};
+use muxy_core::capability::Feature;
 use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::webview::{Event, NativeWebview, OptionMenu, assets::Source};
@@ -157,7 +159,8 @@ impl Webview {
             &theme_values,
         );
         let background = page_background(&theme, transparent);
-        let (native, events) = NativeWebview::new(window, source.clone(), &script, background)?;
+        let (native, events) = NativeWebview::new(window, source.clone(), &script, background)
+            .map_err(|error| service_error(Feature::ExtensionWebviews, error))?;
         Ok(cx.new(move |cx| {
             cx.on_release(|view: &mut Self, cx| view.clear_snapshot(cx))
                 .detach();
@@ -259,6 +262,14 @@ impl Webview {
         }
     }
 
+    fn failed(&mut self, error: String) {
+        self.fail_closes();
+        self.automation.fail_captures(&error);
+        self.automation.fail_scripts(&error);
+        self.error = Some(error);
+        self.native.set_visible(false);
+    }
+
     fn handle(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Asset { id, result } => self.native.complete_asset(id, result),
@@ -283,13 +294,8 @@ impl Webview {
                     self.native.snapshot();
                 }
             }
-            Event::Failed(error) => {
-                self.fail_closes();
-                self.automation.fail_captures(&error);
-                self.automation.fail_scripts(&error);
-                self.error = Some(error);
-                self.native.set_visible(false);
-            }
+            Event::Unavailable(failure) => self.failed(failure.reason()),
+            Event::Failed(error) => self.failed(error),
             Event::Escape => cx.emit(SurfaceEvent::Escape),
             Event::Shortcut(key) => cx.emit(SurfaceEvent::Shortcut(key)),
             Event::Cursor(cursor) => self.cursor = cursor,

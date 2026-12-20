@@ -28,6 +28,7 @@ use muxy_ui::panel::PanelId;
 use muxy_ui::task::{after, then};
 
 use super::AppModel;
+use super::capabilities::service_error;
 use super::remote_files::Upload;
 use crate::l10n::tr;
 use crate::{
@@ -1304,7 +1305,10 @@ impl AppModel {
                 let pastes_images = steps.iter().any(|step| matches!(step, Step::Image(_)))
                     && targets.iter().any(|(_, (server, _), ..)| server.is_local());
                 let mut clipboard = if pastes_images {
-                    Some(muxy_ui::pasteboard::Lease::capture()?)
+                    Some(
+                        muxy_ui::pasteboard::Lease::capture()
+                            .map_err(|error| service_error(Feature::ClipboardImages, error))?,
+                    )
                 } else {
                     None
                 };

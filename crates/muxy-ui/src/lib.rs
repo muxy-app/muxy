@@ -86,6 +86,26 @@ pub mod browser;
 
 pub use identity::AppIdentity;
 
+pub type Support<E = String> = Result<(), ServiceError<E>>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ServiceError<E = String> {
+    Unsupported,
+    Unavailable(E),
+}
+
+impl<E> From<E> for ServiceError<E> {
+    fn from(error: E) -> Self {
+        Self::Unavailable(error)
+    }
+}
+
+impl From<&str> for ServiceError {
+    fn from(error: &str) -> Self {
+        Self::Unavailable(error.to_owned())
+    }
+}
+
 #[cfg(test)]
 fn bind_test_keys(cx: &mut gpui::App) {
     let mut registry = shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);

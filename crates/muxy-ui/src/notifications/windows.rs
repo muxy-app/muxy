@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use async_channel::{Receiver, Sender};
-use muxy_core::capability::Capability;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::UI::Notifications::{
     NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier,
@@ -26,11 +25,9 @@ use windows::Win32::UI::Notifications::{
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::core::{BOOL, GUID, HSTRING, IUnknown, Interface, PCWSTR, Ref, implement};
 
-use super::Event;
+use super::{Availability, Event, Failure};
+use crate::AppIdentity;
 use crate::sync::lock;
-use crate::{AppIdentity, tr};
-
-pub const CAPABILITY: Capability = Capability::Supported;
 
 pub fn identify_process() {
     if let Some(identity) = crate::identity::installed() {
@@ -82,30 +79,23 @@ enum Command {
 #[derive(Debug)]
 pub(super) struct Service {
     commands: mpsc::Sender<Command>,
-    availability: Arc<Mutex<Capability>>,
+    availability: Arc<Mutex<Availability>>,
 }
 
 struct Worker {
     notifier: ToastNotifier,
     app_id: String,
     group: String,
-    display_name: String,
-    availability: Arc<Mutex<Capability>>,
+    availability: Arc<Mutex<Availability>>,
     events: Sender<Event>,
 }
 
-fn unavailable(error: &dyn std::fmt::Display) -> Capability {
-    Capability::Unavailable(
-        tr!(
-            "Windows refused to set up notifications: %@",
-            error.to_string()
-        )
-        .to_string(),
-    )
+fn unavailable(error: &dyn std::fmt::Display) -> Failure {
+    Failure::WindowsSetup(error.to_string())
 }
 
 impl Service {
-    pub(super) fn start() -> Result<(Self, Receiver<Event>), Capability> {
+    pub(super) fn start() -> Result<(Self, Receiver<Event>), Failure> {
         let identity = crate::identity::installed()
             .ok_or_else(|| unavailable(&"the application identity is not set"))?;
         crate::registry::set_user_values(
@@ -115,11 +105,10 @@ impl Service {
         let activator = GUID::from_u128(identity.notification_activator);
         let app_id = identity.app_id.clone();
         let group = identity.toast_group.clone();
-        let display_name = identity.display_name.clone();
         let (events, reported) = async_channel::bounded(32);
         let (commands, queue) = mpsc::channel();
         let (ready, started) = mpsc::channel();
-        let availability = Arc::new(Mutex::new(Capability::Supported));
+        let availability = Arc::new(Mutex::new(Ok(())));
         let shared = availability.clone();
         thread::Builder::new()
             .name("notifications".into())
@@ -150,7 +139,6 @@ impl Service {
                     notifier,
                     app_id,
                     group,
-                    display_name,
                     availability: shared,
                     events,
                 };
@@ -169,7 +157,7 @@ impl Service {
         ))
     }
 
-    pub(super) fn capability(&self) -> Capability {
+    pub(super) fn capability(&self) -> Availability {
         lock(&self.availability).clone()
     }
 
@@ -210,9 +198,7 @@ impl Worker {
                     opens,
                 } => {
                     if let Err(error) = self.deliver(&id, &title, &body, opens) {
-                        self.report(Capability::Unavailable(
-                            tr!("Windows refused a notification: %@", error.message()).to_string(),
-                        ));
+                        self.report(Err(Failure::WindowsRefused(error.message()).into()));
                     }
                 }
                 Command::Clear(ids) => {
@@ -240,20 +226,14 @@ impl Worker {
         self.notifier.Show(&toast)
     }
 
-    fn setting(&self) -> Capability {
+    fn setting(&self) -> Availability {
         match self.notifier.Setting() {
-            Ok(NotificationSetting::Enabled) | Err(_) => Capability::Supported,
-            Ok(_) => Capability::Unavailable(
-                tr!(
-                    "Notifications are turned off for %@ in Windows Settings.",
-                    self.display_name.as_str()
-                )
-                .to_string(),
-            ),
+            Ok(NotificationSetting::Enabled) | Err(_) => Ok(()),
+            Ok(_) => Err(Failure::DisabledInWindowsSettings.into()),
         }
     }
 
-    fn report(&self, capability: Capability) {
+    fn report(&self, capability: Availability) {
         let mut current = lock(&self.availability);
         if *current != capability {
             current.clone_from(&capability);

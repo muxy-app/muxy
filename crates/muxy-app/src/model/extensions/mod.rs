@@ -334,7 +334,10 @@ impl AppModel {
                     Feature::ExtensionScripts,
                     muxy_desktop_core::javascript::probe(),
                 ),
-                (Feature::ExtensionWebviews, muxy_ui::webview::probe()),
+                (
+                    Feature::ExtensionWebviews,
+                    super::capabilities::from_ui(muxy_ui::webview::probe()),
+                ),
             ]
         });
         then(cx, probe, move |model, found, cx| {

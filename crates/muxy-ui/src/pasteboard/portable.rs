@@ -1,4 +1,5 @@
 use super::Content;
+use crate::{ServiceError, Support};
 
 pub fn read_content(cx: &gpui::App) -> Result<Content, String> {
     let Some(item) = cx.read_from_clipboard() else {
@@ -22,17 +23,14 @@ pub fn read_content(cx: &gpui::App) -> Result<Content, String> {
     Ok(Content::Text)
 }
 
-pub const IMAGE_SUBMISSION: muxy_core::capability::Capability =
-    muxy_core::capability::Capability::Unsupported;
+pub const IMAGE_SUBMISSION: Support = Err(ServiceError::Unsupported);
 
 #[derive(Debug)]
 pub enum Lease {}
 
 impl Lease {
-    pub fn capture() -> Result<Self, String> {
-        Err(muxy_core::capability::Feature::ClipboardImages
-            .unsupported_reason()
-            .into_owned())
+    pub fn capture() -> Result<Self, ServiceError> {
+        Err(ServiceError::Unsupported)
     }
 
     pub fn write_png(&mut self, _png: Vec<u8>) -> Result<(), String> {

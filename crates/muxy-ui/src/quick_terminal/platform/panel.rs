@@ -1,3 +1,5 @@
+use super::PanelFailure;
+use crate::ServiceError;
 use crate::quick_terminal::panel::QuickTerminalConfiguration;
 use gpui::Window;
 use std::time::Duration;
@@ -13,7 +15,7 @@ use super::unsupported as backend;
 pub struct PanelAdapter(backend::PanelAdapter);
 
 impl PanelAdapter {
-    pub fn configure(window: &Window) -> Result<Self, String> {
+    pub fn configure(window: &Window) -> Result<Self, ServiceError<PanelFailure>> {
         backend::PanelAdapter::configure(window).map(Self)
     }
 

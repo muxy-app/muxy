@@ -474,7 +474,10 @@ impl AppModel {
                 }
             }
             Event::Capability(capability) => {
-                model.capabilities.set(Feature::Notifications, capability);
+                model.capabilities.set(
+                    Feature::Notifications,
+                    super::capabilities::from_ui(capability),
+                );
                 cx.notify();
             }
         })
